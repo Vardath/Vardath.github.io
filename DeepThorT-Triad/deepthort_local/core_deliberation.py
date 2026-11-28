@@ -227,13 +227,26 @@ def step(job_db,role,counsel,stopped,packet=None):
     inputs=_inputs(job_db,role,packet,cycle)
     try:payload=_bounded_input(inputs)
     except ValueError:return None
-    answer=counsel.request(society=role,goal='Independent '+core+' core',
-        problem=CORE_TASKS[core],evidence=payload,core_phase=phase,core_name=core)
-    if not answer or stopped() or not _fresh(job_db,packet):return None
+    # Retry malformed output using a changed prompt. A second valid response
+    # must still satisfy exactly the same schema, peer scope and Front rule.
+    result=None
+    for attempt in range(2):
+        problem=CORE_TASKS[core]
+        if attempt:
+            problem+=' Previous reply was invalid. Return one complete JSON object using all required keys, concise values, no prose or code fences.'
+        answer=counsel.request(society=role,goal='Independent '+core+' core',
+            problem=problem,evidence=payload,core_phase=phase,core_name=core)
+        if not answer or stopped() or not _fresh(job_db,packet):return None
+        try:
+            parsed=_parse(answer,core)
+            if core=='Interface' and parsed['kind']=='advice' and parsed!=turns[16]['result']:
+                raise ValueError('Interface cannot introduce or change a Front finding')
+            result=parsed
+            break
+        except (ValueError,TypeError,KeyError):
+            print('Neural core response rejected:',role,core,phase,'attempt',attempt+1,flush=True)
+    if result is None:return None
     try:
-        result=_parse(answer,core)
-        if core=='Interface' and result['kind']=='advice' and result!=turns[16]['result']:
-            raise ValueError('Interface cannot introduce or change a Front finding')
         identity=cycle['identity']
         turn={'core':core,'phase':phase,'input_sha':canonical_sha(json.loads(payload)),'result':result,
               'progress_key':packet['key'],'previous':turns[-1]['sha'] if turns else canonical_sha(identity)}

@@ -382,10 +382,12 @@ def is_x4_inspection_request(prompt: str, *, x4_context: bool = False) -> bool:
 
 def x4_request_in_context(prompt: str, *, project_dir=None, previous_prompts=()):
     """Follow-up inspection requests inherit the user's existing X4 project context."""
+    from .agent_plan import project_kind
     if re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',prompt or '',re.I):
-        return True
+        return project_kind(prompt) not in ('game','android_game')
     contextual=bool(project_dir and re.search(r'(?i)(?:^|[^a-z0-9])x4(?:mods?|projects?|$|[^a-z0-9])',
                                              Path(project_dir).name))
     contextual=contextual or any(re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b', p or '',re.I)
+                              and project_kind(p) not in ('game','android_game')
                               for p in list(previous_prompts)[-8:])
     return bool(contextual and is_x4_inspection_request(prompt,x4_context=True))

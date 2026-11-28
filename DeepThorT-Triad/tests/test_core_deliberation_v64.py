@@ -15,6 +15,21 @@ class CoreTests(unittest.TestCase):
         self.assertLessEqual(len(raw),4200)
         self.assertEqual(set(json.loads(raw)['peers']),set(SPECIALISTS))
         self.assertEqual(json.loads(raw)['peers']['Evidence']['conclusion'],'x'*180)
+    def test_malformed_core_reply_is_retried_with_same_evidence(self):
+        class Counsel:
+            def __init__(self):self.calls=[]
+            def request(self,**kw):
+                self.calls.append(kw)
+                if len(self.calls)==1:return '{"faculties":'
+                return json.dumps({'faculties':{str(n):'reading' for n in range(1,8)},
+                    'conclusion':'Check interface','check':'Inspect actual source'})
+        c=Counsel()
+        step(self.jobs.path,'janus',c,lambda:False)
+        self.assertEqual(snapshot(self.jobs.path,'janus')['turn_count'],1)
+        self.assertEqual(len(c.calls),2)
+        self.assertEqual(c.calls[0]['evidence'],c.calls[1]['evidence'])
+        self.assertNotEqual(c.calls[0]['problem'],c.calls[1]['problem'])
+
     def test_independent_conclusions_revision_and_front_only_expression(self):
         class Counsel:
             def __init__(self):self.calls=[]

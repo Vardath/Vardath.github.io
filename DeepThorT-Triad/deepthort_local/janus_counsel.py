@@ -11,6 +11,7 @@ from contextlib import closing
 import json
 import os
 import sqlite3
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -18,6 +19,9 @@ from pathlib import Path
 from .triad_profiles import MODEL_ID as MODEL
 
 HOST='http://127.0.0.1:8766'
+# Match broker's 600-second admission and 3600-second native call budget.
+COUNSEL_REQUEST_TIMEOUT=4260
+LEASE_SECONDS=240
 
 
 class LocalCounsel:
@@ -44,8 +48,22 @@ class LocalCounsel:
             if row and row[1]>time.time():return False
             db.execute('''INSERT INTO counsel_role_leases_v59(role,holder,expires_at)
                 VALUES(?,?,?) ON CONFLICT(role) DO UPDATE SET
-                holder=excluded.holder,expires_at=excluded.expires_at''',(role,holder,time.time()+240))
+                holder=excluded.holder,expires_at=excluded.expires_at''',(role,holder,time.time()+LEASE_SECONDS))
             return True
+
+    def _renew(self, holder: str) -> bool:
+        with closing(sqlite3.connect(self.path,timeout=3)) as db, db:
+            now=time.time()
+            return db.execute("UPDATE counsel_role_leases_v59 SET expires_at=? WHERE holder=? AND expires_at>?",
+                              (now+LEASE_SECONDS,holder,now)).rowcount==1
+
+    def _heartbeat(self, holder, stopped):
+        while not stopped.wait(60):
+            try:
+                if not self._renew(holder):return
+            except (OSError,sqlite3.Error):
+                # A dead process must not leave a long-lived lease.
+                return
 
     def _release(self, holder: str):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -87,6 +105,10 @@ class LocalCounsel:
         except (OSError,ValueError,TypeError,AttributeError,TimeoutError):return None
         holder=f'{society}:{time.time_ns()}'
         if not self._acquire(holder):return None
+        stopped=threading.Event()
+        renewal=threading.Thread(target=self._heartbeat,args=(holder,stopped),
+                                 name='Counsel-lease-renewal',daemon=True)
+        renewal.start()
         try:
             guidance=('You are the assigned local Triad advisory role. Diagnose the evidenced failure. '
                       'Propose 2 distinct, testable alternative solutions; distinguish known facts from hypotheses. '
@@ -145,13 +167,15 @@ class LocalCounsel:
                       {'role':'user','content':prompt}], 'max_tokens':768 if core_phase else 384 if coordination or initiative else 200, 'stream':False}).encode()
             req=urllib.request.Request(HOST+'/v1/chat/completions',data=payload,method='POST',
                                        headers=headers)
-            with opener.open(req,timeout=180) as response:
+            with opener.open(req,timeout=COUNSEL_REQUEST_TIMEOUT) as response:
                 data=json.load(response)
             if data.get('triad_role')!=society:return None
             answer=data['choices'][0]['message']['content']
             if not isinstance(answer,str) or not answer.strip():return None
-            return answer.strip()[:1800]
+            return answer.strip()
         except (OSError,ValueError,TypeError,KeyError,IndexError,TimeoutError):
             return None
         finally:
+            stopped.set()
+            renewal.join(timeout=4)
             self._release(holder)

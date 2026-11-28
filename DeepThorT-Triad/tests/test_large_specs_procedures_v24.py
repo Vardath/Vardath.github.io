@@ -37,6 +37,43 @@ class LargeSpecificationV24(unittest.TestCase):
         self.registry=ConversationStore(self.root/'state'/'conversations.sqlite3')
         self.index=SpecificationIndex(self.root/'state'/'specs.sqlite3')
 
+    def test_adaptive_indexed_planning_recovers_from_invalid_json(self):
+        original='Develop an original game inspired by X4: Foundations.'
+        ident=self.registry.submit('chat1',str(self.project),'draft_plan',original)
+        class Model:
+            def __init__(self):self.calls=[]
+            def chat(self,session,prompt,max_tokens):
+                self.calls.append((prompt,max_tokens))
+                if len(self.calls)<3:return '{"files":['
+                return '{"files":[{"path":"game/main.gd","description":"Game loop"}]}'
+        model=Model()
+        try:
+            generate_indexed_plan(model,self.index,ident,'plan',original,self.project,max_rounds=3,continuous=True)
+        except PlanError:
+            # The whole-game validator may still require more files; section
+            # review itself must have completed and preserved the proposal.
+            pass
+        self.assertEqual([c[1] for c in model.calls],[1024,2048,4096])
+        self.assertEqual(self.index.status(ident,original)['pending'],0)
+        self.assertIn('ORIGINAL STANDALONE GAME',model.calls[0][0])
+        self.assertNotEqual(model.calls[0][0],model.calls[1][0])
+
+    def test_legacy_misclassified_proposals_are_archived_not_reused(self):
+        original='Develop an original game inspired by X4: Foundations.'
+        ident=self.registry.submit('chat1',str(self.project),'draft_plan',original)
+        self.index.index(ident,original)
+        self.index.save_response(ident,original,0,
+            '{"files":[{"path":"game/legacy.gd","description":"Legacy proposal"}]}',project=self.project)
+        self.assertEqual(self.index.status(ident,original)['pending'],0)
+        self.index.ensure_review_domain(ident,original)
+        self.assertEqual(self.index.status(ident,original)['pending'],1)
+        with sqlite3.connect(self.index.path) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM retired_section_proposals').fetchone()[0],1)
+        self.index.save_response(ident,original,0,
+            '{"files":[{"path":"game/main.gd","description":"Original game"}]}',project=self.project)
+        self.index.ensure_review_domain(ident,original)
+        self.assertEqual(self.index.status(ident,original)['pending'],0)
+
     def test_exact_sections_cover_every_character_and_roundtrip(self):
         original=('Introduction to the application.\n\n'+'Source data X'*4000+'\nFinal instruction.')
         spans=sections(original)

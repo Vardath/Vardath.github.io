@@ -58,3 +58,14 @@ def game_library_path(path):
         'galaxyclient.exe','galaxyclient helper.exe','gog galaxy.exe','unins000.exe'}:
         return False
     return any(part in p for part in ('\\steamapps\\common\\','\\epic games\\','\\gog games\\','\\xboxgames\\'))
+
+
+def native_thread_budget(logical_processors, workers=4):
+    """Select compile-time OpenVINO threads for concurrently resident models.
+    Round up to avoid starving small machines. Actual aggregate CPU usage is
+    enforced by the inherited Windows Job Object, including profile changes.
+    """
+    if type(logical_processors) is not int or logical_processors<1:
+        logical_processors=1
+    if type(workers) is not int or workers<1:raise ValueError('Invalid worker count')
+    return max(1,min(logical_processors,(logical_processors*HIGH_CPU+100*workers-1)//(100*workers)))

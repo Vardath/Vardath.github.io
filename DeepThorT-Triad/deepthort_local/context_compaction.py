@@ -6,6 +6,10 @@ unchanged. Never manufacture summaries or orphan an assistant reply.
 """
 import re
 
+# A request ceiling, not an aggregate project or response-length limit.
+# Long structured answers use the actual remaining native token window.
+NATIVE_CONTEXT_TOKENS=4096
+MAX_REQUEST_OUTPUT_TOKENS=32768
 MAX_HISTORY_CHARS=4800
 MAX_HISTORY_PAIRS=3
 STOP={'the','and','for','with','that','this','from','what','how','have','please','can','could','would','you','your','are','was','not','then','into','make'}
@@ -66,5 +70,29 @@ def fit_native(messages,tokens,limit,prepare):
         if (start+1>=len(current)-1 or current[start]['role']!='user'
                 or current[start+1]['role']!='assistant'):
             raise ValueError(f'Input {count} + output {tokens} exceeds {limit}-token Triad profile; use indexed planning')
+        del current[start:start+2]
+        removed+=1
+
+
+def fit_native_output(messages, requested, limit, prepare):
+    """Prefer the requested budget; for long requests fit actual residual room.
+    Historical pairs may be dropped, never the current prompt/system instruction.
+    The legacy short-request path remains strict; an exhausted window is an error.
+    """
+    if requested<=768:
+        history,count,removed=fit_native(messages,requested,limit,prepare)
+        return history,count,removed,requested
+    current=[dict(m) for m in messages]
+    removed=0
+    while True:
+        history,count=prepare(current)
+        room=limit-count
+        if room>=requested:return history,count,removed,requested
+        start=0
+        while start<len(current)-1 and current[start]['role']=='system':start+=1
+        if (start+1>=len(current)-1 or current[start]['role']!='user'
+                or current[start+1]['role']!='assistant'):
+            if room<1:raise ValueError('Active input fills native context; use indexed planning')
+            return history,count,removed,min(requested,room)
         del current[start:start+2]
         removed+=1

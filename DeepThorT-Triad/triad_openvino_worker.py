@@ -35,17 +35,18 @@ def probe():
     print('OpenVINO GenAI',version('openvino-genai'),'CPU numerical preflight passed',flush=True)
 
 # Full V8 scheduler restored for the authorized 40% resource trial.
-MAX_CONTEXT_TOKENS=4096
+from deepthort_local.context_compaction import NATIVE_CONTEXT_TOKENS
+MAX_CONTEXT_TOKENS=NATIVE_CONTEXT_TOKENS
 KV_BLOCKS=256
 PREFILL_BATCH_TOKENS=128
 
-def bounded_scheduler(genai):
+def bounded_scheduler(genai,blocks=KV_BLOCKS):
     # Explicit cache block ceiling rather than the latency-oriented default
     # scheduler with unlimited prefill batch and persistent prefix cache.
     cfg=genai.SchedulerConfig()
     cfg.max_num_seqs=1
     cfg.max_num_batched_tokens=PREFILL_BATCH_TOKENS
-    cfg.num_kv_blocks=KV_BLOCKS
+    cfg.num_kv_blocks=blocks
     cfg.cache_size=0
     cfg.enable_prefix_caching=False
     return cfg
@@ -84,7 +85,7 @@ def thinking_enabled(role,tokens):
     return role=='sentinel' and tokens>=512
 
 class Engine:
-    def __init__(self,role):
+    def __init__(self,role,context=MAX_CONTEXT_TOKENS):
         from deepthort_local.native_offline import disable_openvino_telemetry
         disable_openvino_telemetry()
         import openvino_genai as genai
@@ -92,22 +93,26 @@ class Engine:
         if version('openvino-genai')!=RUNTIME_VERSION:raise RuntimeError('OpenVINO runtime version mismatch')
         self.genai=genai
         self.role=role
+        from deepthort_local.kv_cache_policy import profile
+        self.cache_profile=profile(role,context)
         self.lock=threading.Lock()
         # Native IR directory only. No GGUF, remote code, or runtime fallback.
-        properties={'INFERENCE_NUM_THREADS':1,'NUM_STREAMS':1,'ENABLE_MMAP':False}
+        from deepthort_local.resource_policy import native_thread_budget
+        threads=native_thread_budget(os.cpu_count() or 1)
+        properties={'INFERENCE_NUM_THREADS':threads,'NUM_STREAMS':1,'ENABLE_MMAP':False}
         # All three replacement checkpoints use conventional attention.
         # Retain the shared worker-memory cap and explicit cache bounds.
-        properties['scheduler_config']=bounded_scheduler(genai)
+        properties['scheduler_config']=bounded_scheduler(genai,self.cache_profile.blocks)
         properties['KV_CACHE_PRECISION']='u8'
         self.pipe=genai.LLMPipeline(str(model_path(role)),'CPU',**properties)
-        print('Native profile:',role,'one CPU thread; bounded scheduler;',
-              'KV blocks',KV_BLOCKS,'prefill batch',PREFILL_BATCH_TOKENS,
-              'context limit',MAX_CONTEXT_TOKENS,flush=True)
+        print('Native profile:',role,threads,'CPU threads; bounded scheduler;',
+              'KV blocks',self.cache_profile.blocks,'prefill batch',PREFILL_BATCH_TOKENS,
+              'context limit',self.cache_profile.context,flush=True)
         self.tokenizer=self.pipe.get_tokenizer()
         print('Resident native OpenVINO CPU model ready:',role,flush=True)
 
     def generate_raw(self,messages,tokens):
-        from deepthort_local.context_compaction import fit_native
+        from deepthort_local.context_compaction import fit_native_output
         def prepare(current):
             history=self.genai.ChatHistory()
             for message in model_messages(self.role,current):history.append(message)
@@ -116,7 +121,11 @@ class Engine:
             rendered=self.tokenizer.apply_chat_template(history,add_generation_prompt=True)
             encoded=self.tokenizer.encode(rendered,add_special_tokens=False)
             return history,int(encoded.input_ids.shape[-1])
-        history,count,removed=fit_native(messages,tokens,MAX_CONTEXT_TOKENS,prepare)
+        requested=tokens
+        history,count,removed,tokens=fit_native_output(messages,tokens,self.cache_profile.context,prepare)
+        if tokens!=requested:
+            print('Native context allocation:',self.role,'window',self.cache_profile.context,
+                  'input',count,'requested output',requested,'admitted output',tokens,flush=True)
         if removed:print('Native context compacted:',removed,'historical exchanges omitted;',count,'input tokens',flush=True)
         config=self.genai.GenerationConfig()
         config.max_new_tokens=tokens
@@ -152,8 +161,8 @@ def smoke_result(role,raw):
     return {'role':role,'native_generation':'passed',
             'exact_arithmetic_reply':'passed' if exact else 'failed'}
 
-def serve(role,port,key):
-    engine=Engine(role)
+def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
+    engine=Engine(role,context)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def setup(self):
@@ -168,7 +177,8 @@ def serve(role,port,key):
         def do_GET(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/health':return self.reply(404,{'error':'Not found'})
-            self.reply(200,{'status':'ok','role':role,'pid':os.getpid(),'backend':'native-openvino-ir-cpu'})
+            self.reply(200,{'status':'ok','role':role,'pid':os.getpid(),'backend':'native-openvino-ir-cpu',
+                'context_tokens':engine.cache_profile.context,'kv_blocks':engine.cache_profile.blocks})
         def do_POST(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})
@@ -212,7 +222,13 @@ def main():
         if result['exact_arithmetic_reply']!='passed':
             print('QUALITY WARNING: exact arithmetic reply failed; native generation passed. Continue installation, then run strict role acceptance.',flush=True)
         return
-    if len(args)!=3 or args[0] not in PROFILES or not args[1].isdigit() or len(args[2])!=64:
+    if len(args) not in (3,4) or args[0] not in PROFILES or not args[1].isdigit() or len(args[2])!=64:
         raise SystemExit('Use supervised Triad broker')
-    serve(args[0],int(args[1]),args[2])
+    context=MAX_CONTEXT_TOKENS
+    if len(args)==4:
+        from deepthort_local.kv_cache_policy import valid_context
+        if not args[3].isdigit() or not valid_context(args[0],int(args[3])):
+            raise SystemExit('Invalid supervised cache profile')
+        context=int(args[3])
+    serve(args[0],int(args[1]),args[2],context)
 if __name__=='__main__':main()

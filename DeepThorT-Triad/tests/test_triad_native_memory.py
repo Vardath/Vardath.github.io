@@ -104,3 +104,30 @@ class NativeMemoryTests(unittest.TestCase):
                            and n.func.attr=='compile_model' and len(n.args)>1
                            and isinstance(n.args[1],ast.Constant) and n.args[1].value=='CPU'
                            for n in ast.walk(tree)))
+
+
+class IndependentCacheProfilesTests(unittest.TestCase):
+    def test_context_admission_and_role_targets(self):
+        from deepthort_local.kv_cache_policy import allocate,config_geometry,GIB,TEXT_ROLES
+        geometry=config_geometry({'num_hidden_layers':24,'num_key_value_heads':4,
+            'head_dim':128,'max_position_embeddings':65536})
+        self.assertEqual(geometry,(65536,49152))
+        weights={r:GIB for r in TEXT_ROLES}
+        shapes={r:geometry for r in TEXT_ROLES}
+        high=allocate((32*GIB,35*GIB,40*GIB,8500),shapes,weights)
+        self.assertEqual(high['janus'].context,32768)
+        self.assertEqual(high['sentinel'].context,16384)
+        self.assertEqual(high['implementation'].blocks,2048)
+        self.assertEqual(high['memory'].context,4096) # dedicated 3 GiB cap
+        self.assertIsNot(high['janus'],high['implementation'])
+        medium=allocate((32*GIB,35*GIB,40*GIB,5000),shapes,weights)
+        self.assertTrue(all(p.context==4096 for p in medium.values()))
+        self.assertTrue(all(p.context==4096 for p in allocate((8*GIB,10*GIB,40*GIB,8500),shapes,weights).values()))
+        self.assertEqual(allocate((32*GIB,35*GIB,40*GIB,8500),{},weights)['janus'].context,4096)
+    def test_scheduler_uses_independent_block_count(self):
+        from deepthort_local.kv_cache_policy import profile
+        p=profile('janus',32768)
+        cfg=bounded_scheduler(SimpleNamespace(SchedulerConfig=SimpleNamespace),p.blocks)
+        self.assertEqual(cfg.num_kv_blocks,2048)
+        self.assertFalse(cfg.enable_prefix_caching)
+        with self.assertRaises(ValueError):profile('sentinel',32768)

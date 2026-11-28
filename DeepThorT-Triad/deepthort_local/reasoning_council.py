@@ -46,7 +46,7 @@ class ReasoningCouncil:
             raise ValueError('Invalid council output budget')
         # Never reuse a verdict produced by an obsolete checkpoint, runtime
         # or output mode, even if the candidate and user specification match.
-        evidence_sha=sha(json.dumps({'schema':'triad-council-model-v3',
+        evidence_sha=sha(json.dumps({'schema':'triad-council-model-v4',
             'evidence':evidence_sha,'model':(MEMORY_PROFILE if assigned=='memory' else PROFILES[assigned])[2],
             'runtime':RUNTIME_VERSION,'tokens':max_tokens,'doctrine':fingerprint(assigned)},sort_keys=True))
         with self._db() as db:
@@ -69,7 +69,10 @@ class ReasoningCouncil:
             else:result=client.chat(call_id,prompt,max_tokens=max_tokens)
         if not isinstance(result,str) or not result.strip():
             raise ValueError(f'{role} model did not supply a reasoning response')
-        result=result.strip()[:1800]
+        # Retain the complete answer; slicing structured JSON at an arbitrary
+        # character offset causes false invalid selections and unrecoverable
+        # cached responses. Consumers still validate the whole contract.
+        result=result.strip()
         with self._db() as db:
             db.execute('''INSERT OR IGNORE INTO deliberations
                 (evidence_sha,role,prompt_sha,answer,recorded_at) VALUES(?,?,?,?,?)''',
