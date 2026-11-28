@@ -369,6 +369,8 @@ class DeepThorTDesktop(tk.Tk):
         except (OSError, ValueError):pass
         self._theme()
         self._make_ui()
+        from deepthort_local.text_context_menu import install as install_text_menu
+        self._text_context_menu=install_text_menu(self)
         self._tooltip_handles = install_tooltips(self)
         self.bind_all('<F1>',lambda _event: self._open_user_guide(),add='+')
         self._restore_project()
@@ -607,6 +609,7 @@ class DeepThorTDesktop(tk.Tk):
         # original window geometry, which users need for remote desktop.
         self.input.bind('<Control-Shift-O>',self._import_large_specification)
         self.input.bind('<Control-Shift-o>',self._import_large_specification)
+        self.input._text_menu_extra=self._spec_import_menu_actions
         self.input.bind('<Button-3>',self._show_spec_import_menu)
         ca=ttk.Frame(chat);ca.pack(fill='x',pady=7)
         self.chat_actions=ca
@@ -3324,15 +3327,15 @@ class DeepThorTDesktop(tk.Tk):
     def _send(self):
         self._queue_input('chat')
 
-    def _show_spec_import_menu(self,event):
-        menu=tk.Menu(self,tearoff=False)
-        menu.add_command(label='Import large specification (TXT / MD / JSON)…',
-                         command=self._import_large_specification)
+    def _spec_import_menu_actions(self):
+        actions=[('Import large specification (TXT / MD / JSON)…',
+                  self._import_large_specification)]
         if self.imported_spec_source:
-            menu.add_command(label='Clear imported specification',
-                             command=self._clear_imported_specification)
-        menu.tk_popup(event.x_root,event.y_root)
-        menu.grab_release()
+            actions.append(('Clear imported specification',self._clear_imported_specification))
+        return actions
+
+    def _show_spec_import_menu(self,event):
+        return self._text_context_menu.popup(event)
 
     def _import_large_specification(self,event=None):
         chosen=filedialog.askopenfilename(parent=self,title='Import full offline project specification',
