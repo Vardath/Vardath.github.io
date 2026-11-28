@@ -23,6 +23,7 @@ from capability.pretrain import atomic_save, file_hash, load_training_checkpoint
 from vardath_chat.model import ModelConfig, ScratchTransformer
 
 FORMAT = 'vardath-instruct-v04'
+OBJECTIVE = 'all-assistant-turns-v1'
 ROLE = {'system':'<|system|>', 'user':'<|user|>', 'assistant':'<|assistant|>'}
 
 
@@ -33,16 +34,19 @@ def encode_chat(messages: list[dict], tokenizer: ByteBPE) -> tuple[list[int],lis
     if not any(m.get('role')=='user' for m in messages[:-1]):
         raise ValueError('No user message before final assistant')
     ids = [tokenizer.special['<|bos|>']]
+    supervised = [False]
     for index,msg in enumerate(messages):
         if not isinstance(msg,dict) or msg.get('role') not in ROLE or not isinstance(msg.get('content'),str):
             raise ValueError('Malformed chat message')
         ids.append(tokenizer.special[ROLE[msg['role']]])
-        if index == len(messages)-1:
-            start_target = len(ids)
-        ids.extend(tokenizer.encode(msg['content']))
-    ids.append(tokenizer.special['<|eos|>'])
-    labels = ids[1:]
-    labels[:start_target-1] = [-100] * (start_target-1)
+        supervised.append(False)
+        tokens = tokenizer.encode(msg['content'])
+        ids.extend(tokens)
+        supervised.extend([msg['role']=='assistant'] * len(tokens))
+        if msg['role']=='assistant':
+            ids.append(tokenizer.special['<|eos|>'])
+            supervised.append(True)
+    labels = [token if target else -100 for token,target in zip(ids[1:],supervised[1:])]
     if not any(x!=-100 for x in labels):
         raise ValueError('No assistant target tokens')
     return ids[:-1], labels
@@ -135,7 +139,7 @@ def train_instruct(*,data:Path,tokenizer_path:Path,output:Path,
     else:
         cfg=ModelConfig(vocab_size=tok.vocab_size,context_size=context_size,width=width,layers=layers,heads=heads)
     origin_hash=file_hash(base_checkpoint) if base_checkpoint else None
-    immutable={'data_hashes':data_files,'tokenizer_hash':file_hash(tokenizer_path),'origin_hash':origin_hash,
+    immutable={'objective':OBJECTIVE,'data_hashes':data_files,'tokenizer_hash':file_hash(tokenizer_path),'origin_hash':origin_hash,
                'batch':batch,'lr':lr,'seed':seed,'early_stop_evals':early_stop_evals,'min_delta':min_delta}
     if resume and not output.is_file():
         raise FileNotFoundError('No instruction checkpoint to resume')
@@ -236,6 +240,8 @@ def reply(weights:Path,tokenizer_path:Path,messages:list[dict],max_new_tokens:in
             raise ValueError('Malformed message')
         ids.append(tok.special[ROLE[m['role']]])
         ids.extend(tok.encode(m['content']))
+        if m['role']=='assistant' and state['immutable'].get('objective')==OBJECTIVE:
+            ids.append(tok.special['<|eos|>'])
     ids.append(tok.special['<|assistant|>'])
     output=[]
     generator=torch.Generator().manual_seed(seed)
