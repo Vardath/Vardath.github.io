@@ -268,6 +268,10 @@ def main():
     t.add_argument('--checkpoint',type=Path,required=True)
     t.add_argument('--base',type=Path)
     t.add_argument('--steps',type=int,default=150)
+    t.add_argument('--width',type=int,default=96)
+    t.add_argument('--layers',type=int,default=3)
+    t.add_argument('--heads',type=int,default=4)
+    t.add_argument('--context-size',type=int,default=1024)
     t.add_argument('--batch',type=int,default=4)
     t.add_argument('--threads',type=int,default=2)
     t.add_argument('--lr',type=float,default=0.0003)
@@ -290,6 +294,7 @@ def main():
     if args.cmd=='train':
         result=train_instruct(data=args.data,tokenizer_path=args.tokenizer,output=args.checkpoint,
                         base_checkpoint=args.base,steps=args.steps,batch=args.batch,threads=args.threads,
+                        width=args.width,layers=args.layers,heads=args.heads,context_size=args.context_size,
                         lr=args.lr,seed=args.seed,resume=args.resume,save_every=args.save_every,
                         eval_every=args.eval_every,early_stop_evals=args.early_stop_evals,min_delta=args.min_delta)
         print(json.dumps(result,indent=2))
