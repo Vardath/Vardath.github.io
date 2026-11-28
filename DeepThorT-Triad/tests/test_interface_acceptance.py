@@ -100,6 +100,63 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.assertTrue(app.input.bind('<Control-Return>'))
         self.assertTrue(app.input.bind('<Control-Shift-Return>'))
 
+    def test_native_text_context_menus_and_readonly_protection(self):
+        import tkinter as tk
+        from tkinter import ttk
+        from deepthort_local.text_context_menu import select_all
+        app=self.app
+        controller=app._text_context_menu
+        self.assertIs(controller,app._native_text_context_menu)
+        self.assertTrue(app.bind_class('Text','<Button-3>'))
+        self.assertTrue(app.bind_class('TEntry','<Shift-F10>'))
+        def labels(menu):
+            return {menu.entrycget(i,'label'):i for i in range(menu.index('end')+1)
+                    if menu.type(i)=='command'}
+        def invoke(menu,name):
+            menu.invoke(labels(menu)[name])
+        app.input.delete('1.0','end')
+        app.input.insert('1.0','Clipboard fixture')
+        select_all(app.input)
+        menu=controller.populate(app.input)
+        self.assertIn('Import large specification (TXT / MD / JSON)…',labels(menu))
+        self.assertIn('Undo',labels(menu))
+        invoke(menu,'Copy')
+        self.assertEqual(app.clipboard_get(),'Clipboard fixture')
+        invoke(menu,'Cut')
+        self.assertEqual(app.input.get('1.0','end-1c'),'')
+        app.input.focus_force()
+        invoke(controller.populate(app.input),'Paste')
+        self.assertEqual(app.input.get('1.0','end-1c'),'Clipboard fixture')
+        viewer=app.chat_history
+        viewer.config(state='normal');viewer.delete('1.0','end');viewer.insert('1.0','Read only')
+        viewer.config(state='disabled')
+        select_all(viewer)
+        menu=controller.populate(viewer)
+        for item in ('Cut','Paste','Delete'):
+            self.assertEqual(menu.entrycget(labels(menu)[item],'state'),'disabled')
+            invoke(menu,item)
+        invoke(menu,'Copy')
+        self.assertEqual(app.clipboard_get(),'Read only')
+        self.assertEqual(viewer.get('1.0','end-1c'),'Read only')
+        self.assertEqual(str(viewer.cget('state')),'disabled')
+        dialog=tk.Toplevel(app)
+        self.addCleanup(dialog.destroy)
+        entry=ttk.Entry(dialog);entry.pack();entry.insert(0,'Dialog text')
+        select_all(entry)
+        invoke(controller.populate(entry),'Copy')
+        self.assertEqual(app.clipboard_get(),'Dialog text')
+        protected=ttk.Entry(dialog,show='*');protected.pack();protected.insert(0,'Private fixture')
+        select_all(protected)
+        menu=controller.populate(protected)
+        for item in ('Copy','Cut'):
+            self.assertEqual(menu.entrycget(labels(menu)[item],'state'),'disabled')
+        self.assertEqual(app.clipboard_get(),'Dialog text')
+        readonly=ttk.Entry(dialog);readonly.insert(0,'Fixed');readonly.config(state='readonly')
+        select_all(readonly)
+        menu=controller.populate(readonly)
+        self.assertEqual(menu.entrycget(labels(menu)['Paste'],'state'),'disabled')
+        self.assertEqual(readonly.get(),'Fixed')
+
     def test_failed_refresh_clears_previous_workspace_records(self):
         app=self.app
         app.command_centre.render('previous',
