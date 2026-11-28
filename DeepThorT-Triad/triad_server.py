@@ -30,7 +30,8 @@ def validate(body,default):
     if sum(len(m['content']) for m in messages)>15000 or messages[-1]['role']!='user':
         raise ValueError('Context exceeds bounded profile')
     tokens=body.get('max_tokens',96)
-    if type(tokens) is not int or not 1<=tokens<=768:raise ValueError('Invalid token limit')
+    from deepthort_local.context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+    if type(tokens) is not int or not 1<=tokens<=MAX_REQUEST_OUTPUT_TOKENS:raise ValueError('Invalid token limit')
     return role,[{'role':m['role'],'content':m['content']} for m in messages],tokens
 
 def command(role,port,key):

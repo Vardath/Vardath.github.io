@@ -107,7 +107,7 @@ class Engine:
         print('Resident native OpenVINO CPU model ready:',role,flush=True)
 
     def generate_raw(self,messages,tokens):
-        from deepthort_local.context_compaction import fit_native
+        from deepthort_local.context_compaction import fit_native_output
         def prepare(current):
             history=self.genai.ChatHistory()
             for message in model_messages(self.role,current):history.append(message)
@@ -116,7 +116,7 @@ class Engine:
             rendered=self.tokenizer.apply_chat_template(history,add_generation_prompt=True)
             encoded=self.tokenizer.encode(rendered,add_special_tokens=False)
             return history,int(encoded.input_ids.shape[-1])
-        history,count,removed=fit_native(messages,tokens,MAX_CONTEXT_TOKENS,prepare)
+        history,count,removed,tokens=fit_native_output(messages,tokens,MAX_CONTEXT_TOKENS,prepare)
         if removed:print('Native context compacted:',removed,'historical exchanges omitted;',count,'input tokens',flush=True)
         config=self.genai.GenerationConfig()
         config.max_new_tokens=tokens

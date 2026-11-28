@@ -177,7 +177,9 @@ class LocalModelClient:
         if not isinstance(prompt,str) or not prompt.strip(): raise ValueError('prompt required')
         if visible_prompt is not None and (not isinstance(visible_prompt,str) or not visible_prompt.strip()):
             raise ValueError('visible_prompt must be non-empty text')
-        if not 1 <= max_tokens <= 768: raise ValueError('max_tokens must be 1..768')
+        from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+        if type(max_tokens) is not int or not 1 <= max_tokens <= MAX_REQUEST_OUTPUT_TOKENS:
+            raise ValueError(f'max_tokens must be 1..{MAX_REQUEST_OUTPUT_TOKENS}')
         role=triad_role or self.role
         if role not in PROFILES:raise ValueError('Unknown Triad role')
         # The native worker binds its trusted role independently of caller instructions.

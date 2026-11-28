@@ -43,6 +43,14 @@ def project_kind(request: str) -> str:
         request, re.I)
     if actual_android_game and not explicit_x4_mod:
         return 'android_game'
+    # Explicit standalone creation or inspiration is not an extension request.
+    standalone = re.search(
+        r'\b(?:original\s+(?:2d\s+)?(?:game|universe)|standalone\s+(?:2d\s+)?game|'
+        r'(?:develop|create|build|make)\s+(?:a\s+)?(?:fully\s+playable[,\s]+)?(?:single-player[,\s]+)?(?:two-dimensional|2d)\b|'
+        r'(?:conceptual\s+)?inspiration\s+from\s+[^\n]{0,120}x4|'
+        r'game\s+like\s+x4)\b', request, re.I)
+    if standalone and not explicit_x4_mod and not extension_id(request):
+        return 'game'
     if re.search(r'\b(?:x4(?::?\s+foundations)?|egosoft|xenon\s+pe)\b', request, re.I):
         return 'x4'
     if re.search(r'\b(?:game|faction command|apk)\b', request, re.I) and re.search(

@@ -1,10 +1,25 @@
 import tempfile,unittest
 from contextlib import closing
 from pathlib import Path
-from deepthort_local.agent_plan import parse_build_plan,PlanError
+from deepthort_local.agent_plan import parse_build_plan,PlanError,project_kind
 from deepthort_local.job_queue import JobStore
 
 class AgentPlanTests(unittest.TestCase):
+ def test_original_game_is_not_x4_mod(self):
+  from deepthort_local.x4_sources import x4_request_in_context
+  text='Develop a fully playable, single-player, two-dimensional science-fiction game. Take conceptual inspiration from X4: Foundations and RimWorld. Develop an original universe.'
+  self.assertEqual(project_kind(text),'game')
+  self.assertFalse(x4_request_in_context(text))
+  self.assertEqual(project_kind('Develop an X4 Foundations mod for Xenon PE'),'x4')
+  with tempfile.TemporaryDirectory() as td:
+   self.assertEqual(parse_build_plan('{"files":[{"path":"game/main.gd","description":"Game loop"}]}',td,request=text,fragment=True)[0]['path'],'game/main.gd')
+ def test_native_output_uses_actual_remaining_context(self):
+  from deepthort_local.context_compaction import fit_native_output
+  messages=[{'role':'system','content':'system'},{'role':'user','content':'exact request'}]
+  history,count,removed,budget=fit_native_output(messages,2048,4096,lambda m:(m,2600))
+  self.assertEqual(history,messages)
+  self.assertEqual((count,removed,budget),(2600,0,1496))
+
  def test_parse_valid_and_no_escape(self):
   with tempfile.TemporaryDirectory() as td:
    result=parse_build_plan('{"files":[{"path":"src/main.py","description":"Main program"},{"path":"test_main.py","description":"Unit tests"}]}',td)

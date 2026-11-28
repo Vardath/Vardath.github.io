@@ -9,6 +9,7 @@ from __future__ import annotations
 from contextlib import closing
 import hashlib
 import json
+import re
 import sqlite3
 from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
@@ -57,6 +58,8 @@ class SpecificationIndex:
                 CREATE TABLE IF NOT EXISTS specification_index (
                   request_id INTEGER PRIMARY KEY, source_sha256 TEXT NOT NULL,
                   character_count INTEGER NOT NULL, section_count INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS specification_review_domains (
+                  request_id INTEGER PRIMARY KEY, domain TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS specification_sections (
                   request_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
                   start_char INTEGER NOT NULL, end_char INTEGER NOT NULL,
@@ -134,6 +137,23 @@ class SpecificationIndex:
                                     for i,(start,end) in enumerate(spans)])
         return self.status(request_id,original)
 
+    def ensure_review_domain(self, request_id, original):
+        """Retire (do not delete) legacy proposals potentially generated under
+        the old X4-only classification. Keep exact original and source hashes.
+        """
+        domain=project_kind(original)
+        with self._db() as db:
+            old=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',
+                           (request_id,)).fetchone()
+            ambiguous_legacy=(old is None and domain in ('game','android_game') and
+                re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',original,re.I))
+            if ambiguous_legacy or (old and old[0]!=domain):
+                db.execute("INSERT OR IGNORE INTO retired_section_proposals "
+                           "SELECT request_id,ordinal,section_sha256,steps_json FROM specification_sections "
+                           "WHERE request_id=? AND steps_json<>''",(request_id,))
+                db.execute("UPDATE specification_sections SET steps_json='' WHERE request_id=?",(request_id,))
+            db.execute('INSERT OR REPLACE INTO specification_review_domains VALUES (?,?)',(request_id,domain))
+
     def inherit_exact_progress(self, request_id: int, original: str,
                                project: str | Path, chat_id: str) -> int:
         """Recover old indexed sections only from the exact original workspace.
@@ -161,6 +181,10 @@ class SpecificationIndex:
         if any(row[5] for row in dest):
             return 0
         for old_id in candidates:
+            if project_kind(original) in ('game','android_game') and re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',original,re.I):
+                with self._db() as db:
+                    domain=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',(old_id,)).fetchone()
+                if not domain or domain[0]!=project_kind(original):continue
             try:
                 source = self._verified_rows(old_id, original)
             except ValueError:
@@ -446,6 +470,8 @@ class SpecificationIndex:
           'These declarations require source inspection later and never prove acceptance. '
           'No markdown, no invented game IDs, no claims of execution. Do not modify the original specification.\n'
           f'UNMODIFIED SPECIFICATION SECTION {row["ordinal"]+1} (chars {row["start"]}:{row["end"]}):\n')
+        if project_kind(original) in ('game','android_game'):
+            context='ORIGINAL STANDALONE GAME. References to other games are inspiration only; do not propose their mod or extension files.\n'+context
         prompt=context+row['text']+'\nEND OF SPECIFICATION SECTION.\n'
         if project_kind(original) == 'x4':
             from .indexed_roadmap_repair import x4_section_prompt
@@ -582,6 +608,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
     if not 1<=max_rounds<=40:
         raise ValueError('Planning attempts must be 1..40')
     index.index(request_id,original)
+    index.ensure_review_domain(request_id,original)
     if chat_id:
         inherited=index.inherit_exact_progress(request_id,original,project,chat_id)
         if inherited and stage:
@@ -597,6 +624,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
     reviewed_this_batch=0
     consecutive_invalid=0
     last_rejection=''
+    rejected_replies=set()
     while True:
         if cancelled and cancelled():
             raise PlanError('Planning stopped by user; indexed specification remains saved')
@@ -629,7 +657,12 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             from .amendment_context import attach_history
             prompt=attach_history(prompt,project,prior_steps,row['text'],max_chars=7500)
         if last_rejection and not variant:
-            note = '\nPrevious proposal rejected: ' + last_rejection[:240]
+            # Change the actual inference packet and budget on retry; deterministic
+            # identical calls after a truncated JSON answer cannot make progress.
+            recovery=('Return a complete JSON object, with concise descriptions.',
+                      'Propose one concrete relative file with a short description. Close every JSON bracket.',
+                      'Return one minimal valid file proposal; avoid prose, code fences and reasoning text.')
+            note = '\nPrevious proposal rejected: ' + last_rejection[:240] + '\n'+recovery[min(consecutive_invalid-1,2)]
             if len(prompt+note) <= 7500:
                 prompt += note
         # A new user message may arrive while the first ONNX inference runs.
@@ -653,8 +686,12 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             prompt+=fit(recalled,budget)
         lookup=getattr(client,'completed_exchange',None)
         response=lookup(exchange,prompt) if callable(lookup) else None
+        # No tiny 224-token X4 or 640-token general planning ceiling.
+        # Request progressively more room; the native tokenizer limits only
+        # what can actually fit in its context. The exact source is preserved.
+        budget=(1024,1536,2048)[min(consecutive_invalid,2)]
         if response is None:
-            response=client.chat(exchange,prompt,max_tokens=64 if variant else (224 if x4 else 640))
+            response=client.chat(exchange,prompt,max_tokens=budget)
         if checkpoint:
             checkpoint.received(instruction, exchange, prompt, response)
         section_calls+=1
@@ -668,14 +705,17 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             reviewed_this_batch+=1
             consecutive_invalid=0
             last_rejection=''
+            rejected_replies.clear()
         except PlanError as exc:
             consecutive_invalid+=1
             last_rejection=str(exc)
             if stage:stage(f'Large specification section {row["ordinal"]+1} rejected: {exc}')
-            if continuous and consecutive_invalid>=8:
-                raise PlanError('Large-document review paused after 8 invalid model replies '
-                    'without a reviewed section. Original sections and saved proposals '
-                    'remain intact; further identical inference is not productive.') from exc
+            repeated=(budget,response.strip()) in rejected_replies
+            rejected_replies.add((budget,response.strip()))
+            if continuous and budget==2048 and repeated:
+                raise PlanError('Large-document review paused because the largest available output '
+                    'budget and revised prompt repeated an invalid answer. Original sections and '
+                    'saved proposals remain intact; retry can resume after correction.') from exc
     progress=index.status(request_id,original)
     if progress['pending']:
         raise PlanError(f'Large specification stored without truncation: {progress["reviewed"]}/{progress["sections"]} '
