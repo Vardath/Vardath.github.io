@@ -95,13 +95,15 @@ class Engine:
         self.role=role
         self.lock=threading.Lock()
         # Native IR directory only. No GGUF, remote code, or runtime fallback.
-        properties={'INFERENCE_NUM_THREADS':1,'NUM_STREAMS':1,'ENABLE_MMAP':False}
+        from deepthort_local.resource_policy import native_thread_budget
+        threads=native_thread_budget(os.cpu_count() or 1)
+        properties={'INFERENCE_NUM_THREADS':threads,'NUM_STREAMS':1,'ENABLE_MMAP':False}
         # All three replacement checkpoints use conventional attention.
         # Retain the shared worker-memory cap and explicit cache bounds.
         properties['scheduler_config']=bounded_scheduler(genai)
         properties['KV_CACHE_PRECISION']='u8'
         self.pipe=genai.LLMPipeline(str(model_path(role)),'CPU',**properties)
-        print('Native profile:',role,'one CPU thread; bounded scheduler;',
+        print('Native profile:',role,threads,'CPU threads; bounded scheduler;',
               'KV blocks',KV_BLOCKS,'prefill batch',PREFILL_BATCH_TOKENS,
               'context limit',MAX_CONTEXT_TOKENS,flush=True)
         self.tokenizer=self.pipe.get_tokenizer()

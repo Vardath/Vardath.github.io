@@ -132,3 +132,20 @@ class LiveMemoryHarnessTests(unittest.TestCase):
             cancel=threading.Event();cancel.set()
             result=exercise(lambda:busy,123,cancel,client_factory=Fixture,idle_wait_seconds=2)
             self.assertEqual(result['status'],'cancelled',result)
+
+
+class MemoryFormatRecoveryTests(unittest.TestCase):
+    def test_retry_malformed_selection_preserves_independent_oracle(self):
+        from unittest.mock import patch
+        class Recover(Fixture):
+            def __init__(self,path):
+                self.first=True
+            def chat_as(self,role,session,prompt,max_tokens):
+                if self.first:
+                    self.first=False
+                    return '{"keep":['
+                return super().chat_as(role,session,prompt,max_tokens)
+        with patch('deepthort_local.live_memory_probe.resident_roles',side_effect=lambda h,p:h['models']):
+            result=exercise(health,123,threading.Event(),client_factory=Recover)
+        self.assertEqual(result['status'],'passed',result)
+        self.assertEqual(result['evidence']['memory_cases']['ownership']['selected_ids'],['N1'])

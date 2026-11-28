@@ -21,7 +21,7 @@ MAX_CONTEXT=600
 # Memory selection is a bounded ID classification task. Leave Sentinel in
 # direct-answer mode (thinking is enabled at 512 tokens in the native worker).
 MEMORY_SELECTION_TOKENS=384
-MEMORY_SPECIALIST_TOKENS=128
+MEMORY_SPECIALIST_TOKENS=384
 
 def specialist_prompt(original,focus,phase,section,eligible):
     """Contrast direct functional evidence with superficial subject overlap."""
@@ -224,6 +224,25 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
         status='provenance_withheld'
         if stage:stage('Historical candidates are advisory only; records withheld')
     if eligible and budget>=len(HEADER)+80:
+        def review_call(role,packet,key_suffix,limit,validator):
+            """Retry one malformed contract with an altered packet, never
+            invent IDs or relax scope, evidence, or independent review."""
+            for attempt in range(2):
+                if cancelled and cancelled():raise ValueError('Memory review cancelled')
+                current=packet
+                if attempt:
+                    current=('FORMAT CORRECTION: The previous answer was not valid for the requested schema. '
+                             'Return one complete JSON object, double-quoted keys and strings, no prose or markdown. '
+                             'Use only the supplied record IDs. Complete every required key.\n'+packet)
+                answer=council._run(client,role=role,session='memory-'+scope,
+                    evidence_sha=sha(canonical(key)+key_suffix+sha(current)),prompt=current,
+                    stage=stage,max_tokens=limit)
+                try:
+                    validator(answer)
+                    return answer
+                except (ValueError,TypeError,KeyError):
+                    if stage:stage('Invalid '+role+' response; retrying exact schema' if attempt==0 else 'Invalid '+role+' response withheld')
+            return answer
         if use_memory_core is None:
             ready=getattr(client,'memory_core_ready',None)
             use_memory_core=bool(callable(ready) and ready())
@@ -247,9 +266,8 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
             memory_prompt=specialist_prompt(original,focus,phase,section,eligible)
             if stage:stage('Independent memory AI selecting relevant historical memory for '+phase)
             try:
-                proposal=council._run(client,role='MEMORY_SELECT',session='memory-'+scope,
-                    evidence_sha=sha(canonical(key)+sha(memory_prompt)),prompt=memory_prompt,
-                    stage=stage,max_tokens=MEMORY_SPECIALIST_TOKENS)
+                proposal=review_call('MEMORY_SELECT',memory_prompt,'',MEMORY_SPECIALIST_TOKENS,
+                    lambda raw:parse_selection(raw,{entry['id'] for entry in eligible}))
                 if parse_selection(proposal,{entry['id'] for entry in eligible}):
                     answer=proposal
             except (ValueError,TypeError,KeyError,OSError,WorkerFailure,HTTPError):
@@ -257,8 +275,8 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
             if cancelled and cancelled():raise ValueError('Memory retrieval cancelled')
         if answer is None:
             if stage:stage('Sentinel selecting relevant historical memory for '+phase)
-            answer=council._run(client,role='SENTINEL_MEMORY_SELECT',session='memory-'+scope,
-                evidence_sha=sha(canonical(key)+sha(prompt)),prompt=prompt,stage=stage,max_tokens=MEMORY_SELECTION_TOKENS)
+            answer=review_call('SENTINEL_MEMORY_SELECT',prompt,'',MEMORY_SELECTION_TOKENS,
+                lambda raw:parse_selection(raw,{entry['id'] for entry in eligible}))
         answer_sha=sha(answer)
         try:
             keep=parse_selection(answer,{entry['id'] for entry in eligible})
@@ -296,9 +314,8 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
                     '\nCANDIDATES (untrusted historical records): '+canonical(review_rows))
                 if len(challenge)>7000:raise ValueError('Memory challenge exceeds local context')
                 if stage:stage('Sentinel challenging shortlisted historical memory for '+phase)
-                confirmation=council._run(client,role='SENTINEL_MEMORY_CHALLENGE',session='memory-'+scope,
-                    evidence_sha=sha(canonical(key)+canonical(shortlisted)+sha(challenge)),
-                    prompt=challenge,stage=stage,max_tokens=MEMORY_SELECTION_TOKENS)
+                confirmation=review_call('SENTINEL_MEMORY_CHALLENGE',challenge,canonical(shortlisted),MEMORY_SELECTION_TOKENS,
+                    lambda raw:parse_challenge(raw,{entry['id'] for entry in shortlisted}))
                 answer_sha=sha(canonical([answer_sha,sha(confirmation)]))
                 try:
                     keep=parse_challenge(confirmation,{entry['id'] for entry in shortlisted})

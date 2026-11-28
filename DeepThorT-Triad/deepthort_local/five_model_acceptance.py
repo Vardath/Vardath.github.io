@@ -48,7 +48,7 @@ def exercise(health,pid,ask,root,*,cancelled=lambda:False,notify=lambda message:
                 stages[name]={'role':role,'status':'failed','reason':'invalid structured reply'}
                 return 'failed',None
             status='passed' if equal(obj,expected) else 'failed'
-            stages[name]={'role':role,'status':status}
+            stages[name]={'role':role,'status':status,'reason':'exact_match' if status=='passed' else 'valid_json_incorrect_value'}
             return status,obj
         except Exception as exc:
             stages[name]={'role':role,'status':'blocked','error_type':type(exc).__name__}
@@ -60,7 +60,7 @@ def exercise(health,pid,ask,root,*,cancelled=lambda:False,notify=lambda message:
     context=records[recall['keep'][0]]
     status,plan=stage('plan','janus',SPEC+' Recalled amendment: '+context+' Return only JSON keys bpm, pitches (integer array), ticks (integer duration).',PLAN)
     if status!='passed':return finish(status,'JANUS plan did not satisfy the amended specification')
-    status,score=stage('implementation','implementation','Convert this approved MIDI plan to JSON containing exactly bpm and notes (pairs [pitch,ticks]): '+json.dumps(plan),EXPECTED)
+    status,score=stage('implementation','implementation','Convert the approved MIDI plan below into one complete JSON object. The only keys are "bpm" (integer) and "notes" (an array of two-integer arrays, one per pitch in order; each pair is pitch then duration in ticks). Output no markdown, prose, code or additional keys. Approved plan: '+json.dumps(plan),EXPECTED)
     if status!='passed':return finish(status,'Granite score contract failed the independent oracle')
     wrong={'bpm':90,'notes':score['notes']}
     status,_=stage('reject_defect','sentinel',SPEC+' Amendment: '+context+' Candidate score: '+json.dumps(wrong)+' Independently review. Return only JSON {"verdict":"accept or reject","fields":["mismatched field names"]}.',{'verdict':'reject','fields':['bpm']})

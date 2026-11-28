@@ -76,3 +76,15 @@ class TriadTests(unittest.TestCase):
         with patch('triad_server.time.monotonic',return_value=35):p.activate_resident_pool()
         with patch('triad_server.time.monotonic',return_value=1000):
             self.assertEqual(p.status(False)['loading_seconds'],25)
+
+
+class NativeThreadAllocationTests(unittest.TestCase):
+    def test_native_threads_scale_without_removing_os_cap(self):
+        from deepthort_local.resource_policy import native_thread_budget
+        self.assertEqual(native_thread_budget(1),1)
+        self.assertEqual(native_thread_budget(8),2)
+        self.assertEqual(native_thread_budget(16),4)
+        self.assertEqual(native_thread_budget(32),7)
+        self.assertEqual(native_thread_budget(None),1)
+        self.assertEqual(native_thread_budget(16,workers=5),3)
+        with self.assertRaises(ValueError):native_thread_budget(8,workers=0)

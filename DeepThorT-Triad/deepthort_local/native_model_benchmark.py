@@ -9,9 +9,9 @@ from .memory_core_probe import resident_memory
 from .triad_collaboration import decode
 
 TASKS=(
-    ('arithmetic','Return only JSON {"answer": integer}. A ship moves at 120 units per second for 7 seconds, then 80 units per second for 3 seconds. Total distance?',{'answer':1080}),
+    ('arithmetic','A ship moves at 120 units per second for 7 seconds, then 80 units per second for 3 seconds. Calculate total distance. Return one valid JSON object with exactly the key "answer" and a numeric integer value. No units, prose or markdown.',{'answer':1080}),
     ('amendment','Original specification: cargo 80, crew 6, owner NPC. Amendment: owner player, cargo 120. Return exactly JSON keys cargo, crew, owner with final values.',{'cargo':120,'crew':6,'owner':'player'}),
-    ('selection','Goal: repair a broken save-game owner field. Records: A: save-game reload resets owner; B: interface color blue. Return only JSON {"keep":["relevant record ID"]}.',{'keep':['A']}),
+    ('selection','Goal: repair a broken save-game owner field. Records: A: save-game reload resets owner; B: interface color blue. Return one valid JSON object with exactly the key "keep", an array containing only relevant record IDs. No prose or markdown.',{'keep':['A']}),
 )
 ROLES=tuple(ALL_PROFILES)
 
@@ -46,10 +46,13 @@ def exercise(health,pid,ask,*,cancelled=lambda:False,notify=lambda stage:None,cl
                         answer=ask(role,prompt,128,repeat,ident)
                         obj=decode(answer)
                         status='passed' if json.dumps(obj,sort_keys=True)==json.dumps(expected,sort_keys=True) else 'failed'
-                    except (ValueError,TypeError):status='failed'
-                    except Exception:status='blocked'
+                        finding='correct' if status=='passed' else 'valid_json_incorrect_value'
+                    except (ValueError,TypeError):
+                        status='failed';finding='invalid_structured_reply'
+                    except Exception as exc:
+                        status='blocked';finding='transport_or_inference_'+type(exc).__name__
                     elapsed=round(max(0,clock()-start),3)
-                    row['cases'].append({'task':ident,'repeat':repeat+1,'status':status,'elapsed_seconds':elapsed})
+                    row['cases'].append({'task':ident,'repeat':repeat+1,'status':status,'elapsed_seconds':elapsed,'finding':finding})
                     if cancelled():return finish('cancelled','Benchmark cancelled after request')
                     if not stable():return finish('inconclusive','Worker or memory policy changed during benchmark')
                 except Exception:return finish('blocked','Worker health unavailable during benchmark')

@@ -52,7 +52,10 @@ def main():
         time.sleep(.1)
     import openvino_genai as genai
     with measured(ROOT/'state','gemma','creative_load'):
-        pipe=genai.VLMPipeline(str(path()),'CPU',INFERENCE_NUM_THREADS=1,NUM_STREAMS=1)
+        from deepthort_local.resource_policy import native_thread_budget
+        import os
+        threads=native_thread_budget(os.cpu_count() or 1,workers=5)
+        pipe=genai.VLMPipeline(str(path()),'CPU',INFERENCE_NUM_THREADS=threads,NUM_STREAMS=1)
     config=genai.GenerationConfig()
     config.max_new_tokens=512
     config.do_sample=False
