@@ -119,7 +119,11 @@ class Engine:
             rendered=self.tokenizer.apply_chat_template(history,add_generation_prompt=True)
             encoded=self.tokenizer.encode(rendered,add_special_tokens=False)
             return history,int(encoded.input_ids.shape[-1])
+        requested=tokens
         history,count,removed,tokens=fit_native_output(messages,tokens,MAX_CONTEXT_TOKENS,prepare)
+        if tokens!=requested:
+            print('Native context allocation:',self.role,'window',MAX_CONTEXT_TOKENS,
+                  'input',count,'requested output',requested,'admitted output',tokens,flush=True)
         if removed:print('Native context compacted:',removed,'historical exchanges omitted;',count,'input tokens',flush=True)
         config=self.genai.GenerationConfig()
         config.max_new_tokens=tokens

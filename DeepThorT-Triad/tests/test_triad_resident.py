@@ -88,3 +88,16 @@ class NativeThreadAllocationTests(unittest.TestCase):
         self.assertEqual(native_thread_budget(None),1)
         self.assertEqual(native_thread_budget(16,workers=5),3)
         with self.assertRaises(ValueError):native_thread_budget(8,workers=0)
+
+
+class VerificationScopeTests(unittest.TestCase):
+    def test_scope_fails_closed_for_shared_code_and_unknown_changes(self):
+        from ci_scope import classify
+        root='DeepThorT-Triad/'
+        self.assertEqual(classify([root+'README.md']),'docs')
+        self.assertEqual(classify([root+'deepthort_local/ui_help.py',root+'README.md']),'gui')
+        for path in ('desktop_app.py','deepthort_local/lattice_ui.py','tests/test_interface_acceptance.py',
+                     'triad_openvino_worker.py','unknown.md'):
+            self.assertEqual(classify([root+path,root+'README.md']),'full')
+        self.assertEqual(classify(['.github/workflows/deepthort-triad.yml']),'full')
+        self.assertEqual(classify([]),'full')

@@ -1,6 +1,7 @@
 name: DeepThorT Triad source tests
 on:
   push:
+    branches: [main]
     paths:
       - 'DeepThorT-Triad/**'
       - '.github/workflows/deepthort-triad.yml'
@@ -11,8 +12,28 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: deepthort-triad-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      mode: ${{ steps.detect.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python DeepThorT-Triad/ci_scope.py
   source:
+    needs: scope
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -23,36 +44,65 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m compileall -q .
+        if: needs.scope.outputs.mode != 'docs'
       - name: Nordic lattice tool shelf GUI regression
+        if: needs.scope.outputs.mode != 'docs'
         run: xvfb-run -a python -m unittest discover -s tests -p test_lattice_ui.py -v
       - name: Integrated desktop interface acceptance
+        if: needs.scope.outputs.mode != 'docs'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python -m unittest discover -s tests -p test_interface_acceptance.py -v
       - run: python -m unittest discover -s tests -p test_triad_resident.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_triad_collaboration.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_triad_inference_recovery.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_triad_native_memory.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_shared_cap_35.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_production_review_v11.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_specification_guard_v61.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_reviewed_generation_v61.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_task_memory_v13.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_task_memory_v14.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_memory_governor_v21.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_live_memory_v22.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_job_queue.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_skills_v61.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_portable_skills_v15.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_portable_procedures_v16.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_action_guards_v16_1.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_local_mcp_v17.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_mcp_calls_v18.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_task_mcp_v19.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_mcp_stdio_v20.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_design_v61.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_application_workflow_v27.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_local_speech_v28.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_video_visuals_v29.py -v
+        if: needs.scope.outputs.mode == 'full'
       - name: Provision FFmpeg for actual render test
+        if: needs.scope.outputs.mode == 'full'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             # Restrict provisioning to the runner's signed Ubuntu sources.
@@ -64,114 +114,223 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - run: python -m unittest discover -s tests -p test_video_render_v30.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_acquisition_v61.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_chat_capabilities.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_chat_agent.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_residency_wait.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_multimedia_install.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_multimedia_core_probe.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_creative_core_v34.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_memory_core_v35.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_memory_observer_v36.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_native_repair_v37.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_doctrine_v38.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_delegation_v39.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_team_delegation_v40.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_janus_recursive_societies.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_society_workflow_v41.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_reactive_interface_v42.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_task_graph_v42.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_project_assignments_v43.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_ready_roles_v44.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_project_midi_v45.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_adaptive_dispatch_v46.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_memory_duty_v47.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_worker_reports_v48.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_creative_coordination_v49.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_corrective_coordination_v50.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_evidence_coordination_v51.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_worker_notices_v53.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_memory_pending_v54.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_memory_advice_v55.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_independent_project_media_v56.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_dependency_handoff_v57.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_early_media_v58.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_attention_v59.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_dependency_ready_v60.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_branch_holds_v61.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_worker_selection_v62.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_supervision_v63.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_core_deliberation_v64.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_core_continuity_v65.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_conversation_memory_v66.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_technical_preparation_v67.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_gemma_preparation_v68.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_cross_project_memory_v69.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_self_development_v70.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_self_update_preparation_v71.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_self_investigation_v72.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_git_commit_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_interactive_editor_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_integration_suite_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_git_observation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_template_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_dependency_audit_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_source_security_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_application_capability_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_test_coverage_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_performance_profile_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_inference_metrics_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_disk_pressure_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m pip install --no-deps -r requirements-documents.txt
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_pdf_page_edit_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m pip install -r requirements-pdf-production.txt
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_pdf_document_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_pdf_table_extraction_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_document_conversion_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_document_comparison_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m pip install --no-deps -r requirements-spreadsheets.txt
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_spreadsheet_edit_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_database_schema_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_spreadsheet_create_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_spreadsheet_formula_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_csv_processing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_sql_query_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_data_cleaning_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_data_transformation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m pip install -r requirements-presentations.txt
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_presentation_edit_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_presentation_create_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_presentation_template_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_long_form_writing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_word_document_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_bibliography_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_interactive_table_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_chart_creation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_interactive_chart_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_mathematics_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_personal_preferences_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_statistical_analysis_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_exploratory_analysis_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_analytical_report_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_tempo_detection_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_music_metadata_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_musical_key_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_noise_reduction_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_conversion_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_normal_map_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_height_map_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_uv_unwrapping_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_mesh_simplification_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_mesh_conversion_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_composition_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_enhancement_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_logo_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_infographic_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_batch_image_processing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_video_trimming_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_background_removal_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_background_replacement_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - name: Provision local English OCR engine
+        if: needs.scope.outputs.mode == 'full'
         run: |
           if ! command -v tesseract >/dev/null || [ ! -f /usr/share/tesseract-ocr/5/tessdata/eng.traineddata ]; then
             sudo apt-get update
@@ -179,170 +338,335 @@ jobs:
           fi
           tesseract --version
       - run: python -m unittest discover -s tests -p test_ocr_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_knowledge_transfer_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_scheduled_tasks_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_recurring_tasks_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_website_monitor_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_condition_monitor_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_event_triggers_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_search_interpretation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_web_search_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_webpage_retrieval_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_discovery_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_scientific_citations_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_academic_discovery_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_website_crawling_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_owned_window_input.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_multi_source_research_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_source_credibility_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_source_contradictions_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_research_report_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_semantic_vectors_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_knowledge_graph_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_relationship_discovery_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_pdf_diagrams_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_pdf_layout_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_contract_policy_review_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_pdf_visual_quality_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_predictive_modelling_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_scientific_computing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_anomaly_detection_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_time_series_forecast_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_jupyter_notebook_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_live_sqlite_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_api_contract_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_api_testing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_application_monitoring_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_database_migration_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_language_server_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_interface_learning_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_code_refactoring_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_debug_evidence_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_github_pull_request_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_github_release_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_installer_project_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_github_pr_review_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_merge_conflict_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_github_oauth_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_remote_mcp_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_rest_api_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_credential_vault_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_tool_factory_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_secret_redaction_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_github_account_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_webhook_receiver_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_openai_gateway_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_developer_status_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_headless_client_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_task_submission_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_cross_device_notification_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_microphone_input_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_speech_to_text_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_transcription_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_neural_speech_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_multilingual_speech_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_podcast_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audiobook_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_dialogue_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_speaker_diarisation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_restoration_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_source_isolation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_musical_stems_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_instrument_isolation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_to_midi_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_musical_arrangement_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_instrumental_synthesis_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_automated_audio_mixing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_queued_prompt_preparation.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_automated_mastering_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_mesh_retopology_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_blender_mesh_workflow_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_mesh_repair_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_parametric_cad_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_scene_composition_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_automatic_lighting_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_automated_rendering_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_game_asset_optimisation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_automatic_texture_mapping_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_texture_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_pbr_material_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_character_rigging_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_skeletal_animation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_animation_retargeting_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_physics_simulation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_upscaling_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_restoration_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_colourisation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_style_transfer_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_to_image_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_autonomous_gameplay_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_game_balancing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_unreal_integration_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_unity_integration_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_game_modification_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_ide_integration_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_ci_management_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_software_deployment_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_worktree_batch_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_execution_isolation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_restricted_environment_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_game_distribution_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_gmail_read_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_gmail_send_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_gmail_organise_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_drive_storage_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_social_publish_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_reaper_batch_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_album_production_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_plugin_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_image_motion_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_video_background_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_video_style_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_video_object_removal_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_camera_motion_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_lip_sync_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_animation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_video_dubbing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_multilingual_dubbing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_voice_transformation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_voice_cloning_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_custom_voice_design_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_sound_effect_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_ambient_sound_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_singing_voice_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_vocal_harmony_generation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_motion_capture_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_photogrammetry_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_specialist_agents_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_parallel_project_preparation.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_model_routing_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_self_installation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_self_regression_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_project_queue.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_self_rollback_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_network_permissions_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_character_scenes_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_neural_video_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_cinematic_assembly_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_neural_video_transform_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_character_animation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_section_song_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_audio_to_music_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_melody_to_song_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_reference_music_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_song_continuation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_song_section_edit_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_neural_text_mesh_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_neural_image_mesh_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_multi_view_reconstruction_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_gpu_text_inference_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_model_format_conversion_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_model_quantisation_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_remote_computer_control_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_virtual_computer_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_vm_isolation_probe_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_os_sandbox_probe_ability.py -v
+        if: needs.scope.outputs.mode == 'full'
   native-windows:
+    needs: scope
     runs-on: windows-latest
     # Full regression matrix has exceeded the previous 15-minute runner budget.
     # Keep every check and allow normal variability in hosted Windows execution.
@@ -356,16 +680,20 @@ jobs:
         with:
           python-version: '3.11'
       - name: Nordic lattice tool shelf GUI regression
+        if: needs.scope.outputs.mode != 'docs'
         run: python -m unittest discover -s tests -p test_lattice_ui.py -v
       - name: Integrated desktop interface acceptance
+        if: needs.scope.outputs.mode != 'docs'
         run: python -m unittest discover -s tests -p test_interface_acceptance.py -v
       - name: Windows file identity and portable procedures
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_action_guards_v16_1.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_portable_procedures_v16.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Windows local MCP discovery
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_local_mcp_v17.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -374,30 +702,35 @@ jobs:
           python -m unittest discover -s tests -p test_task_mcp_v19.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Windows governed memory
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_memory_governor_v21.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_live_memory_v22.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Application planning and acquisition
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_application_workflow_v27.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_workflow_acquisition_v61.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Local speech synthesis
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_local_speech_v28.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python speech_preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Scene visual assets
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_video_visuals_v29.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python visual_preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Provision FFmpeg for native render test
+        if: needs.scope.outputs.mode == 'full'
         run: |
           if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
             choco install ffmpeg --yes --no-progress
@@ -410,18 +743,21 @@ jobs:
           ffprobe -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Actual capped MP4 render
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_video_render_v30.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python render_preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Supervised Windows stdio MCP lifecycle
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_mcp_stdio_v20.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python mcp_stdio_preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Provision local English OCR engine
+        if: needs.scope.outputs.mode == 'full'
         run: |
           $ocr = Join-Path $env:ProgramFiles 'Tesseract-OCR\tesseract.exe'
           if (!(Test-Path $ocr)) {
@@ -433,6 +769,7 @@ jobs:
           & $ocr --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Conversational capability and fourth-core regressions
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_chat_capabilities.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -961,22 +1298,27 @@ jobs:
           python -m unittest discover -s tests -p test_shared_cap_35.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native Windows active-process isolation fixture
+        if: needs.scope.outputs.mode == 'full'
         run: python deepthort_local/execution_isolation.py --native-ci
       - name: Native Windows restricted Python environment fixture
+        if: needs.scope.outputs.mode == 'full'
         run: python deepthort_local/restricted_environment.py --native-ci
       - name: Native restricted-token fixture access boundary
+        if: needs.scope.outputs.mode == 'full'
         run: python deepthort_local/os_sandbox_probe.py --native-ci
       - name: Install pinned native runtime in isolated venv
+        if: needs.scope.outputs.mode == 'full'
         run: |
           python -m venv runtime/openvino-env
           & runtime/openvino-env/Scripts/python.exe -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple openvino-genai==2026.4.1.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise real native OpenVINO CPU inside shared and nested jobs
+        if: needs.scope.outputs.mode == 'full'
         run: |
           & runtime/openvino-env/Scripts/python.exe triad_runtime_preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && needs.scope.outputs.mode == 'full'
         with:
           name: triad-native-preflight
           path: DeepThorT-Triad/state/logs/triad-ci-native-preflight.log
