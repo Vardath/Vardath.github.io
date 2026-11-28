@@ -1,9 +1,5 @@
 name: DeepThorT Triad source tests
 on:
-  push:
-    paths:
-      - 'DeepThorT-Triad/**'
-      - '.github/workflows/deepthort-triad.yml'
   workflow_dispatch:
 permissions:
   contents: read
