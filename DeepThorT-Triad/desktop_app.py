@@ -9,6 +9,7 @@ is local to 127.0.0.1.
 from __future__ import annotations
 
 import json
+import sqlite3
 import secrets
 import socket
 import hashlib
@@ -469,7 +470,10 @@ class DeepThorTDesktop(tk.Tk):
             ttk.Button(commands,text=label,command=callback,
                        style='Primary.TButton' if label=='Start AI' else 'TButton').pack(side='left')
         action_menu(commands,'Updates',[
+            ('Run self-update…',self._run_interface_self_update),
             ('Review self-update…',self._review_self_installation),
+            ('Review interface update…',self._review_interface_self_update),
+            ('Rollback interface update…',self._rollback_interface_self_update),
             ('Rollback self-update…',self._review_self_rollback),
         ]).pack(side='left')
         wrap_action_row(commands)
@@ -10522,10 +10526,68 @@ class DeepThorTDesktop(tk.Tk):
                     self._creative_lane_thread,self._latest_test_thread))
                 and not any(p and p.poll() is None for p in (self.install_process,self.tool_process,self.media_process)))
 
+    def _pause_for_self_update(self):
+        if not self.queue_paused:self._toggle_queue()
+        if not self._self_install_idle():
+            raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
+
+    def _run_interface_self_update(self):
+        from deepthort_local import interface_self_update
+        try:
+            if self.active_job is not None or self.active_conversation is not None:
+                raise ValueError('Allow current work to finish before creating an interface update project.')
+            if self.input.get('1.0','end-1c').strip() or self.attachments or self.imported_spec_source:
+                raise ValueError('Send or clear the unsent chat draft before switching projects.')
+            chosen=filedialog.askdirectory(parent=self,title='Choose an empty folder for the staged interface update')
+            if not chosen:return
+            project=interface_self_update.prepare(ROOT,STATE,chosen)
+            self._set_project(project)
+            self.tabs.select(0)
+            self.input.insert('1.0','Redesign the DeepThorTriad interface using the staged source and SELF_UPDATE_SCOPE.md. Preserve all existing commands, behavior, permissions, and public interfaces. Start with the dedicated interface_style.py palette and propose small reviewable UI improvements. Do not modify the live application. Prepare a project plan for approval.')
+            self._log('Staged interface update workspace created. Draft plan and approve project work normally.')
+        except (OSError,ValueError,RuntimeError,PermissionError,sqlite3.Error) as exc:
+            messagebox.showerror('Cannot prepare interface update',str(exc),parent=self)
+
+    def _review_interface_self_update(self):
+        from deepthort_local import interface_self_update
+        try:
+            self._pause_for_self_update()
+            plan,diff=interface_self_update.review(ROOT,STATE)
+            dialog=tk.Toplevel(self);dialog.title('Review exact interface self-update');dialog.geometry('1000x700')
+            ttk.Label(dialog,text='Review all source changes. Python is executable; compilation is not runtime or safety verification. Restart required.').pack(anchor='w',padx=8,pady=8)
+            area=ttk.Frame(dialog);area.pack(fill='both',expand=True,padx=8)
+            viewer=self._text(area,readonly=True,wrap='none')
+            viewer.config(state='normal');viewer.insert('1.0',diff);viewer.config(state='disabled')
+            scroll_text(area,viewer)
+            def approve():
+                if not messagebox.askyesno('Install reviewed interface source','Install these exact changes with retained backups? Only approve code you trust. Restart DeepThorTriad afterwards.',parent=dialog):return
+                try:
+                    folder=interface_self_update.install(ROOT,STATE,plan,approval=True,idle=self._self_install_idle)
+                    self._log('Interface self-update installed; restart required. Backup: '+str(folder))
+                    dialog.destroy()
+                    messagebox.showinfo('Restart required','Close DeepThorTriad and start it with the repaired launcher. Queue remains paused until restart.',parent=self)
+                except (OSError,ValueError,RuntimeError,PermissionError,sqlite3.Error) as exc:
+                    messagebox.showerror('Interface installation blocked',str(exc),parent=dialog)
+            ttk.Button(dialog,text='Approve exact interface update',command=approve).pack(side='right',padx=8,pady=8)
+            ttk.Button(dialog,text='Cancel',command=dialog.destroy).pack(side='right',padx=8,pady=8)
+        except (OSError,ValueError,RuntimeError,PermissionError,KeyError,sqlite3.Error) as exc:
+            messagebox.showerror('Interface update unavailable',str(exc),parent=self)
+
+    def _rollback_interface_self_update(self):
+        from deepthort_local import interface_self_update
+        try:
+            self._pause_for_self_update()
+            plan=interface_self_update.rollback_review(ROOT,STATE)
+            if not messagebox.askyesno('Rollback exact interface update','Restore the retained interface source? Restart required.',parent=self):return
+            interface_self_update.rollback(ROOT,STATE,plan,approval=True,idle=self._self_install_idle)
+            self._log('Interface update rolled back; restart required.')
+        except (OSError,ValueError,RuntimeError,PermissionError,KeyError,sqlite3.Error) as exc:
+            messagebox.showerror('Interface rollback unavailable',str(exc),parent=self)
+
     def _review_self_installation(self):
         from deepthort_local import self_installation
         try:
-            if not self._self_install_idle():raise ValueError('Pause queue and allow existing work to finish first.')
+            self._pause_for_self_update()
             plan,summary=self_installation.review(ROOT,STATE)
             detail=('Install only the independently reviewed and isolated-tested diagnostic wording update?\n\n'
                     +'Target: '+summary['target']+'\nBefore: '+summary['old']+'\nAfter: '+summary['new']
@@ -10539,7 +10601,7 @@ class DeepThorTDesktop(tk.Tk):
     def _review_self_rollback(self):
         from deepthort_local import self_rollback
         try:
-            if not self._self_install_idle():raise ValueError('Pause queue and allow existing work to finish first.')
+            self._pause_for_self_update()
             plan=self_rollback.review(ROOT,STATE)
             detail=('Restore the exact retained diagnostic source before the reviewed self-update?\n\n'
                     +'Target: '+plan['target']+'\nInstalled SHA-256: '+plan['installed_sha']
