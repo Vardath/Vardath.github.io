@@ -10,6 +10,8 @@ class AgentPlanTests(unittest.TestCase):
   text='Develop a fully playable, single-player, two-dimensional science-fiction game. Take conceptual inspiration from X4: Foundations and RimWorld. Develop an original universe.'
   self.assertEqual(project_kind(text),'game')
   self.assertFalse(x4_request_in_context(text))
+  self.assertTrue(x4_request_in_context('Check game files',project_dir='X4Mods'))
+  self.assertFalse(x4_request_in_context('Check game files',previous_prompts=[text]))
   self.assertEqual(project_kind('Develop an X4 Foundations mod for Xenon PE'),'x4')
   with tempfile.TemporaryDirectory() as td:
    self.assertEqual(parse_build_plan('{"files":[{"path":"game/main.gd","description":"Game loop"}]}',td,request=text,fragment=True)[0]['path'],'game/main.gd')

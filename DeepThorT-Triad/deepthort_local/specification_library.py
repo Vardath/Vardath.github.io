@@ -145,7 +145,7 @@ class SpecificationIndex:
         with self._db() as db:
             old=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',
                            (request_id,)).fetchone()
-            ambiguous_legacy=(old is None and domain in ('game','android_game') and
+            ambiguous_legacy=(old is None and domain == 'game' and
                 re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',original,re.I))
             if ambiguous_legacy or (old and old[0]!=domain):
                 db.execute("INSERT OR IGNORE INTO retired_section_proposals "
@@ -181,7 +181,7 @@ class SpecificationIndex:
         if any(row[5] for row in dest):
             return 0
         for old_id in candidates:
-            if project_kind(original) in ('game','android_game') and re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',original,re.I):
+            if project_kind(original) == 'game' and re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',original,re.I):
                 with self._db() as db:
                     domain=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',(old_id,)).fetchone()
                 if not domain or domain[0]!=project_kind(original):continue
@@ -689,7 +689,8 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         # No tiny 224-token X4 or 640-token general planning ceiling.
         # Request progressively more room; the native tokenizer limits only
         # what can actually fit in its context. The exact source is preserved.
-        budget=(1024,1536,2048)[min(consecutive_invalid,2)]
+        from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+        budget=(1024,2048,MAX_REQUEST_OUTPUT_TOKENS)[min(consecutive_invalid,2)]
         if response is None:
             response=client.chat(exchange,prompt,max_tokens=budget)
         if checkpoint:
@@ -712,7 +713,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             if stage:stage(f'Large specification section {row["ordinal"]+1} rejected: {exc}')
             repeated=(budget,response.strip()) in rejected_replies
             rejected_replies.add((budget,response.strip()))
-            if continuous and budget==2048 and repeated:
+            if continuous and budget==MAX_REQUEST_OUTPUT_TOKENS and repeated:
                 raise PlanError('Large-document review paused because the largest available output '
                     'budget and revised prompt repeated an invalid answer. Original sections and '
                     'saved proposals remain intact; retry can resume after correction.') from exc

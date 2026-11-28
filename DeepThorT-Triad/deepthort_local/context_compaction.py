@@ -8,7 +8,8 @@ import re
 
 # A request ceiling, not an aggregate project or response-length limit.
 # Long structured answers use the actual remaining native token window.
-MAX_REQUEST_OUTPUT_TOKENS=2048
+NATIVE_CONTEXT_TOKENS=4096
+MAX_REQUEST_OUTPUT_TOKENS=NATIVE_CONTEXT_TOKENS
 MAX_HISTORY_CHARS=4800
 MAX_HISTORY_PAIRS=3
 STOP={'the','and','for','with','that','this','from','what','how','have','please','can','could','would','you','your','are','was','not','then','into','make'}

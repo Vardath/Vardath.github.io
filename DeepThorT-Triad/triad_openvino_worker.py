@@ -35,7 +35,8 @@ def probe():
     print('OpenVINO GenAI',version('openvino-genai'),'CPU numerical preflight passed',flush=True)
 
 # Full V8 scheduler restored for the authorized 40% resource trial.
-MAX_CONTEXT_TOKENS=4096
+from deepthort_local.context_compaction import NATIVE_CONTEXT_TOKENS
+MAX_CONTEXT_TOKENS=NATIVE_CONTEXT_TOKENS
 KV_BLOCKS=256
 PREFILL_BATCH_TOKENS=128
 
