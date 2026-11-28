@@ -690,7 +690,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         # Request progressively more room; the native tokenizer limits only
         # what can actually fit in its context. The exact source is preserved.
         from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
-        budget=(1024,2048,MAX_REQUEST_OUTPUT_TOKENS)[min(consecutive_invalid,2)]
+        budget=min(MAX_REQUEST_OUTPUT_TOKENS,1024*(2**min(consecutive_invalid,5)))
         if response is None:
             response=client.chat(exchange,prompt,max_tokens=budget)
         if checkpoint:

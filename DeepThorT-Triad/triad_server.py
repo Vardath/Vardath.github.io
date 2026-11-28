@@ -34,9 +34,14 @@ def validate(body,default):
     if type(tokens) is not int or not 1<=tokens<=MAX_REQUEST_OUTPUT_TOKENS:raise ValueError('Invalid token limit')
     return role,[{'role':m['role'],'content':m['content']} for m in messages],tokens
 
-def command(role,port,key):
+def command(role,port,key,context=None):
     if role not in ALL_PROFILES:raise ValueError('Unknown role')
-    return [str(runtime_path()),'-I',str(ROOT/'triad_openvino_worker.py'),role,str(port),key]
+    argv=[str(runtime_path()),'-I',str(ROOT/'triad_openvino_worker.py'),role,str(port),key]
+    if context is not None:
+        from deepthort_local.kv_cache_policy import valid_context
+        if not valid_context(role,context):raise ValueError('Invalid worker context')
+        argv.append(str(context))
+    return argv
 
 def admission(cap,available,total,weights):
     # Minimum allowance for all weights plus modest runtime overhead.
@@ -74,6 +79,7 @@ class Pool:
         self.serial_memory_mode=True
         self.worker_commit_limit=0
         self.memory_retries=0
+        self.cache_profiles={}
         self.stage='Checking combined memory';self.started=time.monotonic();self.ready_at=None;self.ready=False
     def set_stage(self,message):
         self.stage=message;print(message,flush=True)
@@ -90,26 +96,13 @@ class Pool:
             while alive() and time.monotonic()<deadline:time.sleep(.25)
             if alive():raise RuntimeError('OpenVINO CPU probe timed out')
             if alive.code()!=0:raise RuntimeError('OpenVINO probe failed: '+alive.failure())
+        from deepthort_local.kv_cache_policy import installed_profiles
+        try:self.cache_profiles=installed_profiles(verify_root_cap(include_cpu=True))
+        except (OSError,ValueError,RuntimeError):self.cache_profiles={}
         # Sequential initialization, simultaneous resident model processes.
         for role,p in PROFILES.items():
             self.set_stage('Loading '+role+': '+p[0])
-            port=free_port();key=secrets.token_hex(32)
-            pid,alive=stack.enter_context(child_server(command(role,port,key),ROOT,logs/f'triad-{role}-native.log',group=group))
-            self.children[role]=(port,key,pid,alive)
-            deadline=time.monotonic()+900
-            while time.monotonic()<deadline:
-                for name,c in self.children.items():
-                    if not c[3]():raise RuntimeError(f'Resident model {name} exited: '+c[3].failure())
-                try:
-                    value=request(port,'/health',key)
-                    actual_pid=value.get('pid')
-                    if (value.get('status')=='ok' and value.get('role')==role
-                            and value.get('backend')=='native-openvino-ir-cpu' and alive.member(actual_pid)):
-                        self.children[role]=(port,key,actual_pid,alive)
-                        break
-                except (OSError,ValueError):pass
-                time.sleep(1)
-            else:raise RuntimeError('Startup timed out: '+role+'; inspect state/logs/triad-'+role+'-native.log')
+            self.children[role]=self.start_cached_worker(stack,group,logs,role)
         # The fifth intelligent model is independent of the three required
         # baseline workers. Never discard working language models if it fails.
         if memory_installed():
@@ -128,27 +121,44 @@ class Pool:
         memory_specialist_admission()
         self.memory_stage='loading memory specialist'
         self.set_stage('Loading independent memory specialist: '+MEMORY_PROFILE[0])
-        port=free_port();key=secrets.token_hex(32)
-        with ExitStack() as trial:
-            pid,alive=trial.enter_context(child_server(command('memory',port,key),ROOT,
-                logs/'triad-memory-native.log',group=group,memory_specialist=True))
-            deadline=time.monotonic()+180
-            while time.monotonic()<deadline:
-                if not alive():raise RuntimeError('Memory worker exited: '+alive.failure())
-                if not all(c[3]() for c in self.children.values()):
-                    raise RuntimeError('Baseline worker stopped during memory admission')
-                try:
-                    value=request(port,'/health',key)
-                    actual_pid=value.get('pid')
-                    if (value.get('status')=='ok' and value.get('role')=='memory'
-                            and value.get('backend')=='native-openvino-ir-cpu' and alive.member(actual_pid)):
-                        self.memory_child=(port,key,actual_pid,alive)
-                        stack.enter_context(trial.pop_all())
-                        self.memory_stage='resident'
-                        return
-                except (OSError,ValueError):pass
-                time.sleep(1)
-            raise RuntimeError('Memory specialist startup timed out')
+        self.memory_child=self.start_cached_worker(stack,group,logs,'memory')
+        self.memory_stage='resident'
+
+    def start_cached_worker(self,stack,group,logs,role):
+        from deepthort_local.kv_cache_policy import profile,BASE_CONTEXT
+        selected=self.cache_profiles.get(role,profile(role))
+        options=[selected] if selected.context==BASE_CONTEXT else [selected,profile(role)]
+        for candidate in options:
+            self.set_stage(f'Loading {role} with independent {candidate.context}-token cache')
+            try:
+                with ExitStack() as trial:
+                    port=free_port();key=secrets.token_hex(32)
+                    _,alive=trial.enter_context(child_server(command(role,port,key,candidate.context),
+                        ROOT,logs/f'triad-{role}-native.log',group=group,memory_specialist=role=='memory'))
+                    deadline=time.monotonic()+900
+                    while time.monotonic()<deadline:
+                        if not all(c[3]() for c in self.children.values()):
+                            raise RuntimeError('Existing resident worker stopped during cache admission')
+                        if not alive():raise RuntimeError('Worker exited: '+alive.failure())
+                        try:
+                            value=request(port,'/health',key)
+                            actual_pid=value.get('pid')
+                            if (value.get('status')=='ok' and value.get('role')==role
+                                    and value.get('backend')=='native-openvino-ir-cpu' and alive.member(actual_pid)
+                                    and value.get('context_tokens')==candidate.context
+                                    and value.get('kv_blocks')==candidate.blocks):
+                                self.cache_profiles[role]=candidate
+                                stack.enter_context(trial.pop_all())
+                                return port,key,actual_pid,alive
+                        except (OSError,ValueError):pass
+                        time.sleep(1)
+                    raise RuntimeError('Worker startup timed out: '+role)
+            except (OSError,RuntimeError,ValueError) as error:
+                if candidate.context==BASE_CONTEXT or not all(c[3]() for c in self.children.values()):
+                    raise
+                print('Expanded cache startup failed:',role,type(error).__name__,
+                      '; retrying established 4096-token profile',flush=True)
+        raise RuntimeError('No protected cache profile started')
 
     def memory_ready(self):
         return self.memory_child is not None and self.memory_child[3]()
@@ -241,6 +251,8 @@ class Pool:
             'admission_slots':slots,'admission_waiting':waiting,
             'doctrine_version':DOCTRINE_VERSION,'role_queue_depths':{r:box.waiting() for r,box in self.locks.items()},
             'worker_commit_limit_bytes':self.worker_commit_limit,'control_reserve_bytes':CONTROL_RESERVE_BYTES,
+            'cache_profiles':{r:p.receipt() for r,p in self.cache_profiles.items()
+                              if r in self.children or (r=='memory' and self.memory_ready())},
             'memory_model':{'name':MEMORY_PROFILE[0],'revision':MEMORY_PROFILE[2],
                 'resident':self.memory_ready(),'pid':self.memory_child[2] if self.memory_ready() else None,
                 'busy':self.locks['memory'].locked(),'generating':'memory' in active,'stage':self.memory_stage},
