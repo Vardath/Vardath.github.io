@@ -103,6 +103,41 @@ class PlanningAttemptsV15(unittest.TestCase):
         self.assertEqual(handoff.exception.steps,())
         self.assertEqual(model.prompts,[])
 
+    def test_revision_context_overflow_hands_off_partial_candidates(self):
+        from deepthort_local.agent_plan import IndexedPlanRequired
+        from deepthort_local.plan_continuation import PlanContinuation
+        store=PlanContinuation(self.project/'state')
+        # A compact initial request fits; the mandatory original plus
+        # correction instructions and validator findings do not.
+        prompt=REQUEST
+        model=ScriptedLocalModel([files(VALID[:1])])
+        checked=[]
+        with self.assertRaises(IndexedPlanRequired) as handoff:
+            generate_model_plan(model,'correction-overflow',REQUEST,self.project,prompt,
+                max_chars=len(prompt)+100,allow_indexed=True,continuation=store,
+                reviewer=lambda items:checked.extend(items))
+        self.assertEqual(list(handoff.exception.steps),VALID[:1])
+        self.assertEqual(store.load(self.project,REQUEST,'',context=prompt),VALID[:1])
+        self.assertEqual(checked,VALID[:1])
+        self.assertEqual(model.prompts,[prompt])
+
+    def test_revision_context_overflow_respects_disabled_indexed_route(self):
+        from deepthort_local.agent_plan import RevisionContextTooLarge
+        model=ScriptedLocalModel(['not-json'])
+        with self.assertRaisesRegex(RevisionContextTooLarge,'no specification was truncated'):
+            generate_model_plan(model,'no-handoff',REQUEST,self.project,REQUEST,
+                max_chars=len(REQUEST)+100,allow_indexed=False)
+        self.assertEqual(model.prompts,[REQUEST])
+
+    def test_revision_context_overflow_can_transfer_empty_candidate_set(self):
+        from deepthort_local.agent_plan import IndexedPlanRequired
+        model=ScriptedLocalModel(['not-json'])
+        with self.assertRaises(IndexedPlanRequired) as handoff:
+            generate_model_plan(model,'empty-handoff',REQUEST,self.project,REQUEST,
+                max_chars=len(REQUEST)+100,allow_indexed=True)
+        self.assertEqual(handoff.exception.steps,())
+        self.assertEqual(model.prompts,[REQUEST])
+
     def test_desktop_uses_same_forty_attempt_budget(self):
         import desktop_app
         source = inspect.getsource(desktop_app.DeepThorTDesktop._execute_conversation)
