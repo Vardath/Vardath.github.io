@@ -128,8 +128,14 @@ class ReviewedPlanTests(unittest.TestCase):
 
 
 class DesktopInstallReviewTests(unittest.TestCase):
+    def setUp(self):
+        folder=tempfile.TemporaryDirectory();self.addCleanup(folder.cleanup)
+        state=patch('desktop_app.STATE',Path(folder.name));state.start();self.addCleanup(state.stop)
+
     def make_mock(self):
         obj=MagicMock()
+        obj.project=None
+        obj._autonomy_policy={'enabled':False}
         obj.last_package_inspection=inspection()
         obj._pending_package_inspection=None
         obj._pending_reviewed_install=None
@@ -157,10 +163,9 @@ class DesktopInstallReviewTests(unittest.TestCase):
 
     def test_safety_states_stop_review(self):
         from desktop_app import DeepThorTDesktop
-        for state in ('game','inspection','install','no-report','low-disk'):
+        for state in ('inspection','install','no-report','low-disk'):
             obj=self.make_mock()
-            if state=='game':obj.disk_gate.gaming.return_value=True
-            elif state=='inspection':obj._pending_package_inspection={'package_id':ID}
+            if state=='inspection':obj._pending_package_inspection={'package_id':ID}
             elif state=='install':obj._pending_reviewed_install={'package_id':ID}
             elif state=='no-report':obj.last_package_inspection=None
             with self.subTest(state=state),\
@@ -174,6 +179,7 @@ class DesktopInstallReviewTests(unittest.TestCase):
     def test_approved_install_needs_persistent_audit_and_exact_argv(self):
         from desktop_app import DeepThorTDesktop
         obj=self.make_mock()
+        obj.disk_gate.gaming.return_value=True
         cmd=plan()['argv']
         with tempfile.TemporaryDirectory() as folder,\
              self.patch_valid(),\

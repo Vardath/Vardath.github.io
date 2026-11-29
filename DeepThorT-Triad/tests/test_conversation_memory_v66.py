@@ -37,6 +37,35 @@ class RecallTests(unittest.TestCase):
         self.assertNotIn('triangle',json.dumps(observations(self.jobs)))
         self.chats.submit('same','(general)','chat','A newer synthesizer request')
         self.assertEqual(advice(self.jobs,self.chats.get(ident)),'')
+    def test_resource_and_schema_errors_resume_without_invented_recall(self):
+        import sqlite3
+        from contextlib import closing
+        from deepthort_local.triad_errors import WorkerFailure
+        old=self.past('same','(general)','Use triangle oscillator.')
+        ident=self.chats.submit('same','(general)','chat','Choose oscillator.')
+        calls=[]
+        def select(key,prompt,tokens):
+            calls.append((key,prompt,tokens))
+            if len(calls)==1:raise WorkerFailure('memory_pressure')
+            if len(calls)==2:return '{"keep":["invented"],"reason":"bad"}'
+            return json.dumps({'keep':['C'+str(old)],'reason':'Prior choice'})
+        dbpath=self.root/'memory-duty.sqlite3'
+        for count,reason in ((1,'inference:memory_pressure'),(2,'selection_schema:ValueError')):
+            self.assertIsNone(run_once(self.jobs,select))
+            self.assertEqual(advice(self.jobs,self.chats.get(ident)),'')
+            self.assertIsNone(run_once(self.jobs,select))
+            self.assertEqual(len(calls),count)
+            with closing(sqlite3.connect(dbpath)) as db,db:
+                self.assertEqual(db.execute('SELECT reason,failures FROM conversation_memory_rejections').fetchone(),(reason,count))
+                db.execute('UPDATE conversation_memory_rejections SET retry_at=0')
+        self.assertIsNotNone(run_once(self.jobs,select))
+        self.assertIn('triangle oscillator',advice(self.jobs,self.chats.get(ident)))
+        self.assertEqual(len({c[0] for c in calls}),3)
+        self.assertTrue(all(c[2]==384 for c in calls))
+        self.assertNotIn('"evidence":',calls[0][1])
+        with closing(sqlite3.connect(dbpath)) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM conversation_memory_rejections').fetchone()[0],0)
+
     def test_superseded_during_recall(self):
         old=self.past('same','(general)','Use triangle oscillator.')
         ident=self.chats.submit('same','(general)','chat','Choose oscillator.')

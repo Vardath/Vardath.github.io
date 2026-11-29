@@ -44,6 +44,22 @@ class InvestigationTests(unittest.TestCase):
         result=memory_once(self.root,self.state,select)
         self.assertEqual(result['selected'][0]['id'],case['key'])
         self.assertEqual(self.tick()['state'],'investigation_planned')
+    def test_native_failure_backoff_retains_phase_and_resumes(self):
+        import sqlite3
+        from unittest.mock import patch
+        from deepthort_local.triad_errors import WorkerFailure
+        self.assertEqual(self.tick()['state'],'investigation_planned')
+        with patch.object(self.client,'chat_as',side_effect=WorkerFailure('context_limit')) as model:
+            self.assertIsNone(self.tick())
+            self.assertIsNone(self.tick())
+            model.assert_called_once()
+        with closing(sqlite3.connect(self.state/'self-development.sqlite3')) as db,db:
+            self.assertEqual(db.execute('SELECT phase,failures FROM self_investigation_rejections').fetchone(),('investigation_planned',1))
+            db.execute('UPDATE self_investigation_rejections SET retry_at=0')
+        self.assertEqual(self.tick()['state'],'investigation_candidate')
+        self.assertEqual(self.tick()['state'],'investigation_staged')
+        self.assertEqual(self.target.read_text('utf-8'),self.source)
+
     def test_invalid_function_and_cancel(self):
         self.tick()
         from unittest.mock import patch
