@@ -46,10 +46,15 @@ def select_history(rows,prompt,budget):
         u,a=pairs[i]
         return 3*len(query&words(u['content']))+len(query&words(a['content']))
     recent=len(pairs)-1
-    ranked=[recent]+sorted(range(recent),key=lambda i:(-relevance(i),-i))
+    scores=[relevance(i) for i in range(len(pairs))]
+    has_relevant=any(scores)
+    ranked=[recent]+sorted(range(recent),key=lambda i:(-scores[i],-i))
     for i in ranked:
         u,a=pairs[i]
-        if i!=recent and relevance(i)==0 and i<recent-1:continue
+        # A larger transport envelope must not admit unrelated large history
+        # merely because it immediately preceded the newest exchange. For a
+        # short follow-up with no lexical match, retain recent context instead.
+        if i!=recent and scores[i]==0 and (has_relevant or i<recent-1):continue
         identity=(u['content'],a['content'])
         if identity in seen:continue
         size=len(u['content'])+len(a['content'])
