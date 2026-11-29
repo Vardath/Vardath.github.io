@@ -13,6 +13,10 @@ from .workspace import safe_target
 class PlanError(ValueError):
     pass
 
+class RevisionContextTooLarge(PlanError):
+    """The exact source plus mandatory correction context cannot fit."""
+
+
 class IndexedPlanRequired(PlanError):
     """A structurally reviewed ordinary draft needs the indexed executor.
 
@@ -466,7 +470,7 @@ def build_revision_prompt(request: str, steps: list[dict], problems: str, *,
     base = header + target + 'VALIDATOR FINDINGS:\n' + findings + \
            '\nORIGINAL SPECIFICATION (COMPLETE):\n' + request + '\n'
     if len(base) >= max_chars:
-        raise PlanError('Complete original specification and correction instructions do not fit '
+        raise RevisionContextTooLarge('Complete original specification and correction instructions do not fit '
                         f'within {max_chars:,} characters; no specification was truncated.')
 
     # The original request, accumulated steps and full inspected evidence are
@@ -750,10 +754,18 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
             stage(f'Planning pass {round_no} rejected: {finding[:100]}; '
                   f'{len(all_steps)} files, {len(gaps)} gaps; '
                   f'next correction: {next_focus[:90]}')
-        prompt = build_revision_prompt(
-            request, list(all_steps.values()), finding, x4_evidence=x4_evidence,
-            max_chars=max_chars, path_window=round_no - 1, focus=next_focus,
-            format_recovery=malformed_streak > 0)
+        try:
+            prompt = build_revision_prompt(
+                request, list(all_steps.values()), finding, x4_evidence=x4_evidence,
+                max_chars=max_chars, path_window=round_no - 1, focus=next_focus,
+                format_recovery=malformed_streak > 0)
+        except RevisionContextTooLarge:
+            # Use the same existing indexed handoff as initial-context and
+            # file-count overflow. Preserve every accepted candidate for
+            # exact-section review; never truncate the original to fit.
+            if allow_indexed:
+                raise IndexedPlanRequired(all_steps.values()) from None
+            raise
     raise PlanError(
         f'Local model could not produce a validated plan after {max_rounds} attempts. '
         f'Last problem: {failures[-1][:650]}. No substitute plan was created; '
