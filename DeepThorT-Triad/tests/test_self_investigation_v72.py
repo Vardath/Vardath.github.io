@@ -47,7 +47,23 @@ class InvestigationTests(unittest.TestCase):
         self.tick()
         from unittest.mock import patch
         with patch.object(self.client,'chat_as',return_value=json.dumps({'function_source':'def parse(value, extra):\n    return 1'})):
-            with self.assertRaises(ValueError):self.tick()
+            self.assertIsNone(self.tick())
+        # Invalid model output remains rejected, but no longer crashes the
+        # investigation lane or immediately repeats the same request.
+        import sqlite3
+        with sqlite3.connect(self.state/'self-development.sqlite3') as db:
+            row=db.execute('SELECT phase,failures,retry_at FROM self_investigation_rejections').fetchone()
+            self.assertEqual(row[:2],('investigation_planned',1))
+            self.assertGreater(row[2],0)
+        with patch.object(self.client,'chat_as') as model:
+            self.assertIsNone(self.tick())
+            model.assert_not_called()
         self.assertIsNone(run_once(self.root,self.state,self.client,lambda:True))
         self.assertFalse((self.state/'self-development').exists())
+        self.assertEqual(self.target.read_text('utf-8'),self.source)
+        with sqlite3.connect(self.state/'self-development.sqlite3') as db:
+            db.execute('UPDATE self_investigation_rejections SET retry_at=0')
+        self.assertEqual(self.tick()['state'],'investigation_candidate')
+        with sqlite3.connect(self.state/'self-development.sqlite3') as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM self_investigation_rejections').fetchone()[0],0)
 if __name__=='__main__':unittest.main()
