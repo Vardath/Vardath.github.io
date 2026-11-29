@@ -9,14 +9,26 @@ from .reasoning_council import sha
 
 
 def generate_reviewed(client,session,prompt,review,*,max_chars=7500,
-                      max_tokens=768,attempts=3,transform=None,cancelled=None,stage=None):
-    """Generate, review, and retry with specific feedback in fresh sessions."""
-    if not 1<=attempts<=3 or len(prompt)>max_chars:
-        raise ValueError('Invalid bounded reviewed generation')
+                      max_tokens=None,attempts=None,transform=None,cancelled=None,stage=None):
+    """Generate and correct until accepted or evidence indicates stagnation.
+
+    Explicit caller-provided attempt budgets (for probes or handoffs) remain
+    honored. Normal production has no fixed lifetime attempt quota.
+    """
+    from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+    if (attempts is not None and (type(attempts) is not int or attempts<1)) or len(prompt)>max_chars:
+        raise ValueError('Invalid reviewed generation request')
+    if max_tokens is None:max_tokens=MAX_REQUEST_OUTPUT_TOKENS
+    if type(max_tokens) is not int or not 1<=max_tokens<=MAX_REQUEST_OUTPUT_TOKENS:
+        raise ValueError('Invalid generation output budget')
     original=prompt
-    seen=set()
+    seen={}
     feedback=''
-    for n in range(attempts):
+    previous_problem=None
+    repetitions=0
+    n=0
+    while attempts is None or n<attempts:
+        n+=1
         if cancelled and cancelled():raise SpecificationRejected('Reviewed generation cancelled')
         request=original
         if feedback:
@@ -25,30 +37,35 @@ def generate_reviewed(client,session,prompt,review,*,max_chars=7500,
             if room<80:
                 raise SpecificationRejected('No context space for safe correction; split the approved task')
             request+=note+feedback[:room]
-        call_id=f'{session}-reviewed-{n+1}-{sha(request)[:16]}'
+        call_id=f'{session}-reviewed-{n}-{sha(request)[:16]}'
         lookup=getattr(client,'completed_exchange',None)
         answer=lookup(call_id,request) if callable(lookup) else None
         if answer is None:answer=client.chat(call_id,request,max_tokens=max_tokens)
         if cancelled and cancelled():raise SpecificationRejected('Reviewed generation cancelled')
+        fingerprint=sha(answer if isinstance(answer,str) else repr(answer))
         try:
             candidate=transform(answer) if transform else answer
             if not isinstance(candidate,str) or not candidate.strip():
                 raise ValueError('Empty or invalid generated source')
         except ValueError as exc:
-            feedback='Output format rejected: '+str(exc)
-            if stage:stage(f'Candidate {n+1}/{attempts} format rejected; retrying with correction')
-            continue
-        fingerprint=sha(candidate)
-        if fingerprint in seen:
-            feedback='The previous rejected proposal was repeated unchanged. Use a different implementation preserving the exact original requirements. '+feedback
-            continue
-        seen.add(fingerprint)
-        try:
-            review(candidate)
-        except SpecificationRejected as exc:
-            feedback=str(exc)
-            if stage:stage(f'Sentinel refused candidate {n+1}/{attempts}; JANUS correction requested')
-            continue
-        if cancelled and cancelled():raise SpecificationRejected('Reviewed generation cancelled')
-        return candidate
-    raise SpecificationRejected('No aligned proposal after bounded correction attempts. '+feedback[:600])
+            problem='Output format rejected: '+str(exc)
+        else:
+            fingerprint=sha(candidate)
+            try:
+                review(candidate)
+            except SpecificationRejected as exc:
+                problem=str(exc)
+            else:
+                if cancelled and cancelled():raise SpecificationRejected('Reviewed generation cancelled')
+                return candidate
+        if stage:stage(f'Candidate {n} rejected; correcting from review evidence')
+        repetitions=repetitions+1 if problem==previous_problem else 1
+        previous_problem=problem
+        identity=(fingerprint,problem)
+        seen[identity]=seen.get(identity,0)+1
+        feedback=problem
+        if seen[identity]>1:
+            feedback='Rejected proposal repeated unchanged. Try a materially different approach. '+feedback
+        if attempts is None and (repetitions>=3 or seen[identity]>=3):
+            raise SpecificationRejected('Generation stalled on recurring review evidence; investigate or decompose the task. '+problem[:600])
+    raise SpecificationRejected('No aligned proposal within the explicitly requested attempt budget. '+feedback[:600])
