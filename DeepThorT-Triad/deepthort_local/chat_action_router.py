@@ -247,9 +247,22 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     module,suffix,_=row['args']
     tool=importlib.import_module('deepthort_local.'+module)
     validator=getattr(tool,'checked',None)
-    if not callable(validator) or len(inspect.signature(validator).parameters)!=1:
-        raise ValueError('This operation needs its existing typed specification')
-    schema=inspect.getsource(validator)
+    # These two existing operations share a direction-specific validator.
+    # Derive the target from the trusted operation binding, never model output.
+    weight_input=None
+    if module in ('model_format_conversion','model_format_export'):
+        from . import model_format_conversion as conversion
+        target={'model_format_conversion':'safetensors','model_format_export':'npz'}[module]
+        contract=conversion.validation_args(target)
+        if contract['output_suffix']!=suffix:
+            raise ValueError('Installed weight conversion registry contract differs')
+        validator=contract['checked']
+        weight_input=contract['extra']
+        schema=inspect.getsource(conversion.checked)+'\nFixed target: '+target
+    else:
+        if not callable(validator) or len(inspect.signature(validator).parameters)!=1:
+            raise ValueError('This operation needs its existing typed specification')
+        schema=inspect.getsource(validator)
     formats=typed_output_formats(module,suffix,tool)
     if module=='audio_conversion':
         schema+='\nFORMATS = '+repr(formats)
@@ -292,6 +305,9 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     if set(value)!={'spec','output'} or not isinstance(value['spec'],dict) or not isinstance(value['output'],str):
         raise ValueError('Model returned an invalid operation specification')
     validator(value['spec'])
+    if weight_input:
+        key,extension=weight_input
+        path_for(root,value['spec'][key],protected,{extension},exists=True)
     if module=='audio_conversion':
         requested=re.findall(r'\b(?:to|as|into|in)\s+(?:an?\s+)?(flac|mp3)\b',original,re.I)
         if requested and any(item.casefold()!=value['spec']['format'] for item in requested):
