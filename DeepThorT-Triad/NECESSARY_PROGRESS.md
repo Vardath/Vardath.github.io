@@ -40,3 +40,11 @@ Source review identifies reproducible failure paths, not a proven explanation of
 ### N02 A corrective verification
 
 Run 46241221146: scope passed; nine selected Memory suites completed on the source runner before the reviewed-install fixture failed on both platforms. The fixture supplied a MagicMock project to actual filesystem admission and still listed gaming as a blocking safety state. Use a real temporary state directory, no project, explicit non-standing policy, and require exact reviewed installation to pass even during gaming. Retain actual low-storage, consent and persistent-audit assertions. No production installation guards changed. Verification pending.
+
+## N02 A — green and merged
+
+Run 46241722463: scope, source and native-Windows passed. PR #401 merged at 65ad35b414105ca917222163129228a524d575ca.
+
+## N02 B — indexed planning recovery candidate
+
+The indexed planner previously persisted attempt numbers but lost the rejection strategy on each invocation. Add exact section/evidence-bound failure ledger with response fingerprints, repeat counts and validator feedback, durable revised prompts and alternating Granite proposal attempts after repeated JANUS failures. Preserve original section and current scope, existing validation and independent reviewer, no build approval, existing 40-call no-progress boundary. Regression exercises rejection, restart and alternate model completion; prior reviewed sections remain unchanged. CI pending. This addresses a source-level recurrence mechanism; native model planning quality requires installed acceptance. N02 C (durable task resumption) still pending.
