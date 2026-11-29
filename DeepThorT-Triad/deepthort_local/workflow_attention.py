@@ -66,6 +66,51 @@ def _instruction_lineage(job_db,bound):
         return {'root':root['prompt'],'history':history}
 
 
+def _accepted_corrections(db,job_id):
+    """Read exact reviewed decisions from the existing authoritative job ledger.
+
+    A consumed assignment records dispatch, not successful production or a
+    changed user requirement. Invalid receipts are never model evidence.
+    """
+    from .corrective_coordination import checked_review
+    rows=db.execute("""SELECT c.*,s.path AS step_path,s.state AS step_state,
+        s.outcome AS step_outcome FROM corrective_assignments_v50 c
+        JOIN job_steps s ON s.job_id=c.job_id AND s.id=c.step_id
+        WHERE c.job_id=? AND c.state IN ('approved','queued','consumed')
+        ORDER BY c.rowid DESC""",(job_id,)).fetchall()
+    decisions=[]
+    for row in rows:
+        p=checked_review(row)
+        v=json.loads(row['verdict'])
+        decisions.append({'report_id':p['report_id'],'contract_sha':p['contract_sha'],
+            'step_id':p['step_id'],'path':row['step_path'],'proposal_sha':row['proposal_sha'],
+            'verdict_sha':row['verdict_sha'],'proposal':p['decision'],'review':v['decision'],
+            'state':row['state'],'observed_step_state':row['step_state'],
+            'observed_outcome_sha':canonical_sha(row['step_outcome']),
+            'authority':False,'verified':False})
+    return decisions
+
+
+def _correction_context(decisions,focus,budget=850):
+    if not decisions:return ''
+    header='\nReviewed implementation decisions (not user amendments or proof of success):\n'
+    # Retain the newest decision first; prefer other decisions for this file.
+    ranked=decisions[:1]+sorted(decisions[1:],key=lambda d:d['path'] not in focus)
+    result=header
+    for d in ranked:
+        line=(d['path']+' | '+d['state']+' | observed step '+d['observed_step_state']+
+              '\nJANUS reason: '+d['proposal']['reason']+'\nGuidance: '+d['proposal']['guidance']+
+              '\nSentinel reason: '+d['review']['reason']+'\n')
+        if len(result)+len(line)>budget:
+            # The exact complete decisions remain in the ledger and are
+            # bound by hash. Label any bounded context, never imply completeness.
+            room=budget-len(result)-len(' [excerpt]\n')
+            if room>120:result+=line[:room]+' [excerpt]\n'
+            break
+        result+=line
+    return result if result!=header else ''
+
+
 def _scope(job_db,job_id):
     with closing(reader(job_db,timeout=.15)) as db:
         row=db.execute("SELECT id,approval_key,state FROM jobs WHERE id=? AND mode='build'",(job_id,)).fetchone()
@@ -81,6 +126,7 @@ def _scope(job_db,job_id):
         else:return None
         rows=[dict(r) for r in db.execute("""SELECT id,path,description,state FROM job_steps
              WHERE job_id=? ORDER BY sequence LIMIT 25""",(job_id,))]
+        corrections=_accepted_corrections(db,job_id)
     bound=live_scope(job_db,job_id,request_id,states=DUTY_STATES,timeout=.15)
     if not bound or bound['approval_key']!=key or not rows or len(rows)>24:return None
     lineage=_instruction_lineage(job_db,bound)
@@ -88,11 +134,11 @@ def _scope(job_db,job_id):
     focus=(planned[0]['path']+': '+planned[0]['description'])[:500] if planned else 'Verification of approved project outputs'
     progress={'phase':'production' if row['state'] in ('queued','running') else row['state'],
               'steps':[{**s,'description':s['description'][:500]} for s in rows]}
-    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
+    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage),'correction_history_sha':canonical_sha(corrections)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
               'progress_sha':canonical_sha(rows),
               'phase':progress['phase'],'focus':focus}
     return {'key':canonical_sha(identity),'identity':identity,'bound':bound,'focus':focus,
-            'upcoming':planned[:3],'progress':progress,'lineage':lineage}
+            'upcoming':planned[:3],'progress':progress,'lineage':lineage,'corrections':corrections}
 
 def _safe_scope(job_db,job_id):
     try:return _scope(job_db,job_id)
@@ -174,7 +220,7 @@ def evidence(job_db,packet,*,include_preparation=True):
     if include_preparation:
         from .technical_preparation import advice as preparation_advice
         preparation=preparation_advice(job_db,bound['job_id'],bound['original'],focus,600)
-    return ('Original specification SHA: '+bound['spec_sha']+'\n'+original+
+    return ('Original specification SHA: '+bound['spec_sha']+'\n'+original+_correction_context(packet['corrections'],focus)+
             '\nObserved approved progress: '+json.dumps(progress,ensure_ascii=False)[:1300]+
             '\nRelevant historical Memory observations (not current tests): '+json.dumps(memory,ensure_ascii=False)[:650]+
             '\nIndependent peer findings (advisory): '+json.dumps(peer,ensure_ascii=False)[:500]+preparation)
