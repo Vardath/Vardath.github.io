@@ -4,14 +4,14 @@ Companion to [RESTRICTION_REMOVAL_REGISTER.md](RESTRICTION_REMOVAL_REGISTER.md).
 
 ## Current position
 
-**Predecessor verification:** #385 merged at `8341297` (run #1765 green). Register and ledger #386 merged at `2d18bba` (run [#1767](https://github.com/Vardath/Vardath.github.io/actions/runs/46213906898) green). RR-01 #387 merged at `26dab31` (run [#1766](https://github.com/Vardath/Vardath.github.io/actions/runs/46213885653) green). RR-02 first pass #388 merged at `0a3617d` after [run #1768](https://github.com/Vardath/Vardath.github.io/actions/runs/46215452791) passed all jobs. RR-02 multi-packet planning is on `deepthortriad-rr02-paged-planning`; verification pending.
+**Predecessor verification:** #385 merged at `8341297` (run #1765 green). Register and ledger #386 merged at `2d18bba` (run [#1767](https://github.com/Vardath/Vardath.github.io/actions/runs/46213906898) green). RR-01 #387 merged at `26dab31` (run [#1766](https://github.com/Vardath/Vardath.github.io/actions/runs/46213885653) green). RR-02 first pass #388 merged at `0a3617d` after [run #1768](https://github.com/Vardath/Vardath.github.io/actions/runs/46215452791) passed all jobs. RR-02 multi-packet planning #389 merged at `60c37b5` after [run #1769](https://github.com/Vardath/Vardath.github.io/actions/runs/46217845036) passed all jobs. Adaptive fragment generation is on `deepthortriad-rr02-adaptive-generation`; verification pending.
 
 **Closure count: 0/8 fully accepted.** Earlier implementations are credited below, but their remaining acceptance criteria have not been met. This count does not mean none of the restriction-removal work has been implemented.
 
 | ID | State | Existing implementation/evidence | Next action |
 |---|---|---|---|
 | RR-01 | First pass verified and merged; native acceptance outstanding | Expanded output budgets and transport; measured native generation metadata (fcad143, 2befb16); incomplete client continuation hook deferred in PR #385. | Review near-full-context fallback and actual native long-response behavior. |
-| RR-02 | First pass green and merged; paged planning verification pending | Existing source range assembly; per-file repair quotas removed (3676557); exact traceback-linked Python span repair (06da2ff, db424d8, 9be6fef); reviewed-generation quota change (2b6d56f). | Verify paged planning. Then address remaining generation retries, larger fragments/review packets and omitted dependency retrieval. |
+| RR-02 | First two passes green and merged; adaptive generation verification pending | Existing source range assembly; per-file repair quotas removed (3676557); exact traceback-linked Python span repair (06da2ff, db424d8, 9be6fef); reviewed-generation quota change (2b6d56f). | Verify adaptive generation; address review packet size and omitted dependency retrieval. |
 | RR-03 | Partial | Earlier indexed-plan and requirement provenance quotas removed (historical register). | Inspect ordinary planner and implement automatic indexed transition and durable milestones. |
 | RR-04 | Partial | Durable recall rejection/backoff (6850bb0); entire-history candidate search (9180ef2); diagnostic callsite reporting (8f31d81); relevance-based context correction in PR #385 (f0d5436). | Page historical retrieval and non-duty queues; validate durability and resource use. |
 | RR-05 | Partial | Pinned GitHub source/update preparation and reviewed owner-approved install (historical register); self-investigation rejection recovery (dcb7a6a). | Expand exact-range investigation and verify self-update/restart/rollback on Windows. |
@@ -52,6 +52,13 @@ Companion to [RESTRICTION_REMOVAL_REGISTER.md](RESTRICTION_REMOVAL_REGISTER.md).
 - `2c877b3` and `606ded7` add scripted multi-page plan assembly, duplicate-page recovery, stagnation rejection and immutable structured-envelope tests. Already included in CI by #388. Results pending.
 - Durable council exchanges are keyed to exact packet evidence; accepted pages are reconstructed by replay and revalidation rather than trusting an unverified partial plan. Native semantic completeness, arbitrary-size individual goals/fragments, remaining fixed generation retry limits and complete dependency retrieval remain outstanding. No claim of full acceptance.
 - No installer.
+
+### 2026-11-29 — RR-02 paged planning merged; adaptive generation
+
+- #389 fully green (311 source and 25 Windows successful reported workflow steps) and merged at `60c37b5`.
+- `48cbc17`, `0cc5f9c`, `aed3214`: remove two-attempt fragment quotas across existing-range, new Python and structured generation; request native-admitted output instead of 768 tokens; replace fixed 2,400-character fragment and 7,500-character request guards with materialization/transport budgets. Retain complete-source validation, review, cancellation and evidence-based stagnation handling.
+- `6f4f812`: tests for recovery beyond two rejections, larger valid fragments and repeated invalid candidates. Verification pending.
+- Individual fragments still require native-window admission; omitted dependency retrieval, large review packet handling and real-model acceptance remain outstanding. No installer.
 
 ## Update template
 
