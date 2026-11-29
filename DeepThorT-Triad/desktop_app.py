@@ -1862,6 +1862,14 @@ class DeepThorTDesktop(tk.Tk):
                 'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
                 'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':live_memory_probe}
 
+        from deepthort_local.latest_acceptance import guarded_native_probe
+        for name in ('native_planning','production_review','live_memory','memory_core','multimedia_core',
+                     'speech_backend','visual_backend','video_render','triad_inference','triad_collaboration',
+                     'five_model_acceptance','native_model_benchmark'):
+            probe=probes.get(name)
+            if probe:
+                probes[name]=lambda probe=probe:guarded_native_probe(probe,cancelled=cancel,
+                    gaming=lambda:self.disk_gate.gaming())
         def worker():
             try:
                 result=run_checks(manifest,probes,cancelled=cancel,
@@ -3377,8 +3385,12 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.chat_action_router import invoke,COMPOSER_HANDLERS
         if request_id is None and action['method']=='_queue_input':
             # A build request becomes a real draft, not a simulated chat answer.
+            self._clear_imported_specification()
+            if not self.project:self._choose_project()
+            if not self.project:return
             return invoke(self,action['id'],original)
         if request_id is None and action['method'] in ('_queue_independent_prompt','_queue_janus_instruction','_amend_project_specification'):
+            self._clear_imported_specification()
             return invoke(self,action['id'],original)
         current=self.input.get('1.0','end').strip()
         if request_id is not None and current:
@@ -3390,12 +3402,14 @@ class DeepThorTDesktop(tk.Tk):
             request_id=self.conversations.submit(chat,project,'chat',original,attachments=[str(validate_attachment(x)) for x in self.attachments])
             self.input.delete('1.0','end')
             self._clear_imported_specification()
-            self.conversations.change(request_id,'running','Invoking existing application command',allowed=('pending',))
+            self.conversations.change(request_id,'responded','Existing application command requested',response='Operation requested: '+action['label'],allowed=('pending',))
         else:
             # Release the inference slot before invoking a handler which may
             # need the editor/queue idle. The original turn is retained.
             self.active_conversation=None
             self.reply_stage=''
+            self.conversations.change(request_id,'responded','Existing application command selected',
+                response='Operation selected: '+action['label'],allowed=('running',))
         try:
             record(STATE,'desktop','chat_action_invoked',request_id=request_id,action_id=action['id'])
             if prepared and 'missing' in prepared:
@@ -3425,7 +3439,7 @@ class DeepThorTDesktop(tk.Tk):
             record(STATE,'desktop','chat_action_failed',level='ERROR',request_id=request_id,
                    action_id=action['id'],error_type=type(error).__name__,stack=traceback.format_exc()[-8000:])
             answer='Operation could not be invoked: '+action['label']+' — '+str(error)[:300]
-        self.conversations.change(request_id,'responded','Existing command invoked; see operation receipts',response=answer,allowed=('running',))
+        self.conversations.change(request_id,'responded','Existing command result; see operation receipts',response=answer,allowed=('responded',))
         if self.current_chat==chat and self._project_key()==project:self._reload_chat()
         self._render_reply_notice()
 
@@ -10708,8 +10722,15 @@ class DeepThorTDesktop(tk.Tk):
         if not self._self_install_idle():
             raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
 
-    def _run_github_self_update(self):
+    def _run_github_self_update(self,brief=''):
         from deepthort_local import github_self_workspace
+        if brief and self.project and not self.attachments:
+            try:github_self_workspace.lookup(ROOT,STATE,self._project_key())
+            except (OSError,ValueError,KeyError,TypeError):pass
+            else:
+                self.input.delete('1.0','end');self.input.insert('1.0',brief)
+                self._queue_input('plan')
+                return
         if getattr(self,'_github_self_update_pending',False):
             messagebox.showinfo('Source workspace','A GitHub source checkout is already running.',parent=self);return
         if self.active_job is not None or self.active_conversation is not None:
@@ -10724,7 +10745,7 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 result=github_self_workspace.prepare(ROOT,STATE,chosen,
                     stage=lambda text:self.events.put(('log',text)),cancelled=lambda:self._quitting)
-                self.events.put(('github_self_update_ready',result,prior))
+                self.events.put(('github_self_update_ready',result,prior,brief))
             except Exception as exc:
                 self.events.put(('github_self_update_error',str(exc)))
         threading.Thread(target=work,name='GitHub-self-development-source',daemon=True).start()
@@ -11248,13 +11269,19 @@ class DeepThorTDesktop(tk.Tk):
             elif kind=='github_self_update_ready':
                 self._github_self_update_pending=False
                 result,prior=event[1],event[2]
+                brief=event[3] if len(event)>3 else ''
                 self._log('Verified complete GitHub source workspace: '+result['workspace']+' @ '+result['commit'])
                 if (self._project_key()==prior and self.active_job is None and self.active_conversation is None
                         and not self.input.get('1.0','end-1c').strip() and not self.attachments and not self.imported_spec_source):
                     self._set_project(Path(result['workspace']))
                     self.tabs.select(0)
-                    messagebox.showinfo('Source workspace ready','The complete GitHub source is ready. Discuss the redesign in Chats, then draft and approve the plan. Export the finished update from Updates.',parent=self)
-                else:messagebox.showinfo('Source workspace ready',result['workspace']+'\nSelect this project when ready.',parent=self)
+                    if brief:
+                        self.input.insert('1.0',brief)
+                        self._queue_input('plan')
+                    else:
+                        messagebox.showinfo('Source workspace ready','The complete GitHub source is ready. Discuss the redesign in Chats, then draft and approve the plan. Export the finished update from Updates.',parent=self)
+                else:
+                    messagebox.showinfo('Source workspace ready',result['workspace']+'\nSelect this project when ready. The original chat request remains saved.',parent=self)
             elif kind=='github_self_update_error':
                 self._github_self_update_pending=False
                 self._log('GitHub source workspace failed: '+event[1])
