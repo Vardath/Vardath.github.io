@@ -18,7 +18,7 @@ Owner objective: DeepThorTriad must use its five independent operatives, persist
 | Repairs | Pending | Progress/evidence-based retry, function-range repair |
 | Media | Pending | Long briefs, multi-unit musical/multimedia generation |
 | Research | Pending | Stream, index and retrieve complete documents |
-| Self-development | Pending | Complete pinned GitHub source and reviewed source package export |
+| Self-development | Complete pinned GitHub source checkout, Git tree/blob verification, ordinary project development, reviewed ZIP export and exact-baseline owner-approved install implemented | Physical Windows validation; automatic restart and general rollback UX |
 | KV/context | Native text profiles already independently allocated | Actual Windows native long-context validation; Gemma VLM profile |
 | Safety | Retained | Shared OS CPU and memory caps, resource admission, source/approval integrity and owner control |
 

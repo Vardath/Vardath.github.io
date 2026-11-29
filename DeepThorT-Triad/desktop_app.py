@@ -470,8 +470,11 @@ class DeepThorTDesktop(tk.Tk):
             ttk.Button(commands,text=label,command=callback,
                        style='Primary.TButton' if label=='Start AI' else 'TButton').pack(side='left')
         action_menu(commands,'Updates',[
-            ('Run self-update…',self._run_interface_self_update),
-            ('Review self-update…',self._review_self_installation),
+            ('Run self-update…',self._run_github_self_update),
+            ('Export source update ZIP…',self._export_github_self_update),
+            ('Install source update ZIP…',self._install_github_self_update),
+            ('Prepare local interface pilot…',self._run_interface_self_update),
+            ('Review diagnostic self-update…',self._review_self_installation),
             ('Review interface update…',self._review_interface_self_update),
             ('Rollback interface update…',self._rollback_interface_self_update),
             ('Rollback self-update…',self._review_self_rollback),
@@ -4945,6 +4948,14 @@ class DeepThorTDesktop(tk.Tk):
                 if cancelled():return
                 self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))
                 large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000
+                # Full self-development projects use the existing unlimited
+                # aggregate milestone route even for a short redesign brief.
+                if request['mode']=='draft_plan' and not paths and not pictures and request['project']!='(general)':
+                    try:
+                        from deepthort_local.github_self_workspace import lookup as source_workspace
+                        source_workspace(ROOT,STATE,request['project'])
+                        large_spec=True
+                    except (OSError,ValueError,KeyError,TypeError):pass
                 if large_spec and paths:
                     raise ValueError('Large specification indexed, but attached documents need separate scoped extraction; no attachments were silently omitted.')
                 prompt=original if large_spec else composed_prompt(original,paths)
@@ -5214,7 +5225,7 @@ class DeepThorTDesktop(tk.Tk):
                     structured={}
                 is_hierarchy=(isinstance(structured,dict) and 'hierarchy_ready' in structured)
                 if is_hierarchy:
-                    if len(req['prompt'])<=MAX_INFERENCE_PROMPT-1000:
+                    if not self.hierarchies.has_roadmap(ident):
                         raise PlanError('Model returned an untrusted roadmap marker; no indexed plan exists')
                     verified=self.hierarchies.status(self.specifications,ident,req['prompt'])
                     if structured['hierarchy_ready']!=verified:
@@ -10531,6 +10542,79 @@ class DeepThorTDesktop(tk.Tk):
         if not self._self_install_idle():
             raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
 
+    def _run_github_self_update(self):
+        from deepthort_local import github_self_workspace
+        if getattr(self,'_github_self_update_pending',False):
+            messagebox.showinfo('Source workspace','A GitHub source checkout is already running.',parent=self);return
+        if self.active_job is not None or self.active_conversation is not None:
+            messagebox.showwarning('Source workspace','Finish current work before preparing a self-development project.',parent=self);return
+        if self.input.get('1.0','end-1c').strip() or self.attachments or self.imported_spec_source:
+            messagebox.showwarning('Unsent draft','Send or clear the draft before switching projects.',parent=self);return
+        chosen=filedialog.askdirectory(parent=self,title='Choose an empty folder for the complete GitHub source')
+        if not chosen:return
+        self._github_self_update_pending=True
+        prior=self._project_key()
+        def work():
+            try:
+                result=github_self_workspace.prepare(ROOT,STATE,chosen,
+                    stage=lambda text:self.events.put(('log',text)),cancelled=lambda:self._quitting)
+                self.events.put(('github_self_update_ready',result,prior))
+            except Exception as exc:
+                self.events.put(('github_self_update_error',str(exc)))
+        threading.Thread(target=work,name='GitHub-self-development-source',daemon=True).start()
+        self._log('Preparing verified GitHub application source in a separate workspace.')
+
+    def _export_github_self_update(self):
+        from deepthort_local import github_self_workspace
+        try:
+            self._pause_for_self_update()
+            plan=github_self_workspace.review(ROOT,STATE,self._project_key())
+            detail='GitHub baseline: '+plan['commit']+'\n\n'+'\n'.join(
+                ('DELETE ' if row['after'] is None else 'ADD ' if row['before'] is None else 'CHANGE ')+name
+                for name,row in plan['changes'].items())
+            if not self._review_github_update_text('Review source update export',detail,
+                'Export source changes as ZIP (no installation or execution)'):return
+            destination=filedialog.asksaveasfilename(parent=self,title='Save reviewed source update',
+                defaultextension='.zip',initialfile='DeepThorTriad_Update_'+time.strftime('%Y%m%d_%H%M%S')+'.zip',
+                filetypes=[('ZIP update','*.zip')])
+            if not destination:return
+            path=github_self_workspace.export(ROOT,STATE,plan,destination)
+            self.clipboard_clear();self.clipboard_append(str(path))
+            self._log('Exported source update: '+str(path))
+            if messagebox.askyesno('Update ZIP saved',str(path)+'\n\nPath copied to clipboard. Open containing folder?',parent=self):
+                os.startfile(str(path.parent))
+        except (OSError,ValueError,RuntimeError,PermissionError,KeyError,sqlite3.Error) as exc:
+            messagebox.showerror('Source export unavailable',str(exc),parent=self)
+
+    def _review_github_update_text(self,title,detail,action):
+        dialog=tk.Toplevel(self);dialog.title(title);fit_dialog(dialog,1050,730);dialog.transient(self)
+        area=ttk.Frame(dialog);area.pack(fill='both',expand=True,padx=8,pady=8)
+        viewer=self._text(area,readonly=True,wrap='none')
+        viewer.config(state='normal');viewer.insert('1.0',detail);viewer.config(state='disabled')
+        scroll_text(area,viewer);approved=[False]
+        def accept():
+            approved[0]=True;dialog.destroy()
+        ttk.Button(dialog,text=action,command=accept).pack(side='right',padx=8,pady=8)
+        ttk.Button(dialog,text='Cancel',command=dialog.destroy).pack(side='right',padx=8,pady=8)
+        dialog.grab_set();self.wait_window(dialog)
+        return approved[0]
+
+    def _install_github_self_update(self):
+        from deepthort_local import github_self_workspace
+        try:
+            self._pause_for_self_update()
+            chosen=filedialog.askopenfilename(parent=self,title='Select reviewed DeepThorTriad update ZIP',filetypes=[('ZIP update','*.zip')])
+            if not chosen:return
+            plan,diff=github_self_workspace.package_plan(ROOT,chosen)
+            if not self._review_github_update_text('Review exact live source changes',diff,
+                'Approve exact source update'):return
+            if not messagebox.askyesno('Install source update','Apply these exact source changes? Python and scripts are executable; only approve trusted code. Backups are retained and a restart is required.',parent=self):return
+            folder=github_self_workspace.install(ROOT,STATE,plan,approval=True,idle=self._self_install_idle)
+            self._log('Reviewed source update installed. Backup: '+str(folder))
+            messagebox.showinfo('Restart required','Close and reopen the application. The queue remains paused until restart.',parent=self)
+        except (OSError,ValueError,RuntimeError,PermissionError,KeyError,sqlite3.Error) as exc:
+            messagebox.showerror('Source update unavailable',str(exc),parent=self)
+
     def _run_interface_self_update(self):
         from deepthort_local import interface_self_update
         try:
@@ -10981,6 +11065,20 @@ class DeepThorTDesktop(tk.Tk):
                 if event[1].startswith('[AI] '):
                     self.recent_ai_logs.append(event[1][5:])
                     self.recent_ai_logs=self.recent_ai_logs[-24:]
+            elif kind=='github_self_update_ready':
+                self._github_self_update_pending=False
+                result,prior=event[1],event[2]
+                self._log('Verified complete GitHub source workspace: '+result['workspace']+' @ '+result['commit'])
+                if (self._project_key()==prior and self.active_job is None and self.active_conversation is None
+                        and not self.input.get('1.0','end-1c').strip() and not self.attachments and not self.imported_spec_source):
+                    self._set_project(Path(result['workspace']))
+                    self.tabs.select(0)
+                    messagebox.showinfo('Source workspace ready','The complete GitHub source is ready. Discuss the redesign in Chats, then draft and approve the plan. Export the finished update from Updates.',parent=self)
+                else:messagebox.showinfo('Source workspace ready',result['workspace']+'\nSelect this project when ready.',parent=self)
+            elif kind=='github_self_update_error':
+                self._github_self_update_pending=False
+                self._log('GitHub source workspace failed: '+event[1])
+                messagebox.showerror('Source checkout unavailable',event[1],parent=self)
             elif kind=='latest_test_progress':
                 self._latest_test_stage=event[1]
                 self._log('Latest test: checking '+event[1].replace('_',' '))
