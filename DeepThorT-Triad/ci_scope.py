@@ -34,6 +34,10 @@ GROUPS=[
      ('self_development_v70','self_investigation_v72','self_update_preparation_v71','reviewed_install_v38','self_installation_ability','self_regression_ability','self_rollback_ability')),
     (('application_research','technical_research','autonomous_research','multi_source_research','source_credibility','source_contradictions','research_report'),
      ('application_research_v61','technical_research_v61','multi_source_research_ability','source_credibility_ability','source_contradictions_ability','research_report_ability','source_backed_planning_v57')),
+    (('specification_library',),
+     ('hierarchical_planning_v25','source_backed_planning_v57','indexed_roadmap_repair_v48',
+      'specification_amendments_v61','mixed_roadmap_v61','roadmap_import_gate_v61',
+      'roadmap_recovery_v61','roadmap_runs_v61','roadmap_tool_bridge_v61')),
     (('project_queue','job_queue','queued_prompt_preparation'),
      ('project_queue','job_queue','queued_prompt_preparation','queue_auto_dispatch','workflow_attention_v59')),
 ]
