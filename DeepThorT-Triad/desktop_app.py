@@ -3923,6 +3923,12 @@ class DeepThorTDesktop(tk.Tk):
                 self._choose_project()
                 if not self.project:return
             action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)
+            # A typed operation requires a real project. Use the established
+            # chooser before saving the turn; a cancelled chooser leaves the
+            # original composer and attachments untouched.
+            if action and action['method']=='_review_typed_tool' and not self.project:
+                self._choose_project()
+                if not self.project:return
             from deepthort_local.production_intent import is_complete_project_request
             if ((action and action['id']=='queue_input.plan') or
                 (not action and not is_midi_request(prompt) and not is_team_request(prompt) and is_complete_project_request(prompt))):
@@ -5157,8 +5163,9 @@ class DeepThorTDesktop(tk.Tk):
                         if needs_typed_preparation(choice,request['prompt']):
                             try:
                                 visible=self._visible_project_paths if self._project_key()==request['project'] else []
+                                protected=() if request['project']=='(general)' else self.inspection_exclusions.paths(request['project'])
                                 prepared=prepare_typed(self.planner_client,f'chat-spec-{ident}',choice,
-                                    original,request['project'],visible,history=prior_chat,attachment_paths=paths)
+                                    original,request['project'],visible,history=prior_chat,attachment_paths=paths,exclude=protected)
                             except (ValueError,OSError,TypeError,ImportError) as error:
                                 prepared={'missing':'a valid exact operation specification ('+str(error)[:180]+')'}
                         if cancelled():return

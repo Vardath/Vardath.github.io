@@ -226,7 +226,7 @@ def typed_output_formats(module,default,tool):
         return dict(tool.FORMATS)
     return {default.lstrip('.'):default}
 
-def prepare_typed(client,session,row,original,project,paths=(),*,history=(),attachment_paths=()):
+def prepare_typed(client,session,row,original,project,paths=(),*,history=(),attachment_paths=(),exclude=()):
     """Prepare a model-authored JSON candidate against the installed validator.
     Nothing is written or executed here. Existing tool.review remains mandatory.
     """
@@ -234,6 +234,16 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     import importlib
     from .structured_source import strict_json
     if row['method']!='_review_typed_tool':raise ValueError('Not a typed operation')
+    if project in (None,'','(general)'):
+        return {'missing':'a selected project folder for the input and output; choose a project and resend the request'}
+    try:
+        root=Path(project).resolve(strict=True)
+        if not root.is_dir():raise ValueError('Not a project directory')
+    except (OSError,ValueError,TypeError):
+        return {'missing':'an available project directory; select the existing project and resend the request'}
+    from .typed_project_tool import path_for
+    from .source_security import exclusions
+    protected=exclusions(exclude)
     module,suffix,_=row['args']
     tool=importlib.import_module('deepthort_local.'+module)
     validator=getattr(tool,'checked',None)
@@ -247,8 +257,13 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     # Never send private file contents to the model for a routing decision.
     files=[]
     for path in paths:
-        if isinstance(path,str) and len(path)<=300 and len('\n'.join(files))+len(path)<700:
-            files.append(path)
+        if not isinstance(path,str) or len(path)>300 or len('\n'.join(files))+len(path)>=700:
+            continue
+        # Recheck actual project membership, existence and exclusions. A stale
+        # file-list snapshot must not be represented as available input.
+        try:path_for(root,path,protected,{Path(path).suffix.casefold()},exists=True)
+        except (OSError,ValueError):continue
+        files.append(path)
     prompt=('Prepare the exact JSON specification for the installed operation '+row['label']+
         '. No execution, no Python, no invented input files, no external destination. '
         'If required facts are missing return {"missing":"specific missing information"}. '
@@ -283,8 +298,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             raise ValueError('Audio format does not match the explicit request')
         if Path(value['output']).suffix.casefold()!=formats[value['spec']['format']]:
             raise ValueError('Output extension does not match the audio specification')
-    from .typed_project_tool import path_for
-    path_for(Path(project).resolve(strict=True),value['output'],(),set(formats.values()),exists=False)
+    path_for(root,value['output'],protected,set(formats.values()),exists=False)
     return value
 
 def registry_probe(desktop_type):
