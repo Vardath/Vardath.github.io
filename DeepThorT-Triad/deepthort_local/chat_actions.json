@@ -280,7 +280,8 @@
     "aliases": [
       "export diagnostic zip",
       "save diagnostics",
-      "export diagnostic report"
+      "export diagnostic report",
+      "export the diagnostics"
     ]
   },
   {
@@ -1107,7 +1108,9 @@
       "run acceptance tests",
       "run the latest test",
       "test the application",
-      "run latest tests"
+      "run latest tests",
+      "run the diagnostics",
+      "run the tests"
     ]
   },
   {
@@ -1487,7 +1490,8 @@
     "kwargs": {},
     "aliases": [
       "stop models",
-      "stop the ai"
+      "stop the ai",
+      "stop the models"
     ]
   },
   {
