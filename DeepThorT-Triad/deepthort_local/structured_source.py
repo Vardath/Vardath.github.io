@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 from .workspace import materialization_budget
 from .staged_source import (StageError,sha,_unit_plan,_check_cancel,_call,
-                            _replacement,validate_source,working_context)
+                            _replacement,validate_source,working_context,plan_pages)
 
 FORMATS=frozenset({'.xml','.svg','.json','.toml'})
 MARKER='<!--DEEPTHORT_UNITS-->'
@@ -49,7 +49,7 @@ def _envelope(text):
     return text,root.tag,dict(root.attrib)
 
 
-def _plan(answer,suffix):
+def _plan(answer,suffix,*,paged=False):
     # A model may return a single JSON fence, but never partial JSON.
     value=answer.strip()
     if value.startswith('```'):
@@ -58,6 +58,10 @@ def _plan(answer,suffix):
         value='\n'.join(lines[1:-1])
     if len(value.encode('utf-8'))>materialization_budget():raise StageError('Structured plan exceeds available memory')
     data=strict_json(value)
+    more=False
+    if paged and isinstance(data,dict) and 'more' in data:
+        more=data.pop('more')
+        if type(more) is not bool:raise StageError('Plan page more must be boolean')
     if suffix in ('.xml','.svg'):
         if not isinstance(data,dict) or set(data)!={'envelope','units'}:
             raise StageError('Expected XML envelope and ordered units')
@@ -70,7 +74,8 @@ def _plan(answer,suffix):
         if not isinstance(data,dict) or set(data)!={'units'}:
             raise StageError('Expected ordered TOML units')
         envelope=None
-    return envelope,_unit_plan(json.dumps({'units':data['units']},ensure_ascii=False))
+    units=_unit_plan(json.dumps({'units':data['units']},ensure_ascii=False),minimum=1 if paged else 2)
+    return (envelope,units,more) if paged else (envelope,units)
 
 
 def assemble(suffix,envelope,fragments):
@@ -172,23 +177,11 @@ def stage_new_document(client,council,advisor,*,session,path,goal,scope,master_s
                'Each unit is a complete TOML fragment, with explicit table headers for table entries.')
         instruction='Return standalone TOML with explicit tables where needed; never redefine earlier keys or tables.'
     ask=('JANUS: plan as many ordered small units as this exact structured file requires, not new paths. '
-         'Never invent installed game identifiers or claim execution. '+shape+'\n'+prefix)
-    feedback=''
-    planned=None
-    for attempt in range(2):
-        _check_cancel(cancelled)
-        request=ask+('\nCorrect rejected plan: '+feedback[:300] if feedback else '')
-        try:
-            envelope,units=_plan(council._run(advisor,role=f'JANUS_DOCUMENT_{attempt}',
-                session=session,evidence_sha=sha(identity+sha(request)),prompt=request,stage=stage),suffix)
-            review(json.dumps({'path':path,'envelope':envelope,'units':units},ensure_ascii=False),'plan')
-        except ValueError as exc:
-            feedback=str(exc)
-            continue
-        planned=(envelope,units)
-        break
-    if planned is None:raise StageError('Structured file plan rejected: '+feedback[:300])
-    envelope,units=planned
+         'Never invent installed game identifiers or claim execution. '+shape+
+         ' Include boolean more: true if another page is needed, false only when all required goals are planned. Preserve the identical document envelope on every page. Use complete JSON, not truncated output.\n'+prefix)
+    envelope,units=plan_pages(council,advisor,ask=ask,parse=lambda reply:_plan(reply,suffix,paged=True),
+        role='JANUS_DOCUMENT',session=session,identity=identity,review=review,path=path,
+        cancelled=cancelled,stage=stage)
     fragments=[]
     observed={}
     for i,unit in enumerate(units):
