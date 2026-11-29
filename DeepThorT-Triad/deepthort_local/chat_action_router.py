@@ -26,6 +26,21 @@ def request_text(text):
 def labels(row):
     return [row['label'],*row['aliases'],row['id'].replace('tool.','').replace('_',' ')]
 
+def is_video_production_request(text):
+    """Distinguish complete video creation from explicitly named specialist tools."""
+    if not isinstance(text,str):return False
+    raw=request_text(text)
+    if raw.startswith(('/', '"', "'", chr(96))):return False
+    norm=normalized(raw)
+    match=re.match(r'^(?:make|create|produce|generate|build)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:(?:\d+\s+(?:second|seconds|minute|minutes)|youtube|short|long|narrated|educational|explainer|documentary|promotional|animated|training|instructional|vertical|horizontal|social media)\s+)*(?:video|film|documentary)\b(.*)$',norm)
+    if not match:return False
+    return not re.match(r'^\s+(?:game|games|script|scripts|timeline|editor|editing|player|plugin|clip|clips|thumbnail|thumbnails|caption|captions|subtitle|subtitles|transcript|transcription|description|title|generator)\b',match[1])
+
+def allows_video_stock(text):
+    norm=normalized(request_text(text))
+    if re.search(r'\b(?:no|without|avoid|don t use|do not use|never use)\s+(?:any\s+)?(?:stock|online|internet|wikimedia|external)\b',norm):return False
+    return bool(re.search(r'\b(?:stock (?:images|photos|visuals|imagery)|wikimedia commons|online (?:images|photos)|internet (?:images|photos))\b',norm))
+
 def self_change(text):
     norm=normalized(request_text(text))
     return bool(re.match(r'^(?:fix|repair|redesign|improve|upgrade|modify|change|develop|implement|update)\b',norm)
@@ -34,6 +49,7 @@ def self_change(text):
 def resolve(text):
     """Conservative explicit matching; never dispatch quoted/question examples."""
     if not isinstance(text,str) or not text.strip():return None
+    if is_video_production_request(text):return None  # complete production lane
     raw=request_text(text)
     if raw.startswith(('"',"'",chr(96))):return None
     if raw.startswith('/action '):
@@ -58,7 +74,7 @@ def resolve(text):
             if row['id'].startswith('tool.') or row['method'] in COMPOSER_HANDLERS:
                 return row
     if self_change(text):return actions()['run_github_self_update']
-    if re.match(r'^(?:build|create|develop|implement|write|make|design|fix|repair|redesign|upgrade|modify|improve)\b',norm) and re.search(r'\b(?:app|application|program|software|game|mod|extension|project|script|code|source|website|interface|ui|installer|updater|plugin)\b',norm):
+    if re.match(r'^(?:build|create|generate|produce|develop|implement|write|make|design|fix|repair|redesign|upgrade|modify|improve)\b',norm) and re.search(r'\b(?:app|application|program|software|game|mod|extension|project|script|code|source|website|interface|ui|installer|updater|plugin)\b',norm):
         return actions()['queue_input.plan']
     return None
 
@@ -68,6 +84,7 @@ def is_status_request(text):
 
 def candidates(text):
     """Retrieve applicable commands by words, not the entire tool inventory."""
+    if is_video_production_request(text):return []
     raw=request_text(text);norm=normalized(raw)
     if raw.startswith(('"',"'",chr(96))):return []
     if not re.match(r'^(?:run|start|stop|pause|resume|create|make|generate|build|develop|install|update|export|import|find|search|retrieve|read|write|edit|modify|inspect|check|test|verify|review|open|close|show|convert|analyse|analyze|calculate|research|fix|repair|prepare|publish|send|queue|approve|cancel|retry|restore|remove|extract|scan|render|design|produce|compile|compare|transcribe|record|summarize|organise|organize|clean|transform|translate|draw|compose|separate|isolate|improve|upgrade|change|redesign)\b',norm):return []
