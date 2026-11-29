@@ -798,14 +798,24 @@ jobs:
         if: needs.scope.outputs.mode == 'full'
         run: |
           $ocr = Join-Path $env:ProgramFiles 'Tesseract-OCR\tesseract.exe'
+          $ErrorActionPreference = 'Stop'
           if (!(Test-Path $ocr)) {
-            choco install tesseract --yes --no-progress
+            # Pin publisher's x64 NSIS installer and digest from the WinGet manifest.
+            $url = 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.3/tesseract-ocr-w64-setup-5.5.3.20260724.exe'
+            $expected = 'BEE9E3434BD94FD65387D9BE28CD467A41F61B1275383B55B0F59A1331270AE4'
+            $installer = Join-Path $env:RUNNER_TEMP 'tesseract-ocr-w64-setup-5.5.3.exe'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $installer $url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash -ne $expected) { throw 'Tesseract installer SHA256 mismatch' }
+            $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           }
-          if (!(Test-Path $ocr)) { throw 'Tesseract executable unavailable' }
+          if (!(Test-Path -LiteralPath $ocr)) { throw 'Tesseract executable unavailable' }
           (Split-Path $ocr) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           & $ocr --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $languages = & $ocr --list-langs
+          if ($LASTEXITCODE -ne 0 -or $languages -notcontains 'eng') { throw 'Tesseract English language data unavailable' }
       - name: Conversational capability and fourth-core regressions
         if: needs.scope.outputs.mode == 'full'
         run: |
