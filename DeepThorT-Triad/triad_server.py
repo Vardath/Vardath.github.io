@@ -63,6 +63,13 @@ def request(port,path,key,body=None,timeout=2):
     except HTTPError as error:
         raise http_failure(error,include_detail=bool(body and synthetic(body.get('model'),body.get('messages')))) from None
 
+class GenerationText(str):
+    """String-compatible result carrying observed native completion evidence."""
+    def __new__(cls,text,generation):
+        result=super().__new__(cls,text)
+        result.generation=dict(generation) if isinstance(generation,dict) else {}
+        return result
+
 class Pool:
     def __init__(self,*,resource_sample=None,resource_capacity=capacity):
         self.resource_sample=resource_sample
@@ -214,7 +221,8 @@ class Pool:
             answer=result['choices'][0]['message']['content']
             if not isinstance(answer,str) or not answer.strip():raise ValueError('Model returned no final text')
             if not self.healthy():raise WorkerFailure('worker_exit')
-            return answer
+            generation=result.get('generation',{})
+            return GenerationText(answer,generation)
         except WorkerFailure as error:
             if error.code=='memory_pressure':
                 with self.admission_lock:
@@ -290,7 +298,9 @@ def handler(pool,token,council):
                 if not 1<=size<=MAX_TRANSPORT_BYTES:raise ValueError('Invalid request length')
                 role,messages,tokens=validate(json.loads(self.rfile.read(size)),'janus' if council else 'implementation')
                 answer=pool.infer(role,messages,tokens)
-                self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':answer},'finish_reason':'stop'}]})
+                generation=getattr(answer,'generation',{})
+                reason='length' if generation.get('budget_observed') is True and generation.get('finish_reason')=='length' else 'stop'
+                self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':str(answer)},'finish_reason':reason}],'generation':generation})
             except WorkerFailure as e:
                 self.reply(500,{'error':e.code,'code':e.code,'detail':e.detail})
             except Exception as e:
