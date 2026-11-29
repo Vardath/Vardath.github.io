@@ -36,6 +36,8 @@ class ProjectAssignments:
                 attempt TEXT NOT NULL,kind TEXT NOT NULL,proposal_sha TEXT NOT NULL,
                 evidence_sha TEXT NOT NULL,PRIMARY KEY(attempt,kind,proposal_sha,evidence_sha));
             """)
+            db.execute("""CREATE TABLE IF NOT EXISTS worker_selection_v62(
+                attempt TEXT PRIMARY KEY, receipt TEXT NOT NULL, receipt_sha TEXT NOT NULL)""")
             from .worker_reports import ensure_schema
             ensure_schema(db)
             from .worker_notices import ensure_schema as ensure_notices
@@ -78,7 +80,7 @@ class ProjectAssignments:
                 'role_sha256':{r:fingerprint(r) for r in ('janus','implementation','sentinel')},
                 'publication_authorized':False,'runtime_verified':False}
 
-    def begin(self,job,steps,step,original,amendments,grants,*,enabled):
+    def begin(self,job,steps,step,original,amendments,grants,*,enabled,selection=None):
         attempt=uuid.uuid4().hex
         with self.graphs._db() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -91,6 +93,11 @@ class ProjectAssignments:
                 WHERE job_id=? AND state IN ('assigned','reviewed')""",(job['id'],))
             db.execute("""INSERT INTO project_assignments_v43(attempt,job_id,step_id,contract,contract_sha,state)
                 VALUES(?,?,?,?,?,'assigned')""",(attempt,job['id'],step['id'],json.dumps(contract,sort_keys=True),canonical_sha(contract)))
+            if selection is not None:
+                from .worker_selection import selection_receipt
+                receipt=selection_receipt(attempt,contract,selection)
+                db.execute("INSERT INTO worker_selection_v62 VALUES(?,?,?)",
+                           (attempt,json.dumps(receipt,sort_keys=True),canonical_sha(receipt)))
         return attempt,contract
 
     @staticmethod
