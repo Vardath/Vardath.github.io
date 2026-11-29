@@ -170,8 +170,12 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
             super().setup()
         def reply(self,status,body):
             data=json.dumps(body).encode()
-            self.send_response(status);self.send_header('Content-Type','application/json')
-            self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+            try:
+                self.send_response(status);self.send_header('Content-Type','application/json')
+                self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+            except (ConnectionError,TimeoutError):
+                # Abandoned loopback connections are not native inference failures.
+                self.close_connection=True
         def authorized(self):
             return secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+key)
         def do_GET(self):
@@ -185,7 +189,8 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
             messages=None
             try:
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=80000:raise ValueError('Invalid request length')
+                from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
+                if not 1<=n<=MAX_TRANSPORT_BYTES:raise ValueError('Invalid request length')
                 body=json.loads(self.rfile.read(n))
                 from triad_server import validate
                 selected,messages,tokens=validate({'model':'deepthort-triad','triad_role':body['model'],
