@@ -74,6 +74,9 @@ def run_checks(definition: dict, checks: dict[str, Callable[[], dict]],
     """
     if not isinstance(definition, dict) or definition.get('schema') != SCHEMA:
         raise LatestTestError('Invalid latest test definition')
+    for name in definition['checks']:
+        if name not in ALLOWED or name not in checks:
+            raise LatestTestError('A required built-in probe is unavailable: '+str(name))
     started = (clock or time.monotonic)()
     results = []
     def snapshot(outcome):
@@ -105,7 +108,7 @@ def run_checks(definition: dict, checks: dict[str, Callable[[], dict]],
         results.append(item)
         if checkpoint:checkpoint(snapshot('in_progress'))
     statuses = [item['status'] for item in results]
-    outcome = ('cancelled' if 'cancelled' in statuses else 'failed' if 'failed' in statuses
+    outcome = ('cancelled' if 'cancelled' in statuses or (cancelled and cancelled.is_set()) else 'failed' if 'failed' in statuses
                else 'blocked' if 'blocked' in statuses else 'inconclusive' if 'inconclusive' in statuses
                else 'passed')
     return snapshot(outcome)

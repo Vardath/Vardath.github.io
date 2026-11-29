@@ -42,7 +42,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,re
     try:
         with tempfile.TemporaryDirectory(prefix='deepthort-production-review-') as folder:
             root=Path(folder)
-            client=client_factory(root/'sessions.sqlite3',timeout=180)
+            client=client_factory(root/'sessions.sqlite3')
             council=ReasoningCouncil(root/'review.sqlite3')
             focus='ship.xml: implement the complete specified manifest'
             def review(candidate):

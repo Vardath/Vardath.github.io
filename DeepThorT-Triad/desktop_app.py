@@ -1553,8 +1553,6 @@ class DeepThorTDesktop(tk.Tk):
         except (OSError,ValueError) as error:
             messagebox.showerror('Latest test unavailable',str(error),parent=self)
             return
-        # Resolve a known required dependency before entering the non-installing
-        # test runner. Installation is a separate, explicitly approved action.
         # Missing optional tools are reported by their probes, not an installation prompt.
         self._latest_test_cancel=threading.Event()
         self._latest_test_stage='starting'
@@ -1710,7 +1708,7 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 from deepthort_local.production_review_probe import exercise
                 return exercise(health,expected_primary,cancel,require_parallel=False,
-                    notify=lambda stage:self.events.put(('latest_test_progress','production_review: '+stage)))
+                    client_factory=lambda path:LocalModelClient(path,timeout=180),notify=lambda stage:self.events.put(('latest_test_progress','production_review: '+stage)))
             finally:self._council_busy=False
         def task_memory_probe():
             from deepthort_local.task_memory_probe import exercise
@@ -1751,7 +1749,7 @@ class DeepThorTDesktop(tk.Tk):
                 try:resident_memory(initial,expected_primary);use_memory=True
                 except (ValueError,TypeError,KeyError):use_memory=False
                 result=exercise(health,expected_primary,cancel,use_memory_core=use_memory,require_parallel=False,
-                    notify=lambda stage:self.events.put(('latest_test_progress','live memory: '+stage)))
+                    client_factory=lambda path:LocalModelClient(path,timeout=180),notify=lambda stage:self.events.put(('latest_test_progress','live memory: '+stage)))
                 observed['live_memory_result']=result
                 return result
             finally:self._council_busy=False

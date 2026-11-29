@@ -57,6 +57,18 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(set(tests),scope.DESKTOP_PLANNING_TESTS)
         for name in tests:self.assertTrue((Path(__file__).parent/name).is_file(),name)
 
+    def test_latest_test_scope_only_covers_the_known_method(self):
+        source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text(encoding='utf-8')
+        signature=scope.diagnostic_signature(scope.desktop_planning_signature(source))
+        self.assertIsNotNone(signature)
+        local=source.replace('    def _run_latest_test(self):\n','    def _run_latest_test(self):\n        # diagnostic fixture\n',1)
+        self.assertEqual(scope.diagnostic_signature(scope.desktop_planning_signature(local)),signature)
+        self.assertNotEqual(scope.diagnostic_signature(scope.desktop_planning_signature(local+'\n# unrelated\n')),signature)
+        mode,tests=scope.select([scope.ROOT+'LATEST_TEST.json'])
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.OPERATIONAL_TESTS)
+        for name in tests:self.assertTrue((Path(__file__).parent/name).is_file(),name)
+
     def test_git_diff_compares_base_to_actual_tested_tree(self):
         with patch.object(scope.subprocess,'check_output',return_value=b'DeepThorT-Triad/RESTRICTION_REMOVAL_PROGRESS.md\0') as call:
             self.assertEqual(scope.detect('base','tested-merge'),'docs')
