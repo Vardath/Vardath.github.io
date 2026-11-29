@@ -241,7 +241,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
         if not root.is_dir():raise ValueError('Not a project directory')
     except (OSError,ValueError,TypeError):
         return {'missing':'an available project directory; select the existing project and resend the request'}
-    from .typed_project_tool import path_for
+    from .typed_project_tool import path_for,MAX_INPUT
     from .source_security import exclusions
     protected=exclusions(exclude)
     module,suffix,_=row['args']
@@ -249,7 +249,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     validator=getattr(tool,'checked',None)
     # These two existing operations share a direction-specific validator.
     # Derive the target from the trusted operation binding, never model output.
-    weight_input=None
+    input_contract=None
     if module in ('model_format_conversion','model_format_export'):
         from . import model_format_conversion as conversion
         target={'model_format_conversion':'safetensors','model_format_export':'npz'}[module]
@@ -257,12 +257,26 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
         if contract['output_suffix']!=suffix:
             raise ValueError('Installed weight conversion registry contract differs')
         validator=contract['checked']
-        weight_input=contract['extra']
+        input_contract=contract['extra']
         schema=inspect.getsource(conversion.checked)+'\nFixed target: '+target
     else:
         if not callable(validator) or len(inspect.signature(validator).parameters)!=1:
             raise ValueError('This operation needs its existing typed specification')
         schema=inspect.getsource(validator)
+        # These audited modules pass their own EXTRA contract into the common
+        # reviewed project-tool guard. Other specialist input conventions are
+        # deliberately not inferred from arbitrary module constants.
+        if module in ('audio_conversion','chart_creation','sql_query','presentation_edit',
+                      'image_upscaling','audio_to_midi','ocr','code_refactoring',
+                      'mesh_conversion','video_interpretation','model_quantisation'):
+            input_contract=tool.EXTRA
+        elif module in ('spreadsheet_edit','spreadsheet_formula'):
+            # Both existing review/validate functions declare this inline.
+            input_contract=('workbook','.xlsx')
+    if input_contract:
+        key,extension=input_contract
+        input_extensions={extension} if isinstance(extension,str) else set(extension)
+        schema+='\nREQUIRED PROJECT INPUT: '+key+'; supported suffixes: '+', '.join(sorted(input_extensions))
     formats=typed_output_formats(module,suffix,tool)
     if module=='audio_conversion':
         schema+='\nFORMATS = '+repr(formats)
@@ -305,9 +319,9 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     if set(value)!={'spec','output'} or not isinstance(value['spec'],dict) or not isinstance(value['output'],str):
         raise ValueError('Model returned an invalid operation specification')
     validator(value['spec'])
-    if weight_input:
-        key,extension=weight_input
-        path_for(root,value['spec'][key],protected,{extension},exists=True)
+    if input_contract:
+        source=path_for(root,value['spec'][key],protected,input_extensions,exists=True)
+        if source.stat().st_size>MAX_INPUT:raise ValueError('Input exceeds byte bound')
     if module=='audio_conversion':
         requested=re.findall(r'\b(?:to|as|into|in)\s+(?:an?\s+)?(flac|mp3)\b',original,re.I)
         if requested and any(item.casefold()!=value['spec']['format'] for item in requested):

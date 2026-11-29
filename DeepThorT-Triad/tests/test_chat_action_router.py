@@ -190,6 +190,7 @@ class ChatRoutingTests(unittest.TestCase):
         row=actions()['tool.audio_conversion']
         with tempfile.TemporaryDirectory() as folder:
             client=Mock()
+            (Path(folder)/'song.wav').write_bytes(b'fixture')
             spec={'audio':'song.wav','format':'mp3','bitrate_kbps':192}
             client.chat.return_value=json.dumps({'spec':spec,'output':'song.mp3'})
             result=prepare_typed(client,'spec',row,'Convert song.wav to MP3',folder,['song.wav'])
@@ -204,7 +205,7 @@ class ChatRoutingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'explicit request'):
                 prepare_typed(client,'spec',row,'Convert song.wav to MP3',folder)
             self.assertEqual(prepare_typed(client,'spec',row,'Convert song.wav to FLAC',folder)['spec'],flac)
-            self.assertEqual(list(Path(folder).iterdir()),[])
+            self.assertEqual([p.name for p in Path(folder).iterdir()],['song.wav'])
 
     def test_existing_handlers_receive_exact_brief_or_supplied_typed_paths(self):
         ui=SimpleNamespace(input=Composer(),_queue_input=Mock(),_review_typed_tool=Mock(),
@@ -361,6 +362,45 @@ class ChatRoutingTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError,'Protected or unsafe'):
                         prepare_typed(client,'spec',row,'Convert the project weights',folder,exclude=[src])
             self.assertEqual(sorted(x.name for x in root.iterdir()),['fixture.npz','fixture.safetensors'])
+
+    def test_audited_specialist_input_contracts_reject_invalid_sources_before_review(self):
+        from deepthort_local.typed_project_tool import MAX_INPUT
+        cases=(
+            ('tool.spreadsheet_edit','workbook','data.xlsx','new.xlsx',
+             {'edits':[{'sheet':'Sheet1','cell':'A1','value':42}]}),
+            ('tool.sql_query','database','data.sqlite3','new.json',
+             {'query':'SELECT 1','parameters':[],'max_rows':10}),
+            ('tool.audio_conversion','audio','data.wav','new.flac',
+             {'format':'flac','bitrate_kbps':None}),
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            client=Mock()
+            for ident,key,src,dst,fields in cases:
+                with self.subTest(ident=ident):
+                    row=actions()[ident]
+                    source=root/src
+                    source.write_bytes(b'fixture')
+                    spec=dict(fields,**{key:src})
+                    client.chat.return_value=json.dumps({'spec':spec,'output':dst})
+                    result=prepare_typed(client,'spec',row,'Prepare the requested project operation',folder,[src])
+                    self.assertEqual(result['spec'],spec)
+                    self.assertIn('REQUIRED PROJECT INPUT: '+key,client.chat.call_args.args[1])
+                    self.assertIn(Path(src).suffix,client.chat.call_args.args[1])
+                    with self.assertRaisesRegex(ValueError,'Protected or unsafe'):
+                        prepare_typed(client,'spec',row,'Prepare the requested project operation',folder,exclude=[src])
+                    with source.open('wb') as stream:stream.truncate(MAX_INPUT+1)
+                    with self.assertRaisesRegex(ValueError,'Input exceeds byte bound'):
+                        prepare_typed(client,'spec',row,'Prepare the requested project operation',folder)
+                    source.unlink()
+                    with self.assertRaisesRegex(ValueError,'Input file missing'):
+                        prepare_typed(client,'spec',row,'Prepare the requested project operation',folder)
+                    spec[key]='wrong.txt'
+                    client.chat.return_value=json.dumps({'spec':spec,'output':dst})
+                    with self.assertRaisesRegex(ValueError,'Unsupported project-relative file type'):
+                        prepare_typed(client,'spec',row,'Prepare the requested project operation',folder)
+                    self.assertFalse((root/dst).exists())
+            self.assertEqual(list(root.iterdir()),[])
 
     def test_actual_desktop_send_invokes_existing_test_button_without_inference(self):
         import desktop_app as app
