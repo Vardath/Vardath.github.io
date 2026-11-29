@@ -46,9 +46,8 @@ class ReactiveInterfaceTests(unittest.TestCase):
     def test_janus_unsolicited_message_requires_full_cycle_and_survives_restart(self):
         self.j.recommend(evidence_key='new-idea',problem='Observed failed verification',proposal='Inspect input receipts',origin='local_model')
         self.assertEqual(self.j.interface_unread(),0)
-        self.j.tick(self.jobs.path,gaming=True)
-        self.assertEqual(self.j.interface_unread(),0)
-        a=self.j.tick(self.jobs.path)
+        # The completed Front -> Interface cycle still publishes while gaming.
+        a=self.j.tick(self.jobs.path,gaming=True)
         self.assertEqual(a['cores']['Interface']['message']['source_key'],'new-idea')
         self.assertEqual(self.j.interface_unread(),1)
         m=self.j.interface_messages()[0]

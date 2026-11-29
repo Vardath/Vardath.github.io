@@ -70,6 +70,49 @@ class GameResourceProgress(unittest.TestCase):
             ast.parse(source)
             self.assertNotIn('gaming.gaming()',source,name)
 
+    def test_native_resource_rejection_retries_only_inference_packet(self):
+        import io,json
+        from urllib.error import HTTPError
+        from deepthort_local.client import LocalModelClient
+        from deepthort_local.triad_profiles import MODEL_ID
+        from deepthort_local.triad_errors import WorkerFailure
+        with tempfile.TemporaryDirectory() as folder:
+            client=LocalModelClient(Path(folder)/'sessions.sqlite3')
+            packets=[]
+            def open_packet(request,timeout):
+                packets.append(request.data)
+                if len(packets)<3:
+                    code='worker_busy' if len(packets)==1 else 'memory_pressure'
+                    raise HTTPError(request.full_url,500,'Resource pressure',{},
+                                    io.BytesIO(json.dumps({'code':code}).encode()))
+                return io.BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'implementation',
+                    'choices':[{'message':{'content':'actual reply'},'finish_reason':'stop'}]}).encode())
+            opener=Mock();opener.open.side_effect=open_packet
+            with patch('urllib.request.build_opener',return_value=opener), \
+                 patch('deepthort_local.client.time.sleep') as sleep:
+                self.assertEqual(client.chat('resource','Exact user request',max_tokens=512),'actual reply')
+                self.assertEqual(sleep.call_count,20)
+            self.assertEqual(len(set(packets)),1)
+            self.assertEqual([row['content'] for row in client.history('resource')],['Exact user request','actual reply'])
+            opener.open.side_effect=lambda req,timeout: (_ for _ in ()).throw(
+                HTTPError(req.full_url,500,'Invalid',{},io.BytesIO(b'{"code":"context_limit"}')))
+            opener.open.reset_mock()
+            with patch('urllib.request.build_opener',return_value=opener), \
+                 patch('deepthort_local.client.time.sleep') as sleep:
+                with self.assertRaises(HTTPError) as failure:client.chat('invalid','Keep exact prompt')
+                self.assertEqual(json.loads(failure.exception.read())['code'],'context_limit')
+                opener.open.assert_called_once();sleep.assert_not_called()
+            self.assertEqual(client.history('invalid'),[])
+            opener.open.side_effect=lambda req,timeout: (_ for _ in ()).throw(
+                HTTPError(req.full_url,500,'Busy',{},io.BytesIO(b'{"code":"worker_busy"}')))
+            opener.open.reset_mock()
+            stopped=threading.Event()
+            with patch('urllib.request.build_opener',return_value=opener), \
+                 patch('deepthort_local.client.time.sleep',side_effect=lambda _:stopped.set()):
+                with self.assertRaises(WorkerFailure):client.chat('cancel','Keep exact prompt',cancelled=stopped.is_set)
+            opener.open.assert_called_once()
+            self.assertEqual(client.history('cancel'),[])
+
     def test_actual_critical_memory_still_protected(self):
         guard=QuietPressureGuard()
         for gaming in (True,False):

@@ -1,6 +1,7 @@
 """Persist local-only coding-chat messages; no external inference endpoints."""
 from __future__ import annotations
 from contextlib import closing
+import io
 import json
 import os
 from .triad_profiles import MODEL_ID,ALL_PROFILES as PROFILES
@@ -10,6 +11,7 @@ from .flight_recorder import record
 import sqlite3
 from contextlib import contextmanager
 import urllib.request
+from urllib.error import HTTPError
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -194,7 +196,7 @@ class LocalModelClient:
         messages=[{'role':'system','content':system}, *history,{'role':'user','content':prompt}]
         if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:
             raise ValueError('Active prompt exceeds transport envelope; use indexed planning')
-        def ask(packet):
+        def ask_once(packet):
             payload=json.dumps({'model':MODEL_ID,'triad_role':role,'messages':packet,
                                 'max_tokens':max_tokens,'stream':False}).encode('utf8')
             if len(payload)>MAX_TRANSPORT_BYTES:
@@ -222,6 +224,37 @@ class LocalModelClient:
                    seconds=round(time.monotonic()-started,2),response_characters=len(content),
                    finish_reason=choice.get('finish_reason','unknown'))
             return content,choice.get('finish_reason','unknown'),reply.get('generation',{})
+        def ask(packet):
+            # Retry only an explicit resource rejection from the authenticated
+            # local broker. This is the inference boundary, not a retry of a
+            # project job or external command; the exact packet is unchanged.
+            # A connection timeout/reset is ambiguous and must NOT be replayed here.
+            from .triad_errors import WorkerFailure
+            delays=(5,15,30)
+            for attempt in range(len(delays)+1):
+                if cancelled():
+                    raise WorkerFailure('worker_busy','Local inference cancelled before resource retry')
+                try:return ask_once(packet)
+                except HTTPError as error:
+                    if error.code!=500:raise
+                    raw=error.read(4097)
+                    try:value=json.loads(raw) if len(raw)<=4096 else None
+                    except (ValueError,TypeError):value=None
+                    code=value.get('code') if isinstance(value,dict) else None
+                    if code not in ('worker_busy','memory_pressure'):
+                        # Preserve the typed response for existing callers that
+                        # classify non-resource errors; do not retry them.
+                        raise HTTPError(error.url,error.code,error.reason,error.headers,io.BytesIO(raw)) from error
+                    if attempt==len(delays):
+                        raise WorkerFailure(code,'Resource recovery exhausted; original request and completed work retained') from error
+                    record(self.db.parent,'model_client','request_resource_deferred',
+                           session_id=session_id[:36],role=role,code=code,attempt=attempt+1,
+                           retry_delay_seconds=delays[attempt])
+                    for _ in range(delays[attempt]):
+                        if cancelled():
+                            raise WorkerFailure(code,'Local inference cancelled while waiting for resources') from error
+                        time.sleep(1)
+            raise AssertionError('Unreachable resource retry state')
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
         first=ask(messages)
