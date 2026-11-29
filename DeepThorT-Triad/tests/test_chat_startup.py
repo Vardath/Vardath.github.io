@@ -86,12 +86,15 @@ class ActualChatUiTests(unittest.TestCase):
         turn=self.app.conversations.next_pending()
         self.assertEqual(turn['mode'],'chat')
         self.assertEqual(self.app.jobs.items('(general)'),[])
-        def fake_chat(thread,prompt,max_tokens=384,visible_prompt=None):
+        def fake_chat(thread,prompt,max_tokens=384,visible_prompt=None,*,continue_output=False,cancelled=lambda:False):
+            self.assertTrue(continue_output)
+            self.assertFalse(cancelled())
             with self.app.client._connect() as conn:
                 conn.executemany('INSERT INTO messages(session_id,role,content) VALUES(?,?,?)',
                     [(thread,'user',visible_prompt or prompt),(thread,'assistant','Hello, local coding is connected.')])
             return 'Hello, local coding is connected.'
-        with patch.object(self.app.client,'chat',side_effect=fake_chat):
+        with patch.object(self.app.planner_client,'chat',side_effect=fake_chat), \
+             patch.object(self.app.client,'chat',side_effect=AssertionError('Granite must not answer ordinary chat')):
             self.app._execute_conversation(turn)
             deadline=time.monotonic()+5
             while time.monotonic()<deadline:

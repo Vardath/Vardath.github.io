@@ -3,7 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 class ReadyQueueDispatch(unittest.TestCase):
     @unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'), 'Requires graphical desktop')
@@ -18,7 +18,8 @@ class ReadyQueueDispatch(unittest.TestCase):
                     ui.node=type('FakeNode',(),{'poll':lambda self:None,'pid':12345,'terminate':lambda self:None})()
                     ui.node_ready=True
                     ui.node_loading=False
-                    ui.client.chat=lambda *args,**kwargs:'Hello from the simulated local model'
+                    ui.client.chat=Mock(side_effect=AssertionError('Granite must not answer ordinary chat'))
+                    ui.planner_client.chat=Mock(return_value='Hello from the simulated JANUS model')
                     (root/'old-project').mkdir()
                     ui.disk_gate.gaming=lambda:True
                     queued=ui.jobs.submit(str(root/'old-project'),'chat-previous','chat','Say hello')
@@ -33,7 +34,10 @@ class ReadyQueueDispatch(unittest.TestCase):
                         ui._handle_events()
                         if ui.conversations.get(turn['id'])['state']=='responded':break
                         time.sleep(.05)
-                    self.assertEqual(ui.conversations.get(turn['id'])['state'],'responded')
+                    self.assertEqual(ui.conversations.get(turn['id'])['state'],'responded',ui.conversations.get(turn['id'])['detail'])
+                    self.assertEqual(ui.conversations.get(turn['id'])['response'],'Hello from the simulated JANUS model')
+                    ui.planner_client.chat.assert_called_once()
+                    ui.client.chat.assert_not_called()
                     self.assertEqual(ui.jobs.get(queued)['state'],'cancelled')
                     logs=(root/'state'/'logs'/'desktop.jsonl').read_text()
                     self.assertIn('conversation_dispatch',logs)

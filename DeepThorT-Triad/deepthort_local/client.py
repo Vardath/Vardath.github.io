@@ -87,6 +87,21 @@ class LocalModelClient:
             conn.executemany('INSERT INTO messages(session_id,role,content) VALUES(?,?,?)',
                               ((session_id,'user',prompt),(session_id,'assistant',report)))
 
+    def record_collaborative_exchange(self, session_id: str, prompt: str, answer: str) -> None:
+        """Store a completed collaborative chat result in normal conversation history.
+
+        The caller retains the existing review and delivery checks. Unlike a
+        deterministic diagnostic, this exchange is useful conversational context.
+        """
+        if not isinstance(prompt,str) or not prompt.strip() or not isinstance(answer,str) or not answer.strip():
+            raise ValueError('completed collaborative exchange requires prompt and answer')
+        if answer.startswith('LOCAL COMPUTER DIAGNOSTIC'):
+            raise ValueError('collaborative output cannot be a host diagnostic')
+        self.history(session_id)
+        with self._connect() as conn:
+            conn.executemany('INSERT INTO messages(session_id,role,content) VALUES(?,?,?)',
+                              ((session_id,'user',prompt),(session_id,'assistant',answer)))
+
     def completed_exchange(self, session_id: str, prompt: str) -> str | None:
         """Reuse an already completed *identical* model pass after interruption.
 

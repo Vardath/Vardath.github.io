@@ -56,3 +56,15 @@ Run 46243964097 passed all jobs. PR #402 merged at ee7c24381640f26b727d3532c3a0e
 ## N02 C — durable resource resumption candidate
 
 For known inference-only chat/draft routes, explicit worker_busy/memory_pressure leaves the exact request pending with persisted, escalating cooldown (30s to 15min). Same-thread ordering, independent requests, user cancellation and restart remain intact. For supervised ordinary approved source assignments (excluding special corrective retries), defer to the existing checkpoint/grant/graph reconciliation path after 60s, not direct reexecution. Non-inference media, external commands, ambiguous transport and uncertain mutations do not acquire automatic replay permission. Tests cover queue ordering, cooldown, restart, cancellation and checkpoint mismatch. CI pending; actual physical PC resumption and nonordinary execution-stage recovery remain to be evaluated under N09/N10. N03 not started.
+
+## N02 C — green and merged
+
+Run 46244888578 passed scope, source and native-Windows checks. PR #403 squash merged at a83324f628f1fd76e38017fc7895bf5d5d8322a9. Physical installed acceptance remains outstanding.
+
+## N03 A — existing conversation role and persistence repair
+
+Confirmed ordinary user chat and collaborative fallback used the Granite-default client, not the existing JANUS client. Confirmed successful collaborative chat called a diagnostic-only persistence method that rejects normal model output. Route ordinary chat through the existing JANUS client (same transcript, normal history and continuation), retain Granite technical consultation, have JANUS compose the collaborative response and Sentinel verify that response, and persist the result as a normal complete exchange. No new tool, UI, model, authority or feature. Tests cover role routing, exact follow-up history, reviewed-answer persistence and rejection. CI pending; actual native role quality remains unverified.
+
+### N03 A — corrective verification
+
+Run 46246109516 failed the same legacy queue migration fixture on both source and native Windows: its fake response was attached to Granite's former ordinary chat entry point. Bind the fixture to JANUS, explicitly forbid Granite answering that turn, assert the actual response and retain the game-active queue migration assertions. Align the older ordinary-chat GUI fixture to the same routing and continuation contract. No production changes or weakened acceptance in this correction. Verification pending.
