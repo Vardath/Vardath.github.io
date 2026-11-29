@@ -213,6 +213,36 @@ class RoadmapCase(unittest.TestCase):
         self.assertIsNone(self.jobs.next_any_queued())
         self.assertEqual(model.chat.call_count,4)
 
+    def test_indexed_recovery_survives_restart_and_uses_alternate_role(self):
+        original='Build a small utility to preserve an exact file format.'
+        ident=98
+        calls=[]
+        class Client:
+            def chat(self,session,prompt,max_tokens):
+                calls.append(('janus',session,prompt,max_tokens))
+                return '{"files":['
+            def chat_as(self,role,session,prompt,max_tokens):
+                calls.append((role,session,prompt,max_tokens))
+                return json.dumps({'files':[{'path':'src/utility.py','description':'Preserve exact file format'}]})
+        model=Client()
+        review=Mock()
+        for _ in range(2):
+            with self.assertRaisesRegex(PlanError,'stored without truncation'):
+                generate_indexed_plan(model,SpecificationIndex(self.index.path),ident,'recovery',original,
+                                      self.project,max_rounds=1,reviewer=review)
+        self.assertEqual(self.index.status(ident,original)['reviewed'],0)
+        review.assert_not_called()
+        self.assertNotEqual(calls[0][2],calls[1][2])
+        self.assertGreater(calls[1][3],calls[0][3])
+        _,steps=generate_indexed_plan(model,SpecificationIndex(self.index.path),ident,'recovery',original,
+                                      self.project,max_rounds=1,reviewer=review)
+        self.assertEqual(calls[-1][0],'implementation')
+        self.assertTrue(all(original in call[2] for call in calls))
+        self.assertEqual(steps,[{'path':'src/utility.py','description':'Preserve exact file format'}])
+        review.assert_called_once_with(steps,original)
+        self.assertEqual(self.index.status(ident,original)['reviewed'],1)
+        self.assertIsNone(self.jobs.next_any_queued())
+
     def test_no_stale_spurious_project_roadmap(self):
         self._roadmap()
         self.assertIsNone(self.hierarchy.latest_for_chat('other',self.project))

@@ -71,6 +71,12 @@ class SpecificationIndex:
                   section_sha256 TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
                   steps_json TEXT NOT NULL DEFAULT '',
                   PRIMARY KEY(request_id,ordinal));
+                CREATE TABLE IF NOT EXISTS specification_section_recovery (
+                  request_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+                  section_sha256 TEXT NOT NULL, evidence_sha256 TEXT NOT NULL,
+                  failures INTEGER NOT NULL, last_reason TEXT NOT NULL,
+                  reply_sha256 TEXT NOT NULL, repeats INTEGER NOT NULL,
+                  PRIMARY KEY(request_id,ordinal,section_sha256,evidence_sha256));
                 CREATE TABLE IF NOT EXISTS specification_revision_attempts (
                   request_id INTEGER NOT NULL, serial INTEGER NOT NULL,
                   section_ordinal INTEGER NOT NULL, source_sha256 TEXT NOT NULL,
@@ -438,6 +444,28 @@ class SpecificationIndex:
                            (request_id,))
         return True
 
+    def section_recovery(self, request_id, original, row, evidence):
+        """Read only recovery associated with the exact current unreviewed section."""
+        current=self.next_section(request_id,original)
+        if not current or (current['ordinal'],current['sha256'])!=(row['ordinal'],row['sha256']):
+            raise ValueError('Section changed during recovery')
+        with self._db() as db:
+            saved=db.execute('SELECT failures,last_reason,reply_sha256,repeats FROM specification_section_recovery '
+                'WHERE request_id=? AND ordinal=? AND section_sha256=? AND evidence_sha256=?',
+                (request_id,row['ordinal'],row['sha256'],evidence)).fetchone()
+        return saved or (0,'','',0)
+
+    def reject_section(self, request_id, original, row, evidence, reason, response):
+        # Keep model output in the existing exchange history, not a second
+        # copy in this ledger. Fingerprints are only stagnation evidence.
+        old=self.section_recovery(request_id,original,row,evidence)
+        digest=sha(response.strip())
+        repeats=old[3]+1 if old[2]==digest else 1
+        with self._db() as db:
+            db.execute('INSERT OR REPLACE INTO specification_section_recovery VALUES (?,?,?,?,?,?,?,?)',
+                (request_id,row['ordinal'],row['sha256'],evidence,old[0]+1,str(reason)[:240],digest,repeats))
+        return old[0]+1,repeats
+
     def next_section(self, request_id: int, original: str):
         rows=self._verified_rows(request_id,original)
         for ordinal,start,end,digest,attempts,steps in rows:
@@ -704,9 +732,6 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
     section_calls=0
     section_batch=0
     reviewed_this_batch=0
-    consecutive_invalid=0
-    last_rejection=''
-    rejected_replies=set()
     while True:
         if cancelled and cancelled():
             raise PlanError('Planning stopped by user; indexed specification remains saved')
@@ -738,15 +763,23 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         if prior_steps and not variant:
             from .amendment_context import attach_history
             prompt=attach_history(prompt,project,prior_steps,row['text'],max_chars=7500)
-        if last_rejection and not variant:
-            # Change the actual inference packet and budget on retry; deterministic
-            # identical calls after a truncated JSON answer cannot make progress.
-            recovery=('Return a complete JSON object, with concise descriptions.',
-                      'Propose one concrete relative file with a short description. Close every JSON bracket.',
-                      'Return one minimal valid file proposal; avoid prose, code fences and reasoning text.')
-            note = '\nPrevious proposal rejected: ' + last_rejection[:240] + '\n'+recovery[min(consecutive_invalid-1,2)]
-            if len(prompt+note) <= 7500:
-                prompt += note
+        # Bind recovery to the unmodified section, current workspace, and
+        # current inspected/attached planning evidence. Resume the correction
+        # strategy across restarts instead of returning to the first prompt.
+        evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(prompt))
+        consecutive_invalid,last_rejection,_,repeats=index.section_recovery(request_id,original,row,evidence)
+        alternate=(not variant and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)
+                   and callable(getattr(type(client),'chat_as',None)))
+        if consecutive_invalid and not variant:
+            recovery=('Return one complete JSON object with concise descriptions.',
+                      'Identify one concrete relative source file and the exact behavior it implements. Close every bracket.',
+                      'Reconsider the proposed implementation from the original section; avoid the rejected approach.',
+                      'Check the proposed path, description, and required JSON keys before responding.')
+            note='\nPrevious proposal rejected: '+last_rejection+'\n'+recovery[(consecutive_invalid-1)%4]
+            if len(prompt+note)<=7500:prompt+=note
+            elif len(prompt)+len(recovery[(consecutive_invalid-1)%4])+1<=7500:
+                prompt+='\n'+recovery[(consecutive_invalid-1)%4]
+            if stage:stage(f'Section recovery attempt {consecutive_invalid+1}: '+('Granite alternative proposal' if alternate else 'JANUS revised proposal'))
         # A new user message may arrive while the first ONNX inference runs.
         # JANUS/Sentinel advice joins ONLY this NEW planning pass. Never
         # mutate the indexed original or the approved build-stage contract.
@@ -755,6 +788,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             if advice and len(prompt)+len(advice)+2<=7900:
                 prompt+='\n\n'+advice
         exchange=f'{session}-spec-{row["ordinal"]}-{row["attempts"]}'
+        if consecutive_invalid:exchange+=f'-r{consecutive_invalid}-'+('granite' if alternate else 'janus')
         if checkpoint:
             prompt, instruction = checkpoint.attach(prompt, 7500)
         if memory_provider:
@@ -774,7 +808,10 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
         budget=min(MAX_REQUEST_OUTPUT_TOKENS,1024*(2**min(consecutive_invalid,5)))
         if response is None:
-            response=client.chat(exchange,prompt,max_tokens=budget)
+            if alternate:
+                response=client.chat_as('implementation',exchange,prompt,max_tokens=budget)
+            else:
+                response=client.chat(exchange,prompt,max_tokens=budget)
         if checkpoint:
             checkpoint.received(instruction, exchange, prompt, response)
         section_calls+=1
@@ -786,19 +823,17 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             index.save_response(request_id,original,row['ordinal'],response,project=project,
                                 inspected_evidence=inspected_evidence,**options)
             reviewed_this_batch+=1
-            consecutive_invalid=0
-            last_rejection=''
-            rejected_replies.clear()
         except PlanError as exc:
-            consecutive_invalid+=1
-            last_rejection=str(exc)
+            failures,repeats=index.reject_section(request_id,original,row,evidence,exc,response)
             if stage:stage(f'Large specification section {row["ordinal"]+1} rejected: {exc}')
-            repeated=(budget,response.strip()) in rejected_replies
-            rejected_replies.add((budget,response.strip()))
-            if continuous and budget==MAX_REQUEST_OUTPUT_TOKENS and repeated:
-                raise PlanError('Large-document review paused because the largest available output '
-                    'budget and revised prompt repeated an invalid answer. Original sections and '
-                    'saved proposals remain intact; retry can resume after correction.') from exc
+            # A repeated answer is not progress. Preserve the 40-call batch
+            # and allow different roles/strategies to work before the existing
+            # no-progress boundary. No result bypasses the original reviewer.
+            from .flight_recorder import record
+            record(index.path.parent,'planning','indexed_section_rejected',
+                   request_id=request_id,ordinal=row['ordinal'],failures=failures,
+                   identical_replies=repeats,role='implementation' if alternate else 'janus',
+                   output_token_budget=budget)
     progress=index.status(request_id,original)
     if progress['pending']:
         raise PlanError(f'Large specification stored without truncation: {progress["reviewed"]}/{progress["sections"]} '
