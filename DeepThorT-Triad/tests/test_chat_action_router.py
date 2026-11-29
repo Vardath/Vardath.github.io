@@ -292,6 +292,45 @@ class ChatRoutingTests(unittest.TestCase):
         self.assertTrue(any(k.arg=='attachment_paths' and isinstance(k.value,ast.Name)
                             and k.value.id=='paths' for n in calls for k in n.keywords))
 
+    def test_typed_preparation_checks_workspace_before_model_and_respects_exclusions(self):
+        row=actions()['tool.word_document']
+        client=Mock()
+        self.assertIn('selected project folder',prepare_typed(
+            client,'spec',row,'Create a Word document','(general)')['missing'])
+        client.chat.assert_not_called()
+        spec={'title':'Project','subtitle':'','theme':'navy','page_size':'A4',
+              'blocks':[{'type':'paragraph','text':'Project information.'}]}
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            self.assertIn('available project directory',prepare_typed(
+                client,'spec',row,'Create a Word document',str(root/'missing'))['missing'])
+            client.chat.assert_not_called()
+            (root/'facts.txt').write_text('observed',encoding='utf-8')
+            (root/'protected.txt').write_text('protected',encoding='utf-8')
+            client.chat.return_value=json.dumps({'spec':spec,'output':'report.docx'})
+            result=prepare_typed(client,'spec',row,'Create a Word document',folder,
+                ['facts.txt','protected.txt','missing.txt','../outside.txt'],exclude=['protected.txt'])
+            self.assertEqual(result['output'],'report.docx')
+            packet=client.chat.call_args.args[1]
+            self.assertIn('facts.txt',packet)
+            for path in ('protected.txt','missing.txt','../outside.txt'):
+                self.assertNotIn(path,packet)
+            with self.assertRaisesRegex(ValueError,'Protected or unsafe'):
+                prepare_typed(client,'spec',row,'Create a Word document',folder,exclude=['report.docx'])
+            self.assertFalse((root/'report.docx').exists())
+
+    def test_explicit_typed_request_cancelled_project_picker_preserves_draft(self):
+        import desktop_app as app
+        ui=SimpleNamespace(input=Composer('Create a Word document about the project'),
+            imported_spec_source=None,project=None,attachments=['unsent.txt'],
+            _choose_project=Mock(),_invoke_chat_action=Mock(),conversations=Mock())
+        app.DeepThorTDesktop._queue_input(ui,'chat')
+        ui._choose_project.assert_called_once_with()
+        ui._invoke_chat_action.assert_not_called()
+        ui.conversations.submit.assert_not_called()
+        self.assertEqual(ui.input.text,'Create a Word document about the project')
+        self.assertEqual(ui.attachments,['unsent.txt'])
+
     def test_actual_desktop_send_invokes_existing_test_button_without_inference(self):
         import desktop_app as app
         with tempfile.TemporaryDirectory() as folder:

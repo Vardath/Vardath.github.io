@@ -12,7 +12,7 @@ The register now includes a mandatory nine-step development protocol. At every c
 |---|---|---|
 | 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
 | 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Green and merged: run 46254751008, main `106b4fa3e88c070a1d54140bd244ab401272a8bb`. |
-| 3 | N04 remaining existing tool contracts and natural-language invocation | Active N04 E — attached evidence in typed preparation; N04 D green and merged. See latest progress entry. |
+| 3 | N04 remaining existing tool contracts and natural-language invocation | Active N04 F pass 1 — real project and observed input binding; N04 E green and merged. See latest progress entry. |
 | 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Queued in dependency order. Split into manageable green-gated passes. |
 | 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
 | 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
@@ -171,3 +171,11 @@ The Necessary Register now has a detailed Model-specific correction and compatib
 ## N04 E — typed attachment evidence candidate
 
 Source inspection confirmed that non-image attachment contents were composed only after the early chat-action route, so typed preparation could select a tool and generate content without reading the user-supplied document. Pass saved text/document attachment paths into the existing typed preparation call; reuse local composed_prompt validation and bounded extraction, label content as evidence not authority, retain exact original brief, reject overflow without inference/truncation, and preserve existing review and no-write preparation. Tests assert actual attachment content reaches the local model packet, oversized evidence does not invoke inference, no input modified or output created, and actual desktop wiring. CI pending. This repair is restricted to existing supported text/document attachments in model-authored typed operation preparation; direct/manual actions, media/project bindings, broader supported formats and final receipts still require audit under N04-F/G. No new features or installer.
+
+## N04 E — green and merged
+
+Run 46256359603 passed scope, source and native Windows. PR #411 squash merged at a9aee44081f6147abd85c3c964c1e1eda2a013db. Model-specific reasoning assessment and compatibility programme is now authoritative on main; native reasoning changes remain queued.
+
+## N04 F pass 1 — typed project and input binding candidate
+
+Confirmed a general-chat typed request previously ran inference before trying to resolve the artificial (general) workspace, producing a misleading specification/path error. Exact typed requests now use the existing project chooser before saving a turn, with cancellation retaining the unsent draft and attachments. Model-selected typed requests already saved in general chat return the concrete missing project prerequisite before inference rather than silently reassigning the saved turn. For actual project preparation, verify the directory exists first, recheck visible path candidates against actual regular project files, existing linked-path protection and inspection exclusions, and validate the output against those same exclusions before any candidate can be saved. Preserve the later existing review's fresh guards and approvals. Regression tests cover general/missing project without inference, chooser cancellation, observed existing input versus excluded/stale/outside paths, output exclusion, and no write. CI pending. Remaining N04 F: audit variable output contracts and exact source input schemas/attachment handling across existing specialist operations; N04 G receipt continuity after that. No new features, permissions, models or installer.
