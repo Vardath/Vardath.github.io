@@ -121,6 +121,7 @@ class Engine:
             rendered=self.tokenizer.apply_chat_template(history,add_generation_prompt=True)
             encoded=self.tokenizer.encode(rendered,add_special_tokens=False)
             return history,int(encoded.input_ids.shape[-1])
+        self.last_generation={}
         requested=tokens
         history,count,removed,tokens=fit_native_output(messages,tokens,self.cache_profile.context,prepare)
         if tokens!=requested:
@@ -134,7 +135,12 @@ class Engine:
         # Tokenized preflight is for length only; generate uses native history.
         with measured(ROOT/'state',self.role,'native',budget_tokens=tokens,input_tokens=count,omitted_exchanges=removed) as metrics:
             out=self.pipe.generate(history,config)
-            metrics.update(runtime_counts(out))
+            observed=runtime_counts(out)
+            metrics.update(observed)
+            generated=observed.get('generated_tokens')
+            self.last_generation={'admitted_output_tokens':tokens,'generated_tokens':generated,
+                                  'finish_reason':'length' if generated is not None and generated>=tokens else 'stop',
+                                  'budget_observed':generated is not None}
             raw=out.texts[0]
             if not isinstance(raw,str) or not raw.strip():raise RuntimeError('Native inference produced no text')
         return raw
@@ -196,8 +202,11 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
                 selected,messages,tokens=validate({'model':'deepthort-triad','triad_role':body['model'],
                     'messages':body['messages'],'max_tokens':body['max_tokens'],'stream':body.get('stream',False)},role)
                 if selected!=role:raise ValueError('Wrong worker role')
-                with engine.lock:answer=engine.generate(messages,tokens)
-                self.reply(200,{'model':role,'choices':[{'message':{'role':'assistant','content':answer}}]})
+                with engine.lock:
+                    answer=engine.generate(messages,tokens)
+                    generation=dict(engine.last_generation)
+                self.reply(200,{'model':role,'choices':[{'message':{'role':'assistant','content':answer},
+                    'finish_reason':generation.get('finish_reason','stop')}],'generation':generation})
             except Exception as e:
                 code=native_error(e)
                 detail=str(e)[:500] if synthetic(role,messages) else type(e).__name__
