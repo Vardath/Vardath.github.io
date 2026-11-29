@@ -47,14 +47,15 @@ class ReasoningCouncil:
             raise ValueError('Invalid council output budget')
         # Never reuse a verdict produced by an obsolete checkpoint, runtime
         # or output mode, even if the candidate and user specification match.
-        evidence_sha=sha(json.dumps({'schema':'triad-council-model-v4',
+        prompt_hash=sha(prompt)
+        evidence_sha=sha(json.dumps({'schema':'triad-council-model-v5','prompt_sha':prompt_hash,
             'evidence':evidence_sha,'model':(MEMORY_PROFILE if assigned=='memory' else PROFILES[assigned])[2],
             'runtime':RUNTIME_VERSION,'tokens':max_tokens,'doctrine':fingerprint(assigned)},sort_keys=True))
         with self._db() as db:
             row=db.execute('SELECT answer,prompt_sha FROM deliberations WHERE evidence_sha=? AND role=?',
                            (evidence_sha,role)).fetchone()
         if row:
-            if row[1]!=sha(prompt):
+            if row[1]!=prompt_hash:
                 raise ValueError('Reasoning evidence changed; previous advice cannot be reused')
             return row[0]
         if stage:
@@ -77,8 +78,14 @@ class ReasoningCouncil:
         with self._db() as db:
             db.execute('''INSERT OR IGNORE INTO deliberations
                 (evidence_sha,role,prompt_sha,answer,recorded_at) VALUES(?,?,?,?,?)''',
-                (evidence_sha,role,sha(prompt),result,datetime.now(timezone.utc).isoformat()))
-        return result
+                (evidence_sha,role,prompt_hash,result,datetime.now(timezone.utc).isoformat()))
+            # Concurrent identical calls must converge on the durable answer,
+            # not expose a second verdict that was never persisted.
+            saved=db.execute('SELECT answer,prompt_sha FROM deliberations WHERE evidence_sha=? AND role=?',
+                             (evidence_sha,role)).fetchone()
+            if not saved or saved[1]!=prompt_hash:
+                raise ValueError('Council could not persist exact review evidence')
+        return saved[0]
 
     def deliberate(self, client, *, session: str, original: str, project: str | Path,
                    gaps: list[str], saved_steps: list[dict], source_section: str,
@@ -89,8 +96,9 @@ class ReasoningCouncil:
         # source, or file-plan invalidates previous counsel. The reference summary
         # is explicitly marked as inspection evidence, not tested compatibility.
         facts={'original_sha':sha(original),'project':str(Path(project).resolve()),
-               'gaps':gaps[:20], 'saved':saved_steps[:24],
-               'section_sha':sha(source_section),'inspected_evidence':inspected_evidence[:1800]}
+               'gaps_sha':sha(json.dumps(gaps,sort_keys=True,ensure_ascii=False)),
+               'saved_sha':sha(json.dumps(saved_steps,sort_keys=True,ensure_ascii=False)),
+               'section_sha':sha(source_section),'inspection_sha':sha(inspected_evidence)}
         identity=sha(json.dumps(facts,sort_keys=True,ensure_ascii=False))
         focus=gaps[0]
         context=(f'UNMET VALIDATOR REQUIREMENTS: {json.dumps(gaps[:9],ensure_ascii=False)}\n'
