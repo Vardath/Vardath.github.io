@@ -191,31 +191,12 @@ class QuietTestStore:
 
 
 class QuietPressureGuard:
-    """Yield to foreground games on actual sustained CPU or RAM pressure.
-
-    A quiet scene can run while another game is detected. This guard does not
-    claim a GPU cap or freeze/suspend arbitrary foreign GUI game processes.
-    """
-    def __init__(self):
-        self.busy_samples=0
+    """Stop only for measured critically low physical RAM, not game detection."""
 
     def should_preempt(self, *, game_active:bool, cpu_busy_percent:float|None,
                        ram_available_percent:float|None) -> str:
         if ram_available_percent is not None and ram_available_percent < 10:
             return 'RAM reserve below 10%; stopping background scene for foreground priority'
-        if not game_active:
-            self.busy_samples=0
-            return ''
-        if ram_available_percent is None:
-            return 'Cannot verify foreground memory availability; stopping quiet test'
-        if cpu_busy_percent is None:
-            return ''  # First CPU sample is a warmup; RAM is independently available.
-        if cpu_busy_percent >= 90:
-            self.busy_samples+=1
-        else:
-            self.busy_samples=0
-        if self.busy_samples>=3:
-            return 'System CPU stayed above 90% during another game; stopping quiet test'
         return ''
 
 

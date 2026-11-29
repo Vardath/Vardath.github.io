@@ -1,0 +1,18 @@
+# Necessary Progress — DeepThorTriad
+
+## Baseline
+
+Main: `5d06d4b0a163f8acf29171b52e41358fcc72f6fe` (prior integration PR #399 passed source and native-Windows checks and merged).
+
+User diagnostic: 29 November 2026 17:10 local. Latest test had 9/17 checks passed, 8 blocked; 27 databases passed integrity checks. 80 memory conversation failures and 9 self-development deferrals in the exported desktop log; historical planning failure also recorded. Role instructions already exist (`triad-doctrine-v2`); actual task execution/role understanding not demonstrated by scripted probes.
+
+## N01 — implementation candidate
+
+- Keep automatic Medium/High CPU and cooperative admission budgets, shared Windows Job Object, real RAM/storage protection, user pause/cancel, and exact authority.
+- Remove game-only desktop vetoes for queue, roadmap advancement, recovery, independent roles, native tests, approved tools, research and media.
+- Remove game-only JANUS scheduler/process cancellation; retain game detection as observed state. Disk copy remains paced; no indefinite game wait.
+- Quiet playtest preempts only on measured critical RAM pressure. Native test must report actual outcome and not relabel backend errors as gaming deferrals.
+- Candidate verification pending; review any failed existing expectations and correct them before merge.
+- Remaining N01 acceptance: audit remaining modules and real Windows operation while gaming. User PC live inference has not been established by CI.
+
+N02–N11 pending. Do not begin a later change until this candidate is green.

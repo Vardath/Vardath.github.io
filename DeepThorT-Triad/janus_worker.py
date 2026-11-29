@@ -70,7 +70,7 @@ class JanusWorker:
         # model is offline. Optional advice never gains execution authority.
         gaming=self.game_gate.gaming()
         state=self.store.tick(self.jobs_db,gaming=gaming)
-        if not gaming and not self._stopping and not state.get('paused'):
+        if not self._stopping and not state.get('paused'):
             if time.monotonic()-self._last_self_evaluation>=60:
                 self._last_self_evaluation=time.monotonic()
                 from deepthort_local.self_evaluation import recommend_once
@@ -105,7 +105,7 @@ class JanusWorker:
             structured=structured_report is not None and eligible(self.jobs_db,pending)
             answer=self._counsel.request(society='janus',goal=pending['focus'],problem=problem,
                                          evidence=evidence,worker_report=True,coordination='propose' if structured else '')
-            if answer and not self._stopping and not self.store.status()['paused'] and not self.game_gate.gaming() and still_current(self.jobs_db,ident):
+            if answer and not self._stopping and not self.store.status()['paused'] and still_current(self.jobs_db,ident):
                 if structured:
                     import sqlite3
                     try:propose(self.jobs_db,pending,answer)
@@ -132,7 +132,7 @@ class JanusWorker:
         if lane!='core':core_packet=None
         self._last_counsel_attempt=time.monotonic()
         def work():
-            stopped=lambda:self._stopping or self.store.status()['paused'] or self.game_gate.gaming()
+            stopped=lambda:self._stopping or self.store.status()['paused']
             if core_packet:
                 item=core_step(self.jobs_db,'janus',self._counsel,stopped,core_packet)
                 if item and not stopped():
@@ -177,14 +177,14 @@ class JanusWorker:
         try:
             gaming=self.game_gate.gaming()
             state=self.store.tick(self.jobs_db,gaming=gaming)
-            if not gaming and not self._stopping and not state.get('paused'):
+            if not self._stopping and not state.get('paused'):
                 if not self._consider_worker_reports():self._consider_live_work()
         except Exception as exc:
             record(self.jobs_db.parent,'janus_worker','active_process_observation_failed',
                    level='WARNING',error_type=type(exc).__name__)
 
     def execute_next_approved(self) -> int | None:
-        if self.store.status()['paused'] or self.game_gate.gaming():
+        if self.store.status()['paused']:
             return None
         # Avoid claiming work when the state/log volume cannot safely record it.
         try:require_storage(self.logs)
@@ -238,11 +238,7 @@ class JanusWorker:
                         self.store.update_action(ident,'needs_attention',detail=reason,returncode=proc.returncode)
                         self._update_parent_job(action,'needs_input',reason)
                         return ident
-                    if self.game_gate.gaming():
-                        stop_tree(proc)
-                        self.store.update_action(ident,'paused',detail='Game detected; stopped process to protect responsiveness. Inspect partial changes before rerun.',returncode=proc.returncode)
-                        self._update_parent_job(action,'needs_input','Verification interrupted for gaming; inspect partial effects')
-                        return ident
+
                     if time.monotonic()>=next_disk_check:
                         try:require_storage(self.logs,action['cwd'])
                         except (OSError,ValueError) as exc:
@@ -292,9 +288,9 @@ class JanusWorker:
             self.observe_once()
             self.execute_next_approved()
             if once:break
-            # During a game, reduce wakeups and SQLite writes. Keep a bounded
-            # heartbeat so Sentinel can distinguish sleep from a dead worker.
-            end=time.monotonic()+(max(interval,45.0) if self.game_gate.gaming() else interval)
+            # The shared resource policy controls admission and CPU capacity.
+            # Gaming must not suspend or slow the coordinator heartbeat itself.
+            end=time.monotonic()+interval
             while not self._stopping:
                 # Read the deadline clock once: it can cross the deadline between
                 # two reads, otherwise time.sleep() receives a negative value.

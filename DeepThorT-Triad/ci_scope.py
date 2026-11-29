@@ -17,7 +17,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'INTERFACE_REDESIGN_REGISTER.md','INTERFACE_REDESIGN_PROGRESS.md',
     'DIAGNOSTIC_REPAIR_PROGRESS.md','FIXES_REGISTER.md','FIXES_PROGRESS.md',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
-    'CI_VERIFICATION_POLICY.md')}
+    'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
 CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
@@ -69,7 +69,7 @@ def desktop_planning_signature(source):
          "                if cancelled():return\n                session=request['chat_id']"),
         ("                            except (OSError,ValueError,__import__('sqlite3').Error):pass\n",
          "                if request['mode']=='chat' and not large_spec:\n                    from deepthort_local.chat_capabilities import chat_context\n"),
-        ("                            answer+='\\n\\nCollaborative review was not run (context, gaming priority or council availability). No online research or job execution was performed by this route.'\n",
+        ("                            answer+='\\n\\nCollaborative review was not run (context or council availability). No online research or job execution was performed by this route.'\n",
          "                if cancelled():return\n                self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))")
     ]
     for start,end in anchors:

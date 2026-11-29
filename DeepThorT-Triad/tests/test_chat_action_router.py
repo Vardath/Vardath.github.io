@@ -181,15 +181,16 @@ class ChatRoutingTests(unittest.TestCase):
             self.assertIn('Invoked existing operation: Run latest test',item['response'])
             self.assertEqual(item['prompt'],'JANUS, please run the latest test')
 
-    def test_game_priority_deferral_not_a_backend_failure(self):
+    def test_game_detection_does_not_veto_or_mask_native_probe(self):
         cancel=threading.Event()
-        probe=Mock(side_effect=ValueError('Speech synthesis deferred'))
-        self.assertEqual(guarded_native_probe(probe,cancelled=cancel,gaming=lambda:True)['status'],'blocked')
-        probe.assert_not_called()
-        game=Mock(side_effect=[False,True])
-        self.assertEqual(guarded_native_probe(probe,cancelled=cancel,gaming=game)['status'],'blocked')
+        probe=Mock(return_value={'status':'passed','detail':'actual native work completed'})
+        self.assertEqual(guarded_native_probe(probe,cancelled=cancel,gaming=lambda:True)['status'],'passed')
+        probe.assert_called_once_with()
+        probe.side_effect=ValueError('real backend failure')
+        with self.assertRaisesRegex(ValueError,'real backend failure'):
+            guarded_native_probe(probe,cancelled=cancel,gaming=lambda:True)
         cancel.set()
-        self.assertEqual(guarded_native_probe(probe,cancelled=cancel,gaming=lambda:False)['status'],'cancelled')
+        self.assertEqual(guarded_native_probe(probe,cancelled=cancel,gaming=lambda:True)['status'],'cancelled')
 
 
 if __name__=='__main__':unittest.main()

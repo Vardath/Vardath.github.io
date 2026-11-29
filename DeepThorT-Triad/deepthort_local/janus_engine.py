@@ -360,10 +360,8 @@ class JanusStore:
         goal=pinned_goal or (f"Finish draft #{plan['id']} for {plan['project']}" if plan and (active_plans or not current)
              else f"Finish job #{current['id']}: {current['mode']} for {current['project']}" if current else 'Await user-directed work')
         alerts=[]
-        if gaming and (in_progress or active or approved or team_active):
-            focus='gaming_priority'; decision='defer_disk_heavy_work'
-            alternatives=['Preserve job state and defer work while a game is active']
-        elif active:
+        # Game detection is an observation for resource management, not a work veto.
+        if active:
             focus=f"approved_process_{active[0]['id']}";decision='monitor_process_and_verify_exit'
             alternatives=['Wait for verifiable exit status','Check log for errors']
         elif team_active and not team_conflict:
