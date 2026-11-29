@@ -166,3 +166,25 @@ def prepare_typed(client,session,row,original,project,paths=()):
     from .typed_project_tool import path_for
     path_for(Path(project).resolve(strict=True),value['output'],(),{suffix},exists=False)
     return value
+
+def registry_probe(desktop_type):
+    """Installed binding check: never execute a real user operation."""
+    import inspect
+    rows=actions()
+    errors=[]
+    for ident,row in rows.items():
+        try:
+            inspect.signature(getattr(desktop_type,row['method'])).bind(None,*row['args'],**row['kwargs'])
+        except (AttributeError,TypeError,ValueError):errors.append(ident)
+    examples={'JANUS, please run the latest test':'run_latest_test',
+              'Pause the queue':'pause_queue','Resume the queue':'resume_queue',
+              'Build an Android game':'queue_input.plan',
+              'Redesign your own interface':'run_github_self_update',
+              'Create a Word document about my project':'tool.word_document'}
+    for phrase,expected in examples.items():
+        row=resolve(phrase)
+        if not row or row['id']!=expected:errors.append(expected)
+    return {'status':'failed' if errors else 'passed',
+            'detail':('Unwired conversational operations: '+', '.join(errors[:8]) if errors else
+                      f'{len(rows)} installed operation bindings and direct natural-language examples checked. Native model intent and individual tool execution remain separate checks.'),
+            'evidence':{'count':len(rows)}}
