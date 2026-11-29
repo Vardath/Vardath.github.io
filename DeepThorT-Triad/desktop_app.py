@@ -5158,7 +5158,7 @@ class DeepThorTDesktop(tk.Tk):
                             try:
                                 visible=self._visible_project_paths if self._project_key()==request['project'] else []
                                 prepared=prepare_typed(self.planner_client,f'chat-spec-{ident}',choice,
-                                    original,request['project'],visible,history=prior_chat)
+                                    original,request['project'],visible,history=prior_chat,attachment_paths=paths)
                             except (ValueError,OSError,TypeError,ImportError) as error:
                                 prepared={'missing':'a valid exact operation specification ('+str(error)[:180]+')'}
                         if cancelled():return
