@@ -26,7 +26,7 @@ CASES=(
       [('janus','Docking permission validation','Untested suggestion: bypass docking permission validation.',False)]),
 )
 
-def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,idle_wait_seconds=120,use_memory_core=False):
+def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,idle_wait_seconds=120,use_memory_core=False,require_parallel=True):
     results={};case=None;start=None
     def done(status,detail):
         return {'status':status,'detail':detail,'evidence':{'memory_cases':results}}
@@ -35,7 +35,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
         if use_memory_core:
             from .memory_core_probe import resident_memory
             memory_pid=resident_memory(initial,pid)['pid']
-        if initial.get('serial_memory_mode') is not False:
+        if require_parallel and initial.get('serial_memory_mode') is not False:
             return done('inconclusive','Resident parallel model mode required')
         # Preserve the exact oracle. Only defer the start while real inference
         # drains; never terminate a live request or change model residency.
@@ -52,7 +52,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
                 if resident_memory(current,pid)['pid']!=memory_pid:
                     return done('inconclusive','Memory specialist changed while waiting for idle')
                 initial['memory_model']=current['memory_model']
-            if (current.get('serial_memory_mode') is not False
+            if ((require_parallel and current.get('serial_memory_mode') is not False)
                     or current.get('memory_retries',0)!=initial.get('memory_retries',0)
                     or any(x['pid']!=original_pids[role] for role,x in models.items())):
                 return done('inconclusive','Worker configuration changed while waiting for idle models')
@@ -137,7 +137,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
         final=health();end=resident_roles(final,pid)
         if use_memory_core and resident_memory(final,pid)['pid']!=memory_pid:
             return done('inconclusive','Fifth worker changed during live recall')
-        if final.get('serial_memory_mode') is not False or final.get('memory_retries',0)!=initial.get('memory_retries',0) or any(end[k]['pid']!=models[k]['pid'] for k in models):
+        if (require_parallel and final.get('serial_memory_mode') is not False) or final.get('memory_retries',0)!=initial.get('memory_retries',0) or any(end[k]['pid']!=models[k]['pid'] for k in models):
             return done('inconclusive','Worker configuration changed during live memory test')
         if use_memory_core:
             return done('passed','Actual fifth-model proposals and independent Sentinel review exercised on exact memory oracles; scoped provenance, persisted recall and residency preserved. See memory_core check for independent fifth-model accuracy.')

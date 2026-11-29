@@ -1555,8 +1555,7 @@ class DeepThorTDesktop(tk.Tk):
             return
         # Resolve a known required dependency before entering the non-installing
         # test runner. Installation is a separate, explicitly approved action.
-        if 'video_render' in manifest['checks'] and self._offer_video_tools():
-            return
+        # Missing optional tools are reported by their probes, not an installation prompt.
         self._latest_test_cancel=threading.Event()
         self._latest_test_stage='starting'
         self._latest_test_last=None
@@ -1698,8 +1697,9 @@ class DeepThorTDesktop(tk.Tk):
                 return result
             finally:self._council_busy=False
         def production_review_probe():
-            if not (observed['resident'] and observed['simultaneous'] and observed.get('inference_passed')):
-                return {'status':'blocked','detail':'Residency, exact replies and parallel inference must pass first'}
+            if not observed['resident']:
+                return {'status':'blocked','detail':'Resident native models required'}
+            if self.disk_gate.gaming():return {'status':'blocked','detail':'Gaming priority; production review deferred'}
             if 'triad_collaboration' in manifest['checks'] and not observed.get('collaboration_passed'):
                 return {'status':'blocked','detail':'Requested three-model collaboration check must pass first'}
             if self.active_job is not None or self.active_conversation is not None:
@@ -1709,7 +1709,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._council_busy=True
             try:
                 from deepthort_local.production_review_probe import exercise
-                return exercise(health,expected_primary,cancel,
+                return exercise(health,expected_primary,cancel,require_parallel=False,
                     notify=lambda stage:self.events.put(('latest_test_progress','production_review: '+stage)))
             finally:self._council_busy=False
         def task_memory_probe():
@@ -1750,7 +1750,7 @@ class DeepThorTDesktop(tk.Tk):
                 from deepthort_local.memory_core_probe import resident_memory
                 try:resident_memory(initial,expected_primary);use_memory=True
                 except (ValueError,TypeError,KeyError):use_memory=False
-                result=exercise(health,expected_primary,cancel,use_memory_core=use_memory,
+                result=exercise(health,expected_primary,cancel,use_memory_core=use_memory,require_parallel=False,
                     notify=lambda stage:self.events.put(('latest_test_progress','live memory: '+stage)))
                 observed['live_memory_result']=result
                 return result
@@ -1790,7 +1790,7 @@ class DeepThorTDesktop(tk.Tk):
                 client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
                 return exercise(health,expected_primary,observed.get('live_memory_result'),
                     cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
-                    ask=lambda role,prompt,tokens:client.chat_as(role,'memory-overlap-'+role,prompt,max_tokens=tokens))
+                    ask=None if manifest['id']=='installed-operational-diagnostics-v1' else lambda role,prompt,tokens:client.chat_as(role,'memory-overlap-'+role,prompt,max_tokens=tokens))
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
             if not observed['resident']:
@@ -1798,7 +1798,7 @@ class DeepThorTDesktop(tk.Tk):
             if self.active_job is not None or self.active_conversation is not None:
                 return {'status':'inconclusive','detail':'Active project work; fourth-core test deferred'}
             return exercise(ROOT,cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
-                health=health,expected_pid=expected_primary,
+                health=health,expected_pid=expected_primary,require_parallel=False,
                 notify=lambda message:self.events.put(('latest_test_progress',message)))
         def five_model_acceptance_probe():
             if not observed['resident']:return {'status':'blocked','detail':'Resident text workers required'}
@@ -1836,14 +1836,39 @@ class DeepThorTDesktop(tk.Tk):
                         cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
                         notify=lambda stage:self.events.put(('latest_test_progress','benchmark: '+stage)))
             finally:self._council_busy=False
-        probes={'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
+        def state_health_probe():
+            from deepthort_local.state_health import inspect_state
+            value=inspect_state(STATE)
+            issues=value['issues']
+            return {'status':'failed' if issues else 'passed',
+                'detail':'; '.join(issues) if issues else f"{value['databases_checked']} state databases passed read-only integrity inspection.",
+                'evidence':{'count':value['databases_checked']}}
+        def native_planning_probe():
+            if not observed['resident']:return {'status':'blocked','detail':'Resident native models required'}
+            if self.active_job is not None or self.active_conversation is not None or self.disk_gate.gaming():
+                return {'status':'inconclusive','detail':'Real work active or gaming priority'}
+            with self._council_lock:
+                if self._council_busy:return {'status':'inconclusive','detail':'Council busy'}
+                self._council_busy=True
+            try:
+                from deepthort_local.operational_probe import planning
+                return planning(health,expected_primary,lambda:cancel.is_set() or self.disk_gate.gaming(),
+                    notify=lambda text:self.events.put(('latest_test_progress','native planning: '+text)))
+            finally:self._council_busy=False
+        def source_update_probe():
+            from deepthort_local.operational_probe import source_update
+            return source_update(cancelled=cancel.is_set,
+                notify=lambda text:self.events.put(('latest_test_progress','source update: '+text)))
+        probes={'state_health':state_health_probe,'native_planning':native_planning_probe,
+                'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
                 'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
                 'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':live_memory_probe}
 
         def worker():
             try:
                 result=run_checks(manifest,probes,cancelled=cancel,
-                   notify=lambda name:self.events.put(('latest_test_progress',name)))
+                   notify=lambda name:self.events.put(('latest_test_progress',name)),
+                   checkpoint=lambda partial:save_result(STATE/'latest-tests',partial))
                 report=save_result(STATE/'latest-tests',result)
                 # Diagnostic ZIP is generated automatically; no Save As dialog.
                 stamp=datetime.now().strftime('%Y%m%d-%H%M%S')

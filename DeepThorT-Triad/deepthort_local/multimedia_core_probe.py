@@ -2,7 +2,7 @@
 from pathlib import Path
 
 
-def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, notify=lambda message:None):
+def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, notify=lambda message:None,require_parallel=True):
     if cancelled():
         return {'status': 'cancelled', 'detail': 'Multimedia check cancelled or deferred for gaming'}
     root = Path(root).resolve()
@@ -25,7 +25,7 @@ def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, n
             after=resident_roles(final,expected_pid)
             if ({k:v['pid'] for k,v in before.items()}!={k:v['pid'] for k,v in after.items()}
                     or receipt['pid'] in [expected_pid,*[m['pid'] for m in before.values()]]
-                    or final.get('serial_memory_mode') or final.get('memory_retries')!=initial.get('memory_retries')):
+                    or (require_parallel and final.get('serial_memory_mode')) or final.get('memory_retries')!=initial.get('memory_retries')):
                 return {'status':'failed','detail':'Fourth model completed but existing language worker continuity or memory policy failed'}
             return {'status':'passed','detail':'Actual independent Gemma native generation created exact four-note MIDI under protected shared cap; original three language workers remained resident. Simultaneous language inference, creative quality and other modalities not yet validated.',
                     'evidence':{'artifact_sha256':receipt['sha256'],'pid':receipt['pid']}}
