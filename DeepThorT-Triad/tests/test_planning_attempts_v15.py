@@ -72,6 +72,37 @@ class PlanningAttemptsV15(unittest.TestCase):
         self.assertEqual(steps, VALID)
         self.assertEqual(len(model.prompts), 3)
 
+    def test_overflow_handoff_preserves_every_candidate_across_restart(self):
+        from deepthort_local.agent_plan import IndexedPlanRequired
+        from deepthort_local.plan_continuation import PlanContinuation
+        original='Build a modular Python application with thirty separate components.'
+        prompt=build_plan_prompt(original)
+        candidates=[{'path':f'component_{i:02d}.py','description':f'Implement component {i}'} for i in range(30)]
+        store=PlanContinuation(self.project/'state')
+        checked=[]
+        kwargs=dict(allow_indexed=True,continuation=store,reviewer=lambda items:checked.extend(items))
+        model=ScriptedLocalModel([files(candidates)])
+        with self.assertRaises(IndexedPlanRequired) as handoff:
+            generate_model_plan(model,'overflow',original,self.project,prompt,**kwargs)
+        self.assertEqual(list(handoff.exception.steps),candidates)
+        self.assertEqual(checked,candidates)
+        self.assertEqual(store.load(self.project,original,'',context=prompt),candidates)
+        self.assertEqual(store.load(self.project,original+' Changed.','',context=prompt),[])
+        restarted=ScriptedLocalModel([])
+        with self.assertRaises(IndexedPlanRequired) as resumed:
+            generate_model_plan(restarted,'overflow',original,self.project,prompt,**kwargs)
+        self.assertEqual(list(resumed.exception.steps),candidates)
+        self.assertEqual(restarted.prompts,[])
+
+    def test_oversized_context_can_request_indexed_route_without_inference(self):
+        from deepthort_local.agent_plan import IndexedPlanRequired
+        model=ScriptedLocalModel([])
+        with self.assertRaises(IndexedPlanRequired) as handoff:
+            generate_model_plan(model,'context','Original specification',self.project,
+                'x'*7501,allow_indexed=True)
+        self.assertEqual(handoff.exception.steps,())
+        self.assertEqual(model.prompts,[])
+
     def test_desktop_uses_same_forty_attempt_budget(self):
         import desktop_app
         source = inspect.getsource(desktop_app.DeepThorTDesktop._execute_conversation)
