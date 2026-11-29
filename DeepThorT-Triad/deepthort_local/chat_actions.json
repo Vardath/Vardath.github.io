@@ -23,7 +23,10 @@
     "method": "_amend_project_specification",
     "args": [],
     "kwargs": {},
-    "aliases": []
+    "aliases": [
+      "amend the specification",
+      "amend project specification"
+    ]
   },
   {
     "id": "analyze_image",
@@ -118,22 +121,6 @@
     "aliases": []
   },
   {
-    "id": "chat_changed",
-    "label": "<<NotebookTabChanged>>",
-    "method": "_chat_changed",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
-    "id": "chat_tab_menu",
-    "label": "<Button-3>",
-    "method": "_chat_tab_menu",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
     "id": "choose_project",
     "label": "Choose folder…",
     "method": "_choose_project",
@@ -179,20 +166,36 @@
     "aliases": []
   },
   {
-    "id": "command_tab_changed",
-    "label": "<<NotebookTabChanged>>",
-    "method": "_command_tab_changed",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
     "id": "condition_monitor_dialog",
     "label": "Condition watches…",
     "method": "_condition_monitor_dialog",
     "args": [],
     "kwargs": {},
     "aliases": []
+  },
+  {
+    "id": "coverage",
+    "label": "Check Python test coverage",
+    "method": "_chat_project_check",
+    "args": [
+      "Python: test coverage"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "test coverage"
+    ]
+  },
+  {
+    "id": "dependency_audit",
+    "label": "Audit dependencies",
+    "method": "_chat_project_check",
+    "args": [
+      "Security: dependency audit"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "dependency audit"
+    ]
   },
   {
     "id": "design_tool_workflow",
@@ -214,6 +217,18 @@
       "diagnose the app",
       "self diagnose",
       "diagnose deepthortriad"
+    ]
+  },
+  {
+    "id": "dotnet_test",
+    "label": "Run .NET tests",
+    "method": "_chat_project_check",
+    "args": [
+      ".NET: tests"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "dotnet test"
     ]
   },
   {
@@ -306,21 +321,49 @@
     "aliases": []
   },
   {
-    "id": "fit_chat_to_window",
-    "label": "<Configure>",
-    "method": "_fit_chat_to_window",
-    "args": [],
+    "id": "git_history",
+    "label": "Inspect Git history",
+    "method": "_chat_project_check",
+    "args": [
+      "Git: inspect history"
+    ],
     "kwargs": {},
-    "aliases": []
+    "aliases": [
+      "git history"
+    ]
+  },
+  {
+    "id": "git_status",
+    "label": "Git status",
+    "method": "_chat_project_check",
+    "args": [
+      "Git: status"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "check git status"
+    ]
+  },
+  {
+    "id": "godot_validate",
+    "label": "Validate Godot project",
+    "method": "_chat_project_check",
+    "args": [
+      "Godot: validate project"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "test godot project"
+    ]
   },
   {
     "id": "import_large_specification",
-    "label": "<Control-Shift-O>",
+    "label": "Import large specification",
     "method": "_import_large_specification",
     "args": [],
     "kwargs": {},
     "aliases": [
-      "<Control-Shift-o>"
+      "import specification"
     ]
   },
   {
@@ -427,17 +470,21 @@
     "aliases": []
   },
   {
+    "id": "integration_tests",
+    "label": "Run Python integration suite",
+    "method": "_chat_project_check",
+    "args": [
+      "Python: integration suite"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "run integration tests"
+    ]
+  },
+  {
     "id": "investigate_tool",
     "label": "Investigate app…",
     "method": "_investigate_tool",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
-    "id": "job_selected",
-    "label": "<<TreeviewSelect>>",
-    "method": "_job_selected",
     "args": [],
     "kwargs": {},
     "aliases": []
@@ -520,12 +567,16 @@
     "aliases": []
   },
   {
-    "id": "on_file",
-    "label": "<<TreeviewSelect>>",
-    "method": "_on_file",
-    "args": [],
+    "id": "npm_test",
+    "label": "Run npm tests",
+    "method": "_chat_project_check",
+    "args": [
+      "Node.js: npm test"
+    ],
     "kwargs": {},
-    "aliases": []
+    "aliases": [
+      "npm test"
+    ]
   },
   {
     "id": "open_archived_chat_menu",
@@ -592,6 +643,19 @@
     "aliases": []
   },
   {
+    "id": "pause_queue",
+    "label": "Pause queue",
+    "method": "_set_chat_queue_paused",
+    "args": [
+      true
+    ],
+    "kwargs": {},
+    "aliases": [
+      "pause the queue",
+      "pause work queue"
+    ]
+  },
+  {
     "id": "pick_conversation",
     "label": "Find conversation…",
     "method": "_pick_conversation",
@@ -632,13 +696,15 @@
     "aliases": []
   },
   {
-    "id": "project_file_context_menu",
-    "label": "<Button-3>",
-    "method": "_project_file_context_menu",
-    "args": [],
+    "id": "python_tests",
+    "label": "Run Python unit tests",
+    "method": "_chat_project_check",
+    "args": [
+      "Python: unit tests"
+    ],
     "kwargs": {},
     "aliases": [
-      "<Control-Button-1>"
+      "run unit tests"
     ]
   },
   {
@@ -763,7 +829,12 @@
       "plan"
     ],
     "kwargs": {},
-    "aliases": []
+    "aliases": [
+      "draft a project plan",
+      "plan the project",
+      "draft plan",
+      "build project"
+    ]
   },
   {
     "id": "queue_janus_instruction",
@@ -771,7 +842,11 @@
     "method": "_queue_janus_instruction",
     "args": [],
     "kwargs": {},
-    "aliases": []
+    "aliases": [
+      "tell janus",
+      "instruct janus",
+      "instruction to janus"
+    ]
   },
   {
     "id": "queue_pose_image",
@@ -818,13 +893,11 @@
   },
   {
     "id": "refresh_jobs",
-    "label": "Refresh",
+    "label": "Refresh jobs",
     "method": "_refresh_jobs",
     "args": [],
     "kwargs": {},
-    "aliases": [
-      "Filter jobs"
-    ]
+    "aliases": []
   },
   {
     "id": "refresh_tasks",
@@ -873,6 +946,19 @@
     "args": [],
     "kwargs": {},
     "aliases": []
+  },
+  {
+    "id": "resume_queue",
+    "label": "Resume queue",
+    "method": "_set_chat_queue_paused",
+    "args": [
+      false
+    ],
+    "kwargs": {},
+    "aliases": [
+      "resume the queue",
+      "resume work queue"
+    ]
   },
   {
     "id": "retry_conversation",
@@ -1071,6 +1157,18 @@
     "args": [],
     "kwargs": {},
     "aliases": []
+  },
+  {
+    "id": "security_scan",
+    "label": "Scan source security",
+    "method": "_chat_project_check",
+    "args": [
+      "Security: source scan"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "source security scan"
+    ]
   },
   {
     "id": "set_janus_goal",
@@ -1352,14 +1450,6 @@
     "aliases": []
   },
   {
-    "id": "show_spec_import_menu",
-    "label": "<Button-3>",
-    "method": "_show_spec_import_menu",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
     "id": "show_speech_to_text",
     "label": "Speech to text…",
     "method": "_show_speech_to_text",
@@ -1453,14 +1543,12 @@
     "aliases": []
   },
   {
-    "id": "toggle_queue",
-    "label": "Pause queue",
-    "method": "_toggle_queue",
+    "id": "toggle_inspector",
+    "label": "Toggle inspector",
+    "method": "_toggle_inspector",
     "args": [],
     "kwargs": {},
-    "aliases": [
-      "Resume queue"
-    ]
+    "aliases": []
   },
   {
     "id": "toggle_task",
