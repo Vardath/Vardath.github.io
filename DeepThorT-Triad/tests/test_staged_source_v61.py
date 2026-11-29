@@ -43,11 +43,43 @@ class StagedSourceTests(unittest.TestCase):
 
     def test_noop_and_invalid_syntax_do_not_complete(self):
         for decision,answers in [('KEEP',[]),('EDIT\nFix count',['sectors = ('])]:
-            model=Model(answers)
+            model=Model(answers*3)
             with self.assertRaises(StageError):
                 stage_existing(model,Council([decision]),model,session='build',path='map.py',
                     goal='Change count',scope='Space game.',master_sha=sha('master'),
                     source='sectors = 100\n',review=lambda p,k:None)
+
+    def test_fragment_recovers_after_more_than_two_rejections(self):
+        from deepthort_local.staged_source import generate_fragment
+        from deepthort_local.context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+        class Attempts:
+            def __init__(self):
+                self.answers=iter(['bad one','bad two','bad three','valid final'])
+                self.budgets=[]
+            def chat(self,session,prompt,max_tokens):
+                self.budgets.append(max_tokens)
+                return next(self.answers)
+        model=Attempts()
+        def validate(candidate):
+            if candidate!='valid final\n':
+                raise ValueError('Different concrete defect: '+candidate)
+            return 'verified'
+        result=generate_fragment(model,session='retry',request='Implement exact unit',
+            old='\n',validate=validate)
+        self.assertEqual(result,('valid final\n','verified'))
+        self.assertEqual(model.budgets,[MAX_REQUEST_OUTPUT_TOKENS]*4)
+
+    def test_large_fragment_and_repeat_rejection(self):
+        from deepthort_local.staged_source import generate_fragment
+        text='value = '+repr('x'*4500)
+        fragment,_=generate_fragment(Model([text]),session='large',
+            request='Implement exact unit',old='\n',
+            validate=lambda candidate:validate_source('large.py',candidate))
+        self.assertEqual(fragment,text+'\n')
+        def reject(candidate):raise ValueError('Concrete persistent defect')
+        with self.assertRaisesRegex(StageError,'stalled'):
+            generate_fragment(Model(['same invalid','same invalid']),session='stalled',
+                request='Implement unit',old='\n',validate=reject)
 
     def test_long_line_reconstructs_and_invalid_xml_is_refused(self):
         long_line='x'*1401
