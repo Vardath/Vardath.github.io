@@ -70,6 +70,44 @@ class SourceBackedPlanningTests(unittest.TestCase):
             self.assertIn(self.ref,prompt)
             self.assertLessEqual(len(prompt),7500)
 
+    def test_x4_rotating_focus_preserves_recovery_across_restart(self):
+        from deepthort_local.specification_library import generate_indexed_plan
+        from test_x4_plan_guard import REQUEST
+        index=SpecificationIndex(self.root/'rotation.sqlite3')
+        class Model:
+            def __init__(self):
+                self.roles=[]
+                self.prompts=[]
+            def chat(self,session,prompt,max_tokens):
+                self.roles.append('janus')
+                self.prompts.append(prompt)
+                return 'invalid JSON'
+            def chat_as(self,role,session,prompt,max_tokens):
+                self.roles.append(role)
+                self.prompts.append(prompt)
+                return 'invalid JSON'
+        model=Model()
+        with self.assertRaisesRegex(PlanError,'stored without truncation'):
+            generate_indexed_plan(model,index,1,'rotate',REQUEST,self.project,
+                                  max_rounds=2,inspected_evidence=self.ref)
+        self.assertEqual(model.roles,['janus','janus'])
+        targets=[p.split('Your ONE planning target: ',1)[1].split('. Name',1)[0]
+                 for p in model.prompts]
+        self.assertNotEqual(targets[0],targets[1])
+        reopened=SpecificationIndex(index.path)
+        next_model=Model()
+        with self.assertRaisesRegex(PlanError,'stored without truncation'):
+            generate_indexed_plan(next_model,reopened,1,'rotate',REQUEST,self.project,
+                                  max_rounds=1,inspected_evidence=self.ref)
+        self.assertEqual(next_model.roles,['implementation'])
+        self.assertEqual(reopened.status(1,REQUEST)['reviewed'],0)
+        changed=Model()
+        with self.assertRaisesRegex(PlanError,'stored without truncation'):
+            generate_indexed_plan(changed,reopened,1,'rotate',REQUEST,self.project,
+                                  max_rounds=1,inspected_evidence=self.ref+' changed')
+        self.assertEqual(changed.roles,['janus'])
+        self.assertEqual(list(self.project.iterdir()),[])
+
     def test_manifest_prose_does_not_cover_geometry_weapons_or_crew(self):
         request = 'Create a Xenon PE asteroid mesh; 4× speed. Replace lost crew.'
         step = dict(self.valid,description='Create a scaled asteroid mesh with weapon and turret upgrades, 4× speed and crew replacement')

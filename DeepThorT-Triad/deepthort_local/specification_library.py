@@ -536,7 +536,7 @@ class SpecificationIndex:
         return retired
 
     def model_prompt(self, request_id: int, original: str, *, max_chars: int=7500,
-                     inspected_evidence: str='') -> str:
+                     inspected_evidence: str='', stable_focus: bool=False) -> str:
         row=self.next_section(request_id,original)
         if row is None:
             raise ValueError('Every section is already reviewed')
@@ -560,6 +560,10 @@ class SpecificationIndex:
         if project_kind(original) == 'x4':
             from .indexed_roadmap_repair import x4_section_prompt
             proposals = self.merged_steps(request_id, original)
+            # A retry rotates the actual target, but recovery identity must
+            # remain stable for the same original section and saved evidence.
+            if stable_focus:
+                row=dict(row,attempts=0)
             prompt = x4_section_prompt(row, inspected_evidence, max_chars,
                                        [step['path'] for step in proposals],
                                        remaining_plan_gaps(proposals, original))
@@ -766,7 +770,18 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         # Bind recovery to the unmodified section, current workspace, and
         # current inspected/attached planning evidence. Resume the correction
         # strategy across restarts instead of returning to the first prompt.
-        evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(prompt))
+        identity_prompt=prompt
+        if x4 and not variant:
+            # The attempt-dependent X4 target is a recovery strategy, not
+            # new source evidence. Reconstruct the same packet at focus zero
+            # while retaining actual amendments and prior proposals.
+            identity_prompt=index.model_prompt(request_id,original,
+                inspected_evidence=inspected_evidence,stable_focus=True)
+            if amendments:
+                identity_prompt=attach_revision_context(identity_prompt,original,amendments,row['text'],max_chars=7500)
+            if prior_steps:
+                identity_prompt=attach_history(identity_prompt,project,prior_steps,row['text'],max_chars=7500)
+        evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(identity_prompt))
         consecutive_invalid,last_rejection,_,repeats=index.section_recovery(request_id,original,row,evidence)
         alternate=(not variant and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)
                    and callable(getattr(type(client),'chat_as',None)))
