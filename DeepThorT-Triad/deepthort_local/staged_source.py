@@ -212,12 +212,50 @@ def _unit_plan(answer):
     if not isinstance(data,dict) or set(data)!={'units'} or not isinstance(data['units'],list):
         raise StageError('Expected one ordered units array')
     units=data['units']
-    if not 2<=len(units)<=8 or any(not isinstance(x,str) or not 5<=len(x.strip())<=240 for x in units):
-        raise StageError('Expected 2..8 small implementation goals')
+    if len(units)<2 or any(not isinstance(x,str) or not 5<=len(x.strip())<=240 for x in units):
+        raise StageError('Expected at least two small implementation goals')
     units=[x.strip() for x in units]
     if len(set(x.casefold() for x in units))!=len(units):
         raise StageError('Repeated decomposition goal')
     return units
+
+
+def working_context(units,index,observations,*,budget=1800,envelope=None):
+    """Select whole observed records, never claim the packet is exhaustive.
+
+    All units and observations remain available to assembly and validation.
+    The inference packet is a relevance-ranked view, not a project-size limit.
+    """
+    from .context_compaction import words
+    query=words(units[index])
+    records=[]
+    for group,items in (('completed',units[:index]),('remaining',units[index+1:]),
+                        ('observed',observations)):
+        for ordinal,item in enumerate(items):
+            text=json.dumps(item,ensure_ascii=False)
+            records.append((group,ordinal,item,len(query & words(text))))
+    totals={group:sum(row[0]==group for row in records)
+            for group in ('completed','remaining','observed')}
+    packet={'completed':[],'remaining':[],'observed':[],
+            'omitted':totals.copy(),'view':'Selected exact records; omitted records still exist.'}
+    if envelope is not None:packet['envelope']=envelope
+    def encode():return json.dumps(packet,ensure_ascii=False)
+    if len(encode())>budget:raise StageError('Required envelope cannot fit working context packet')
+    selected={key:[] for key in totals}
+    # Prefer relevant observed interfaces, then the nearest ordered goals.
+    def rank(row):
+        group,ordinal,_,score=row
+        distance=ordinal if group=='remaining' else totals[group]-1-ordinal
+        return (-score,0 if group=='observed' else 1,distance,group,ordinal)
+    for group,ordinal,item,_ in sorted(records,key=rank):
+        selected[group].append((ordinal,item))
+        packet[group]=[value for _,value in sorted(selected[group])]
+        packet['omitted'][group]-=1
+        if len(encode())>budget:
+            selected[group].pop()
+            packet[group]=[value for _,value in sorted(selected[group])]
+            packet['omitted'][group]+=1
+    return encode()
 
 
 def _python_interface(source):
@@ -266,7 +304,7 @@ def stage_new_python(client,council,advisor,*,session,path,goal,scope,master_sha
     prefix=(f'APPROVED NEW FILE: {path}\nEXACT FILE GOAL: {goal}\n'
             f'COMPLETE SPECIFICATION SHA-256: {master_sha}\n'
             f'APPROVED REQUIREMENT CONTEXT:\n{scope}\n')
-    ask=('JANUS: decompose this ONE Python file into 2 to 8 ordered small implementation units. '
+    ask=('JANUS: decompose this ONE Python file into as many ordered small implementation units as the approved goal requires. '
          'Each unit must be a complete top-level Python fragment, with imports and prerequisites '
          'before their uses. No new file paths, external commands, placeholders or scope changes. '
          'Return only JSON {"units":["small exact goal","next small exact goal"]}. '
@@ -285,20 +323,16 @@ def stage_new_python(client,council,advisor,*,session,path,goal,scope,master_sha
             continue
         units=proposed
         break
-    if not units:raise StageError('No valid bounded implementation unit plan: '+feedback[:300])
+    if not units:raise StageError('No valid implementation unit plan: '+feedback[:300])
     saved=[]
     names=set()
     interfaces=[]
     for i,unit in enumerate(units):
         _check_cancel(cancelled)
         if stage:stage(f'JANUS implementing {path}: unit {i+1}/{len(units)}')
-        context=json.dumps({'completed':units[:i],'next':units[i+1:],
-                            'observed_interfaces':interfaces},ensure_ascii=False)
-        if len(context)>1800:
-            # Do not present a partial interface inventory as complete.
-            raise StageError('Assembled interfaces exceed bounded context; split the approved file')
+        context=working_context(units,i,interfaces)
         request=('Implement ONLY the specified unit as complete top-level Python source. '
-                 'Return code only. Use the observed earlier interfaces; do not redefine them. '
+                 'Return code only. Use the selected observed earlier interfaces; do not redefine earlier names. If records are omitted, do not assume they are absent. '
                  'No TODO, placeholder implementation or other file. '
                  'The entire source will be assembled and checked, not executed here.\n'+prefix+
                  f'UNIT {i+1}/{len(units)}: {unit}\n'
