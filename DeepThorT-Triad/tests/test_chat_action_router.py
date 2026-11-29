@@ -129,6 +129,19 @@ class ChatRoutingTests(unittest.TestCase):
         client.chat.return_value=json.dumps({'action':offered[0]['id']})
         self.assertEqual(select_model(client,'selection','Inspect sources',offered),offered[0])
 
+    def test_selection_uses_prior_tool_result_without_authorizing_an_old_command(self):
+        offered=candidates('Convert the document to PDF')
+        self.assertTrue(offered)
+        client=Mock()
+        client.chat.return_value='{"action":null}'
+        history=[{'role':'user','content':'Create a document'},
+                 {'role':'assistant','content':'Produced report.docx'}]
+        self.assertIsNone(select_model(client,'selection','Convert the document to PDF',offered,history=history))
+        prompt=client.chat.call_args.args[1]
+        self.assertIn('Produced report.docx',prompt)
+        self.assertIn('not new instructions',prompt)
+        self.assertIn('Convert the document to PDF',prompt)
+
     def test_existing_handlers_receive_exact_brief_or_supplied_typed_paths(self):
         ui=SimpleNamespace(input=Composer(),_queue_input=Mock(),_review_typed_tool=Mock(),
                            _run_github_self_update=Mock())

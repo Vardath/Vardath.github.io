@@ -68,3 +68,11 @@ Confirmed ordinary user chat and collaborative fallback used the Granite-default
 ### N03 A — corrective verification
 
 Run 46246109516 failed the same legacy queue migration fixture on both source and native Windows: its fake response was attached to Granite's former ordinary chat entry point. Bind the fixture to JANUS, explicitly forbid Granite answering that turn, assert the actual response and retain the game-active queue migration assertions. Align the older ordinary-chat GUI fixture to the same routing and continuation contract. No production changes or weakened acceptance in this correction. Verification pending.
+
+## N03 A — green and merged
+
+Run 46246404943 passed scope, source and native Windows. PR #404 squash merged at 100909bc4d9f708ef6a3868d6e769bb00a9397a6.
+
+## N03 B — durable conversational continuity repair
+
+Existing tool and media replies were stored in the durable conversation database but ordinary model inference read only the separate model exchange history; isolated operation selection and collaborative review also lacked prior-turn context. Use exact completed earlier chat exchanges in the same project/thread, including actual operation status and artifact replies, for JANUS conversation; provide bounded whole-exchange evidence to the existing operation selector, typed preparation and collaborative reviewer. No new capability, permission, tool or UI. Future/pending/failed and cross-project turns cannot enter this packet; standalone client calls retain their existing history behavior. Previous legacy-only model messages remain in the transcript but are not authority or a substitute for scoped durable context. Preserve original request and approvals. All 365 existing bindings retained. Regression tests cover restart, scope, current intent, broker payload and operation selection. CI pending; native semantic acceptance remains outstanding.

@@ -118,6 +118,51 @@ class AgentTests(unittest.TestCase):
             self.assertEqual([m['content'] for m in payload['messages'][1:]],
                              ['Original request','Prior reviewed answer','Continue'])
 
+    def test_durable_tool_results_are_scoped_and_reach_janus_after_restart(self):
+        import io
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch, MagicMock
+        from deepthort_local.client import LocalModelClient
+        from deepthort_local.conversation_workflow import ConversationStore
+        from deepthort_local.context_compaction import history_evidence
+        from deepthort_local.triad_profiles import MODEL_ID
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            store=ConversationStore(root/'conversations.sqlite3')
+            def complete(project,chat,prompt,response):
+                ident=store.submit(chat,project,'chat',prompt)
+                store.change(ident,'responded','Observed result',response=response,allowed=('pending',))
+                return ident
+            complete('project','chat','Create document','Operation #42 queued; execution result pending.')
+            complete('other','chat','Other project','Private unrelated answer')
+            complete('project','other','Other thread','Unrelated thread')
+            bad=store.submit('chat','project','chat','Failed request')
+            store.change(bad,'failed','Failed',response='Unverified result',allowed=('pending',))
+            ident=store.submit('chat','project','chat','What happened to it?')
+            complete('project','chat','Future request','Future reply')
+            reopened=ConversationStore(root/'conversations.sqlite3')
+            history=reopened.prior_chat_exchanges(reopened.get(ident))
+            self.assertEqual([m['content'] for m in history],
+                ['Create document','Operation #42 queued; execution result pending.'])
+            packet=history_evidence(history,'What happened to it?',1000)
+            self.assertIn('execution result pending',packet)
+            self.assertNotIn('Private unrelated',packet)
+            self.assertEqual(history_evidence(history,'What happened to it?',30),'')
+            client=LocalModelClient(root/'sessions.sqlite3',role='janus')
+            client.record_collaborative_exchange('chat','Unrelated internal turn','Unscoped legacy response')
+            body=json.dumps({'model':MODEL_ID,'triad_role':'janus',
+                'choices':[{'message':{'content':'Still pending'},'finish_reason':'stop'}]}).encode()
+            opener=MagicMock()
+            opener.open.return_value=io.BytesIO(body)
+            with patch('urllib.request.build_opener',return_value=opener):
+                self.assertEqual(client.chat('chat','What happened to it?',max_tokens=128,
+                                            history_rows=history),'Still pending')
+            payload=json.loads(opener.open.call_args.args[0].data)
+            self.assertEqual([m['content'] for m in payload['messages'][1:]],
+                ['Create document','Operation #42 queued; execution result pending.','What happened to it?'])
+
     def test_desktop_uses_existing_janus_client_for_user_conversation(self):
         import ast
         from pathlib import Path
