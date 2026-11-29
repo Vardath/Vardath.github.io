@@ -68,6 +68,9 @@ class ConversationStore:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE(root_request_id,ordinal));
             ''')
+            cols={r[1] for r in db.execute('PRAGMA table_info(conversation_requests)')}
+            if 'resource_retry_at' not in cols:db.execute('ALTER TABLE conversation_requests ADD COLUMN resource_retry_at INTEGER NOT NULL DEFAULT 0')
+            if 'resource_retry_count' not in cols:db.execute('ALTER TABLE conversation_requests ADD COLUMN resource_retry_count INTEGER NOT NULL DEFAULT 0')
             from .planning_journal import ensure_schema
             ensure_schema(db)
             interrupted=[r[0] for r in db.execute("SELECT id FROM conversation_requests WHERE state IN ('running','waiting_sources') AND mode='draft_plan'")]
@@ -257,19 +260,37 @@ class ConversationStore:
 
     def next_pending(self):
         with self._db() as db:
-            row=db.execute("SELECT * FROM conversation_requests WHERE state='pending' ORDER BY id LIMIT 1").fetchone()
+            row=db.execute("SELECT * FROM conversation_requests WHERE state='pending' AND resource_retry_at<=CAST(strftime('%s','now') AS INTEGER) ORDER BY id LIMIT 1").fetchone()
             return dict(row) if row else None
+
+    def defer_resource(self, ident, code):
+        """Retain a known inference-only request and its same-thread queue position."""
+        if code not in ('memory_pressure','worker_busy'):raise ValueError('Not a resource rejection')
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute("SELECT resource_retry_count FROM conversation_requests WHERE id=? AND state='running'",(ident,)).fetchone()
+            if row is None:return False
+            count=row[0]+1
+            delay=min(900,30*2**min(count-1,5))
+            db.execute("UPDATE conversation_requests SET state='pending',detail=?,resource_retry_count=?,"
+                       "resource_retry_at=CAST(strftime('%s','now') AS INTEGER)+?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                       (f'Waiting for inference resources ({code}); automatic retry in {delay}s',count,delay,ident))
+        self.journal(ident)
+        return True
 
     def change(self, ident, state, detail, response=None, *, allowed=None):
         if state not in VALID_STATES: raise ValueError('Invalid conversation state')
         with self._db() as db:
             old=db.execute('SELECT state FROM conversation_requests WHERE id=?',(ident,)).fetchone()
             if old is None or (allowed and old['state'] not in allowed): return False
+            if state=='running':
+                held=db.execute("SELECT resource_retry_at>CAST(strftime('%s','now') AS INTEGER) FROM conversation_requests WHERE id=?",(ident,)).fetchone()
+                if held and held[0]:return False
             if response is None:
-                db.execute('''UPDATE conversation_requests SET state=?,detail=?,updated_at=CURRENT_TIMESTAMP
+                db.execute('''UPDATE conversation_requests SET state=?,detail=?,resource_retry_at=0,updated_at=CURRENT_TIMESTAMP
                               WHERE id=?''',(state,detail,ident))
             else:
-                db.execute('''UPDATE conversation_requests SET state=?,detail=?,response=?,updated_at=CURRENT_TIMESTAMP
+                db.execute('''UPDATE conversation_requests SET state=?,detail=?,response=?,resource_retry_at=0,updated_at=CURRENT_TIMESTAMP
                               WHERE id=?''',(state,detail,response,ident))
         record(self.path.parent,'conversation','conversation_transition',request_id=ident,from_state=old['state'],
                to_state=state,detail=detail[:250],response_characters=len(response) if response else 0)

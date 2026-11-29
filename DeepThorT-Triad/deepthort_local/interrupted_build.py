@@ -10,6 +10,7 @@ from .project_authority import _active, _safe_auto_path, _sha
 from .workspace import WorkspaceError
 
 INTERRUPTED='Interrupted by previous shutdown; resume or cancel'
+RESOURCE_WAIT='Waiting for approved build inference resources'
 
 
 class RecoveryError(ValueError):
@@ -17,7 +18,7 @@ class RecoveryError(ValueError):
 
 
 def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
-    if job.get('state')!='paused' or job.get('detail')!=INTERRUPTED:
+    if job.get('state')!='paused' or job.get('detail') not in (INTERRUPTED,RESOURCE_WAIT):
         raise RecoveryError('Not a shutdown-interrupted inference candidate')
     if job.get('mode')!='build' or not steps:
         raise RecoveryError('No approved bounded build')

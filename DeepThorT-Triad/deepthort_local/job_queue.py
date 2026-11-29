@@ -242,21 +242,28 @@ class JobStore:
                 params.extend(skip_modes)
             row=db.execute(sql+' ORDER BY id LIMIT 1',params).fetchone()
             return dict(row) if row else None
+    def defer_resource_build(self,ident,code):
+        if code not in ('memory_pressure','worker_busy'):raise ValueError('Not a resource rejection')
+        from .interrupted_build import RESOURCE_WAIT
+        return self.change(ident,'paused',RESOURCE_WAIT,allowed=('running',))
+
     def interrupted_builds(self,limit=40):
-        from .interrupted_build import INTERRUPTED
+        from .interrupted_build import INTERRUPTED,RESOURCE_WAIT
         with self._conn() as db:
             db.row_factory=sqlite3.Row
             return [dict(r) for r in db.execute(
-                "SELECT * FROM jobs WHERE mode='build' AND state='paused' AND detail=? ORDER BY id LIMIT ?",
-                (INTERRUPTED,limit))]
+                "SELECT * FROM jobs WHERE mode='build' AND state='paused' AND "
+                "(detail=? OR (detail=? AND updated_at<=datetime('now','-60 seconds'))) ORDER BY id LIMIT ?",
+                (INTERRUPTED,RESOURCE_WAIT,limit))]
 
     def requeue_interrupted_build(self,ident):
-        from .interrupted_build import INTERRUPTED
-        detail='Restart recovery: approved source, grant and task graph agree; resume inference'
+        from .interrupted_build import INTERRUPTED,RESOURCE_WAIT
+        detail='Recovery: approved source, grant and task graph agree; resume inference'
         with self._conn() as db:
             changed=db.execute("UPDATE jobs SET state='queued',detail=?,updated_at=CURRENT_TIMESTAMP "
-                "WHERE id=? AND mode='build' AND state='paused' AND detail=?",
-                (detail,ident,INTERRUPTED)).rowcount
+                "WHERE id=? AND mode='build' AND state='paused' AND "
+                "(detail=? OR (detail=? AND updated_at<=datetime('now','-60 seconds')))",
+                (detail,ident,INTERRUPTED,RESOURCE_WAIT)).rowcount
             if changed:
                 db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,detail))
         if changed:self._journal(ident)

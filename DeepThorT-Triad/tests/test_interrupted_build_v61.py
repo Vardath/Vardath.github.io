@@ -51,6 +51,29 @@ class InterruptedBuildTests(unittest.TestCase):
         self.graph['active_action']={'kind':'write'}
         with self.assertRaisesRegex(RecoveryError,'not idle'):self.validate()
 
+    def test_resource_wait_reconciles_only_exact_saved_prefix(self):
+        from deepthort_local.interrupted_build import RESOURCE_WAIT
+        self.job['detail']=RESOURCE_WAIT
+        self.assertEqual(self.validate(),{'job_id':1,'saved':1,'planned':1})
+        self.hashes['a.py']='changed'
+        with self.assertRaises(RecoveryError):self.validate()
+
+    def test_resource_wait_cooldown_and_cancel(self):
+        import sqlite3
+        from contextlib import closing
+        from deepthort_local.job_queue import JobStore
+        jobs=JobStore(self.root/'jobs.sqlite3')
+        ident=jobs.submit(str(self.root),'chat','build','Exact approved work')
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        self.assertTrue(jobs.defer_resource_build(ident,'memory_pressure'))
+        self.assertEqual(jobs.interrupted_builds(),[])
+        self.assertFalse(jobs.requeue_interrupted_build(ident))
+        with closing(sqlite3.connect(jobs.path)) as db,db:
+            db.execute("UPDATE jobs SET updated_at=datetime('now','-61 seconds') WHERE id=?",(ident,))
+        self.assertEqual([j['id'] for j in jobs.interrupted_builds()],[ident])
+        self.assertTrue(jobs.cancel(ident))
+        self.assertFalse(jobs.requeue_interrupted_build(ident))
+
     def test_user_paused_is_not_automatic_recovery(self):
         self.job['detail']='Paused by user'
         with self.assertRaisesRegex(RecoveryError,'shutdown-interrupted'):self.validate()

@@ -107,7 +107,7 @@ class DelegationStore:
         """First noncreative pending thread head; don't overtake a creative reply."""
         with self.db() as db:
             rows=db.execute("""SELECT c.* FROM conversation_requests c
-                WHERE c.state='pending' AND NOT EXISTS(
+                WHERE c.state='pending' AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER) AND NOT EXISTS(
                     SELECT 1 FROM conversation_requests old
                     WHERE old.chat_id=c.chat_id AND old.project=c.project
                     AND old.id<c.id AND old.state IN ('pending','running','waiting_sources'))
