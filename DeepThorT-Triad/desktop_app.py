@@ -3357,6 +3357,49 @@ class DeepThorTDesktop(tk.Tk):
     def _send(self):
         self._queue_input('chat')
 
+    def _set_chat_queue_paused(self,paused):
+        if bool(self.queue_paused)!=bool(paused):self._toggle_queue()
+
+    def _chat_project_check(self,choice):
+        self.check_choice.set(choice)
+        self._run_project_check()
+
+    def _invoke_chat_action(self,action,original,*,request_id=None):
+        """Invoke the existing command on the Tk thread; no fabricated tool result."""
+        from deepthort_local.chat_action_router import invoke,COMPOSER_HANDLERS
+        if request_id is None and action['method']=='_queue_input':
+            # A build request becomes a real draft, not a simulated chat answer.
+            return invoke(self,action['id'],original)
+        if request_id is None and action['method'] in ('_queue_independent_prompt','_queue_janus_instruction','_amend_project_specification'):
+            return invoke(self,action['id'],original)
+        current=self.input.get('1.0','end').strip()
+        if request_id is not None and current:
+            self._conversation_reply(request_id,'The requested operation is '+action['label']+
+                '. A new unsent draft is present; no operation was started. Resend when ready.')
+            return
+        project=self._project_key();chat=self.current_chat
+        if request_id is None:
+            request_id=self.conversations.submit(chat,project,'chat',original)
+            self.input.delete('1.0','end')
+            self._clear_imported_specification()
+            self.conversations.change(request_id,'running','Invoking existing application command',allowed=('pending',))
+        else:
+            # Release the inference slot before invoking a handler which may
+            # need the editor/queue idle. The original turn is retained.
+            self.active_conversation=None
+            self.reply_stage=''
+        try:
+            record(STATE,'desktop','chat_action_invoked',request_id=request_id,action_id=action['id'])
+            invoke(self,action['id'],original)
+            answer='Invoked existing operation: '+action['label']+'. Its normal dialogs, queue and receipts report whether work was approved, started or completed.'
+        except Exception as error:
+            record(STATE,'desktop','chat_action_failed',level='ERROR',request_id=request_id,
+                   action_id=action['id'],error_type=type(error).__name__,stack=traceback.format_exc()[-8000:])
+            answer='Operation could not be invoked: '+action['label']+' — '+str(error)[:300]
+        self.conversations.change(request_id,'responded','Existing command invoked; see operation receipts',response=answer,allowed=('running',))
+        if self.current_chat==chat and self._project_key()==project:self._reload_chat()
+        self._render_reply_notice()
+
     def _spec_import_menu_actions(self):
         actions=[('Import large specification (TXT / MD / JSON)…',
                   self._import_large_specification)]
@@ -3838,6 +3881,18 @@ class DeepThorTDesktop(tk.Tk):
             self._clear_imported_specification()
             self._amend_project_specification()
             return
+        if mode=='chat':
+            from deepthort_local.chat_action_router import resolve,actions
+            if prompt.strip().casefold() in ('/actions','what functions can you invoke','list available actions'):
+                ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt)
+                self.conversations.change(ident,'responded','Installed command catalogue',
+                    response='Available operations (ask naturally or use /action ID):\n'+'\n'.join(
+                        row['id']+' — '+row['label'] for row in actions().values()),allowed=('pending',))
+                self.input.delete('1.0','end');self._clear_imported_specification();self._reload_chat();return
+            action=resolve(prompt)
+            if action:
+                self._invoke_chat_action(action,prompt)
+                return
         if mode=='chat' and self._is_local_diagnostic_request(prompt):
             self.input.delete('1.0','end')
             self._diagnose(prompt=prompt)
@@ -3866,7 +3921,8 @@ class DeepThorTDesktop(tk.Tk):
         # JANUS's existing Front/Interface can report observed project state
         # without claiming to be a second language model. Explicitly addressed
         # chat requests bypass the occupied OpenVINO IR worker and work queue.
-        if kind=='chat' and addressed_to_janus(prompt) and not attachments:
+        from deepthort_local.chat_action_router import is_status_request
+        if kind=='chat' and addressed_to_janus(prompt) and is_status_request(prompt) and not attachments:
             try:
                 actions=self.janus.actions(limit=1)
                 recommendations=self.janus.recommendations(limit=1)
@@ -4654,6 +4710,21 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 if cancelled():return
                 original=request['prompt']
+                if request['mode']=='chat':
+                    from deepthort_local.chat_action_router import candidates,select_model
+                    offered=candidates(original)
+                    if offered:
+                        self.events.put(('conversation_stage',ident,'Selecting the existing application function for this request'))
+                        try:
+                            choice=select_model(self.planner_client,f'chat-action-{ident}',original,offered)
+                        except (OSError,ValueError,RuntimeError) as route_error:
+                            record(STATE,'desktop','chat_action_selection_unavailable',request_id=ident,
+                                   error_type=type(route_error).__name__)
+                            choice=None
+                        if cancelled():return
+                        if choice:
+                            self.events.put(('chat_action_selected',ident,choice['id']))
+                            return
                 from deepthort_local.team_plan import is_team_request
                 if is_team_request(original):
                     raise ValueError('Staged team requests require the independent lane and no attachments')
@@ -11120,6 +11191,20 @@ class DeepThorTDesktop(tk.Tk):
                 if event[1].startswith('[AI] '):
                     self.recent_ai_logs.append(event[1][5:])
                     self.recent_ai_logs=self.recent_ai_logs[-24:]
+            elif kind=='chat_action_selected':
+                ident,action_id=event[1],event[2]
+                req=self.conversations.get(ident)
+                if not req or req['state']!='running':continue
+                from deepthort_local.chat_action_router import actions
+                action=actions().get(action_id)
+                if not action or (req['project'],req['chat_id'])!=(self._project_key(),self.current_chat):
+                    self._conversation_reply(ident,'The selected operation needs its original project and chat. No operation was invoked.')
+                    continue
+                if not messagebox.askyesno('Use existing application function?',
+                    'The local planner selected: '+action['label']+'\n\nUse this operation for the saved request? Existing approvals remain in force.',parent=self):
+                    self._conversation_reply(ident,'Operation selection declined; no action was taken.')
+                    continue
+                self._invoke_chat_action(action,req['prompt'],request_id=ident)
             elif kind=='github_self_update_ready':
                 self._github_self_update_pending=False
                 result,prior=event[1],event[2]
@@ -11165,10 +11250,10 @@ class DeepThorTDesktop(tk.Tk):
                 elif self.instruction_inbox.finish(ident,result['janus'],result['sentinel'],
                         result['next_action'],result['verification'],needs_review=result['needs_review']):
                     item=next((x for x in self.instruction_inbox.list(limit=100) if x['id']==ident),None)
-                    self.janus.recommend(f'instruction-{ident}',
-                        'Interpret user instruction at next safe planning step',result['next_action'],origin='local_model')
-                    self.sentinel.recommend(f'instruction-{ident}',
-                        'Independent instruction verification',result['verification'],origin='local_model')
+                    self.janus.recommend(evidence_key=f'instruction-{ident}',
+                        problem='Interpret user instruction at next safe planning step',proposal=result['next_action'],origin='local_model')
+                    self.sentinel.recommend(evidence_key=f'instruction-{ident}',
+                        finding='Independent instruction verification',proposal=result['verification'],origin='local_model')
                     self._log(f'JANUS instruction #{ident}: '+
                         ('needs user planning review' if result['needs_review'] else 'staged for next draft checkpoint'))
                     record(STATE,'desktop','janus_instruction_interpreted',instruction_id=ident,
