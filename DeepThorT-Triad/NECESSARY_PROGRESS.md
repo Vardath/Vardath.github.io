@@ -4,6 +4,21 @@
 
 **Read first when continuing in a new chat or with a different assistant.** The user's objective, non-negotiable architectural invariants, role-specific responsibilities and detailed acceptance contracts are now in `NECESSARY_REGISTER.md` under Binding continuation brief and Approved advanced reasoning work. Follow those requirements; do not ask the user to repeat them. Repository: `Vardath/Vardath.github.io`, path `DeepThorT-Triad`. Read the current register and the entries below, inspect source, workflow doctrine and CI policy, and verify actual GitHub status rather than assuming this snapshot is still current.
 
+### GitHub task queue and continuation procedure
+
+The register now includes a mandatory nine-step development protocol. At every continuation, inspect the oldest outstanding PR and its exact head/checks; resolve red or cancelled checks; wait for required source and Windows green; squash-merge with expected head SHA; confirm main; update progress; promote the next queued item. Queue tasks in the ledgers with dependencies, not as speculative code changes based on unverified work. While verification runs, non-mutating source investigation and independent documentation are allowed; no dependent implementation or later merge. A queued task is not an active remote job. Only actual GitHub Actions runs are background verification. No claims of autonomous background development, and no new watcher unless requested. Use focused checks when isolated and preserve integration gates when necessary. Check logs/timings for stalls; do not repeatedly cancel/restart a healthy run.
+
+| Queue order | Pass / dependency | State at 29 November 2026 handover update |
+|---|---|---|
+| 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Active verification: scope and Windows green; source at FFmpeg provisioning. Check current run before any merge. |
+| 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Documentation prepared separately; verify the updated documentation head, reconcile progress with merged #407, then merge. |
+| 3 | N04 remaining existing tool contracts and natural-language invocation | Queued; inspect source and identify smallest remaining repair after #407 and handover merge. |
+| 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Queued in dependency order. Split into manageable green-gated passes. |
+| 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
+| 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
+
+This is a resume snapshot, not permanently current GitHub status. Recheck on each turn and update the active queue entry, run and verified merge SHA as work advances.
+
 ### Resume state at this handover
 
 - N01, N02 A–C, N03 A–B and N04 A: green and merged, through main commit `b15bc3b8efdbbf5f3c5a303b0c32fe58f5f412b5` (PR #406). Physical installed native intelligence and game-present acceptance still outstanding. Existing 365 operation bindings preserved.
