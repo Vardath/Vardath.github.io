@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 import sqlite3
 import time
+from urllib.error import HTTPError,URLError
+from .triad_errors import WorkerFailure,http_failure
 from .agent_contract import canonical_sha
 from .structured_source import strict_json
 from .workspace import safe_target
@@ -206,12 +208,17 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                 prompt+='\nCandidate (unexecuted): '+json.dumps(prior['candidate'])+'\nReturn JSON {"accepted":true or false,"candidate_sha":"exact hash","reason":"specific independent assessment"}. Do not certify runtime correctness.'
         if rejection:
             prompt+='\nThe previous reply did not satisfy the required schema or source validation. Return precisely the requested JSON keys and types, without prose. For action none use an empty function and a nonempty reason.'
-        from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
-        budget=MAX_REQUEST_OUTPUT_TOKENS if rejection or phase=='investigation_planned' else 1024
-        answer=client.chat_as(role,'self-investigation-'+case['key'][:20]+'-'+phase,prompt,max_tokens=budget)
-        if stopped() or not _current(root,state,case):return None
+        # This is a structured, single-function correction, not a request for
+        # maximum-length reasoning. Keep Sentinel's short JSON review in its
+        # non-thinking mode; reserve a larger window for Granite's code.
+        budget=2048 if phase=='investigation_planned' else (480 if role=='sentinel' else 512)
+        answer=''
+        failure_stage='inference'
         body=prior.copy() if prior else {'key':case['key'],'evidence':case['evidence'],'authority':False}
         try:
+            answer=client.chat_as(role,'self-investigation-'+case['key'][:20]+'-'+phase,prompt,max_tokens=budget)
+            if stopped() or not _current(root,state,case):return None
+            failure_stage='validation'
             if phase=='observed':
                 body['plan']=_plan(answer,case);body['state']='investigation_planned' if body['plan']['action']=='investigate' else 'investigation_declined'
             elif phase=='investigation_planned':
@@ -226,14 +233,18 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                 if body['state']=='investigation_staged':
                     if stopped():return None
                     _stage(state,case,body,candidate)
-        except (ValueError,SyntaxError,TypeError,KeyError) as exc:
-            fingerprint=sha(str(answer))
-            failures=(rejection[1]+1) if rejection and rejection[0]==fingerprint else 1
+        except (ValueError,SyntaxError,TypeError,KeyError,WorkerFailure,HTTPError,URLError,TimeoutError) as exc:
+            if stopped():return None
+            if isinstance(exc,HTTPError):exc=http_failure(exc)
+            code=exc.code if isinstance(exc,WorkerFailure) else type(exc).__name__
+            fingerprint=sha(str(answer)) if failure_stage=='validation' else sha(failure_stage+':'+code)
+            failures=(rejection[1]+1) if rejection else 1
             with closing(_db(state)) as db,db:
                 db.execute("INSERT OR REPLACE INTO self_investigation_rejections VALUES(?,?,?,?,?)",
                            (case['key'],phase,fingerprint,failures,time.time()+min(3600,30*2**min(failures,7))))
             from .flight_recorder import record
-            record(state,'desktop','self_investigation_rejected_reply',phase=phase,error_type=type(exc).__name__,failures=failures)
+            record(state,'desktop','self_investigation_rejected_reply',phase=phase,
+                   failure_stage=failure_stage,error_type=type(exc).__name__,error_code=code,failures=failures)
             continue
         with closing(_db(state)) as db,db:
             _save(db,body,prior)

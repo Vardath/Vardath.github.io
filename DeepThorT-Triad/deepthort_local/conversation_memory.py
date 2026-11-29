@@ -10,6 +10,8 @@ from pathlib import Path
 import json
 import sqlite3
 import time
+from urllib.error import HTTPError,URLError
+from .triad_errors import WorkerFailure,http_failure
 from .memory_duty import reader
 from .memory_index import terms
 from .memory_governor import parse_selection,canonical
@@ -187,26 +189,37 @@ def run_once(job_db,select,stopped=lambda:False):
             'Exclude superseded instructions and merely shared keywords. Cross-project statements are examples only: select transferable technical lessons, never unrelated project requirements or personal details. Return only JSON '
             '{"keep":["exact offered ID"],"reason":"short reason"}; zero to three IDs.\n'
             'CURRENT USER REQUEST OR INDEXED SECTION (excerpt): '+packet['focus'][:1600]+
-            '\nCANDIDATES: '+canonical(candidates))
+            '\nCANDIDATES: '+canonical([{k:r[k] for k in ('id','kind','observation')} for r in candidates]))
         with closing(sqlite3.connect(_path(job_db),timeout=2)) as db:
             previous=db.execute("SELECT reply_sha,reason,failures FROM conversation_memory_rejections WHERE work_key=?",(packet['key'],)).fetchone()
         if previous:
-            prompt+='\nPrior selection was invalid. Return exactly one JSON object with keep (a list of offered IDs) and reason (a nonempty string). An empty keep list is valid. No other keys or prose. Corrective attempt: '+str(previous[2]+1)
-        # Give the selector room to finish JSON; never accept malformed or invented IDs.
+            prompt+='\nPrevious attempt failed at '+previous[1]+'. Return exactly one JSON object with keep (offered IDs) and reason (a nonempty short string). An empty keep list is valid. No other keys or prose. Corrective attempt: '+str(previous[2]+1)
+        # Keep the evidence binding in host storage; only the exact excerpts and
+        # IDs are needed in the inference packet. A small context is preferable
+        # to filling the Memory worker with repeated hashes and metadata.
         answer=''
+        phase='inference'
         try:
-            answer=select(packet['key']+sha(prompt),prompt,1024)
+            answer=select(packet['key']+sha(prompt),prompt,384)
+            phase='selection_schema'
             selected=parse_selection(answer,{x['id'] for x in candidates})
-        except ValueError as exc:
+        except (ValueError,TypeError,WorkerFailure,HTTPError,URLError,TimeoutError) as exc:
             if stopped():return None
-            fingerprint=sha(str(answer))
-            failures=(previous[2]+1) if previous and previous[0]==fingerprint else 1
-            # Durable backoff for unchanged failure, reset by changed evidence.
+            if isinstance(exc,HTTPError):exc=http_failure(exc)
+            code=exc.code if isinstance(exc,WorkerFailure) else type(exc).__name__
+            reason=phase+':'+code
+            fingerprint=sha(str(answer)) if phase=='selection_schema' else sha(reason)
+            failures=(previous[2]+1) if previous else 1
+            # Escalate across different invalid replies to the same exact work
+            # key. Evidence changes create a new key; success clears the row.
             delay=min(3600,15*2**min(failures,8))
             with closing(sqlite3.connect(_path(job_db),timeout=2)) as db,db:
                 db.execute("""INSERT OR REPLACE INTO conversation_memory_rejections VALUES(?,?,?,?,?)""",
-                    (packet['key'],fingerprint,type(exc).__name__,failures,time.time()+delay))
-            raise
+                    (packet['key'],fingerprint,reason,failures,time.time()+delay))
+            from .flight_recorder import record
+            record(Path(job_db).parent,'desktop','memory_selection_recovery',
+                   phase=phase,error_code=code,failures=failures,retry_delay_seconds=delay)
+            return None
         chosen=[x for x in candidates if x['id'] in selected]
     if stopped():return None
     fresh=_packet(job_db,packet['identity']['id'])

@@ -28,3 +28,11 @@ Run 46238261196: actual game-present JANUS subprocess, native-check wrapper and 
 ### N01 corrective pass 4
 
 Run 46239018682: source resource/coordinator suites passed; broader source suite failed at test_reactive_interface_v42.py because it still required suppression of a fully reviewed Interface finding during gaming. Correct the fixture to require publication through Front during a game and continued deduplication after restart. Add cancellable bounded backoff for explicit local broker worker_busy and memory_pressure responses at the inference boundary (5/15/30 seconds between retries). Preserve the exact request and output budget, avoid replay of ambiguous transport failures, persist one completed exchange only; ordinary failures still propagate. Actual permanent exhaustion cannot be made successful by retries. Durable job-specific recovery after exhausted inference retries, without repeating completed side effects, is tracked in N02. Verification pending.
+
+## N01 — green and merged
+
+All scope, source (313 steps) and native-Windows (27 steps) jobs succeeded in run 46239486733. PR #400 squash merged at de17297149f48b9a579f0c5f35b8f07e9b3dc061. Physical PC game-present acceptance remains outstanding.
+
+## N02 — runtime repairs, pass A
+
+Source review identifies reproducible failure paths, not a proven explanation of every historical ValueError: conversation recall only deferred schema ValueErrors; native resource/transport errors escaped without durable per-packet retry, and self-investigation inference errors occurred before its rejection handler. Repair both with typed phase/error code diagnostics (no private prompt/reply logging), durable backoff that escalates for the same evidence across changed invalid answers, and exact-scope resumption. Reduce recall packet overhead and use task-appropriate output budgets, including short non-thinking Sentinel JSON review. Keep exact host evidence, schema and authority checks; do not manufacture recall or stage unverified changes. Tests exercise native failure, invalid selection, restart/backoff and recovery. Pending CI. N02 further work: actual planning exhaustion and durable job-specific recovery; use fresh installed diagnostics to establish remaining live causes. N03–N11 pending.
