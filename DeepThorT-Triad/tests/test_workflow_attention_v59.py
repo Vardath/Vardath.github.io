@@ -46,6 +46,38 @@ class AttentionTests(unittest.TestCase):
         self.f.jobs.set_step(self.f.jobs.steps(self.f.job)[0]['id'],'saved','Produced')
         self.assertEqual(advice(*args),'')
         self.assertIsNotNone(choose(self.f.jobs.path,'janus'))
+    def test_live_supervision_recovers_exact_amendment_lineage_after_restart(self):
+        from deepthort_local.workflow_attention import evidence
+        from deepthort_local.conversation_workflow import ConversationStore
+        from deepthort_local.job_queue import JobStore
+        f=self.f
+        first=f.chats.amend_project(f.chat,f.project,'Retain original ownership; preserve crew assignments. '+'Earlier scope. '*180)
+        newest='Do not alter turrets or their loadouts.'
+        second=f.chats.amend_project(f.chat,f.project,newest)
+        effective=f.chats.get(second)['prompt']
+        steps=[{'path':'ship.py','description':'Preserve ship ownership during loading'}]
+        draft=f.chats.save_draft(second,steps)
+        f.chats.change(second,'responded','Draft ready',response='Plan ready')
+        job=f.jobs.submit_approved_build(f.project,f.chat,effective,steps,'draft:'+str(draft))
+        self.assertTrue(f.chats.approve(draft,job))
+        # Reopen both durable stores; no in-memory dialogue is required.
+        chats=ConversationStore(f.root/'conversations.sqlite3')
+        jobs=JobStore(f.root/'jobs.sqlite3')
+        packet=choose(jobs.path,'sentinel')
+        self.assertEqual(packet['bound']['job_id'],job)
+        self.assertEqual(packet['lineage']['root'],f.original)
+        self.assertEqual([r['request_id'] for r in packet['lineage']['history']],[first,second])
+        observed=evidence(jobs.path,packet)
+        self.assertIn(newest,observed[:1900])
+        self.assertIn(f.original,observed[:1900])
+        self.assertIn('preserve all unaffected requirements',observed)
+        # A changed intermediate record must invalidate the live review,
+        # even when the approved effective prompt itself is unchanged.
+        with chats._db() as db:
+            db.execute("UPDATE specification_amendments SET parent_request_id=? WHERE request_id=?",(f.request,second))
+        self.assertIsNone(finish(jobs.path,'sentinel',packet,response()))
+        self.assertIsNone(choose(jobs.path,'sentinel'))
+
     def test_no_finding_and_stale_or_cancelled_scope(self):
         packet=choose(self.f.jobs.path,'janus')
         empty=json.dumps({'kind':'none','finding':'','guidance':''})
