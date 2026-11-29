@@ -665,7 +665,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         raise ValueError('Planning attempts must be 1..40')
     index.index(request_id,original)
     index.ensure_review_domain(request_id,original)
-    if chat_id:
+    if chat_id and not handoff_steps and not index.has_handoff(request_id):
         inherited=index.inherit_exact_progress(request_id,original,project,chat_id)
         if inherited and stage:
             stage(f'Recovered {inherited} already reviewed large-document sections '
