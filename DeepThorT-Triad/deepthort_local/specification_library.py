@@ -405,10 +405,21 @@ class SpecificationIndex:
         if conversations.is_file():
             with closing(sqlite3.connect(self.path.resolve().as_uri()+'?mode=ro', uri=True)) as db:
                 db.execute('ATTACH DATABASE ? AS history', (conversations.resolve().as_uri()+'?mode=ro',))
+                # Windows may store a workspace with short-name or junction
+                # spelling while resolve() returns its canonical long path.
+                # Compare canonical workspace identities, not SQL text aliases.
+                import os
+                selected=os.path.normcase(str(Path(project).resolve()))
+                def workspace_identity(value):
+                    try:
+                        return os.path.normcase(str(Path(value).resolve())) if value else ''
+                    except (OSError,ValueError,RuntimeError):
+                        return ''
+                db.create_function('workspace_identity',1,workspace_identity)
                 row = db.execute("SELECT c.id,c.prompt FROM history.conversation_requests c "
                                  "JOIN specification_index s ON s.request_id=c.id "
-                                 "WHERE c.mode='draft_plan' AND c.project=? COLLATE NOCASE ORDER BY c.id DESC LIMIT 1",
-                                 (str(Path(project).resolve()),)).fetchone()
+                                 "WHERE c.mode='draft_plan' AND workspace_identity(c.project)=? "
+                                 "ORDER BY c.id DESC LIMIT 1", (selected,)).fetchone()
         else:
             row = None
         if not row or project_kind(row[1]) != 'x4':
