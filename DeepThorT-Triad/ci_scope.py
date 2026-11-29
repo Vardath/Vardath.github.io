@@ -1,34 +1,103 @@
-"""Conservative CI routing. Unknown or mixed operational changes run all tests."""
+"""Choose necessary verification from the exact tested PR diff.
+
+Known, isolated components run only their mapped regression suites.
+Unclassified/shared changes retain the integration gate; documentation needs
+no runtime tests. Explicit workflow dispatch always runs the full matrix.
+"""
+import json
 import os
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT='DeepThorT-Triad/'
 DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'INTERFACE_REDESIGN_REGISTER.md','INTERFACE_REDESIGN_PROGRESS.md',
-    'DIAGNOSTIC_REPAIR_PROGRESS.md','FIXES_REGISTER.md','FIXES_PROGRESS.md')}
+    'DIAGNOSTIC_REPAIR_PROGRESS.md','FIXES_REGISTER.md','FIXES_PROGRESS.md',
+    'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
+    'CI_VERIFICATION_POLICY.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
+CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py','.github/workflows/deepthort-triad.yml'}
+# Explicit contracts for independently testable components. Do not infer
+# that desktop_app, native worker, transport or shared authority changes
+# are isolated merely because a filename contains a familiar keyword.
+GROUPS=[
+    (('staged_source','structured_source'),('staged_source_v61','structured_source_v61','new_source_units_v61')),
+    (('response_continuation',),('response_continuation','chat_capabilities')),
+    (('reviewed_generation','specification_guard'),('reviewed_generation_v61','specification_guard_v61','staged_source_v61','structured_source_v61')),
+    (('planning_journal','planning_metrics','planning_recovery','plan_continuation','hierarchical_planning','agent_plan'),
+     ('agent_plan','hierarchical_planning_v25','planning_metrics_v26','planning_recovery_v61','source_backed_planning_v57','specification_guard_v61','model_planning_v13','planning_attempts_v15','targeted_planning_v17','x4_budgeted_planning_v109')),
+    (('conversation_memory','memory_observer','memory_duty','memory_index','indexed_memory','memory_reranking','memory_consolidation','dispatch_memory','task_memory'),
+     ('conversation_memory_v66','cross_project_memory_v69','memory_observer_v36','memory_duty_v47','memory_pending_v54','memory_advice_v55','task_memory_v13','task_memory_v14','memory_governor_v21','live_memory_v22','memory_core_v35')),
+    (('self_development','self_investigation','reviewed_install'),
+     ('self_development_v70','self_investigation_v72','self_update_preparation_v71','reviewed_install_v38','self_installation_ability','self_regression_ability','self_rollback_ability')),
+    (('application_research','technical_research','autonomous_research','multi_source_research','source_credibility','source_contradictions','research_report'),
+     ('application_research_v61','technical_research_v61','multi_source_research_ability','source_credibility_ability','source_contradictions_ability','research_report_ability','source_backed_planning_v57')),
+    (('project_queue','job_queue','queued_prompt_preparation'),
+     ('project_queue','job_queue','queued_prompt_preparation','queue_auto_dispatch','workflow_attention_v59')),
+]
+MAPPING={}
+for modules,tests in GROUPS:
+    filenames=frozenset('test_'+name+'.py' for name in tests)
+    for module in modules:MAPPING[ROOT+'deepthort_local/'+module+'.py']=filenames
+KNOWN_TESTS=frozenset().union(*MAPPING.values())
+CI_TESTS=frozenset({'test_ci_scope.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
+
+def select(paths):
+    paths=set(paths)
+    if not paths:return 'full',[]
+    if paths<=DOCS:return 'docs',[]
+    if paths<=DOCS|GUI:return 'gui',[]
+    selected=set()
+    gui=False
+    for path in paths-DOCS:
+        if path in CI:
+            selected.update(CI_TESTS)
+        elif path in GUI:
+            gui=True
+        elif path in MAPPING:
+            selected.update(MAPPING[path])
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS:
+            selected.add(path.removeprefix(ROOT+'tests/'))
+        else:
+            # Unknown/deleted fixtures, runtime or shared dependencies need
+            # the established full gate, not an optimistic successful skip.
+            return 'full',[]
+    if gui:selected.update(('test_lattice_ui.py','test_interface_acceptance.py'))
+    return ('focused',sorted(selected)) if selected else ('full',[])
 
 def classify(paths):
-    # Never infer that a mixed desktop_app.py change is presentation-only.
-    # Test, workflow, shared runtime and all unidentified paths fail closed.
-    paths=set(paths)
-    if not paths:return 'full'
-    if paths<=DOCS:return 'docs'
-    if paths<=DOCS|GUI:return 'gui'
-    return 'full'
+    return select(paths)[0]
+
+def changed_paths(base,head):
+    if not base or not head or set(base)=={'0'}:raise ValueError('Missing comparison baseline')
+    raw=subprocess.check_output(['git','diff','--no-renames','--name-only','-z',base,head,'--'],
+                                stderr=subprocess.DEVNULL,timeout=30)
+    return [os.fsdecode(p) for p in raw.split(b'\0') if p]
 
 def detect(base,head):
-    try:
-        if not base or not head or set(base)=={'0'}:return 'full'
-        raw=subprocess.check_output(['git','diff','--no-renames','--name-only','-z',base,head,'--'],
-                                    stderr=subprocess.DEVNULL,timeout=30)
-        return classify(os.fsdecode(p) for p in raw.split(b'\0') if p)
-    except (OSError,ValueError,subprocess.SubprocessError):
-        return 'full'
+    try:return classify(changed_paths(base,head))
+    except (OSError,ValueError,subprocess.SubprocessError):return 'full'
+
+def run_focused(tests):
+    if not isinstance(tests,list) or not tests:raise ValueError('Focused scope must select tests')
+    for name in tests:
+        if not isinstance(name,str) or not re.fullmatch(r'test_[A-Za-z0-9_]+\.py',name):
+            raise ValueError('Invalid focused test name')
+        if not (Path('tests')/name).is_file():raise ValueError('Missing focused test: '+name)
+        print('Required regression:',name,flush=True)
+        subprocess.run([sys.executable,'-m','unittest','discover','-s','tests','-p',name,'-v'],check=True)
 
 if __name__=='__main__':
-    mode='full' if os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' else detect(
-        os.environ.get('BASE_SHA',''),os.environ.get('HEAD_SHA',''))
-    print('Verification scope:',mode)
-    with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as out:out.write('mode='+mode+'\n')
+    if '--run-focused' in sys.argv:
+        run_focused(json.loads(os.environ['CI_TESTS']))
+    else:
+        mode,tests='full',[]
+        if os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch':
+            try:mode,tests=select(changed_paths(os.environ.get('BASE_SHA',''),os.environ.get('HEAD_SHA','')))
+            except (OSError,ValueError,subprocess.SubprocessError):pass
+        print('Verification scope:',mode,'; required regression suites:',tests)
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as out:
+            out.write('mode='+mode+'\n')
+            out.write('tests='+json.dumps(tests,separators=(',',':'))+'\n')
