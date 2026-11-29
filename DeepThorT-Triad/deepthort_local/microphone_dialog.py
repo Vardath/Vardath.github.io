@@ -11,7 +11,7 @@ def show(app):
     project=app.project;chat=app.current_chat
     def permitted():
         return (not app._quitting and app.project==project and app.current_chat==chat and
-                not app.queue_paused and not app._explicit_model_stop and not app.disk_gate.gaming() and not app.janus.status().get('paused'))
+                not app.queue_paused and not app._explicit_model_stop and not app.janus.status().get('paused'))
     if not project or not permitted():return
     seconds=simpledialog.askinteger('Recording duration','Record the Windows default microphone for 1–30 seconds:',minvalue=1,maxvalue=MAX_SECONDS,parent=app)
     if seconds is None:return

@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from deepthort_local.disk_gate import configured_game_names, games_running
+from deepthort_local.disk_gate import _windows_process_names
 from deepthort_local.win_cpu_cap import run_capped, ExtendedLimitInfo, CpuRate
 
 ROOT = Path(__file__).resolve().parent
@@ -24,9 +24,8 @@ class Accounting(ctypes.Structure):
 
 
 def production_check():
-    names = configured_game_names(ROOT / 'game_executables.txt') | {'deepthort.exe'}
-    if games_running(names):
-        raise RuntimeError('Game or DeepThorT active, or process inventory unavailable')
+    if 'deepthort.exe' in _windows_process_names():
+        raise RuntimeError('Production DeepThorT active; standalone benchmark requires its own worker')
     output = subprocess.check_output(['netstat', '-ano', '-p', 'tcp'], text=True,
                                      creationflags=subprocess.CREATE_NO_WINDOW)
     for line in output.splitlines():

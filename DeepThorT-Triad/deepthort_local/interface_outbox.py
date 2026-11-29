@@ -45,7 +45,6 @@ def pending(db,society):
 
 def select(candidates,appraisal,observation):
     """Front chooses one worthwhile finding, not every heartbeat."""
-    if observation.get('game_detected'):return None
     for candidate in candidates:
         if (candidate.get('finding','').strip() and candidate.get('proposal','').strip()
                 and candidate.get('origin') in ('janus','sentinel','local_model')

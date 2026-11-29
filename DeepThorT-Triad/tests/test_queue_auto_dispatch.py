@@ -19,6 +19,8 @@ class ReadyQueueDispatch(unittest.TestCase):
                     ui.node_ready=True
                     ui.node_loading=False
                     ui.client.chat=lambda *args,**kwargs:'Hello from the simulated local model'
+                    (root/'old-project').mkdir()
+                    ui.disk_gate.gaming=lambda:True
                     queued=ui.jobs.submit(str(root/'old-project'),'chat-previous','chat','Say hello')
                     ui._migrate_unapproved_requests()
                     self.assertEqual(ui.jobs.get(queued)['state'],'cancelled')

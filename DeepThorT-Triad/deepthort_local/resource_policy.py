@@ -45,7 +45,14 @@ def admission_budget(cap,available,total,cpu_rate):
 def managed_slots(sample):
     from .adaptive_admission import capacity
     cap,available,total,cpu_rate=sample
-    slots=capacity(admission_budget(cap,available,total,cpu_rate))
+    budget=admission_budget(cap,available,total,cpu_rate)
+    # Reserve heuristics govern extra concurrency, not permission to work.
+    # The inherited Job Object still enforces the actual aggregate commit cap.
+    # A valid positive physical-memory sample permits a serial attempt even
+    # when the cooperative reserve is crossed. Actual allocation failure is
+    # handled by the existing native memory-pressure path.
+    slots=capacity(budget)
+    if available>0:slots=max(1,slots)
     return min(1,slots) if cpu_rate<=MEDIUM_CPU*100 else slots
 
 def game_library_path(path):

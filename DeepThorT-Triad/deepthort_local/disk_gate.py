@@ -3,7 +3,7 @@
 IMPORTANT: this is NOT a disk busy-time cap and does not constrain unrelated
 I/O done by the ONNX runtime, Git, build tools, paging, or other child processes.
 Use this for explicitly controlled bulk reads/copies/writes; the work engine
-must pause other disk-heavy jobs when a game is detected.
+continues under its reduced resource profile when a game is detected.
 """
 from __future__ import annotations
 import ctypes
@@ -184,8 +184,8 @@ class DiskGate:
         return self._last_result
 
     def wait_for_non_game(self) -> None:
-        while self.gaming():
-            time.sleep(2.0)
+        """Compatibility hook: gaming changes resource budgets, not work eligibility."""
+        return
 
     def pace(self, total_io_bytes: int) -> None:
         """Throttle self-controlled bulk I/O (read + write bytes), not disk busy time."""

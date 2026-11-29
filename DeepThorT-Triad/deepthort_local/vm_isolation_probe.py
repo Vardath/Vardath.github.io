@@ -68,7 +68,7 @@ def run(s,stage,plan):
     cap,available,total=verify_root_cap()
     gaming=DiskGate(game_names_path=vm.ROOT/'game_executables.txt',game_flag=vm.ROOT/'state/game-active.flag')
     sampler=WindowsPressureSampler()
-    if cap<2*1024**3 or available<total//10+1024**3 or gaming.gaming():raise ValueError('Protected host headroom unavailable')
+    if cap<2*1024**3 or available<total//10+1024**3:raise ValueError('Protected host headroom unavailable')
     before=fixture();disk=stage/'probe.img';disk.write_bytes(before)
     log=stage/'qemu.log';guest=stage/'guest.log'
     verify_guards([plan['runtime']]);marker=b''
@@ -77,7 +77,7 @@ def run(s,stage,plan):
         deadline=time.monotonic()+s['seconds']
         while alive():
             cpu,free=sampler.read()
-            if gaming.gaming() or free is None or free<10 or (cpu is not None and cpu>=90) or time.monotonic()>=deadline or log.stat().st_size>65536:
+            if free is None or free<10 or time.monotonic()>=deadline or log.stat().st_size>65536:
                 raise ValueError('Guest probe stopped on resource, time or log bound')
             if guest.is_file():
                 if guest.stat().st_size>256:raise ValueError('Unexpected guest output')

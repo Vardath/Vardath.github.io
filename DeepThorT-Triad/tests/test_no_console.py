@@ -16,14 +16,17 @@ class NoConsolePollingTests(unittest.TestCase):
                 self.assertFalse(disk_gate.games_running(frozenset({'x4.exe'})))
                 self.assertEqual(scan.call_count, 2)
 
-    def test_process_inspection_error_pauses_background_io(self):
+    def test_process_inspection_error_selects_conservative_resource_profile(self):
         with patch.object(disk_gate.os, 'name', 'nt'):
             with patch.object(disk_gate, '_windows_process_names', side_effect=OSError('blocked')):
                 self.assertTrue(disk_gate.games_running(frozenset({'x4.exe'})))
 
-    def test_missing_game_configuration_does_not_scan(self):
-        with patch.object(disk_gate, '_windows_process_names', side_effect=AssertionError('should not scan')):
-            self.assertFalse(disk_gate.games_running(frozenset()))
+    def test_empty_game_configuration_still_detects_known_game_library(self):
+        with patch.object(disk_gate.os,'name','nt'):
+            with patch.object(disk_gate,'_windows_process_names',return_value=frozenset({'explorer.exe',':known-game-library:'})):
+                self.assertTrue(disk_gate.games_running(frozenset()))
+            with patch.object(disk_gate,'_windows_process_names',return_value=frozenset({'explorer.exe'})):
+                self.assertFalse(disk_gate.games_running(frozenset()))
 
     def test_gaming_detection_uses_short_cache_and_flag(self):
         with tempfile.TemporaryDirectory() as d:

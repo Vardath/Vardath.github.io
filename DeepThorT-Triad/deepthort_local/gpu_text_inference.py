@@ -102,14 +102,14 @@ def run(s,stage):
     if cap<4*GIB or available<total//10+4*GIB:raise ValueError('Insufficient protected host headroom')
     gaming=DiskGate(game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state/game-active.flag')
     sampler=WindowsPressureSampler()
-    if gaming.gaming():raise ValueError('Gaming priority')
+
     log=stage/'gpu.log';receipt=stage/'receipt.json'
     with child_server([str(runtime_path()),'-I','-B',str(Path(__file__).resolve()),'--inside',json.dumps(s),'--receipt',str(receipt)],stage,log) as (_,alive):
         deadline=time.monotonic()+240
         while alive():
             _,free=sampler.read()
-            if gaming.gaming() or free is None or free<15 or time.monotonic()>=deadline or log.stat().st_size>65536:
-                raise ValueError('GPU inference stopped on gaming, host reserve, time or log bound')
+            if free is None or free<15 or time.monotonic()>=deadline or log.stat().st_size>65536:
+                raise ValueError('GPU inference stopped on host reserve, time or log bound')
             time.sleep(.25)
         if alive.code()!=0:raise ValueError('GPU native process failed; device/driver or model unsupported')
     return json.loads(guard.read_bound(receipt,32768))

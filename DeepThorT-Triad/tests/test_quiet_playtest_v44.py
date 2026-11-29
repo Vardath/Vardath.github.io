@@ -28,7 +28,7 @@ class QuietPlanTests(unittest.TestCase):
 
     def test_fixed_headless_argv_only(self):
         p=self.plan()
-        self.assertEqual(p.argv,(str(self.exe),'--headless','--path',str(self.project),
+        self.assertEqual(p.argv,(str(self.exe.resolve()),'--headless','--path',str(self.project.resolve()),
                                  '--quit-after',str(PLAYTEST_FRAMES)))
         self.assertEqual(p.kind,'godot_headless_scene')
         self.assertIn('res://main.tscn',p.display())
@@ -98,10 +98,10 @@ class QuietPlanTests(unittest.TestCase):
         g=QuietPressureGuard()
         self.assertEqual(g.should_preempt(game_active=True,cpu_busy_percent=94,ram_available_percent=20),'')
         self.assertEqual(g.should_preempt(game_active=True,cpu_busy_percent=94,ram_available_percent=20),'')
-        self.assertIn('CPU',g.should_preempt(game_active=True,cpu_busy_percent=94,ram_available_percent=20))
+        self.assertEqual(g.should_preempt(game_active=True,cpu_busy_percent=94,ram_available_percent=20),'')
         self.assertEqual(g.should_preempt(game_active=False,cpu_busy_percent=99,ram_available_percent=20),'')
         self.assertIn('RAM',g.should_preempt(game_active=True,cpu_busy_percent=40,ram_available_percent=5))
-        self.assertIn('verify',g.should_preempt(game_active=True,cpu_busy_percent=None,ram_available_percent=None))
+        self.assertEqual(g.should_preempt(game_active=True,cpu_busy_percent=None,ram_available_percent=None),'')
 
     def test_cpu_warmup_does_not_preempt_healthy_ram(self):
         from deepthort_local.quiet_playtest import QuietPressureGuard

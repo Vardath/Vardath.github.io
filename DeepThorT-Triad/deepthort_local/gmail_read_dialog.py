@@ -12,7 +12,7 @@ def show(app):
     project=app._project_key();chat=app.current_chat
     def permitted():
         return (not app._quitting and app._project_key()==project and app.current_chat==chat and
-                not app.queue_paused and not app._explicit_model_stop and not app.disk_gate.gaming() and
+                not app.queue_paused and not app._explicit_model_stop and
                 not app.janus.status().get('paused'))
     if not permitted():return
     raw=simpledialog.askstring('Search or read Gmail','JSON: operation (search or read), account, query and limit (1–5) or message_id.',parent=app)

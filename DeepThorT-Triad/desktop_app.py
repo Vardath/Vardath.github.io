@@ -273,7 +273,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.memory_observer import MemoryObserver
         from deepthort_local.reasoning_council import ReasoningCouncil
         def background_memory_available():
-            if (self._quitting or self.queue_paused or self.disk_gate.gaming()
+            if (self._quitting or self.queue_paused
                     or (getattr(self,'_latest_test_thread',None) and self._latest_test_thread.is_alive())):
                 return False
             health=getattr(self,'last_server_health',None) or {}
@@ -1344,7 +1344,7 @@ class DeepThorTDesktop(tk.Tk):
         self._show(self.image_info,'Image reading uses a separate local Florence ONNX vision model after user-approved installation. '
             'Image generation uses a separate offline Stable Diffusion model and CPU diffusers after user-approved installation. '
             'Image operations may run very slowly and cannot guarantee the visual quality of a cloud service. '
-            'Installation and heavy generation should run when games are closed.')
+            'Gaming uses the reduced automatic resource profile; work continues more slowly.')
 
         foot=ttk.Frame(self);foot.pack(side='bottom',fill='x',padx=13,pady=(0,4),before=shell)
         self.status=tk.StringVar(value='Idle • Automatic Medium / High resource policy')
@@ -1697,7 +1697,6 @@ class DeepThorTDesktop(tk.Tk):
         def production_review_probe():
             if not observed['resident']:
                 return {'status':'blocked','detail':'Resident native models required'}
-            if self.disk_gate.gaming():return {'status':'blocked','detail':'Gaming priority; production review deferred'}
             if 'triad_collaboration' in manifest['checks'] and not observed.get('collaboration_passed'):
                 return {'status':'blocked','detail':'Requested three-model collaboration check must pass first'}
             if self.active_job is not None or self.active_conversation is not None:
@@ -1738,7 +1737,6 @@ class DeepThorTDesktop(tk.Tk):
             if not observed['resident']:return {'status':'blocked','detail':'Resident models required'}
             if self.active_job is not None or self.active_conversation is not None or getattr(self,'_verification_preflight',False):
                 return {'status':'inconclusive','detail':'Active real work; live memory test not started'}
-            if self.disk_gate.gaming():return {'status':'blocked','detail':'Gaming priority; live inference deferred'}
             with self._council_lock:
                 if self._council_busy:return {'status':'inconclusive','detail':'Council busy'}
                 self._council_busy=True
@@ -1758,13 +1756,13 @@ class DeepThorTDesktop(tk.Tk):
             return exercise()
         def speech_backend_probe():
             from deepthort_local.speech_probe import native_exercise
-            return native_exercise(cancelled=lambda:cancel.is_set() or self.disk_gate.gaming())
+            return native_exercise(cancelled=lambda:cancel.is_set())
         def visual_backend_probe():
             from deepthort_local.visual_probe import native_exercise
-            return native_exercise(cancelled=lambda:cancel.is_set() or self.disk_gate.gaming())
+            return native_exercise(cancelled=lambda:cancel.is_set())
         def video_render_probe():
             from deepthort_local.render_probe import native_exercise
-            return native_exercise(cancelled=lambda:cancel.is_set() or self.disk_gate.gaming())
+            return native_exercise(cancelled=lambda:cancel.is_set())
         def delegation_probe():
             from deepthort_local.delegation_probe import exercise
             return exercise(cancelled=cancel.is_set)
@@ -1787,7 +1785,7 @@ class DeepThorTDesktop(tk.Tk):
             with tempfile.TemporaryDirectory(prefix='triad-memory-overlap-') as temp:
                 client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
                 return exercise(health,expected_primary,observed.get('live_memory_result'),
-                    cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
+                    cancelled=lambda:cancel.is_set(),
                     ask=None if manifest['id']=='installed-operational-diagnostics-v1' else lambda role,prompt,tokens:client.chat_as(role,'memory-overlap-'+role,prompt,max_tokens=tokens))
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
@@ -1795,14 +1793,13 @@ class DeepThorTDesktop(tk.Tk):
                 return {'status':'blocked','detail':'Three existing language workers must be resident before testing the fourth AI'}
             if self.active_job is not None or self.active_conversation is not None:
                 return {'status':'inconclusive','detail':'Active project work; fourth-core test deferred'}
-            return exercise(ROOT,cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
+            return exercise(ROOT,cancelled=lambda:cancel.is_set(),
                 health=health,expected_pid=expected_primary,require_parallel=False,
                 notify=lambda message:self.events.put(('latest_test_progress',message)))
         def five_model_acceptance_probe():
             if not observed['resident']:return {'status':'blocked','detail':'Resident text workers required'}
             if self.active_job is not None or self.active_conversation is not None or getattr(self,'_verification_preflight',False):
                 return {'status':'inconclusive','detail':'Active project work; integrated probe deferred'}
-            if self.disk_gate.gaming():return {'status':'blocked','detail':'Gaming priority'}
             with self._council_lock:
                 if self._council_busy:return {'status':'inconclusive','detail':'Council busy'}
                 self._council_busy=True
@@ -1813,14 +1810,13 @@ class DeepThorTDesktop(tk.Tk):
                     client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
                     return exercise(health,expected_primary,
                         lambda role,prompt,tokens:client.chat_as(role,'five-model-'+role,prompt,max_tokens=tokens),
-                        ROOT,cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
+                        ROOT,cancelled=lambda:cancel.is_set(),
                         notify=lambda stage:self.events.put(('latest_test_progress','five-model: '+stage)))
             finally:self._council_busy=False
         def native_model_benchmark_probe():
             if not observed['resident']:return {'status':'blocked','detail':'Resident text workers required'}
             if self.active_job is not None or self.active_conversation is not None or getattr(self,'_verification_preflight',False):
                 return {'status':'inconclusive','detail':'Active project work; benchmark deferred'}
-            if self.disk_gate.gaming():return {'status':'blocked','detail':'Gaming priority'}
             with self._council_lock:
                 if self._council_busy:return {'status':'inconclusive','detail':'Council busy'}
                 self._council_busy=True
@@ -1831,7 +1827,7 @@ class DeepThorTDesktop(tk.Tk):
                     client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
                     return exercise(health,expected_primary,
                         lambda role,prompt,tokens,repeat,ident:client.chat_as(role,f'benchmark-{role}-{repeat}-{ident}',prompt,max_tokens=tokens),
-                        cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
+                        cancelled=lambda:cancel.is_set(),
                         notify=lambda stage:self.events.put(('latest_test_progress','benchmark: '+stage)))
             finally:self._council_busy=False
         def state_health_probe():
@@ -1843,14 +1839,14 @@ class DeepThorTDesktop(tk.Tk):
                 'evidence':{'count':value['databases_checked']}}
         def native_planning_probe():
             if not observed['resident']:return {'status':'blocked','detail':'Resident native models required'}
-            if self.active_job is not None or self.active_conversation is not None or self.disk_gate.gaming():
-                return {'status':'inconclusive','detail':'Real work active or gaming priority'}
+            if self.active_job is not None or self.active_conversation is not None:
+                return {'status':'inconclusive','detail':'Real work active'}
             with self._council_lock:
                 if self._council_busy:return {'status':'inconclusive','detail':'Council busy'}
                 self._council_busy=True
             try:
                 from deepthort_local.operational_probe import planning
-                return planning(health,expected_primary,lambda:cancel.is_set() or self.disk_gate.gaming(),
+                return planning(health,expected_primary,lambda:cancel.is_set(),
                     notify=lambda text:self.events.put(('latest_test_progress','native planning: '+text)))
             finally:self._council_busy=False
         def source_update_probe():
@@ -2192,13 +2188,11 @@ class DeepThorTDesktop(tk.Tk):
             self.knowledge_centre.library_notice.set('Library navigation unavailable: '+str(exc)[:180])
 
     def _install_spreadsheet_tools(self):
-        if self.disk_gate.gaming():return
         if messagebox.askyesno('Install optional spreadsheet tools','Install pinned local openpyxl and its dependency? No spreadsheet is uploaded.',parent=self):
             self._start_command([sys.executable,'-m','pip','install','--no-input','--no-deps','-r',str(ROOT/'requirements-spreadsheets.txt')],
                 cwd=ROOT,label='Install spreadsheet tools',kind='installation')
 
     def _install_presentation_tools(self):
-        if self.disk_gate.gaming():return
         if messagebox.askyesno('Install optional presentation tools','Install pinned local python-pptx and lxml packages and dependencies? No presentation is uploaded.',parent=self):
             self._start_command([sys.executable,'-m','pip','install','--no-input','-r',str(ROOT/'requirements-presentations.txt')],
                 cwd=ROOT,label='Install presentation tools',kind='installation')
@@ -2759,8 +2753,6 @@ class DeepThorTDesktop(tk.Tk):
             messagebox.showwarning('PDF edit not queued',str(exc),parent=self)
 
     def _install_pdf_reader(self):
-        if self.disk_gate.gaming():
-            messagebox.showinfo('Gaming priority','Close your game before installing packages.');return
         if not messagebox.askyesno('Install optional offline PDF reader',
             'Install pinned local pypdf, ReportLab and pdfplumber packages?\n\nSupports selectable text extraction, reviewed page editing, structured PDF production and ruled-table extraction. '
             'Scanned PDF images still need OCR and may not be readable.\n\nApprove?',parent=self):return
@@ -2768,8 +2760,6 @@ class DeepThorTDesktop(tk.Tk):
         self._start_command([sys.executable,'-m','pip','install','--no-input','-r',str(ROOT/'requirements-pdf-production.txt')],
                             cwd=ROOT,label='Install PDF tools',kind='installation')
     def _install_vision(self):
-        if self.disk_gate.gaming():
-            messagebox.showinfo('Gaming priority','Close your game before a large model download.');return
         if not messagebox.askyesno('Install offline image reader',
             'Download the Florence-2-base-ft ONNX vision model (several hundred MB) from Hugging Face?\n\n'
             'This is a separate local vision model; it does not use an online inference API.\n'
@@ -2778,8 +2768,6 @@ class DeepThorTDesktop(tk.Tk):
         self._start_command([sys.executable,str(ROOT/'download_vision.py')],cwd=ROOT,
                             label='Install local vision model',kind='installation')
     def _install_image_generator(self):
-        if self.disk_gate.gaming():
-            messagebox.showinfo('Gaming priority','Close your game before a large model download.');return
         if not messagebox.askyesno('Install offline image generator',
             'Install CPU PyTorch, Diffusers and Stable Diffusion 1.5 model weights?\n\n'
             'This downloads several GB and can use substantial temporary disk space and memory. '
@@ -2900,7 +2888,7 @@ class DeepThorTDesktop(tk.Tk):
         self.settings_centre.notice.set('Workspace changed — refresh readiness.')
         self.inventory=None;sync_table(self.inventory_table,[])
         self._refresh_files();self._refresh_tasks();self._refresh_chats();self._refresh_jobs();self._refresh_inventory()
-        if 'x4' in self.project.name.casefold() and not self.disk_gate.gaming():
+        if 'x4' in self.project.name.casefold():
             self._inspect_x4_sources()  # Read-only, bounded automatic installation/reference lookup.
     def _pick_recent_project(self):
         # Existing chat registry is the source of recent project identity.
@@ -3090,9 +3078,6 @@ class DeepThorTDesktop(tk.Tk):
         target=self.project
         def worker():
             try:
-                if self.disk_gate.gaming():
-                    self.events.put(('log','Game active: heavy project file scan deferred.'))
-                    return
                 paths=self.inspection_exclusions.filter(target,list_project_files(target))
                 self.events.put(('files',target,paths))
             except Exception as e:self.events.put(('files_error',target,str(e)))
@@ -3617,7 +3602,6 @@ class DeepThorTDesktop(tk.Tk):
         project=self._project_key()
         try:
             self._studio_media_path(relative)
-            if self.disk_gate.gaming():raise ValueError('Media decoding deferred while gaming')
             observed=inspect_media(self.project,relative)
         except (OSError,ValueError,ImportError) as exc:
             self.studio_centre.notice.set('Media preview unavailable: '+str(exc)[:180]);return
@@ -3630,13 +3614,11 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 if self._project_key()!=project:raise ValueError('Workspace changed')
                 self._studio_media_path(relative)
-                if self.disk_gate.gaming():raise ValueError('Playback deferred while gaming')
                 target=playback_target(self.project,relative,observed['identity'])
                 if not messagebox.askyesno('Open local media in Windows player',
                     'Open this exact file in its Windows default media handler? The external player is outside DeepThorTriad resource caps and may remain open. No tool install or automatic playback.',parent=dlg):return
                 if self._project_key()!=project:raise ValueError('Workspace changed')
                 self._studio_media_path(relative)
-                if self.disk_gate.gaming():raise ValueError('Playback deferred while gaming')
                 target=playback_target(self.project,relative,observed['identity'])
                 os.startfile(str(target),'open')
             except (OSError,ValueError,AttributeError) as exc:
@@ -4548,7 +4530,7 @@ class DeepThorTDesktop(tk.Tk):
                                     producer_manifest=json.loads(producer['manifest'])
                                     if (item['status']=='needs_approval' and producer_manifest.get('auto_imports')
                                         and self._project_work_is_enabled() and not self.queue_paused
-                                        and not self.disk_gate.gaming() and not self.janus.status().get('paused')
+                                        and not self.janus.status().get('paused')
                                         and self.active_job is None and self.active_conversation is None
                                         and not any(p and p.poll() is None for p in (self.tool_process,self.install_process,self.media_process))
                                         and self._auto_verification_in_flight is None and self._auto_tool_active is None
@@ -4569,7 +4551,7 @@ class DeepThorTDesktop(tk.Tk):
                                         self._log(f"Roadmap #{ident}: {item['tool']} import of {item['output']} required ({item['status']}). Use Computer & Tools / Asset import check to review.")
                                     break
                         draft_id=self.mixed_roadmaps.request_for(task['id'])
-                        if draft_id and run.get('recipe_authority') and not self.disk_gate.gaming():
+                        if draft_id and run.get('recipe_authority'):
                             from deepthort_local.roadmap_recipe_authority import activate
                             try:
                                 workflow_id=activate(self.tool_learning,self.tool_workflows,self.workflow_drafts,
@@ -4811,12 +4793,10 @@ class DeepThorTDesktop(tk.Tk):
                 if request['mode']=='chat' and is_midi_request(original):
                     if json.loads(request.get('attachments') or '[]'):
                         raise ValueError('The initial MIDI composer does not yet analyze attached media; no attachment was ignored')
-                    if self.disk_gate.gaming():
-                        raise RuntimeError('Gaming priority; fourth-core task deferred')
                     identity=hashlib.sha256(str(request['project']).encode('utf-8')).hexdigest()
                     folder,receipt=create_midi(requester='user',
                         scope=f'{identity}:{request["chat_id"]}:{ident}',brief=original,
-                        cancelled=lambda:cancelled() or self._quitting or self.disk_gate.gaming(),
+                        cancelled=lambda:cancelled() or self._quitting,
                         notify=lambda message:self.events.put(('conversation_stage',ident,message)))
                     if cancelled():return
                     answer=(f'Fourth intelligent AI created a MIDI draft: {folder/"score.mid"}\n'
@@ -4848,7 +4828,7 @@ class DeepThorTDesktop(tk.Tk):
                         raise ValueError('Generate a complete narration first, or choose its exact 20-character folder suffix: '+', '.join(p.name[len(prefix):] for p in choices[:12]))
                     def stopped():
                         current=self.conversations.get(source['id'])
-                        return (cancelled() or self._quitting or self.queue_paused or self.disk_gate.gaming()
+                        return (cancelled() or self._quitting or self.queue_paused
                                 or not current or current['state']!='responded' or current['prompt']!=source['prompt'])
                     try:
                         result,folder=render(STATE/'video-renders',source,plan,choices[0],STATE/'video-visuals',
@@ -4885,7 +4865,7 @@ class DeepThorTDesktop(tk.Tk):
                     elif files:raise ValueError('Only the provided-image command accepts an attachment')
                     def stopped():
                         current=self.conversations.get(source['id'])
-                        return (cancelled() or self._quitting or self.queue_paused or self.disk_gate.gaming()
+                        return (cancelled() or self._quitting or self.queue_paused
                                 or not current or current['state']!='responded' or current['prompt']!=source['prompt'])
                     def select(row,options):
                         # Restrict model selection to exact observed candidate IDs.
@@ -4931,7 +4911,7 @@ class DeepThorTDesktop(tk.Tk):
                     from deepthort_local.local_speech import WindowsSpeech,narrate
                     from deepthort_local.video_planning import load_plan
                     def speech_stopped():
-                        return cancelled() or self._quitting or self.queue_paused or self.disk_gate.gaming()
+                        return cancelled() or self._quitting or self.queue_paused
                     if json.loads(request.get('attachments') or '[]'):
                         raise ValueError('Speech commands do not accept attachments')
                     backend=WindowsSpeech()
@@ -5017,8 +4997,8 @@ class DeepThorTDesktop(tk.Tk):
                             version=receipt.get('version','') if receipt else ''
                             return documentation(self.technical_research,ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
                                 self.client,tool=tool,source=script,error=error,goal=goal,version=version,
-                                online=self._routine_tools_enabled() and self._project_work_is_enabled() and not self.disk_gate.gaming(),
-                                cancelled=lambda:stale() or self.disk_gate.gaming(),
+                                online=self._routine_tools_enabled() and self._project_work_is_enabled(),
+                                cancelled=lambda:stale(),
                                 stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                         try:
                             script_repair=repair(self.workflow_drafts,self.tool_learning,self.tool_workflows,self.client,
@@ -5054,7 +5034,7 @@ class DeepThorTDesktop(tk.Tk):
                         return discover(self.discovery_catalog,ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
                             self.client,session='workflow-gap-'+key,project=source['project'],master=source['prompt'],
                             goal=gap['goal'],failure='Missing workflow capability: '+gap['capability'],baseline=key,
-                            cancelled=lambda:stale() or self.disk_gate.gaming() or not self._routine_tools_enabled()
+                            cancelled=lambda:stale() or not self._routine_tools_enabled()
                                 or not self._project_work_is_enabled(),
                             stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                     proposal,manifest,learned,discovered=resolve(self.workflow_drafts,self.tool_learning,self.janus,
@@ -5062,7 +5042,7 @@ class DeepThorTDesktop(tk.Tk):
                         request_id=ident,request=source,goal=workflow['goal'],proposal=proposal,manifest=manifest,
                         review=review,design=design,learn=partial(learn_missing,memory_provider=recall),discovery=public_discovery,
                         online=os.name=='nt' and self._routine_tools_enabled() and self._project_work_is_enabled()
-                            and not self.disk_gate.gaming(),
+                           ,
                         cancelled=stale,stage=lambda message:self.events.put(('conversation_stage',ident,message)),
                         recovery=recovery,mixed_task=mixed_task)
                     if stale():raise ValueError('Workflow specification superseded')
@@ -5131,7 +5111,7 @@ class DeepThorTDesktop(tk.Tk):
                         if json.loads(request.get('attachments') or '[]'):
                             raise ValueError('Video attachment ingestion needs explicit scene assignment; no attachment was ignored')
                         def video_stopped():
-                            return cancelled() or self._quitting or self.queue_paused or self.disk_gate.gaming()
+                            return cancelled() or self._quitting or self.queue_paused
                         def video_stage(message):
                             self.events.put(('conversation_stage',ident,message))
                         def video_review(proposal,focus):
@@ -5219,7 +5199,7 @@ class DeepThorTDesktop(tk.Tk):
                             request['project'],self.janus,original,max_chars=350)
                         if not tool_evidence:
                             tool_evidence=self.tool_learning.discovery_context(self.janus,original,max_chars=350,
-                                cancelled=lambda:self._quitting or self.disk_gate.gaming())
+                                cancelled=lambda:self._quitting)
                         capability_evidence+=tool_evidence
                         record(STATE,'desktop','capability_discovery_completed',
                                request_id=ident,files_scanned=discovery['files_scanned'],
@@ -5284,7 +5264,7 @@ class DeepThorTDesktop(tk.Tk):
                     prompt=attach_capability_context(prompt,capability_evidence,
                                                      max_chars=MAX_INFERENCE_PROMPT)
                     room=min(640,MAX_INFERENCE_PROMPT-len(prompt)-300)
-                    if room>=240 and not cancelled() and not self.disk_gate.gaming():
+                    if room>=240 and not cancelled():
                         advisor=self._planning_council_client()
                         try:
                             if advisor is not None:
@@ -5296,7 +5276,7 @@ class DeepThorTDesktop(tk.Tk):
                                     session=f'plan-documents-{ident}',max_chars=room,
                                     exclude=self.inspection_exclusions.paths(request['project']),
                                     amendments=self.conversations.amendment_history(ident),
-                                    cancelled=lambda:cancelled() or self.disk_gate.gaming(),
+                                    cancelled=lambda:cancelled(),
                                     stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                         except (ValueError,OSError,RuntimeError) as error:
                             self.events.put(('log','Optional document review unavailable: '+type(error).__name__))
@@ -5425,7 +5405,7 @@ class DeepThorTDesktop(tk.Tk):
                     from deepthort_local.reasoning_council import ReasoningCouncil
                     stage=lambda message:self.events.put(('conversation_stage',ident,message))
                     advisor=None
-                    if eligible(route,prompt) and not self.disk_gate.gaming():
+                    if eligible(route,prompt):
                         advisor=self._planning_council_client()
                     if advisor is not None:
                         try:
@@ -5440,7 +5420,7 @@ class DeepThorTDesktop(tk.Tk):
                             answer=run_agent(advisor,ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
                                 session=f'chat-agent-{ident}',original=original,packet=prompt,route=route,
                                 docs=DOCS,document=self.technical_research.document,excerpt=excerpt,
-                                cancelled=cancelled,network_ok=lambda:not self.disk_gate.gaming(),
+                                cancelled=cancelled,network_ok=lambda:True,
                                 stage=stage,audit=lambda **kw:record(STATE,'desktop','chat_agent_review',
                                     request_id=ident,**kw))
                             if cancelled():return
@@ -5454,7 +5434,7 @@ class DeepThorTDesktop(tk.Tk):
                         answer=self.client.chat(session,prompt,max_tokens=chat_tokens,visible_prompt=request['prompt'],
                             continue_output=route=='conversation',cancelled=cancelled)
                         if route!='conversation':
-                            answer+='\n\nCollaborative review was not run (context, gaming priority or council availability). No online research or job execution was performed by this route.'
+                            answer+='\n\nCollaborative review was not run (context or council availability). No online research or job execution was performed by this route.'
                 elif large_spec:
                     answer, _ = run_indexed()
                 else:
@@ -6068,11 +6048,11 @@ class DeepThorTDesktop(tk.Tk):
             messagebox.showinfo('Select an approved build','Choose a build in Work queue.',parent=self)
             return
         if (self.active_job is not None or self._auto_verification_in_flight is not None
-            or self.active_conversation is not None or self.disk_gate.gaming()
+            or self.active_conversation is not None
             or any(p and p.poll() is None for p in
                    (self.tool_process,self.media_process,self.install_process))):
             messagebox.showwarning('Work is active',
-                'Stop active work and finish gaming before restoring source files.',parent=self)
+                'Stop active work before restoring source files.',parent=self)
             return
         try:
             revisions=self.checkpoints.list(job['id'])
@@ -6176,14 +6156,13 @@ class DeepThorTDesktop(tk.Tk):
                     budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
                 recovery_prompt=prompt+fit_memory(memory,MAX_INFERENCE_PROMPT-len(prompt))
                 try:
-                    if not self.disk_gate.gaming():
-                        excluded=self.inspection_exclusions.paths(job['project'])
-                        stopped=lambda:self._quitting or self.active_job!=jobid or self.disk_gate.gaming()
-                        budget=min(1000,MAX_INFERENCE_PROMPT-len(recovery_prompt)-300)
-                        if budget>=160:
-                            self.repository_index.refresh(job['project'],exclude=excluded,cancelled=stopped)
-                            recovery_prompt+=self.repository_index.context(job['project'],cycle['diagnostic'],
-                                focus=next(iter(candidates)),omit=list(candidates),exclude=excluded,budget=budget,cancelled=stopped)
+                    excluded=self.inspection_exclusions.paths(job['project'])
+                    stopped=lambda:self._quitting or self.active_job!=jobid
+                    budget=min(1000,MAX_INFERENCE_PROMPT-len(recovery_prompt)-300)
+                    if budget>=160:
+                        self.repository_index.refresh(job['project'],exclude=excluded,cancelled=stopped)
+                        recovery_prompt+=self.repository_index.context(job['project'],cycle['diagnostic'],
+                            focus=next(iter(candidates)),omit=list(candidates),exclude=excluded,budget=budget,cancelled=stopped)
                 except (ValueError,OSError) as error:
                     self.events.put(('log','Repair repository context unavailable: '+str(error)[:160]))
                 advisor=self._planning_council_client()
@@ -6193,9 +6172,9 @@ class DeepThorTDesktop(tk.Tk):
                         from deepthort_local.specification_guard import master_for_job
                         from deepthort_local.specification_amendments import root_request_for_job
                         room=min(1200,MAX_INFERENCE_PROMPT-len(recovery_prompt)-400)
-                        if room>=200 and not self.disk_gate.gaming():
+                        if room>=200:
                             excluded=self.inspection_exclusions.paths(job['project'])
-                            stopped=lambda:self._quitting or self.active_job!=jobid or self.disk_gate.gaming() or self._superseded_build(job)
+                            stopped=lambda:self._quitting or self.active_job!=jobid or self._superseded_build(job)
                             self.repository_index.refresh(job['project'],exclude=excluded,cancelled=stopped)
                             recovery_prompt+=gather(RepositoryTools(self.repository_index,job['project'],exclude=excluded,
                                 focus=next(iter(candidates)),cancelled=stopped,
@@ -6328,7 +6307,7 @@ class DeepThorTDesktop(tk.Tk):
 
     def _request_agent_verification(self,job,steps,original,step):
         current=self.jobs.get(job['id'])
-        if not current or self._superseded_build(current) or self.queue_paused or self.disk_gate.gaming():
+        if not current or self._superseded_build(current) or self.queue_paused:
             raise ValueError('Project verification request is no longer eligible')
         authorize_file(STATE/'project-grants',current,steps,step,enabled=self._project_work_is_enabled())
         return self.execution_intents.request(current,steps,original,enabled=self._project_work_is_enabled())
@@ -6355,7 +6334,7 @@ class DeepThorTDesktop(tk.Tk):
             raise ValueError('Workflow specification is no longer current')
         key=sha(json.dumps([binding,identity,phase,proposal],sort_keys=True,ensure_ascii=False))
         def stopped():
-            return (self._quitting or self.queue_paused or self.disk_gate.gaming()
+            return (self._quitting or self.queue_paused
                     or not current_source(binding,self.conversations))
         if stopped():return False
         self._governed_memory(source['prompt'],source['project'],source['chat_id'],
@@ -6378,7 +6357,7 @@ class DeepThorTDesktop(tk.Tk):
             or self._auto_tool_active is not None or bool(self._auto_tool_queue)
             or self._tool_probe_active is not None or bool(self._tool_probe_queue)
             or self.active_job is not None or self.active_conversation is not None
-            or self.disk_gate.gaming()
+           
             or any(p and p.poll() is None for p in
                    (self.tool_process, self.install_process, self.media_process))
             or self.janus.status().get('paused')):
@@ -6573,7 +6552,7 @@ class DeepThorTDesktop(tk.Tk):
                     lambda:next_operation(self.workflow_drafts,self.conversations,self.tool_learning,
                         self._tool_verification,source,self._autonomy_policy,self._auto_tool_history,which=shutil.which),
                     enabled=lambda:self._routine_tools_enabled() and self._project_work_is_enabled()
-                        and not self.queue_paused and not self.disk_gate.gaming()):
+                        and not self.queue_paused):
                 return True
         if operation['action']=='probe':
             self._queue_catalog_verification(name,project=source['project'],
@@ -6660,8 +6639,6 @@ class DeepThorTDesktop(tk.Tk):
                 'No supported automatic test command was detected or its engine is missing. '
                 'Add tests to this project or use Computer & Tools to run an approved check. '
                 'The build remains unverified.');return
-        if self.disk_gate.gaming():
-            messagebox.showinfo('Gaming priority','Game detected; verification deferred.');return
         if not messagebox.askyesno('Approve build verification',
             f'Run this local project test/build?\n\n{subprocess.list2cmdline(cmd)}\n\n'
             'Tests may execute code from the project. The result will be recorded in the job queue.',parent=self):return
@@ -6732,7 +6709,7 @@ class DeepThorTDesktop(tk.Tk):
         if (self.active_job is None or self.active_conversation is not None or self._project_midi_pending
                 or self._quitting or self.queue_paused or self._explicit_model_stop
                 or not self.node_ready or not self.node or self.node.poll() is not None
-                or self._model_transport_waiting or self.disk_gate.gaming()
+                or self._model_transport_waiting
                 or not self._project_work_is_enabled() or self.janus.status().get('paused')
                 or (self._creative_lane_thread and self._creative_lane_thread.is_alive())
                 or (self._latest_test_thread and self._latest_test_thread.is_alive())
@@ -6767,7 +6744,7 @@ class DeepThorTDesktop(tk.Tk):
         if not self._queue_view().allowed(req):return False
         if (self._project_midi_pending or (self._creative_lane_thread and self._creative_lane_thread.is_alive())
                 or self._quitting or self.queue_paused or self._explicit_model_stop or not self.node_ready
-                or not self.node or self.node.poll() is not None or self.disk_gate.gaming()
+                or not self.node or self.node.poll() is not None
                 or self.janus.status().get('paused') or not self._project_work_is_enabled()):return False
         from deepthort_local.creative_core import creative_headroom,create_midi,GIB
         from deepthort_local.creative_profile import installed
@@ -6811,7 +6788,7 @@ class DeepThorTDesktop(tk.Tk):
                 current=self.jobs.get(early_job['id'])
                 if not current or current['state'] in ('cancelled','paused','failed'):return True
                 if current.get('approval_key')!=early_job['approval_key']:return True
-            return (stop.is_set() or self._quitting or self.queue_paused or self.disk_gate.gaming()
+            return (stop.is_set() or self._quitting or self.queue_paused
                     or primary.poll() is not None or not self._project_work_is_enabled()
                     or self.janus.status().get('paused') or not self.project_midi.live(lease)
                     or self.conversations.amendment_supersedes(req['id'],req['chat_id'],req['project']))
@@ -6875,7 +6852,7 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 prior=self.jobs.get(self._project_midi_early_job)
                 if (error or self._quitting or self.queue_paused or self._explicit_model_stop
-                        or self._creative_lane_stop.is_set() or self.disk_gate.gaming()
+                        or self._creative_lane_stop.is_set()
                         or not prior or prior['state'] in ('cancelled','paused','failed')):
                     self.project_midi.fail(lease,error or 'Private preparation stopped')
                     self._log('Private MIDI preparation stopped; its publication boundary remains unchanged.')
@@ -6895,7 +6872,7 @@ class DeepThorTDesktop(tk.Tk):
                 if not active or not independent_workspaces(active['project'],workspace):
                     raise PlanError('Concurrent workspace no longer demonstrably independent; no media publication')
             if (self._quitting or self.queue_paused or self._explicit_model_stop or self._creative_lane_stop.is_set()
-                    or self.disk_gate.gaming() or not self._project_work_is_enabled() or self.janus.status().get('paused')):
+                    or not self._project_work_is_enabled() or self.janus.status().get('paused')):
                 raise PlanError('Native artifact publication stopped before project write')
             from deepthort_local.roadmap_runs import eligible_successor
             from deepthort_local.roadmap_tool_bridge import gate
@@ -6921,7 +6898,7 @@ class DeepThorTDesktop(tk.Tk):
     def _creative_lane_tick(self):
         """Independent staged-only production; never owns the main conversation slot."""
         if (self._project_midi_pending or self._quitting or self.queue_paused or self._explicit_model_stop or not self.node_ready
-                or not self.node or self.node.poll() is not None or self.disk_gate.gaming()
+                or not self.node or self.node.poll() is not None
                 or (self._latest_test_thread and self._latest_test_thread.is_alive())
                 or getattr(self,'_verification_preflight',False)
                 or getattr(self,'_gui_test_active',None) is not None
@@ -6938,7 +6915,7 @@ class DeepThorTDesktop(tk.Tk):
         self._creative_lane_stop=stop
         primary=self.node
         def stopped():
-            return (stop.is_set() or self._quitting or self.queue_paused or self.disk_gate.gaming()
+            return (stop.is_set() or self._quitting or self.queue_paused
                     or primary.poll() is not None or not self.delegations.current(ident))
         def work():
             from deepthort_local.creative_core import create_midi
@@ -6993,7 +6970,7 @@ class DeepThorTDesktop(tk.Tk):
         # One independent Granite attention opportunity, on the existing
         # broker. Never wait for it or submit ahead of already queued inference.
         if (self._quitting or self.queue_paused or self._explicit_model_stop
-                or self.disk_gate.gaming() or not self._project_work_is_enabled()
+                or not self._project_work_is_enabled()
                 or self.janus.status().get('paused') or self.active_conversation is not None
                 or (self._latest_test_thread and self._latest_test_thread.is_alive())
                 or getattr(self,'_mcp_discovery_active',False)):
@@ -7016,7 +6993,7 @@ class DeepThorTDesktop(tk.Tk):
         primary=self.node
         def stopped():
             return (self._quitting or self.queue_paused or self._explicit_model_stop
-                    or self.disk_gate.gaming() or not self._project_work_is_enabled()
+                    or not self._project_work_is_enabled()
                     or self.janus.status().get('paused') or primary.poll() is not None
                     or self.active_conversation is not None
                     or (self._latest_test_thread and self._latest_test_thread.is_alive()))
@@ -7038,7 +7015,7 @@ class DeepThorTDesktop(tk.Tk):
         if (self._quitting or self.queue_paused or self._explicit_model_stop
                 or self._project_midi_pending or self._model_transport_waiting
                 or not self.node_ready or not self.node or self.node.poll() is not None
-                or self.disk_gate.gaming() or not self._project_work_is_enabled()
+                or not self._project_work_is_enabled()
                 or self.janus.status().get('paused') or self.active_conversation is not None
                 or (self._latest_test_thread and self._latest_test_thread.is_alive())
                 or getattr(self,'_mcp_discovery_active',False)
@@ -7051,7 +7028,7 @@ class DeepThorTDesktop(tk.Tk):
         primary=self.node
         def stopped():
             return (stop.is_set() or self._quitting or self.queue_paused or self._explicit_model_stop
-                    or self.disk_gate.gaming() or not self._project_work_is_enabled()
+                    or not self._project_work_is_enabled()
                     or self.janus.status().get('paused') or primary.poll() is not None
                     or (self._latest_test_thread and self._latest_test_thread.is_alive())
                     or bool(self.delegations.next_candidate()))
@@ -7083,7 +7060,7 @@ class DeepThorTDesktop(tk.Tk):
         # A low-priority stage in the existing dispatcher; one role turn at a
         # time, never a foreground dependency or live-source update.
         if (self._quitting or self.queue_paused or self._explicit_model_stop
-                or self.disk_gate.gaming() or not self._project_work_is_enabled()
+                or not self._project_work_is_enabled()
                 or self.janus.status().get('paused') or self.active_job is not None
                 or self.active_conversation is not None or self._project_midi_pending
                 or (self._creative_lane_thread and self._creative_lane_thread.is_alive())
@@ -7096,7 +7073,7 @@ class DeepThorTDesktop(tk.Tk):
         primary=self.node
         def stopped():
             return (self._quitting or self.queue_paused or self._explicit_model_stop
-                    or self.disk_gate.gaming() or not self._project_work_is_enabled()
+                    or not self._project_work_is_enabled()
                     or self.janus.status().get('paused') or not primary or primary.poll() is not None
                     or self.active_job is not None or self.active_conversation is not None
                     or (self._latest_test_thread and self._latest_test_thread.is_alive()))
@@ -7149,7 +7126,7 @@ class DeepThorTDesktop(tk.Tk):
 
     def _queued_prompt_preparation_tick(self,now):
         # Existing broker, at most two independent advisory workers, never a second dispatcher.
-        if (self._quitting or self.queue_paused or self._explicit_model_stop or self.disk_gate.gaming()
+        if (self._quitting or self.queue_paused or self._explicit_model_stop
                 or self.janus.status().get('paused') or self._model_transport_waiting
                 or not self.node_ready or not self.node or self.node.poll() is not None
                 or (self._latest_test_thread and self._latest_test_thread.is_alive())
@@ -7172,7 +7149,7 @@ class DeepThorTDesktop(tk.Tk):
         self._queued_prompt_preparation_at=now
         excluded=(self.active_conversation,)
         def stopped():
-            return (self._quitting or self.queue_paused or self._explicit_model_stop or self.disk_gate.gaming()
+            return (self._quitting or self.queue_paused or self._explicit_model_stop
                     or self.janus.status().get('paused') or primary.poll() is not None or self.node is not primary
                     or (self._latest_test_thread and self._latest_test_thread.is_alive()))
         def work():
@@ -7222,7 +7199,7 @@ class DeepThorTDesktop(tk.Tk):
             if (self._latest_test_thread and self._latest_test_thread.is_alive()):return
             if getattr(self,'_mcp_discovery_active',False):return
             if self.active_conversation is None:
-                if (not self._quitting and not self._explicit_model_stop and not self.disk_gate.gaming()
+                if (not self._quitting and not self._explicit_model_stop
                         and not self.janus.status().get('paused') and now-getattr(self,'_last_schedule_check',-60)>=5):
                     self._last_schedule_check=now
                     project=self._project_key()
@@ -7240,7 +7217,7 @@ class DeepThorTDesktop(tk.Tk):
             else:
                 return
             games=self.disk_gate.gaming()
-            skipped=('chat','plan','edit','build','image') if games else ('chat','plan','edit')
+            skipped=('chat','plan','edit')
             if self._creative_lane_thread and self._creative_lane_thread.is_alive():
                 skipped=tuple(set(skipped)|{'vision','image'})
             reserved=self._project_midi_pending[4] if self._project_midi_pending else None
@@ -7254,11 +7231,11 @@ class DeepThorTDesktop(tk.Tk):
                 record(STATE,'desktop','queue_dispatch',job_id=j['id'],mode=j['mode'],game_detected=games)
                 self._execute_job(j)
                 return
-            if (not games and self._project_work_is_enabled() and not self.janus.status().get('paused')
+            if (self._project_work_is_enabled() and not self.janus.status().get('paused')
                     and now-self._last_roadmap_advance>=60):
                 self._last_roadmap_advance=now
                 if self._advance_approved_roadmap():return
-            if (not games and self._project_work_is_enabled() and
+            if (self._project_work_is_enabled() and
                     not self.janus.status().get('paused') and
                     now-self._last_planning_recovery>=60):
                 self._last_planning_recovery=now
@@ -7452,7 +7429,7 @@ class DeepThorTDesktop(tk.Tk):
                         from deepthort_local.worker_selection import choose
                         def selection_stopped():
                             latest=self.jobs.get(jobid)
-                            return (self._quitting or self.active_job!=jobid or self.disk_gate.gaming()
+                            return (self._quitting or self.active_job!=jobid
                                 or not latest or latest['state']!='running' or self._superseded_build(latest)
                                 or not self._project_work_is_enabled())
                         choice=choose(self.client,self.jobs.get(jobid),original,amendments,ready_options,stopped=selection_stopped)
@@ -7488,7 +7465,7 @@ class DeepThorTDesktop(tk.Tk):
                                 worker_report_id=canonical_sha(item)
                                 return item
                             def resolve_dependency(report,budget):
-                                if stopped_memory() or self.disk_gate.gaming():return ''
+                                if stopped_memory():return ''
                                 evidence=self.project_assignments.supply_dependency(assignment,self.jobs.get(jobid),
                                     self.jobs.steps(jobid),step,original,amendments,STATE/'project-grants',report,budget,
                                     enabled=self._project_work_is_enabled(),exclude=self.inspection_exclusions.paths(project))
@@ -7498,7 +7475,7 @@ class DeepThorTDesktop(tk.Tk):
                             if retry_requested:
                                 from deepthort_local.corrective_coordination import consume
                                 def corrective_evidence(need):
-                                    if self._quitting or self._superseded_build(j) or self.disk_gate.gaming():return ''
+                                    if self._quitting or self._superseded_build(j):return ''
                                     return self.project_assignments.supply_dependency(assignment,self.jobs.get(jobid),
                                         self.jobs.steps(jobid),step,original,amendments,STATE/'project-grants',
                                         {'kind':'evidence_gap','need':need,'reason':'Reviewed corrective dependency request'},
@@ -7513,7 +7490,7 @@ class DeepThorTDesktop(tk.Tk):
                                         self.events.put(('log',f'Granite reported a nonblocking discovery for job #{jobid}; production continues.'))
                                 except sqlite3.Error:
                                     self.events.put(('log','Granite notice ledger unavailable; ordinary source review continues.'))
-                            if not self.disk_gate.gaming() and not self._superseded_build(j):
+                            if not self._superseded_build(j):
                                 excluded=self.inspection_exclusions.paths(project)
                                 # Previously checked same-project Gemma outputs are
                                 # bounded facts, never invented interfaces or new grants.
@@ -7696,10 +7673,10 @@ class DeepThorTDesktop(tk.Tk):
                         request+=extra
                     request+=fit_memory(step_memory,max(0,context_limit-len(request)))
                     from deepthort_local.repository_index import SUPPORTED_SUFFIXES
-                    if dest.suffix.casefold() in SUPPORTED_SUFFIXES and not self.disk_gate.gaming():
+                    if dest.suffix.casefold() in SUPPORTED_SUFFIXES:
                         try:
                             excluded=self.inspection_exclusions.paths(project)
-                            stopped=lambda:self._quitting or self.active_job!=jobid or self.disk_gate.gaming()
+                            stopped=lambda:self._quitting or self.active_job!=jobid
                             budget=min(1100,context_limit-len(request)-300)
                             if budget>=160:
                                 self.repository_index.refresh(project,exclude=excluded,cancelled=stopped)
@@ -7757,14 +7734,14 @@ class DeepThorTDesktop(tk.Tk):
                                 evidence=self.capabilities.retrieval_context(project,focus+' '+str(error),max_chars=900,include_knowledge=False)
                                 advisor=self._planning_council_client()
                                 try:
-                                    if advisor is not None and not self.disk_gate.gaming():
+                                    if advisor is not None:
                                         from deepthort_local.document_review import reviewed_context
                                         evidence+=reviewed_context(self.capabilities.knowledge,
                                             ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),advisor,
                                             project=project,original=original,goal=focus+' '+str(error),
                                             session=f'build-documents-{jobid}-{step["id"]}',max_chars=max(0,900-len(evidence)),
                                             exclude=self.inspection_exclusions.paths(project),amendments=amendments,
-                                            cancelled=lambda:self._quitting or self.active_job!=jobid or self._superseded_build(j) or self.disk_gate.gaming(),
+                                            cancelled=lambda:self._quitting or self.active_job!=jobid or self._superseded_build(j),
                                             stage=lambda message:self.events.put(('log',message)))
                                     guidance=research_recovery(self.technical_research,
                                         ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),advisor or self.client,
@@ -7780,7 +7757,7 @@ class DeepThorTDesktop(tk.Tk):
                                 self.events.put(('log','Technical research unavailable: '+str(research_error)[:250]))
                         if (not guidance and os.name=='nt' and self._routine_tools_enabled()
                                 and self._project_work_is_enabled() and self.active_job==jobid
-                                and not self._quitting and not self.disk_gate.gaming()):
+                                and not self._quitting):
                             try:
                                 authorize_file(STATE/'project-grants',self.jobs.get(jobid),steps,step,enabled=True)
                                 from deepthort_local.discovery_catalog import discover
@@ -7790,7 +7767,7 @@ class DeepThorTDesktop(tk.Tk):
                                         advisor or self.client,session=f'build-{jobid}-step-{step["id"]}',
                                         project=j['project'],master=original,goal=focus,failure=str(error),baseline=_sha(dest),
                                         cancelled=lambda:self._quitting or self.active_job!=jobid or self._superseded_build(j)
-                                            or self.disk_gate.gaming() or not self._routine_tools_enabled(),
+                                            or not self._routine_tools_enabled(),
                                         stage=lambda message:self.events.put(('log',message)))
                                 finally:
                                     if advisor is not None:advisor.release()
@@ -8156,7 +8133,7 @@ class DeepThorTDesktop(tk.Tk):
         messagebox.showwarning('DeepThorT needs attention',
                   f'Job #{jobid} stopped:\n\n{reason[:900]}\n\nInspect the Work queue. You may revise the prompt, resume or cancel.')
     def _editor_idle(self,project,*,proposal=False):
-        if (self._quitting or not self.project or str(self.project)!=project or self.disk_gate.gaming()
+        if (self._quitting or not self.project or str(self.project)!=project
                 or not self._storage_ready(project)
                 or self.active_job is not None or self.active_conversation is not None or self._reviewed_git_pending()
                 or self._project_midi_pending or (self._creative_lane_thread and self._creative_lane_thread.is_alive())
@@ -8425,7 +8402,7 @@ class DeepThorTDesktop(tk.Tk):
         reference_dir=self.x4_reference_dir
         def worker():
             try:
-                inventory=scan_computer(ROOT,path,include_gpu=not self.disk_gate.gaming(),
+                inventory=scan_computer(ROOT,path,include_gpu=True,
                     x4_game_dir=game_dir,x4_reference_dir=reference_dir)
                 self.events.put(('inventory',inventory,path))
             except Exception as exc:self.events.put(('inventory_error',str(exc),path))
@@ -8547,11 +8524,6 @@ class DeepThorTDesktop(tk.Tk):
                     'Automatic X4 inspection could not locate the installation. No files were changed. '
                     'Select the game folder containing X4.exe when prompted; original request is saved.')
             return
-        if self.disk_gate.gaming():
-            self._conversation_error(ident,
-                'Game running: X4 asset extraction deferred to protect gaming performance. '
-                'The game and request have been located; retry after gaming. No files changed.')
-            return
         if not report.get('can_offer_extraction'):
             self._conversation_error(ident,'X4 was inspected automatically, but usable PE references are unavailable. '
                 +' '.join(report.get('blocked_reasons') or [])+' No work was queued.')
@@ -8656,8 +8628,6 @@ class DeepThorTDesktop(tk.Tk):
         self.x4_reference_dir=str(path.resolve());self._save_x4_paths();self._inspect_x4_sources()
 
     def _extract_x4_references(self):
-        if self.disk_gate.gaming():
-            messagebox.showinfo('Gaming priority','Please close X4 or any configured game before extracting large game catalogs.',parent=self);return
         game=Path(self.x4_game_dir) if self.x4_game_dir else None
         if not game or not (game/'X4.exe').is_file():
             messagebox.showinfo('Find X4 first','Click Inspect X4 sources or Choose X4 game folder first.',parent=self);return
@@ -8759,8 +8729,7 @@ class DeepThorTDesktop(tk.Tk):
         if (self.queue_paused or self.__dict__.get('_quiet_test_active') is not None
             or self.__dict__.get('_gui_test_active') is not None or self._auto_tool_active or
             getattr(self, '_auto_verification_in_flight', None) is not None or not self._auto_tool_queue or
-            self.active_job is not None or self.active_conversation is not None or self._tool_probe_active is not None or
-            self.disk_gate.gaming()):return
+            self.active_job is not None or self.active_conversation is not None or self._tool_probe_active is not None):return
         if self.tool_workflows.busy():return
         if self.install_process and self.install_process.poll() is None:return
         if self.tool_process and self.tool_process.poll() is None:return
@@ -8855,7 +8824,7 @@ class DeepThorTDesktop(tk.Tk):
         if (self._quitting or self._dispatch_memory_busy() or not self._tool_probe_queue or self._tool_probe_active
             or self.__dict__.get('_quiet_test_active') is not None
             or self.__dict__.get('_gui_test_active') is not None
-            or self.queue_paused or self.disk_gate.gaming()
+            or self.queue_paused
             or self._auto_tool_active or self._auto_verification_in_flight is not None
             or self.active_job is not None or self.active_conversation is not None
             or any(p and p.poll() is None for p in
@@ -8962,20 +8931,19 @@ class DeepThorTDesktop(tk.Tk):
         if not query or not query.strip():return
         if len(query)>2000:
             messagebox.showwarning('Search too long','Use at most 2000 characters.',parent=self);return
-        if self.disk_gate.gaming():return
         self._capability_search_active=True
         def work():
             try:
                 self._available_learnable_tools()
                 rows=self.tool_learning.search_capabilities(self.janus,query,
-                    cancelled=lambda:self._quitting or self.disk_gate.gaming())
+                    cancelled=lambda:self._quitting)
                 self.events.put(('app_capability_search',rows,None))
             except Exception as exc:self.events.put(('app_capability_search',[],str(exc)[:400]))
         threading.Thread(target=work,name='JANUS-app-capability-search',daemon=True).start()
 
     def _finish_application_capabilities(self,rows,error):
         self._capability_search_active=False
-        if self._quitting or self.disk_gate.gaming():return
+        if self._quitting:return
         if error:
             messagebox.showwarning('Capability search unavailable',error,parent=self);return
         detail='\n\n'.join(f"{r['name']} — approved help action #{r['action_id']}\n{r['excerpt']}" for r in rows)
@@ -8995,8 +8963,6 @@ class DeepThorTDesktop(tk.Tk):
                     evidence['excerpt'][:1900]+'\n\nThis describes the interface only; no task was tested.',parent=self)
                 return
             cmd=self.tool_learning.probe_command(name)
-            if self.disk_gate.gaming():
-                raise ValueError('Gaming priority: defer running tool help until the game is closed')
             if not messagebox.askyesno('Approve local application investigation',
                     'Run the installed app with its bounded command-line help flag?\n\n'
                     'Project: '+str(self.project)+'\nCommand: '+subprocess.list2cmdline(cmd)+
@@ -9216,12 +9182,11 @@ class DeepThorTDesktop(tk.Tk):
             approved=plan(self.tool_workflows,self.tool_learning,ident,ordinal,tool.strip())
             binding=approved['specification']
             if binding and not current_source(binding,self.conversations):raise ValueError('Specification superseded')
-            if self.disk_gate.gaming():raise ValueError('Gaming priority: wait before checking an asset')
             if not messagebox.askyesno('Approve exact asset import test',
                 ('Required roadmap import: '+needed['output']+' in '+needed['tool']+'\n\n' if needed else '')+
                 'Run a fixed headless application import smoke test. Native imports are not sandboxed. '
                 'No project integration or gameplay is proven.\n\n'+subprocess.list2cmdline(approved['argv']),parent=self):return
-            if (self._project_key()!=approved['project'] or self.disk_gate.gaming() or
+            if (self._project_key()!=approved['project'] or
                 (binding and not current_source(binding,self.conversations))):
                 raise ValueError('Project or specification changed during review')
             action=store.queue(approved,self.tool_learning,user_approved=True)
@@ -9238,7 +9203,7 @@ class DeepThorTDesktop(tk.Tk):
             if not job or job['project']!=self._project_key() or job['chat_id']!=self.current_chat:
                 raise ValueError('Select the approved job in Work and its original project/chat first')
             snapshot(self.jobs,self.conversations,self.hierarchies,self.specifications,job['id'])
-            if (self.disk_gate.gaming() or self.active_job is not None or self.active_conversation is not None
+            if (self.active_job is not None or self.active_conversation is not None
                 or getattr(self,'_mcp_discovery_active',False)):
                 raise ValueError('MCP planning requires idle project work and no gaming')
             goal=simpledialog.askstring('Task MCP objective','What operation should JANUS investigate for this paused job?',parent=self)
@@ -9248,7 +9213,7 @@ class DeepThorTDesktop(tk.Tk):
             self._mcp_discovery_active=True
             project=str(self.project);chat=self.current_chat
             def stopped():
-                return self._quitting or self.disk_gate.gaming() or str(self.project)!=project or self.current_chat!=chat
+                return self._quitting or str(self.project)!=project or self.current_chat!=chat
             def work():
                 ready=False
                 try:
@@ -9271,7 +9236,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.tool_workflows import digest
         task=envelope['task']
         def stopped():
-            return self._quitting or self.disk_gate.gaming() or str(self.project)!=project or self.current_chat!=chat
+            return self._quitting or str(self.project)!=project or self.current_chat!=chat
         if stopped() or not current(self.jobs,self.conversations,self.hierarchies,self.specifications,task,envelope['call']):
             self._mcp_discovery_active=False
             self._log('MCP proposal stale; no tool dispatched')
@@ -9311,8 +9276,8 @@ class DeepThorTDesktop(tk.Tk):
                     catalog.remove(project,matches[0]['profile_sha'],user_approved=True)
                 return
             if choice.strip().upper()!='DISCOVER':return
-            if self.disk_gate.gaming() or self.active_job is not None or self.active_conversation is not None or getattr(self,'_mcp_discovery_active',False):
-                raise ValueError('Wait until gaming and active work finish')
+            if self.active_job is not None or self.active_conversation is not None or getattr(self,'_mcp_discovery_active',False):
+                raise ValueError('Wait until active work finishes')
             executable=filedialog.askopenfilename(title='Select trusted installed MCP server executable',filetypes=[('Windows executable','*.exe')],parent=self)
             if not executable:return
             raw=simpledialog.askstring('Server arguments','Enter exact JSON string array, e.g. ["-I","D:\\\\server.py"]. No automatic installation.',initialvalue='[]',parent=self)
@@ -9326,7 +9291,7 @@ class DeepThorTDesktop(tk.Tk):
             def work():
                 try:
                     result=discover(proposal,expected_sha=seal,user_approved=True,
-                        cancelled=lambda:self._quitting or self.disk_gate.gaming() or str(self.project)!=project)
+                        cancelled=lambda:self._quitting or str(self.project)!=project)
                     catalog.save(proposal,result)
                     self.events.put(('log','Supervised stdio discovery: '+str(len(result['tools']))+' tools; process tree closed'))
                 except Exception as error:self.events.put(('log','Supervised stdio discovery failed: '+type(error).__name__+' '+str(error)[:180]))
@@ -9372,7 +9337,6 @@ class DeepThorTDesktop(tk.Tk):
                 from deepthort_local.mcp_calls import MCPCalls
                 from deepthort_local.tool_workflows import digest
                 from deepthort_local.structured_source import strict_json
-                if self.disk_gate.gaming():raise ValueError('Wait until gaming finishes before MCP calls')
                 if getattr(self,'_mcp_discovery_active',False):raise ValueError('Another MCP operation is active')
                 record=next((x for x in rows if x['endpoint']==url),None)
                 if not record:raise ValueError('Discover this endpoint first')
@@ -9392,14 +9356,13 @@ class DeepThorTDesktop(tk.Tk):
                 def invoke():
                     try:
                         result=service.call(proposal,expected_sha=seal,user_approved=True,
-                            cancelled=lambda:self._quitting or self.disk_gate.gaming() or str(self.project)!=project)
+                            cancelled=lambda:self._quitting or str(self.project)!=project)
                         self.events.put(('mcp_call_result',result))
                     except Exception as error:
                         self.events.put(('log','MCP call not confirmed: '+type(error).__name__+'; inspect receipt history before retrying'))
                     finally:self._mcp_discovery_active=False
                 threading.Thread(target=invoke,daemon=True,name='LocalMCPCall').start()
                 return
-            if self.disk_gate.gaming():raise ValueError('Wait until gaming finishes before discovery')
             if getattr(self,'_mcp_discovery_active',False):raise ValueError('Another MCP discovery is active')
             if not messagebox.askyesno('Approve local MCP discovery?',
                 'Connect to '+url+' to negotiate the 2025 MCP protocol and list tools only. '
@@ -9409,7 +9372,7 @@ class DeepThorTDesktop(tk.Tk):
             def work():
                 try:
                     result=catalog.discover(project,url,user_approved=True,
-                        cancelled=lambda:self._quitting or self.disk_gate.gaming())
+                        cancelled=lambda:self._quitting)
                     self.events.put(('log','Local MCP discovery saved: '+str(len(result['tools']))+' tool schemas; no execution'))
                 except Exception as error:
                     self.events.put(('log','Local MCP discovery failed: '+type(error).__name__+' '+str(error)[:180]))
@@ -9421,7 +9384,6 @@ class DeepThorTDesktop(tk.Tk):
     def _portable_procedure_dialog(self):
         from deepthort_local.portable_procedures import PortableProcedures
         try:
-            if self.disk_gate.gaming():raise ValueError('Wait until gaming finishes before checking tool evidence')
             library=PortableProcedures(self.tool_learning)
             rows=library.list()
             summary='\n'.join(r['version'][:12]+' '+r['tool']+' '+r['input_format']+' -> '+r['output_format'] for r in rows[:20]) or 'No shared procedures.'
@@ -9510,14 +9472,13 @@ class DeepThorTDesktop(tk.Tk):
             if ident is None:return
             run=next((r for r in runs if r['id']==ident),None)
             if not run:raise ValueError('Workflow not found in current completed inventory')
-            if self.disk_gate.gaming():raise ValueError('Wait until gaming is finished before checking receipts')
             if not messagebox.askyesno('Share typed workflow pattern?',
                 'Recheck the completed workflow and share only tool names, file formats and dependency order with other local projects? No old paths, arguments, scripts or permissions are copied.',parent=self):return
             project=str(self.project)
             def publish():
                 try:
                     skill=library.publish(self.tool_workflows,run,project,user_approved=True,
-                        cancelled=lambda:self._quitting or self.disk_gate.gaming())
+                        cancelled=lambda:self._quitting)
                     self.events.put(('log','Shared skill published: '+skill['version'][:16]))
                 except (ValueError,OSError,KeyError,TypeError,PermissionError) as error:
                     self.events.put(('log','Shared skill not published: '+str(error)[:200]))
@@ -9545,14 +9506,14 @@ class DeepThorTDesktop(tk.Tk):
                 plan=rejection(self.tool_workflows,run['id'])
                 if not plan or plan['archived']:continue
                 if not plan['specification'] or not current_source(plan['specification'],self.conversations):continue
-                if self.disk_gate.gaming() or self.active_job is not None or self.active_conversation is not None or any(
+                if self.active_job is not None or self.active_conversation is not None or any(
                     p and p.poll() is None for p in (self.install_process,self.tool_process,self.media_process)):
                     raise ValueError('Wait until project and local processes are idle')
                 if not messagebox.askyesno('Preserve rejected artifact for repair',
                     plan['rejection']['detail']+'\n\nPreserve exact rejected bytes:\n'+plan['source']+
                     '\n→ '+plan['archive']+'\n\nRelease the required filename for a new reviewed continuation? '
                     'No producer or script runs now.',parent=self):return
-                if (not current_source(plan['specification'],self.conversations) or self.disk_gate.gaming()
+                if (not current_source(plan['specification'],self.conversations)
                     or self._project_key()!=plan['project'] or self.active_job is not None or self.active_conversation is not None
                     or any(p and p.poll() is None for p in (self.install_process,self.tool_process,self.media_process))):
                     raise ValueError('Project or process state changed during review')
@@ -9627,8 +9588,6 @@ class DeepThorTDesktop(tk.Tk):
                      'No application has run. Inspect the saved script, then choose '
                      'Run learned procedure… again to review and authorize its command.',parent=self)
                 return
-            if self.disk_gate.gaming():
-                raise ValueError('Gaming priority: do not run this application while a game is active')
             input_file=''
             if '{{input}}' in row['args_json']:
                 input_file=simpledialog.askstring('Select recipe input',
@@ -9699,10 +9658,6 @@ class DeepThorTDesktop(tk.Tk):
 
     def _search_online_tools(self):
         """Consent-gated, read-only search: results are not approved installers."""
-        if self.disk_gate.gaming():
-            messagebox.showwarning('Gaming priority',
-                'A configured game is running. Online package search is deferred.',parent=self)
-            return
         name=simpledialog.askstring('Search for installed-tool alternatives',
             'Enter a software name or capability to search in the Windows Package Manager catalog:',
             parent=self)
@@ -9728,10 +9683,6 @@ class DeepThorTDesktop(tk.Tk):
 
     def _inspect_package_id(self, selected_id=None):
         """Request explicit consent for a *single* read-only winget show probe."""
-        if self.disk_gate.gaming():
-            messagebox.showwarning('Gaming priority',
-                'A configured game is running. Package inspection is deferred.',parent=self)
-            return
         if self._pending_package_inspection or isinstance(self._pending_reviewed_install,dict):
             messagebox.showinfo('Software review in progress',
                 'Finish the previous inspection or installation before trying again.',parent=self)
@@ -9812,10 +9763,6 @@ class DeepThorTDesktop(tk.Tk):
         if not self._windows_reviewed_install_enabled():
             messagebox.showwarning('Windows required',
                 'Reviewed WinGet installations are available only on Windows.',parent=self)
-            return
-        if self.disk_gate.gaming():
-            messagebox.showwarning('Gaming priority',
-                'A configured game is running. Installation is deferred.',parent=self)
             return
         if self._pending_package_inspection or self._pending_reviewed_install:
             messagebox.showwarning('Review already in progress',
@@ -9921,7 +9868,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.video_render import tools,MissingTools
         try:tools();return False
         except MissingTools:pass
-        if (self._quitting or self.queue_paused or self.disk_gate.gaming()
+        if (self._quitting or self.queue_paused
             or self.active_job is not None or self.active_conversation is not None
             or self._auto_tool_active or self._tool_probe_active or self._dispatch_memory_busy()
             or self.tool_workflows.busy()
@@ -9943,8 +9890,6 @@ class DeepThorTDesktop(tk.Tk):
         if name not in INSTALL_CATALOG:return
         if self.install_process and self.install_process.poll() is None:
             messagebox.showinfo('Installer busy','Another approved installation is already running.');return
-        if self.disk_gate.gaming():
-            messagebox.showwarning('Gaming priority','A configured game is running. Installation is deferred.');return
         try:cmd=winget_command(name)
         except (OSError,ValueError) as e:messagebox.showerror('Cannot install',str(e));return
         package,purpose=INSTALL_CATALOG[name]
@@ -10003,7 +9948,7 @@ class DeepThorTDesktop(tk.Tk):
         ttk.Label(dialog,text='Commit message:').pack(anchor='w',padx=8)
         msg=tk.StringVar();ttk.Entry(dialog,textvariable=msg).pack(fill='x',padx=8,pady=4)
         def approve():
-            if (self._quitting or self.disk_gate.gaming() or self.active_job is not None
+            if (self._quitting or self.active_job is not None
                     or self.active_conversation is not None or not self.project or str(self.project)!=project):
                 messagebox.showwarning('Commit deferred','Project or resource state changed; review again.',parent=dialog);return
             try:
@@ -10073,7 +10018,7 @@ class DeepThorTDesktop(tk.Tk):
         if operation=='rename':
             new_name=simpledialog.askstring('Rename branch','New branch name:',parent=self)
             if not new_name:return
-        if self.disk_gate.gaming() or self.active_job is not None or self.active_conversation is not None or not self.project or str(self.project)!=project:return
+        if self.active_job is not None or self.active_conversation is not None or not self.project or str(self.project)!=project:return
         try:
             from deepthort_local.git_commit import branch_plan,branch_operation_plan
             from deepthort_local.action_guards import snapshot_file
@@ -10153,7 +10098,7 @@ class DeepThorTDesktop(tk.Tk):
                     raise ValueError('Finish or cancel incomplete project jobs and roadmaps in the target first')
                 args={'path':str(target)}
             else:raise ValueError('Choose ADD, BATCH or REMOVE')
-            if (self._quitting or not self.project or str(self.project)!=project or self.disk_gate.gaming()
+            if (self._quitting or not self.project or str(self.project)!=project
                     or self.active_job is not None or self.active_conversation is not None or self._reviewed_git_pending()
                     or self._project_midi_pending or (self._creative_lane_thread and self._creative_lane_thread.is_alive())
                     or any(p and p.poll() is None for p in (self.tool_process,self.install_process,self.media_process))):
@@ -10371,8 +10316,6 @@ class DeepThorTDesktop(tk.Tk):
     def _run_project_check(self):
         if not self.project:
             messagebox.showinfo('Project needed','Choose a project folder before running local tools.');return
-        if self.disk_gate.gaming():
-            messagebox.showwarning('Gaming priority','A configured game is running. Project build/test I/O is deferred.');return
         choice=self.check_choice.get()
         if choice=='Git: inspect history':
             self._inspect_git_history();return
@@ -10472,7 +10415,7 @@ class DeepThorTDesktop(tk.Tk):
                     master=master_for_job(current_job,self.conversations,self.hierarchies,self.specifications)
                     def stopped_memory():
                         latest=self.jobs.get(job_id)
-                        return (self._quitting or self.disk_gate.gaming() or not latest or latest['state']!='running'
+                        return (self._quitting or not latest or latest['state']!='running'
                             or self._superseded_build(latest) or job_id in self._stopped_auto_tests)
                     focus='Verification '+ ' '.join(str(x) for x in cmd[:8])+' '+ ' '.join(s['path'] for s in self.jobs.steps(job_id))[:350]
                     memory=self._governed_memory(master,current_job['project'],current_job['chat_id'],
@@ -10488,18 +10431,17 @@ class DeepThorTDesktop(tk.Tk):
                     regression_scope=scope_for(current_job,self.jobs,self.conversations,self.hierarchies,self.specifications)
                     # Preserve the fixed full-project test profile. Observed
                     # Python import dependencies only expand protected inputs.
-                    if not self.disk_gate.gaming():
-                        try:
-                            excluded=self.inspection_exclusions.paths(current_job['project'])
-                            stopped=lambda:self._quitting or self.disk_gate.gaming() or self._superseded_build(current_job)
-                            self.repository_index.refresh(current_job['project'],exclude=excluded,cancelled=stopped)
-                            impact=self.repository_index.impact(current_job['project'],
-                                [s['path'] for s in self.jobs.steps(job_id)],exclude=excluded,cancelled=stopped)
-                            regression_scope['protected']=sorted(set(regression_scope['protected'])|set(impact['source_hashes']))
-                            regression_scope['observed_repository_dependents']=impact['dependents']
-                            self.events.put(('log',f"Job #{job_id}: observed repository dependency impact: {len(impact['dependents'])} dependent files."))
-                        except (ValueError,OSError) as error:
-                            self.events.put(('log','Repository impact unavailable: '+str(error)[:160]))
+                    try:
+                        excluded=self.inspection_exclusions.paths(current_job['project'])
+                        stopped=lambda:self._quitting or self._superseded_build(current_job)
+                        self.repository_index.refresh(current_job['project'],exclude=excluded,cancelled=stopped)
+                        impact=self.repository_index.impact(current_job['project'],
+                            [s['path'] for s in self.jobs.steps(job_id)],exclude=excluded,cancelled=stopped)
+                        regression_scope['protected']=sorted(set(regression_scope['protected'])|set(impact['source_hashes']))
+                        regression_scope['observed_repository_dependents']=impact['dependents']
+                        self.events.put(('log',f"Job #{job_id}: observed repository dependency impact: {len(impact['dependents'])} dependent files."))
+                    except (ValueError,OSError) as error:
+                        self.events.put(('log','Repository impact unavailable: '+str(error)[:160]))
                     regression_before=capture(regression_scope)
                     if integration:integration_before=inputs(cwd,list(cmd))
                     record(STATE,'desktop','regression_baseline_captured',job_id=job_id,
@@ -10801,7 +10743,7 @@ class DeepThorTDesktop(tk.Tk):
             self._render_reply_notice()
 
     def _self_install_idle(self):
-        return (self.queue_paused and not self._quitting and not self.disk_gate.gaming()
+        return (self.queue_paused and not self._quitting
                 and self.active_job is None and self.active_conversation is None and not self._project_midi_pending
                 and not self._reviewed_git_pending() and not self._dispatch_memory_busy()
                 and not self.tool_workflows.busy()
@@ -11033,8 +10975,6 @@ class DeepThorTDesktop(tk.Tk):
             messagebox.showinfo('Install running','Installation is already running. See Processes.');return
         if self.node and self.node.poll() is None:
             messagebox.showinfo('AI active','Stop AI first.');return
-        if self.disk_gate.gaming():
-            messagebox.showwarning('Game active','Finish gaming before installation and downloading.');return
         from deepthort_local.multimedia_profile import install_plan
         components=install_plan(ROOT)
         if not components:

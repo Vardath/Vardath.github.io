@@ -452,7 +452,7 @@ class JanusSentinel:
         # Review exact pending JANUS corrections before general advisory work.
         # Sentinel never substitutes its own proposal or grants authority.
         pending_report=None
-        if not self.stopping and not observation['game_detected'] and not j.get('paused'):
+        if not self.stopping and not j.get('paused'):
             from .corrective_coordination import pending_review,review,invalidate_review
             from .worker_reports import still_current,counsel_fields
             correction=pending_review(self.jobs_db)
@@ -481,7 +481,7 @@ class JanusSentinel:
                         self.store.recommend('worker-'+report_id,problem,answer,'local_model')
                 self._counsel_thread=threading.Thread(target=challenge,name='Sentinel-worker-challenge',daemon=True)
                 self._counsel_thread.start()
-        if (not pending_report and not self.stopping and not observation['game_detected']
+        if (not pending_report and not self.stopping
                 and not j.get('paused') and heartbeat_fresh
                 and (self._counsel_thread is None or not self._counsel_thread.is_alive())
                 and time.monotonic()-self._last_counsel_attempt>=60):
@@ -497,9 +497,7 @@ class JanusSentinel:
                 def supervise():
                     def stopped():
                         state=JanusStore(self.janus_db).status()
-                        try:gaming=bool(json.loads(state.get('last_observation') or '{}').get('game_detected'))
-                        except (ValueError,TypeError):gaming=True
-                        return self.stopping or state['paused'] or gaming
+                        return self.stopping or state['paused']
                     if core_packet:
                         item=core_step(self.jobs_db,'sentinel',self._counsel,stopped,core_packet)
                         if item and not stopped():
@@ -514,7 +512,7 @@ class JanusSentinel:
             case_key=hashlib.sha256((warning+'|'+goal+'|'+str(jobcounts)).encode()).hexdigest()[:24]
             self.store.recommend('sentinel-'+case_key,warning,
                                  '; '.join(alternatives))
-            if (not pending_report and not self.stopping and not observation['game_detected'] and
+            if (not pending_report and not self.stopping and
                 not j.get('paused') and heartbeat_fresh and
                 (self._counsel_thread is None or not self._counsel_thread.is_alive()) and
                 time.monotonic()-self._last_counsel_attempt>=600):

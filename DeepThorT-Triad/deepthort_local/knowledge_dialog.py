@@ -91,8 +91,7 @@ class KnowledgeDialog:
 
     def stopped(self):
         return (self.cancel.is_set() or self.app._quitting or
-                self.app.project is None or Path(self.app.project).resolve() != self.root or
-                self.app.disk_gate.gaming())
+                self.app.project is None or Path(self.app.project).resolve() != self.root)
 
     def exclusions(self):
         return self.app.inspection_exclusions.paths(self.root)

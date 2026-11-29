@@ -15,7 +15,7 @@ def show(app):
     project=app._project_key();chat=app.current_chat
     def permitted():
         return (not app._quitting and app._project_key()==project and app.current_chat==chat and
-                not app.queue_paused and not app._explicit_model_stop and not app.disk_gate.gaming() and not app.janus.status().get('paused'))
+                not app.queue_paused and not app._explicit_model_stop and not app.janus.status().get('paused'))
     if not permitted():return
     if not messagebox.askyesno('Approve local developer API','Enable an authenticated loopback-only developer endpoint for up to 120 seconds of admission and two Granite text-completion attempts? No tools, project access, persistent conversation or remote binding. An admitted broker inference may continue after session cancellation; use Stop AI if necessary.',parent=app):return
     if not permitted():return

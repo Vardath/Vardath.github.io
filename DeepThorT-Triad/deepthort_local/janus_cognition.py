@@ -117,7 +117,7 @@ def process_society(*, society: str, observation: dict, frames: list[SenseFrame]
                 'alternatives':alternatives,'frames':[f.public() for f in frames],
                 'flow':'7->2->1->1','peer_exchange':{'changed':False,'links':0,'model_calls':0}}
     base={1:unit(.8 if observation else .25),
-          2:unit(.95 if gaming or blocked or bad else .45),
+          2:unit(.95 if blocked or bad else .45),
           3:unit(.9 if bad or conflict else .2),
           4:unit(.75 if goal or frames else .25),
           5:unit(.7 if decision else .3),
@@ -129,10 +129,10 @@ def process_society(*, society: str, observation: dict, frames: list[SenseFrame]
         'salience':unit(max(salient,.85 if bad else .2)),
         'uncertainty':unit(max(uncertain,.8 if stalled else .55 if bad else .2)),
         'novelty':unit(novel),
-        'urgency':unit(.95 if gaming or stalled else .75 if bad else .2),
+        'urgency':unit(.95 if stalled else .75 if bad else .2),
         'familiarity':unit(.8 if previous_front else .2),
-        'risk':unit(.9 if gaming and observation.get('active_actions') else .7 if bad else .1),
-        'opportunity':unit(.8 if alternatives and not gaming else .2),
+        'risk':unit(.7 if bad else .1),
+        'opportunity':unit(.8 if alternatives else .2),
         'conflict':unit(.85 if conflict else .2),
     }
     # New evidence and bounded advisory counsel are registered to all outer

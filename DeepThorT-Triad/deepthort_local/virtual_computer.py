@@ -84,7 +84,7 @@ def copy_media(source,dst,record,gaming):
     digest=hashlib.sha256();total=0
     with source.open('rb') as f,dst.open('xb') as out:
         while block:=f.read(1024*1024):
-            if gaming.gaming():raise ValueError('Gaming priority')
+
             total+=len(block)
             if total>MAX_ISO:raise ValueError('ISO size changed')
             digest.update(block);out.write(block)
@@ -97,7 +97,7 @@ def run(s,stage,plan,path):
     cap,available,total=verify_root_cap();sampler=WindowsPressureSampler()
     gaming=DiskGate(game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state/game-active.flag')
     reserve=1024**3+s['memory_mib']*1024**2
-    if cap<reserve or available<total//10+reserve or gaming.gaming():raise ValueError('Insufficient protected host headroom')
+    if cap<reserve or available<total//10+reserve:raise ValueError('Insufficient protected host headroom')
     copy_media(path,stage/'boot.iso',plan['image'],gaming)
     verify_guards([plan['runtime']]);log=stage/'qemu.log'
     observed=False;status='observation_elapsed'
@@ -106,7 +106,7 @@ def run(s,stage,plan,path):
         deadline=time.monotonic()+s['seconds']
         while alive():
             observed=True;cpu,free=sampler.read()
-            if gaming.gaming() or free is None or free<10 or (cpu is not None and cpu>=90):
+            if free is None or free<10:
                 status='resource_preempted';break
             if log.stat().st_size>MAX_LOG:status='log_bound';break
             if time.monotonic()>=deadline:break

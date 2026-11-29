@@ -17,7 +17,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'INTERFACE_REDESIGN_REGISTER.md','INTERFACE_REDESIGN_PROGRESS.md',
     'DIAGNOSTIC_REPAIR_PROGRESS.md','FIXES_REGISTER.md','FIXES_PROGRESS.md',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
-    'CI_VERIFICATION_POLICY.md')}
+    'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
 CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
@@ -48,6 +48,7 @@ for modules,tests in GROUPS:
     for module in modules:MAPPING[ROOT+'deepthort_local/'+module+'.py']=filenames
 KNOWN_TESTS=frozenset().union(*MAPPING.values())
 CI_TESTS=frozenset({'test_ci_scope.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
+RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
 
 DESKTOP_PLANNING_TESTS=frozenset({
     'test_agent_plan.py','test_hierarchical_planning_v25.py','test_model_planning_v13.py',
@@ -69,7 +70,7 @@ def desktop_planning_signature(source):
          "                if cancelled():return\n                session=request['chat_id']"),
         ("                            except (OSError,ValueError,__import__('sqlite3').Error):pass\n",
          "                if request['mode']=='chat' and not large_spec:\n                    from deepthort_local.chat_capabilities import chat_context\n"),
-        ("                            answer+='\\n\\nCollaborative review was not run (context, gaming priority or council availability). No online research or job execution was performed by this route.'\n",
+        ("                            answer+='\\n\\nCollaborative review was not run (context or council availability). No online research or job execution was performed by this route.'\n",
          "                if cancelled():return\n                self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))")
     ]
     for start,end in anchors:
@@ -241,7 +242,7 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
