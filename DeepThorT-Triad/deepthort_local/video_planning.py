@@ -16,11 +16,14 @@ def canonical(value):
 def binding(request):
     ident=request['id']
     original=request['prompt']
-    if type(ident) is not int or ident<1 or not isinstance(original,str) or not original.strip().lower().startswith('/video '):
-        raise ValueError('Expected an explicit video planning request')
+    from .chat_action_router import is_video_production_request
+    explicit=isinstance(original,str) and original.strip().lower().startswith('/video ')
+    if type(ident) is not int or ident<1 or not (explicit or is_video_production_request(original)):
+        raise ValueError('Expected an explicit video creation or planning request')
     if request['project']=='(general)' or not request['project'] or not request['chat_id']:
         raise ValueError('Video planning requires a selected project and chat')
-    if not 1<=len(original.strip()[7:].strip())<=MAX_BRIEF:
+    brief=original.strip()[7:].strip() if explicit else original.strip()
+    if not 1<=len(brief)<=MAX_BRIEF:
         raise ValueError('Video brief must contain 1–3200 characters; longer-form planning is not yet implemented')
     return {'request_id':ident,'project':request['project'],'chat_id':request['chat_id'],'prompt_sha256':sha(original)}
 
@@ -67,6 +70,9 @@ def scene_script(value):
 
 def create_plan(client,council,request,*,review,cancelled=None,stage=None):
     source=binding(request); original=request['prompt']
+    from .chat_action_router import is_video_production_request,allows_video_stock
+    source_policy=('Use generate for local images; do not select stock or either without an explicit request for online images. '
+        if is_video_production_request(original) and not allows_video_stock(original) else '')
     def check():
         if cancelled and cancelled():raise ValueError('Video planning cancelled')
     def approve(value,focus):
@@ -95,7 +101,7 @@ def create_plan(client,council,request,*,review,cancelled=None,stage=None):
         previous=scripts[-1]['narration'][-300:] if scripts else ''
         prompt=('Write spoken narration and visual directions for just this numbered scene of the accepted storyboard. '
                 'Use the user-requested language and style. Match the intended approximate duration; actual timings will come from synthesized audio later. '
-                'Distinguish claims needing research from fictional or illustrative content. Do not invent sources, licenses or assert images have been acquired. '
+                'Distinguish claims needing research from fictional or illustrative content. Do not invent sources, licenses or assert images have been acquired. '+source_policy+
                 'Return ONLY JSON with narration (spoken text), visual (specific shot description), asset_source (stock, generate, either, or provided), '
                 'research_needed (list of unresolved claims or empty list). No markdown.\n'
                 'EXACT USER BRIEF:\n'+original+'\nSTORYBOARD:\n'+canonical(draft)

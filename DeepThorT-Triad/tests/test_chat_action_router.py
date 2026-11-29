@@ -11,7 +11,7 @@ from unittest.mock import Mock,patch
 
 from deepthort_local.chat_action_router import (
     actions,resolve,candidates,select_model,is_status_request,invoke,
-    needs_typed_preparation,prepare_typed,typed_paths,
+    needs_typed_preparation,prepare_typed,typed_paths,is_video_production_request,allows_video_stock,
 )
 from deepthort_local.latest_acceptance import guarded_native_probe
 
@@ -70,6 +70,53 @@ class ChatRoutingTests(unittest.TestCase):
             self.assertFalse(candidates(text),text)
         self.assertTrue(is_status_request('JANUS, report current status'))
         self.assertFalse(is_status_request('JANUS, create a game'))
+
+    def test_finished_video_is_not_a_neural_clip_or_video_game(self):
+        for phrase in ('Make me a video about stars','JANUS, create a narrated 60-second video about stars',
+                       'Could you produce a YouTube video about stars','Generate a documentary about stars'):
+            with self.subTest(phrase=phrase):
+                self.assertTrue(is_video_production_request(phrase))
+                self.assertIsNone(resolve(phrase))
+                self.assertEqual(candidates(phrase),[])
+        for phrase in ('Create a video game','Create a video script','How do I make a video?',
+                       'Do not create a video','"Make a video" is a phrase','Neural text to video'):
+            self.assertFalse(is_video_production_request(phrase),phrase)
+        self.assertEqual(resolve('Create a video game')['id'],'queue_input.plan')
+        self.assertEqual(resolve('Generate a game')['id'],'queue_input.plan')
+        self.assertTrue(allows_video_stock('Make a video using stock images'))
+        self.assertFalse(allows_video_stock('Make a video without stock images'))
+
+    def test_video_production_runs_stage_adapters_and_never_claims_before_render(self):
+        from deepthort_local import video_production as vp
+        from deepthort_local.video_planning import binding
+        req={'id':10,'project':'project','chat_id':'chat','prompt':'Make a video about stars'}
+        self.assertEqual(binding(req)['request_id'],10)
+        plan={'scripts':[{'scene':1,'asset_source':'either','research_needed':[]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch.object(vp.video_render,'tools'), \
+                 patch.object(vp.video_planning,'create_plan',return_value=plan) as create, \
+                 patch.object(vp.video_planning,'save_plan') as save, \
+                 patch.object(vp.local_speech,'narrate',return_value=({},root/'audio'/'narration.json')) as speech, \
+                 patch.object(vp.video_visuals,'status',return_value=({'missing':[1]},root/'visuals')), \
+                 patch.object(vp.video_visuals,'assign') as assign, \
+                 patch.object(vp.video_render,'render',return_value=({'verification':{'width':1920,'height':1080,'fps':24,'duration_seconds':5}},root/'render')) as render:
+                result=vp.produce(root,req,Mock(),Mock(),review=Mock(),select=Mock(),cancelled=lambda:False,stage=Mock())
+                self.assertIn('video.mp4',result)
+                self.assertIn('Nothing uploaded',result)
+                self.assertEqual(create.call_args.args[2],req)
+                save.assert_called_once()
+                speech.assert_called_once()
+                self.assertEqual(assign.call_args.args[4],'generate')
+                self.assertEqual(render.call_args.args[3],root/'audio')
+                render.side_effect=ValueError('failed verification')
+                with self.assertRaisesRegex(ValueError,'failed verification'):
+                    vp.produce(root,req,Mock(),Mock(),review=Mock(),select=Mock(),cancelled=lambda:False,stage=Mock())
+                render.reset_mock()
+                create.return_value={'scripts':[{'scene':1,'asset_source':'stock','research_needed':[]}]}
+                with self.assertRaisesRegex(ValueError,'explicitly request stock'):
+                    vp.produce(root,req,Mock(),Mock(),review=Mock(),select=Mock(),cancelled=lambda:False,stage=Mock())
+                render.assert_not_called()
 
     def test_unknown_model_selection_never_becomes_python_or_unoffered_action(self):
         offered=candidates('Inspect the installed game sources')

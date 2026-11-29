@@ -2919,10 +2919,7 @@
       "Video: reviewed neural generation"
     ],
     "kwargs": {},
-    "aliases": [
-      "generate a video",
-      "create a video"
-    ]
+    "aliases": []
   },
   {
     "id": "tool.neural_video_transform",
