@@ -191,7 +191,7 @@ class LocalModelClient:
         return self.chat(session_id,prompt,max_tokens=max_tokens,triad_role=role)
 
     def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None,
-             continue_output:bool=False,cancelled=lambda:False):
+             continue_output:bool=False,cancelled=lambda:False,history_rows=None):
         if not isinstance(prompt,str) or not prompt.strip(): raise ValueError('prompt required')
         if visible_prompt is not None and (not isinstance(visible_prompt,str) or not visible_prompt.strip()):
             raise ValueError('visible_prompt must be non-empty text')
@@ -206,7 +206,7 @@ class LocalModelClient:
         # Explicit council calls have their full evidence packet already.
         # Never carry older responses into a supposedly independent review.
         history=[] if triad_role is not None else select_history(
-            self.display_history(session_id,max_messages=100),prompt,
+            self.display_history(session_id,max_messages=100) if history_rows is None else history_rows,prompt,
             min(MAX_TRANSPORT_CHARS, max(14000, len(prompt)+14000))-len(system)-len(prompt))
         messages=[{'role':'system','content':system}, *history,{'role':'user','content':prompt}]
         if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:

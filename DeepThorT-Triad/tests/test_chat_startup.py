@@ -86,7 +86,7 @@ class ActualChatUiTests(unittest.TestCase):
         turn=self.app.conversations.next_pending()
         self.assertEqual(turn['mode'],'chat')
         self.assertEqual(self.app.jobs.items('(general)'),[])
-        def fake_chat(thread,prompt,max_tokens=384,visible_prompt=None,*,continue_output=False,cancelled=lambda:False):
+        def fake_chat(thread,prompt,max_tokens=384,visible_prompt=None,*,continue_output=False,cancelled=lambda:False,history_rows=None):
             self.assertTrue(continue_output)
             self.assertFalse(cancelled())
             with self.app.client._connect() as conn:

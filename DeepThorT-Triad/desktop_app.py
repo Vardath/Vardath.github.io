@@ -5140,12 +5140,14 @@ class DeepThorTDesktop(tk.Tk):
                         if cancelled():return
                         self.events.put(('conversation_reply',ident,answer))
                         return
+                    from deepthort_local.context_compaction import history_evidence
+                    prior_chat=self.conversations.prior_chat_exchanges(request)
                     exact=resolve(request['prompt'])
                     choice=exact
                     offered=candidates(request['prompt']) if not choice else []
                     if offered:
                         self.events.put(('conversation_stage',ident,'Selecting the existing application function for this request'))
-                        try:choice=select_model(self.planner_client,f'chat-action-{ident}',request['prompt'],offered)
+                        try:choice=select_model(self.planner_client,f'chat-action-{ident}',request['prompt'],offered,history=prior_chat)
                         except (OSError,ValueError,RuntimeError) as route_error:
                             record(STATE,'desktop','chat_action_selection_unavailable',request_id=ident,
                                    error_type=type(route_error).__name__)
@@ -5156,7 +5158,7 @@ class DeepThorTDesktop(tk.Tk):
                             try:
                                 visible=self._visible_project_paths if self._project_key()==request['project'] else []
                                 prepared=prepare_typed(self.planner_client,f'chat-spec-{ident}',choice,
-                                    original,request['project'],visible)
+                                    original,request['project'],visible,history=prior_chat)
                             except (ValueError,OSError,TypeError,ImportError) as error:
                                 prepared={'missing':'a valid exact operation specification ('+str(error)[:180]+')'}
                         if cancelled():return
@@ -5421,6 +5423,7 @@ class DeepThorTDesktop(tk.Tk):
                                 from deepthort_local.memory_governor import fit
                                 prompt+=fit(recalled,room)
                             if cancelled():return
+                            prompt+=history_evidence(prior_chat,original,max(0,MAX_PACKET-len(prompt)))
                             answer=run_agent(advisor,ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
                                 session=f'chat-agent-{ident}',original=original,packet=prompt,route=route,
                                 docs=DOCS,document=self.technical_research.document,excerpt=excerpt,
@@ -5437,7 +5440,7 @@ class DeepThorTDesktop(tk.Tk):
                                    route=route,reason='context or council availability')
                         retryable_inference=route=='conversation'
                         answer=self.planner_client.chat(session,prompt,max_tokens=chat_tokens,visible_prompt=request['prompt'],
-                            continue_output=route=='conversation',cancelled=cancelled)
+                            continue_output=route=='conversation',cancelled=cancelled,history_rows=prior_chat)
                         if route!='conversation':
                             answer+='\n\nCollaborative review was not run (context or council availability). No online research or job execution was performed by this route.'
                 elif large_spec:

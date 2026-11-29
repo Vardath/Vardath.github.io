@@ -236,6 +236,24 @@ class ConversationStore:
                               ORDER BY id DESC LIMIT ?) ORDER BY id''',(chat_id,limit)).fetchall()
             return [dict(r) for r in rows]
 
+    def prior_chat_exchanges(self, request, limit=100):
+        """Use the durable, completed chat turns in this exact project/thread.
+
+        Command replies, generated artifacts and model responses use the same
+        source of truth. Pending, failed, future and other-project requests are
+        not completed exchanges. No side effect is replayed or authorized.
+        """
+        with self._db() as db:
+            rows=db.execute("""SELECT prompt,response FROM (
+                SELECT id,prompt,response FROM conversation_requests
+                WHERE chat_id=? AND project=? AND id<? AND mode='chat'
+                AND state='responded' AND response!=''
+                ORDER BY id DESC LIMIT ?) ORDER BY id""",
+                (request['chat_id'],request['project'],request['id'],limit)).fetchall()
+        return [message for row in rows for message in
+                ({'role':'user','content':row['prompt']},
+                 {'role':'assistant','content':row['response']})]
+
     def restore_legacy_creation_times(self, job_lookup):
         """Recover the ORIGINAL timestamps of pre-v10.4 messages.
 
