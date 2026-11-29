@@ -184,16 +184,18 @@ class LocalModelClient:
         if role not in PROFILES:raise ValueError('Unknown Triad role')
         # The native worker binds its trusted role independently of caller instructions.
         system='Perform the current scoped task in the requested output format.'
-        from .context_compaction import select_history
+        from .context_compaction import select_history,MAX_TRANSPORT_CHARS,MAX_TRANSPORT_BYTES
         # Explicit council calls have their full evidence packet already.
         # Never carry older responses into a supposedly independent review.
         history=[] if triad_role is not None else select_history(
             self.display_history(session_id,max_messages=100),prompt,
-            14000-len(system)-len(prompt))
+            min(MAX_TRANSPORT_CHARS, max(14000, len(prompt)+14000))-len(system)-len(prompt))
         messages=[{'role':'system','content':system}, *history,{'role':'user','content':prompt}]
-        if len(prompt)>8000:
-            raise ValueError('Active prompt exceeds broker character limit; use indexed planning')
+        if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:
+            raise ValueError('Active prompt exceeds transport envelope; use indexed planning')
         payload=json.dumps({'model':MODEL_ID,'triad_role':role,'messages':messages,'max_tokens':max_tokens,'stream':False}).encode('utf8')
+        if len(payload)>MAX_TRANSPORT_BYTES:
+            raise ValueError('Encoded request exceeds transport envelope; use indexed planning')
         req=urllib.request.Request(self.base_url+'/v1/chat/completions',data=payload,method='POST',headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ.get('DEEPTHORT_TRIAD_TOKEN','')})
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
         started=time.monotonic()
