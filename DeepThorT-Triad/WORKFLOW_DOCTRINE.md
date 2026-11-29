@@ -14,6 +14,10 @@ Approved by the owner, 26 November 2026. Applies to Triad only; retain the separ
 
 All workers preserve original instructions and amendments, obey granted scope, avoid fabricated completion, distinguish observations from proposals, report blockers, use appropriate tools and requested output schemas. The native role-binding module is host-owned and versioned. Each worker receives its own responsibilities and team map; task instructions are preserved. This does not make a model prompt an enforcement boundary: host authorization, file and tool checks, independent review and OS caps remain authoritative.
 
+### Owner clarification — Sentinel, guardian of the plan (30 November 2026)
+
+Sentinel's persistent supervisory duty is to retain the exact original prompt, subsequent decisions affecting that prompt, and additional requirements or corrections explicitly supplied by the user. The plan is an evolving, project/chat-scoped contract, not a replacement of the original. Existing durable conversation, amendment, plan and decision/checkpoint records are the source of truth; Sentinel must be able to recover and use their lineage after restart. User amendments supersede only conflicting requirements. Implementation decisions must be traceable and distinguished from user instructions, proposed changes and tested observations; no model decision grants new scope or authority. Sentinel independently checks JANUS's evolving plan and each relevant worker result against this lineage, protects unaffected requirements, detects contradictions, missing requirements and plan drift, and directs precise correction. Actual artifacts, tests and receipts remain essential to acceptance. This clarifies existing responsibilities; it does not assert that all persistence and checkpoint wiring already works. N06 audits and repairs the actual paths; N10 verifies real multi-turn amended-project behaviour.
+
 ## Workflow rules and target architecture
 
 1. User goal and exact amendments are durable and authoritative. Determine intent: answer, research, create, repair, modify or verify. Act when asked to act, within existing grants.
