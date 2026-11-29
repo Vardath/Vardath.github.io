@@ -5149,8 +5149,8 @@ class DeepThorTDesktop(tk.Tk):
                         return
                 self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))
                 large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000
-                from deepthort_local.production_intent import is_complete_project_request
-                complete_project=(request['mode']=='draft_plan' and is_complete_project_request(original))
+                from deepthort_local.production_intent import requires_mixed_roadmap
+                complete_project=(request['mode']=='draft_plan' and requires_mixed_roadmap(original))
                 if complete_project and not paths and not pictures:
                     # A short product brief can require many coordinated deliverables.
                     # Use the existing durable mixed roadmap rather than a code-only draft.

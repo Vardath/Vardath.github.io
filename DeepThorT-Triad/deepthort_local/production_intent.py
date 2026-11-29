@@ -24,3 +24,9 @@ def is_complete_project_request(text):
         if word=='video' and i+1<len(terms) and terms[i+1] in {'game','games'}:continue
         if word in _NONPROJECT or word in {'of','for','about','using','to','on','without','not','with','from','and'}:return False
     return False
+
+
+def requires_mixed_roadmap(text):
+    """Standalone products use the mixed route; X4 retains native mod preflight."""
+    from .agent_plan import project_kind
+    return is_complete_project_request(text) and project_kind(text)!='x4'

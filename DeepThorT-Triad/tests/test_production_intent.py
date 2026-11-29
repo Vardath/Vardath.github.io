@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
-from deepthort_local.production_intent import is_complete_project_request
+from deepthort_local.production_intent import is_complete_project_request,requires_mixed_roadmap
 
 class Composer:
     def __init__(self,value):self.value=value
@@ -24,6 +24,11 @@ class ProductionIntentTests(unittest.TestCase):
                      'How do I build a game?','Do not create a game','Redesign your own application',
                      '"Build a game" is a phrase','Create a project plan'):
             self.assertFalse(is_complete_project_request(text),text)
+
+    def test_specialized_x4_route_is_not_replaced(self):
+        self.assertTrue(is_complete_project_request('Create a Xenon PE mod for X4'))
+        self.assertFalse(requires_mixed_roadmap('Create a Xenon PE mod for X4'))
+        self.assertTrue(requires_mixed_roadmap('Build a complete 2D space game for Android'))
 
     def test_desktop_chat_submits_exact_plan_once_including_attachments(self):
         import desktop_app as app

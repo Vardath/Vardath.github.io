@@ -108,8 +108,8 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
     existing=store.get(ident,code_sha)
     if existing:return existing
     _,rows,_,_=hierarchies._checked(index,ident,request['prompt'])
-    from .production_intent import is_complete_project_request
-    complete_project=is_complete_project_request(request['prompt'])
+    from .production_intent import requires_mixed_roadmap
+    complete_project=requires_mixed_roadmap(request['prompt'])
     tasks={}
     for ordinal,start,end,section_sha,_,plan_json in rows:
         if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
