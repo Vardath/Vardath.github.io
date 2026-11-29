@@ -109,7 +109,30 @@ def _replacement(answer,old):
     return value
 
 
-def generate_fragment(client,*,session,request,old,validate,cancelled=None):
+def dependency_packet(observations,request):
+    """Read-only lookup over exact observed records, not invented interfaces."""
+    from .structured_source import strict_json
+    try:query=strict_json(request)
+    except ValueError as exc:raise StageError('Invalid dependency request JSON') from exc
+    if (not isinstance(query,dict) or set(query)!={'query','page'} or
+            not isinstance(query['query'],str) or not query['query'].strip() or
+            type(query['page']) is not int or query['page']<0):
+        raise StageError('Expected dependency query and nonnegative page')
+    needle=query['query'].strip().casefold()
+    records=[{'index':i,'record':item} for i,item in enumerate(observations)
+             if needle in json.dumps(item,ensure_ascii=False).casefold()]
+    evidence='\n'.join(json.dumps(row,ensure_ascii=False) for row in records)
+    pages=source_ranges(evidence,1000) if evidence else []
+    page=query['page']
+    if page>=max(1,len(pages)):raise StageError('Dependency page outside exact results')
+    return (needle,page),json.dumps({'query':query['query'],'page':page,
+        'pages':len(pages),'matches':len(records),'evidence_sha':sha(evidence),
+        'exact_record_text':pages[page][2] if pages else '',
+        'note':'Exact observed record text, potentially a portion of a long record; not proof of runtime compatibility.'},
+        ensure_ascii=False)
+
+
+def generate_fragment(client,*,session,request,old,validate,cancelled=None,observations=()):
     """Generate a complete fragment, retrying on concrete validation evidence.
 
     No lifetime attempt quota. Identical rejected candidates and repeated
@@ -121,15 +144,29 @@ def generate_fragment(client,*,session,request,old,validate,cancelled=None):
     rejected=set()
     failures={}
     attempt=0
+    requested=set()
+    retrieved=''
+    if observations:
+        request+=('\nIf an omitted dependency is needed, return only DEPENDENCY followed by one JSON object '
+                  'with literal query string and zero-based page integer; then inspect the exact evidence and '
+                  'return the complete requested source. Never invent an interface.')
     while True:
         _check_cancel(cancelled)
-        prompt=request+('\nCorrection needed: '+feedback[:600]+
+        prompt=request+retrieved+('\nCorrection needed: '+feedback[:600]+
                         f' (attempt {attempt+1})' if feedback else '')
         raw=None
         try:
             raw=_call(client,f'{session}-{attempt+1}-{sha(prompt)[:16]}',
                       prompt,MAX_REQUEST_OUTPUT_TOKENS)
             _check_cancel(cancelled)
+            if observations and raw.strip().startswith('DEPENDENCY '):
+                key,packet=dependency_packet(observations,raw.strip()[len('DEPENDENCY '):])
+                if key in requested:raise StageError('Repeated dependency query without implementation progress')
+                requested.add(key)
+                retrieved='\nEXACT DEPENDENCY EVIDENCE (read-only):\n'+packet
+                feedback=''
+                attempt+=1
+                continue
             candidate=_replacement(raw,old)
             evidence=validate(candidate)
         except ValueError as exc:
@@ -455,7 +492,7 @@ def stage_new_python(client,council,advisor,*,session,path,goal,scope,master_sha
             return new_names,new_interfaces
         accepted,(new_names,new_interfaces)=generate_fragment(client,
             session=f'{session}-unit-{i+1}',request=request,old='\n',
-            validate=validate,cancelled=cancelled)
+            validate=validate,cancelled=cancelled,observations=interfaces)
         names.update(new_names)
         interfaces.extend(new_interfaces)
         saved.append(accepted)
