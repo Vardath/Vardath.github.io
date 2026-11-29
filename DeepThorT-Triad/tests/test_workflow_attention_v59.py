@@ -78,6 +78,42 @@ class AttentionTests(unittest.TestCase):
         self.assertIsNone(finish(jobs.path,'sentinel',packet,response()))
         self.assertIsNone(choose(jobs.path,'sentinel'))
 
+    def test_reviewed_decisions_survive_restart_and_invalidate_old_review(self):
+        from test_corrective_coordination_v50 import CorrectiveCoordinationTests
+        from deepthort_local.workflow_attention import evidence
+        from deepthort_local.corrective_coordination import approved,requeue,consume
+        from deepthort_local.job_queue import JobStore
+        f=CorrectiveCoordinationTests();f.setUp();self.addCleanup(f.doCleanups)
+        item=f.propose_and_review()
+        reopened=JobStore(f.jobs.path)
+        packet=choose(reopened.path,'sentinel')
+        self.assertEqual(packet['bound']['job_id'],f.ident)
+        self.assertEqual(len(packet['corrections']),1)
+        decision=packet['corrections'][0]
+        self.assertEqual(decision['report_id'],item['receipt_sha'])
+        self.assertEqual(decision['state'],'approved')
+        self.assertFalse(decision['authority'])
+        self.assertFalse(decision['verified'])
+        observed=evidence(reopened.path,packet)
+        self.assertIn('The approved file obligation already specifies the owner field.',observed)
+        self.assertIn('Same scope and owner requirement, no new dependency or permission.',observed)
+        self.assertIn('not user amendments or proof of success',observed)
+        self.assertTrue(requeue(reopened,approved(reopened.path)[0],validate=lambda item:True))
+        self.assertIsNone(finish(reopened.path,'sentinel',packet,response()))
+        queued=reopened.get(f.ident)
+        reopened.change(f.ident,'running','Processing local job',allowed=('queued',))
+        attempt,contract=f.begin()
+        consume(reopened,queued,contract)
+        fresh=choose(reopened.path,'sentinel')
+        self.assertEqual(fresh['corrections'][0]['state'],'consumed')
+        self.assertEqual(fresh['corrections'][0]['observed_step_state'],'planned')
+        self.assertFalse(fresh['corrections'][0]['verified'])
+        # Invalid receipts must not become a supervisory finding.
+        with reopened._conn() as db:
+            db.execute("UPDATE corrective_assignments_v50 SET verdict_sha='invalid'")
+        self.assertIsNone(finish(reopened.path,'sentinel',fresh,response()))
+        self.assertIsNone(choose(reopened.path,'sentinel'))
+
     def test_no_finding_and_stale_or_cancelled_scope(self):
         packet=choose(self.f.jobs.path,'janus')
         empty=json.dumps({'kind':'none','finding':'','guidance':''})
