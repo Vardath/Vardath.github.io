@@ -30,6 +30,42 @@ def parse(answer):
     elif not data['finding'].strip() or not data['guidance'].strip():raise ValueError('Missing specific advice')
     return data
 
+def _instruction_lineage(job_db,bound):
+    """Recover authoritative instructions from the existing conversation ledger.
+
+    Validate the complete revision chain, including intermediate request identities.
+    Historical requests may have been superseded; their text remains immutable.
+    """
+    from .specification_amendments import sha,revision_matches
+    with closing(reader(Path(job_db).parent/'conversations.sqlite3',timeout=.15)) as db:
+        db.execute('BEGIN')
+        request=db.execute("SELECT * FROM conversation_requests WHERE id=?",(bound['request_id'],)).fetchone()
+        if not request or (request['project'],request['chat_id'],request['prompt'])!=(bound['project'],bound['chat_id'],bound['original']):
+            raise ValueError('Current instruction binding changed')
+        revision=db.execute("SELECT * FROM specification_amendments WHERE request_id=?",(request['id'],)).fetchone()
+        if not revision:
+            return {'root':request['prompt'],'history':[]}
+        root=db.execute("SELECT * FROM conversation_requests WHERE id=?",(revision['root_request_id'],)).fetchone()
+        if not root or (root['project'],root['chat_id'],root['mode'])!=(bound['project'],bound['chat_id'],'draft_plan'):
+            raise ValueError('Original instruction binding changed')
+        history=[dict(r) for r in db.execute("""SELECT * FROM specification_amendments
+            WHERE root_request_id=? AND ordinal<=? ORDER BY ordinal""",(root['id'],revision['ordinal']))]
+        parent=root['id']; amendments=[]
+        for n,row in enumerate(history,1):
+            effective=db.execute("SELECT * FROM conversation_requests WHERE id=?",(row['request_id'],)).fetchone()
+            amendments.append(row['amendment'])
+            if (not effective or (effective['project'],effective['chat_id'],effective['mode'])!=(bound['project'],bound['chat_id'],'draft_plan')
+                or row['ordinal']!=n or row['parent_request_id']!=parent or row['request_id']<=parent
+                or row['original_sha256']!=sha(root['prompt']) or row['amendment_sha256']!=sha(row['amendment'])
+                or row['effective_sha256']!=sha(effective['prompt'])
+                or not revision_matches(effective['prompt'],root['prompt'],amendments)):
+                raise ValueError('Instruction amendment lineage is inconsistent')
+            parent=row['request_id']
+        if parent!=request['id'] or len(history)!=revision['ordinal']:
+            raise ValueError('Instruction amendment lineage incomplete')
+        return {'root':root['prompt'],'history':history}
+
+
 def _scope(job_db,job_id):
     with closing(reader(job_db,timeout=.15)) as db:
         row=db.execute("SELECT id,approval_key,state FROM jobs WHERE id=? AND mode='build'",(job_id,)).fetchone()
@@ -47,15 +83,16 @@ def _scope(job_db,job_id):
              WHERE job_id=? ORDER BY sequence LIMIT 25""",(job_id,))]
     bound=live_scope(job_db,job_id,request_id,states=DUTY_STATES,timeout=.15)
     if not bound or bound['approval_key']!=key or not rows or len(rows)>24:return None
+    lineage=_instruction_lineage(job_db,bound)
     planned=[s for s in rows if s['state'] in ('planned','proposed')]
     focus=(planned[0]['path']+': '+planned[0]['description'])[:500] if planned else 'Verification of approved project outputs'
     progress={'phase':'production' if row['state'] in ('queued','running') else row['state'],
               'steps':[{**s,'description':s['description'][:500]} for s in rows]}
-    identity={'scope':signature(bound),'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
+    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
               'progress_sha':canonical_sha(rows),
               'phase':progress['phase'],'focus':focus}
     return {'key':canonical_sha(identity),'identity':identity,'bound':bound,'focus':focus,
-            'upcoming':planned[:3],'progress':progress}
+            'upcoming':planned[:3],'progress':progress,'lineage':lineage}
 
 def _safe_scope(job_db,job_id):
     try:return _scope(job_db,job_id)
@@ -112,10 +149,20 @@ def current(job_db,packet):
 
 def evidence(job_db,packet,*,include_preparation=True):
     bound=packet['bound'];original=bound['original'];focus=packet['focus']
+    lineage=packet['lineage']
     if len(original)>1400:
         from .recovery_council import select_source_section
-        original=('Original beginning (verbatim): '+original[:400]+'\nRelevant original (verbatim): '+
-                  select_source_section(original,focus,900))
+        from .amendment_context import revision_context
+        root=lineage['root']
+        amendments=revision_context(original,lineage['history'],focus,max_chars=850)
+        # Put authoritative corrections ahead of optional progress and memory
+        # so the subsequent core revision's bounded excerpt retains them.
+        if amendments:
+            original=(amendments+'\nOriginal beginning (verbatim): '+root[:350]+
+                      '\nRelevant original (verbatim): '+select_source_section(root,focus,400))
+        else:
+            original=('Original beginning (verbatim): '+root[:400]+'\nRelevant original (verbatim): '+
+                      select_source_section(root,focus,900))
     memory=[r for r in observe_memory_duties(job_db)['reports']
             if r['job_id']==bound['job_id'] and r['request_id']==bound['request_id']]
     peer=[{'role':r['role'],'result':r['result']} for r in _recent(job_db,packet) if r['result']['kind']=='advice']
@@ -172,7 +219,8 @@ def run_once(job_db,role,counsel,stopped):
     packet=choose(job_db,role)
     if not packet or stopped():return None
     answer=counsel.request(society=role,goal=packet['focus'],
-        problem='Independently anticipate the next useful action or material risk in this active approved project.',
+        problem=('Guard the exact original user instructions and subsequent explicit amendments; detect drift, contradictions and omissions, and identify a precise corrective action.' if role=='sentinel' else
+                 'Independently anticipate the next useful action or material risk in this active approved project.'),
         evidence=evidence(job_db,packet),initiative=True)
     if not answer or stopped():return None
     try:return finish(job_db,role,packet,answer)
