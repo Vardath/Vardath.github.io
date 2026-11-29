@@ -124,6 +124,32 @@ class ConversationWorkflowTests(unittest.TestCase):
         self.assertEqual(len(janus.actions()),1)
         self.assertEqual(reopened.get(req)['response'],f'Operation #{action} queued')
 
+    def test_recover_approved_action_origin_after_interrupted_chat_recording(self):
+        import sqlite3
+        from deepthort_local.janus_engine import JanusStore
+        janus=JanusStore(self.root/'janus.sqlite3')
+        project=str(self.project.resolve())
+        req=self.inbox.submit('chat-abc',project,'chat','Prepare report')
+        self.inbox.change(req,'responded','Existing application command selected',response='Operation selected')
+        args=dict(argv=['python','fixture.py'],cwd=project,label='Reviewed fixture',kind='tool',
+                  user_approved=True,conversation_request_id=req,conversation_chat_id='chat-abc')
+        action=janus.add_approved_action(**args)
+        # Simulate interruption before conversation receives returned action ID.
+        janus.update_action(action,'needs_attention',detail='Interrupted during process')
+        reopened=ConversationStore(self.inbox.path)
+        ledger=JanusStore(janus.path)
+        later=reopened.submit('chat-abc',project,'chat','What happened?')
+        history=reopened.prior_chat_exchanges(reopened.get(later),action_lookup=ledger.action,
+                                               action_recovery=ledger.action_for_conversation)
+        self.assertIn('"status": "needs_attention"',history[-1]['content'])
+        self.assertIsNone(reopened.get(req)['approved_action_id'])
+        self.assertIsNone(ledger.action_for_conversation(req,project,'other'))
+        self.assertIsNone(ledger.action_for_conversation(req,str(self.root),'chat-abc'))
+        with self.assertRaises(sqlite3.IntegrityError):ledger.add_approved_action(**args)
+        self.assertEqual(len(ledger.actions()),1)
+        with self.assertRaises(PermissionError):ledger.add_approved_action(**dict(args,user_approved=False))
+        with self.assertRaises(ValueError):ledger.add_approved_action(**dict(args,conversation_chat_id=None))
+
     def test_pending_message_survives_restart(self):
         ident=self.inbox.submit('chat-abc',str(self.project),'chat','Persist this')
         self.assertTrue(self.inbox.change(ident,'running','model busy',allowed=('pending',)))

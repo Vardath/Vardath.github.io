@@ -2340,7 +2340,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.github_draft_dialog import show
         show(self)
 
-    def _review_typed_tool(self,module,suffix,label,*,source=None,output=None):
+    def _review_typed_tool(self,module,suffix,label,*,source=None,output=None,request_id=None):
         # Fixed internal registry; no model-provided module or command.
         allowed={'spreadsheet_edit':('.xlsx','Spreadsheet: reviewed cell edit'),
                  'database_schema':('.sql','Database: reviewed schema'),
@@ -2570,8 +2570,16 @@ class DeepThorTDesktop(tk.Tk):
             script=ROOT/'deepthort_local'/(module+'.py');exclusion_file=self.inspection_exclusions.path
             guards=[snapshot_file(script),*plan['guards'],snapshot_file(Path(project)/output,kind='absent'),
                     snapshot_file(exclusion_file,kind='sha256' if exclusion_file.exists() else 'absent')]
+            origin={}
+            if request_id is not None:
+                saved=self.conversations.get(request_id)
+                if (not saved or saved['mode']!='chat' or saved['state']!='responded'
+                        or saved['project']!=project or self._project_key()!=project
+                        or saved['chat_id']!=self.current_chat or saved['approved_action_id'] is not None):
+                    raise ValueError('Original conversation scope or operation binding changed')
+                origin={'conversation_request_id':request_id,'conversation_chat_id':saved['chat_id']}
             action=self.janus.add_approved_action(argv=[sys.executable,'-I','-B',str(script),'--root',project,'--plan',json.dumps(plan,ensure_ascii=True)],
-                cwd=project,label=label,kind='tool',user_approved=True,input_guards=guards)
+                cwd=project,label=label,kind='tool',user_approved=True,input_guards=guards,**origin)
             self._log(f'JANUS reviewed operation #{action} queued; inspect receipt and output.')
             self._show_janus_status()
             return action
@@ -3416,13 +3424,13 @@ class DeepThorTDesktop(tk.Tk):
                     'Save the following candidate in the selected project and review '+action['label']+'?\n\n'+
                     payload.decode('utf-8')[:4000]+'\n\nThe existing full specification review and approval still apply.',parent=self):
                     with dest.open('xb') as stream:stream.write(payload)
-                    queued=self._review_typed_tool(*action['args'],source=relative,output=prepared['output'])
+                    queued=self._review_typed_tool(*action['args'],source=relative,output=prepared['output'],request_id=request_id)
                     if type(queued) is int and queued>0:approved_action_id=queued
                     answer=(f'Operation #{queued} queued for {prepared["output"]}; execution result pending.'
                             if queued else 'Specification saved at '+relative+'; operation was not queued.')
                 else:answer='Operation preparation declined. Nothing written or queued.'
             else:
-                result=invoke(self,action['id'],original)
+                result=invoke(self,action['id'],original,request_id=request_id)
                 if action['method']=='_review_typed_tool' and type(result) is int and result>0:
                     approved_action_id=result
                 answer=(f'Operation #{result} queued; execution result pending.' if approved_action_id is not None
@@ -5152,7 +5160,8 @@ class DeepThorTDesktop(tk.Tk):
                         self.events.put(('conversation_reply',ident,answer))
                         return
                     from deepthort_local.context_compaction import history_evidence
-                    prior_chat=self.conversations.prior_chat_exchanges(request,action_lookup=self.janus.action)
+                    prior_chat=self.conversations.prior_chat_exchanges(request,action_lookup=self.janus.action,
+                        action_recovery=self.janus.action_for_conversation)
                     exact=resolve(request['prompt'])
                     choice=exact
                     offered=candidates(request['prompt'],history=prior_chat) if not choice else []

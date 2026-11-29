@@ -185,7 +185,7 @@ def select_model(client,session,text,offered,*,history=()):
 
 COMPOSER_HANDLERS=frozenset({'_queue_input','_queue_independent_prompt','_queue_janus_instruction','_amend_project_specification','_queue_image','_queue_image_to_image','_queue_depth_image','_queue_pose_image','_queue_sketch_image','_plan_tools'})
 
-def invoke(ui,ident,original):
+def invoke(ui,ident,original,*,request_id=None):
     row=actions().get(ident)
     if row is None:raise ValueError('Unknown conversational action')
     method=row['method']
@@ -197,7 +197,9 @@ def invoke(ui,ident,original):
         return handler(brief=original)
     if method=='_review_typed_tool':
         supplied=typed_paths(original)
-        if supplied:return handler(*row['args'],**supplied)
+        kwargs=dict(row['kwargs'],**(supplied or {}))
+        if request_id is not None:kwargs['request_id']=request_id
+        return handler(*row['args'],**kwargs)
     return handler(*row['args'],**row['kwargs'])
 
 def typed_paths(original):

@@ -308,7 +308,7 @@ class ConversationStore:
                               ORDER BY id DESC LIMIT ?) ORDER BY id''',(chat_id,limit)).fetchall()
             return [dict(r) for r in rows]
 
-    def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None):
+    def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None, action_recovery=None):
         """Use the durable, completed chat turns in this exact project/thread.
 
         Command replies, generated artifacts and model responses use the same
@@ -316,8 +316,8 @@ class ConversationStore:
         not completed exchanges. No side effect is replayed or authorized.
         """
         with self._db() as db:
-            rows=db.execute("""SELECT prompt,response,approved_action_id FROM (
-                SELECT id,prompt,response,approved_action_id FROM conversation_requests
+            rows=db.execute("""SELECT id,prompt,response,detail,approved_action_id FROM (
+                SELECT id,prompt,response,detail,approved_action_id FROM conversation_requests
                 WHERE chat_id=? AND project=? AND id<? AND mode='chat'
                 AND state='responded' AND response!=''
                 ORDER BY id DESC LIMIT ?) ORDER BY id""",
@@ -329,12 +329,28 @@ class ConversationStore:
         for row in reversed(rows):
             response=row['response']
             action_id=row['approved_action_id']
-            if action_id is not None and action_lookup is not None:
+            action=None
+            if action_id is None and action_recovery is not None and row['detail'] in (
+                    'Existing application command requested','Existing application command selected',
+                    'Existing command result; see operation receipts'):
+                # An interruption after approval may leave only the origin
+                # in the action ledger. Match the stored request, not prose.
+                try:recovered=action_recovery(row['id'],request['project'],request['chat_id'])
+                except (OSError,ValueError,sqlite3.Error):recovered=None
+                if (isinstance(recovered,dict) and recovered.get('conversation_request_id')==row['id']
+                        and recovered.get('conversation_chat_id')==request['chat_id']
+                        and recovered.get('cwd')==request['project'] and recovered.get('kind')=='tool'
+                        and type(recovered.get('id')) is int and recovered['id']>0):
+                    action_id=recovered['id'];action=recovered
+            if action_id is not None and (action_lookup is not None or action is not None):
                 # Only host-bound IDs, not IDs parsed from model/chat text.
                 # Exact workspace, process kind and ID must agree.
-                try:action=action_lookup(action_id)
-                except (OSError,ValueError,sqlite3.Error):action=None
+                if action is None:
+                    try:action=action_lookup(action_id)
+                    except (OSError,ValueError,sqlite3.Error):action=None
                 if (isinstance(action,dict) and action.get('id')==action_id
+                        and action.get('conversation_request_id') in (None,row['id'])
+                        and action.get('conversation_chat_id') in (None,request['chat_id'])
                         and action.get('kind')=='tool' and action.get('cwd')==request['project']
                         and action.get('status') in ('approved','running','succeeded','failed','cancelled','paused','needs_attention')):
                     evidence={'action_id':action_id,'status':action['status'],

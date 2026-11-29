@@ -218,6 +218,9 @@ class ChatRoutingTests(unittest.TestCase):
         invoke(ui,'tool.word_document',command)
         ui._review_typed_tool.assert_called_once_with(*actions()['tool.word_document']['args'],
                                                       source='request.json',output='report.docx')
+        invoke(ui,'tool.word_document',command,request_id=17)
+        ui._review_typed_tool.assert_called_with(*actions()['tool.word_document']['args'],
+            source='request.json',output='report.docx',request_id=17)
         self.assertFalse(needs_typed_preparation(actions()['tool.word_document'],command))
         self.assertTrue(needs_typed_preparation(actions()['tool.word_document'],'Create a Word document about my project'))
         invoke(ui,'run_github_self_update','Redesign your own interface.')
