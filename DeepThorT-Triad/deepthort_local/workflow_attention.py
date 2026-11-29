@@ -66,13 +66,14 @@ def _instruction_lineage(job_db,bound):
         return {'root':root['prompt'],'history':history}
 
 
-def _accepted_corrections(db,job_id):
+def _accepted_corrections(db,job_id,job_db):
     """Read exact reviewed decisions from the existing authoritative job ledger.
 
     A consumed assignment records dispatch, not successful production or a
     changed user requirement. Invalid receipts are never model evidence.
     """
-    from .corrective_coordination import checked_review
+    from .corrective_coordination import checked_review,dispatch_outcome
+    has_dispatch=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='corrective_dispatch_v63'").fetchone()
     rows=db.execute("""SELECT c.*,s.path AS step_path,s.state AS step_state,
         s.outcome AS step_outcome FROM corrective_assignments_v50 c
         JOIN job_steps s ON s.job_id=c.job_id AND s.id=c.step_id
@@ -82,11 +83,16 @@ def _accepted_corrections(db,job_id):
     for row in rows:
         p=checked_review(row)
         v=json.loads(row['verdict'])
+        outcome=None
+        if row['state']=='consumed':
+            dispatch=(db.execute("SELECT * FROM corrective_dispatch_v63 WHERE report_id=?",(row['report_id'],)).fetchone()
+                      if has_dispatch else None)
+            outcome=dispatch_outcome(job_db,row,dispatch)
         decisions.append({'report_id':p['report_id'],'contract_sha':p['contract_sha'],
             'step_id':p['step_id'],'path':row['step_path'],'proposal_sha':row['proposal_sha'],
             'verdict_sha':row['verdict_sha'],'proposal':p['decision'],'review':v['decision'],
             'state':row['state'],'observed_step_state':row['step_state'],
-            'observed_outcome_sha':canonical_sha(row['step_outcome']),
+            'observed_outcome_sha':canonical_sha(row['step_outcome']),'retry_outcome':outcome,
             'authority':False,'verified':False})
     return decisions
 
@@ -101,6 +107,8 @@ def _correction_context(decisions,focus,budget=850):
         line=(d['path']+' | '+d['state']+' | observed step '+d['observed_step_state']+
               '\nJANUS reason: '+d['proposal']['reason']+'\nGuidance: '+d['proposal']['guidance']+
               '\nSentinel reason: '+d['review']['reason']+'\n')
+        if d['retry_outcome'] is not None:
+            line+='Exact retry observation: '+d['retry_outcome']['status']+'; runtime success not established.\n'
         if len(result)+len(line)>budget:
             # The exact complete decisions remain in the ledger and are
             # bound by hash. Label any bounded context, never imply completeness.
@@ -126,7 +134,7 @@ def _scope(job_db,job_id):
         else:return None
         rows=[dict(r) for r in db.execute("""SELECT id,path,description,state FROM job_steps
              WHERE job_id=? ORDER BY sequence LIMIT 25""",(job_id,))]
-        corrections=_accepted_corrections(db,job_id)
+        corrections=_accepted_corrections(db,job_id,job_db)
     bound=live_scope(job_db,job_id,request_id,states=DUTY_STATES,timeout=.15)
     if not bound or bound['approval_key']!=key or not rows or len(rows)>24:return None
     lineage=_instruction_lineage(job_db,bound)
