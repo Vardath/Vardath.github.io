@@ -201,7 +201,7 @@ def stage_new_document(client,council,advisor,*,session,path,goal,scope,master_s
             review(f'Structured unit {i+1}: {unit}\n{fragment}','code')
             return new_observed
         fragment,observed=generate_fragment(client,session=f'{session}-document-{i+1}',
-            request=request,old='\n',validate=validate,cancelled=cancelled)
+            request=request,old='\n',validate=validate,cancelled=cancelled,observations=records)
         fragments.append(fragment)
     assembled,_=assemble(suffix,envelope,fragments)
     validate_source(path,assembled)
