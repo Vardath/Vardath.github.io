@@ -37,7 +37,7 @@ def folders(root,state):
     root=Path(root).resolve(strict=True);state=Path(state).resolve(strict=True)
     if state!=root/'state' or linked(state):raise ValueError('Expected installed state')
     parent=state/'interface-self-updates'
-    if linked(parent):raise ValueError('Linked interface update directory')
+    if os.path.lexists(parent) and linked(parent):raise ValueError('Linked interface update directory')
     parent.mkdir(exist_ok=True)
     return root,parent
 

@@ -12,9 +12,30 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 SKIP_DIRS = frozenset({'.git', '.venv', 'venv', 'node_modules', 'models', 'dist',
-                       'build', '__pycache__', '.next', '.cache', '.idea', '.vs'})
-MAX_READ_BYTES = 180_000
-MAX_WRITE_BYTES = 220_000
+                       'build', '__pycache__', '.next', '.cache', '.idea', '.vs',
+                       'state','runtime','backups','site-packages'})
+def materialization_budget():
+    """Memory-based per-text-operation allowance, not a project size limit.
+    Keep room for Tk, AST parsing, diffs and simultaneous model processes.
+    Large sources may require streaming/section access instead of loading all bytes.
+    """
+    try:
+        if os.name=='nt':
+            import ctypes
+            from .win_cpu_cap import MemoryStatus
+            m=MemoryStatus();m.dwLength=ctypes.sizeof(m)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):raise OSError('RAM query failed')
+            available=int(m.ullAvailPhys)
+        else:
+            available=os.sysconf('SC_AVPHYS_PAGES')*os.sysconf('SC_PAGE_SIZE')
+        return max(1024*1024,min(available//32,2**31-2))
+    except (OSError,ValueError,AttributeError,ImportError):
+        return 8*1024*1024
+
+# Compatibility for existing one-shot readers. This is an observed RAM budget,
+# not a cap on the number of files or the total size of a project.
+MAX_READ_BYTES = materialization_budget()
+MAX_WRITE_BYTES = MAX_READ_BYTES
 _NO_EXPECTATION = object()
 
 class WorkspaceError(ValueError):
@@ -37,7 +58,7 @@ def safe_target(root: str | Path, relative: str, *, must_exist: bool = False) ->
     current=base
     for part in rel.parts:
         current=current/part
-        if current.is_symlink():
+        if current.is_symlink() or (current.exists() and getattr(current.lstat(),'st_file_attributes',0)&0x400):
             raise WorkspaceError('Symlink paths are not approved edit targets')
     target = (base / rel).resolve(strict=False)
     try:
@@ -51,7 +72,7 @@ def safe_target(root: str | Path, relative: str, *, must_exist: bool = False) ->
     return target
 
 
-def list_project_files(root: str | Path, *, limit: int = 600) -> list[str]:
+def list_project_files(root: str | Path, *, limit: int | None = None) -> list[str]:
     base = Path(root).resolve(strict=True)
     if not base.is_dir():
         raise WorkspaceError('Project folder is missing')
@@ -65,18 +86,16 @@ def list_project_files(root: str | Path, *, limit: int = 600) -> list[str]:
             path = Path(directory) / filename
             if path.is_symlink() or not path.is_file():
                 continue
-            if path.stat().st_size > MAX_READ_BYTES:
-                continue
             result.append(path.relative_to(base).as_posix())
-            if len(result) >= limit:
+            if limit is not None and len(result) >= limit:
                 return result
     return result
 
 
 def read_project_file(root: str | Path, relative: str) -> str:
     target = safe_target(root, relative, must_exist=True)
-    if target.stat().st_size > MAX_READ_BYTES:
-        raise WorkspaceError('File too large for the gaming-safe code preview')
+    if target.stat().st_size > materialization_budget():
+        raise WorkspaceError('Source needs a streamed/section read at current available memory')
     try:
         text = target.read_text(encoding='utf-8')
     except (UnicodeError, OSError) as exc:
@@ -112,8 +131,8 @@ def apply_approved_file(root: str | Path, relative: str, contents: str,
                         backup_root: str | Path, *,
                         expected_existing_sha=_NO_EXPECTATION) -> Path:
     """Write only after GUI approval, with a time-stamped backup of an existing file."""
-    if not isinstance(contents, str) or not contents.strip() or len(contents.encode('utf-8')) > MAX_WRITE_BYTES:
-        raise WorkspaceError('Proposed file is empty or exceeds 220 KB')
+    if not isinstance(contents, str) or not contents.strip() or len(contents.encode('utf-8')) > materialization_budget():
+        raise WorkspaceError('Empty source or insufficient current memory for a full-text write; use smaller staged operations')
     target = safe_target(root, relative)
     if target.exists() and (not target.is_file() or target.is_symlink()):
         raise WorkspaceError('Target is not a regular, non-symlink file')

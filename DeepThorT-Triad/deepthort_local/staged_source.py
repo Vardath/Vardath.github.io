@@ -16,10 +16,8 @@ import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
-MAX_RANGE=1400
-MAX_RANGES=132
-MAX_OUTPUT=220000
-MAX_SOURCE=180000
+from .workspace import materialization_budget
+MAX_RANGE=1400  # inference packet size, not a source size ceiling
 
 
 class StageError(ValueError):
@@ -31,27 +29,27 @@ def sha(text):
 
 
 def source_ranges(source,limit=MAX_RANGE):
-    if not source or '\x00' in source or len(source.encode('utf-8'))>MAX_SOURCE:
+    if not source or '\x00' in source or len(source.encode('utf-8'))>materialization_budget():
         raise StageError('Invalid bounded source for decomposition')
     result=[]
     start=0
     buffer=''
-    for line in source.splitlines(keepends=True):
-        if len(line)>limit:
-            raise StageError('A single source line exceeds decomposition context; split it explicitly')
-        if buffer and len(buffer)+len(line)>limit:
-            result.append((start,start+len(buffer),buffer))
-            start+=len(buffer)
-            buffer=''
-        buffer+=line
+    for original_line in source.splitlines(keepends=True):
+        for offset in range(0,len(original_line),limit):
+            line=original_line[offset:offset+limit]
+            if buffer and len(buffer)+len(line)>limit:
+                result.append((start,start+len(buffer),buffer))
+                start+=len(buffer)
+                buffer=''
+            buffer+=line
     if buffer:result.append((start,start+len(buffer),buffer))
-    if not result or len(result)>MAX_RANGES or ''.join(x[2] for x in result)!=source:
-        raise StageError('Source decomposition exceeds bounded range count')
+    if not result or ''.join(x[2] for x in result)!=source:
+        raise StageError('Source decomposition failed exact reconstruction')
     return result
 
 
 def validate_source(path,source):
-    if not source.strip() or '\x00' in source or len(source.encode('utf-8'))>MAX_OUTPUT:
+    if not source.strip() or '\x00' in source or len(source.encode('utf-8'))>materialization_budget():
         raise StageError('Assembled source is empty, binary or too large')
     suffix=PurePosixPath(path).suffix.casefold()
     try:
@@ -116,6 +114,22 @@ def stage_existing(client,council,advisor,*,session,path,goal,scope,master_sha,s
     if not goal.strip() or len(goal)>1000 or not scope.strip() or len(scope)>2600:
         raise StageError('Decomposition needs a bounded exact approved objective and source context')
     spans=source_ranges(source)
+    # If the approved goal explicitly names Python methods/functions, restrict
+    # editing to those exact AST spans. Unnamed or ambiguous goals still scan
+    # every range. No inferred function name silently excludes source.
+    targets=[]
+    if PurePosixPath(path).suffix.casefold()=='.py':
+        named=set(re.findall(r'(?:function|method)\s+([A-Za-z_]\w*)\b|\x60([A-Za-z_]\w*)\x60',goal))
+        names={x or y for x,y in named}
+        if names:
+            try:
+                tree=ast.parse(source);offsets=[0]
+                for line in source.splitlines(keepends=True):offsets.append(offsets[-1]+len(line))
+                nodes=[n for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
+                if {n.name for n in nodes}==names and len(nodes)==len(names):
+                    targets=[(offsets[min([n.lineno]+[d.lineno for d in n.decorator_list])-1],
+                              offsets[n.end_lineno]) for n in nodes]
+            except (SyntaxError,ValueError,IndexError):targets=[]
     identity=sha(json.dumps({'schema':'staged-source-v1','path':path,'goal':goal,
                             'scope':scope,'master':master_sha,'source':sha(source)},
                            sort_keys=True,ensure_ascii=False))
@@ -125,10 +139,15 @@ def stage_existing(client,council,advisor,*,session,path,goal,scope,master_sha,s
     result=[]
     range_receipts=[]
     changes=0
+    tail=''
     for i,(start,end,old) in enumerate(spans):
         _check_cancel(cancelled)
+        if targets and not any(start<b and end>a for a,b in targets):
+            result.append(old);tail=(tail+old)[-220:]
+            range_receipts.append({'start':start,'end':end,'length':len(old),'action':None})
+            continue
         if stage:stage(f'JANUS decomposing {path}: source range {i+1}/{len(spans)}')
-        adjacent=('PRECEDING CONTEXT (read-only):\n'+''.join(result)[-220:]
+        adjacent=('PRECEDING CONTEXT (read-only):\n'+tail
                   +'\nFOLLOWING CONTEXT (read-only):\n'+source[end:end+220])
         evidence=(prefix+f'\nEXACT SOURCE RANGE {i+1}/{len(spans)} chars {start}:{end}; '
                   f'SHA-256 {sha(old)}\n'+adjacent+'\nEDITABLE RANGE ONLY:\n'+old)
@@ -141,7 +160,7 @@ def stage_existing(client,council,advisor,*,session,path,goal,scope,master_sha,s
                             evidence_sha=range_id,prompt=plan_prompt,stage=stage))
         _check_cancel(cancelled)
         if mode=='KEEP':
-            result.append(old)
+            result.append(old);tail=(tail+old)[-220:]
             range_receipts.append({'start':start,'end':end,'length':len(old),'action':None})
             continue
         review(f'Change only source range {i+1}: {action}','plan')
@@ -168,7 +187,7 @@ def stage_existing(client,council,advisor,*,session,path,goal,scope,master_sha,s
         if accepted is None:
             raise StageError(f'Source range {i+1} could not be corrected: {feedback[:300]}')
         _check_cancel(cancelled)
-        result.append(accepted)
+        result.append(accepted);tail=(tail+accepted)[-220:]
         range_receipts.append({'start':start,'end':end,'length':len(accepted),'action':action})
         changes+=1
     assembled=''.join(result)

@@ -34,7 +34,7 @@ def select_history(rows,prompt,budget):
     Restore chronological order so later user corrections follow earlier text.
     """
     pairs=exchanges(rows)
-    remaining=min(MAX_HISTORY_CHARS,max(0,budget))
+    remaining=max(0,budget)
     selected=[];seen=set()
     query=words(prompt[:8000])
     if not pairs:return []
@@ -51,7 +51,9 @@ def select_history(rows,prompt,budget):
         size=len(u['content'])+len(a['content'])
         if size>remaining or any(len(x['content'])>8000 for x in (u,a)):continue
         seen.add(identity);selected.append(i);remaining-=size
-        if len(selected)>=MAX_HISTORY_PAIRS:break
+        # Actual request message count still limits the transport. Do not
+        # impose a separate three-exchange recall ceiling.
+        if len(selected)>=5:break
     return [{'role':row['role'],'content':row['content']}
             for i in sorted(selected) for row in pairs[i]]
 

@@ -60,8 +60,8 @@ def set_policy(path: Path, enabled: bool) -> dict:
 def _sha(path: Path) -> str | None:
     if not path.exists():
         return None
-    if not path.is_file() or path.is_symlink() or path.stat().st_size > MAX_READ_BYTES:
-        raise GrantError('Existing target is not an eligible bounded regular file')
+    if not path.is_file() or path.is_symlink() or getattr(path.lstat(),'st_file_attributes',0)&0x400:
+        raise GrantError('Existing target is not an eligible regular file')
     h = hashlib.sha256()
     with path.open('rb') as stream:
         for block in iter(lambda: stream.read(65536), b''):

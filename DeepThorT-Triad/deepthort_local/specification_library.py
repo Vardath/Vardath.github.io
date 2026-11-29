@@ -357,8 +357,6 @@ class SpecificationIndex:
                 # merely because the model repeats a previously accepted step.
                 continue
             new[key]=step
-        if len(new)>24:
-            raise PlanError('Corrected section exceeds 24 model-authored file entries')
         if new==own:return False
         if reviewer:reviewer(proposal,original[rows[ordinal][1]:rows[ordinal][2]])
         def combined(own_steps):

@@ -101,8 +101,6 @@ class SourceCheckpoints:
             if reason!='approval_baseline':raise CheckpointError('Incorrect baseline reason')
         elif not existing:
             raise CheckpointError('No original project baseline; source cannot be versioned safely')
-        if len(existing)>=MAX_CHECKPOINTS:
-            raise CheckpointError('Checkpoint quota reached; manual archival is required')
         if existing and (existing[0]['plan_sha256']!=plan or
                          existing[0]['project']!=str(project)):
             raise CheckpointError('Approved source scope changed since baseline')
@@ -120,8 +118,6 @@ class SourceCheckpoints:
             except UnicodeError as exc:raise CheckpointError('Binary source file cannot be checkpointed') from exc
             if '\x00' in text:raise CheckpointError('Binary source file cannot be checkpointed')
             total+=len(data)
-            if total>MAX_SCOPE_BYTES:
-                raise CheckpointError('Total source checkpoint exceeds 4 MB limit')
             sha=_digest(data)
             scope[rel]=sha
             objects[sha]=data

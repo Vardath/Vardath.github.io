@@ -15,17 +15,13 @@ import sqlite3
 import stat
 from pathlib import Path
 from contextlib import closing
-from .workspace import safe_target,SKIP_DIRS,MAX_READ_BYTES
+from .workspace import safe_target,SKIP_DIRS,materialization_budget
 
-MAX_FILES=2048
-MAX_BYTES=32*1024*1024
-MAX_ENTRIES=16000
-MAX_SYMBOLS=200
-MAX_IMPORTS=100
-INDEX_SCHEMA=4
+# Total repository size is not a retrieval packet limit. Keep all metadata
+# on disk; only materializing a single file requires RAM admission.
+INDEX_SCHEMA=5
 from .repository_formats import SUFFIXES as EXTRA_SUFFIXES, parse as parse_format
 SUPPORTED_SUFFIXES={'.py'}|EXTRA_SUFFIXES
-MAX_REFERENCES=300
 SKIP=set(SKIP_DIRS)|{'state','backups','cache','vendor','site-packages','env'}
 _SECRET_NAMES={'secrets.py','credentials.py','passwords.py','local_settings.py','settings_local.py'}
 
@@ -52,9 +48,10 @@ def _read(root,relative,exclude):
     for piece in Path(relative).parts:
         cursor=cursor/piece
         if _linked(cursor):raise ValueError('Linked repository path')
-    if target.stat().st_size>MAX_READ_BYTES:raise ValueError('Source exceeds index size bound')
-    with target.open('rb') as stream:data=stream.read(MAX_READ_BYTES+1)
-    if len(data)>MAX_READ_BYTES:raise ValueError('Source exceeds index size bound')
+    allowance=materialization_budget()
+    if target.stat().st_size>allowance:raise ValueError('Source requires streamed inspection at current memory budget')
+    with target.open('rb') as stream:data=stream.read(allowance+1)
+    if len(data)>allowance:raise ValueError('Source changed or exceeds current materialization budget')
     return data
 
 def _parse(data):
@@ -68,7 +65,6 @@ def _parse(data):
     imports=[]
     def visit(body,prefix=''):
         for node in body:
-            if len(symbols)>=MAX_SYMBOLS:return
             if isinstance(node,(ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)):
                 name=prefix+node.name
                 # Signature only; multiline headers use AST-derived arguments,
@@ -90,14 +86,12 @@ def _parse(data):
     try:visit(tree.body)
     except (ValueError,RecursionError):return {'symbols':[],'imports':[],'references':[],'parse':'unparsed','schema':INDEX_SCHEMA}
     for node in ast.walk(tree):
-        if len(imports)>=MAX_IMPORTS:break
         if isinstance(node,ast.Import):
-            imports.extend({'module':a.name,'name':'','level':0,'line':node.lineno} for a in node.names[:MAX_IMPORTS-len(imports)])
+            imports.extend({'module':a.name,'name':'','level':0,'line':node.lineno} for a in node.names)
         elif isinstance(node,ast.ImportFrom):
-            imports.extend({'module':node.module or '','name':a.name,'level':node.level,'line':node.lineno} for a in node.names[:MAX_IMPORTS-len(imports)])
+            imports.extend({'module':node.module or '','name':a.name,'level':node.level,'line':node.lineno} for a in node.names)
     references=[]
     for node in ast.walk(tree):
-        if len(references)>=MAX_REFERENCES:break
         if not isinstance(node,ast.Call):continue
         target=node.func;parts=[]
         while isinstance(target,ast.Attribute) and len(parts)<8:
@@ -126,9 +120,8 @@ class RepositoryIndex:
         def check():
             if cancelled and cancelled():raise IndexCancelled('Repository scan cancelled')
         with closing(sqlite3.connect(self.path,timeout=5)) as db:
-            cached={p:(sha,meta) for p,sha,meta in db.execute(
-                'SELECT path,sha,metadata FROM repo_python_files WHERE project=?',(key,))}
-            rows=[];total=0;entries=0;complete=True;reused=0
+            db.execute('CREATE TEMP TABLE staged_repo(path TEXT PRIMARY KEY,sha TEXT NOT NULL,metadata TEXT NOT NULL)')
+            count=0;total=0;complete=True;reused=0
             pending=[root]
             while pending:
                 check()
@@ -140,11 +133,8 @@ class RepositoryIndex:
                     with os.scandir(directory) as scan:
                         for entry in scan:
                             check()
-                            entries+=1
-                            if entries>MAX_ENTRIES:complete=False;break
                             children.append(entry)
                 except OSError:complete=False;continue
-                if entries>MAX_ENTRIES:break
                 for entry in sorted(children,key=lambda e:e.name.casefold()):
                     check()
                     path=Path(entry.path);rel=path.relative_to(root).as_posix()
@@ -153,30 +143,26 @@ class RepositoryIndex:
                         if _linked(path):continue
                         if entry.is_dir(follow_symlinks=False):pending.append(path);continue
                         if not entry.is_file(follow_symlinks=False) or path.suffix.casefold() not in SUPPORTED_SUFFIXES:continue
-                        size=path.stat().st_size
-                        if size>MAX_READ_BYTES:complete=False;continue
-                        if len(rows)>=MAX_FILES or total+size>MAX_BYTES:complete=False;break
                         raw=_read(root,rel,exclude)
-                        if total+len(raw)>MAX_BYTES:complete=False;break
                     except (OSError,ValueError):complete=False;continue
                     total+=len(raw);sha=hashlib.sha256(raw).hexdigest()
-                    old=cached.get(rel)
+                    old=db.execute('SELECT sha,metadata FROM repo_python_files WHERE project=? AND path=?',(key,rel)).fetchone()
                     if old and old[0]==sha and json.loads(old[1]).get('schema')==INDEX_SCHEMA:meta=old[1];reused+=1
                     else:
                         parsed=_parse(raw) if path.suffix.casefold()=='.py' else parse_format(raw,path.suffix.casefold())
                         parsed['schema']=INDEX_SCHEMA
                         meta=json.dumps(parsed,ensure_ascii=False)
-                    rows.append((key,rel,sha,meta))
-                else:continue
-                break
+                    db.execute('INSERT INTO staged_repo VALUES(?,?,?)',(rel,sha,meta))
+                    count+=1
             check()
+            db.commit()
             with db:
                 db.execute('BEGIN IMMEDIATE')
                 db.execute('DELETE FROM repo_python_files WHERE project=?',(key,))
-                db.executemany('INSERT INTO repo_python_files VALUES(?,?,?,?)',rows)
+                db.execute('INSERT INTO repo_python_files SELECT ?,path,sha,metadata FROM staged_repo',(key,))
                 db.execute('INSERT OR REPLACE INTO repo_python_status VALUES(?,?,?,?)',
-                           (key,int(complete),len(rows),total))
-            return {'files':len(rows),'bytes':total,'reused':reused,'complete':complete}
+                           (key,int(complete),count,total))
+            return {'files':count,'bytes':total,'reused':reused,'complete':complete}
 
     def _current_rows(self,project,exclude,cancelled):
         root=Path(project).resolve(strict=True)

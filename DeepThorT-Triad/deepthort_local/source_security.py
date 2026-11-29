@@ -10,11 +10,9 @@ import stat
 import sys
 import time
 
-MAX_FILES=1000
-MAX_ENTRIES=12000
-MAX_FILE=180000
-MAX_BYTES=24_000_000
-MAX_FINDINGS=200
+from .workspace import materialization_budget
+# Retain all findings. A source that cannot currently be materialized is
+# explicitly omitted/inconclusive, not silently reported as secure.
 SKIP={'state','backups','cache','vendor','site-packages','env','venv','node_modules','models','dist','build','__pycache__','runtime'}
 SECRET_NAMES={'secrets.py','credentials.py','passwords.py','local_settings.py','settings_local.py'}
 
@@ -51,8 +49,9 @@ def identity(s):
 def read_source(path):
     if linked(path) or not path.is_file():raise ValueError('Unsafe source file')
     before=path.stat()
-    if before.st_size>MAX_FILE:raise ValueError('Source file exceeds bound')
-    with path.open('rb') as stream:raw=stream.read(MAX_FILE+1)
+    allowance=materialization_budget()
+    if before.st_size>allowance:raise ValueError('Source requires streamed scan at current memory budget')
+    with path.open('rb') as stream:raw=stream.read(allowance+1)
     if linked(path) or len(raw)!=before.st_size or identity(path.stat())!=identity(before):
         raise ValueError('Source changed during read')
     return raw
@@ -64,7 +63,6 @@ def inventory(root,exclude,*,inspect=None):
     def fail(error):raise error
     for directory,dirs,names in os.walk(root,followlinks=False,onerror=fail):
         base=Path(directory);entries+=len(dirs)+len(names)
-        if entries>MAX_ENTRIES:raise ValueError('Source inventory exceeds entry bound')
         kept=[]
         for name in sorted(dirs):
             path=base/name;rel=path.relative_to(root).as_posix()
@@ -76,10 +74,8 @@ def inventory(root,exclude,*,inspect=None):
             path=base/name;rel=path.relative_to(root).as_posix()
             if excluded(rel,exclude) or linked(path) or not path.is_file():
                 omitted+=1;continue
-            if path.stat().st_size>MAX_FILE:omitted+=1;continue
-            if len(files)>=MAX_FILES:raise ValueError('Source inventory exceeds file bound')
+            if path.stat().st_size>materialization_budget():omitted+=1;continue
             raw=read_source(path);total+=len(raw)
-            if total>MAX_BYTES:raise ValueError('Source inventory exceeds total byte bound')
             files[rel]=hashlib.sha256(raw).hexdigest()
             if inspect is not None:inspect(rel,raw)
     if not files:raise ValueError('No eligible Python source')
@@ -142,7 +138,7 @@ def scan(root,plan):
         except (SyntaxError,ValueError,UnicodeError,RecursionError):
             unparsed+=1;return
         count+=len(items)
-        findings.extend(dict(item,path=rel) for item in items[:max(0,MAX_FINDINGS-len(findings))])
+        findings.extend(dict(item,path=rel) for item in items)
     actual=inventory(root,plan['exclude'],inspect=inspect)
     if actual!=plan['inventory'] or inventory(root,plan['exclude'])!=actual:
         raise ValueError('Reviewed source inventory changed')

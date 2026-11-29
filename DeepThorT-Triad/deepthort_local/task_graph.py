@@ -267,8 +267,6 @@ class TaskGraphStore:
             raise GraphError('No persisted requirement provenance supplied')
         if not same_workspace(provenance.get('root_project'),job['project']):
             raise GraphError('Requirements were indexed for another workspace')
-        if len(provenance['requirements'])>128:
-            raise GraphError('Requirement graph provenance exceeds bounded cap')
         local={step['path'].casefold():step for step in steps}
         order={step['path'].casefold():idx for idx,step in enumerate(steps)}
         with self._db() as db:

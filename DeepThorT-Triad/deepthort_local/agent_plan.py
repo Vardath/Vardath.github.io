@@ -232,8 +232,8 @@ def parse_build_plan(text: str, project: str | Path, *, request: str = '',
     if not isinstance(data, dict) or set(data) != {'files'}:
         raise PlanError('Plan must contain only a "files" array')
     steps = data['files']
-    if not isinstance(steps, list) or not 1 <= len(steps) <= 24:
-        raise PlanError('Plan requires 1..24 files')
+    if not isinstance(steps,list) or not steps or (not fragment and len(steps)>24):
+        raise PlanError('Plan requires model-authored files; use indexed milestones for more than 24 in a single execution job')
     paths = set()
     validated = []
     x4 = project_kind(request) == 'x4'
