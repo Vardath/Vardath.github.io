@@ -306,6 +306,21 @@ class RoadmapCase(unittest.TestCase):
             self.index.handoff_candidates(30,original,self.project,'other-chat')
         self.assertEqual(self.jobs.items(str(self.project)),[])
 
+    def test_multisection_handoff_never_silently_discards_unmapped_candidates(self):
+        original='Create a modular utility.\n'+('Preserve every component requirement.\n'*95)
+        candidates=[{'path':f'part_{i}.py','description':f'Implement component {i}'} for i in range(25)]
+        model=Mock()
+        model.completed_exchange.return_value=None
+        model.chat.return_value=json.dumps({'files':[candidates[0]]})
+        with self.assertRaisesRegex(PlanError,'unresolved ordinary candidate'):
+            generate_indexed_plan(model,self.index,31,'multi-handoff',original,self.project,
+                hierarchy=self.hierarchy,chat_id=self.chat,reviewer=lambda *_:None,
+                handoff_steps=candidates)
+        self.assertGreater(self.index.status(31,original)['sections'],1)
+        self.assertEqual(self.index.handoff_candidates(31,original,self.project,self.chat),candidates)
+        self.assertFalse(self.hierarchy.has_roadmap(31))
+        self.assertEqual(self.jobs.items(str(self.project)),[])
+
     def test_25_files_spanning_sections_no_longer_hit_single_plan_cap(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td); project=p/'workspace';project.mkdir()
