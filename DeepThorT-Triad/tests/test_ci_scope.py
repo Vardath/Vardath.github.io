@@ -1,0 +1,67 @@
+"""Regression coverage for exact-diff verification routing."""
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+import ci_scope as scope
+
+
+class VerificationScopeTests(unittest.TestCase):
+    def test_documentation_only_needs_no_runtime_tests(self):
+        self.assertEqual(scope.select([scope.ROOT+'RESTRICTION_REMOVAL_PROGRESS.md']),('docs',[]))
+
+    def test_source_generation_runs_only_its_regressions(self):
+        mode,tests=scope.select([scope.ROOT+'deepthort_local/staged_source.py',
+                                 scope.ROOT+'RESTRICTION_REMOVAL_PROGRESS.md'])
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),{'test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
+
+    def test_changed_regression_only(self):
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_staged_source_v61.py']),
+                         ('focused',['test_staged_source_v61.py']))
+
+    def test_mixed_known_components_union_their_suites(self):
+        a=scope.ROOT+'deepthort_local/staged_source.py'
+        b=scope.ROOT+'deepthort_local/response_continuation.py'
+        mode,tests=scope.select([a,b])
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),set(scope.select([a])[1])|set(scope.select([b])[1]))
+
+    def test_gui_only_and_mixed_gui_changes(self):
+        gui=scope.ROOT+'deepthort_local/ui_help.py'
+        self.assertEqual(scope.select([gui]),('gui',[]))
+        mode,tests=scope.select([gui,scope.ROOT+'deepthort_local/staged_source.py'])
+        self.assertEqual(mode,'focused')
+        self.assertIn('test_interface_acceptance.py',tests)
+        self.assertIn('test_lattice_ui.py',tests)
+
+    def test_unclassified_and_shared_changes_fail_closed(self):
+        for path in ('desktop_app.py','triad_openvino_worker.py','deepthort_local/client.py','requirements-documents.txt','tests/fixtures/new.json'):
+            self.assertEqual(scope.select([scope.ROOT+path]),('full',[]))
+        self.assertEqual(scope.detect('', 'head'),'full')
+        self.assertEqual(scope.select([]),('full',[]))
+
+    def test_git_diff_compares_base_to_actual_tested_tree(self):
+        with patch.object(scope.subprocess,'check_output',return_value=b'DeepThorT-Triad/RESTRICTION_REMOVAL_PROGRESS.md\0') as call:
+            self.assertEqual(scope.detect('base','tested-merge'),'docs')
+        self.assertEqual(call.call_args.args[0],['git','diff','--no-renames','--name-only','-z','base','tested-merge','--'])
+
+    def test_ci_routing_and_manifest_are_valid(self):
+        mode,tests=scope.select(['.github/workflows/deepthort-triad.yml',scope.ROOT+'ci_scope.py'])
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.CI_TESTS)
+        for name in scope.KNOWN_TESTS|scope.CI_TESTS:
+            self.assertTrue((Path(__file__).parent/name).is_file(),name)
+
+    def test_runner_invokes_only_explicit_selected_suites(self):
+        with patch.object(scope.subprocess,'run') as run:
+            scope.run_focused(['test_staged_source_v61.py'])
+        self.assertEqual(run.call_count,1)
+        self.assertEqual(run.call_args.args[0][-2:],['test_staged_source_v61.py','-v'])
+        self.assertTrue(run.call_args.kwargs['check'])
+
+    def test_runner_refuses_empty_or_invalid_selection(self):
+        for tests in ([],['../outside.py'],['test_missing_scope_fixture.py']):
+            with self.assertRaises(ValueError):scope.run_focused(tests)
+
+
+if __name__=='__main__':unittest.main()
