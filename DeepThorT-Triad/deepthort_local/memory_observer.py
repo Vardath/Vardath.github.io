@@ -141,8 +141,13 @@ class MemoryObserver:
                         if result and result['selected']:
                             self._emit('memory_conversation_findings',count=len(result['selected']))
                     except Exception as exc:
+                        # A type alone cannot locate the failure. Record only
+                        # source callsites, not private prompt or reply contents.
+                        from traceback import extract_tb
+                        frames=extract_tb(exc.__traceback__)
                         self._emit('memory_conversation_deferred' if transient_recall(exc) else 'memory_conversation_failed',
-                                   error_type=type(exc).__name__)
+                                   error_type=type(exc).__name__,
+                                   callsites=[{'function':f.name,'line':f.lineno} for f in frames[-8:]])
             with self._cv:
                 if self._closed:return
                 if not self._pending:
