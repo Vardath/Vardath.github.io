@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 SCHEMA = 'deepthort-latest-test-v1'
-ALLOWED = frozenset({'shared_cap','triad_residency','triad_inference','concurrent_status','janus_core','triad_collaboration','production_review','task_memory','portable_skills','portable_procedures','local_mcp','mcp_calls','task_mcp','mcp_stdio','memory_governance','live_memory','application_workflow','speech_backend','visual_backend','video_render','multimedia_core','memory_core','memory_observer','workflow_doctrine','delegation','team_delegation','project_assignment','five_model_acceptance','native_model_benchmark'})
+ALLOWED = frozenset({'shared_cap','triad_residency','triad_inference','concurrent_status','janus_core','triad_collaboration','production_review','task_memory','portable_skills','portable_procedures','local_mcp','mcp_calls','task_mcp','mcp_stdio','memory_governance','live_memory','application_workflow','speech_backend','visual_backend','video_render','multimedia_core','memory_core','memory_observer','workflow_doctrine','delegation','team_delegation','project_assignment','five_model_acceptance','native_model_benchmark','native_planning','source_update','state_health'})
 STATUSES = frozenset({'passed', 'failed', 'blocked', 'inconclusive', 'cancelled'})
 
 
@@ -66,7 +66,7 @@ def check_record(name: str, status: str, detail: str, *, evidence: dict | None =
 
 
 def run_checks(definition: dict, checks: dict[str, Callable[[], dict]],
-               *, cancelled=None, notify=None, clock=None) -> dict:
+               *, cancelled=None, notify=None, clock=None, checkpoint=None) -> dict:
     """Run fixed probes in manifest order; isolate per-probe failures.
 
     `checks` is constructed by the app; the manifest never provides Python
@@ -74,8 +74,18 @@ def run_checks(definition: dict, checks: dict[str, Callable[[], dict]],
     """
     if not isinstance(definition, dict) or definition.get('schema') != SCHEMA:
         raise LatestTestError('Invalid latest test definition')
+    for name in definition['checks']:
+        if name not in ALLOWED or name not in checks:
+            raise LatestTestError('A required built-in probe is unavailable: '+str(name))
     started = (clock or time.monotonic)()
     results = []
+    def snapshot(outcome):
+        return {'schema':SCHEMA,'test_id':definition['id'],'title':definition['title'],
+                'completed_utc':datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                'outcome':outcome,'results':list(results),
+                'pending_checks':definition['checks'][len(results):],
+                'elapsed_seconds':round(max(0,(clock or time.monotonic)()-started),2)}
+    if checkpoint:checkpoint(snapshot('in_progress'))
     for name in definition['checks']:
         if name not in ALLOWED or name not in checks:
             raise LatestTestError('A required built-in probe is unavailable: ' + str(name))
@@ -83,23 +93,25 @@ def run_checks(definition: dict, checks: dict[str, Callable[[], dict]],
             results.append(check_record(name, 'cancelled', 'User stopped the latest test'))
             break
         if notify: notify(name)
+        tick=(clock or time.monotonic)()
         try:
             found = checks[name]()
             if not isinstance(found, dict): raise LatestTestError('Probe returned no structured result')
             item = check_record(name, found.get('status'), found.get('detail', ''),
                                 evidence=found.get('evidence') if isinstance(found.get('evidence'), dict) else {})
         except Exception as error:
-            item = check_record(name, 'failed', 'Probe error: ' + type(error).__name__ + ': ' + str(error)[:300])
+            import traceback
+            frame=traceback.extract_tb(error.__traceback__)[-1]
+            item=check_record(name,'failed','Probe error: '+type(error).__name__+
+                ' at '+Path(frame.filename).name+':'+str(frame.lineno)+': '+str(error)[:240])
+        item['elapsed_seconds']=round(max(0,(clock or time.monotonic)()-tick),2)
         results.append(item)
+        if checkpoint:checkpoint(snapshot('in_progress'))
     statuses = [item['status'] for item in results]
-    outcome = ('cancelled' if 'cancelled' in statuses else 'failed' if 'failed' in statuses
+    outcome = ('cancelled' if 'cancelled' in statuses or (cancelled and cancelled.is_set()) else 'failed' if 'failed' in statuses
                else 'blocked' if 'blocked' in statuses else 'inconclusive' if 'inconclusive' in statuses
                else 'passed')
-    return {'schema': SCHEMA, 'test_id': definition['id'],
-            'title': definition['title'],
-            'completed_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-            'outcome': outcome, 'results': results,
-            'elapsed_seconds': round(max(0, (clock or time.monotonic)()-started), 2)}
+    return snapshot(outcome)
 
 
 def save_result(folder: str | Path, result: dict) -> Path:

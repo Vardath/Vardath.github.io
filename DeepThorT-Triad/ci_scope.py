@@ -48,7 +48,74 @@ for modules,tests in GROUPS:
 KNOWN_TESTS=frozenset().union(*MAPPING.values())
 CI_TESTS=frozenset({'test_ci_scope.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 
-def select(paths):
+DESKTOP_PLANNING_TESTS=frozenset({
+    'test_agent_plan.py','test_hierarchical_planning_v25.py','test_model_planning_v13.py',
+    'test_planning_attempts_v15.py','test_source_backed_planning_v57.py',
+    'test_x4_budgeted_planning_v109.py','test_desktop_planning_handoff.py'})
+
+def desktop_planning_signature(source):
+    """Exclude only the known planning regions, preserving all unrelated bytes.
+
+    A missing or ambiguous marker fails closed. The ordinary chat branch is
+    compared separately because the planner helpers may move around it.
+    """
+    anchors=[
+        ("                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000\n",
+         "                # Full self-development projects use the existing unlimited\n"),
+        ("                        original_evidence=x4_evidence_for_prompt(report)\n",
+         "                        record(STATE,'desktop','x4_plan_evidence_budgeted',\n"),
+        ("                if not large_spec and len(prompt)>MAX_INFERENCE_PROMPT:\n",
+         "                if cancelled():return\n                session=request['chat_id']"),
+        ("                            except (OSError,ValueError,__import__('sqlite3').Error):pass\n",
+         "                if request['mode']=='chat' and not large_spec:\n                    from deepthort_local.chat_capabilities import chat_context\n"),
+        ("                            answer+='\\n\\nCollaborative review was not run (context, gaming priority or council availability). No online research or job execution was performed by this route.'\n",
+         "                if cancelled():return\n                self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))")
+    ]
+    for start,end in anchors:
+        if source.count(start)!=1 or source.count(end)!=1:return None
+        i=source.index(start)+len(start)
+        j=source.index(end,i)
+        source=source[:i]+'<exact-planning-region>\n'+source[j:]
+    return source
+
+def desktop_planning_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_planning_signature(version(base))
+        new=desktop_planning_signature(version(head))
+        return old is not None and old==new
+    except (OSError,ValueError,subprocess.SubprocessError):return False
+
+OPERATIONAL_TESTS=frozenset({
+    'test_latest_acceptance_v53.py','test_operational_probe.py','test_production_review_v11.py',
+    'test_live_memory_v22.py','test_multimedia_core_probe.py','test_diagnostics_v31.py',
+    'test_diagnostics_council_v52.py','test_secret_redaction_ability.py'})
+OPERATIONAL_PATHS={ROOT+x for x in ('LATEST_TEST.json','deepthort_local/operational_probe.py',
+    'deepthort_local/latest_acceptance.py','deepthort_local/production_review_probe.py',
+    'deepthort_local/live_memory_probe.py','deepthort_local/multimedia_core_probe.py',
+    'deepthort_local/flight_recorder.py')}
+
+def diagnostic_signature(source):
+    start='    def _run_latest_test(self):\n'
+    end='    def _stop_latest_test(self):\n'
+    if source is None or source.count(start)!=1 or source.count(end)!=1:return None
+    i=source.index(start)+len(start)
+    j=source.index(end,i)
+    return source[:i]+'<exact-latest-test-region>\n'+source[j:]
+
+def desktop_operational_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=diagnostic_signature(desktop_planning_signature(version(base)))
+        new=diagnostic_signature(desktop_planning_signature(version(head)))
+        return old is not None and old==new
+    except (OSError,ValueError,subprocess.SubprocessError):return False
+
+def select(paths,*,desktop_planning=False,desktop_operational=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -60,9 +127,15 @@ def select(paths):
             selected.update(CI_TESTS)
         elif path in GUI:
             gui=True
+        elif path==ROOT+'desktop_app.py' and desktop_planning:
+            selected.update(DESKTOP_PLANNING_TESTS)
+        elif path==ROOT+'desktop_app.py' and desktop_operational:
+            selected.update(DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS)
+        elif path in OPERATIONAL_PATHS:
+            selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
@@ -80,8 +153,14 @@ def changed_paths(base,head):
                                 stderr=subprocess.DEVNULL,timeout=30)
     return [os.fsdecode(p) for p in raw.split(b'\0') if p]
 
+def select_diff(base,head):
+    paths=changed_paths(base,head)
+    desktop=ROOT+'desktop_app.py' in paths
+    return select(paths,desktop_planning=desktop and desktop_planning_only(base,head),
+        desktop_operational=desktop and desktop_operational_only(base,head))
+
 def detect(base,head):
-    try:return classify(changed_paths(base,head))
+    try:return select_diff(base,head)[0]
     except (OSError,ValueError,subprocess.SubprocessError):return 'full'
 
 def run_focused(tests):
@@ -99,7 +178,7 @@ if __name__=='__main__':
     else:
         mode,tests='full',[]
         if os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch':
-            try:mode,tests=select(changed_paths(os.environ.get('BASE_SHA',''),os.environ.get('HEAD_SHA','')))
+            try:mode,tests=select_diff(os.environ.get('BASE_SHA',''),os.environ.get('HEAD_SHA',''))
             except (OSError,ValueError,subprocess.SubprocessError):pass
         print('Verification scope:',mode,'; required regression suites:',tests)
         with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as out:

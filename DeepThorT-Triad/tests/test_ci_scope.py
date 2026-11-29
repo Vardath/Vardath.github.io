@@ -40,6 +40,35 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.detect('', 'head'),'full')
         self.assertEqual(scope.select([]),('full',[]))
 
+    def test_desktop_planning_scope_preserves_unrelated_content(self):
+        source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text(encoding='utf-8')
+        signature=scope.desktop_planning_signature(source)
+        self.assertIsNotNone(signature)
+        local=source.replace("                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000\n",
+                             "                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000\n                # scoped planning edit\n",1)
+        self.assertEqual(scope.desktop_planning_signature(local),signature)
+        self.assertNotEqual(scope.desktop_planning_signature(local+'\n# unrelated edit\n'),signature)
+        self.assertIsNone(scope.desktop_planning_signature('unknown desktop layout'))
+        self.assertEqual(scope.select([scope.ROOT+'desktop_app.py']),('full',[]))
+        with patch.object(scope,'changed_paths',return_value=[scope.ROOT+'desktop_app.py']), \
+             patch.object(scope,'desktop_planning_only',return_value=True):
+            mode,tests=scope.select_diff('base','head')
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.DESKTOP_PLANNING_TESTS)
+        for name in tests:self.assertTrue((Path(__file__).parent/name).is_file(),name)
+
+    def test_latest_test_scope_only_covers_the_known_method(self):
+        source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text(encoding='utf-8')
+        signature=scope.diagnostic_signature(scope.desktop_planning_signature(source))
+        self.assertIsNotNone(signature)
+        local=source.replace('    def _run_latest_test(self):\n','    def _run_latest_test(self):\n        # diagnostic fixture\n',1)
+        self.assertEqual(scope.diagnostic_signature(scope.desktop_planning_signature(local)),signature)
+        self.assertNotEqual(scope.diagnostic_signature(scope.desktop_planning_signature(local+'\n# unrelated\n')),signature)
+        mode,tests=scope.select([scope.ROOT+'LATEST_TEST.json'])
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.OPERATIONAL_TESTS)
+        for name in tests:self.assertTrue((Path(__file__).parent/name).is_file(),name)
+
     def test_git_diff_compares_base_to_actual_tested_tree(self):
         with patch.object(scope.subprocess,'check_output',return_value=b'DeepThorT-Triad/RESTRICTION_REMOVAL_PROGRESS.md\0') as call:
             self.assertEqual(scope.detect('base','tested-merge'),'docs')

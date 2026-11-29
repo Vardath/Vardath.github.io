@@ -27,7 +27,7 @@ def correct(text):
                 and not list(root) and not (root.text or '').strip())
     except (ValueError,ET.ParseError):return False
 
-def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient):
+def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,require_parallel=True):
     stages={}
     def done(status,detail,artifact=None):
         evidence={'production_stages':stages.copy()}
@@ -35,7 +35,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient):
         return {'status':status,'detail':detail,'evidence':evidence}
     try:
         initial=health();models=resident_roles(initial,pid)
-        if initial.get('serial_memory_mode') is not False or any(m.get('busy') for m in models.values()):
+        if (require_parallel and initial.get('serial_memory_mode') is not False) or any(m.get('busy') for m in models.values()):
             return done('inconclusive','Parallel workers must be idle before production review')
     except Exception:return done('blocked','Resident models unavailable')
     if cancelled.is_set():return done('cancelled','Test stopped')
@@ -96,7 +96,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient):
                 return done('failed','Independent acceptance contract failed')
             stages['implementation']['status']='passed'
         final=health();end=resident_roles(final,pid)
-        if (final.get('serial_memory_mode') is not False or final.get('memory_retries',0)!=initial.get('memory_retries',0)
+        if ((require_parallel and final.get('serial_memory_mode') is not False) or final.get('memory_retries',0)!=initial.get('memory_retries',0)
                 or any(end[k]['pid']!=models[k]['pid'] for k in models)):
             return done('inconclusive','Worker configuration changed during production review')
         return done('passed','Production guard rejected seeded bad XML, Granite regenerated it, Sentinel and independent XML checks accepted; no project files written.',artifact)

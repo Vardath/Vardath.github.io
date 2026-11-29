@@ -255,6 +255,72 @@ class RoadmapCase(unittest.TestCase):
             self.assertEqual(len(store.milestone(index,1,original,1)['steps']),12)
             self.assertEqual(len(store.milestone(index,1,original,2)['steps']),12)
 
+    def test_ordinary_overflow_handoff_keeps_all_files_and_exact_source(self):
+        from deepthort_local.agent_plan import IndexedPlanRequired,build_plan_prompt,generate_model_plan
+        from deepthort_local.plan_continuation import PlanContinuation
+        original='Create a modular Python utility with thirty independent components.'
+        candidates=[{'path':f'part_{i:02d}.py','description':f'Implement component {i}'} for i in range(30)]
+        client=Mock()
+        client.completed_exchange.return_value=None
+        client.chat.return_value=json.dumps({'files':candidates})
+        reviews=[]
+        def review(items,section=''):
+            reviews.append((items,section))
+        prompt=build_plan_prompt(original)
+        with self.assertRaises(IndexedPlanRequired) as handoff:
+            generate_model_plan(client,'ordinary',original,self.project,prompt,
+                allow_indexed=True,continuation=PlanContinuation(self.root),reviewer=review)
+        client.chat.reset_mock()
+        answer,steps=generate_indexed_plan(client,self.index,29,'indexed',original,self.project,
+            hierarchy=self.hierarchy,chat_id=self.chat,reviewer=review,
+            handoff_steps=handoff.exception.steps)
+        self.assertIn('hierarchy_ready',json.loads(answer))
+        self.assertEqual(steps,[])
+        self.assertEqual(self.index.merged_steps(29,original),candidates)
+        self.assertEqual(self.index.status(29,original)['pending'],0)
+        self.assertEqual([items[0] for items,section in reviews if section==original],candidates)
+        self.assertEqual(self.jobs.items(str(self.project)),[])
+        status=self.hierarchy.status(self.index,29,original)
+        self.assertGreater(status['milestones_total'],1)
+        self.assertEqual(self.hierarchy.milestone(self.index,29,original,1)['master_steps'],candidates)
+        # Same exact durable handoff after restart requires no further inference.
+        self.index=SpecificationIndex(self.index.path)
+        self.hierarchy=HierarchicalPlanStore(self.hierarchy.path)
+        answer2,_=generate_indexed_plan(client,self.index,29,'indexed',original,self.project,
+            hierarchy=self.hierarchy,chat_id=self.chat,reviewer=review)
+        self.assertEqual(json.loads(answer2),json.loads(answer))
+        client.chat.assert_not_called()
+
+    def test_handoff_requires_review_and_retains_rejected_candidates(self):
+        original='Implement a modular utility.'
+        candidates=[{'path':f'part_{i}.py','description':f'Implement component {i}'} for i in range(25)]
+        def reject(items,section):
+            raise PlanError('Independent review rejected candidate')
+        with self.assertRaisesRegex(PlanError,'Independent review rejected'):
+            generate_indexed_plan(Mock(),self.index,30,'handoff',original,self.project,
+                hierarchy=self.hierarchy,chat_id=self.chat,reviewer=reject,handoff_steps=candidates)
+        self.assertEqual(self.index.handoff_candidates(30,original,self.project,self.chat),candidates)
+        self.assertEqual(self.index.status(30,original)['reviewed'],0)
+        self.assertFalse(self.hierarchy.has_roadmap(30))
+        with self.assertRaises(PlanError):
+            self.index.handoff_candidates(30,original,self.project,'other-chat')
+        self.assertEqual(self.jobs.items(str(self.project)),[])
+
+    def test_multisection_handoff_never_silently_discards_unmapped_candidates(self):
+        original='Create a modular utility.\n'+('Preserve every component requirement.\n'*95)
+        candidates=[{'path':f'part_{i}.py','description':f'Implement component {i}'} for i in range(25)]
+        model=Mock()
+        model.completed_exchange.return_value=None
+        model.chat.return_value=json.dumps({'files':[candidates[0]]})
+        with self.assertRaisesRegex(PlanError,'unresolved ordinary candidate'):
+            generate_indexed_plan(model,self.index,31,'multi-handoff',original,self.project,
+                hierarchy=self.hierarchy,chat_id=self.chat,reviewer=lambda *_:None,
+                handoff_steps=candidates)
+        self.assertGreater(self.index.status(31,original)['sections'],1)
+        self.assertEqual(self.index.handoff_candidates(31,original,self.project,self.chat),candidates)
+        self.assertFalse(self.hierarchy.has_roadmap(31))
+        self.assertEqual(self.jobs.items(str(self.project)),[])
+
     def test_25_files_spanning_sections_no_longer_hit_single_plan_cap(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td); project=p/'workspace';project.mkdir()

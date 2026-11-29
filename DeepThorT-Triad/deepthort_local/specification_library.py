@@ -58,6 +58,11 @@ class SpecificationIndex:
                 CREATE TABLE IF NOT EXISTS specification_index (
                   request_id INTEGER PRIMARY KEY, source_sha256 TEXT NOT NULL,
                   character_count INTEGER NOT NULL, section_count INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS ordinary_plan_handoffs (
+                  request_id INTEGER PRIMARY KEY, source_sha256 TEXT NOT NULL,
+                  project TEXT NOT NULL, chat_id TEXT NOT NULL,
+                  evidence_sha256 TEXT NOT NULL, candidates_json TEXT NOT NULL,
+                  candidates_sha256 TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS specification_review_domains (
                   request_id INTEGER PRIMARY KEY, domain TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS specification_sections (
@@ -228,6 +233,48 @@ class SpecificationIndex:
         if any(sha(original[a:b])!=digest for _,a,b,digest,_,_ in rows):
             raise ValueError('Indexed specification section differs from stored original')
         return rows
+
+    def handoff_candidates(self,request_id,original,project,chat_id,evidence='',*,steps=()):
+        """Retain every candidate, bound to the original request and workspace.
+
+        A handoff is not an indexed section review or an approval.
+        """
+        from .workspace import materialization_budget
+        project=str(Path(project).resolve())
+        identity=(sha(original),project,chat_id,sha(evidence))
+        if not chat_id:raise PlanError('Ordinary-plan handoff requires a durable chat identity')
+        self._verified_rows(request_id,original)
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT source_sha256,project,chat_id,evidence_sha256,candidates_json,candidates_sha256 '
+                           'FROM ordinary_plan_handoffs WHERE request_id=?',(request_id,)).fetchone()
+            if row:
+                if tuple(row[:4])!=identity or sha(row[4])!=row[5]:
+                    raise PlanError('Saved ordinary-plan handoff identity changed; candidates retained')
+                if steps and json.dumps(list(steps),ensure_ascii=False,separators=(',',':'))!=row[4]:
+                    raise PlanError('Saved ordinary-plan handoff candidates changed; reconcile before replacing')
+                payload=row[4]
+            elif steps:
+                payload=json.dumps(list(steps),ensure_ascii=False,separators=(',',':'))
+                if len(payload.encode('utf-8'))>materialization_budget():
+                    raise PlanError('Ordinary-plan handoff exceeds current materialization budget')
+                checked=parse_build_plan(json.dumps({'files':list(steps)},ensure_ascii=False),
+                    project,request=original,fragment=True,inspected_evidence=evidence)
+                if checked!=list(steps):raise PlanError('Ordinary-plan handoff differs from validated paths')
+                db.execute('INSERT INTO ordinary_plan_handoffs VALUES (?,?,?,?,?,?,?)',
+                           (request_id,*identity,payload,sha(payload)))
+            else:return []
+        if len(payload.encode('utf-8'))>materialization_budget():
+            raise PlanError('Saved ordinary-plan handoff exceeds current materialization budget')
+        candidates=json.loads(payload)
+        checked=parse_build_plan(json.dumps({'files':candidates},ensure_ascii=False),
+            project,request=original,fragment=True,inspected_evidence=evidence)
+        if checked!=candidates:raise PlanError('Saved ordinary-plan handoff paths changed')
+        return checked
+
+    def has_handoff(self,request_id):
+        with self._db() as db:
+            return db.execute('SELECT 1 FROM ordinary_plan_handoffs WHERE request_id=?',(request_id,)).fetchone() is not None
 
     def status(self, request_id: int, original: str) -> dict:
         rows=self._verified_rows(request_id,original)
@@ -608,7 +655,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                           stage=None, cancelled=None, hierarchy=None, chat_id: str = '',
                           continuous: bool = False,
                           neural_council: bool = False, inspected_evidence: str = '',
-                          guidance_getter=None, checkpoint=None, council_provider=None, geometry_report=None, reviewer=None, prior_steps=(), amendments=(), memory_provider=None, operation_memory=None) -> tuple[str,list[dict]]:
+                          guidance_getter=None, checkpoint=None, council_provider=None, geometry_report=None, reviewer=None, prior_steps=(), amendments=(), memory_provider=None, operation_memory=None, handoff_steps=()) -> tuple[str,list[dict]]:
     """Consume exact sections; never substitute partial coverage for full approval.
 
     Each invocation remains bounded; successful sections resume from SQLite on
@@ -618,11 +665,37 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         raise ValueError('Planning attempts must be 1..40')
     index.index(request_id,original)
     index.ensure_review_domain(request_id,original)
-    if chat_id:
+    if chat_id and not handoff_steps and not index.has_handoff(request_id):
         inherited=index.inherit_exact_progress(request_id,original,project,chat_id)
         if inherited and stage:
             stage(f'Recovered {inherited} already reviewed large-document sections '
                   'from exact matching local historical state; not a build approval')
+    transferred=[]
+    if handoff_steps or index.has_handoff(request_id):
+        if hierarchy is None or not reviewer:
+            raise PlanError('Ordinary-plan handoff requires indexed milestones and independent exact-section review')
+        transferred=index.handoff_candidates(request_id,original,project,chat_id,
+                                            inspected_evidence,steps=handoff_steps)
+        if index.status(request_id,original)['sections']==1:
+            row=index.next_section(request_id,original)
+            if row:
+                # The entire original specification is one exact section.
+                # Review each preserved candidate against that section, then
+                # atomically attach it to the index. No inferred provenance.
+                if cancelled and cancelled():raise PlanError('Planning stopped; handoff remains saved')
+                def review_handoff(steps,section):
+                    for item in steps:
+                        if cancelled and cancelled():raise PlanError('Planning stopped; handoff remains saved')
+                        reviewer([item],section)
+                    if cancelled and cancelled():raise PlanError('Planning stopped; handoff remains saved')
+                index.save_response(request_id,original,row['ordinal'],
+                    json.dumps({'files':transferred},ensure_ascii=False),project=project,
+                    inspected_evidence=inspected_evidence,reviewer=review_handoff)
+                if stage:stage(f'Indexed all {len(transferred)} ordinary candidates against the exact original section')
+        else:
+            # Multi-section handoffs retain their candidates durably; each
+            # section must independently assign model-authored provenance.
+            prior_steps=[*prior_steps,*transferred]
     x4 = project_kind(original) == 'x4'
     if x4 and (hierarchy is None or not hierarchy.has_roadmap(request_id)):
         retired = index.recover_x4_draft(request_id, original)
@@ -731,6 +804,13 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         raise PlanError(f'Large specification stored without truncation: {progress["reviewed"]}/{progress["sections"]} '
                         f'sections reviewed; {progress["pending"]} still require model inspection. '
                         'No complete plan or executable work approved. Retry to continue saved progress.')
+    if transferred:
+        mapped={step['path'].casefold():step for step in index.merged_steps(request_id,original)}
+        missing=[step['path'] for step in transferred if mapped.get(step['path'].casefold())!=step]
+        if missing:
+            raise PlanError(f'Indexed handoff retains {len(missing)} unresolved ordinary candidate(s); '
+                            'exact section reconciliation is required before milestone approval. '
+                            'No candidate was silently discarded.')
     # The indexed source is now a master specification, not a file-stage plan.
     # A hierarchy must be explicitly reviewed and approved one milestone at a
     # time; never bypass the old 24-stage queue by submitting one giant job.

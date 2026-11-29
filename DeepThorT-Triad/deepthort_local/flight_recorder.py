@@ -246,6 +246,10 @@ def export_diagnostics(state, destination, *, app_root=None, app_state=None):
     try:
         with zipfile.ZipFile(temp_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
             z.writestr('summary.json',json.dumps(summary,indent=2,ensure_ascii=False,default=str))
+            latest=state/'latest-tests'/'latest.json'
+            if latest.is_file() and latest.stat().st_size<=65536:
+                try:z.writestr('latest-test.json',json.dumps(scrub(json.loads(latest.read_text('utf-8'))),indent=2,ensure_ascii=False))
+                except (OSError,ValueError,TypeError):pass
             logs=state/'logs'
             if logs.is_dir():
                 for item in sorted(logs.glob('*.jsonl*')):

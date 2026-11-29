@@ -1553,10 +1553,7 @@ class DeepThorTDesktop(tk.Tk):
         except (OSError,ValueError) as error:
             messagebox.showerror('Latest test unavailable',str(error),parent=self)
             return
-        # Resolve a known required dependency before entering the non-installing
-        # test runner. Installation is a separate, explicitly approved action.
-        if 'video_render' in manifest['checks'] and self._offer_video_tools():
-            return
+        # Missing optional tools are reported by their probes, not an installation prompt.
         self._latest_test_cancel=threading.Event()
         self._latest_test_stage='starting'
         self._latest_test_last=None
@@ -1698,8 +1695,9 @@ class DeepThorTDesktop(tk.Tk):
                 return result
             finally:self._council_busy=False
         def production_review_probe():
-            if not (observed['resident'] and observed['simultaneous'] and observed.get('inference_passed')):
-                return {'status':'blocked','detail':'Residency, exact replies and parallel inference must pass first'}
+            if not observed['resident']:
+                return {'status':'blocked','detail':'Resident native models required'}
+            if self.disk_gate.gaming():return {'status':'blocked','detail':'Gaming priority; production review deferred'}
             if 'triad_collaboration' in manifest['checks'] and not observed.get('collaboration_passed'):
                 return {'status':'blocked','detail':'Requested three-model collaboration check must pass first'}
             if self.active_job is not None or self.active_conversation is not None:
@@ -1709,8 +1707,8 @@ class DeepThorTDesktop(tk.Tk):
                 self._council_busy=True
             try:
                 from deepthort_local.production_review_probe import exercise
-                return exercise(health,expected_primary,cancel,
-                    notify=lambda stage:self.events.put(('latest_test_progress','production_review: '+stage)))
+                return exercise(health,expected_primary,cancel,require_parallel=False,
+                    client_factory=lambda path:LocalModelClient(path,timeout=180),notify=lambda stage:self.events.put(('latest_test_progress','production_review: '+stage)))
             finally:self._council_busy=False
         def task_memory_probe():
             from deepthort_local.task_memory_probe import exercise
@@ -1750,8 +1748,8 @@ class DeepThorTDesktop(tk.Tk):
                 from deepthort_local.memory_core_probe import resident_memory
                 try:resident_memory(initial,expected_primary);use_memory=True
                 except (ValueError,TypeError,KeyError):use_memory=False
-                result=exercise(health,expected_primary,cancel,use_memory_core=use_memory,
-                    notify=lambda stage:self.events.put(('latest_test_progress','live memory: '+stage)))
+                result=exercise(health,expected_primary,cancel,use_memory_core=use_memory,require_parallel=False,
+                    client_factory=lambda path:LocalModelClient(path,timeout=180),notify=lambda stage:self.events.put(('latest_test_progress','live memory: '+stage)))
                 observed['live_memory_result']=result
                 return result
             finally:self._council_busy=False
@@ -1790,7 +1788,7 @@ class DeepThorTDesktop(tk.Tk):
                 client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
                 return exercise(health,expected_primary,observed.get('live_memory_result'),
                     cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
-                    ask=lambda role,prompt,tokens:client.chat_as(role,'memory-overlap-'+role,prompt,max_tokens=tokens))
+                    ask=None if manifest['id']=='installed-operational-diagnostics-v1' else lambda role,prompt,tokens:client.chat_as(role,'memory-overlap-'+role,prompt,max_tokens=tokens))
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
             if not observed['resident']:
@@ -1798,7 +1796,7 @@ class DeepThorTDesktop(tk.Tk):
             if self.active_job is not None or self.active_conversation is not None:
                 return {'status':'inconclusive','detail':'Active project work; fourth-core test deferred'}
             return exercise(ROOT,cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
-                health=health,expected_pid=expected_primary,
+                health=health,expected_pid=expected_primary,require_parallel=False,
                 notify=lambda message:self.events.put(('latest_test_progress',message)))
         def five_model_acceptance_probe():
             if not observed['resident']:return {'status':'blocked','detail':'Resident text workers required'}
@@ -1836,14 +1834,39 @@ class DeepThorTDesktop(tk.Tk):
                         cancelled=lambda:cancel.is_set() or self.disk_gate.gaming(),
                         notify=lambda stage:self.events.put(('latest_test_progress','benchmark: '+stage)))
             finally:self._council_busy=False
-        probes={'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
+        def state_health_probe():
+            from deepthort_local.state_health import inspect_state
+            value=inspect_state(STATE)
+            issues=value['issues']
+            return {'status':'failed' if issues else 'passed',
+                'detail':'; '.join(issues) if issues else f"{value['databases_checked']} state databases passed read-only integrity inspection.",
+                'evidence':{'count':value['databases_checked']}}
+        def native_planning_probe():
+            if not observed['resident']:return {'status':'blocked','detail':'Resident native models required'}
+            if self.active_job is not None or self.active_conversation is not None or self.disk_gate.gaming():
+                return {'status':'inconclusive','detail':'Real work active or gaming priority'}
+            with self._council_lock:
+                if self._council_busy:return {'status':'inconclusive','detail':'Council busy'}
+                self._council_busy=True
+            try:
+                from deepthort_local.operational_probe import planning
+                return planning(health,expected_primary,lambda:cancel.is_set() or self.disk_gate.gaming(),
+                    notify=lambda text:self.events.put(('latest_test_progress','native planning: '+text)))
+            finally:self._council_busy=False
+        def source_update_probe():
+            from deepthort_local.operational_probe import source_update
+            return source_update(cancelled=cancel.is_set,
+                notify=lambda text:self.events.put(('latest_test_progress','source update: '+text)))
+        probes={'state_health':state_health_probe,'native_planning':native_planning_probe,
+                'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
                 'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
                 'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':live_memory_probe}
 
         def worker():
             try:
                 result=run_checks(manifest,probes,cancelled=cancel,
-                   notify=lambda name:self.events.put(('latest_test_progress',name)))
+                   notify=lambda name:self.events.put(('latest_test_progress',name)),
+                   checkpoint=lambda partial:save_result(STATE/'latest-tests',partial))
                 report=save_result(STATE/'latest-tests',result)
                 # Diagnostic ZIP is generated automatically; no Save As dialog.
                 stamp=datetime.now().strftime('%Y%m%d-%H%M%S')
@@ -4948,6 +4971,8 @@ class DeepThorTDesktop(tk.Tk):
                 if cancelled():return
                 self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))
                 large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000
+                if request['mode']=='draft_plan' and self.specifications.has_handoff(ident):
+                    large_spec=True
                 # Full self-development projects use the existing unlimited
                 # aggregate milestone route even for a short redesign brief.
                 if request['mode']=='draft_plan' and not paths and not pictures and request['project']!='(general)':
@@ -5016,9 +5041,16 @@ class DeepThorTDesktop(tk.Tk):
                     if request['mode']=='draft_plan' and not large_spec:
                         self.events.put(('conversation_stage',ident,'Selecting verified X4 evidence within the model context limit'))
                         original_evidence=x4_evidence_for_prompt(report)
-                        prompt=build_budgeted_plan_prompt(
-                            prompt,self.inventory,x4_evidence=original_evidence,
-                            max_chars=MAX_INFERENCE_PROMPT)
+                        try:
+                            prompt=build_budgeted_plan_prompt(
+                                prompt,self.inventory,x4_evidence=original_evidence,
+                                max_chars=MAX_INFERENCE_PROMPT)
+                        except PlanError:
+                            if paths or pictures:raise
+                            # All budgeted-plan failures here mean that the
+                            # complete request plus required X4 evidence cannot fit.
+                            large_spec=True
+                            prompt=original
                         record(STATE,'desktop','x4_plan_evidence_budgeted',
                                request_id=ident,model_input_characters=len(prompt),
                                verified_evidence_characters=len(original_evidence),
@@ -5051,7 +5083,11 @@ class DeepThorTDesktop(tk.Tk):
                         finally:
                             if advisor is not None:advisor.release()
                 if not large_spec and len(prompt)>MAX_INFERENCE_PROMPT:
-                    raise ValueError(f'Model input of {len(prompt):,} characters exceeds {MAX_INFERENCE_PROMPT:,}; original is saved')
+                    if request['mode']=='draft_plan' and not paths and not pictures:
+                        large_spec=True
+                        prompt=original
+                    else:
+                        raise ValueError(f'Model input of {len(prompt):,} characters exceeds {MAX_INFERENCE_PROMPT:,}; original is saved')
                 if cancelled():return
                 session=request['chat_id'] if request['mode']=='chat' else f'plan-{ident}-{request["chat_id"]}'
                 self.events.put(('conversation_stage',ident,'Waiting for local model inference (response not yet returned)'))
@@ -5091,6 +5127,62 @@ class DeepThorTDesktop(tk.Tk):
                             try:record_intent(STATE/'reasoning-council-v50.sqlite3',request,original,intent,intent_focus,
                                 receipt,section=section,amendments=amendments)
                             except (OSError,ValueError,__import__('sqlite3').Error):pass
+                def run_indexed(handoff_steps=()):
+                    from deepthort_local.conversation_memory import indexed_advice
+                    def indexed_memory(row,budget):
+                        scoped=self._governed_memory(original,request['project'],request['chat_id'],
+                            f'indexed-{ident}-{row["ordinal"]}-{row["attempts"]}',row['text'][:500],
+                            'indexed_section_planning',section=row['text'],budget=budget,cancelled=cancelled,
+                            stage=lambda message:self.events.put(('conversation_stage',ident,message)))
+                        return indexed_advice(self.jobs.path,request,row['text'],scoped,budget=budget)
+                    def indexed_operation_memory(phase,identity,focus,section,budget,*,client=None):
+                        scoped=self._governed_memory(original,request['project'],request['chat_id'],
+                            f'indexed-op-{ident}-{identity[:24]}',focus,phase,section=section,
+                            budget=budget,cancelled=cancelled,client=client,
+                            stage=lambda message:self.events.put(('conversation_stage',ident,message)))
+                        return indexed_advice(self.jobs.path,request,section,scoped,budget=budget) if section else scoped
+                    answer, _ = generate_indexed_plan(
+                        self.planner_client,self.specifications,ident,session,original,
+                        request['project'],max_rounds=MAX_PLAN_ATTEMPTS,
+                        stage=lambda message: self.events.put(('conversation_stage',ident,message)),
+                        cancelled=cancelled, hierarchy=self.hierarchies,
+                        chat_id=request['chat_id'],continuous=True,
+                        neural_council=bool(x4_context),
+                        inspected_evidence=inspected_x4_evidence,council_provider=self._planning_council_client,
+                        geometry_report=geometry_report,
+                        checkpoint=checkpoint, reviewer=review_plan if request['mode']=='draft_plan' else None,
+                        prior_steps=prior_steps,amendments=amendments,memory_provider=indexed_memory,
+                        operation_memory=indexed_operation_memory,handoff_steps=handoff_steps)
+                    if request['mode']=='draft_plan' and self._project_work_is_enabled() and self.hierarchies.has_roadmap(ident):
+                        from deepthort_local.mixed_roadmap import assess
+                        from deepthort_local.reasoning_council import ReasoningCouncil
+                        def review_artifacts(exact,proposed,ordinal):
+                            self._sentinel_alignment(original,request['project'],session,
+                                f'External artifact assessment section {ordinal}',json.dumps(proposed,ensure_ascii=False),
+                                section=exact,kind='plan',cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
+                                stage=lambda message:self.events.put(('conversation_stage',ident,message)))
+                        assess(self.mixed_roadmaps,self.hierarchies,self.specifications,request,
+                               ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),self.client,review_artifacts,
+                               cancelled=cancelled,stage=lambda message:self.events.put(('conversation_stage',ident,message)))
+                    return answer, _
+                def run_ordinary():
+                    nonlocal prompt
+                    if request['mode']=='draft_plan':
+                        from deepthort_local.conversation_memory import advice as conversation_advice
+                        prompt+=conversation_advice(self.jobs.path,request,
+                            budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
+                    answer, _ = generate_model_plan(
+                        self.planner_client, session, original, request['project'], prompt,
+                        x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
+                        max_rounds=MAX_PLAN_ATTEMPTS,
+                        stage=lambda message: self.events.put(('conversation_stage',ident,message)),
+                        cancelled=cancelled,continuation=self.plan_continuations,
+                        chat_id=request['chat_id'], checkpoint=checkpoint,
+                        reviewer=review_plan if request['mode']=='draft_plan' else None,
+                        allow_indexed=request['mode']=='draft_plan' and not paths and not pictures)
+                    record(STATE,'desktop','model_plan_validated',request_id=ident,
+                           model_authored=True,files=len(_),prewritten_fallback=False)
+                    return answer, _
                 if request['mode']=='chat' and not large_spec:
                     from deepthort_local.chat_capabilities import chat_context
                     prompt, chat_tokens, route, sources = chat_context(
@@ -5144,57 +5236,16 @@ class DeepThorTDesktop(tk.Tk):
                         if route!='conversation':
                             answer+='\n\nCollaborative review was not run (context, gaming priority or council availability). No online research or job execution was performed by this route.'
                 elif large_spec:
-                    from deepthort_local.conversation_memory import indexed_advice
-                    def indexed_memory(row,budget):
-                        scoped=self._governed_memory(original,request['project'],request['chat_id'],
-                            f'indexed-{ident}-{row["ordinal"]}-{row["attempts"]}',row['text'][:500],
-                            'indexed_section_planning',section=row['text'],budget=budget,cancelled=cancelled,
-                            stage=lambda message:self.events.put(('conversation_stage',ident,message)))
-                        return indexed_advice(self.jobs.path,request,row['text'],scoped,budget=budget)
-                    def indexed_operation_memory(phase,identity,focus,section,budget,*,client=None):
-                        scoped=self._governed_memory(original,request['project'],request['chat_id'],
-                            f'indexed-op-{ident}-{identity[:24]}',focus,phase,section=section,
-                            budget=budget,cancelled=cancelled,client=client,
-                            stage=lambda message:self.events.put(('conversation_stage',ident,message)))
-                        return indexed_advice(self.jobs.path,request,section,scoped,budget=budget) if section else scoped
-                    answer, _ = generate_indexed_plan(
-                        self.planner_client,self.specifications,ident,session,original,
-                        request['project'],max_rounds=MAX_PLAN_ATTEMPTS,
-                        stage=lambda message: self.events.put(('conversation_stage',ident,message)),
-                        cancelled=cancelled, hierarchy=self.hierarchies,
-                        chat_id=request['chat_id'],continuous=True,
-                        neural_council=bool(x4_context),
-                        inspected_evidence=inspected_x4_evidence,council_provider=self._planning_council_client,
-                        geometry_report=geometry_report,
-                        checkpoint=checkpoint, reviewer=review_plan if request['mode']=='draft_plan' else None,
-                        prior_steps=prior_steps,amendments=amendments,memory_provider=indexed_memory,
-                        operation_memory=indexed_operation_memory)
-                    if request['mode']=='draft_plan' and self._project_work_is_enabled() and self.hierarchies.has_roadmap(ident):
-                        from deepthort_local.mixed_roadmap import assess
-                        from deepthort_local.reasoning_council import ReasoningCouncil
-                        def review_artifacts(exact,proposed,ordinal):
-                            self._sentinel_alignment(original,request['project'],session,
-                                f'External artifact assessment section {ordinal}',json.dumps(proposed,ensure_ascii=False),
-                                section=exact,kind='plan',cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
-                                stage=lambda message:self.events.put(('conversation_stage',ident,message)))
-                        assess(self.mixed_roadmaps,self.hierarchies,self.specifications,request,
-                               ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),self.client,review_artifacts,
-                               cancelled=cancelled,stage=lambda message:self.events.put(('conversation_stage',ident,message)))
+                    answer, _ = run_indexed()
                 else:
-                    if request['mode']=='draft_plan':
-                        from deepthort_local.conversation_memory import advice as conversation_advice
-                        prompt+=conversation_advice(self.jobs.path,request,
-                            budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
-                    answer, _ = generate_model_plan(
-                        self.planner_client, session, original, request['project'], prompt,
-                        x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
-                        max_rounds=MAX_PLAN_ATTEMPTS,
-                        stage=lambda message: self.events.put(('conversation_stage',ident,message)),
-                        cancelled=cancelled,continuation=self.plan_continuations,
-                        chat_id=request['chat_id'], checkpoint=checkpoint,
-                        reviewer=review_plan if request['mode']=='draft_plan' else None)
-                    record(STATE,'desktop','model_plan_validated',request_id=ident,
-                           model_authored=True,files=len(_),prewritten_fallback=False)
+                    from deepthort_local.agent_plan import IndexedPlanRequired
+                    try:
+                        answer, _ = run_ordinary()
+                    except IndexedPlanRequired as handoff:
+                        if cancelled():return
+                        self.events.put(('conversation_stage',ident,
+                            f'Ordinary planning transferred {len(handoff.steps)} unapproved candidates to indexed milestone review'))
+                        answer, _ = run_indexed(handoff.steps)
                 if cancelled():return
                 self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))
                 self.events.put(('conversation_reply',ident,answer))

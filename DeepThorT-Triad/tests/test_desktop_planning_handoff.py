@@ -1,0 +1,80 @@
+"""Exercise real desktop conversation routing without starting Tk or models."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock,patch
+import queue
+import desktop_app as app
+from deepthort_local.plan_continuation import PlanContinuation
+
+
+class ImmediateThread:
+    def __init__(self,*,target,**kwargs):self.target=target
+    def start(self):self.target()
+
+
+class DesktopPlanningHandoffTests(unittest.TestCase):
+    def test_desktop_routes_overflow_to_durable_milestones(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=root/'project';project.mkdir()
+            project=str(project.resolve())
+            original='Create a modular Python utility with thirty independent components.'
+            candidates=[{'path':f'part_{i:02d}.py','description':f'Implement component {i}'} for i in range(30)]
+            ui=SimpleNamespace(
+                conversations=app.ConversationStore(root/'conversations.sqlite3'),
+                jobs=app.JobStore(root/'jobs.sqlite3'),
+                specifications=app.SpecificationIndex(root/'specification_index.sqlite3'),
+                hierarchies=app.HierarchicalPlanStore(root/'hierarchies.sqlite3'),
+                plan_continuations=PlanContinuation(root),
+                _queue_view=lambda:SimpleNamespace(allowed=lambda _:True),
+                _storage_ready=lambda _:True,
+                _render_reply_notice=Mock(),_log=Mock(),events=queue.Queue(),
+                workflow_drafts=Mock(),tool_learning=Mock(),
+                capabilities=Mock(),inspection_exclusions=Mock(),janus=Mock(),
+                instruction_inbox=Mock(),disk_gate=Mock(),_quitting=False,
+                inventory=None,planner_client=Mock(),client=Mock(),
+                _governed_memory=Mock(return_value=''),
+                _sentinel_alignment=Mock(return_value={'accepted':True}),
+                _planning_council_client=Mock(return_value=None),
+                _project_work_is_enabled=lambda:False)
+            ui.workflow_drafts.get.return_value=None
+            ui.tool_learning.learning_request.return_value=None
+            ui.tool_learning.context.return_value=''
+            ui.tool_learning.discovery_context.return_value=''
+            ui.capabilities.retrieval_context.return_value=''
+            ui.capabilities.inspect_project.return_value=dict(files_scanned=0,references_indexed=0,tools_detected=[])
+            ui.inspection_exclusions.paths.return_value=[]
+            ui.instruction_inbox.planning_checkpoint.return_value=None
+            ui.disk_gate.gaming.return_value=True
+            ui.planner_client.completed_exchange.return_value=None
+            ui.planner_client.historical_plan_exchange.return_value=None
+            ui.planner_client.chat.return_value=json.dumps({'files':candidates})
+            ident=ui.conversations.submit('test-chat',project,'draft_plan',original)
+            with patch.object(app,'ROOT',root),patch.object(app,'STATE',root),patch.object(app,'record'), \
+                 patch.object(app.threading,'Thread',ImmediateThread), \
+                 patch('deepthort_local.github_self_workspace.lookup',side_effect=ValueError('ordinary workspace')), \
+                 patch('deepthort_local.conversation_memory.advice',return_value=''), \
+                 patch('deepthort_local.queued_prompt_preparation.advice',return_value=''), \
+                 patch('deepthort_local.supervision_policy.record'):
+                app.DeepThorTDesktop._execute_conversation(ui,ui.conversations.get(ident))
+            events=[]
+            while not ui.events.empty():events.append(ui.events.get_nowait())
+            self.assertFalse([e for e in events if e[0]=='conversation_error'],events)
+            replies=[e for e in events if e[0]=='conversation_reply']
+            self.assertEqual(len(replies),1,events)
+            self.assertIn('hierarchy_ready',json.loads(replies[0][2]))
+            self.assertEqual(ui.specifications.merged_steps(ident,original),candidates)
+            self.assertTrue(ui.specifications.has_handoff(ident))
+            self.assertTrue(ui.hierarchies.has_roadmap(ident))
+            self.assertEqual(ui.jobs.items(project),[])
+            self.assertEqual(ui.planner_client.chat.call_count,1)
+            self.assertEqual(ui._sentinel_alignment.call_count,60)
+            # The second review of each preserved candidate uses the exact
+            # original section, not inferred offsets or an inherited approval.
+            self.assertTrue(all(c.kwargs['section']==original
+                                for c in ui._sentinel_alignment.call_args_list[30:]))
+
+
+if __name__=='__main__':unittest.main()
