@@ -5868,7 +5868,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.behavior_tests import repairable_steps
         repair_steps=repairable_steps(steps)
         if not repair_steps:raise CycleError('Only test files remain; inspect the test failure without automatically changing assertions')
-        prompt,candidates=build_repair_prompt(job,repair_steps,cycle['diagnostic'])
+        prompt,candidates=build_repair_prompt(job,repair_steps,self.cycles.latest_failure_diagnostic(jobid))
         lease=None
         if self.graphs.exists(jobid):
             lease=self.graphs.begin_action(job,steps,'repair','verify')
@@ -5943,7 +5943,7 @@ class DeepThorTDesktop(tk.Tk):
                         original=master
                         focus=cycle['diagnostic']+' '+ ' '.join(candidates)
                         source=select_source_section(original,focus)
-                        observed='\n'.join(path+':\n'+code for path,code in candidates.items())
+                        observed='\n'.join(path+':\n'+(code[slice(*candidates.spans[path])] if path in candidates.spans else code) for path,code in candidates.items())
                         review=reframe(ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),advisor,
                             session=f"repair-{jobid}",project=job['project'],original=original,
                             source_section=source,focus='Repair failed approved verification',
@@ -5967,7 +5967,8 @@ class DeepThorTDesktop(tk.Tk):
                 master=master_for_job(job,self.conversations,self.hierarchies,self.specifications)
                 if self._superseded_build(job):return
                 if stopped_memory():return
-                result=self.client.chat(job['chat_id'],recovery_prompt,max_tokens=768)
+                from deepthort_local.context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+                result=self.client.chat(f'repair-{jobid}-{cycle["repairs"]+1}',recovery_prompt,max_tokens=MAX_REQUEST_OUTPUT_TOKENS)
                 from deepthort_local.specification_amendments import root_request_for_job
                 amendments=self.conversations.amendment_history(root_request_for_job(job,self.conversations))
                 self._sentinel_alignment(master,job['project'],f'repair-{jobid}',
@@ -6005,6 +6006,8 @@ class DeepThorTDesktop(tk.Tk):
                 raise CycleError('Local model selected an unavailable approved file')
             stage=matching[0]
             authority=authorize_repair(STATE/'project-grants',job,steps,stage,enabled=True)
+            if read_project_file(Path(job['project']),target)!=candidates[target]:
+                raise CycleError('Source changed since the repair evidence was captured')
             if self.graphs.exists(jobid):
                 if not self.checkpoints.list(jobid):
                     raise CheckpointError('Repair requires an intact v42 source baseline')
