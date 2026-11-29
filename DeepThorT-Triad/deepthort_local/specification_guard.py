@@ -102,8 +102,11 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
     """Review every candidate chunk; ambiguous verdicts never count as acceptance."""
     if kind not in ('plan','code','repair','behavior_test'):
         raise ValueError('Unsupported review operation')
-    if not isinstance(proposal,str) or not proposal.strip() or len(proposal)>280000:
-        raise PlanError('Sentinel cannot review empty or oversized work')
+    from .workspace import materialization_budget
+    if not isinstance(proposal,str) or not proposal.strip():
+        raise PlanError('Sentinel cannot review empty work')
+    if len(proposal.encode('utf-8'))>materialization_budget():
+        raise PlanError('Sentinel review exceeds current materialization budget; preserve the proposal for later review')
     source=review_source(original,focus,section)
     if amendments and len(original)>MAX_SOURCE_CHARS:
         from .amendment_context import revision_context
@@ -128,8 +131,9 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
     # Do not let a small direct-answer verdict authorize substantive source.
     # Use a bounded thought-enabled check for each exact candidate portion.
     # Short plan checks remain cheap; the later source gate is independent.
-    chunks=[proposal[i:i+MAX_PROPOSAL_CHARS] for i in range(0,len(proposal),MAX_PROPOSAL_CHARS)]
-    for n,chunk in enumerate(chunks):
+    chunk_count=(len(proposal)+MAX_PROPOSAL_CHARS-1)//MAX_PROPOSAL_CHARS
+    for n,start in enumerate(range(0,len(proposal),MAX_PROPOSAL_CHARS)):
+        chunk=proposal[start:start+MAX_PROPOSAL_CHARS]
         if cancelled and cancelled():raise PlanError('Sentinel review cancelled')
         prompt=('SENTINEL: independently guard the ORIGINAL user specification. '
                 'Evaluate the meaning and intended outcome of the proposed work, not just matching words. '
@@ -153,7 +157,7 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
                    'self-fulfilling or weakened tests.\n' if kind=='behavior_test' else '')+
                 f'ORIGINAL SHA-256: {original_hash}\n{source}\n'
                 f'REVIEW KIND: {kind}; intended step: {focus[:500]}\n'
-                f'PROPOSED WORK {n+1}/{len(chunks)}:\n{chunk}')
+                f'PROPOSED WORK {n+1}/{chunk_count}:\n{chunk}')
         if substantive:
             # Keep the exact same authoritative source, focus and candidate.
             # Remove repetitive directives that competed with the output contract.
@@ -169,7 +173,7 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
                     'Return one JSON object only, with keys "verdict" ("ACCEPT" or "REJECT") and '
                     '"reason" (a concise, nonempty explanation naming the specific source identifiers '
                     'and mismatches, or why the visible source satisfies the step). No other keys.\n'
-                    +source+f'\nSTEP: {focus[:500]}\nSOURCE PORTION {n+1}/{len(chunks)}:\n{chunk}')
+                    +source+f'\nSTEP: {focus[:500]}\nSOURCE PORTION {n+1}/{chunk_count}:\n{chunk}')
         if elevated:
             extra=('\nElevated independent supervision: explicitly consider the recorded risk factors '
                 +', '.join(supervision['reasons'])[:220]+

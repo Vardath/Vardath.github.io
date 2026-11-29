@@ -129,6 +129,35 @@ class StagedSourceTests(unittest.TestCase):
                 master_sha=sha('master'),review=lambda p,k:None)
         self.assertEqual(model.prompts,[])
 
+    def test_dependency_lookup_recovers_omitted_interface(self):
+        import json
+        from deepthort_local.staged_source import generate_fragment,dependency_packet
+        records=['def early_required(value: int):']+['def other_'+str(i)+'(): ' for i in range(100)]
+        model=Model(['DEPENDENCY {"query":"early_required","page":0}',
+                     'def later():\n    return early_required(1)'])
+        candidate,_=generate_fragment(model,session='dependencies',request='Implement later function',
+            old='\n',validate=lambda text:validate_source('later.py',text),observations=records)
+        self.assertIn('return early_required(1)',candidate)
+        self.assertIn('def early_required(value: int):',model.prompts[1])
+        self.assertIn('EXACT DEPENDENCY EVIDENCE',model.prompts[1])
+        _,packet=dependency_packet(records,'{"query":"not_observed","page":0}')
+        self.assertEqual(json.loads(packet)['matches'],0)
+        self.assertEqual(json.loads(packet)['exact_record_text'],'')
+
+    def test_dependency_pages_reconstruct_exact_evidence(self):
+        import json
+        from deepthort_local.staged_source import dependency_packet
+        records=['def dependency_'+str(i)+'(): '+('x'*400) for i in range(9)]
+        _,first=dependency_packet(records,'{"query":"dependency_","page":0}')
+        first=json.loads(first)
+        pages=[first]
+        for index in range(1,first['pages']):
+            _,packet=dependency_packet(records,json.dumps({'query':'dependency_','page':index}))
+            pages.append(json.loads(packet))
+        text=''.join(page['exact_record_text'] for page in pages)
+        self.assertEqual([json.loads(line)['record'] for line in text.splitlines()],records)
+        self.assertTrue(all(page['evidence_sha']==sha(text) for page in pages))
+
     def test_working_context_keeps_exact_relevant_interface(self):
         import json
         units=['Define component '+str(i) for i in range(100)]+['Use critical_interface']
