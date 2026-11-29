@@ -49,6 +49,7 @@ class DesktopPlanningHandoffTests(unittest.TestCase):
             ui.instruction_inbox.planning_checkpoint.return_value=None
             ui.disk_gate.gaming.return_value=True
             ui.planner_client.completed_exchange.return_value=None
+            ui.planner_client.historical_plan_exchange.return_value=None
             ui.planner_client.chat.return_value=json.dumps({'files':candidates})
             ident=ui.conversations.submit('test-chat',project,'draft_plan',original)
             with patch.object(app,'ROOT',root),patch.object(app,'STATE',root),patch.object(app,'record'), \
