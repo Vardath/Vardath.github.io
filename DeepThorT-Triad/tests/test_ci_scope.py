@@ -26,6 +26,16 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(mode,'focused')
         self.assertEqual(set(tests),set(scope.select([a])[1])|set(scope.select([b])[1]))
 
+    def test_isolated_chat_capability_changes_have_focused_verification(self):
+        paths=[scope.ROOT+'deepthort_local/chat_action_router.py',
+               scope.ROOT+'deepthort_local/chat_capabilities.py']
+        mode,tests=scope.select(paths)
+        self.assertEqual(mode,'focused')
+        self.assertTrue({'test_chat_action_router.py','test_chat_capabilities.py',
+                         'test_chat_agent.py','test_response_continuation.py'}<=set(tests))
+        self.assertNotIn('test_git_commit_ability.py',tests)
+        self.assertNotIn('test_worktree_batch_ability.py',tests)
+
     def test_gui_only_and_mixed_gui_changes(self):
         gui=scope.ROOT+'deepthort_local/ui_help.py'
         self.assertEqual(scope.select([gui]),('gui',[]))

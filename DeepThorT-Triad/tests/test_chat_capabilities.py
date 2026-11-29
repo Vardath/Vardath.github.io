@@ -61,6 +61,9 @@ class ChatCapabilityTests(unittest.TestCase):
             self.assertIn("Previously detected tools (not tested now): Godot", prompt)
             self.assertNotIn("missing", prompt)
             self.assertIn("do not claim it has started", prompt)
+            self.assertIn("Installed conversational operation registry:", prompt)
+            self.assertIn("Conversation can invoke registered host operations", prompt)
+            self.assertIn("JANUS coordinates user requests", prompt)
 
 
 if __name__ == "__main__":

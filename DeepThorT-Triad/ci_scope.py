@@ -26,6 +26,7 @@ CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py','.github/workflows/deepthor
 GROUPS=[
     (('staged_source','structured_source'),('staged_source_v61','structured_source_v61','new_source_units_v61')),
     (('response_continuation',),('response_continuation','chat_capabilities')),
+    (('chat_capabilities',),('chat_capabilities','chat_agent','chat_action_router','response_continuation')),
     (('reviewed_generation','specification_guard'),('reviewed_generation_v61','specification_guard_v61','staged_source_v61','structured_source_v61')),
     (('planning_journal','planning_metrics','planning_recovery','plan_continuation','hierarchical_planning','agent_plan'),
      ('agent_plan','hierarchical_planning_v25','planning_metrics_v26','planning_recovery_v61','source_backed_planning_v57','specification_guard_v61','model_planning_v13','planning_attempts_v15','targeted_planning_v17','x4_budgeted_planning_v109')),
@@ -118,7 +119,7 @@ def desktop_operational_only(base,head):
     except (OSError,ValueError,subprocess.SubprocessError):return False
 
 CHAT_ROUTING_TESTS=frozenset({
-    'test_chat_action_router.py','test_conversation_workflow.py',
+    'test_chat_action_router.py','test_chat_capabilities.py','test_chat_agent.py','test_conversation_workflow.py',
     'test_desktop_planning_handoff.py','test_janus_interface_planning_v20.py',
     'test_janus_handoff_v55.py','test_latest_acceptance_v53.py',
     'test_application_workflow_v27.py','test_local_speech_v28.py','test_video_visuals_v29.py','test_video_render_v30.py'})
