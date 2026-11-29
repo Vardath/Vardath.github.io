@@ -158,6 +158,26 @@ class ChatRoutingTests(unittest.TestCase):
         self.assertLessEqual(len(prompt),7500)
         self.assertFalse(candidates('Explain what XLSX means'))
 
+    def test_audio_preparation_uses_real_mp3_and_flac_contract(self):
+        row=actions()['tool.audio_conversion']
+        with tempfile.TemporaryDirectory() as folder:
+            client=Mock()
+            spec={'audio':'song.wav','format':'mp3','bitrate_kbps':192}
+            client.chat.return_value=json.dumps({'spec':spec,'output':'song.mp3'})
+            result=prepare_typed(client,'spec',row,'Convert song.wav to MP3',folder,['song.wav'])
+            self.assertEqual(result,{'spec':spec,'output':'song.mp3'})
+            self.assertIn('.mp3',client.chat.call_args.args[1])
+            self.assertIn('.flac',client.chat.call_args.args[1])
+            client.chat.return_value=json.dumps({'spec':spec,'output':'song.flac'})
+            with self.assertRaisesRegex(ValueError,'extension'):
+                prepare_typed(client,'spec',row,'Convert song.wav to MP3',folder)
+            flac={'audio':'song.wav','format':'flac','bitrate_kbps':None}
+            client.chat.return_value=json.dumps({'spec':flac,'output':'song.flac'})
+            with self.assertRaisesRegex(ValueError,'explicit request'):
+                prepare_typed(client,'spec',row,'Convert song.wav to MP3',folder)
+            self.assertEqual(prepare_typed(client,'spec',row,'Convert song.wav to FLAC',folder)['spec'],flac)
+            self.assertEqual(list(Path(folder).iterdir()),[])
+
     def test_existing_handlers_receive_exact_brief_or_supplied_typed_paths(self):
         ui=SimpleNamespace(input=Composer(),_queue_input=Mock(),_review_typed_tool=Mock(),
                            _run_github_self_update=Mock())

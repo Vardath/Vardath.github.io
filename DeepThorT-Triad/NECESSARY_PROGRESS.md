@@ -84,3 +84,11 @@ Run 46248163294 passed scope, source and native Windows. PR #405 squash merged a
 ## N04 A — existing operation discovery and capability knowledge candidate
 
 Improve existing candidate ranking using actual registry contracts, format and related vocabulary; expose bounded operation descriptions (project/specification/review requirements and default output format) to JANUS selection while retaining exact allowlisted ID validation and all existing approvals. Correct stale read-only chat capability statements, include observed registry count, role responsibilities and relevant existing operation names. No new tool or model. Extend focused CI mapping for the isolated capability-context module and selector tests, retaining Windows checks and fail-closed shared component policy. Tests cover XLSX natural request, contract visibility, non-execution statements and focused scope. Remaining N04 work includes precise format-specific typed operation preparation and native intent/execution acceptance. CI pending.
+
+## N04 A — green and merged
+
+Run 46249837213 passed scope, source and native Windows with focused verification. PR #406 merged at b15bc3b8efdbbf5f3c5a303b0c32fe58f5f412b5.
+
+## N04 B — existing typed preparation format repair
+
+The audio conversion registry's .flac default incorrectly excluded the installed engine's supported MP3 output in conversational preparation. Use the existing audio module's actual FORMATS map, pass it to the model, validate requested format/specification/extension agreement, and retain exact project path checks and existing reviewed execution. Other typed tools retain their current contracts; do not infer unsupported extensions. Regression checks both formats and refusal of mismatched requests without writing anything. No new feature. CI pending.
