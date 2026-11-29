@@ -23,11 +23,12 @@ def validate(body,default):
     role=body.get('triad_role',default)
     if role not in ALL_PROFILES:raise ValueError('Unknown role')
     messages=body.get('messages')
-    if not isinstance(messages,list) or not 1<=len(messages)<=12:raise ValueError('Invalid messages')
+    from deepthort_local.context_compaction import MAX_TRANSPORT_CHARS
+    if not isinstance(messages,list) or not messages:raise ValueError('Invalid messages')
     if any(not isinstance(m,dict) or m.get('role') not in ('system','user','assistant') or
-           not isinstance(m.get('content'),str) or len(m['content'])>8000 for m in messages):
+           not isinstance(m.get('content'),str) for m in messages):
         raise ValueError('Invalid message')
-    if sum(len(m['content']) for m in messages)>15000 or messages[-1]['role']!='user':
+    if sum(len(m['content']) for m in messages)>MAX_TRANSPORT_CHARS or messages[-1]['role']!='user':
         raise ValueError('Context exceeds bounded profile')
     tokens=body.get('max_tokens',96)
     from deepthort_local.context_compaction import MAX_REQUEST_OUTPUT_TOKENS
@@ -285,7 +286,8 @@ def handler(pool,token,council):
             if not pool.healthy():return self.reply(503,{'error':'All three models not ready'})
             try:
                 size=int(self.headers.get('Content-Length','0'))
-                if not 1<=size<=80000:raise ValueError('Invalid request length')
+                from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
+                if not 1<=size<=MAX_TRANSPORT_BYTES:raise ValueError('Invalid request length')
                 role,messages,tokens=validate(json.loads(self.rfile.read(size)),'janus' if council else 'implementation')
                 answer=pool.infer(role,messages,tokens)
                 self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':answer},'finish_reason':'stop'}]})
