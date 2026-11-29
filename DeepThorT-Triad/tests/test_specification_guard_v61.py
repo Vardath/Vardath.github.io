@@ -38,6 +38,25 @@ class SpecificationGuardTests(unittest.TestCase):
         with self.assertRaises(PlanError):
             review_source(original,'docking','Invented requirement')
 
+    def test_large_proposal_reviews_every_portion_beyond_old_ceiling(self):
+        from deepthort_local.specification_guard import MAX_PROPOSAL_CHARS
+        from deepthort_local.reasoning_council import sha
+        class Audit:
+            def __init__(self):self.prompts=[]
+            def _run(self,client,**kw):
+                self.prompts.append(kw['prompt'])
+                return '{"verdict":"ACCEPT","reason":"Visible source aligns."}'
+        proposal='value = 1\n'*29000+'last_value = 42'
+        self.assertGreater(len(proposal),280000)
+        council=Audit()
+        result=inspect_proposal(council,None,original='Implement values',project='.',
+            session='large',focus='Value definitions',proposal=proposal,kind='code')
+        self.assertTrue(result['accepted'])
+        self.assertFalse(result['verified'])
+        self.assertEqual(result['proposal_sha'],sha(proposal))
+        self.assertEqual(len(council.prompts),(len(proposal)+MAX_PROPOSAL_CHARS-1)//MAX_PROPOSAL_CHARS)
+        self.assertIn('last_value = 42',council.prompts[-1])
+
     def test_every_proposal_chunk_and_ambiguous_rejection(self):
         with tempfile.TemporaryDirectory() as t:
             c=ReasoningCouncil(Path(t)/'c.sqlite')
