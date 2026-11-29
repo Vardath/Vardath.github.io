@@ -116,7 +116,7 @@ class RepairCandidates(dict):
         self.spans = {}
 
 
-def _python_repair_span(path, source, diagnostic):
+def _python_repair_span(path, source, diagnostic, limit=MAX_REPAIR_FILE_CHARS):
     # Use actual traceback locations, never model-supplied offsets.
     lines = source.splitlines(keepends=True)
     offsets = [0]
@@ -141,15 +141,15 @@ def _python_repair_span(path, source, diagnostic):
         for node in sorted(enclosing, key=lambda n:n.end_lineno-n.lineno):
             start = offsets[min([node.lineno]+[d.lineno for d in node.decorator_list])-1]
             end = offsets[node.end_lineno]
-            if end-start <= MAX_REPAIR_FILE_CHARS:
+            if end-start <= limit:
                 return start,end
         # Very large functions and syntax failures: choose an exact line window.
         lo=number-1;hi=number
-        if offsets[hi]-offsets[lo]>MAX_REPAIR_FILE_CHARS:
+        if offsets[hi]-offsets[lo]>limit:
             continue
-        while lo>0 and offsets[hi]-offsets[lo-1]<=MAX_REPAIR_FILE_CHARS//2:
+        while lo>0 and offsets[hi]-offsets[lo-1]<=limit//2:
             lo-=1
-        while hi<len(lines) and offsets[hi+1]-offsets[lo]<=MAX_REPAIR_FILE_CHARS:
+        while hi<len(lines) and offsets[hi+1]-offsets[lo]<=limit:
             hi+=1
         return offsets[lo],offsets[hi]
     # Unambiguous named function evidence is also useful when a test assertion
@@ -159,7 +159,7 @@ def _python_repair_span(path, source, diagnostic):
         node=matches[0]
         start=offsets[min([node.lineno]+[d.lineno for d in node.decorator_list])-1]
         end=offsets[node.end_lineno]
-        if end-start<=MAX_REPAIR_FILE_CHARS:return start,end
+        if end-start<=limit:return start,end
     return None
 
 
@@ -195,9 +195,11 @@ def build_repair_prompt(job: dict, steps: list[dict], diagnostic: str, *, max_ch
             continue
         if not source.strip():continue
         span=None
-        if len(source)>MAX_REPAIR_FILE_CHARS:
+        room=min(MAX_REPAIR_FILE_CHARS,max_chars-len(prefix+'\n'.join(blocks))-len(path)-160)
+        if room<160:continue
+        if len(source)>room:
             if Path(path).suffix.casefold()!='.py':continue
-            span=_python_repair_span(path,source,full_diagnostic)
+            span=_python_repair_span(path,source,full_diagnostic,room)
             if not span:continue
         if span:
             start,end=span
@@ -292,6 +294,12 @@ class DevelopmentCycleStore:
             row = db.execute('SELECT * FROM cycles WHERE job_id=?', (job_id,)).fetchone()
             return dict(row) if row else None
 
+    def latest_failure_diagnostic(self,job_id):
+        """Return the full redacted diagnostic, not just the UI tail."""
+        with self._db() as db:
+            row=db.execute("SELECT full_diagnostic FROM cycle_failure_evidence WHERE job_id=? ORDER BY id DESC LIMIT 1",(job_id,)).fetchone()
+            return row[0] if row else (self.get(job_id) or {}).get('diagnostic','')
+
     def _event(self, db, job_id, phase, message):
         db.execute('INSERT INTO cycle_events(job_id,phase,message) VALUES(?,?,?)',
                    (job_id, phase, str(message)[:650]))
@@ -347,7 +355,7 @@ class DevelopmentCycleStore:
                 full='\n'.join([str(reason),*(str(line) for line in (lines if isinstance(lines,list) else []))])
                 full=re.sub(r'(?i)(token|password|secret|api[_-]?key)\s*[:=]\s*[^\s,;]+',
                             r'\1=[REDACTED]',full)
-                fingerprint=hashlib.sha256(evidence.encode('utf-8')).hexdigest()
+                fingerprint=hashlib.sha256(full.encode('utf-8')).hexdigest()
                 if source:
                     previous=db.execute("""SELECT 1 FROM cycle_failure_evidence
                         WHERE job_id=? AND command_sha=? AND source_sha=? AND diagnostic_sha=? LIMIT 1""",
