@@ -111,6 +111,14 @@ def typed_paths(original):
     if not match:return None
     return {'source':match[1].replace('\\','/'),'output':match[2].replace('\\','/')}
 
+def needs_typed_preparation(row,original):
+    if row['method']!='_review_typed_tool' or typed_paths(original):return False
+    raw=request_text(original)
+    if raw.startswith('/action '):return False
+    # A bare button name opens its existing operation review. A full brief
+    # is prepared into the native typed input instead of demanding manual JSON.
+    return normalized(raw) not in {normalized(x) for x in labels(row)}
+
 def prepare_typed(client,session,row,original,project,paths=()):
     """Prepare a model-authored JSON candidate against the installed validator.
     Nothing is written or executed here. Existing tool.review remains mandatory.
