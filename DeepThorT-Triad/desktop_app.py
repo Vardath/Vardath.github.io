@@ -4430,6 +4430,8 @@ class DeepThorTDesktop(tk.Tk):
                 review['mixed_sha']=mixed['sha']
                 from deepthort_local.project_midi import supports
                 review['creative_midi']=any(supports(task) for task in mixed['tasks'])
+                from deepthort_local.roadmap_recipe_authority import catalog
+                review['recipe_authority']=catalog(self.tool_learning,review,mixed)
         except (ValueError,OSError) as error:
             messagebox.showwarning('Roadmap approval blocked',str(error),parent=self)
             return
@@ -4455,7 +4457,7 @@ class DeepThorTDesktop(tk.Tk):
             for step in item['steps']:view.insert('end',f"  {step['path']}: {step['description']}\n")
             view.insert('end','\n')
         if mixed:
-            view.insert('end','REQUIRED EXTERNAL ARTIFACTS (commands require separate review):\n')
+            view.insert('end','REQUIRED EXTERNAL ARTIFACTS:\n')
             for task in mixed['tasks']:
                 info=task.get('artifact_type',{})
                 view.insert('end',f"  After milestone {task['after']}: {task['goal']} -> {task['output']} [{info.get('kind','artifact')}; {info.get('verification','legacy check')}]\n")
@@ -4465,6 +4467,14 @@ class DeepThorTDesktop(tk.Tk):
                     view.insert('end','    Required measurable checks: '+json.dumps(task['acceptance'],ensure_ascii=False)+'\n')
                 if task.get('imports'):
                     view.insert('end','    Required application imports: '+', '.join(task['imports'])+'\n')
+        if review.get('recipe_authority'):
+            view.insert('end','\nAUTOMATIC TOOL PROCEDURES INCLUDED IN THIS CONSENT:\n'
+                'Only the following exact reviewed templates may run for the listed artifact obligations. '
+                'Input placeholders resolve to project files or earlier checked outputs. '
+                'These commands run with your Windows permissions, not in a sandbox. '
+                'New or changed templates and unreviewed scripts require separate approval.\n')
+            for item in review['recipe_authority']:
+                view.insert('end',json.dumps(item,ensure_ascii=False,indent=2)+'\n')
         view.configure(state='disabled')
         accepted=[False]
         def consent():accepted[0]=True;dialog.destroy()
@@ -4482,6 +4492,8 @@ class DeepThorTDesktop(tk.Tk):
                 current['mixed_sha']=current_mixed['sha']
                 from deepthort_local.project_midi import supports
                 current['creative_midi']=any(supports(task) for task in current_mixed['tasks'])
+                from deepthort_local.roadmap_recipe_authority import catalog
+                current['recipe_authority']=catalog(self.tool_learning,current,current_mixed)
             if current!=review:raise PlanError('Roadmap changed during review')
             self.roadmap_runs.approve(review)
             self._log(f"Roadmap #{req['id']} approved for automatic sequential advancement.")
@@ -4556,7 +4568,22 @@ class DeepThorTDesktop(tk.Tk):
                                         self._last_required_import_note=note
                                         self._log(f"Roadmap #{ident}: {item['tool']} import of {item['output']} required ({item['status']}). Use Computer & Tools / Asset import check to review.")
                                     break
-                        if not self.mixed_roadmaps.request_for(task['id']):
+                        draft_id=self.mixed_roadmaps.request_for(task['id'])
+                        if draft_id and run.get('recipe_authority') and not self.disk_gate.gaming():
+                            from deepthort_local.roadmap_recipe_authority import activate
+                            try:
+                                workflow_id=activate(self.tool_learning,self.tool_workflows,self.workflow_drafts,
+                                    self.conversations,self.hierarchies,self.specifications,self.jobs,
+                                    run,mixed,task,req,draft_id,enabled=self._project_work_is_enabled())
+                                if workflow_id:
+                                    self._log(f"Roadmap #{ident}: approved tool workflow #{workflow_id} queued for {task['output']}.")
+                                    return True
+                            except (ValueError,OSError,KeyError,TypeError,PermissionError) as error:
+                                note=(draft_id,str(error)[:200])
+                                if self.__dict__.get('_last_recipe_authority_note')!=note:
+                                    self._last_recipe_authority_note=note
+                                    self._log('Automatic tool procedure needs review: '+note[1])
+                        if not draft_id:
                             from deepthort_local.workflow_design import source_binding
                             goal=task['goal']+'; required artifact: '+task['output']
                             rid=self.conversations.submit(req['chat_id'],req['project'],'chat','Design required roadmap artifact: '+goal)
@@ -4689,7 +4716,14 @@ class DeepThorTDesktop(tk.Tk):
             recent=max((r['id'] for r in previous if r['mode']=='draft_plan'
                         and r['project']==self._project_key()),default=None)
             if root_id==recent:
-                self._approve_hierarchical_milestone(root_id)
+                from deepthort_local.production_intent import requires_mixed_roadmap
+                req=self.conversations.get(root_id)
+                if req and requires_mixed_roadmap(req['prompt']) and self._project_work_is_enabled():
+                    run=self.roadmap_runs.get(root_id)
+                    if not run or run['state']!='active':
+                        self._roadmap_automation()
+                    else:self._log(f'Roadmap #{root_id} is already advancing automatically.')
+                else:self._approve_hierarchical_milestone(root_id)
                 return
         if not draft:
             messagebox.showinfo('No draft plan',
