@@ -125,9 +125,9 @@ class Pool:
         self.memory_stage='resident'
 
     def start_cached_worker(self,stack,group,logs,role):
-        from deepthort_local.kv_cache_policy import profile,BASE_CONTEXT
+        from deepthort_local.kv_cache_policy import profile,BASE_CONTEXT,fallback_profiles
         selected=self.cache_profiles.get(role,profile(role))
-        options=[selected] if selected.context==BASE_CONTEXT else [selected,profile(role)]
+        options=fallback_profiles(role,selected)
         for candidate in options:
             self.set_stage(f'Loading {role} with independent {candidate.context}-token cache')
             try:
@@ -157,7 +157,7 @@ class Pool:
                 if candidate.context==BASE_CONTEXT or not all(c[3]() for c in self.children.values()):
                     raise
                 print('Expanded cache startup failed:',role,type(error).__name__,
-                      '; retrying established 4096-token profile',flush=True)
+                      '; trying next smaller admitted profile',flush=True)
         raise RuntimeError('No protected cache profile started')
 
     def memory_ready(self):
