@@ -42,7 +42,10 @@ def chat_context(prompt: str, original: str, root: Path, *, project: str,
     root = Path(root).resolve()
     route = "self_review" if SELF_REVIEW.search(original) else (
         "action" if ACTION.search(original) else "conversation")
-    tokens = {"conversation": 256, "action": 512, "self_review": 640}[route]
+    # Request the native window, not a route-specific response-length quota.
+    # Generation stops at the model's EOS; the tokenizer admits actual room.
+    from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+    tokens = MAX_REQUEST_OUTPUT_TOKENS
     room = max(0, max_chars - len(prompt))
     if room < 350:
         return prompt, tokens, route, 0
