@@ -47,6 +47,41 @@ class ConversationWorkflowTests(unittest.TestCase):
         self.assertEqual(reopened.get(later)['state'],'cancelled')
         self.assertEqual(dispatch.next_foreground()['id'],other)
 
+    def test_chat_bound_action_ledger_observed_after_restart_without_replay(self):
+        from deepthort_local.janus_engine import JanusStore
+        janus=JanusStore(self.root/'janus.sqlite3')
+        project=str(self.project.resolve())
+        request=self.inbox.submit('chat-abc',project,'chat','Create a report')
+        self.inbox.change(request,'responded','selected',response='Operation selected')
+        action=janus.add_approved_action(argv=['python','fixture.py'],cwd=project,
+            label='Reviewed fixture',kind='tool',user_approved=True)
+        self.inbox.change(request,'responded','queued',response=f'Operation #{action} queued',
+                          allowed=('responded',),approved_action_id=action)
+        future=self.inbox.submit('chat-abc',project,'chat','What happened?')
+        reopened=ConversationStore(self.inbox.path)
+        req=reopened.get(future)
+        history=reopened.prior_chat_exchanges(req,action_lookup=janus.action)
+        self.assertIn('"status": "approved"',history[-1]['content'])
+        janus.update_action(action,'failed',detail='Fixture failed',returncode=1)
+        history=reopened.prior_chat_exchanges(req,action_lookup=janus.action)
+        self.assertIn('"status": "failed"',history[-1]['content'])
+        self.assertIn('"returncode": 1',history[-1]['content'])
+        self.assertIn('not independent artifact verification',history[-1]['content'])
+        janus.update_action(action,'succeeded',detail='Fixture exit',returncode=0)
+        self.assertIn('"status": "succeeded"',reopened.prior_chat_exchanges(req,action_lookup=janus.action)[-1]['content'])
+        self.assertEqual(len(janus.actions()),1)
+        self.assertEqual(reopened.get(request)['response'],f'Operation #{action} queued')
+        other=reopened.submit('chat-abc',str(self.root),'chat','Different project')
+        self.assertEqual(reopened.prior_chat_exchanges(reopened.get(other),action_lookup=janus.action),[])
+        spoof=reopened.submit('other-chat',project,'chat','Unbound response')
+        reopened.change(spoof,'responded','model',response=f'Operation #{action} queued')
+        later=reopened.submit('other-chat',project,'chat','Check')
+        self.assertNotIn('HOST ACTION LEDGER',reopened.prior_chat_exchanges(reopened.get(later),action_lookup=janus.action)[-1]['content'])
+        wrong=dict(janus.action(action),cwd=str(self.root))
+        self.assertIn('status unavailable',reopened.prior_chat_exchanges(req,action_lookup=lambda _:wrong)[-1]['content'])
+        with self.assertRaises(ValueError):
+            reopened.change(request,'responded','replace',response='invalid',approved_action_id=action+1)
+
     def test_pending_message_survives_restart(self):
         ident=self.inbox.submit('chat-abc',str(self.project),'chat','Persist this')
         self.assertTrue(self.inbox.change(ident,'running','model busy',allowed=('pending',)))

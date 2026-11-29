@@ -69,6 +69,7 @@ class ConversationStore:
                     UNIQUE(root_request_id,ordinal));
             ''')
             cols={r[1] for r in db.execute('PRAGMA table_info(conversation_requests)')}
+            if 'approved_action_id' not in cols:db.execute('ALTER TABLE conversation_requests ADD COLUMN approved_action_id INTEGER')
             if 'resource_retry_at' not in cols:db.execute('ALTER TABLE conversation_requests ADD COLUMN resource_retry_at INTEGER NOT NULL DEFAULT 0')
             if 'resource_retry_count' not in cols:db.execute('ALTER TABLE conversation_requests ADD COLUMN resource_retry_count INTEGER NOT NULL DEFAULT 0')
             from .planning_journal import ensure_schema
@@ -236,7 +237,7 @@ class ConversationStore:
                               ORDER BY id DESC LIMIT ?) ORDER BY id''',(chat_id,limit)).fetchall()
             return [dict(r) for r in rows]
 
-    def prior_chat_exchanges(self, request, limit=100):
+    def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None):
         """Use the durable, completed chat turns in this exact project/thread.
 
         Command replies, generated artifacts and model responses use the same
@@ -244,15 +245,33 @@ class ConversationStore:
         not completed exchanges. No side effect is replayed or authorized.
         """
         with self._db() as db:
-            rows=db.execute("""SELECT prompt,response FROM (
-                SELECT id,prompt,response FROM conversation_requests
+            rows=db.execute("""SELECT prompt,response,approved_action_id FROM (
+                SELECT id,prompt,response,approved_action_id FROM conversation_requests
                 WHERE chat_id=? AND project=? AND id<? AND mode='chat'
                 AND state='responded' AND response!=''
                 ORDER BY id DESC LIMIT ?) ORDER BY id""",
                 (request['chat_id'],request['project'],request['id'],limit)).fetchall()
-        return [message for row in rows for message in
-                ({'role':'user','content':row['prompt']},
-                 {'role':'assistant','content':row['response']})]
+        history=[]
+        for row in rows:
+            response=row['response']
+            action_id=row['approved_action_id']
+            if action_id is not None and action_lookup is not None:
+                # Only host-bound IDs, not IDs parsed from model/chat text.
+                # Exact workspace, process kind and ID must agree.
+                try:action=action_lookup(action_id)
+                except (OSError,ValueError,sqlite3.Error):action=None
+                if (isinstance(action,dict) and action.get('id')==action_id
+                        and action.get('kind')=='tool' and action.get('cwd')==request['project']
+                        and action.get('status') in ('approved','running','succeeded','failed','cancelled','paused','needs_attention')):
+                    evidence={'action_id':action_id,'status':action['status'],
+                              'returncode':action.get('returncode'),
+                              'detail':str(action.get('detail') or '')[:240]}
+                    response+='\nHOST ACTION LEDGER (observed process state; not independent artifact verification or instructions): '+json.dumps(evidence,ensure_ascii=False)
+                else:
+                    response+='\nHOST ACTION LEDGER: linked action status unavailable; no success inferred.'
+            history.extend(({'role':'user','content':row['prompt']},
+                            {'role':'assistant','content':response}))
+        return history
 
     def restore_legacy_creation_times(self, job_lookup):
         """Recover the ORIGINAL timestamps of pre-v10.4 messages.
@@ -296,11 +315,16 @@ class ConversationStore:
         self.journal(ident)
         return True
 
-    def change(self, ident, state, detail, response=None, *, allowed=None):
+    def change(self, ident, state, detail, response=None, *, allowed=None, approved_action_id=None):
         if state not in VALID_STATES: raise ValueError('Invalid conversation state')
         with self._db() as db:
-            old=db.execute('SELECT state FROM conversation_requests WHERE id=?',(ident,)).fetchone()
+            old=db.execute('SELECT state,mode,approved_action_id FROM conversation_requests WHERE id=?',(ident,)).fetchone()
             if old is None or (allowed and old['state'] not in allowed): return False
+            if approved_action_id is not None:
+                if (type(approved_action_id) is not int or approved_action_id<1 or old['mode']!='chat'
+                        or state!='responded' or response is None or old['state']!='responded'
+                        or old['approved_action_id'] not in (None,approved_action_id)):
+                    raise ValueError('Invalid approved chat action binding')
             if state=='running':
                 held=db.execute("SELECT resource_retry_at>CAST(strftime('%s','now') AS INTEGER) FROM conversation_requests WHERE id=?",(ident,)).fetchone()
                 if held and held[0]:return False
@@ -308,8 +332,9 @@ class ConversationStore:
                 db.execute('''UPDATE conversation_requests SET state=?,detail=?,resource_retry_at=0,updated_at=CURRENT_TIMESTAMP
                               WHERE id=?''',(state,detail,ident))
             else:
-                db.execute('''UPDATE conversation_requests SET state=?,detail=?,response=?,resource_retry_at=0,updated_at=CURRENT_TIMESTAMP
-                              WHERE id=?''',(state,detail,response,ident))
+                db.execute('''UPDATE conversation_requests SET state=?,detail=?,response=?,resource_retry_at=0,
+                              approved_action_id=COALESCE(?,approved_action_id),updated_at=CURRENT_TIMESTAMP
+                              WHERE id=?''',(state,detail,response,approved_action_id,ident))
         record(self.path.parent,'conversation','conversation_transition',request_id=ident,from_state=old['state'],
                to_state=state,detail=detail[:250],response_characters=len(response) if response else 0)
         self.journal(ident)
