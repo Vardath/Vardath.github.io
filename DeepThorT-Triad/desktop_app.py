@@ -5144,7 +5144,7 @@ class DeepThorTDesktop(tk.Tk):
                     prior_chat=self.conversations.prior_chat_exchanges(request)
                     exact=resolve(request['prompt'])
                     choice=exact
-                    offered=candidates(request['prompt']) if not choice else []
+                    offered=candidates(request['prompt'],history=prior_chat) if not choice else []
                     if offered:
                         self.events.put(('conversation_stage',ident,'Selecting the existing application function for this request'))
                         try:choice=select_model(self.planner_client,f'chat-action-{ident}',request['prompt'],offered,history=prior_chat)

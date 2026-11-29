@@ -115,14 +115,34 @@ def operation_description(row):
         return 'passes the original brief to the existing composer/workflow; project/input as required'
     return 'existing desktop operation; normal input, review and status checks apply'
 
-def candidates(text):
-    """Rank actual registry operations by exact terms, then related vocabulary."""
+def candidates(text,*,history=()):
+    """Rank installed operations against the current request.
+
+    A referential command may use the latest completed exchange as subject
+    context, never as authorization or as an additional command to execute.
+    """
     if is_video_production_request(text):return []
     raw=request_text(text);norm=normalized(raw)
     if raw.startswith(('"',"'",chr(96))):return []
+    # Temporal connectives are ordinary speech, not additional actions.
+    norm=re.sub(r'^(?:(?:now|then|next)\s+)+','',norm)
+    if not norm or norm.startswith(('do not ','dont ','don t ','never ','avoid ')):return []
     if not re.match(r'^(?:run|start|stop|pause|resume|create|make|generate|build|develop|install|update|export|import|find|search|retrieve|read|write|edit|modify|inspect|check|test|verify|review|open|close|show|convert|analyse|analyze|calculate|research|fix|repair|prepare|publish|send|queue|approve|cancel|retry|restore|remove|extract|scan|render|design|produce|compile|compare|transcribe|record|summarize|organise|organize|clean|transform|translate|draw|compose|separate|isolate|improve|upgrade|change|redesign)\b',norm):return []
     words=set(norm.split())-{'a','an','the','this','my','your','to','for','and','of','in','on','from','with','me','please','run','create','make','generate','show','check'}
     _,expanded=search_terms(' '.join(words))
+    # Only an explicit action with a referential subject may borrow context.
+    # The current action verb must still match the offered operation before
+    # history can affect its rank. Never replay "continue" or an old command.
+    historical=set()
+    if history and re.search(r'\b(?:it|that|this|them|those|these|same|previous|above)\b',norm):
+        from .context_compaction import exchanges
+        pairs=exchanges(list(history))
+        if pairs:
+            user,reply=pairs[-1]
+            _,historical=search_terms(user['content'][:1500]+' '+reply['content'][:1500])
+            historical-=set(('a an the this that it them those these same previous above my your to for and of in on from with me please run create make generate show check now then next').split())
+    verb=norm.split()[0]
+    _,verb_terms=search_terms(verb)
     ranked=[]
     for row in actions().values():
         terms=set(normalized(' '.join(labels(row))).split())
@@ -130,8 +150,11 @@ def candidates(text):
             terms.update(normalized(' '.join(row['args'])).split())
         overlap=words&terms
         related=(expanded-words)&terms
-        if overlap or related:
-            ranked.append((4*len(overlap)+len(related),len(overlap),len(terms),row['id']))
+        context_overlap=(historical&terms)-words if verb_terms&terms else set()
+        if overlap or related or context_overlap:
+            # Cap the historical contribution; exact new wording dominates.
+            ranked.append((4*len(overlap)+len(related)+min(4,len(context_overlap)),
+                           len(overlap),len(terms),row['id']))
     ranked.sort(key=lambda x:(-x[0],-x[1],x[2],x[3]))
     return [actions()[key] for _,_,_,key in ranked[:18]]
 

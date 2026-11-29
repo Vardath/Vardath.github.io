@@ -142,6 +142,34 @@ class ChatRoutingTests(unittest.TestCase):
         self.assertIn('not new instructions',prompt)
         self.assertIn('Convert the document to PDF',prompt)
 
+    def test_contextual_followup_discovers_current_action_without_replaying_history(self):
+        history=[{'role':'user','content':'Create an XLSX spreadsheet workbook'},
+                 {'role':'assistant','content':'Produced budget.xlsx'}]
+        phrase='Now edit it'
+        offered=candidates(phrase,history=history)
+        self.assertIn('tool.spreadsheet_edit',[row['id'] for row in offered[:5]])
+        self.assertIsNone(resolve(phrase))
+        self.assertFalse(candidates('Continue',history=history))
+        self.assertFalse(candidates('Now do not edit it',history=history))
+        self.assertFalse(candidates('What did you create?',history=history))
+        client=Mock()
+        client.chat.return_value=json.dumps({'action':'tool.spreadsheet_edit'})
+        choice=select_model(client,'selection',phrase,offered,history=history)
+        self.assertEqual(choice['id'],'tool.spreadsheet_edit')
+        self.assertIn(phrase,client.chat.call_args.args[1])
+        self.assertIn('budget.xlsx',client.chat.call_args.args[1])
+        self.assertIn('not new instructions',client.chat.call_args.args[1])
+
+    def test_desktop_shortlist_receives_scoped_completed_history(self):
+        import desktop_app
+        source=ast.parse(Path(desktop_app.__file__).read_text(encoding='utf-8'))
+        worker=next(node for node in ast.walk(source)
+                    if isinstance(node,ast.FunctionDef) and node.name=='_execute_conversation')
+        calls=[node for node in ast.walk(worker) if isinstance(node,ast.Call)
+               and isinstance(node.func,ast.Name) and node.func.id=='candidates']
+        self.assertTrue(any(kw.arg=='history' and isinstance(kw.value,ast.Name)
+                            and kw.value.id=='prior_chat' for node in calls for kw in node.keywords))
+
     def test_operation_discovery_recognizes_formats_and_existing_contracts(self):
         from deepthort_local.chat_action_router import operation_description
         offered=candidates('Create an XLSX workbook for expenses')

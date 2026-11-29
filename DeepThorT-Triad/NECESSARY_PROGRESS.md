@@ -12,7 +12,7 @@ The register now includes a mandatory nine-step development protocol. At every c
 |---|---|---|
 | 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
 | 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Green and merged: run 46254751008, main `106b4fa3e88c070a1d54140bd244ab401272a8bb`. |
-| 3 | N04 remaining existing tool contracts and natural-language invocation | Active N04 C — typed natural-language entry and exact-diff focused verification; see latest progress entry. |
+| 3 | N04 remaining existing tool contracts and natural-language invocation | Active N04 D — contextual operation discovery; N04 C green and merged. See latest progress entry. |
 | 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Queued in dependency order. Split into manageable green-gated passes. |
 | 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
 | 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
@@ -151,3 +151,11 @@ Run 46254751008 passed; documentation-only PR #408 squash merged at 106b4fa3e88c
 ## N04 C — natural typed operation entry and precise verification candidate
 
 A natural-language request identical to a typed tool label was incorrectly sent directly to the manual JSON picker instead of the existing model-authored specification route. Natural typed requests now prepare from the original brief/history or return concrete missing information; explicit /action and exact supplied JSON paths retain the existing manual path and all approval/validation. No UI, handler or operation removed. Refine CI scope using an AST comparison that masks only the bodies of the three existing typed-preparation functions, preserving signatures, imports and all other code; isolated changes require the existing router/continuity/capability/acceptance suites rather than unrelated real video rendering and FFmpeg provisioning. Unknown/shared changes and changes to the video production path still require their established checks. Selector regression verifies exact scope, fallback and genuine video change behavior. CI pending; real installed semantic acceptance remains outstanding. Next N04 review: short natural follow-ups and specialist contract/attachment handling, actual invocation receipts.
+
+## N04 C — green and merged
+
+Run 46255052886 passed scope, source and native Windows. PR #409 squash merged at 8cfa80ea0706a971275a87ba72bebb816264d6da. Scope selected nine relevant regression suites and excluded video render/FFmpeg provisioning.
+
+## N04 D — contextual conversational operation discovery candidate
+
+N03 B provided scoped completed history to JANUS selection/preparation, but the candidate shortlist was still derived solely from current request keywords. A natural follow-up such as "Now edit it" could miss the spreadsheet editing operation even immediately after spreadsheet production. Pass the existing scoped completed exchanges into candidate discovery. Recognize ordinary temporal connectives, and only use the latest complete exchange for referential requests with an explicit current action verb; historical overlap is bounded and requires the current verb to match the existing operation. No previous action is replayed by "continue", no automatic authority, no invented artifact or new operation. Preserve exact request, installed registry and model-selected action approval. Tests cover contextual ranking, non-action/negation refusal, actual desktop history wiring and selector packet. CI pending. Existing chat-routing verification applies; no unrelated full gate unless exact-diff policy requires it. Remaining N04: specialist input/attachment handling and actual receipts; live semantic acceptance remains outstanding.
