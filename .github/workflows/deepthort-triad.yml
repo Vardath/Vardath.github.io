@@ -40,6 +40,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Provision FFmpeg for actual render test
+        if: needs.scope.outputs.mode == 'full' || (needs.scope.outputs.mode == 'focused' && contains(fromJSON(needs.scope.outputs.tests), 'test_video_render_v30.py'))
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            # Restrict provisioning to the runner's signed Ubuntu sources.
+            test -f /etc/apt/sources.list.d/ubuntu.sources
+            opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${opts[@]}" update
+            sudo apt-get "${opts[@]}" install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Required component regressions
         if: needs.scope.outputs.mode == 'focused'
         env:
@@ -103,18 +115,6 @@ jobs:
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_video_visuals_v29.py -v
         if: needs.scope.outputs.mode == 'full'
-      - name: Provision FFmpeg for actual render test
-        if: needs.scope.outputs.mode == 'full'
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            # Restrict provisioning to the runner's signed Ubuntu sources.
-            test -f /etc/apt/sources.list.d/ubuntu.sources
-            opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-            sudo apt-get "${opts[@]}" update
-            sudo apt-get "${opts[@]}" install -y --no-install-recommends ffmpeg
-          fi
-          ffmpeg -version
-          ffprobe -version
       - run: python -m unittest discover -s tests -p test_video_render_v30.py -v
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_acquisition_v61.py -v
@@ -687,6 +687,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Provision FFmpeg for native render test
+        if: needs.scope.outputs.mode == 'full' || (needs.scope.outputs.mode == 'focused' && contains(fromJSON(needs.scope.outputs.tests), 'test_video_render_v30.py'))
+        run: |
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:Path = "$env:ChocolateyInstall\bin;$env:Path"
+            "$env:ChocolateyInstall\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ffprobe -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Required component regressions
         if: needs.scope.outputs.mode == 'focused'
         env:
@@ -741,19 +754,6 @@ jobs:
           python -m unittest discover -s tests -p test_video_visuals_v29.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python visual_preflight.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Provision FFmpeg for native render test
-        if: needs.scope.outputs.mode == 'full'
-        run: |
-          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $env:Path = "$env:ChocolateyInstall\bin;$env:Path"
-            "$env:ChocolateyInstall\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          }
-          ffmpeg -version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ffprobe -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Actual capped MP4 render
         if: needs.scope.outputs.mode == 'full'
