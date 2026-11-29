@@ -90,6 +90,10 @@ def fit_native_output(messages, requested, limit, prepare):
         history,count=prepare(current)
         room=limit-count
         if room>=requested:return history,count,removed,requested
+        # An open-ended request means use the available window, not discard
+        # all useful conversational memory to chase an impossible budget.
+        if requested>=limit and room>=min(1024,limit//4):
+            return history,count,removed,min(requested,room)
         start=0
         while start<len(current)-1 and current[start]['role']=='system':start+=1
         if (start+1>=len(current)-1 or current[start]['role']!='user'
