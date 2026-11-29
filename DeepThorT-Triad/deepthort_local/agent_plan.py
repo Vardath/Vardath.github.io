@@ -598,15 +598,23 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
     previous_focus = ''
     stagnant_on_focus = 0
     malformed_streak = 0
+    no_progress_streak = 0
+    from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
     for round_no in range(1, max_rounds + 1):
         if cancelled is not None and cancelled():
             raise PlanError('Planning stopped by user; original request is preserved')
         focus = ('' if round_no == 1 else revision_focus(
             list(all_steps.values()), request, round_no,
             previous_focus, stagnant_on_focus))
+        # Reuse the existing indexed planner's alternating specialist strategy.
+        # Only objective validator progress resets the stall counter, not a
+        # newly worded reply or a file count that closes no requirements.
+        alternate = (no_progress_streak >= 2 and no_progress_streak % 4 in (2, 3)
+                     and callable(getattr(type(client), 'chat_as', None)))
         if stage:
             stage(f'Local model planning — pass {round_no}/{max_rounds}; '
-                  f'{len(all_steps)} files retained; next gap: {focus[:82]}')
+                  f'{len(all_steps)} files retained; next gap: {focus[:82]}'
+                  + ('; Granite alternative proposal' if alternate else ''))
         # A fresh request session prevents previous 7K-character planning inputs
         # from polluting the next call or crossing chat/project boundaries.
         # Each completed pass is already stored by LocalModelClient.chat in
@@ -614,12 +622,12 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
         # model outputs locally, not spend another hour regenerating them.
         # Only reuse when the full revision prompt is identical; changed source
         # evidence or user instructions always require a fresh model answer.
-        round_session = f'{session}-{round_no}'
+        round_session = f'{session}-{round_no}' + ('-granite' if alternate else '')
         if checkpoint:
             prompt, instruction = checkpoint.attach(prompt, max_chars)
         lookup = getattr(client, 'completed_exchange', None)
         cached = lookup(round_session, prompt) if callable(lookup) else None
-        if cached is None and chat_id:
+        if cached is None and chat_id and not alternate:
             restore = getattr(client, 'historical_plan_exchange', None)
             if callable(restore):
                 cached = restore(prompt, project=project, request=request, chat_id=chat_id)
@@ -632,19 +640,19 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                 stage(f'Planning pass {round_no}/{max_rounds} restored from '
                       'a completed local inference; no model time consumed')
         else:
-            # The original 5K prompt-length gate was unreachable in practice:
-            # real X4 revisions are ~7K and repeatedly returned malformed JSON
-            # with a hard 384-token ceiling. Scale the output budget based on
-            # consecutive format failures, independent of input length. A
-            # compact one-file recovery request avoids unnecessary long output.
-            tokens = (768 if malformed_streak >= 2 else
-                      640 if malformed_streak else 384)
-            answer = client.chat(round_session, prompt, max_tokens=tokens)
+            # Use the same progressive output allowance as indexed planning;
+            # native tokenization and available context remain authoritative.
+            tokens = min(MAX_REQUEST_OUTPUT_TOKENS, 1024 * (2 ** min(malformed_streak, 5)))
+            if alternate:
+                answer = client.chat_as('implementation', round_session, prompt, max_tokens=tokens)
+            else:
+                answer = client.chat(round_session, prompt, max_tokens=tokens)
         if checkpoint:
             checkpoint.received(instruction, round_session, prompt, answer)
         if cancelled is not None and cancelled():
             raise PlanError('Planning stopped by user; no later passes will run')
         count_before = len(all_steps)
+        gaps_before = set(remaining_plan_gaps(list(all_steps.values()), request))
         revised_count = 0
         repeated = answer.strip() in seen_answers
         if repeated:
@@ -720,6 +728,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
         malformed_streak = malformed_streak + 1 if malformed else 0
         failures.append(finding)
         gaps = remaining_plan_gaps(list(all_steps.values()), request)
+        no_progress_streak = 0 if gaps_before - set(gaps) else no_progress_streak + 1
         # Only counts and bounded criteria go into diagnostics, never the
         # private original specification, proposed paths or model replies.
         db = getattr(client, 'db', None)
@@ -738,7 +747,9 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                    invalid_json='JSON' in finding or 'json' in finding,
                    focus_category=focus[:120],
                    output_token_budget=(0 if cached is not None else tokens),
-                   format_failure_streak=malformed_streak)
+                   format_failure_streak=malformed_streak,
+                   no_progress_streak=no_progress_streak,
+                   proposal_role='implementation' if alternate else 'janus')
         if round_no == max_rounds:
             break
         if previous_focus == focus and len(all_steps) == count_before and revised_count == 0:
