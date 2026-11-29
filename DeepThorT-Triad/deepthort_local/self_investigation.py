@@ -121,16 +121,17 @@ def _recall(db,case):
     except (sqlite3.Error,ValueError,KeyError,TypeError):return []
 
 def _plan(answer,case):
-    obj=strict_json(answer.strip())
+    obj=strict_json(answer.strip().removeprefix('```json').removesuffix('```').strip())
     if not isinstance(obj,dict) or set(obj)!={'action','function','reason','test'} or obj['action'] not in ('investigate','none'):
         raise ValueError('Invalid investigation plan')
     if obj['action']=='investigate' and obj['function'] not in case['functions']:raise ValueError('Unobserved function')
     if any(not isinstance(obj[k],str) or len(obj[k])>300 for k in ('function','reason','test')):raise ValueError('Invalid plan fields')
-    if not obj['reason'].strip() or not obj['test'].strip():raise ValueError('Missing test hypothesis')
+    if not obj['reason'].strip() or (obj['action']=='investigate' and not obj['test'].strip()):raise ValueError('Missing test hypothesis')
+    if obj['action']=='none' and obj['function']:raise ValueError('Declined investigation must have empty function')
     return obj
 
 def _candidate(case,plan,answer):
-    obj=strict_json(answer.strip())
+    obj=strict_json(answer.strip().removeprefix('```json').removesuffix('```').strip())
     if not isinstance(obj,dict) or set(obj)!={'function_source'} or not isinstance(obj['function_source'],str):raise ValueError('Invalid candidate')
     text=obj['function_source'].strip()
     if not text or len(text)>MAX_FUNCTION:raise ValueError('Candidate exceeds bound')
@@ -149,7 +150,7 @@ def _candidate(case,plan,answer):
     return {'function_source':text,'candidate_sha':sha(source),'source':source}
 
 def _review(answer,candidate):
-    obj=strict_json(answer.strip())
+    obj=strict_json(answer.strip().removeprefix('```json').removesuffix('```').strip())
     if not isinstance(obj,dict) or set(obj)!={'accepted','candidate_sha','reason'} or type(obj['accepted']) is not bool or obj['candidate_sha']!=candidate['candidate_sha'] or not isinstance(obj['reason'],str) or not 1<=len(obj['reason'])<=300:
         raise ValueError('Invalid exact candidate review')
     return obj
@@ -183,6 +184,13 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
         if phase not in roles:continue
         role=roles[phase]
         if not available(role) or stopped():continue
+        with closing(_db(state)) as db,db:
+            db.execute("""CREATE TABLE IF NOT EXISTS self_investigation_rejections(
+                case_key TEXT NOT NULL,phase TEXT NOT NULL,reply_sha TEXT NOT NULL,
+                failures INTEGER NOT NULL,retry_at REAL NOT NULL,
+                PRIMARY KEY(case_key,phase))""")
+            rejection=db.execute("SELECT reply_sha,failures,retry_at FROM self_investigation_rejections WHERE case_key=? AND phase=?",(case['key'],phase)).fetchone()
+        if rejection and rejection[2]>time.time():continue
         common=('Repeated diagnostic error is only a hypothesis. Preserve current behavior, resource limits, supervision and authority. '
                 'No live write, generated command or execution. Evidence: '+json.dumps(case['evidence'])+
                 '; observed count: '+str(case['count'])+'; historical examples: '+json.dumps(history))
@@ -196,23 +204,39 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                 prompt+='\nReturn JSON {"function_source":"complete corrected Python function, same signature"}.'
             else:
                 prompt+='\nCandidate (unexecuted): '+json.dumps(prior['candidate'])+'\nReturn JSON {"accepted":true or false,"candidate_sha":"exact hash","reason":"specific independent assessment"}. Do not certify runtime correctness.'
-        answer=client.chat_as(role,'self-investigation-'+case['key'][:20]+'-'+phase,prompt,max_tokens=1024)
+        if rejection:
+            prompt+='\nThe previous reply did not satisfy the required schema or source validation. Return precisely the requested JSON keys and types, without prose. For action none use an empty function and a nonempty reason.'
+        from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+        budget=MAX_REQUEST_OUTPUT_TOKENS if rejection or phase=='investigation_planned' else 1024
+        answer=client.chat_as(role,'self-investigation-'+case['key'][:20]+'-'+phase,prompt,max_tokens=budget)
         if stopped() or not _current(root,state,case):return None
         body=prior.copy() if prior else {'key':case['key'],'evidence':case['evidence'],'authority':False}
-        if phase=='observed':
-            body['plan']=_plan(answer,case);body['state']='investigation_planned' if body['plan']['action']=='investigate' else 'investigation_declined'
-        elif phase=='investigation_planned':
-            candidate=_candidate(case,body['plan'],answer)
-            body['candidate']={k:v for k,v in candidate.items() if k!='source'}
-            body['state']='investigation_candidate'
-        else:
-            candidate=_candidate(case,body['plan'],json.dumps({'function_source':body['candidate']['function_source']}))
-            if candidate['candidate_sha']!=body['candidate']['candidate_sha']:raise ValueError('Candidate changed')
-            body['review']=_review(answer,candidate)
-            body['state']='investigation_staged' if body['review']['accepted'] else 'investigation_rejected'
-            if body['state']=='investigation_staged':
-                if stopped():return None
-                _stage(state,case,body,candidate)
-        with closing(_db(state)) as db,db:_save(db,body,prior)
+        try:
+            if phase=='observed':
+                body['plan']=_plan(answer,case);body['state']='investigation_planned' if body['plan']['action']=='investigate' else 'investigation_declined'
+            elif phase=='investigation_planned':
+                candidate=_candidate(case,body['plan'],answer)
+                body['candidate']={k:v for k,v in candidate.items() if k!='source'}
+                body['state']='investigation_candidate'
+            else:
+                candidate=_candidate(case,body['plan'],json.dumps({'function_source':body['candidate']['function_source']}))
+                if candidate['candidate_sha']!=body['candidate']['candidate_sha']:raise ValueError('Candidate changed')
+                body['review']=_review(answer,candidate)
+                body['state']='investigation_staged' if body['review']['accepted'] else 'investigation_rejected'
+                if body['state']=='investigation_staged':
+                    if stopped():return None
+                    _stage(state,case,body,candidate)
+        except (ValueError,SyntaxError,TypeError,KeyError) as exc:
+            fingerprint=sha(str(answer))
+            failures=(rejection[1]+1) if rejection and rejection[0]==fingerprint else 1
+            with closing(_db(state)) as db,db:
+                db.execute("INSERT OR REPLACE INTO self_investigation_rejections VALUES(?,?,?,?,?)",
+                           (case['key'],phase,fingerprint,failures,time.time()+min(3600,30*2**min(failures,7))))
+            from .flight_recorder import record
+            record(state,'desktop','self_investigation_rejected_reply',phase=phase,error_type=type(exc).__name__,failures=failures)
+            continue
+        with closing(_db(state)) as db,db:
+            _save(db,body,prior)
+            db.execute("DELETE FROM self_investigation_rejections WHERE case_key=? AND phase=?",(case['key'],phase))
         return body
     return None
