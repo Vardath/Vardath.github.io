@@ -250,6 +250,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     # These two existing operations share a direction-specific validator.
     # Derive the target from the trusted operation binding, never model output.
     input_contract=None
+    multi_input=None
     if module in ('model_format_conversion','model_format_export'):
         from . import model_format_conversion as conversion
         target={'model_format_conversion':'safetensors','model_format_export':'npz'}[module]
@@ -268,11 +269,25 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
         # deliberately not inferred from arbitrary module constants.
         if module in ('audio_conversion','chart_creation','sql_query','presentation_edit',
                       'image_upscaling','audio_to_midi','ocr','code_refactoring',
-                      'mesh_conversion','video_interpretation','model_quantisation'):
+                      'mesh_conversion','video_interpretation','model_quantisation',
+                      'audio_source_isolation','pdf_layout','pdf_diagrams','pdf_visual_quality',
+                      'database_migration','presentation_template','reference_music','image_motion'):
             input_contract=tool.EXTRA
-        elif module in ('spreadsheet_edit','spreadsheet_formula'):
-            # Both existing review/validate functions declare this inline.
-            input_contract=('workbook','.xlsx')
+        elif module in ('spreadsheet_edit','spreadsheet_formula','csv_processing','data_cleaning'):
+            # Existing review/validate functions declare these inline.
+            input_contract=(('workbook','.xlsx') if module.startswith('spreadsheet_')
+                            else ('csv','.csv'))
+        elif module in ('image_composition','scene_composition','video_trimming'):
+            # Reuse the actual read-only source resolver used by review,
+            # including each operation's existing aggregate/duplicate limits.
+            if module=='image_composition':
+                group,key,suffix_in,helper='layers','image','.png',tool._paths
+            elif module=='scene_composition':
+                group,key,suffix_in,helper='objects','mesh','.obj',tool.paths_for
+            else:
+                group,key,suffix_in,helper='clips','video','.mp4',tool._paths
+            multi_input=helper
+            schema+='\nREQUIRED PROJECT INPUTS: each '+group+' entry needs '+key+'; supported suffix: '+suffix_in
     if input_contract:
         key,extension=input_contract
         input_extensions={extension} if isinstance(extension,str) else set(extension)
@@ -319,6 +334,8 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     if set(value)!={'spec','output'} or not isinstance(value['spec'],dict) or not isinstance(value['output'],str):
         raise ValueError('Model returned an invalid operation specification')
     validator(value['spec'])
+    if multi_input:
+        multi_input(root,value['spec'],protected)
     if input_contract:
         source=path_for(root,value['spec'][key],protected,input_extensions,exists=True)
         if source.stat().st_size>MAX_INPUT:raise ValueError('Input exceeds byte bound')

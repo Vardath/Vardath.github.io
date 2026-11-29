@@ -402,6 +402,42 @@ class ChatRoutingTests(unittest.TestCase):
                     self.assertFalse((root/dst).exists())
             self.assertEqual(list(root.iterdir()),[])
 
+    def test_multi_source_preparation_reuses_review_path_resolvers(self):
+        cases=(
+            ('tool.image_composition','layers','image','.png','out.png',
+             {'width':16,'height':16,'background':[0,0,0]},
+             {'x':0,'y':0,'width':8,'height':8,'opacity':255}),
+            ('tool.scene_composition','objects','mesh','.obj','out.glb',
+             {'max_position_error':0.001},
+             {'translation':[0,0,0],'rotation_xyzw':[0,0,0,1],'scale':[1,1,1]}),
+            ('tool.video_trimming','clips','video','.mp4','out.mp4',
+             {'fps':24},{'start_frame':0,'end_frame':12}),
+        )
+        for ident,group,key,ext,dst,fields,item in cases:
+            with self.subTest(ident=ident), tempfile.TemporaryDirectory() as folder:
+                root=Path(folder)
+                names=['one'+ext,'two'+ext]
+                for name in names:(root/name).write_bytes(b'path fixture only')
+                items=[dict(item,**{key:name}) for name in names]
+                if group=='objects':
+                    for i,entry in enumerate(items):entry['name']='Object'+str(i)
+                spec=dict(fields,**{group:items})
+                client=Mock()
+                client.chat.return_value=json.dumps({'spec':spec,'output':dst})
+                result=prepare_typed(client,'spec',actions()[ident],'Prepare this composition',folder,names)
+                self.assertEqual(result['spec'],spec)
+                self.assertIn('REQUIRED PROJECT INPUTS: each '+group,client.chat.call_args.args[1])
+                with self.assertRaisesRegex(ValueError,'Protected or unsafe'):
+                    prepare_typed(client,'spec',actions()[ident],'Prepare this composition',folder,exclude=[names[1]])
+                (root/names[1]).unlink()
+                with self.assertRaisesRegex(ValueError,'Input file missing'):
+                    prepare_typed(client,'spec',actions()[ident],'Prepare this composition',folder)
+                items[1][key]='wrong.txt'
+                client.chat.return_value=json.dumps({'spec':spec,'output':dst})
+                with self.assertRaisesRegex(ValueError,'Unsupported project-relative file type'):
+                    prepare_typed(client,'spec',actions()[ident],'Prepare this composition',folder)
+                self.assertEqual(sorted(p.name for p in root.iterdir()),[names[0]])
+
     def test_actual_desktop_send_invokes_existing_test_button_without_inference(self):
         import desktop_app as app
         with tempfile.TemporaryDirectory() as folder:

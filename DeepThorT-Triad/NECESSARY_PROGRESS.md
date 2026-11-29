@@ -12,7 +12,7 @@ The register now includes a mandatory nine-step development protocol. At every c
 |---|---|---|
 | 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
 | 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Green and merged: run 46254751008, main `106b4fa3e88c070a1d54140bd244ab401272a8bb`. |
-| 3 | N04 remaining existing tool contracts and natural-language invocation | Active N04 F pass 3 — verified specialist input contracts; N04 F2 green and merged. See latest progress entry. |
+| 3 | N04 remaining existing tool contracts and natural-language invocation | Active N04 F pass 4 — additional audited single/multiple-source contracts; N04 F3 green and merged. See latest progress entry. |
 | 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Queued in dependency order. Split into manageable green-gated passes. |
 | 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
 | 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
@@ -199,3 +199,11 @@ Inspected actual review/validate functions in existing specialist modules; the c
 ### N04 F pass 3 — corrective verification
 
 Run 46259065084: scope green; source and native Windows failed on the same new real spreadsheet validator fixture because spreadsheet_edit.coordinate imports openpyxl, which the focused jobs did not provision. Secondary leftover fixture assertion was a consequence of that early exception. Move the already pinned spreadsheet requirements (openpyxl 3.1.5 and et-xmlfile 2.0.0) to before the component regression step on both platforms; install only for full scope or focused scope actually selecting test_chat_action_router.py. Remove the later duplicate full-scope install, preserving all full-suite spreadsheet tests and the existing pinned requirements. No new production dependency, no change to production validation, no mocked validator or skipped regression. Fresh exact-head verification required before merge or next dependent implementation.
+
+## N04 F pass 3 — green and merged
+
+Corrected run 46259574457 passed scope, source and native Windows. PR #414 squash merged at 4de186b814a9b9121a418645383202f9e2dc4d2b. Native semantic acceptance remains outstanding.
+
+## N04 F pass 4 — audited additional specialist and multi-source preparation candidate
+
+Reviewed the source of image_composition, scene_composition and video_trimming. Each has a read-only path resolver already used by its reviewed operation; reuse exactly that resolver after checked validation in conversational preparation. Tell JANUS the existing ordered layer/object/clip source contract. Preserve existing aggregate input limits, duplicate handling, exclusions and path protection; do not call review/execute or codecs during preparation. Also verified existing EXTRA contracts for audio source isolation, PDF layout/diagrams/visual quality, database migration, presentation templates, reference music and image motion, plus inline CSV processing/data cleaning contracts. Apply the common existing source guard for those operations. Regression tests exercise the three actual multi-source path resolvers, missing/excluded/wrong-suffix inputs and no writes; previous single-source regressions retained. This is a further scoped contract audit, not proof of all 188 typed operations or installed inference. CI pending. Next prioritize remaining validator-wrapper blockers and N04 G durable actual receipts, avoiding repetitive low-value per-tool scaffolding. No new features or installer.
