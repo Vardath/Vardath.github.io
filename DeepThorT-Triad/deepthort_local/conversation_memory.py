@@ -129,6 +129,9 @@ def _ensure(db):
     db.execute("""CREATE TABLE IF NOT EXISTS conversation_memory_cursor_v66(
         singleton INTEGER PRIMARY KEY CHECK(singleton=1),last_id INTEGER NOT NULL)""")
     db.execute("INSERT OR IGNORE INTO conversation_memory_cursor_v66 VALUES(1,0)")
+    db.execute("""CREATE TABLE IF NOT EXISTS conversation_memory_rejections(
+        work_key TEXT PRIMARY KEY, reply_sha TEXT NOT NULL, reason TEXT NOT NULL,
+        failures INTEGER NOT NULL, retry_at REAL NOT NULL)""")
 
 def _stored(job_db,packet,*,fresh=False):
     try:
@@ -160,6 +163,9 @@ def _next(job_db):
     for ident in ids:
         packet=_packet(job_db,ident)
         if packet and not _stored(job_db,packet):
+            with closing(sqlite3.connect(_path(job_db),timeout=2)) as db:
+                retry=db.execute("SELECT retry_at FROM conversation_memory_rejections WHERE work_key=?",(packet['key'],)).fetchone()
+            if retry and retry[0]>time.time():continue
             last=ident;selected=packet;break
     with closing(sqlite3.connect(_path(job_db),timeout=2)) as db,db:
         db.execute("UPDATE conversation_memory_cursor_v66 SET last_id=? WHERE singleton=1",(last,))
@@ -178,7 +184,25 @@ def run_once(job_db,select,stopped=lambda:False):
             '{"keep":["exact offered ID"],"reason":"short reason"}; zero to three IDs.\n'
             'CURRENT USER REQUEST OR INDEXED SECTION (excerpt): '+packet['focus'][:1600]+
             '\nCANDIDATES: '+canonical(candidates))
-        selected=parse_selection(select(packet['key']+sha(prompt),prompt,192),{x['id'] for x in candidates})
+        with closing(sqlite3.connect(_path(job_db),timeout=2)) as db:
+            previous=db.execute("SELECT reply_sha,reason,failures FROM conversation_memory_rejections WHERE work_key=?",(packet['key'],)).fetchone()
+        if previous:
+            prompt+='\nPrior selection was invalid. Return exactly one JSON object with keep (a list of offered IDs) and reason (a nonempty string). An empty keep list is valid. No other keys or prose.'
+        # Give the selector room to finish JSON; never accept malformed or invented IDs.
+        answer=''
+        try:
+            answer=select(packet['key']+sha(prompt),prompt,1024)
+            selected=parse_selection(answer,{x['id'] for x in candidates})
+        except ValueError as exc:
+            if stopped():return None
+            fingerprint=sha(str(answer))
+            failures=(previous[2]+1) if previous and previous[0]==fingerprint else 1
+            # Durable backoff for unchanged failure, reset by changed evidence.
+            delay=min(3600,15*2**min(failures,8))
+            with closing(sqlite3.connect(_path(job_db),timeout=2)) as db,db:
+                db.execute("""INSERT OR REPLACE INTO conversation_memory_rejections VALUES(?,?,?,?,?)""",
+                    (packet['key'],fingerprint,type(exc).__name__,failures,time.time()+delay))
+            raise
         chosen=[x for x in candidates if x['id'] in selected]
     if stopped():return None
     fresh=_packet(job_db,packet['identity']['id'])
@@ -188,8 +212,7 @@ def run_once(job_db,select,stopped=lambda:False):
         _ensure(db)
         db.execute("INSERT OR IGNORE INTO conversation_memory_v66 VALUES(?,?,?,?,?)",
                    (packet['key'],packet['identity']['id'],canonical(body),canonical_sha(body),time.time()))
-        db.execute("""DELETE FROM conversation_memory_v66 WHERE rowid IN
-            (SELECT rowid FROM conversation_memory_v66 ORDER BY completed DESC,rowid DESC LIMIT -1 OFFSET ?)""",(MAX_REPORTS,))
+        db.execute("DELETE FROM conversation_memory_rejections WHERE work_key=?",(packet['key'],))
     return body
 
 def _checked_saved(job_db,request,*,section_sha=None):
@@ -285,12 +308,12 @@ def observations(job_db):
     try:
         with closing(reader(_path(job_db),timeout=.05)) as db:
             ids=[r[0] for r in db.execute("""SELECT request_id FROM conversation_memory_v66
-                WHERE completed>=? ORDER BY completed DESC LIMIT 12""",(time.time()-TTL,))]
+                ORDER BY completed DESC""")]
         result=[]
         for ident in dict.fromkeys(ids):
             packet=_packet(job_db,ident)
             if not packet:continue
-            stored=_stored(job_db,packet,fresh=True)
+            stored=_stored(job_db,packet)
             if not stored or not stored['body']['selected']:continue
             result.append({'request_id':ident,'scope_sha':canonical_sha(packet['identity']),
                 'receipt_sha':stored['receipt_sha'],'count':len(stored['body']['selected']),
