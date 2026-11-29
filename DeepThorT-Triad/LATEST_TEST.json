@@ -1,10 +1,11 @@
 {
   "schema": "deepthort-latest-test-v1",
-  "id": "installed-operational-diagnostics-v1",
+  "id": "installed-operational-diagnostics-v2",
   "title": "Installed DeepThorTriad functional diagnostics",
   "checks": [
     "shared_cap",
     "state_health",
+    "chat_routing",
     "workflow_doctrine",
     "project_assignment",
     "application_workflow",
