@@ -77,4 +77,62 @@ class DesktopPlanningHandoffTests(unittest.TestCase):
                                 for c in ui._sentinel_alignment.call_args_list[30:]))
 
 
+    def test_short_complete_game_uses_indexed_mixed_assessment_even_before_execution_enabled(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=root/'project';project.mkdir()
+            project=str(project.resolve())
+            original='Build a complete space strategy game for Android.'
+            candidates=[{'path':f'part_{i:02d}.py','description':f'Implement component {i}'} for i in range(30)]
+            ui=SimpleNamespace(
+                conversations=app.ConversationStore(root/'conversations.sqlite3'),
+                jobs=app.JobStore(root/'jobs.sqlite3'),
+                specifications=app.SpecificationIndex(root/'specification_index.sqlite3'),
+                hierarchies=app.HierarchicalPlanStore(root/'hierarchies.sqlite3'),
+                plan_continuations=PlanContinuation(root),
+                _queue_view=lambda:SimpleNamespace(allowed=lambda _:True),
+                _storage_ready=lambda _:True,
+                _render_reply_notice=Mock(),_log=Mock(),events=queue.Queue(),
+                workflow_drafts=Mock(),tool_learning=Mock(),
+                capabilities=Mock(),inspection_exclusions=Mock(),janus=Mock(),
+                instruction_inbox=Mock(),disk_gate=Mock(),_quitting=False,
+                inventory=None,planner_client=Mock(),client=Mock(),
+                _governed_memory=Mock(return_value=''),
+                _sentinel_alignment=Mock(return_value={'accepted':True}),
+                _planning_council_client=Mock(return_value=None),
+                _project_work_is_enabled=lambda:False)
+            ui.workflow_drafts.get.return_value=None
+            ui.tool_learning.learning_request.return_value=None
+            ui.tool_learning.context.return_value=''
+            ui.tool_learning.discovery_context.return_value=''
+            ui.capabilities.retrieval_context.return_value=''
+            ui.capabilities.inspect_project.return_value=dict(files_scanned=0,references_indexed=0,tools_detected=[])
+            ui.inspection_exclusions.paths.return_value=[]
+            ui.instruction_inbox.planning_checkpoint.return_value=None
+            ui.disk_gate.gaming.return_value=False
+            ui.planner_client.completed_exchange.return_value=None
+            ui.planner_client.historical_plan_exchange.return_value=None
+            ui.planner_client.chat.return_value=json.dumps({'files':candidates})
+            ident=ui.conversations.submit('test-chat',project,'draft_plan',original)
+            ui.hierarchies=Mock()
+            ui.hierarchies.has_roadmap.return_value=True
+            ui.mixed_roadmaps=Mock()
+            with patch.object(app,'ROOT',root),patch.object(app,'STATE',root),patch.object(app,'record'), \
+                 patch.object(app.threading,'Thread',ImmediateThread), \
+                 patch('deepthort_local.github_self_workspace.lookup',side_effect=ValueError('ordinary workspace')), \
+                 patch.object(app,'generate_indexed_plan',return_value=('{"hierarchy_ready":{}}',[])) as indexed, \
+                 patch.object(app,'generate_model_plan') as ordinary, \
+                 patch('deepthort_local.mixed_roadmap.assess') as assess, \
+                 patch.object(app,'x4_request_in_context',return_value=False):
+                app.DeepThorTDesktop._execute_conversation(ui,ui.conversations.get(ident))
+            events=[]
+            while not ui.events.empty():events.append(ui.events.get_nowait())
+            self.assertFalse([e for e in events if e[0]=='conversation_error'],events)
+            self.assertEqual(indexed.call_count,1)
+            self.assertEqual(indexed.call_args.args[4],original)
+            ordinary.assert_not_called()
+            assess.assert_called_once()
+            self.assertEqual(assess.call_args.args[3]['prompt'],original)
+            self.assertEqual(ui.jobs.items(project),[])
+
+
 if __name__=='__main__':unittest.main()

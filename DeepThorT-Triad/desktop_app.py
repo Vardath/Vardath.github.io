@@ -3941,7 +3941,16 @@ class DeepThorTDesktop(tk.Tk):
                 self._choose_project()
                 if not self.project:return
             action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)
-            if action and not needs_typed_preparation(action,prompt):
+            from deepthort_local.production_intent import is_complete_project_request
+            if ((action and action['id']=='queue_input.plan') or
+                (not action and not is_midi_request(prompt) and not is_team_request(prompt) and is_complete_project_request(prompt))):
+                # Save the original brief and attachments once through the existing plan path.
+                # Do not invoke the generic command handler, which clears the composer.
+                if not self.project:
+                    self._choose_project()
+                    if not self.project:return
+                mode='plan'
+            elif action and not needs_typed_preparation(action,prompt):
                 self._invoke_chat_action(action,prompt)
                 return
         if mode=='chat' and self._is_local_diagnostic_request(prompt):
@@ -5140,6 +5149,14 @@ class DeepThorTDesktop(tk.Tk):
                         return
                 self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))
                 large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000
+                from deepthort_local.production_intent import requires_mixed_roadmap
+                complete_project=(request['mode']=='draft_plan' and requires_mixed_roadmap(original))
+                if complete_project and not paths and not pictures:
+                    # A short product brief can require many coordinated deliverables.
+                    # Use the existing durable mixed roadmap rather than a code-only draft.
+                    large_spec=True
+                    record(STATE,'desktop','complete_project_workflow_selected',request_id=ident,
+                           original_preserved=True,execution_authorized=False)
                 if request['mode']=='draft_plan' and self.specifications.has_handoff(ident):
                     large_spec=True
                 # Full self-development projects use the existing unlimited
@@ -5322,7 +5339,7 @@ class DeepThorTDesktop(tk.Tk):
                         checkpoint=checkpoint, reviewer=review_plan if request['mode']=='draft_plan' else None,
                         prior_steps=prior_steps,amendments=amendments,memory_provider=indexed_memory,
                         operation_memory=indexed_operation_memory,handoff_steps=handoff_steps)
-                    if request['mode']=='draft_plan' and self._project_work_is_enabled() and self.hierarchies.has_roadmap(ident):
+                    if request['mode']=='draft_plan' and (complete_project or self._project_work_is_enabled()) and self.hierarchies.has_roadmap(ident):
                         from deepthort_local.mixed_roadmap import assess
                         from deepthort_local.reasoning_council import ReasoningCouncil
                         def review_artifacts(exact,proposed,ordinal):
