@@ -103,10 +103,20 @@ class AttentionTests(unittest.TestCase):
         queued=reopened.get(f.ident)
         reopened.change(f.ident,'running','Processing local job',allowed=('queued',))
         attempt,contract=f.begin()
-        consume(reopened,queued,contract)
+        with self.assertRaises(ValueError):consume(reopened,queued,contract,attempt='wrong-attempt')
+        consume(reopened,queued,contract,attempt=attempt)
         fresh=choose(reopened.path,'sentinel')
         self.assertEqual(fresh['corrections'][0]['state'],'consumed')
         self.assertEqual(fresh['corrections'][0]['observed_step_state'],'planned')
+        self.assertEqual(fresh['corrections'][0]['retry_outcome']['attempt'],attempt)
+        self.assertEqual(fresh['corrections'][0]['retry_outcome']['status'],'assigned')
+        self.assertFalse(fresh['corrections'][0]['retry_outcome']['runtime_verified'])
+        # A later same-contract attempt must not be mistaken for the retry.
+        other,_=f.begin()
+        abandoned=choose(reopened.path,'sentinel')
+        self.assertEqual(abandoned['corrections'][0]['retry_outcome']['attempt'],attempt)
+        self.assertEqual(abandoned['corrections'][0]['retry_outcome']['status'],'abandoned')
+        self.assertIsNone(finish(reopened.path,'sentinel',fresh,response()))
         self.assertFalse(fresh['corrections'][0]['verified'])
         # Invalid receipts must not become a supervisory finding.
         with reopened._conn() as db:
