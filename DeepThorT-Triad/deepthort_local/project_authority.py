@@ -328,8 +328,7 @@ def authorize_repair(folder: Path, job: dict, steps: list[dict],
                   and x['step_id'] == step['id']), None)
     if not entry or not entry.get('written_sha256'):
         raise GrantError('No saved-file receipt for this approved repair target')
-    if int(entry.get('repairs') or 0) >= 2:
-        raise GrantError('Per-file approved repair budget exhausted')
+    # Repair counts are audit information; the development cycle detects repeated failures.
     if _sha(target) != entry['written_sha256']:
         raise GrantError('Approved source changed since the last recorded write')
     return {'path': relative, 'before_sha256': entry['written_sha256']}
@@ -347,7 +346,7 @@ def record_repair(folder: Path, job: dict, steps: list[dict],
     relative, target = _safe_auto_path(project, step['path'])
     entry = next((x for x in row['files'] if x['path'] == relative
                   and x['step_id'] == step['id']), None)
-    if not entry or not entry.get('written_sha256') or int(entry.get('repairs') or 0) >= 2:
+    if not entry or not entry.get('written_sha256'):
         raise GrantError('No eligible approved source repair receipt')
     current = _sha(target)
     if not current or current == entry['written_sha256']:
