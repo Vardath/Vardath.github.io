@@ -11,8 +11,8 @@ The register now includes a mandatory nine-step development protocol. At every c
 | Queue order | Pass / dependency | State at 29 November 2026 handover update |
 |---|---|---|
 | 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
-| 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Active documentation-only reconciliation after #407 merge; verify current head before merging. |
-| 3 | N04 remaining existing tool contracts and natural-language invocation | Queued; inspect source and identify smallest remaining repair after #407 and handover merge. |
+| 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Green and merged: run 46254751008, main `106b4fa3e88c070a1d54140bd244ab401272a8bb`. |
+| 3 | N04 remaining existing tool contracts and natural-language invocation | Active N04 C — typed natural-language entry and exact-diff focused verification; see latest progress entry. |
 | 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Queued in dependency order. Split into manageable green-gated passes. |
 | 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
 | 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
@@ -139,3 +139,15 @@ Run 46249837213 passed scope, source and native Windows with focused verificatio
 ## N04 B — existing typed preparation format repair
 
 The audio conversion registry's .flac default incorrectly excluded the installed engine's supported MP3 output in conversational preparation. Use the existing audio module's actual FORMATS map, pass it to the model, validate requested format/specification/extension agreement, and retain exact project path checks and existing reviewed execution. Other typed tools retain their current contracts; do not infer unsupported extensions. Regression checks both formats and refusal of mismatched requests without writing anything. No new feature. CI pending.
+
+## N04 B — green and merged
+
+Run 46253543408 passed scope, source and native Windows. PR #407 squash merged at f560ab5cbe47ef057178b984227f2ed543a0ce27. Source FFmpeg provisioning took 12m58s; actual focused suites took 7s. No cancellation or test bypass.
+
+## Handover and queue protocol — green and merged
+
+Run 46254751008 passed; documentation-only PR #408 squash merged at 106b4fa3e88c070a1d54140bd244ab401272a8bb. Nine approved advanced reasoning items and mandatory continuation protocol now authoritative on main.
+
+## N04 C — natural typed operation entry and precise verification candidate
+
+A natural-language request identical to a typed tool label was incorrectly sent directly to the manual JSON picker instead of the existing model-authored specification route. Natural typed requests now prepare from the original brief/history or return concrete missing information; explicit /action and exact supplied JSON paths retain the existing manual path and all approval/validation. No UI, handler or operation removed. Refine CI scope using an AST comparison that masks only the bodies of the three existing typed-preparation functions, preserving signatures, imports and all other code; isolated changes require the existing router/continuity/capability/acceptance suites rather than unrelated real video rendering and FFmpeg provisioning. Unknown/shared changes and changes to the video production path still require their established checks. Selector regression verifies exact scope, fallback and genuine video change behavior. CI pending; real installed semantic acceptance remains outstanding. Next N04 review: short natural follow-ups and specialist contract/attachment handling, actual invocation receipts.

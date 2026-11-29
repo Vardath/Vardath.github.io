@@ -187,9 +187,11 @@ def needs_typed_preparation(row,original):
     if row['method']!='_review_typed_tool' or typed_paths(original):return False
     raw=request_text(original)
     if raw.startswith('/action '):return False
-    # A bare button name opens its existing operation review. A full brief
-    # is prepared into the native typed input instead of demanding manual JSON.
-    return normalized(raw) not in {normalized(x) for x in labels(row)}
+    # Natural conversation describes an outcome even when its wording happens
+    # to match a button label. Prepare from the brief/history or ask for the
+    # missing information. Explicit /action and supplied JSON paths remain
+    # deliberate manual entry points, as do the unchanged UI buttons.
+    return True
 
 def typed_output_formats(module,default,tool):
     """Use the installed tool's actual format map where explicitly supported.

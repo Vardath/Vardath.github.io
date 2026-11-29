@@ -194,6 +194,22 @@ class ChatRoutingTests(unittest.TestCase):
         invoke(ui,'run_github_self_update','Redesign your own interface.')
         ui._run_github_self_update.assert_called_once_with(brief='Redesign your own interface.')
 
+    def test_short_natural_typed_requests_do_not_open_manual_json_picker(self):
+        for phrase,ident in (
+            ('Create a Word document','tool.word_document'),
+            ('Create a spreadsheet','tool.spreadsheet_create'),
+            ('Convert audio to MIDI','tool.audio_to_midi'),
+        ):
+            with self.subTest(phrase=phrase):
+                row=resolve(phrase)
+                self.assertEqual(row['id'],ident)
+                self.assertTrue(needs_typed_preparation(row,phrase))
+                self.assertFalse(needs_typed_preparation(row,'/action '+ident))
+        row=actions()['tool.word_document']
+        self.assertFalse(needs_typed_preparation(row,
+            'Create a Word document using "spec.json" to "report.docx"'))
+        self.assertFalse(needs_typed_preparation(actions()['pause_queue'],'Pause the queue'))
+
     def test_model_prepares_native_typed_spec_without_writing_or_executing(self):
         from deepthort_local.word_document import checked
         spec={'title':'Project','subtitle':'','theme':'navy','page_size':'A4',
