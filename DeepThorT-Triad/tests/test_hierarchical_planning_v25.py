@@ -281,7 +281,7 @@ class RoadmapCase(unittest.TestCase):
         self.assertEqual([items[0] for items,section in reviews if section==original],candidates)
         self.assertEqual(self.jobs.items(str(self.project)),[])
         status=self.hierarchy.status(self.index,29,original)
-        self.assertGreater(status['milestones'],1)
+        self.assertGreater(status['milestones_total'],1)
         self.assertEqual(self.hierarchy.milestone(self.index,29,original,1)['master_steps'],candidates)
         # Same exact durable handoff after restart requires no further inference.
         self.index=SpecificationIndex(self.index.path)
