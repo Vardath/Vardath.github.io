@@ -46,6 +46,17 @@ class StructuredSourceTests(unittest.TestCase):
                    ['[project]\nname="space"','[economy]\nmining=true'])
         self.assertTrue(tomllib.loads(source)['economy']['mining'])
 
+    def test_large_ordered_json_assembly(self):
+        units=[f'Define ordered configuration section number {i} with exact values' for i in range(45)]
+        model=Model([json.dumps({f'key_{i}':i}) for i in range(45)])
+        result=stage_new_document(model,Council({'root':'object','units':units}),model,
+              session='large',path='config.json',goal='Implement all configuration sections',
+              scope='Exact ordered configuration requirements.',master_sha=sha('master'),
+              review=lambda p,k:None)
+        self.assertEqual(result['changed_ranges'],45)
+        self.assertEqual(list(json.loads(result['source']).items()),[(f'key_{i}',i) for i in range(45)])
+        self.assertIn('omitted',model.prompts[-1])
+
     def test_toml_key_scope_cannot_change_silently(self):
         with self.assertRaisesRegex(StageError,'key scope'):
             assemble('.toml',None,['[economy]\nmining=true','sectors=200'])
