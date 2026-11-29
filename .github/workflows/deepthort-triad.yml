@@ -52,6 +52,9 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
+      - name: Provision pinned spreadsheet validator dependency
+        if: needs.scope.outputs.mode == 'full' || (needs.scope.outputs.mode == 'focused' && contains(fromJSON(needs.scope.outputs.tests), 'test_chat_action_router.py'))
+        run: python -m pip install --no-deps -r requirements-spreadsheets.txt
       - name: Required component regressions
         if: needs.scope.outputs.mode == 'focused'
         env:
@@ -257,8 +260,6 @@ jobs:
       - run: python -m unittest discover -s tests -p test_document_conversion_ability.py -v
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_document_comparison_ability.py -v
-        if: needs.scope.outputs.mode == 'full'
-      - run: python -m pip install --no-deps -r requirements-spreadsheets.txt
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_spreadsheet_edit_ability.py -v
         if: needs.scope.outputs.mode == 'full'
@@ -705,6 +706,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ffprobe -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Provision pinned spreadsheet validator dependency
+        if: needs.scope.outputs.mode == 'full' || (needs.scope.outputs.mode == 'focused' && contains(fromJSON(needs.scope.outputs.tests), 'test_chat_action_router.py'))
+        run: python -m pip install --no-deps -r requirements-spreadsheets.txt
       - name: Required component regressions
         if: needs.scope.outputs.mode == 'focused'
         env:
@@ -927,8 +931,6 @@ jobs:
           python -m unittest discover -s tests -p test_document_conversion_ability.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_document_comparison_ability.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install --no-deps -r requirements-spreadsheets.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_spreadsheet_edit_ability.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
