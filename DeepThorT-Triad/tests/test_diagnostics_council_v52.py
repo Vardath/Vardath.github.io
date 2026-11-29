@@ -64,7 +64,7 @@ class CouncilWaitAcceptance(unittest.TestCase):
         self.ready=dict(primary_ready=True,primary_loading=False,memory=(40*G,18*G),capped=True)
 
     def test_precise_reasons(self):
-        self.assertIn('primary ONNX',council_wait_reason(primary_ready=False,primary_loading=True))
+        self.assertIn('Triad broker',council_wait_reason(primary_ready=False,primary_loading=True))
         self.assertIn('Start AI',council_wait_reason(primary_ready=False,primary_loading=False))
         self.assertIn('Job Object',council_wait_reason(**{**self.ready,'capped':False}))
         self.assertIn('RAM',council_wait_reason(**{**self.ready,'memory':(40*G,3*G)}))
@@ -73,7 +73,7 @@ class CouncilWaitAcceptance(unittest.TestCase):
                                                     health={'stage':'Loading weights','loading_seconds':12}))
         self.assertIn('ready',council_wait_reason(**self.ready,council_ready=True))
         self.assertIn('interpreting',council_wait_reason(**self.ready,council_busy=True))
-        self.assertIn('queued',council_wait_reason(**self.ready))
+        self.assertIn('authenticated Triad council readiness',council_wait_reason(**self.ready))
 
     def test_untrusted_port_listener_is_detected(self):
         self.assertTrue(council_port_occupied(connector=lambda:True))
@@ -100,7 +100,7 @@ class CouncilWaitAcceptance(unittest.TestCase):
                     self.assertTrue(Path(receipt['retained_path']).is_file())
                     gui.input.insert('1.0','Test this milestone after build')
                     gui._queue_janus_instruction()
-                    self.assertIn('primary ONNX',gui._council_status())
+                    self.assertIn('Triad broker',gui._council_status())
                     pending=gui.instruction_inbox.list(str(project))
                     self.assertEqual(pending[0]['state'],'pending')
                 finally:gui._quit()
