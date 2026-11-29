@@ -63,7 +63,7 @@ jobs:
       - name: Resource and coordinator integration regressions
         if: needs.scope.outputs.mode == 'full'
         env:
-          CI_TESTS: '["test_game_resource_progress.py","test_janus_sentinel.py","test_chat_action_router.py","test_quiet_playtest_v44.py","test_triad_resident.py","test_ci_scope.py","test_shared_cap_35.py","test_queue_auto_dispatch.py","test_society_workflow_v41.py","test_supervision_v63.py","test_workflow_attention_v59.py","test_core_deliberation_v64.py","test_no_console.py","test_disk_pressure_ability.py"]'
+          CI_TESTS: '["test_game_resource_progress.py","test_janus_sentinel.py","test_chat_action_router.py","test_quiet_playtest_v44.py","test_triad_resident.py","test_ci_scope.py","test_shared_cap_35.py","test_queue_auto_dispatch.py","test_society_workflow_v41.py","test_supervision_v63.py","test_workflow_attention_v59.py","test_core_deliberation_v64.py","test_neural_council_and_x4_refs_v50.py","test_recovery_council_v61.py","test_no_console.py","test_disk_pressure_ability.py"]'
         run: xvfb-run -a -s '-screen 0 1600x1000x24' python ci_scope.py --run-focused
       - run: python -m compileall -q .
         if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'gui'
@@ -697,10 +697,21 @@ jobs:
         if: needs.scope.outputs.mode == 'full' || (needs.scope.outputs.mode == 'focused' && contains(fromJSON(needs.scope.outputs.tests), 'test_video_render_v30.py'))
         run: |
           if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --yes --no-progress
+            # Pinned portable release and SHA-256 from the Microsoft WinGet
+            # Gyan.FFmpeg 8.1.2 installer manifest. Avoid the failing package feed.
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+            $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+            $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+            $dest = Join-Path $env:RUNNER_TEMP 'triad-ffmpeg-8.1.2'
+            $ErrorActionPreference = 'Stop'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $env:Path = "$env:ChocolateyInstall\bin;$env:Path"
-            "$env:ChocolateyInstall\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive SHA256 mismatch' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+            $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg tools missing' }
+            $env:Path = "$bin;$env:Path"
+            $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
           ffmpeg -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -717,7 +728,7 @@ jobs:
       - name: Resource and coordinator integration regressions
         if: needs.scope.outputs.mode == 'full'
         env:
-          CI_TESTS: '["test_game_resource_progress.py","test_janus_sentinel.py","test_chat_action_router.py","test_quiet_playtest_v44.py","test_triad_resident.py","test_ci_scope.py","test_shared_cap_35.py","test_queue_auto_dispatch.py","test_society_workflow_v41.py","test_supervision_v63.py","test_workflow_attention_v59.py","test_core_deliberation_v64.py","test_no_console.py","test_disk_pressure_ability.py"]'
+          CI_TESTS: '["test_game_resource_progress.py","test_janus_sentinel.py","test_chat_action_router.py","test_quiet_playtest_v44.py","test_triad_resident.py","test_ci_scope.py","test_shared_cap_35.py","test_queue_auto_dispatch.py","test_society_workflow_v41.py","test_supervision_v63.py","test_workflow_attention_v59.py","test_core_deliberation_v64.py","test_neural_council_and_x4_refs_v50.py","test_recovery_council_v61.py","test_no_console.py","test_disk_pressure_ability.py"]'
         run: python ci_scope.py --run-focused
       - name: Nordic lattice tool shelf GUI regression
         if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'gui'
@@ -787,14 +798,24 @@ jobs:
         if: needs.scope.outputs.mode == 'full'
         run: |
           $ocr = Join-Path $env:ProgramFiles 'Tesseract-OCR\tesseract.exe'
+          $ErrorActionPreference = 'Stop'
           if (!(Test-Path $ocr)) {
-            choco install tesseract --yes --no-progress
+            # Pin publisher's x64 NSIS installer and digest from the WinGet manifest.
+            $url = 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.3/tesseract-ocr-w64-setup-5.5.3.20260724.exe'
+            $expected = 'BEE9E3434BD94FD65387D9BE28CD467A41F61B1275383B55B0F59A1331270AE4'
+            $installer = Join-Path $env:RUNNER_TEMP 'tesseract-ocr-w64-setup-5.5.3.exe'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $installer $url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash -ne $expected) { throw 'Tesseract installer SHA256 mismatch' }
+            $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           }
-          if (!(Test-Path $ocr)) { throw 'Tesseract executable unavailable' }
+          if (!(Test-Path -LiteralPath $ocr)) { throw 'Tesseract executable unavailable' }
           (Split-Path $ocr) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           & $ocr --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $languages = & $ocr --list-langs
+          if ($LASTEXITCODE -ne 0 -or $languages -notcontains 'eng') { throw 'Tesseract English language data unavailable' }
       - name: Conversational capability and fourth-core regressions
         if: needs.scope.outputs.mode == 'full'
         run: |

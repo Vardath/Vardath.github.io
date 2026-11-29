@@ -83,6 +83,47 @@ class NeuralCouncil(unittest.TestCase):
             self.assertNotEqual(changed['evidence_sha'],first['evidence_sha'])
             self.assertEqual(len(model.calls),4)
 
+    def test_changed_review_prompt_gets_fresh_independent_verdict(self):
+        class Model:
+            def __init__(self):
+                self.calls=[]
+            def chat_as(self,role,session,prompt,max_tokens):
+                self.calls.append((role,session,prompt))
+                return 'ACCEPT' if prompt=='first proposal' else 'REJECT'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'council.sqlite3'
+            model=Model()
+            store=ReasoningCouncil(path)
+            args=dict(role='SENTINEL_SPEC_0',session='task',evidence_sha='same evidence identity')
+            self.assertEqual(store._run(model,prompt='first proposal',**args),'ACCEPT')
+            self.assertEqual(store._run(model,prompt='changed proposal',**args),'REJECT')
+            self.assertEqual([call[0] for call in model.calls],['sentinel','sentinel'])
+            self.assertNotEqual(model.calls[0][1],model.calls[1][1])
+            reopened=ReasoningCouncil(path)
+            self.assertEqual(reopened._run(model,prompt='first proposal',**args),'ACCEPT')
+            self.assertEqual(reopened._run(model,prompt='changed proposal',**args),'REJECT')
+            self.assertEqual(len(model.calls),2)
+
+    def test_council_identity_includes_evidence_beyond_preview(self):
+        class Model:
+            def __init__(self):
+                self.calls=[]
+            def chat(self,session,prompt,max_tokens):
+                self.calls.append(session)
+                return 'Advisory finding only'
+        with tempfile.TemporaryDirectory() as td:
+            model=Model()
+            store=ReasoningCouncil(Path(td)/'council.sqlite3')
+            original='Inspect PE source before planning'
+            args=dict(session='task',original=original,project=td,
+                      gaps=['PE source'],saved_steps=[],source_section=original,
+                      inspected_evidence='x'*1900+'old digest')
+            first=store.deliberate(model,**args)
+            second=store.deliberate(model,**dict(args,inspected_evidence='x'*1900+'new digest'))
+            self.assertNotEqual(first['evidence_sha'],second['evidence_sha'])
+            self.assertEqual(len(model.calls),4)
+            self.assertFalse(second['verified'])
+
     def test_indexed_x4_stall_invokes_two_roles_then_verifies_model_revision(self):
         class Model:
             def __init__(self):self.calls=[]
