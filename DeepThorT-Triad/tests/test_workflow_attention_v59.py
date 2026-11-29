@@ -127,6 +127,10 @@ class AttentionTests(unittest.TestCase):
         self.assertIsNone(finish(f.jobs.path,'sentinel',old,response()))
         reopened=JobStore(f.jobs.path)
         ProjectAssignments(f.graph)
+        # Interrupted jobs pause on startup; supervision resumes only when eligible.
+        self.assertEqual(reopened.get(f.ident)['state'],'paused')
+        self.assertIsNone(choose(reopened.path,'sentinel'))
+        self.assertTrue(reopened.resume(f.ident))
         fresh=choose(reopened.path,'sentinel')
         self.assertEqual(fresh['selections'][0]['attempt'],attempt)
         self.assertEqual(fresh['selections'][0]['choice'],decision)
