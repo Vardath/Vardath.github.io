@@ -1,5 +1,5 @@
 import unittest
-from deepthort_local.staged_source import stage_existing,source_ranges,validate_source,StageError,sha
+from deepthort_local.staged_source import stage_existing,source_ranges,validate_source,StageError,sha,stage_new_python,working_context
 
 class Council:
     def __init__(self,answers):self.answers=iter(answers);self.prompts=[]
@@ -49,8 +49,37 @@ class StagedSourceTests(unittest.TestCase):
                     goal='Change count',scope='Space game.',master_sha=sha('master'),
                     source='sectors = 100\n',review=lambda p,k:None)
 
-    def test_long_line_and_invalid_xml_are_refused(self):
-        with self.assertRaises(StageError):source_ranges('x'*1401)
+    def test_long_line_reconstructs_and_invalid_xml_is_refused(self):
+        long_line='x'*1401
+        self.assertEqual(''.join(span[2] for span in source_ranges(long_line)),long_line)
+
+    def test_large_ordered_python_assembly_and_context_selection(self):
+        import json
+        units=[f'Define function component_{i} and its required implementation' for i in range(40)]
+        fragments=[f'def component_{i}():\n    return {i}' for i in range(40)]
+        model=Model(fragments)
+        result=stage_new_python(model,Council([json.dumps({'units':units})]),model,
+            session='large',path='components.py',goal='Implement all forty components',
+            scope='Exact ordered component requirements.',master_sha=sha('master'),
+            review=lambda p,k:None)
+        self.assertEqual(result['changed_ranges'],40)
+        self.assertEqual(result['source'], '\n\n'.join(fragments)+'\n')
+        self.assertEqual(len(model.prompts),40)
+        self.assertIn('omitted',model.prompts[-1])
+        self.assertTrue(validate_source('components.py',result['source']))
+
+    def test_working_context_keeps_exact_relevant_interface(self):
+        import json
+        units=['Define component '+str(i) for i in range(100)]+['Use critical_interface']
+        observations=['def unrelated_'+str(i)+'(): '+('x'*80) for i in range(100)]
+        observations.insert(0,'def critical_interface(value: int):')
+        packet=json.loads(working_context(units,100,observations,budget=600))
+        self.assertIn(observations[0],packet['observed'])
+        self.assertGreater(packet['omitted']['observed'],0)
+        self.assertEqual(len(packet['observed'])+packet['omitted']['observed'],len(observations))
+        self.assertEqual(len(packet['completed'])+packet['omitted']['completed'],100)
+
+    def test_invalid_xml(self):
         with self.assertRaises(StageError):validate_source('ship.xml','<ship>')
         self.assertTrue(validate_source('ship.xml','<ship/>'))
 
