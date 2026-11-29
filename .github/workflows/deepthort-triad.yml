@@ -115,6 +115,8 @@ jobs:
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_chat_capabilities.py -v
         if: needs.scope.outputs.mode == 'full'
+      - run: python -m unittest discover -s tests -p test_response_continuation.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_chat_agent.py -v
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_residency_wait.py -v
@@ -768,6 +770,8 @@ jobs:
         if: needs.scope.outputs.mode == 'full'
         run: |
           python -m unittest discover -s tests -p test_chat_capabilities.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_response_continuation.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_chat_agent.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
