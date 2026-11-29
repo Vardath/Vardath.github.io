@@ -1,0 +1,3799 @@
+[
+  {
+    "id": "add_attachments",
+    "label": "Attach files…",
+    "method": "_add_attachments",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Attach documents / pictures…"
+    ]
+  },
+  {
+    "id": "add_task",
+    "label": "Add task",
+    "method": "_add_task",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "amend_project_specification",
+    "label": "Amend specification",
+    "method": "_amend_project_specification",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "analyze_image",
+    "label": "Read selected image",
+    "method": "_analyze_image",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "apply_proposal",
+    "label": "Apply approved change",
+    "method": "_apply_proposal",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "approve_build_plan",
+    "label": "Review legacy plan",
+    "method": "_approve_build_plan",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "approve_conversation_plan",
+    "label": "Approve plan & queue",
+    "method": "_approve_conversation_plan",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "approve plan",
+      "approve the plan",
+      "approve and queue plan"
+    ]
+  },
+  {
+    "id": "approve_inspected_install",
+    "label": "Install inspected package…",
+    "method": "_approve_inspected_install",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "approve_tool_install",
+    "label": "Install selected catalog tool…",
+    "method": "_approve_tool_install",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "asset_import_check",
+    "label": "Asset import check…",
+    "method": "_asset_import_check",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "cancel_active",
+    "label": "Cancel running job",
+    "method": "_cancel_active",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "cancel_janus_action",
+    "label": "Cancel selected approved process",
+    "method": "_cancel_janus_action",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "cancel_job",
+    "label": "Cancel selected",
+    "method": "_cancel_job",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "cancel_tool",
+    "label": "Stop tools / install / media…",
+    "method": "_cancel_tool",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "chat_changed",
+    "label": "<<NotebookTabChanged>>",
+    "method": "_chat_changed",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "chat_tab_menu",
+    "label": "<Button-3>",
+    "method": "_chat_tab_menu",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "choose_project",
+    "label": "Choose folder…",
+    "method": "_choose_project",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "choose project",
+      "select project"
+    ]
+  },
+  {
+    "id": "choose_x4_game",
+    "label": "Choose X4 game folder…",
+    "method": "_choose_x4_game",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "choose_x4_refs",
+    "label": "Choose extracted X4 XML…",
+    "method": "_choose_x4_refs",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "clear_attachments",
+    "label": "Clear attachments",
+    "method": "_clear_attachments",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Clear selection"
+    ]
+  },
+  {
+    "id": "close_chat",
+    "label": "Close chat",
+    "method": "_close_chat",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "command_tab_changed",
+    "label": "<<NotebookTabChanged>>",
+    "method": "_command_tab_changed",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "condition_monitor_dialog",
+    "label": "Condition watches…",
+    "method": "_condition_monitor_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "design_tool_workflow",
+    "label": "JANUS workflow…",
+    "method": "_design_tool_workflow",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "diagnose",
+    "label": "Self-diagnose",
+    "method": "_diagnose",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Diagnose AI",
+      "diagnose yourself",
+      "diagnose the app",
+      "self diagnose",
+      "diagnose deepthortriad"
+    ]
+  },
+  {
+    "id": "draft_tool_procedure",
+    "label": "Learn procedure…",
+    "method": "_draft_tool_procedure",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "edit_personal_preferences",
+    "label": "Personal preferences…",
+    "method": "_edit_personal_preferences",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "edit_selected_source",
+    "label": "Edit selected file…",
+    "method": "_edit_selected_source",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "enroll_learning_tool",
+    "label": "Enroll app…",
+    "method": "_enroll_learning_tool",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "event_trigger_dialog",
+    "label": "Event-triggered requests…",
+    "method": "_event_trigger_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "export_diagnostics",
+    "label": "Export diagnostics",
+    "method": "_export_diagnostics",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "export diagnostic zip",
+      "save diagnostics",
+      "export diagnostic report"
+    ]
+  },
+  {
+    "id": "export_draft_mesh",
+    "label": "Export latest draft mesh",
+    "method": "_export_draft_mesh",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "export_github_self_update",
+    "label": "Export source update ZIP…",
+    "method": "_export_github_self_update",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "export update",
+      "package self update",
+      "create update zip",
+      "download update zip"
+    ]
+  },
+  {
+    "id": "extract_x4_references",
+    "label": "Extract X4 XML (approval required)…",
+    "method": "_extract_x4_references",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "find_official_tool_page",
+    "label": "Find official tool page…",
+    "method": "_find_official_tool_page",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "fit_chat_to_window",
+    "label": "<Configure>",
+    "method": "_fit_chat_to_window",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "import_large_specification",
+    "label": "<Control-Shift-O>",
+    "method": "_import_large_specification",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "<Control-Shift-o>"
+    ]
+  },
+  {
+    "id": "inspect_janus_cores",
+    "label": "Inspect 22 core states",
+    "method": "_inspect_janus_cores",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "inspect_package_id",
+    "label": "Inspect package ID…",
+    "method": "_inspect_package_id",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "inspect_proposed_diff",
+    "label": "Inspect proposed diff…",
+    "method": "_inspect_proposed_diff",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "inspect_task_job",
+    "label": "Inspect linked job evidence",
+    "method": "_inspect_task_job",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "inspect_x4_sources",
+    "label": "Auto-discover X4 sources",
+    "method": "_inspect_x4_sources",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Inspect X4 sources",
+      "inspect x4 files",
+      "scan x4 sources"
+    ]
+  },
+  {
+    "id": "install_ai",
+    "label": "Install AI",
+    "method": "_install_ai",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "install_github_self_update",
+    "label": "Install source update ZIP…",
+    "method": "_install_github_self_update",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "install source update",
+      "install update zip"
+    ]
+  },
+  {
+    "id": "install_image_generator",
+    "label": "Install Image Generator…",
+    "method": "_install_image_generator",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "install_pdf_reader",
+    "label": "Install PDF tools…",
+    "method": "_install_pdf_reader",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "install_presentation_tools",
+    "label": "Install presentation tools…",
+    "method": "_install_presentation_tools",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "install_spreadsheet_tools",
+    "label": "Install spreadsheet tools…",
+    "method": "_install_spreadsheet_tools",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "install_vision",
+    "label": "Install Vision Model…",
+    "method": "_install_vision",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "investigate_tool",
+    "label": "Investigate app…",
+    "method": "_investigate_tool",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "job_selected",
+    "label": "<<TreeviewSelect>>",
+    "method": "_job_selected",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "link_task_job",
+    "label": "Link existing job…",
+    "method": "_link_task_job",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "load_job_prompt",
+    "label": "Load prompt into editor",
+    "method": "_load_job_prompt",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "local_mcp_dialog",
+    "label": "Local MCP…",
+    "method": "_local_mcp_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "locate_diagnostics",
+    "label": "Locate latest diagnostics",
+    "method": "_locate_diagnostics",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "find diagnostics",
+      "locate diagnostic zip"
+    ]
+  },
+  {
+    "id": "mark_interface_messages_read",
+    "label": "Mark displayed messages read",
+    "method": "_mark_interface_messages_read",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "materialize_native_draft",
+    "label": "Review / materialize native draft",
+    "method": "_materialize_native_draft",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "network_permissions_dialog",
+    "label": "Network permissions…",
+    "method": "_network_permissions_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "new_chat",
+    "label": "+ New chat",
+    "method": "_new_chat",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "new conversation"
+    ]
+  },
+  {
+    "id": "new_file",
+    "label": "Propose new project file…",
+    "method": "_new_file",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "on_file",
+    "label": "<<TreeviewSelect>>",
+    "method": "_on_file",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_archived_chat_menu",
+    "label": "Reopen archived chat…",
+    "method": "_open_archived_chat_menu",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_project_knowledge",
+    "label": "Project knowledge…",
+    "method": "_open_project_knowledge",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_selected_job_approval",
+    "label": "Open recorded approval evidence",
+    "method": "_open_selected_job_approval",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_selected_job_artifact",
+    "label": "Open recorded target in Studio",
+    "method": "_open_selected_job_artifact",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_selected_job_conversation",
+    "label": "Open recorded conversation",
+    "method": "_open_selected_job_conversation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_task_job",
+    "label": "Open linked job",
+    "method": "_open_task_job",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_task_journal",
+    "label": "Open selected task journal folder",
+    "method": "_open_task_journal",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "open_user_guide",
+    "label": "User guide",
+    "method": "_open_user_guide",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "pick_conversation",
+    "label": "Find conversation…",
+    "method": "_pick_conversation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "pick_recent_project",
+    "label": "Recent projects…",
+    "method": "_pick_recent_project",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "plan_tools",
+    "label": "Check tools needed for prompt",
+    "method": "_plan_tools",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "portable_procedure_dialog",
+    "label": "Shared procedures…",
+    "method": "_portable_procedure_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "portable_skill_dialog",
+    "label": "Shared skills…",
+    "method": "_portable_skill_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "project_file_context_menu",
+    "label": "<Button-3>",
+    "method": "_project_file_context_menu",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "<Control-Button-1>"
+    ]
+  },
+  {
+    "id": "queue_depth_image",
+    "label": "Depth-guided image…",
+    "method": "_queue_depth_image",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "queue_image",
+    "label": "Generate image from prompt",
+    "method": "_queue_image",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Generate image",
+      "create an image",
+      "generate an image",
+      "draw an image",
+      "make a picture"
+    ]
+  },
+  {
+    "id": "queue_image_to_image",
+    "label": "Transform image…",
+    "method": "_queue_image_to_image",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "queue_image_to_image.inpaint_true",
+    "label": "Inpaint image…",
+    "method": "_queue_image_to_image",
+    "args": [],
+    "kwargs": {
+      "inpaint": true
+    },
+    "aliases": []
+  },
+  {
+    "id": "queue_image_to_image.inpaint_true.character_true",
+    "label": "Same-character scene…",
+    "method": "_queue_image_to_image",
+    "args": [],
+    "kwargs": {
+      "inpaint": true,
+      "character": true
+    },
+    "aliases": []
+  },
+  {
+    "id": "queue_image_to_image.inpaint_true.object_edit_remove",
+    "label": "Remove object…",
+    "method": "_queue_image_to_image",
+    "args": [],
+    "kwargs": {
+      "inpaint": true,
+      "object_edit": "remove"
+    },
+    "aliases": []
+  },
+  {
+    "id": "queue_image_to_image.inpaint_true.object_edit_replace",
+    "label": "Replace object…",
+    "method": "_queue_image_to_image",
+    "args": [],
+    "kwargs": {
+      "inpaint": true,
+      "object_edit": "replace"
+    },
+    "aliases": []
+  },
+  {
+    "id": "queue_image_to_image.outpaint_true",
+    "label": "Outpaint image…",
+    "method": "_queue_image_to_image",
+    "args": [],
+    "kwargs": {
+      "outpaint": true
+    },
+    "aliases": []
+  },
+  {
+    "id": "queue_image_to_image.reference_true",
+    "label": "Reference-guided image…",
+    "method": "_queue_image_to_image",
+    "args": [],
+    "kwargs": {
+      "reference": true
+    },
+    "aliases": []
+  },
+  {
+    "id": "queue_independent_prompt",
+    "label": "Queue project task",
+    "method": "_queue_independent_prompt",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "queue a project task",
+      "queue independent task"
+    ]
+  },
+  {
+    "id": "queue_input.edit",
+    "label": "Revise existing file",
+    "method": "_queue_input",
+    "args": [
+      "edit"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "queue_input.plan",
+    "label": "Draft project plan",
+    "method": "_queue_input",
+    "args": [
+      "plan"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "queue_janus_instruction",
+    "label": "Instruction to JANUS",
+    "method": "_queue_janus_instruction",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "queue_pose_image",
+    "label": "Pose-guided image…",
+    "method": "_queue_pose_image",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "queue_sketch_image",
+    "label": "Sketch to image…",
+    "method": "_queue_sketch_image",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "refresh_assignment_evidence",
+    "label": "Refresh assignment evidence",
+    "method": "_refresh_assignment_evidence",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "refresh_files",
+    "label": "Refresh project files",
+    "method": "_refresh_files",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "refresh_inventory",
+    "label": "Scan this computer",
+    "method": "_refresh_inventory",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "scan computer",
+      "scan my computer"
+    ]
+  },
+  {
+    "id": "refresh_jobs",
+    "label": "Refresh",
+    "method": "_refresh_jobs",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Filter jobs"
+    ]
+  },
+  {
+    "id": "refresh_tasks",
+    "label": "Filter tasks",
+    "method": "_refresh_tasks",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "rename_chat",
+    "label": "Rename chat",
+    "method": "_rename_chat",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "render_project_files",
+    "label": "Filter files",
+    "method": "_render_project_files",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "render_tool_inventory",
+    "label": "Filter tools",
+    "method": "_render_tool_inventory",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "restore_source_checkpoint",
+    "label": "Restore source checkpoint…",
+    "method": "_restore_source_checkpoint",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "resume_job",
+    "label": "Resume selected",
+    "method": "_resume_job",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "retry_conversation",
+    "label": "Retry failed reply",
+    "method": "_retry_conversation",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "retry reply",
+      "retry failed conversation"
+    ]
+  },
+  {
+    "id": "retry_council",
+    "label": "Retry JANUS model",
+    "method": "_retry_council",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "review_document_comparison",
+    "label": "Compare documents…",
+    "method": "_review_document_comparison",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "review_document_conversion",
+    "label": "Convert document…",
+    "method": "_review_document_conversion",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "review_interface_self_update",
+    "label": "Review interface update…",
+    "method": "_review_interface_self_update",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "review_pdf_document",
+    "label": "Create PDF…",
+    "method": "_review_pdf_document",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "review_pdf_pages",
+    "label": "Edit PDF pages…",
+    "method": "_review_pdf_pages",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "review_pdf_tables",
+    "label": "Extract PDF tables…",
+    "method": "_review_pdf_tables",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "review_self_installation",
+    "label": "Review diagnostic self-update…",
+    "method": "_review_self_installation",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Review self-update…",
+      "review self update",
+      "review diagnostic self update"
+    ]
+  },
+  {
+    "id": "review_self_rollback",
+    "label": "Rollback self-update…",
+    "method": "_review_self_rollback",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "rollback self update"
+    ]
+  },
+  {
+    "id": "roadmap_automation",
+    "label": "Roadmap automation",
+    "method": "_roadmap_automation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "rollback_interface_self_update",
+    "label": "Rollback interface update…",
+    "method": "_rollback_interface_self_update",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "run_github_self_update",
+    "label": "Run self-update…",
+    "method": "_run_github_self_update",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Run self-update",
+      "prepare self update",
+      "run self update",
+      "update yourself",
+      "self update",
+      "prepare github source for self development"
+    ]
+  },
+  {
+    "id": "run_interface_self_update",
+    "label": "Prepare local interface pilot…",
+    "method": "_run_interface_self_update",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "run_isolated_gui",
+    "label": "Isolated GUI smoke test…",
+    "method": "_run_isolated_gui",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "run_latest_test",
+    "label": "Run latest test",
+    "method": "_run_latest_test",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "run diagnostics",
+      "run acceptance tests",
+      "run the latest test",
+      "test the application",
+      "run latest tests"
+    ]
+  },
+  {
+    "id": "run_learned_procedure",
+    "label": "Run learned procedure…",
+    "method": "_run_learned_procedure",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "run_project_check",
+    "label": "Review & run…",
+    "method": "_run_project_check",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "run_quiet_scene",
+    "label": "Quiet Godot scene test",
+    "method": "_run_quiet_scene",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "scheduled_requests",
+    "label": "Scheduled requests…",
+    "method": "_scheduled_requests",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "search_application_capabilities",
+    "label": "Find app capabilities…",
+    "method": "_search_application_capabilities",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "search_online_tools",
+    "label": "Search packages online…",
+    "method": "_search_online_tools",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "set_janus_goal",
+    "label": "Set primary goal…",
+    "method": "_set_janus_goal",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "set_janus_paused.false",
+    "label": "Resume JANUS",
+    "method": "_set_janus_paused",
+    "args": [
+      false
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "set_janus_paused.true",
+    "label": "Pause JANUS",
+    "method": "_set_janus_paused",
+    "args": [
+      true
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_audio_transcription",
+    "label": "Transcribe recording…",
+    "method": "_show_audio_transcription",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_audiobook_generation",
+    "label": "Audiobook generation…",
+    "method": "_show_audiobook_generation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_blender_mesh_workflow",
+    "label": "Create editable Blender mesh…",
+    "method": "_show_blender_mesh_workflow",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_cross_device_notification",
+    "label": "Status notification…",
+    "method": "_show_cross_device_notification",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_dialogue_generation",
+    "label": "Multi-speaker dialogue…",
+    "method": "_show_dialogue_generation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_discovered_packages",
+    "label": "Discovered packages…",
+    "method": "_show_discovered_packages",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_drive_storage",
+    "label": "Drive storage",
+    "method": "_show_drive_storage",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Google Drive…"
+    ]
+  },
+  {
+    "id": "show_github_account",
+    "label": "GitHub account",
+    "method": "_show_github_account",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "GitHub public repositories…"
+    ]
+  },
+  {
+    "id": "show_github_ci",
+    "label": "Inspect GitHub CI…",
+    "method": "_show_github_ci",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_github_draft",
+    "label": "Create GitHub draft PR…",
+    "method": "_show_github_draft",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_github_oauth",
+    "label": "Connect GitHub account…",
+    "method": "_show_github_oauth",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_github_pr_review",
+    "label": "Inspect GitHub PR…",
+    "method": "_show_github_pr_review",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_github_release",
+    "label": "Create GitHub draft release…",
+    "method": "_show_github_release",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_gmail_organise",
+    "label": "Organise Gmail…",
+    "method": "_show_gmail_organise",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_gmail_read",
+    "label": "Gmail read",
+    "method": "_show_gmail_read",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Search/read Gmail…"
+    ]
+  },
+  {
+    "id": "show_gmail_send",
+    "label": "Compose/send Gmail…",
+    "method": "_show_gmail_send",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_instruction_inbox",
+    "label": "Instruction inbox…",
+    "method": "_show_instruction_inbox",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_instrument_isolation",
+    "label": "Isolate instrument…",
+    "method": "_show_instrument_isolation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_janus_status",
+    "label": "Refresh status",
+    "method": "_show_janus_status",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "janus status",
+      "show janus status"
+    ]
+  },
+  {
+    "id": "show_microphone",
+    "label": "Record microphone…",
+    "method": "_show_microphone",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_multilingual_speech",
+    "label": "Multilingual speech…",
+    "method": "_show_multilingual_speech",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_musical_stems",
+    "label": "Separate musical stems…",
+    "method": "_show_musical_stems",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_neural_speech",
+    "label": "Neural speech…",
+    "method": "_show_neural_speech",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_openai_gateway",
+    "label": "OpenAI gateway",
+    "method": "_show_openai_gateway",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Local developer API…"
+    ]
+  },
+  {
+    "id": "show_podcast_generation",
+    "label": "Podcast generation…",
+    "method": "_show_podcast_generation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_queued_prompts",
+    "label": "Project queues…",
+    "method": "_show_queued_prompts",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_reaper_batch",
+    "label": "REAPER audio conversion…",
+    "method": "_show_reaper_batch",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_screen_capture",
+    "label": "Capture screen region…",
+    "method": "_show_screen_capture",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_social_publish",
+    "label": "Publish Mastodon…",
+    "method": "_show_social_publish",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_speaker_diarisation",
+    "label": "Anonymous speaker diarisation…",
+    "method": "_show_speaker_diarisation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_spec_import_menu",
+    "label": "<Button-3>",
+    "method": "_show_spec_import_menu",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_speech_to_text",
+    "label": "Speech to text…",
+    "method": "_show_speech_to_text",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "show_webhook_receiver",
+    "label": "Webhook receiver",
+    "method": "_show_webhook_receiver",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Receive local webhook…"
+    ]
+  },
+  {
+    "id": "start_ai",
+    "label": "Start AI",
+    "method": "_start_ai",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "start models",
+      "start the ai",
+      "load the models"
+    ]
+  },
+  {
+    "id": "stop_ai",
+    "label": "Stop AI",
+    "method": "_stop_ai",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "stop models",
+      "stop the ai"
+    ]
+  },
+  {
+    "id": "stop_chat_reply",
+    "label": "Stop reply",
+    "method": "_stop_chat_reply",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "stop responding",
+      "stop reply",
+      "cancel reply"
+    ]
+  },
+  {
+    "id": "stop_isolated_gui",
+    "label": "Stop isolated GUI test",
+    "method": "_stop_isolated_gui",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "stop_latest_test",
+    "label": "Stop latest test",
+    "method": "_stop_latest_test",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "stop_quiet_scene",
+    "label": "Stop quiet test",
+    "method": "_stop_quiet_scene",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "stop_selected_operation",
+    "label": "Stop selected operation…",
+    "method": "_stop_selected_operation",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "task_to_chat",
+    "label": "Send to prompt",
+    "method": "_task_to_chat",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "toggle_queue",
+    "label": "Pause queue",
+    "method": "_toggle_queue",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Resume queue"
+    ]
+  },
+  {
+    "id": "toggle_task",
+    "label": "Complete / reopen",
+    "method": "_toggle_task",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool_workflow_dialog",
+    "label": "Tool workflows…",
+    "method": "_tool_workflow_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.academic_discovery",
+    "label": "Discover academic literature…",
+    "method": "_review_typed_tool",
+    "args": [
+      "academic_discovery",
+      ".json",
+      "Research: reviewed academic discovery"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.album_production",
+    "label": "Produce album…",
+    "method": "_review_typed_tool",
+    "args": [
+      "album_production",
+      ".zip",
+      "Audio: reviewed album production"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.ambient_sound_generation",
+    "label": "Generate ambient loop…",
+    "method": "_review_typed_tool",
+    "args": [
+      "ambient_sound_generation",
+      ".wav",
+      "Audio: reviewed ambience"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.analytical_report",
+    "label": "Reproducible report…",
+    "method": "_review_typed_tool",
+    "args": [
+      "analytical_report",
+      ".html",
+      "Data: reviewed analytical report"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.android_emulator",
+    "label": "Android emulator smoke…",
+    "method": "_review_typed_tool",
+    "args": [
+      "android_emulator",
+      ".json",
+      "Development: reviewed Android emulator smoke"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.android_game_compilation",
+    "label": "Compile Android debug APK…",
+    "method": "_review_typed_tool",
+    "args": [
+      "android_game_compilation",
+      ".apk",
+      "Development: reviewed Android APK export"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.animation_retargeting",
+    "label": "Retarget animation…",
+    "method": "_review_typed_tool",
+    "args": [
+      "animation_retargeting",
+      ".glb",
+      "Mesh: reviewed animation retargeting"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.anomaly_detection",
+    "label": "Flag numeric anomalies…",
+    "method": "_review_typed_tool",
+    "args": [
+      "anomaly_detection",
+      ".json",
+      "Data: reviewed anomaly candidates"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.api_contract",
+    "label": "Create API contract…",
+    "method": "_review_typed_tool",
+    "args": [
+      "api_contract",
+      ".json",
+      "Development: reviewed API contract"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.api_testing",
+    "label": "Test local API…",
+    "method": "_review_typed_tool",
+    "args": [
+      "api_testing",
+      ".json",
+      "Development: reviewed API tests"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.application_monitoring",
+    "label": "Sample application health…",
+    "method": "_review_typed_tool",
+    "args": [
+      "application_monitoring",
+      ".json",
+      "Development: reviewed health samples"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.audio_animation",
+    "label": "Animate from audio…",
+    "method": "_review_typed_tool",
+    "args": [
+      "audio_animation",
+      ".mp4",
+      "Video: reviewed audio animation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.audio_conversion",
+    "label": "Convert WAV to FLAC/MP3…",
+    "method": "_review_typed_tool",
+    "args": [
+      "audio_conversion",
+      ".flac",
+      "Audio: reviewed conversion"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.audio_plugin",
+    "label": "Create audio plugin…",
+    "method": "_review_typed_tool",
+    "args": [
+      "audio_plugin",
+      ".zip",
+      "Audio: reviewed JSFX plugin"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.audio_restoration",
+    "label": "Restore audio…",
+    "method": "_review_typed_tool",
+    "args": [
+      "audio_restoration",
+      ".wav",
+      "Audio: reviewed restoration"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.audio_source_isolation",
+    "label": "Isolate stereo component…",
+    "method": "_review_typed_tool",
+    "args": [
+      "audio_source_isolation",
+      ".zip",
+      "Audio: reviewed spatial isolation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.audio_to_midi",
+    "label": "Audio to MIDI…",
+    "method": "_review_typed_tool",
+    "args": [
+      "audio_to_midi",
+      ".mid",
+      "Audio: reviewed MIDI transcription"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "convert audio to midi"
+    ]
+  },
+  {
+    "id": "tool.audio_to_music",
+    "label": "Music from audio rhythm…",
+    "method": "_review_typed_tool",
+    "args": [
+      "audio_to_music",
+      ".wav",
+      "Audio: reviewed rhythm-conditioned music"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.automated_audio_mixing",
+    "label": "Auto-balance mix…",
+    "method": "_review_typed_tool",
+    "args": [
+      "automated_audio_mixing",
+      ".wav",
+      "Audio: reviewed automatic mix"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.automated_mastering",
+    "label": "Master audio…",
+    "method": "_review_typed_tool",
+    "args": [
+      "automated_mastering",
+      ".wav",
+      "Audio: reviewed mastering"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.automated_rendering",
+    "label": "Render 3D preview…",
+    "method": "_review_typed_tool",
+    "args": [
+      "automated_rendering",
+      ".png",
+      "Scene: reviewed preview render"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.automatic_lighting",
+    "label": "Auto-light 3D scene…",
+    "method": "_review_typed_tool",
+    "args": [
+      "automatic_lighting",
+      ".glb",
+      "Scene: reviewed automatic lighting"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.automatic_texture_mapping",
+    "label": "Map texture…",
+    "method": "_review_typed_tool",
+    "args": [
+      "automatic_texture_mapping",
+      ".glb",
+      "Mesh: reviewed texture mapping"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.autonomous_gameplay",
+    "label": "Autoplay grid game…",
+    "method": "_review_typed_tool",
+    "args": [
+      "autonomous_gameplay",
+      ".json",
+      "Development: reviewed autonomous gameplay"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.autonomous_research",
+    "label": "Deep research (reviewed sites)…",
+    "method": "_review_typed_tool",
+    "args": [
+      "autonomous_research",
+      ".json",
+      "Research: reviewed autonomous research"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.background_desktop",
+    "label": "Run on background desktop…",
+    "method": "_review_typed_tool",
+    "args": [
+      "background_desktop",
+      ".json",
+      "Development: reviewed background desktop"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.background_removal",
+    "label": "Remove background…",
+    "method": "_review_typed_tool",
+    "args": [
+      "background_removal",
+      ".png",
+      "Image: reviewed background removal"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.background_replacement",
+    "label": "Replace background…",
+    "method": "_review_typed_tool",
+    "args": [
+      "background_replacement",
+      ".png",
+      "Image: reviewed background replacement"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.batch_image_processing",
+    "label": "Batch images…",
+    "method": "_review_typed_tool",
+    "args": [
+      "batch_image_processing",
+      ".zip",
+      "Image: reviewed batch"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.bibliography",
+    "label": "Resolve citations…",
+    "method": "_review_typed_tool",
+    "args": [
+      "bibliography",
+      ".txt",
+      "Document: reviewed bibliography"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.browser_authenticated",
+    "label": "Manual browser sign-in…",
+    "method": "_review_typed_tool",
+    "args": [
+      "browser_authenticated",
+      ".json",
+      "Research: reviewed manual browser session"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.browser_authenticated_research",
+    "label": "Research signed-in section…",
+    "method": "_review_typed_tool",
+    "args": [
+      "browser_authenticated_research",
+      ".json",
+      "Research: reviewed authenticated section"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.browser_automation",
+    "label": "Replay form in browser…",
+    "method": "_review_typed_tool",
+    "args": [
+      "browser_automation",
+      ".json",
+      "Research: reviewed native browser replay"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.browser_devtools",
+    "label": "Probe browser DevTools…",
+    "method": "_review_typed_tool",
+    "args": [
+      "browser_devtools",
+      ".json",
+      "Research: reviewed browser DevTools"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.camera_motion",
+    "label": "Generate camera motion…",
+    "method": "_review_typed_tool",
+    "args": [
+      "camera_motion",
+      ".mp4",
+      "Video: reviewed camera motion"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.character_animation",
+    "label": "Animate same character…",
+    "method": "_review_typed_tool",
+    "args": [
+      "character_animation",
+      ".mp4",
+      "Video: reviewed cutout character animation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.character_rigging",
+    "label": "Skin character mesh…",
+    "method": "_review_typed_tool",
+    "args": [
+      "character_rigging",
+      ".glb",
+      "Mesh: reviewed character skinning"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.chart_creation",
+    "label": "Create chart…",
+    "method": "_review_typed_tool",
+    "args": [
+      "chart_creation",
+      ".svg",
+      "Data: reviewed chart"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "create a chart",
+      "make a graph"
+    ]
+  },
+  {
+    "id": "tool.cinematic_assembly",
+    "label": "Assemble cinematic shots…",
+    "method": "_review_typed_tool",
+    "args": [
+      "cinematic_assembly",
+      ".mp4",
+      "Video: reviewed cinematic assembly"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.code_refactoring",
+    "label": "Refactor Python local name…",
+    "method": "_review_typed_tool",
+    "args": [
+      "code_refactoring",
+      ".py",
+      "Development: reviewed local refactor"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.collision_testing",
+    "label": "Test swept collisions…",
+    "method": "_review_typed_tool",
+    "args": [
+      "collision_testing",
+      ".json",
+      "Development: reviewed collision tests"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.container_management",
+    "label": "Manage stopped container…",
+    "method": "_review_typed_tool",
+    "args": [
+      "container_management",
+      ".json",
+      "Development: reviewed stopped container"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.contract_policy_review",
+    "label": "Review contract or policy…",
+    "method": "_review_typed_tool",
+    "args": [
+      "contract_policy_review",
+      ".json",
+      "Document: reviewed clause evidence"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.controller_input",
+    "label": "Test controller input…",
+    "method": "_review_typed_tool",
+    "args": [
+      "controller_input",
+      ".json",
+      "Development: reviewed controller fixture"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.csv_processing",
+    "label": "Process CSV…",
+    "method": "_review_typed_tool",
+    "args": [
+      "csv_processing",
+      ".csv",
+      "Data: reviewed CSV processing"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.custom_voice_design",
+    "label": "Design custom voice…",
+    "method": "_review_typed_tool",
+    "args": [
+      "custom_voice_design",
+      ".zip",
+      "Audio: reviewed voice design"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.data_cleaning",
+    "label": "Clean data…",
+    "method": "_review_typed_tool",
+    "args": [
+      "data_cleaning",
+      ".csv",
+      "Data: reviewed cleaning"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.data_transformation",
+    "label": "Transform data…",
+    "method": "_review_typed_tool",
+    "args": [
+      "data_transformation",
+      ".csv",
+      "Data: reviewed transformation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.database_backup",
+    "label": "Backup SQLite…",
+    "method": "_review_typed_tool",
+    "args": [
+      "database_backup",
+      ".zip",
+      "Database: reviewed backup"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.database_migration",
+    "label": "Migrate SQLite snapshot…",
+    "method": "_review_typed_tool",
+    "args": [
+      "database_migration",
+      ".db",
+      "Database: reviewed migration"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.database_restore",
+    "label": "Restore SQLite copy…",
+    "method": "_review_typed_tool",
+    "args": [
+      "database_restore",
+      ".db",
+      "Database: reviewed restore"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.database_schema",
+    "label": "Generate database schema…",
+    "method": "_review_typed_tool",
+    "args": [
+      "database_schema",
+      ".sql",
+      "Database: reviewed schema"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.editable_graphic",
+    "label": "Editable graphic…",
+    "method": "_review_typed_tool",
+    "args": [
+      "editable_graphic",
+      ".svg",
+      "Image: reviewed editable graphic"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.end_to_end_testing",
+    "label": "Test native grid game…",
+    "method": "_review_typed_tool",
+    "args": [
+      "end_to_end_testing",
+      ".json",
+      "Development: reviewed native grid test"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.execution_isolation",
+    "label": "Test process isolation…",
+    "method": "_review_typed_tool",
+    "args": [
+      "execution_isolation",
+      ".json",
+      "Development: reviewed process isolation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.exploratory_analysis",
+    "label": "Explore dataset…",
+    "method": "_review_typed_tool",
+    "args": [
+      "exploratory_analysis",
+      ".json",
+      "Data: reviewed exploration"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.game_asset_generation",
+    "label": "Generate sprite atlas…",
+    "method": "_review_typed_tool",
+    "args": [
+      "game_asset_generation",
+      ".zip",
+      "Development: reviewed sprite atlas"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.game_asset_optimisation",
+    "label": "Optimise game asset…",
+    "method": "_review_typed_tool",
+    "args": [
+      "game_asset_optimisation",
+      ".glb",
+      "Mesh: reviewed game asset budgets"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.game_balancing",
+    "label": "Balance grid game…",
+    "method": "_review_typed_tool",
+    "args": [
+      "game_balancing",
+      ".json",
+      "Development: reviewed grid balancing"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.game_distribution",
+    "label": "Prepare game distribution…",
+    "method": "_review_typed_tool",
+    "args": [
+      "game_distribution",
+      ".zip",
+      "Development: reviewed game distribution"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.game_modification",
+    "label": "Prepare game data mod…",
+    "method": "_review_typed_tool",
+    "args": [
+      "game_modification",
+      ".zip",
+      "Development: reviewed game data override"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.game_project_generation",
+    "label": "Generate grid game…",
+    "method": "_review_typed_tool",
+    "args": [
+      "game_project_generation",
+      ".zip",
+      "Development: reviewed game project"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.gpu_text_inference",
+    "label": "Experimental GPU text…",
+    "method": "_review_typed_tool",
+    "args": [
+      "gpu_text_inference",
+      ".json",
+      "AI: reviewed GPU text inference"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.gui_operation",
+    "label": "Operate reviewed GUI edit…",
+    "method": "_review_typed_tool",
+    "args": [
+      "gui_operation",
+      ".json",
+      "Development: reviewed GUI edit"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.height_map",
+    "label": "Generate height map…",
+    "method": "_review_typed_tool",
+    "args": [
+      "height_map",
+      ".png",
+      "Texture: reviewed height map"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.ide_integration",
+    "label": "Prepare IDE handoff…",
+    "method": "_review_typed_tool",
+    "args": [
+      "ide_integration",
+      ".zip",
+      "Development: reviewed IDE handoff"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_colourisation",
+    "label": "Colourise image…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_colourisation",
+      ".png",
+      "Image: reviewed regional colourisation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_composition",
+    "label": "Compose images…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_composition",
+      ".png",
+      "Image: reviewed composition"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_discovery",
+    "label": "Discover images…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_discovery",
+      ".json",
+      "Research: reviewed image discovery"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_enhancement",
+    "label": "Enhance image…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_enhancement",
+      ".png",
+      "Image: reviewed enhancement"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_motion",
+    "label": "Animate still image…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_motion",
+      ".mp4",
+      "Video: reviewed still motion"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_restoration",
+    "label": "Restore image…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_restoration",
+      ".png",
+      "Image: reviewed restoration"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_style_transfer",
+    "label": "Transfer palette…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_style_transfer",
+      ".png",
+      "Image: reviewed reference palette transfer"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.image_upscaling",
+    "label": "Upscale image…",
+    "method": "_review_typed_tool",
+    "args": [
+      "image_upscaling",
+      ".png",
+      "Image: reviewed upscaling"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.infographic_generation",
+    "label": "Generate infographic…",
+    "method": "_review_typed_tool",
+    "args": [
+      "infographic_generation",
+      ".svg",
+      "Image: reviewed infographic"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.installer_project",
+    "label": "Generate installer project…",
+    "method": "_review_typed_tool",
+    "args": [
+      "installer_project",
+      ".iss",
+      "Development: reviewed installer source"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.instrumental_synthesis",
+    "label": "Synthesize instruments…",
+    "method": "_review_typed_tool",
+    "args": [
+      "instrumental_synthesis",
+      ".wav",
+      "Audio: reviewed synthesis"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.interactive_chart",
+    "label": "Interactive chart…",
+    "method": "_review_typed_tool",
+    "args": [
+      "interactive_chart",
+      ".html",
+      "Data: reviewed interactive chart"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.interactive_table",
+    "label": "Interactive table…",
+    "method": "_review_typed_tool",
+    "args": [
+      "interactive_table",
+      ".html",
+      "Data: reviewed interactive table"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.interface_learning",
+    "label": "Learn documented API interface…",
+    "method": "_review_typed_tool",
+    "args": [
+      "interface_learning",
+      ".json",
+      "Development: reviewed interface evidence"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.jupyter_notebook",
+    "label": "Export Jupyter notebook…",
+    "method": "_review_typed_tool",
+    "args": [
+      "jupyter_notebook",
+      ".ipynb",
+      "Data: reviewed notebook export"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.keyboard_control",
+    "label": "Test owned-window keyboard…",
+    "method": "_review_typed_tool",
+    "args": [
+      "keyboard_control",
+      ".json",
+      "Development: reviewed keyboard fixture"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.knowledge_graph",
+    "label": "Build knowledge graph…",
+    "method": "_review_typed_tool",
+    "args": [
+      "knowledge_graph",
+      ".json",
+      "Research: reviewed knowledge graph"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.language_server",
+    "label": "Inspect Python language server…",
+    "method": "_review_typed_tool",
+    "args": [
+      "language_server",
+      ".json",
+      "Development: reviewed language server"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.layered_image",
+    "label": "Editable layers…",
+    "method": "_review_typed_tool",
+    "args": [
+      "layered_image",
+      ".ora",
+      "Image: reviewed editable layers"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.level_generation",
+    "label": "Generate connected level…",
+    "method": "_review_typed_tool",
+    "args": [
+      "level_generation",
+      ".json",
+      "Development: reviewed connected level"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.lip_sync",
+    "label": "Synchronise mouth cues…",
+    "method": "_review_typed_tool",
+    "args": [
+      "lip_sync",
+      ".mp4",
+      "Video: reviewed mouth synchronisation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.live_screen",
+    "label": "Interpret live screen…",
+    "method": "_review_typed_tool",
+    "args": [
+      "live_screen",
+      ".json",
+      "Development: reviewed live screen"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.live_sqlite",
+    "label": "Query live SQLite…",
+    "method": "_review_typed_tool",
+    "args": [
+      "live_sqlite",
+      ".json",
+      "Database: reviewed live read"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.logo_generation",
+    "label": "Generate logo…",
+    "method": "_review_typed_tool",
+    "args": [
+      "logo_generation",
+      ".svg",
+      "Image: reviewed logo"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.long_form_writing",
+    "label": "Assemble manuscript…",
+    "method": "_review_typed_tool",
+    "args": [
+      "long_form_writing",
+      ".txt",
+      "Document: reviewed manuscript"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.mathematics",
+    "label": "Calculate mathematics…",
+    "method": "_review_typed_tool",
+    "args": [
+      "mathematics",
+      ".json",
+      "Data: reviewed mathematics"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "calculate mathematics"
+    ]
+  },
+  {
+    "id": "tool.melody_to_song",
+    "label": "Song from melody…",
+    "method": "_review_typed_tool",
+    "args": [
+      "melody_to_song",
+      ".wav",
+      "Audio: reviewed melody arrangement"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.merge_conflict",
+    "label": "Propose clean merge…",
+    "method": "_review_typed_tool",
+    "args": [
+      "merge_conflict",
+      ".txt",
+      "Git: reviewed conflict proposal"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.mesh_conversion",
+    "label": "Convert OBJ to GLB…",
+    "method": "_review_typed_tool",
+    "args": [
+      "mesh_conversion",
+      ".glb",
+      "Mesh: reviewed conversion"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.mesh_repair",
+    "label": "Repair mesh…",
+    "method": "_review_typed_tool",
+    "args": [
+      "mesh_repair",
+      ".obj",
+      "Mesh: reviewed repair"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.mesh_retopology",
+    "label": "Improve topology…",
+    "method": "_review_typed_tool",
+    "args": [
+      "mesh_retopology",
+      ".obj",
+      "Mesh: reviewed planar retopology"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.mesh_simplification",
+    "label": "Simplify mesh…",
+    "method": "_review_typed_tool",
+    "args": [
+      "mesh_simplification",
+      ".obj",
+      "Mesh: reviewed simplification"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.model_format_conversion",
+    "label": "Convert weights to SafeTensors…",
+    "method": "_review_typed_tool",
+    "args": [
+      "model_format_conversion",
+      ".safetensors",
+      "AI: reviewed SafeTensors conversion"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.model_format_export",
+    "label": "Export weights to NPZ…",
+    "method": "_review_typed_tool",
+    "args": [
+      "model_format_export",
+      ".npz",
+      "AI: reviewed NPZ conversion"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.model_quantisation",
+    "label": "Quantise selected weights…",
+    "method": "_review_typed_tool",
+    "args": [
+      "model_quantisation",
+      ".zip",
+      "AI: reviewed INT8 weight quantisation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.motion_capture",
+    "label": "Capture motion markers…",
+    "method": "_review_typed_tool",
+    "args": [
+      "motion_capture",
+      ".json",
+      "Video: reviewed marker capture"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.mouse_control",
+    "label": "Test owned-window mouse…",
+    "method": "_review_typed_tool",
+    "args": [
+      "mouse_control",
+      ".json",
+      "Development: reviewed mouse fixture"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.multi_source_research",
+    "label": "Collect research sources…",
+    "method": "_review_typed_tool",
+    "args": [
+      "multi_source_research",
+      ".json",
+      "Research: reviewed multi-source evidence"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.multi_view_reconstruction",
+    "label": "Reconstruct multi-view points…",
+    "method": "_review_typed_tool",
+    "args": [
+      "multi_view_reconstruction",
+      ".json",
+      "Mesh: reviewed multi-view reconstruction"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.multilingual_dubbing",
+    "label": "Multilingual dub…",
+    "method": "_review_typed_tool",
+    "args": [
+      "multilingual_dubbing",
+      ".mp4",
+      "Video: reviewed multilingual dub"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.music_metadata",
+    "label": "Edit music metadata…",
+    "method": "_review_typed_tool",
+    "args": [
+      "music_metadata",
+      ".wav",
+      "Audio: reviewed metadata"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.musical_arrangement",
+    "label": "Arrange music…",
+    "method": "_review_typed_tool",
+    "args": [
+      "musical_arrangement",
+      ".mid",
+      "Audio: reviewed arrangement"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.musical_key",
+    "label": "Estimate musical key…",
+    "method": "_review_typed_tool",
+    "args": [
+      "musical_key",
+      ".json",
+      "Audio: reviewed key"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.neural_image_mesh",
+    "label": "Reconstruct 3D from image…",
+    "method": "_review_typed_tool",
+    "args": [
+      "neural_image_mesh",
+      ".obj",
+      "Mesh: reviewed image reconstruction"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.neural_text_mesh",
+    "label": "Generate 3D from text…",
+    "method": "_review_typed_tool",
+    "args": [
+      "neural_text_mesh",
+      ".obj",
+      "Mesh: reviewed neural text generation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.neural_video",
+    "label": "Neural text to video…",
+    "method": "_review_typed_tool",
+    "args": [
+      "neural_video",
+      ".mp4",
+      "Video: reviewed neural generation"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "generate a video",
+      "create a video"
+    ]
+  },
+  {
+    "id": "tool.neural_video_transform",
+    "label": "Neural video to video…",
+    "method": "_review_typed_tool",
+    "args": [
+      "neural_video_transform",
+      ".mp4",
+      "Video: reviewed neural transformation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.noise_reduction",
+    "label": "Reduce quiet noise…",
+    "method": "_review_typed_tool",
+    "args": [
+      "noise_reduction",
+      ".wav",
+      "Audio: reviewed noise reduction"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.normal_map",
+    "label": "Generate normal map…",
+    "method": "_review_typed_tool",
+    "args": [
+      "normal_map",
+      ".png",
+      "Texture: reviewed normal map"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.npc_behaviour",
+    "label": "Generate NPC behaviour…",
+    "method": "_review_typed_tool",
+    "args": [
+      "npc_behaviour",
+      ".zip",
+      "Development: reviewed NPC behaviour"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.ocr",
+    "label": "Recognize text (OCR)…",
+    "method": "_review_typed_tool",
+    "args": [
+      "ocr",
+      ".json",
+      "Image: reviewed OCR"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.os_sandbox_probe",
+    "label": "Test OS restricted-token boundary…",
+    "method": "_review_typed_tool",
+    "args": [
+      "os_sandbox_probe",
+      ".json",
+      "Development: reviewed restricted-token boundary"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.parametric_cad",
+    "label": "Parametric CAD…",
+    "method": "_review_typed_tool",
+    "args": [
+      "parametric_cad",
+      ".zip",
+      "CAD: reviewed convex extrusion"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.pbr_material",
+    "label": "Generate PBR maps…",
+    "method": "_review_typed_tool",
+    "args": [
+      "pbr_material",
+      ".zip",
+      "Texture: reviewed PBR material"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.pdf_diagrams",
+    "label": "Interpret PDF diagram geometry…",
+    "method": "_review_typed_tool",
+    "args": [
+      "pdf_diagrams",
+      ".json",
+      "Research: reviewed PDF diagrams"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.pdf_layout",
+    "label": "Inspect PDF layout…",
+    "method": "_review_typed_tool",
+    "args": [
+      "pdf_layout",
+      ".json",
+      "Document: reviewed layout inspection"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "inspect pdf layout"
+    ]
+  },
+  {
+    "id": "tool.pdf_visual_quality",
+    "label": "Check PDF rendered pages…",
+    "method": "_review_typed_tool",
+    "args": [
+      "pdf_visual_quality",
+      ".json",
+      "Document: reviewed raster checks"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.photogrammetry",
+    "label": "Reconstruct stereo points…",
+    "method": "_review_typed_tool",
+    "args": [
+      "photogrammetry",
+      ".json",
+      "Mesh: reviewed stereo reconstruction"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.physics_simulation",
+    "label": "Simulate physics…",
+    "method": "_review_typed_tool",
+    "args": [
+      "physics_simulation",
+      ".json",
+      "Scene: reviewed physics trajectory"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.predictive_modelling",
+    "label": "Fit predictive model…",
+    "method": "_review_typed_tool",
+    "args": [
+      "predictive_modelling",
+      ".json",
+      "Data: reviewed predictive model"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.presentation_create",
+    "label": "Create presentation…",
+    "method": "_review_typed_tool",
+    "args": [
+      "presentation_create",
+      ".pptx",
+      "Presentation: reviewed creation"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "create a presentation",
+      "make a slideshow",
+      "create slides"
+    ]
+  },
+  {
+    "id": "tool.presentation_edit",
+    "label": "Edit presentation…",
+    "method": "_review_typed_tool",
+    "args": [
+      "presentation_edit",
+      ".pptx",
+      "Presentation: reviewed edit"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.presentation_template",
+    "label": "Apply presentation template…",
+    "method": "_review_typed_tool",
+    "args": [
+      "presentation_template",
+      ".pptx",
+      "Presentation: reviewed template"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.reference_music",
+    "label": "Music from reference…",
+    "method": "_review_typed_tool",
+    "args": [
+      "reference_music",
+      ".wav",
+      "Audio: reviewed reference-conditioned music"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.relationship_discovery",
+    "label": "Discover relationship candidates…",
+    "method": "_review_typed_tool",
+    "args": [
+      "relationship_discovery",
+      ".json",
+      "Research: reviewed relationship discovery"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.remote_computer_control",
+    "label": "Reviewed Remote Desktop…",
+    "method": "_review_typed_tool",
+    "args": [
+      "remote_computer_control",
+      ".json",
+      "Development: reviewed remote desktop"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.remote_mcp",
+    "label": "Discover remote MCP…",
+    "method": "_review_typed_tool",
+    "args": [
+      "remote_mcp",
+      ".json",
+      "Integration: reviewed remote MCP"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.research_report",
+    "label": "Generate research report…",
+    "method": "_review_typed_tool",
+    "args": [
+      "research_report",
+      ".html",
+      "Research: reviewed report"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.rest_api",
+    "label": "Reviewed REST request…",
+    "method": "_review_typed_tool",
+    "args": [
+      "rest_api",
+      ".json",
+      "Integration: reviewed REST request"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.restricted_environment",
+    "label": "Restricted Python check…",
+    "method": "_review_typed_tool",
+    "args": [
+      "restricted_environment",
+      ".json",
+      "Development: reviewed restricted environment"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.scene_composition",
+    "label": "Compose 3D scene…",
+    "method": "_review_typed_tool",
+    "args": [
+      "scene_composition",
+      ".glb",
+      "Scene: reviewed composition"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.scientific_citations",
+    "label": "Check DOI citation…",
+    "method": "_review_typed_tool",
+    "args": [
+      "scientific_citations",
+      ".json",
+      "Research: reviewed citation check"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.scientific_computing",
+    "label": "Scientific calculation…",
+    "method": "_review_typed_tool",
+    "args": [
+      "scientific_computing",
+      ".json",
+      "Data: reviewed scientific calculation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.search_interpretation",
+    "label": "Interpret search results…",
+    "method": "_review_typed_tool",
+    "args": [
+      "search_interpretation",
+      ".json",
+      "Research: reviewed search evidence"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.section_song",
+    "label": "Generate section song…",
+    "method": "_review_typed_tool",
+    "args": [
+      "section_song",
+      ".wav",
+      "Audio: reviewed section song"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.semantic_vectors",
+    "label": "Train local semantic vectors…",
+    "method": "_review_typed_tool",
+    "args": [
+      "semantic_vectors",
+      ".json",
+      "Research: reviewed latent vectors"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.singing_voice_generation",
+    "label": "Generate sung vowels…",
+    "method": "_review_typed_tool",
+    "args": [
+      "singing_voice_generation",
+      ".wav",
+      "Audio: reviewed sung vowels"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.skeletal_animation",
+    "label": "Animate skeleton…",
+    "method": "_review_typed_tool",
+    "args": [
+      "skeletal_animation",
+      ".glb",
+      "Mesh: reviewed skeletal animation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.software_deployment",
+    "label": "Deploy local release…",
+    "method": "_review_typed_tool",
+    "args": [
+      "software_deployment",
+      ".zip",
+      "Development: reviewed local release deployment"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.song_continuation",
+    "label": "Continue song…",
+    "method": "_review_typed_tool",
+    "args": [
+      "song_continuation",
+      ".wav",
+      "Audio: reviewed song extension"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.song_section_edit",
+    "label": "Edit song section…",
+    "method": "_review_typed_tool",
+    "args": [
+      "song_section_edit",
+      ".wav",
+      "Audio: reviewed song section edit"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.sound_effect_generation",
+    "label": "Generate sound effect…",
+    "method": "_review_typed_tool",
+    "args": [
+      "sound_effect_generation",
+      ".wav",
+      "Audio: reviewed sound effect"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.source_contradictions",
+    "label": "Compare contradictory sources…",
+    "method": "_review_typed_tool",
+    "args": [
+      "source_contradictions",
+      ".json",
+      "Research: reviewed source comparison"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.source_credibility",
+    "label": "Assess source credibility…",
+    "method": "_review_typed_tool",
+    "args": [
+      "source_credibility",
+      ".json",
+      "Research: reviewed source credibility"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.spreadsheet_create",
+    "label": "Create spreadsheet…",
+    "method": "_review_typed_tool",
+    "args": [
+      "spreadsheet_create",
+      ".xlsx",
+      "Spreadsheet: reviewed creation"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "create a spreadsheet",
+      "make a spreadsheet",
+      "generate spreadsheet"
+    ]
+  },
+  {
+    "id": "tool.spreadsheet_edit",
+    "label": "Edit spreadsheet…",
+    "method": "_review_typed_tool",
+    "args": [
+      "spreadsheet_edit",
+      ".xlsx",
+      "Spreadsheet: reviewed cell edit"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.spreadsheet_formula",
+    "label": "Generate formulas…",
+    "method": "_review_typed_tool",
+    "args": [
+      "spreadsheet_formula",
+      ".xlsx",
+      "Spreadsheet: reviewed formulas"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.sql_query",
+    "label": "Query SQLite…",
+    "method": "_review_typed_tool",
+    "args": [
+      "sql_query",
+      ".json",
+      "Database: reviewed query"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.statistical_analysis",
+    "label": "Statistical analysis…",
+    "method": "_review_typed_tool",
+    "args": [
+      "statistical_analysis",
+      ".json",
+      "Data: reviewed statistics"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.tempo_detection",
+    "label": "Detect tempo…",
+    "method": "_review_typed_tool",
+    "args": [
+      "tempo_detection",
+      ".json",
+      "Audio: reviewed tempo"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.texture_generation",
+    "label": "Generate tileable texture…",
+    "method": "_review_typed_tool",
+    "args": [
+      "texture_generation",
+      ".png",
+      "Texture: reviewed procedural generation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.time_series_forecast",
+    "label": "Forecast time series…",
+    "method": "_review_typed_tool",
+    "args": [
+      "time_series_forecast",
+      ".json",
+      "Data: reviewed time-series forecast"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.tool_factory",
+    "label": "Generate JSON tool…",
+    "method": "_review_typed_tool",
+    "args": [
+      "tool_factory",
+      ".py",
+      "Development: reviewed tool source"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.unity_integration",
+    "label": "Test Unity editor…",
+    "method": "_review_typed_tool",
+    "args": [
+      "unity_integration",
+      ".json",
+      "Development: reviewed Unity integration"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.unreal_integration",
+    "label": "Test Unreal editor…",
+    "method": "_review_typed_tool",
+    "args": [
+      "unreal_integration",
+      ".json",
+      "Development: reviewed Unreal integration"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.uv_unwrapping",
+    "label": "Unwrap UV atlas…",
+    "method": "_review_typed_tool",
+    "args": [
+      "uv_unwrapping",
+      ".obj",
+      "Mesh: reviewed UV atlas"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_background",
+    "label": "Replace video background…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_background",
+      ".mp4",
+      "Video: reviewed chroma key"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_dubbing",
+    "label": "Dub silent video…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_dubbing",
+      ".mp4",
+      "Video: reviewed dubbing"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_highlights",
+    "label": "Extract highlights…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_highlights",
+      ".mp4",
+      "Video: reviewed highlights"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_interpretation",
+    "label": "Interpret video…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_interpretation",
+      ".json",
+      "Video: reviewed interpretation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_motion_tracking",
+    "label": "Track video patch…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_motion_tracking",
+      ".json",
+      "Video: reviewed motion tracking"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_object_removal",
+    "label": "Remove masked video object…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_object_removal",
+      ".mp4",
+      "Video: reviewed masked removal"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_style",
+    "label": "Transfer video palette…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_style",
+      ".mp4",
+      "Video: reviewed palette transfer"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_timeline",
+    "label": "Multitrack video…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_timeline",
+      ".mp4",
+      "Video: reviewed timeline"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.video_trimming",
+    "label": "Edit/trim video…",
+    "method": "_review_typed_tool",
+    "args": [
+      "video_trimming",
+      ".mp4",
+      "Video: reviewed sequence"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.virtual_computer",
+    "label": "Run temporary virtual computer…",
+    "method": "_review_typed_tool",
+    "args": [
+      "virtual_computer",
+      ".json",
+      "Development: reviewed virtual computer"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.visual_gameplay",
+    "label": "Test rendered grid game…",
+    "method": "_review_typed_tool",
+    "args": [
+      "visual_gameplay",
+      ".zip",
+      "Development: reviewed visual gameplay"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.vm_isolation_probe",
+    "label": "Test VM read-only boundary…",
+    "method": "_review_typed_tool",
+    "args": [
+      "vm_isolation_probe",
+      ".json",
+      "Development: reviewed VM isolation probe"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.vocal_harmony_generation",
+    "label": "Generate vocal harmony…",
+    "method": "_review_typed_tool",
+    "args": [
+      "vocal_harmony_generation",
+      ".wav",
+      "Audio: reviewed vocal harmony"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.voice_cloning",
+    "label": "Consent voice synthesis…",
+    "method": "_review_typed_tool",
+    "args": [
+      "voice_cloning",
+      ".wav",
+      "Audio: consent voice synthesis"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.voice_transformation",
+    "label": "Voice effects…",
+    "method": "_review_typed_tool",
+    "args": [
+      "voice_transformation",
+      ".wav",
+      "Audio: reviewed voice effects"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.webpage_elements",
+    "label": "Inspect webpage elements…",
+    "method": "_review_typed_tool",
+    "args": [
+      "webpage_elements",
+      ".json",
+      "Research: reviewed webpage elements"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.webpage_retrieval",
+    "label": "Retrieve webpage…",
+    "method": "_review_typed_tool",
+    "args": [
+      "webpage_retrieval",
+      ".json",
+      "Research: reviewed webpage"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.website_control_selection",
+    "label": "Select webpage control…",
+    "method": "_review_typed_tool",
+    "args": [
+      "website_control_selection",
+      ".json",
+      "Research: reviewed webpage control"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.website_crawling",
+    "label": "Crawl website…",
+    "method": "_review_typed_tool",
+    "args": [
+      "website_crawling",
+      ".json",
+      "Research: reviewed website crawl"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.website_file_download",
+    "label": "Download reviewed link…",
+    "method": "_review_typed_tool",
+    "args": [
+      "website_file_download",
+      ".zip",
+      "Research: reviewed file download"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.website_file_upload",
+    "label": "Upload reviewed file…",
+    "method": "_review_typed_tool",
+    "args": [
+      "website_file_upload",
+      ".json",
+      "Research: reviewed file upload"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.website_form_completion",
+    "label": "Prepare form values…",
+    "method": "_review_typed_tool",
+    "args": [
+      "website_form_completion",
+      ".json",
+      "Research: reviewed form values"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.website_navigation",
+    "label": "Find webpage by heading…",
+    "method": "_review_typed_tool",
+    "args": [
+      "website_navigation",
+      ".json",
+      "Research: reviewed website navigation"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.word_document",
+    "label": "Create Word document…",
+    "method": "_review_typed_tool",
+    "args": [
+      "word_document",
+      ".docx",
+      "Document: reviewed Word production"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "create a word document",
+      "make a word document",
+      "create a docx"
+    ]
+  },
+  {
+    "id": "tool.world_generation",
+    "label": "Generate region world…",
+    "method": "_review_typed_tool",
+    "args": [
+      "world_generation",
+      ".json",
+      "Development: reviewed region world"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "tool.x4_xml_processing",
+    "label": "Generate X4 XML diff…",
+    "method": "_review_typed_tool",
+    "args": [
+      "x4_xml_processing",
+      ".xml",
+      "Development: reviewed X4 XML diff"
+    ],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "unlink_task_job",
+    "label": "Remove job link",
+    "method": "_unlink_task_job",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  },
+  {
+    "id": "verify_build",
+    "label": "Verify build",
+    "method": "_verify_build",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "verify project build"
+    ]
+  },
+  {
+    "id": "web_research_dialog",
+    "label": "Search internet…",
+    "method": "_web_research_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "search the internet",
+      "search the web",
+      "research online"
+    ]
+  },
+  {
+    "id": "website_monitor_dialog",
+    "label": "Website monitors…",
+    "method": "_website_monitor_dialog",
+    "args": [],
+    "kwargs": {},
+    "aliases": []
+  }
+]
