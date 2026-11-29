@@ -78,6 +78,11 @@ class JanusStore:
             columns={row[1] for row in db.execute('PRAGMA table_info(janus_actions)')}
             if 'input_guards_json' not in columns:
                 db.execute("ALTER TABLE janus_actions ADD COLUMN input_guards_json TEXT NOT NULL DEFAULT '[]'")
+            if 'conversation_request_id' not in columns:
+                db.execute('ALTER TABLE janus_actions ADD COLUMN conversation_request_id INTEGER')
+            if 'conversation_chat_id' not in columns:
+                db.execute('ALTER TABLE janus_actions ADD COLUMN conversation_chat_id TEXT')
+            db.execute('CREATE UNIQUE INDEX IF NOT EXISTS janus_action_conversation ON janus_actions(conversation_request_id) WHERE conversation_request_id IS NOT NULL')
             db.execute("INSERT OR IGNORE INTO janus_status(singleton,updated_at) VALUES(1,?)", (utc_now(),))
             db.execute("INSERT OR IGNORE INTO janus_goals(singleton,updated_at) VALUES(1,?)", (utc_now(),))
 
@@ -166,7 +171,9 @@ class JanusStore:
     def add_approved_action(self, *, argv: Sequence[str], cwd: str | Path,
                             label: str, kind: str, job_id: int | None = None,
                             user_approved: bool = False,
-                            input_guards: list[dict] | None = None) -> int:
+                            input_guards: list[dict] | None = None,
+                            conversation_request_id: int | None = None,
+                            conversation_chat_id: str | None = None) -> int:
         """The GUI must call this only *after* an affirmative user confirmation.
 
         This is not callable by a free-form model/tool plan without an approval.
@@ -179,16 +186,22 @@ class JanusStore:
             raise ValueError('Command requires a bounded argument vector')
         if not label or len(label)>180:
             raise ValueError('Invalid process label')
+        if conversation_request_id is not None or conversation_chat_id is not None:
+            if (kind!='tool' or job_id is not None or type(conversation_request_id) is not int
+                    or conversation_request_id<1 or not isinstance(conversation_chat_id,str)
+                    or not conversation_chat_id or len(conversation_chat_id)>256):
+                raise ValueError('Invalid conversation action origin')
         guards = validate_guards(input_guards)
         working = Path(cwd).resolve(strict=True)
         if not working.is_dir():
             raise ValueError('Working directory must be an existing folder')
         with self.connect() as db:
             ident=db.execute('''INSERT INTO janus_actions(
-                job_id,kind,label,cwd,argv_json,approved_at,approval_source,input_guards_json)
-                VALUES (?,?,?,?,?,?,?,?)''',
+                job_id,kind,label,cwd,argv_json,approved_at,approval_source,input_guards_json,
+                conversation_request_id,conversation_chat_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?)''',
                 (job_id,kind,label,str(working),json.dumps(list(argv)),utc_now(),
-                 'desktop-user-confirmation',json.dumps(guards))).lastrowid
+                 'desktop-user-confirmation',json.dumps(guards),conversation_request_id,conversation_chat_id)).lastrowid
         self.append_event(f'Approved process #{ident}: {label}')
         return ident
 
@@ -213,6 +226,15 @@ class JanusStore:
         with self.connect() as db:
             db.row_factory=sqlite3.Row
             row=db.execute('SELECT * FROM janus_actions WHERE id=?',(ident,)).fetchone()
+            return dict(row) if row else None
+
+    def action_for_conversation(self, request_id, project, chat_id):
+        """Recover an existing host-bound action, never create or replay one."""
+        with self.connect() as db:
+            db.row_factory=sqlite3.Row
+            row=db.execute("""SELECT * FROM janus_actions WHERE conversation_request_id=?
+                AND cwd=? AND conversation_chat_id=? AND kind='tool'""",
+                (request_id,project,chat_id)).fetchone()
             return dict(row) if row else None
 
     def cancel_action(self, ident: int) -> bool:
