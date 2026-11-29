@@ -200,7 +200,7 @@ def stage_existing(client,council,advisor,*,session,path,goal,scope,master_sha,s
             'range_receipts':range_receipts}
 
 
-def _unit_plan(answer):
+def _unit_plan(answer,*,minimum=2):
     text=answer.strip()
     if text.startswith('\x60\x60\x60'):
         lines=text.splitlines()
@@ -212,12 +212,104 @@ def _unit_plan(answer):
     if not isinstance(data,dict) or set(data)!={'units'} or not isinstance(data['units'],list):
         raise StageError('Expected one ordered units array')
     units=data['units']
-    if len(units)<2 or any(not isinstance(x,str) or not 5<=len(x.strip())<=240 for x in units):
-        raise StageError('Expected at least two small implementation goals')
+    if len(units)<minimum or any(not isinstance(x,str) or not 5<=len(x.strip())<=240 for x in units):
+        raise StageError(f'Expected at least {minimum} small implementation goals')
     units=[x.strip() for x in units]
     if len(set(x.casefold() for x in units))!=len(units):
         raise StageError('Repeated decomposition goal')
     return units
+
+
+def plan_pages(council,advisor,*,ask,parse,role,session,identity,review,path,
+               cancelled=None,stage=None):
+    """Collect complete, independently validated pages in dependency order.
+
+    Page replies are durably cached by the council against their exact
+    request and cumulative plan hash. No incomplete plan can reach assembly.
+    Legacy complete single-page replies remain valid.
+    """
+    from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+    units=[]
+    seen=set()
+    envelope=None
+    page=0
+    while True:
+        _check_cancel(cancelled)
+        digest=sha(json.dumps(units,ensure_ascii=False))
+        packet=''
+        if units:
+            # Include whole recent goals only. The hash and count describe
+            # the entire accepted prefix; omitted goals remain authoritative.
+            tail=[]
+            for unit in reversed(units):
+                if len(json.dumps([unit]+tail,ensure_ascii=False))>1200:break
+                tail.insert(0,unit)
+            packet=('\nAccepted ordered prefix: '+str(len(units))+' units; SHA-256 '+digest+
+                    '. Approved envelope: '+json.dumps(envelope,ensure_ascii=False)+
+                    '. Recent accepted goals (not exhaustive): '+json.dumps(tail,ensure_ascii=False)+
+                    '\nContinue with distinct subsequent goals; never restart or revise an accepted page.')
+        if stage:stage(f'JANUS planning {path}: page {page+1}, {len(units)} accepted units')
+        feedback=''
+        rejected=set()
+        failures={}
+        attempt=0
+        while True:
+            _check_cancel(cancelled)
+            request=ask+packet+('\nCorrect rejected page: '+feedback[:350]+
+                                 f' (attempt {attempt+1})' if feedback else '')
+            if len(request)>7500:raise StageError('Plan page cannot fit current request context')
+            reply=council._run(advisor,role=role+f'_{page}_{attempt}',session=session,
+                evidence_sha=sha(identity+digest+sha(request)),prompt=request,
+                stage=stage,max_tokens=MAX_REQUEST_OUTPUT_TOKENS)
+            try:
+                current,proposed,more=parse(reply)
+                if page and current!=envelope:
+                    raise StageError('Later page changed the approved document envelope')
+                if not proposed or any(x.casefold() in seen for x in proposed):
+                    raise StageError('Plan page repeats an accepted goal or makes no progress')
+                if not more and len(units)+len(proposed)<2:
+                    raise StageError('Complete unit plan needs at least two implementation goals')
+                if len(json.dumps(units+proposed,ensure_ascii=False).encode('utf-8'))>materialization_budget():
+                    raise StageError('Plan exceeds current materialization budget')
+                review(json.dumps({'file':path,'envelope':current,'page':page+1,
+                    'prefix_sha':digest,'ordered_units':proposed,'more':more},ensure_ascii=False),'plan')
+            except ValueError as exc:
+                fingerprint=sha(reply+'\n'+str(exc))
+                if fingerprint in rejected:
+                    raise StageError('Planning stalled on repeated rejected page: '+str(exc)[:300]) from exc
+                rejected.add(fingerprint)
+                feedback=str(exc)
+                attempt+=1
+                # Stop repeated evidence of the same unresolved validation
+                # problem, rather than enforcing a lifetime attempt quota.
+                problem=(type(exc).__name__,str(exc))
+                failures[problem]=failures.get(problem,0)+1
+                if failures[problem]>=3:
+                    raise StageError('Plan page needs decomposition or revised evidence: '+feedback[:300]) from exc
+                continue
+            break
+        _check_cancel(cancelled)
+        envelope=current
+        units.extend(proposed)
+        seen.update(x.casefold() for x in proposed)
+        page+=1
+        if not more:return envelope,units
+
+
+def python_plan_page(answer):
+    text=answer.strip()
+    if text.startswith('\x60\x60\x60'):
+        lines=text.splitlines()
+        if len(lines)<3 or lines[-1].strip()!='\x60\x60\x60':
+            raise StageError('Incomplete plan page fence')
+        text='\n'.join(lines[1:-1])
+    from .structured_source import strict_json
+    data=strict_json(text)
+    if not isinstance(data,dict) or set(data) not in ({'units'},{'units','more'}):
+        raise StageError('Expected units and optional boolean more')
+    more=data.get('more',False)
+    if type(more) is not bool:raise StageError('Plan page more must be boolean')
+    return None,_unit_plan(json.dumps({'units':data['units']},ensure_ascii=False),minimum=1),more
 
 
 def working_context(units,index,observations,*,budget=1800,envelope=None):
@@ -307,23 +399,11 @@ def stage_new_python(client,council,advisor,*,session,path,goal,scope,master_sha
     ask=('JANUS: decompose this ONE Python file into as many ordered small implementation units as the approved goal requires. '
          'Each unit must be a complete top-level Python fragment, with imports and prerequisites '
          'before their uses. No new file paths, external commands, placeholders or scope changes. '
-         'Return only JSON {"units":["small exact goal","next small exact goal"]}. '
+         'Return only complete JSON {"units":["small exact goal","next small exact goal"],"more":true}. Set more false only when every required goal is planned. Use another page rather than truncating JSON. '
          'Keep every goal short enough for an individual implementation call.\n'+prefix)
-    feedback=''
-    units=None
-    for attempt in range(2):
-        _check_cancel(cancelled)
-        request=ask+('\nCorrect this rejected plan: '+feedback[:400] if feedback else '')
-        try:
-            proposed=_unit_plan(council._run(advisor,role=f'JANUS_NEW_UNITS_{attempt}',
-                       session=session,evidence_sha=sha(identity+sha(request)),prompt=request,stage=stage))
-            review(json.dumps({'file':path,'ordered_units':proposed},ensure_ascii=False),'plan')
-        except ValueError as exc:
-            feedback=str(exc)
-            continue
-        units=proposed
-        break
-    if not units:raise StageError('No valid implementation unit plan: '+feedback[:300])
+    _,units=plan_pages(council,advisor,ask=ask,parse=python_plan_page,
+        role='JANUS_NEW_UNITS',session=session,identity=identity,review=review,path=path,
+        cancelled=cancelled,stage=stage)
     saved=[]
     names=set()
     interfaces=[]

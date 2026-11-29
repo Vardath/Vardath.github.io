@@ -57,6 +57,26 @@ class StructuredSourceTests(unittest.TestCase):
         self.assertEqual(list(json.loads(result['source']).items()),[(f'key_{i}',i) for i in range(45)])
         self.assertIn('omitted',model.prompts[-1])
 
+    def test_paged_json_plan_preserves_envelope_and_order(self):
+        class Pages:
+            def __init__(self):
+                self.answers=iter([
+                    {'root':'object','units':['Define first key'],'more':True},
+                    {'root':'array','units':['Define second key'],'more':False},
+                    {'root':'object','units':['Define second key'],'more':False}])
+                self.prompts=[]
+            def _run(self,client,**kw):
+                self.prompts.append(kw['prompt'])
+                return json.dumps(next(self.answers))
+        council=Pages()
+        model=Model(['{"first":1}','{"second":2}'])
+        result=stage_new_document(model,council,model,session='paged',path='config.json',
+              goal='Implement both required keys',scope='Exact configuration requirements.',
+              master_sha=sha('master'),review=lambda p,k:None)
+        self.assertEqual(list(json.loads(result['source']).items()),[('first',1),('second',2)])
+        self.assertIn('Approved envelope: "object"',council.prompts[1])
+        self.assertIn('changed the approved document envelope',council.prompts[2])
+
     def test_toml_key_scope_cannot_change_silently(self):
         with self.assertRaisesRegex(StageError,'key scope'):
             assemble('.toml',None,['[economy]\nmining=true','sectors=200'])
