@@ -173,7 +173,7 @@ class LocalModelClient:
     def chat_as(self,role,session_id,prompt,max_tokens=96):
         return self.chat(session_id,prompt,max_tokens=max_tokens,triad_role=role)
 
-    def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None,continue_output:bool=False,cancelled=None):
+    def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None):
         if not isinstance(prompt,str) or not prompt.strip(): raise ValueError('prompt required')
         if visible_prompt is not None and (not isinstance(visible_prompt,str) or not visible_prompt.strip()):
             raise ValueError('visible_prompt must be non-empty text')
@@ -221,13 +221,7 @@ class LocalModelClient:
                    seconds=round(time.monotonic()-started,2),response_characters=len(content),
                    finish_reason=choice.get('finish_reason','unknown'))
             return content,choice.get('finish_reason','unknown'),reply.get('generation',{})
-        if continue_output and triad_role is None:
-            from .response_continuation import continue_text
-            content=continue_text(ask,messages,cancelled=cancelled,
-                report=lambda status,**fields:record(self.db.parent,'model_client',status,
-                    session_id=session_id[:36],**fields))
-        else:
-            content,_,_=ask(messages)
+        content,_,_=ask(messages)
         with self._connect() as conn:
             conn.executemany('INSERT INTO messages(session_id,role,content) VALUES(?,?,?)',[(session_id,'user',visible_prompt if visible_prompt is not None else prompt),(session_id,'assistant',content)])
         return content

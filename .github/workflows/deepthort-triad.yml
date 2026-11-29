@@ -1,6 +1,11 @@
 name: DeepThorT Triad source tests
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DeepThorT-Triad/**'
+      - '.github/workflows/deepthort-triad.yml'
 permissions:
   contents: read
 concurrency:

@@ -414,7 +414,10 @@ class IntegratedInterfaceTests(unittest.TestCase):
             with patch('desktop_app.filedialog.askopenfilename',return_value=str(media)),patch.object(app,'_start_command') as run:
                 app._browse_studio_media()
                 self.assertTrue(app.studio_centre.table.exists('large.mp4'))
-                self.assertIn('not measured',app._inspect_studio_artifact('large.mp4'))
+                import hashlib
+                self.assertIn(hashlib.sha256(media.read_bytes()).hexdigest(),app._inspect_studio_artifact('large.mp4'))
+                with patch('deepthort_local.studio_inspection.MAX_READ_BYTES',100000):
+                    self.assertIn('not measured',app._inspect_studio_artifact('large.mp4'))
                 run.assert_not_called()
             app.inspection_exclusions.exclude(root,'large.mp4')
             app._refresh_studio()

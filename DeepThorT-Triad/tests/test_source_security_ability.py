@@ -48,9 +48,10 @@ sp.run(['echo','hello'],shell=False)
         self.source.write_text('print(2)',encoding='utf-8')
         with self.assertRaises(ValueError):scan(self.root,plan)
         self.assertEqual(scan(self.root,review(self.root))['status'],'no_indicators_in_scanned_python')
-    def test_truncated_findings(self):
+    def test_all_findings_retained(self):
         self.source.write_text("eval('2')\n"*250,encoding='utf-8')
         result=scan(self.root,review(self.root))
         self.assertEqual(result['finding_count'],250)
-        self.assertTrue(result['truncated'])
-        self.assertEqual(len(result['findings']),200)
+        self.assertFalse(result['truncated'])
+        self.assertEqual(len(result['findings']),250)
+        self.assertEqual([item['line'] for item in result['findings']],list(range(1,251)))

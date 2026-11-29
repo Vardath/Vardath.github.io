@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from deepthort_local.chat_capabilities import chat_context
+from deepthort_local.context_compaction import MAX_REQUEST_OUTPUT_TOKENS
 
 
 class ChatCapabilityTests(unittest.TestCase):
@@ -16,7 +17,7 @@ class ChatCapabilityTests(unittest.TestCase):
             prompt, tokens, route, count = chat_context(
                 request, request, root, project="(general)", model_ready=True)
             self.assertEqual(route, "self_review")
-            self.assertEqual(tokens, 640)
+            self.assertEqual(tokens, MAX_REQUEST_OUTPUT_TOKENS)
             self.assertEqual(count, 1)
             self.assertTrue(prompt.startswith(request))
             self.assertIn("return 'actual evidence'", prompt)
@@ -30,7 +31,7 @@ class ChatCapabilityTests(unittest.TestCase):
             prompt, tokens, route, count = chat_context(
                 "Hello", "Hello", root, project="(general)")
             self.assertEqual(route, "conversation")
-            self.assertEqual(tokens, 256)
+            self.assertEqual(tokens, MAX_REQUEST_OUTPUT_TOKENS)
             self.assertEqual(count, 0)
             self.assertIn("DeepThorT Triad", prompt)
             original = "x" * 7490
@@ -56,7 +57,7 @@ class ChatCapabilityTests(unittest.TestCase):
                 "Create a game", "Create a game", Path(folder), project="selected",
                 inventory={"tools": [{"name": "Godot", "found": True},
                                      {"name": "missing", "found": False}]})
-            self.assertEqual((tokens, route), (512, "action"))
+            self.assertEqual((tokens, route), (MAX_REQUEST_OUTPUT_TOKENS, "action"))
             self.assertIn("Previously detected tools (not tested now): Godot", prompt)
             self.assertNotIn("missing", prompt)
             self.assertIn("do not claim it has started", prompt)
