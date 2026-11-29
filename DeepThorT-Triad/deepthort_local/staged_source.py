@@ -71,7 +71,8 @@ def _check_cancel(cancelled):
 
 
 def _call(client,session,prompt,max_tokens):
-    if len(prompt)>7500:raise StageError('Decomposed request exceeds local context')
+    from .context_compaction import MAX_TRANSPORT_CHARS
+    if len(prompt)>MAX_TRANSPORT_CHARS:raise StageError('Decomposed request exceeds transport envelope; split the inference packet')
     lookup=getattr(client,'completed_exchange',None)
     result=lookup(session,prompt) if callable(lookup) else None
     if result is None:result=client.chat(session,prompt,max_tokens=max_tokens)
@@ -98,7 +99,7 @@ def _replacement(answer,old):
                 line.lstrip().startswith('\x60\x60\x60') for line in lines[1:-1]):
             raise StageError('Unfinished or ambiguous source fence')
         value=''.join(lines[1:-1]).rstrip('\r\n')
-    if not value.strip() or '\x00' in value or len(value)>2400:
+    if not value.strip() or '\x00' in value or len(value.encode('utf-8'))>materialization_budget():
         raise StageError('Invalid replacement range; deletion needs an explicit revised plan')
     # Normalize newly generated lines to the exact range's newline convention.
     newline='\r\n' if '\r\n' in old else '\n'
@@ -106,6 +107,46 @@ def _replacement(answer,old):
     if newline=='\r\n':value=value.replace('\n','\r\n')
     if old.endswith(('\n','\r')):value+=newline
     return value
+
+
+def generate_fragment(client,*,session,request,old,validate,cancelled=None):
+    """Generate a complete fragment, retrying on concrete validation evidence.
+
+    No lifetime attempt quota. Identical rejected candidates and repeated
+    unresolved validation problems stop the current unit without publishing it.
+    Each response still fits a single native generation window.
+    """
+    from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+    feedback=''
+    rejected=set()
+    failures={}
+    attempt=0
+    while True:
+        _check_cancel(cancelled)
+        prompt=request+('\nCorrection needed: '+feedback[:600]+
+                        f' (attempt {attempt+1})' if feedback else '')
+        raw=None
+        try:
+            raw=_call(client,f'{session}-{attempt+1}-{sha(prompt)[:16]}',
+                      prompt,MAX_REQUEST_OUTPUT_TOKENS)
+            _check_cancel(cancelled)
+            candidate=_replacement(raw,old)
+            evidence=validate(candidate)
+        except ValueError as exc:
+            _check_cancel(cancelled)
+            problem=(type(exc).__name__,str(exc))
+            fingerprint=sha((raw or '')+'\n'+str(exc))
+            if fingerprint in rejected:
+                raise StageError('Generation stalled on repeated rejected fragment: '+str(exc)[:300]) from exc
+            rejected.add(fingerprint)
+            failures[problem]=failures.get(problem,0)+1
+            if failures[problem]>=3:
+                raise StageError('Generation needs revised evidence or decomposition: '+str(exc)[:300]) from exc
+            feedback=str(exc)
+            attempt+=1
+            continue
+        _check_cancel(cancelled)
+        return candidate,evidence
 
 
 def stage_existing(client,council,advisor,*,session,path,goal,scope,master_sha,source,
@@ -167,26 +208,13 @@ def stage_existing(client,council,advisor,*,session,path,goal,scope,master_sha,s
         base=('Implement ONLY this exact source range. Return its complete replacement text, no other file or '
               'explanation. Preserve indentation, surrounding interfaces and all unrelated behavior. '
               f'JANUS action: {action}\n'+evidence)
-        feedback=''
-        accepted=None
-        for attempt in range(2):
-            _check_cancel(cancelled)
-            prompt=base+('\nCorrection needed: '+feedback[:300] if feedback else '')
-            try:
-                candidate=_replacement(_call(client,f'{session}-range-{i+1}-{attempt+1}-{sha(prompt)[:16]}',
-                                             prompt,768),old)
-                if candidate==old:raise StageError('Replacement did not implement the requested action')
-                delta=''.join(difflib.unified_diff(old.splitlines(keepends=True),
-                        candidate.splitlines(keepends=True),fromfile='before',tofile='after',n=2))
-                review(f'Exact source range {i+1}, action: {action}\n{delta}','code')
-            except ValueError as exc:
-                feedback=str(exc)
-                continue
-            accepted=candidate
-            break
-        if accepted is None:
-            raise StageError(f'Source range {i+1} could not be corrected: {feedback[:300]}')
-        _check_cancel(cancelled)
+        def validate(candidate):
+            if candidate==old:raise StageError('Replacement did not implement the requested action')
+            delta=''.join(difflib.unified_diff(old.splitlines(keepends=True),
+                    candidate.splitlines(keepends=True),fromfile='before',tofile='after',n=2))
+            review(f'Exact source range {i+1}, action: {action}\n{delta}','code')
+        accepted,_=generate_fragment(client,session=f'{session}-range-{i+1}',
+            request=base,old=old,validate=validate,cancelled=cancelled)
         result.append(accepted);tail=(tail+accepted)[-220:]
         range_receipts.append({'start':start,'end':end,'length':len(accepted),'action':action})
         changes+=1
@@ -417,29 +445,19 @@ def stage_new_python(client,council,advisor,*,session,path,goal,scope,master_sha
                  'The entire source will be assembled and checked, not executed here.\n'+prefix+
                  f'UNIT {i+1}/{len(units)}: {unit}\n'
                  f'ORDERED UNIT AND OBSERVED INTERFACE CONTEXT:\n{context}')
-        feedback=''
-        accepted=None
-        for attempt in range(2):
-            _check_cancel(cancelled)
-            prompt=request+('\nCorrection needed: '+feedback[:350] if feedback else '')
-            try:
-                fragment=_replacement(_call(client,f'{session}-unit-{i+1}-{attempt+1}-{sha(prompt)[:16]}',
-                                               prompt,768),'\n')
-                validate_source(path,fragment)
-                new_names,new_interfaces=_python_interface(fragment)
-                if names.intersection(new_names):
-                    raise StageError('Unit redefines prior top-level names: '+', '.join(sorted(names&new_names)))
-                validate_source(path,'\n'.join(saved+[fragment]))
-                review(f'New file unit {i+1}: {unit}\n{fragment}','code')
-            except ValueError as exc:
-                feedback=str(exc)
-                continue
-            accepted=fragment
-            names.update(new_names)
-            interfaces.extend(new_interfaces)
-            break
-        if accepted is None:
-            raise StageError(f'Implementation unit {i+1} failed: '+feedback[:300])
+        def validate(fragment):
+            validate_source(path,fragment)
+            new_names,new_interfaces=_python_interface(fragment)
+            if names.intersection(new_names):
+                raise StageError('Unit redefines prior top-level names: '+', '.join(sorted(names&new_names)))
+            validate_source(path,'\n'.join(saved+[fragment]))
+            review(f'New file unit {i+1}: {unit}\n{fragment}','code')
+            return new_names,new_interfaces
+        accepted,(new_names,new_interfaces)=generate_fragment(client,
+            session=f'{session}-unit-{i+1}',request=request,old='\n',
+            validate=validate,cancelled=cancelled)
+        names.update(new_names)
+        interfaces.extend(new_interfaces)
         saved.append(accepted)
     assembled='\n'.join(saved)
     validate_source(path,assembled)

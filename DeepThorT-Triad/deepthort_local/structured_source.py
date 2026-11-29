@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 from .workspace import materialization_budget
 from .staged_source import (StageError,sha,_unit_plan,_check_cancel,_call,
-                            _replacement,validate_source,working_context,plan_pages)
+                            _replacement,validate_source,working_context,plan_pages,generate_fragment)
 
 FORMATS=frozenset({'.xml','.svg','.json','.toml'})
 MARKER='<!--DEEPTHORT_UNITS-->'
@@ -195,23 +195,14 @@ def stage_new_document(client,council,advisor,*,session,path,goal,scope,master_s
         request=(instruction+' Implement only this unit. Preserve earlier content; omitted observations still exist. '
                  'No markdown, placeholder values, invented identifiers or claims of testing.\n'+prefix+
                  f'UNIT {i+1}/{len(units)}: {unit}\nSTRUCTURE CONTEXT:\n{context}')
-        feedback=''
-        for attempt in range(2):
-            _check_cancel(cancelled)
-            prompt=request+('\nCorrect rejected fragment: '+feedback[:350] if feedback else '')
-            try:
-                fragment=_replacement(_call(client,f'{session}-document-{i+1}-{attempt+1}-{sha(prompt)[:16]}',
-                                            prompt,768),'\n')
-                assembled,new_observed=assemble(suffix,envelope,fragments+[fragment])
-                validate_source(path,assembled)
-                review(f'Structured unit {i+1}: {unit}\n{fragment}','code')
-            except ValueError as exc:
-                feedback=str(exc)
-                continue
-            fragments.append(fragment)
-            observed=new_observed
-            break
-        else:raise StageError(f'Structured unit {i+1} rejected: {feedback[:300]}')
+        def validate(fragment):
+            assembled,new_observed=assemble(suffix,envelope,fragments+[fragment])
+            validate_source(path,assembled)
+            review(f'Structured unit {i+1}: {unit}\n{fragment}','code')
+            return new_observed
+        fragment,observed=generate_fragment(client,session=f'{session}-document-{i+1}',
+            request=request,old='\n',validate=validate,cancelled=cancelled)
+        fragments.append(fragment)
     assembled,_=assemble(suffix,envelope,fragments)
     validate_source(path,assembled)
     _check_cancel(cancelled)
