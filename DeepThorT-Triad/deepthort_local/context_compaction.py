@@ -10,6 +10,10 @@ import re
 # Long structured answers use the actual remaining native token window.
 NATIVE_CONTEXT_TOKENS=4096
 MAX_REQUEST_OUTPUT_TOKENS=32768
+# Wire-size guard, not the model context. The native tokenizer makes the
+# actual admission decision against the resident role's cache.
+MAX_TRANSPORT_CHARS=8*MAX_REQUEST_OUTPUT_TOKENS
+MAX_TRANSPORT_BYTES=4*1024*1024
 MAX_HISTORY_CHARS=4800
 MAX_HISTORY_PAIRS=3
 STOP={'the','and','for','with','that','this','from','what','how','have','please','can','could','would','you','your','are','was','not','then','into','make'}
@@ -36,7 +40,7 @@ def select_history(rows,prompt,budget):
     pairs=exchanges(rows)
     remaining=max(0,budget)
     selected=[];seen=set()
-    query=words(prompt[:8000])
+    query=words(prompt)
     if not pairs:return []
     def relevance(i):
         u,a=pairs[i]
@@ -49,11 +53,9 @@ def select_history(rows,prompt,budget):
         identity=(u['content'],a['content'])
         if identity in seen:continue
         size=len(u['content'])+len(a['content'])
-        if size>remaining or any(len(x['content'])>8000 for x in (u,a)):continue
+        if size>remaining:continue
         seen.add(identity);selected.append(i);remaining-=size
-        # Actual request message count still limits the transport. Do not
-        # impose a separate three-exchange recall ceiling.
-        if len(selected)>=5:break
+        # The transport budget and native tokenizer govern admission.
     return [{'role':row['role'],'content':row['content']}
             for i in sorted(selected) for row in pairs[i]]
 
