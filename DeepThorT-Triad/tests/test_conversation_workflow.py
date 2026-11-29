@@ -23,6 +23,30 @@ class ConversationWorkflowTests(unittest.TestCase):
         self.assertEqual(self.inbox.get(ident)['state'],'pending')
         self.assertEqual(self.inbox.next_pending()['id'],ident)
 
+    def test_resource_wait_preserves_request_order_and_cancellation(self):
+        import sqlite3
+        from contextlib import closing
+        from deepthort_local.delegation import DelegationStore
+        first=self.inbox.submit('resource','(general)','chat','Exact original')
+        later=self.inbox.submit('resource','(general)','chat','Next request')
+        other=self.inbox.submit('other','(general)','chat','Independent')
+        self.assertTrue(self.inbox.change(first,'running','inference',allowed=('pending',)))
+        self.assertTrue(self.inbox.defer_resource(first,'memory_pressure'))
+        reopened=ConversationStore(self.inbox.path)
+        dispatch=DelegationStore(reopened.path,self.root/'artifacts')
+        self.assertEqual(dispatch.next_foreground()['id'],other)
+        self.assertFalse(reopened.change(first,'running','early',allowed=('pending',)))
+        with closing(sqlite3.connect(reopened.path)) as db,db:
+            db.execute('UPDATE conversation_requests SET resource_retry_at=0 WHERE id=?',(first,))
+        self.assertEqual(dispatch.next_foreground()['id'],first)
+        self.assertTrue(reopened.change(first,'running','retry',allowed=('pending',)))
+        self.assertTrue(reopened.defer_resource(first,'worker_busy'))
+        self.assertEqual(reopened.get(first)['resource_retry_count'],2)
+        self.assertEqual(reopened.get(first)['prompt'],'Exact original')
+        self.assertIn(first,reopened.cancel_chat_requests('resource'))
+        self.assertEqual(reopened.get(later)['state'],'cancelled')
+        self.assertEqual(dispatch.next_foreground()['id'],other)
+
     def test_pending_message_survives_restart(self):
         ident=self.inbox.submit('chat-abc',str(self.project),'chat','Persist this')
         self.assertTrue(self.inbox.change(ident,'running','model busy',allowed=('pending',)))

@@ -48,3 +48,11 @@ Run 46241722463: scope, source and native-Windows passed. PR #401 merged at 65ad
 ## N02 B — indexed planning recovery candidate
 
 The indexed planner previously persisted attempt numbers but lost the rejection strategy on each invocation. Add exact section/evidence-bound failure ledger with response fingerprints, repeat counts and validator feedback, durable revised prompts and alternating Granite proposal attempts after repeated JANUS failures. Preserve original section and current scope, existing validation and independent reviewer, no build approval, existing 40-call no-progress boundary. Regression exercises rejection, restart and alternate model completion; prior reviewed sections remain unchanged. CI pending. This addresses a source-level recurrence mechanism; native model planning quality requires installed acceptance. N02 C (durable task resumption) still pending.
+
+## N02 B — green and merged
+
+Run 46243964097 passed all jobs. PR #402 merged at ee7c24381640f26b727d3532c3a0e160994f817a.
+
+## N02 C — durable resource resumption candidate
+
+For known inference-only chat/draft routes, explicit worker_busy/memory_pressure leaves the exact request pending with persisted, escalating cooldown (30s to 15min). Same-thread ordering, independent requests, user cancellation and restart remain intact. For supervised ordinary approved source assignments (excluding special corrective retries), defer to the existing checkpoint/grant/graph reconciliation path after 60s, not direct reexecution. Non-inference media, external commands, ambiguous transport and uncertain mutations do not acquire automatic replay permission. Tests cover queue ordering, cooldown, restart, cancellation and checkpoint mismatch. CI pending; actual physical PC resumption and nonordinary execution-stage recovery remain to be evaluated under N09/N10. N03 not started.

@@ -4775,6 +4775,7 @@ class DeepThorTDesktop(tk.Tk):
         self._render_reply_notice()
         self._log(f'Local conversation #{ident} started ({request["mode"]}); no executable job.')
         def work():
+            retryable_inference=False
             def cancelled():
                 current=self.conversations.get(ident)
                 if not current or current['state']!='running':return True
@@ -5328,6 +5329,8 @@ class DeepThorTDesktop(tk.Tk):
                                 receipt,section=section,amendments=amendments)
                             except (OSError,ValueError,__import__('sqlite3').Error):pass
                 def run_indexed(handoff_steps=()):
+                    nonlocal retryable_inference
+                    retryable_inference=request['mode']=='draft_plan'
                     from deepthort_local.conversation_memory import indexed_advice
                     def indexed_memory(row,budget):
                         scoped=self._governed_memory(original,request['project'],request['chat_id'],
@@ -5366,7 +5369,8 @@ class DeepThorTDesktop(tk.Tk):
                                cancelled=cancelled,stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                     return answer, _
                 def run_ordinary():
-                    nonlocal prompt
+                    nonlocal prompt,retryable_inference
+                    retryable_inference=request['mode']=='draft_plan'
                     if request['mode']=='draft_plan':
                         from deepthort_local.conversation_memory import advice as conversation_advice
                         prompt+=conversation_advice(self.jobs.path,request,
@@ -5431,6 +5435,7 @@ class DeepThorTDesktop(tk.Tk):
                         if route!='conversation':
                             record(STATE,'desktop','chat_agent_deferred',request_id=ident,
                                    route=route,reason='context, gaming or council availability')
+                        retryable_inference=route=='conversation'
                         answer=self.client.chat(session,prompt,max_tokens=chat_tokens,visible_prompt=request['prompt'],
                             continue_output=route=='conversation',cancelled=cancelled)
                         if route!='conversation':
@@ -5452,6 +5457,10 @@ class DeepThorTDesktop(tk.Tk):
             except Exception as exc:
                 record(STATE,'desktop','conversation_worker_exception',level='ERROR',request_id=ident,
                        error_type=type(exc).__name__,stack=traceback.format_exc()[-12000:])
+                from deepthort_local.triad_errors import WorkerFailure
+                if retryable_inference and isinstance(exc,WorkerFailure) and exc.code in ('memory_pressure','worker_busy'):
+                    if not cancelled():self.events.put(('conversation_resource_wait',ident,exc.code))
+                    return
                 if isinstance(exc, (ConnectionResetError, ConnectionAbortedError,
                                     BrokenPipeError, TimeoutError)):
                     self.events.put(('conversation_transport_lost',ident,type(exc).__name__,str(exc)))
@@ -5564,6 +5573,14 @@ class DeepThorTDesktop(tk.Tk):
         elif isinstance(health, dict) and health.get('inference_busy'):
             self.after(5000, self._resume_transport_if_idle)
         # A missing/unhealthy server needs node_end/restart diagnosis.
+
+    def _conversation_resource_wait(self,ident,code):
+        if self.conversations.defer_resource(ident,code):
+            if self.active_conversation==ident:
+                self.active_conversation=None
+                self.reply_stage=''
+            self._log(f'Conversation #{ident} retained: waiting for inference resources ({code}).')
+            self._reload_chat();self._render_reply_notice()
 
     def _conversation_error(self,ident,error):
         req=self.conversations.get(ident)
@@ -7821,7 +7838,10 @@ class DeepThorTDesktop(tk.Tk):
                     return
                 record(STATE,'desktop','job_worker_exception',level='ERROR',job_id=jobid,
                        error_type=type(exc).__name__, stack=traceback.format_exc()[-12000:])
-                if assignment:self.events.put(('project_source_error',jobid,str(exc),assignment))
+                from deepthort_local.triad_errors import WorkerFailure
+                if assignment and not retry_requested and isinstance(exc,WorkerFailure) and exc.code in ('memory_pressure','worker_busy'):
+                    self.events.put(('project_source_resource_wait',jobid,exc.code,assignment))
+                elif assignment:self.events.put(('project_source_error',jobid,str(exc),assignment))
                 else:self.events.put(('job_error',jobid,str(exc)))
         threading.Thread(target=work,daemon=True).start()
 
@@ -11501,6 +11521,7 @@ class DeepThorTDesktop(tk.Tk):
                 if req and req['state']=='running' and self.active_conversation==event[1]:
                     self._conversation_error(event[1],event[2])
                     self._offer_video_tools()
+            elif kind=='conversation_resource_wait':self._conversation_resource_wait(event[1],event[2])
             elif kind=='conversation_error':self._conversation_error(event[1],event[2])
             elif kind=='conversation_transport_lost':
                 self._conversation_transport_lost(event[1],event[2],event[3])
@@ -11544,6 +11565,14 @@ class DeepThorTDesktop(tk.Tk):
                         if not parked:self.jobs.change(ident,'needs_input',WAIT+event[4],allowed=('running',))
                         self._log(f'Job #{ident}: {event[2]}; scoped report delivered to both societies. '+(
                             'Only the affected branch is parked; independent ready stages may continue.' if parked else 'Other eligible jobs can continue.'))
+                        self._refresh_jobs()
+            elif kind=='project_source_resource_wait':
+                ident,attempt=event[1],event[3]
+                if self._project_attempts.get(ident)==attempt:
+                    self._project_attempts.pop(ident,None)
+                    if self.jobs.defer_resource_build(ident,event[2]):
+                        if self.active_job==ident:self.active_job=None
+                        self._log(f'Approved build #{ident} waiting for inference resources; reconciliation required before resume.')
                         self._refresh_jobs()
             elif kind=='project_source_error':
                 ident,attempt=event[1],event[3]
