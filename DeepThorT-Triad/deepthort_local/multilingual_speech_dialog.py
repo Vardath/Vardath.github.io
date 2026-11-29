@@ -31,7 +31,7 @@ def show(app,mode='multilingual'):
     project=app.project;chat=app.current_chat
     def permitted():
         return (not app._quitting and app.project==project and app.current_chat==chat and not app.queue_paused
-                and not app._explicit_model_stop and not app.disk_gate.gaming() and not app.janus.status().get('paused'))
+                and not app._explicit_model_stop and not app.janus.status().get('paused'))
     if not project or not permitted():return
     dlg=tk.Toplevel(app);dlg.title(title);fit_dialog(dlg,820,620);dlg.transient(app)
     state=tk.StringVar(value='Discovering installed offline Windows voices…')

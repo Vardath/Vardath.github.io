@@ -13,7 +13,7 @@ def show(app):
     session=getattr(app,'_github_oauth_session',None)
     def permitted():
         return (not app._quitting and app._project_key()==project and app.current_chat==chat and
-                not app.queue_paused and not app._explicit_model_stop and not app.disk_gate.gaming() and
+                not app.queue_paused and not app._explicit_model_stop and
                 not app.janus.status().get('paused') and getattr(app,'_github_oauth_session',None) is session)
     if not permitted():return
     if session is None:

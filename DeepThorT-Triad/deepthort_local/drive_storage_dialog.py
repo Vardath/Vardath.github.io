@@ -12,7 +12,7 @@ def show(app):
     project=app._project_key();chat=app.current_chat
     def permitted():
         return (not app._quitting and app._project_key()==project and app.current_chat==chat and
-                not app.queue_paused and not app._explicit_model_stop and not app.disk_gate.gaming() and
+                not app.queue_paused and not app._explicit_model_stop and
                 not app.janus.status().get('paused'))
     if not permitted():return
     raw=simpledialog.askstring('Google Drive','JSON: operation (list or download), account, folder_id and limit (1–20) or file_id.',parent=app)

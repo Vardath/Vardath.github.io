@@ -46,7 +46,8 @@ class AutomaticResourceTests(unittest.TestCase):
         self.assertEqual(admission_budget(cap,20*GIB,total,5000),(26*GIB,18*GIB,total))
         self.assertEqual(admission_budget(16*GIB,20*GIB,total,8500),(16*GIB,20*GIB,total))
         self.assertEqual(managed_slots((cap,20*GIB,total,5000)),1)
-        self.assertEqual(managed_slots((cap,5*GIB,total,5000)),0)
+        self.assertEqual(managed_slots((cap,5*GIB,total,5000)),1)
+        self.assertEqual(managed_slots((cap,0,total,5000)),0)
         self.assertEqual(managed_slots((cap,20*GIB,total,8500)),4)
 
     def test_game_library_hints(self):

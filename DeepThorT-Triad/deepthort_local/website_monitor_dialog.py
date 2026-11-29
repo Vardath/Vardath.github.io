@@ -16,8 +16,7 @@ class MonitorController:
         self.snapshot=None;self.last=-60
     def tick(self):
         app=self.app
-        enabled=(not app._quitting and not app.queue_paused and not app._explicit_model_stop
-                 and not app.disk_gate.gaming() and not app.janus.status().get('paused'))
+        enabled=(not app._quitting and not app.queue_paused and not app._explicit_model_stop and not app.janus.status().get('paused'))
         project=app._project_key()
         if self.thread is not None:
             open_chats={i for i,_ in app.chats.list(project)}

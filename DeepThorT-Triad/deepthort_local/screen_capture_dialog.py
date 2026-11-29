@@ -12,7 +12,7 @@ def show(app):
     project_key=app._project_key()
     def permitted():
         return (not app._quitting and app.project==project and app.current_chat==chat
-                and not app.queue_paused and not app._explicit_model_stop and not app.disk_gate.gaming()
+                and not app.queue_paused and not app._explicit_model_stop
                 and not app.janus.status().get('paused') and app._queue_view().allowed({'project':project_key,'chat_id':chat}))
     if not permitted() or getattr(app,'_web_research_active',False):return
     try:screen=primary_size()

@@ -17,7 +17,7 @@ class ConditionController:
     def tick(self):
         app=self.app;project=app._project_key()
         enabled=(project!='(general)' and not app._quitting and not app.queue_paused and
-                 not app._explicit_model_stop and not app.disk_gate.gaming() and not app.janus.status().get('paused'))
+                 not app._explicit_model_stop and not app.janus.status().get('paused'))
         if self.thread is not None:
             if (not enabled or self.snapshot['project']!=project or self.snapshot['chat_id'] not in {i for i,_ in app.chats.list(project)}
                     or self.exclude!=app.inspection_exclusions.paths(project)):

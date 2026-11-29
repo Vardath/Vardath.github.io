@@ -166,7 +166,7 @@ def run(stage):
     gaming=DiskGate(game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state/game-active.flag')
     if ram is None:raise ValueError('Host RAM reading unavailable')
     if ram<15:raise HostPressure('Host RAM below admission reserve')
-    if gaming.gaming():raise ValueError('Gaming priority')
+
     exe=str(Path(sys._base_executable).resolve(strict=True));log=stage/'probe.log'
     with child_server([exe,'-I','-B',str(Path(__file__).resolve()),'--worker',str(stage)],stage,log,
                       memory_limit=128*1024**2,process_limit=1) as (pid,alive):
@@ -174,9 +174,9 @@ def run(stage):
         deadline=time.monotonic()+20
         while alive():
             cpu,free=sampler.read()
-            if gaming.gaming():raise ValueError('Gaming priority')
+
             if free is None:raise ValueError('Host RAM reading unavailable')
-            if free<10 or (cpu is not None and cpu>=90):raise HostPressure('Transient host pressure')
+            if free<10:raise HostPressure('Transient host pressure')
             if time.monotonic()>=deadline or log.stat().st_size>8192:raise ValueError('Probe time or log bound')
             time.sleep(.1)
         if alive.code()!=0:raise ValueError('Restricted-token native worker failed: '+log.read_text(encoding='utf8',errors='replace')[-500:])

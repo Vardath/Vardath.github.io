@@ -76,7 +76,7 @@ def run(s,stage,client):
     verify_root_cap();sampler=WindowsPressureSampler()
     gaming=DiskGate(game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state/game-active.flag')
     _,free=sampler.read()
-    if gaming.gaming() or free is None or free<15:raise ValueError('Gaming priority or host reserve')
+    if free is None or free<15:raise ValueError('Insufficient measured host reserve')
     rdp=stage/'reviewed.rdp';rdp.write_bytes(profile(s))
     log=stage/'client.log';network.require(s['host'])
     if runtime()!=client:raise ValueError('RDP client changed before launch')
@@ -90,7 +90,7 @@ def run(s,stage,client):
             _,free=sampler.read()
             try:network.require(s['host'])
             except PermissionError:status='network_policy_changed';break
-            if gaming.gaming() or free is None or free<10:
+            if free is None or free<10:
                 status='resource_preempted';break
             if time.monotonic()>=deadline:break
             if log.stat().st_size>65536:status='log_bound';break

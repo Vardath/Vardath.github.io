@@ -49,11 +49,16 @@ class WingetSearchTests(unittest.TestCase):
         self.assertEqual(keyword['kind'],'tool')
         self.assertEqual(keyword['label'],'Online winget search')
         obj.tabs.select.assert_called_once_with(4)
-    def test_game_priority_stops_search_early(self):
+    def test_game_detection_does_not_prevent_approved_search(self):
         from desktop_app import DeepThorTDesktop
         obj=MagicMock();obj.disk_gate.gaming.return_value=True
-        with patch('desktop_app.simpledialog.askstring') as ask, \
+        obj._start_command.return_value=True
+        args=['winget','search','--query','FreeCAD']
+        with patch('desktop_app.simpledialog.askstring',return_value='FreeCAD'), \
+             patch('desktop_app.messagebox.askyesno',return_value=True), \
+             patch('desktop_app.winget_search_command',return_value=args), \
              patch('desktop_app.messagebox.showwarning') as warn:
             DeepThorTDesktop._search_online_tools(obj)
-            ask.assert_not_called()
-            warn.assert_called_once()
+            obj._start_command.assert_called_once()
+            self.assertEqual(obj._start_command.call_args.args[0],args)
+            warn.assert_not_called()

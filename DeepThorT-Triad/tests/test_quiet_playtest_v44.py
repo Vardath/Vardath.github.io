@@ -28,7 +28,7 @@ class QuietPlanTests(unittest.TestCase):
 
     def test_fixed_headless_argv_only(self):
         p=self.plan()
-        self.assertEqual(p.argv,(str(self.exe),'--headless','--path',str(self.project),
+        self.assertEqual(p.argv,(str(self.exe.resolve()),'--headless','--path',str(self.project.resolve()),
                                  '--quit-after',str(PLAYTEST_FRAMES)))
         self.assertEqual(p.kind,'godot_headless_scene')
         self.assertIn('res://main.tscn',p.display())

@@ -21,10 +21,10 @@ def show(app,mode='pull_request'):
     project=app._project_key();chat=app.current_chat
     def permitted():
         return (not app._quitting and app._project_key()==project and app.current_chat==chat
-                and not app.queue_paused and not app._explicit_model_stop and not app.disk_gate.gaming()
+                and not app.queue_paused and not app._explicit_model_stop
                 and not app.janus.status().get('paused'))
     if not permitted():
-        messagebox.showwarning('GitHub paused','Resume work and stop gaming before a network request.',parent=app);return
+        messagebox.showwarning('GitHub paused','Resume work before a network request.',parent=app);return
     dialog=tk.Toplevel(app);dialog.title(('Inspect GitHub ' if review else 'Create GitHub ')+noun);fit_dialog(dialog,800,620);dialog.transient(app)
     ttk.Label(dialog,text=('Enter exact PR number and head/base SHAs. Three read-only requests, up to 30 changed files, no review posting or merge. Token requires pull-request read permission.' if review else 'Enter existing lightweight tag and exact commit SHA, title and notes. Token requires contents write permission. No publication or asset upload.' if release else 'Enter exact existing remote branches, title and body. No push, merge or local file upload. A GitHub token with pull-request write permission is required.'),wraplength=760).pack(anchor='w',padx=8,pady=6)
     variables={}

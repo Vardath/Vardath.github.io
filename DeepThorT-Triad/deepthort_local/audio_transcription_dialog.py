@@ -11,7 +11,7 @@ def show(app):
     project=app.project;chat=app.current_chat
     def permitted():
         return (not app._quitting and app.project==project and app.current_chat==chat and not app.queue_paused
-                and not app._explicit_model_stop and not app.disk_gate.gaming() and not app.janus.status().get('paused'))
+                and not app._explicit_model_stop and not app.janus.status().get('paused'))
     if not project or not permitted():return
     source=simpledialog.askstring('Reviewed recording','Project-relative 1–120 second mono 16 kHz PCM16 WAV:',parent=app)
     if not source:return

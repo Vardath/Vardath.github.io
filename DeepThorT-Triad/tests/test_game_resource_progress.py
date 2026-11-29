@@ -19,7 +19,8 @@ class GameResourceProgress(unittest.TestCase):
         self.assertLess(medium[0],high[0])
         self.assertLess(medium[1],high[1])
         self.assertEqual(managed_slots((32*GIB,16*GIB,40*GIB,MEDIUM_CPU*100)),1)
-        self.assertEqual(managed_slots((32*GIB,1*GIB,40*GIB,MEDIUM_CPU*100)),0)
+        self.assertEqual(managed_slots((32*GIB,1*GIB,40*GIB,MEDIUM_CPU*100)),1)
+        self.assertEqual(managed_slots((32*GIB,0,40*GIB,MEDIUM_CPU*100)),0)
     def test_copy_is_not_stalled_by_game_flag(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t);g=DiskGate(game_names_path=root/'games.txt',game_flag=root/'game.flag',game_probe=lambda:True)
@@ -57,6 +58,17 @@ class GameResourceProgress(unittest.TestCase):
             self.assertNotIn("not observation['game_detected']",source)
             self.assertNotIn("if observation.get('game_detected')",source)
             self.assertNotIn("or state['paused'] or gaming",source)
+
+    def test_specialist_dialogs_and_hosts_do_not_block_for_game_detection(self):
+        root=Path(__file__).resolve().parents[1]/'deepthort_local'
+        for path in root.glob('*_dialog.py'):
+            source=path.read_text(encoding='utf-8')
+            ast.parse(source)
+            self.assertNotIn('.disk_gate.gaming()',source,path.name)
+        for name in ('remote_computer_control.py','virtual_computer.py','vm_isolation_probe.py','gpu_text_inference.py','os_sandbox_probe.py'):
+            source=(root/name).read_text(encoding='utf-8')
+            ast.parse(source)
+            self.assertNotIn('gaming.gaming()',source,name)
 
     def test_actual_critical_memory_still_protected(self):
         guard=QuietPressureGuard()
