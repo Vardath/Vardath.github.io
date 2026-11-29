@@ -173,7 +173,7 @@ class LocalModelClient:
     def chat_as(self,role,session_id,prompt,max_tokens=96):
         return self.chat(session_id,prompt,max_tokens=max_tokens,triad_role=role)
 
-    def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None):
+    def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None,continue_output:bool=False,cancelled=None):
         if not isinstance(prompt,str) or not prompt.strip(): raise ValueError('prompt required')
         if visible_prompt is not None and (not isinstance(visible_prompt,str) or not visible_prompt.strip()):
             raise ValueError('visible_prompt must be non-empty text')
@@ -193,28 +193,41 @@ class LocalModelClient:
         messages=[{'role':'system','content':system}, *history,{'role':'user','content':prompt}]
         if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:
             raise ValueError('Active prompt exceeds transport envelope; use indexed planning')
-        payload=json.dumps({'model':MODEL_ID,'triad_role':role,'messages':messages,'max_tokens':max_tokens,'stream':False}).encode('utf8')
-        if len(payload)>MAX_TRANSPORT_BYTES:
-            raise ValueError('Encoded request exceeds transport envelope; use indexed planning')
-        req=urllib.request.Request(self.base_url+'/v1/chat/completions',data=payload,method='POST',headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ.get('DEEPTHORT_TRIAD_TOKEN','')})
-        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        started=time.monotonic()
-        record(self.db.parent,'model_client','request_started',session_id=session_id[:36],
-               prompt_characters=len(prompt),context_characters=len(payload),max_tokens=max_tokens)
-        try:
-            with opener.open(req,timeout=self.timeout) as response:
-                reply=json.load(response)
-                if reply.get('model')!=MODEL_ID or reply.get('triad_role')!=role:
-                    raise ValueError('Local broker returned an unexpected model or role')
-                content=reply['choices'][0]['message']['content']
-        except Exception as exc:
-            record(self.db.parent,'model_client','request_failed',level='ERROR',
-                   session_id=session_id[:36],seconds=round(time.monotonic()-started,2),
-                   error_type=type(exc).__name__,error=str(exc)[:450])
-            raise
-        record(self.db.parent,'model_client','request_completed',session_id=session_id[:36],
-               seconds=round(time.monotonic()-started,2),response_characters=len(content) if isinstance(content,str) else -1)
-        if not isinstance(content,str) or not content.strip(): raise ValueError('model produced no response')
+        def ask(packet):
+            payload=json.dumps({'model':MODEL_ID,'triad_role':role,'messages':packet,
+                                'max_tokens':max_tokens,'stream':False}).encode('utf8')
+            if len(payload)>MAX_TRANSPORT_BYTES:
+                raise ValueError('Encoded request exceeds transport envelope; use indexed planning')
+            req=urllib.request.Request(self.base_url+'/v1/chat/completions',data=payload,method='POST',
+                headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ.get('DEEPTHORT_TRIAD_TOKEN','')})
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            started=time.monotonic()
+            record(self.db.parent,'model_client','request_started',session_id=session_id[:36],
+                   prompt_characters=len(packet[-1]['content']),context_characters=len(payload),max_tokens=max_tokens)
+            try:
+                with opener.open(req,timeout=self.timeout) as response:
+                    reply=json.load(response)
+                    if reply.get('model')!=MODEL_ID or reply.get('triad_role')!=role:
+                        raise ValueError('Local broker returned an unexpected model or role')
+                    choice=reply['choices'][0]
+                    content=choice['message']['content']
+                if not isinstance(content,str) or not content.strip():raise ValueError('model produced no response')
+            except Exception as exc:
+                record(self.db.parent,'model_client','request_failed',level='ERROR',
+                       session_id=session_id[:36],seconds=round(time.monotonic()-started,2),
+                       error_type=type(exc).__name__,error=str(exc)[:450])
+                raise
+            record(self.db.parent,'model_client','request_completed',session_id=session_id[:36],
+                   seconds=round(time.monotonic()-started,2),response_characters=len(content),
+                   finish_reason=choice.get('finish_reason','unknown'))
+            return content,choice.get('finish_reason','unknown'),reply.get('generation',{})
+        if continue_output and triad_role is None:
+            from .response_continuation import continue_text
+            content=continue_text(ask,messages,cancelled=cancelled,
+                report=lambda status,**fields:record(self.db.parent,'model_client',status,
+                    session_id=session_id[:36],**fields))
+        else:
+            content,_,_=ask(messages)
         with self._connect() as conn:
             conn.executemany('INSERT INTO messages(session_id,role,content) VALUES(?,?,?)',[(session_id,'user',visible_prompt if visible_prompt is not None else prompt),(session_id,'assistant',content)])
         return content
