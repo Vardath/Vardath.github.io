@@ -42,7 +42,8 @@ class ReasoningCouncil:
         from .triad_profiles import role_for_council, PROFILES, MEMORY_PROFILE, RUNTIME_VERSION
         from .agent_doctrine import fingerprint
         assigned=role_for_council(role)
-        if type(max_tokens) is not int or not 1<=max_tokens<=768:
+        from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
+        if type(max_tokens) is not int or not 1<=max_tokens<=MAX_REQUEST_OUTPUT_TOKENS:
             raise ValueError('Invalid council output budget')
         # Never reuse a verdict produced by an obsolete checkpoint, runtime
         # or output mode, even if the candidate and user specification match.
