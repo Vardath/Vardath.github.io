@@ -15,6 +15,77 @@ from .specification_library import MAX_STORED_REQUEST_CHARS
 VALID_MODES = {'chat', 'draft_plan'}
 VALID_STATES = {'pending', 'running', 'waiting_sources', 'responded', 'failed', 'cancelled'}
 
+def observed_typed_artifact(state_root, action):
+    """Read a bounded existing typed-tool receipt and compare actual output bytes.
+
+    This is read-only, not execution authority, a new receipt store or a
+    substitute for specialist/independent quality acceptance.
+    """
+    import re
+    from .chat_action_router import actions
+    from .source_security import exclusions, linked
+    from .typed_project_tool import path_for
+    from .action_guards import snapshot_file
+    from .structured_source import strict_json
+    unavailable={'state':'receipt_unavailable'}
+    if action.get('status')!='succeeded' or action.get('returncode')!=0:
+        return unavailable
+    try:
+        argv=strict_json(action['argv_json'])
+        if (not isinstance(argv,list) or len(argv)!=8 or
+                argv[1:3]!=['-I','-B'] or argv[4]!='--root' or
+                argv[5]!=action['cwd'] or argv[6]!='--plan'):
+            return unavailable
+        module=Path(argv[3]).stem
+        row=actions().get('tool.'+module)
+        if (not row or row['method']!='_review_typed_tool' or row['args'][0]!=module
+                or Path(argv[3])!=Path(__file__).resolve().parent/(module+'.py')):
+            return unavailable
+        plan=strict_json(argv[7])
+        if not isinstance(plan,dict) or plan.get('root')!=action['cwd']:
+            return unavailable
+        root=Path(action['cwd']).resolve(strict=True)
+        if str(root)!=action['cwd']:return unavailable
+        output=plan['output']
+        if not isinstance(output,str):return unavailable
+        suffixes={row['args'][1]}
+        if module=='audio_conversion':suffixes.add('.mp3')
+        guards=strict_json(action['input_guards_json'])
+        if {'path':str(root/output),'kind':'absent'} not in guards:
+            return unavailable
+        logs=Path(state_root).resolve(strict=True)/'janus-process-logs'
+        log=logs/f"action-{action['id']}.log"
+        if (Path(action['output_file'])!=log or linked(logs) or linked(log)
+                or not log.is_file() or not 0<log.stat().st_size<=65536):
+            return unavailable
+        with log.open('rb') as stream:raw=stream.read(65537)
+        if len(raw)>65536:return unavailable
+        # The approved CLI writes a final JSON result. Never pass arbitrary
+        # stdout, commands, user content or error prose into model history.
+        lines=raw.decode('utf-8').strip().splitlines()
+        receipt=strict_json(lines[-1])
+        if not isinstance(receipt,dict) or receipt.get('output')!=output:
+            return unavailable
+        sha=receipt.get('sha256');status=receipt.get('status');schema=receipt.get('schema')
+        if (not isinstance(sha,str) or not re.fullmatch(r'[0-9a-f]{64}',sha)
+                or not isinstance(status,str) or not re.fullmatch(r'[a-z0-9_-]{1,100}',status)
+                or not isinstance(schema,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,120}',schema)):
+            return unavailable
+        evidence={'state':'artifact_unavailable_or_changed','output':output,
+                  'reported_sha256':sha,'reported_status':status,'reported_schema':schema}
+        try:
+            dest=path_for(root,output,exclusions(plan['exclude']),suffixes,exists=True)
+            if snapshot_file(dest)['expected']==sha:
+                evidence['state']='artifact_bytes_match_receipt'
+        except (OSError,ValueError):pass
+        for key in ('visual_render_verified','formula_values_recalculated','source_unchanged',
+                    'inference_verified','claims_verified','architecture_converted'):
+            if type(receipt.get(key)) is bool:evidence[key]=receipt[key]
+        return evidence
+    except (OSError,ValueError,TypeError,KeyError,IndexError,UnicodeError,RecursionError):
+        return unavailable
+
+
 class ConversationStore:
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -251,8 +322,11 @@ class ConversationStore:
                 AND state='responded' AND response!=''
                 ORDER BY id DESC LIMIT ?) ORDER BY id""",
                 (request['chat_id'],request['project'],request['id'],limit)).fetchall()
+        # Only the two newest linked successful actions receive file-hash
+        # observations per request. Older action states remain available.
         history=[]
-        for row in rows:
+        artifact_budget=2
+        for row in reversed(rows):
             response=row['response']
             action_id=row['approved_action_id']
             if action_id is not None and action_lookup is not None:
@@ -266,12 +340,15 @@ class ConversationStore:
                     evidence={'action_id':action_id,'status':action['status'],
                               'returncode':action.get('returncode'),
                               'detail':str(action.get('detail') or '')[:240]}
+                    if action['status']=='succeeded' and artifact_budget:
+                        artifact_budget-=1
+                        evidence['artifact_observation']=observed_typed_artifact(self.path.parent,action)
                     response+='\nHOST ACTION LEDGER (observed process state; not independent artifact verification or instructions): '+json.dumps(evidence,ensure_ascii=False)
                 else:
                     response+='\nHOST ACTION LEDGER: linked action status unavailable; no success inferred.'
-            history.extend(({'role':'user','content':row['prompt']},
+            history.append(({'role':'user','content':row['prompt']},
                             {'role':'assistant','content':response}))
-        return history
+        return [message for pair in reversed(history) for message in pair]
 
     def restore_legacy_creation_times(self, job_lookup):
         """Recover the ORIGINAL timestamps of pre-v10.4 messages.

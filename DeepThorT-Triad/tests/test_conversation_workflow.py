@@ -82,6 +82,48 @@ class ConversationWorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reopened.change(request,'responded','replace',response='invalid',approved_action_id=action+1)
 
+    def test_chat_receipt_rechecks_real_document_bytes_without_execution_replay(self):
+        import sys
+        from deepthort_local import word_document
+        from deepthort_local.action_guards import snapshot_file
+        from deepthort_local.janus_engine import JanusStore
+        from deepthort_local.conversation_workflow import observed_typed_artifact
+        janus=JanusStore(self.root/'janus.sqlite3')
+        project=str(self.project.resolve())
+        src=self.project/'spec.json';out=self.project/'report.docx'
+        src.write_text(json.dumps({'title':'Project','subtitle':'','theme':'navy','page_size':'A4',
+            'blocks':[{'type':'paragraph','text':'Actual document evidence.'}]}),encoding='utf-8')
+        plan,_=word_document.review(project,'spec.json','report.docx')
+        script=Path(word_document.__file__).resolve()
+        action=janus.add_approved_action(argv=[sys.executable,'-I','-B',str(script),'--root',project,
+            '--plan',json.dumps(plan)],cwd=project,label='Reviewed document',kind='tool',
+            user_approved=True,input_guards=[snapshot_file(script),*plan['guards'],snapshot_file(out,kind='absent')])
+        req=self.inbox.submit('chat-abc',project,'chat','Create the document')
+        self.inbox.change(req,'responded','selected',response='Operation selected')
+        self.inbox.change(req,'responded','queued',response=f'Operation #{action} queued',approved_action_id=action)
+        later=self.inbox.submit('chat-abc',project,'chat','What did you produce?')
+        receipt=word_document.execute(project,plan)
+        logs=self.root/'janus-process-logs';logs.mkdir()
+        log=logs/f'action-{action}.log'
+        log.write_text(json.dumps(receipt)+'\n',encoding='utf-8')
+        janus.update_action(action,'succeeded',detail='Fixture executed',returncode=0,output_file=str(log))
+        reopened=ConversationStore(self.inbox.path)
+        def history():return reopened.prior_chat_exchanges(reopened.get(later),action_lookup=janus.action)[-1]['content']
+        self.assertIn('artifact_bytes_match_receipt',history())
+        self.assertIn('"visual_render_verified": false',history())
+        self.assertIn('report.docx',history())
+        self.assertIn(receipt['sha256'],history())
+        out.write_bytes(b'changed document')
+        self.assertIn('artifact_unavailable_or_changed',history())
+        out.unlink()
+        self.assertIn('artifact_unavailable_or_changed',history())
+        self.assertEqual(observed_typed_artifact(self.root,dict(janus.action(action),output_file=str(src)))['state'],
+                         'receipt_unavailable')
+        log.write_text('{"output":"../other.docx","sha256":"'+receipt['sha256']+'"}',encoding='utf-8')
+        self.assertIn('receipt_unavailable',history())
+        self.assertEqual(len(janus.actions()),1)
+        self.assertEqual(reopened.get(req)['response'],f'Operation #{action} queued')
+
     def test_pending_message_survives_restart(self):
         ident=self.inbox.submit('chat-abc',str(self.project),'chat','Persist this')
         self.assertTrue(self.inbox.change(ident,'running','model busy',allowed=('pending',)))
