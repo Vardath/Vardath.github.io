@@ -697,10 +697,21 @@ jobs:
         if: needs.scope.outputs.mode == 'full' || (needs.scope.outputs.mode == 'focused' && contains(fromJSON(needs.scope.outputs.tests), 'test_video_render_v30.py'))
         run: |
           if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg --yes --no-progress
+            # Pinned portable release and SHA-256 from the Microsoft WinGet
+            # Gyan.FFmpeg 8.1.2 installer manifest. Avoid the failing package feed.
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+            $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+            $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+            $dest = Join-Path $env:RUNNER_TEMP 'triad-ffmpeg-8.1.2'
+            $ErrorActionPreference = 'Stop'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $env:Path = "$env:ChocolateyInstall\bin;$env:Path"
-            "$env:ChocolateyInstall\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive SHA256 mismatch' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+            $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg tools missing' }
+            $env:Path = "$bin;$env:Path"
+            $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
           ffmpeg -version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
