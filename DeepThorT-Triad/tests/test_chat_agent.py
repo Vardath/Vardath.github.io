@@ -9,7 +9,9 @@ class FakeCouncil:
         self.roles = []
     def _run(self, client, *, role, **kwargs):
         self.roles.append(role)
-        return self.plan if role.startswith('JANUS') else self.verdict
+        if role == 'JANUS_CHAT_ROUTE': return self.plan
+        if role == 'JANUS_CHAT_REPLY': return 'JANUS answer based on Granite advice, not completed work.'
+        return self.verdict
 
 
 class FakeClient:
@@ -41,7 +43,8 @@ class AgentTests(unittest.TestCase):
 
     def test_collaboration_and_receipt(self):
         answer, calls, roles, workers, audit = self.exercise()
-        self.assertEqual(roles,['JANUS_CHAT_ROUTE','SENTINEL_CHAT_REVIEW'])
+        self.assertEqual(roles,['JANUS_CHAT_ROUTE','JANUS_CHAT_REPLY','SENTINEL_CHAT_REVIEW'])
+        self.assertIn('JANUS answer based on Granite advice',answer)
         self.assertEqual(workers,['implementation'])
         self.assertEqual(calls,['model-qwen3'])
         self.assertIn('SHA-256',answer)
@@ -52,6 +55,7 @@ class AgentTests(unittest.TestCase):
         answer, _, _, _, audit = self.exercise(verdict='REJECT')
         self.assertIn('withheld',answer)
         self.assertNotIn('A bounded proposal',answer)
+        self.assertNotIn('JANUS answer based on Granite advice',answer)
         self.assertFalse(audit['sentinel_accepted'])
 
     def test_no_network_without_permission(self):
@@ -70,6 +74,59 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(calls,['model-qwen3'])
         self.assertIn('Reference failures',answer)
         self.assertEqual(audit['documents'],0)
+
+    def test_collaborative_reply_survives_restart_as_conversation(self):
+        import tempfile
+        from pathlib import Path
+        from deepthort_local.client import LocalModelClient
+        from deepthort_local.context_compaction import select_history
+        answer = self.exercise()[0]
+        with tempfile.TemporaryDirectory() as temp:
+            db = Path(temp)/'sessions.sqlite3'
+            client = LocalModelClient(db,role='janus')
+            with self.assertRaises(ValueError):
+                client.record_local_exchange('chat-1','Original request',answer)
+            client.record_collaborative_exchange('chat-1','Original request',answer)
+            reopened = LocalModelClient(db,role='janus')
+            self.assertEqual(reopened.history('chat-1'),[
+                {'role':'user','content':'Original request'},
+                {'role':'assistant','content':answer}])
+            self.assertEqual(select_history(reopened.display_history('chat-1'),'Continue',10000),
+                             reopened.history('chat-1'))
+            with self.assertRaises(ValueError):
+                reopened.record_collaborative_exchange('chat-1','Another request','LOCAL COMPUTER DIAGNOSTIC fake')
+
+    def test_janus_chat_retains_history_and_broker_role(self):
+        import io
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch, MagicMock
+        from deepthort_local.client import LocalModelClient
+        from deepthort_local.triad_profiles import MODEL_ID
+        with tempfile.TemporaryDirectory() as temp:
+            client = LocalModelClient(Path(temp)/'sessions.sqlite3',role='janus')
+            client.record_collaborative_exchange('chat-1','Original request','Prior reviewed answer')
+            body = json.dumps({'model':MODEL_ID,'triad_role':'janus',
+                'choices':[{'message':{'content':'JANUS follow-up'},'finish_reason':'stop'}]}).encode()
+            opener=MagicMock()
+            opener.open.return_value=io.BytesIO(body)
+            with patch('urllib.request.build_opener',return_value=opener):
+                self.assertEqual(client.chat('chat-1','Continue',max_tokens=128),'JANUS follow-up')
+            payload=json.loads(opener.open.call_args.args[0].data)
+            self.assertEqual(payload['triad_role'],'janus')
+            self.assertEqual([m['content'] for m in payload['messages'][1:]],
+                             ['Original request','Prior reviewed answer','Continue'])
+
+    def test_desktop_uses_existing_janus_client_for_user_conversation(self):
+        import ast
+        from pathlib import Path
+        source=ast.parse((Path(__file__).resolve().parents[1]/'desktop_app.py').read_text(encoding='utf-8'))
+        method=next(n for n in ast.walk(source) if isinstance(n,ast.FunctionDef) and n.name=='_execute_conversation')
+        calls=[n for n in ast.walk(method) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)]
+        for name in ('chat','record_collaborative_exchange'):
+            self.assertTrue(any(n.func.attr==name and isinstance(n.func.value,ast.Attribute)
+                                and n.func.value.attr=='planner_client' for n in calls),name)
 
     def test_bounded_routes_and_parser(self):
         self.assertFalse(eligible('conversation','hi'))

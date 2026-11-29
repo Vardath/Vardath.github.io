@@ -5428,15 +5428,15 @@ class DeepThorTDesktop(tk.Tk):
                                 stage=stage,audit=lambda **kw:record(STATE,'desktop','chat_agent_review',
                                     request_id=ident,**kw))
                             if cancelled():return
-                            self.client.record_local_exchange(session,request['prompt'],answer)
+                            self.planner_client.record_collaborative_exchange(session,request['prompt'],answer)
                         finally:
                             advisor.release()
                     else:
                         if route!='conversation':
                             record(STATE,'desktop','chat_agent_deferred',request_id=ident,
-                                   route=route,reason='context, gaming or council availability')
+                                   route=route,reason='context or council availability')
                         retryable_inference=route=='conversation'
-                        answer=self.client.chat(session,prompt,max_tokens=chat_tokens,visible_prompt=request['prompt'],
+                        answer=self.planner_client.chat(session,prompt,max_tokens=chat_tokens,visible_prompt=request['prompt'],
                             continue_output=route=='conversation',cancelled=cancelled)
                         if route!='conversation':
                             answer+='\n\nCollaborative review was not run (context or council availability). No online research or job execution was performed by this route.'
