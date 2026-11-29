@@ -1,5 +1,52 @@
 # Necessary Progress — DeepThorTriad
 
+## Continuation handover — 29 November 2026 (user-approved)
+
+**Read first when continuing in a new chat or with a different assistant.** The user's objective, non-negotiable architectural invariants, role-specific responsibilities and detailed acceptance contracts are now in `NECESSARY_REGISTER.md` under Binding continuation brief and Approved advanced reasoning work. Follow those requirements; do not ask the user to repeat them. Repository: `Vardath/Vardath.github.io`, path `DeepThorT-Triad`. Read the current register and the entries below, inspect source, workflow doctrine and CI policy, and verify actual GitHub status rather than assuming this snapshot is still current.
+
+### GitHub task queue and continuation procedure
+
+The register now includes a mandatory nine-step development protocol. At every continuation, inspect the oldest outstanding PR and its exact head/checks; resolve red or cancelled checks; wait for required source and Windows green; squash-merge with expected head SHA; confirm main; update progress; promote the next queued item. Queue tasks in the ledgers with dependencies, not as speculative code changes based on unverified work. While verification runs, non-mutating source investigation and independent documentation are allowed; no dependent implementation or later merge. A queued task is not an active remote job. Only actual GitHub Actions runs are background verification. No claims of autonomous background development, and no new watcher unless requested. Use focused checks when isolated and preserve integration gates when necessary. Check logs/timings for stalls; do not repeatedly cancel/restart a healthy run.
+
+| Queue order | Pass / dependency | State at 29 November 2026 handover update |
+|---|---|---|
+| 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
+| 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Active documentation-only reconciliation after #407 merge; verify current head before merging. |
+| 3 | N04 remaining existing tool contracts and natural-language invocation | Queued; inspect source and identify smallest remaining repair after #407 and handover merge. |
+| 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Queued in dependency order. Split into manageable green-gated passes. |
+| 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
+| 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
+
+This is a resume snapshot, not permanently current GitHub status. Recheck on each turn and update the active queue entry, run and verified merge SHA as work advances.
+
+### Resume state at this handover
+
+- N01, N02 A–C, N03 A–B and N04 A: green and merged, through main commit `b15bc3b8efdbbf5f3c5a303b0c32fe58f5f412b5` (PR #406). Physical installed native intelligence and game-present acceptance still outstanding. Existing 365 operation bindings preserved.
+- N04 B: PR #407, candidate `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408. Scope, source and native Windows all passed; squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`. Source provisioning was unusually delayed; final checks passed without cancelling/restarting. The repair fixes actual FLAC/MP3 typed preparation, not a new capability. Installed native semantic acceptance remains outstanding.
+- Next after N04 B: inspect remaining N04 gaps (all existing tool contracts, supported formats, exact inputs/prerequisites, specialist selection and genuine natural-language invocation); finish necessary repair work N05–N09 in order. Do not confuse structural CI success with installed model behavior. Preserve existing chat-to-tool/complete-project paths, approvals and role separation.
+- New user authorization: add nine advanced reasoning mechanisms to the existing architecture, not more models or UI. These are N09-R01 through N09-R09, staged after the repaired production baseline, then included in N10 live evaluation and N11 consolidation. Existing mechanisms may be repaired earlier under the appropriate N05–N09 item. No reasoning code has been added in this documentation pass. All nine entries are pending audit/implementation and native acceptance.
+
+| Reasoning ID | State | Purpose / primary owners |
+|---|---|---|
+| N09-R01 | Pending | Metacognition: strategy switching and uncertainty-aware control — JANUS, Sentinel, all roles. |
+| N09-R02 | Pending | Symbolic reasoning: deterministic rules and independent consistency checks — Sentinel, Granite, shared. |
+| N09-R03 | Pending | Constraint solving: feasible plans, dependencies, resources and requirements — JANUS, Sentinel, Granite. |
+| N09-R04 | Pending | Tree of Thoughts: distinct alternatives, evidence scoring, backtracking — JANUS, Granite, Gemma, Sentinel. |
+| N09-R05 | Pending | Causal reasoning: falsifiable hypotheses and measured root-cause diagnosis — Granite, Sentinel. |
+| N09-R06 | Pending | Reflexion: persist validated corrective lessons and avoid repeated failed approaches — Memory, Granite, JANUS, Sentinel. |
+| N09-R07 | Pending | Analogical reasoning: transferable verified solutions with contextual checks — Memory, Granite, Gemma, JANUS. |
+| N09-R08 | Pending | Bayesian evidence updating: revise uncertain hypotheses without invented calibration — Sentinel, Memory, JANUS. |
+| N09-R09 | Pending, conditional on measured benefit | MCTS/selective lookahead: explore genuine simulated consequences only when useful — JANUS, Granite, Gemma. |
+
+### Reasoning implementation handoff
+
+Existing code inspection confirmed `core_deliberation.py` (eleven-core neural cycles and persistent peer reconsideration), `janus_recursive.py` (deterministic seven-faculty readout), `reasoning_council.py` (separate JANUS/Sentinel inference), `recovery_council.py` (source-bound retranslation), `self_evaluation.py` (acceptance-evidence analysis), `hierarchical_planning.py` and `knowledge_graph.py` (reviewed source-located edges; not proof of truth). Relevant supporting modules include `planning_recovery.py`, `planning_journal.py`, `task_graph.py`, `workflow_graph.py`, Memory index/reranking/consolidation, `supervision_policy.py` and `agent_doctrine.py`. These are a starting inventory, not a claim of end-to-end working reasoning. Audit callsites, actual dataflow and lifecycle before changing them. Do not introduce duplicated frameworks or force every chat through all nine methods. The detailed reasons, approaches and per-item acceptance gates in the register are the binding work specification. Baseline comparisons should measure successful outputs, exact requirements retained, changed decisions from evidence, failed attempts, inference calls, memory and duration; run with game active and verify restart/cancellation and honest failure. No unsupported numerical confidence or proof from model consensus.
+
+### Per-pass recording contract
+
+For every subsequent code pass append: ID and narrow scope; actual root cause/evidence and files/calls changed; why the chosen change preserves the above invariants; tests and results (including failure and corrective commit if applicable); exact PR/run/head/merged SHA; actual native PC evidence or explicit outstanding acceptance; next unresolved item. Check prior green before later code or merges. Keep test scope focused where safe, never weaken necessary gates. Do not create an updater until requested or N11 packaging is due. No other feature development is authorized by this handover.
+
+
 ## Baseline
 
 Main: `5d06d4b0a163f8acf29171b52e41358fcc72f6fe` (prior integration PR #399 passed source and native-Windows checks and merged).
