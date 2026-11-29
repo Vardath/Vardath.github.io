@@ -65,7 +65,10 @@ def allocate(sample, geometries, weights, memory_child_limit=3*GIB):
     except (TypeError,ValueError):return out
     if any(type(x) is not int for x in (cap,available,total,cpu_rate)) or not (
             0<cap<=total and 0<=available<=total and 0<cpu_rate<=8500):return out
-    if cpu_rate<=5000:return out
+    # CPU scheduling and context memory are different resources. Medium
+    # may admit a larger cache when its actual cooperative RAM budget fits.
+    from .resource_policy import admission_budget
+    cap,available,total=admission_budget(cap,available,total,cpu_rate)
     if any(type(weights.get(r)) is not int or weights[r]<=0 for r in TEXT_ROLES):return out
     # Reserve 2 GiB per text worker, 1 GiB desktop/broker, 6 GiB Gemma.
     baseline=sum(weights[r] for r in TEXT_ROLES)+15*GIB
@@ -86,6 +89,11 @@ def allocate(sample, geometries, weights, memory_child_limit=3*GIB):
             if level<=min(maximum,TARGETS[role]) and added<=share:
                 out[role]=profile(role,level,added);remaining-=added;break
     return out
+
+def fallback_profiles(role,selected):
+    """Try intermediate admitted cache sizes before abandoning expansion."""
+    return [profile(role,level,selected.estimated_extra_bytes*(level-BASE_CONTEXT)//max(1,selected.context-BASE_CONTEXT))
+            for level in reversed(LEVELS) if BASE_CONTEXT<=level<=selected.context and valid_context(role,level)]
 
 def installed_profiles(sample):
     from .triad_profiles import ALL_PROFILES,model_path,installed_files
