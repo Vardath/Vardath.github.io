@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 SCHEMA = 'deepthort-model-plan-continuation-v1'
-MAX_STEPS = 24
+from .workspace import materialization_budget
 
 
 class PlanContinuation:
@@ -31,14 +31,16 @@ class PlanContinuation:
     def load(self, project: str | Path, request: str, evidence: str, *, context: str = '') -> list[dict]:
         path = self._path(project, request, evidence, context)
         try:
+            if path.stat().st_size > materialization_budget():
+                raise ValueError('Saved planning continuation exceeds current materialization budget')
             data = json.loads(path.read_text('utf-8'))
         except FileNotFoundError:
             return []
         if not isinstance(data, dict) or data.get('schema') != SCHEMA or data.get('key') != path.stem:
             raise ValueError('Saved planning continuation is invalid; it will not be reused')
         steps = data.get('steps')
-        if not isinstance(steps, list) or len(steps) > MAX_STEPS:
-            raise ValueError('Saved planning continuation has an invalid file count')
+        if not isinstance(steps, list):
+            raise ValueError('Saved planning continuation has an invalid file list')
         # Parse with the SAME structural and workspace validator as the model.
         if not steps:
             return []
@@ -50,18 +52,20 @@ class PlanContinuation:
 
     def save(self, project: str | Path, request: str, evidence: str, steps: list[dict], *, context: str = '') -> None:
         from .agent_plan import parse_build_plan
-        if not 1 <= len(steps) <= MAX_STEPS:
-            raise ValueError('Cannot persist an empty or oversized model plan')
+        if not steps:
+            raise ValueError('Cannot persist an empty model plan')
         checked = parse_build_plan(json.dumps({'files': steps}), project, fragment=True)
         if checked != steps:
             raise ValueError('Cannot save an unvalidated planning fragment')
         path = self._path(project, request, evidence, context)
+        payload=json.dumps({'schema': SCHEMA, 'key': path.stem, 'steps': checked},ensure_ascii=False,indent=2)
+        if len(payload.encode('utf-8'))>materialization_budget():
+            raise ValueError('Planning continuation exceeds current materialization budget')
         self.root.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(prefix='.plan-', suffix='.tmp', dir=str(self.root))
         try:
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                json.dump({'schema': SCHEMA, 'key': path.stem, 'steps': checked}, f,
-                          ensure_ascii=False, indent=2)
+                f.write(payload)
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(name, path)

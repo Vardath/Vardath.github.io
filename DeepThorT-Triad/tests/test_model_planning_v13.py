@@ -116,31 +116,35 @@ if __name__=='__main__':unittest.main()
 
 class NoTemplateApprovalRegression(unittest.TestCase):
     def test_old_fallback_draft_cannot_be_approved(self):
-        import os
-        from unittest.mock import patch
-        if not (os.name=='nt' or os.environ.get('DISPLAY')):
-            self.skipTest('GUI display required')
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
         import desktop_app
+        # Exercise the real approval method and persistent stores without
+        # constructing a Windows desktop, starting workers or opening dialogs.
         with tempfile.TemporaryDirectory() as root:
-            project=Path(root)/'mods';project.mkdir()
-            with patch.object(desktop_app,'STATE',Path(root)/'state'), \
-                 patch.object(desktop_app.DeepThorTDesktop,'_refresh_inventory',lambda self:None), \
-                 patch.object(desktop_app.messagebox,'showwarning') as warning:
-                ui=desktop_app.DeepThorTDesktop()
-                try:
-                    ui._set_project(project)
-                    request_id=ui.conversations.submit(ui.current_chat,str(project),'draft_plan',REQUEST)
-                    ui.conversations.change(request_id,'running','planning',allowed=('pending',))
-                    ui.conversations.change(request_id,'responded',
-                        'Model proposal rejected; source-grounded fallback draft #3 prepared for approval',
-                        response=files(VALID),allowed=('running',))
-                    draft=ui.conversations.save_draft(request_id,VALID)
-                    ui._approve_conversation_plan()
-                    self.assertEqual(ui.conversations.draft(draft)['state'],'discarded')
-                    self.assertEqual(ui.jobs.items(str(project)),[])
-                    warning.assert_called_once()
-                finally:
-                    ui._quit()
+            root=Path(root)
+            project=root/'mods';project.mkdir()
+            ui=SimpleNamespace(
+                current_chat='regression-chat',
+                _project_key=lambda:str(project),
+                conversations=desktop_app.ConversationStore(root/'conversations.sqlite3'),
+                hierarchies=desktop_app.HierarchicalPlanStore(root/'hierarchies.sqlite3'),
+                jobs=desktop_app.JobStore(root/'jobs.sqlite3'),
+                _reload_chat=Mock())
+            request_id=ui.conversations.submit(ui.current_chat,str(project),'draft_plan',REQUEST)
+            ui.conversations.change(request_id,'running','planning',allowed=('pending',))
+            ui.conversations.change(request_id,'responded',
+                'Model proposal rejected; source-grounded fallback draft #3 prepared for approval',
+                response=files(VALID),allowed=('running',))
+            draft=ui.conversations.save_draft(request_id,VALID)
+            with patch.object(desktop_app.messagebox,'showwarning') as warning, \
+                 patch.object(desktop_app.messagebox,'showinfo',side_effect=AssertionError('Unexpected information dialog')), \
+                 patch.object(desktop_app.messagebox,'askyesno',side_effect=AssertionError('Fallback draft reached approval')):
+                desktop_app.DeepThorTDesktop._approve_conversation_plan(ui)
+            self.assertEqual(ui.conversations.draft(draft)['state'],'discarded')
+            self.assertEqual(ui.jobs.items(str(project)),[])
+            warning.assert_called_once()
+            ui._reload_chat.assert_called_once()
 
 class GamePlanningValidation(unittest.TestCase):
     GAME='Build Faction Command as a full Android game, with galaxy sector simulation, property management, a map UI, and a verified APK.'
