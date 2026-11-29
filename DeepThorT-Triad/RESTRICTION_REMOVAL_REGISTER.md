@@ -14,10 +14,10 @@ Owner objective: DeepThorTriad must use its five independent operatives, persist
 | Indexed plans | Removed 24-file fragment/section-correction quota; aggregate plans can span milestones | Ordinary single-job/milestone size remains bounded; automate ordinary-to-indexed transition |
 | Requirements | Removed 128 provenance count | Broader hierarchy scheduling |
 | History | Actual character budget instead of fixed 4800 and up to 5 complete pairs within current transport | Persistent retrieval over entire history; transport remains bounded |
-| Memory | Pending | Candidate paging, durable queues, reports and relevance revalidation |
-| Repairs | Pending | Progress/evidence-based retry, function-range repair |
+| Memory | Removed durable pending-duty and retained-report quotas and time-only report expiry; unchanged evidence revalidated for recall | Candidate paging, persistent non-duty requests, adaptive model packets |
+| Repairs | Removed lifetime 3-test/2-repair quota; persistent exact source/test/failure fingerprints, repeated-failure stagnation guard and full redacted captured diagnostic | Large-function range repair, broader runtime evidence |
 | Media | Pending | Long briefs, multi-unit musical/multimedia generation |
-| Research | Pending | Stream, index and retrieve complete documents |
+| Research | Removed fixed 1.5 MB/160K-character document ceiling and silent text truncation; memory-admitted full document ingestion | Disk-streamed larger documents and passage indexing |
 | Self-development | Complete pinned GitHub source checkout, Git tree/blob verification, ordinary project development, reviewed ZIP export and exact-baseline owner-approved install implemented | Physical Windows validation; automatic restart and general rollback UX |
 | KV/context | Native text profiles already independently allocated | Actual Windows native long-context validation; Gemma VLM profile |
 | Safety | Retained | Shared OS CPU and memory caps, resource admission, source/approval integrity and owner control |

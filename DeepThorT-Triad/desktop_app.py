@@ -5362,8 +5362,8 @@ class DeepThorTDesktop(tk.Tk):
             cycle=self.cycles.get(j['id'])
             if cycle:
                 j['detail'] += (f" [Cycle: {cycle['phase']}; "
-                                f"tests {cycle['tests']}/{MAX_TEST_ATTEMPTS}; "
-                                f"repairs {cycle['repairs']}/{MAX_REPAIR_ATTEMPTS}]")
+                                f"tests {cycle['tests']}; "
+                                f"repairs {cycle['repairs']}]")
             if j['id']==self.active_job:
                 detail=f"{j['detail']} — {int(time.monotonic()-self.active_started)}s elapsed"
             else:detail=j['detail']
@@ -5408,8 +5408,8 @@ class DeepThorTDesktop(tk.Tk):
             cycle_log='\n'.join(f"[{e['stamp']}] {e['phase']}: {e['message']}"
                                 for e in reversed(self.cycles.events(job['id'])))
             events += (f"\n\nDEVELOPMENT CYCLE: {cycle['phase']} | "
-                f"tests {cycle['tests']}/{MAX_TEST_ATTEMPTS} | "
-                f"repairs {cycle['repairs']}/{MAX_REPAIR_ATTEMPTS}"
+                f"tests {cycle['tests']} | "
+                f"repairs {cycle['repairs']}"
                 f"\nLAST DIAGNOSTIC (local evidence):\n{cycle['diagnostic'][-1600:]}"
                 f"\nCYCLE EVENTS:\n{cycle_log}")
         graph=self.graphs.status(job['id'])
@@ -5886,8 +5886,8 @@ class DeepThorTDesktop(tk.Tk):
             raise CycleError('Repair job state changed before generation')
         self.active_job=jobid
         self.active_started=time.monotonic()
-        self._log(f"Job #{jobid}: local OpenVINO IR repair {cycle['repairs']+1}/{MAX_REPAIR_ATTEMPTS} "
-                  f"after test {cycle['tests']}/{MAX_TEST_ATTEMPTS}. "
+        self._log(f"Job #{jobid}: local OpenVINO IR repair {cycle['repairs']+1} "
+                  f"after test {cycle['tests']}. "
                   'Only exact approved file replacements can be saved.')
         self._refresh_jobs()
         def worker():
@@ -6278,7 +6278,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._refresh_jobs()
                 return
             cycle=self.cycles.get(job['id'])
-            self._log(f"Job #{job['id']}: test {cycle['tests']}/{MAX_TEST_ATTEMPTS} "
+            self._log(f"Job #{job['id']}: test {cycle['tests']} "
                       'running under a job-bound fixed command; not yet verified.')
             self._refresh_jobs()
             return
@@ -11027,8 +11027,8 @@ class DeepThorTDesktop(tk.Tk):
             cycle=self.cycles.get(cycle_job)
             if cycle:
                 text += (f"\nAUTONOMOUS DEVELOPMENT CYCLE — JOB #{cycle_job}: {cycle['phase']}\n"
-                         f"  tests {cycle['tests']}/{MAX_TEST_ATTEMPTS}; "
-                         f"repairs {cycle['repairs']}/{MAX_REPAIR_ATTEMPTS}; "
+                         f"  tests {cycle['tests']}; "
+                         f"repairs {cycle['repairs']}; "
                          'observed attempts, not guaranteed progress\n')
         text+=f"\nActive conversation request: {self.active_conversation or 'none'} | Stage: {self.reply_stage or 'none'}\n"
         text+='\nLATEST TEST: '+self._latest_test_stage+' | Run latest test uses the shipped LATEST_TEST.json; results under state/latest-tests and diagnostics.\n'
@@ -11599,7 +11599,7 @@ class DeepThorTDesktop(tk.Tk):
                             result=json.dumps(snapshot,sort_keys=True),allowed=('running',))
                     elif was_auto_verification and cycle_result and cycle_result['phase']=='repair_ready':
                         self.jobs.change(job_id,'waiting_repair',
-                            f'Test {cycle_result["tests"]}/{MAX_TEST_ATTEMPTS} failed; '
+                            f'Test {cycle_result["tests"]} failed; '
                             'bounded local OpenVINO IR repair available (not yet executed)',
                             allowed=('running',))
                         self._log(f'Job #{job_id}: test failure recorded; next idle step may '

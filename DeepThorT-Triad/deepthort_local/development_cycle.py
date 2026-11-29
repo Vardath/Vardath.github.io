@@ -17,11 +17,13 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from .project_authority import _plan_digest
+from .project_authority import _plan_digest, _sha
 from .workspace import read_project_file, safe_target
 
-MAX_TEST_ATTEMPTS = 3
-MAX_REPAIR_ATTEMPTS = 2
+# Retained for legacy imports; there is no lifetime attempt quota.
+MAX_TEST_ATTEMPTS = None
+MAX_REPAIR_ATTEMPTS = None
+STAGNATION_REPETITIONS = 3
 MAX_REPAIR_FILE_CHARS = 1800  # ONNX server hard limit: <=768 response tokens
 MAX_DIAGNOSTIC_CHARS = 2200
 MAX_REPAIR_PROMPT_CHARS = 6600
@@ -188,6 +190,15 @@ class DevelopmentCycleStore:
                     message TEXT NOT NULL,
                     stamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
                 CREATE INDEX IF NOT EXISTS cycle_events_job ON cycle_events(job_id,id);
+                CREATE TABLE IF NOT EXISTS cycle_test_sources (
+                    job_id INTEGER PRIMARY KEY, source_sha TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS cycle_failure_evidence (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id INTEGER NOT NULL, command_sha TEXT NOT NULL,
+                    source_sha TEXT NOT NULL, diagnostic_sha TEXT NOT NULL,
+                    full_diagnostic TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS cycle_failure_job
+                    ON cycle_failure_evidence(job_id,id);
             ''')
 
     @contextmanager
@@ -222,6 +233,11 @@ class DevelopmentCycleStore:
             raise CycleError('Only a waiting approved build can start an automatic test')
         digest = _plan_digest(job, steps)
         command_hash = hashlib.sha256(json.dumps(command).encode()).hexdigest()
+        # Exact approved source identities, not a retry counter.
+        project=Path(job['project']).resolve(strict=True)
+        source_sha=hashlib.sha256(json.dumps(
+            [(s['path'],_sha(safe_target(project,s['path']))) for s in steps],
+            sort_keys=True).encode()).hexdigest()
         with self._db() as db:
             db.execute('BEGIN IMMEDIATE')
             db.row_factory = sqlite3.Row
@@ -231,15 +247,14 @@ class DevelopmentCycleStore:
                     raise CycleError('Existing cycle bound to different approved job/plan')
                 if prior['phase'] not in ('repair_saved', 'ready_test'):
                     raise CycleError('An unfinished or completed test cannot silently start again')
-                if prior['tests'] >= MAX_TEST_ATTEMPTS:
-                    raise CycleError('Automatic test attempt budget exhausted')
                 db.execute('UPDATE cycles SET phase=?,tests=tests+1,command_sha256=?,updated_at=CURRENT_TIMESTAMP '
                            'WHERE job_id=?', ('testing', command_hash, job['id']))
             else:
                 db.execute('INSERT INTO cycles(job_id,project,plan_sha256,phase,tests,command_sha256) '
                            'VALUES(?,?,?,?,?,?)',
                            (job['id'], str(Path(job['project']).resolve()), digest, 'testing', 1, command_hash))
-            self._event(db, job['id'], 'testing', 'Bounded fixed local test started')
+            db.execute('INSERT OR REPLACE INTO cycle_test_sources VALUES(?,?)',(job['id'],source_sha))
+            self._event(db, job['id'], 'testing', 'Approved fixed local test started')
         return self.get(job['id'])
 
     def finish_test(self, job_id: int, exit_code: int | None, accepted: bool,
@@ -252,9 +267,28 @@ class DevelopmentCycleStore:
             row = db.execute('SELECT * FROM cycles WHERE job_id=?', (job_id,)).fetchone()
             if not row or row['phase'] != 'testing':
                 raise CycleError('No matching active test attempt to finalize')
-            if phase == 'repair_ready' and (row['repairs'] >= MAX_REPAIR_ATTEMPTS or
-                                            row['tests'] >= MAX_TEST_ATTEMPTS):
-                phase, explanation = 'needs_attention', 'Bounded autonomous repair/retest budget exhausted'
+            if phase=='repair_ready':
+                source=db.execute('SELECT source_sha FROM cycle_test_sources WHERE job_id=?',(job_id,)).fetchone()
+                full='\n'.join([str(reason),*(str(line) for line in (lines if isinstance(lines,list) else []))])
+                full=re.sub(r'(?i)(token|password|secret|api[_-]?key)\s*[:=]\s*[^\s,;]+',
+                            r'\1=[REDACTED]',full)
+                fingerprint=hashlib.sha256(evidence.encode('utf-8')).hexdigest()
+                if source:
+                    previous=db.execute("""SELECT 1 FROM cycle_failure_evidence
+                        WHERE job_id=? AND command_sha=? AND source_sha=? AND diagnostic_sha=? LIMIT 1""",
+                        (job_id,row['command_sha256'],source[0],fingerprint)).fetchone()
+                    recent=db.execute("""SELECT diagnostic_sha FROM cycle_failure_evidence
+                        WHERE job_id=? AND command_sha=? ORDER BY id DESC LIMIT ?""",
+                        (job_id,row['command_sha256'],STAGNATION_REPETITIONS-1)).fetchall()
+                    db.execute("""INSERT INTO cycle_failure_evidence
+                        (job_id,command_sha,source_sha,diagnostic_sha,full_diagnostic)
+                        VALUES(?,?,?,?,?)""",(job_id,row['command_sha256'],source[0],fingerprint,full))
+                    if previous:
+                        phase,explanation='needs_attention','The same approved source and test repeated an identical failure; investigate a different approach'
+                    elif len(recent)==STAGNATION_REPETITIONS-1 and all(r[0]==fingerprint for r in recent):
+                        phase,explanation='needs_attention','Successive source changes repeated the same test failure; investigate the blocking cause'
+                else:
+                    phase,explanation='needs_attention','Missing exact test source identity; review before retrying'
             db.execute('UPDATE cycles SET phase=?,last_exit=?,diagnostic=?,updated_at=CURRENT_TIMESTAMP '
                        'WHERE job_id=?', (phase, exit_code, evidence, job_id))
             self._event(db, job_id, phase, explanation)
@@ -267,8 +301,6 @@ class DevelopmentCycleStore:
             row = db.execute('SELECT * FROM cycles WHERE job_id=?', (job_id,)).fetchone()
             if not row or row['phase'] != 'repair_ready':
                 raise CycleError('No diagnosed test failure is awaiting repair')
-            if row['repairs'] >= MAX_REPAIR_ATTEMPTS:
-                raise CycleError('Repair budget exhausted')
             db.execute('UPDATE cycles SET phase=?,repairs=repairs+1,updated_at=CURRENT_TIMESTAMP '
                        'WHERE job_id=?', ('repairing', job_id))
             self._event(db, job_id, 'repairing', 'Local ONNX repair requested; no source changed yet')

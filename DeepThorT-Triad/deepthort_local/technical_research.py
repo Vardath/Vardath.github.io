@@ -39,8 +39,7 @@ DOCS={
     'svg':'https://www.w3.org/TR/SVG2/struct.html',
     'xml':'https://www.w3.org/TR/xml/',
 }
-MAX_BYTES=1_500_000
-MAX_TEXT=160_000
+from .workspace import materialization_budget
 MAX_AGE=7*86400
 
 
@@ -71,7 +70,7 @@ class Text(HTMLParser):
     def handle_data(self,data):
         if not self.skip:self.parts.append(data)
     def text(self):
-        return '\n'.join(line.strip() for line in ''.join(self.parts).splitlines() if line.strip())[:MAX_TEXT]
+        return '\n'.join(line.strip() for line in ''.join(self.parts).splitlines() if line.strip())
 
 
 def fetch_document(key):
@@ -88,19 +87,17 @@ def fetch_document(key):
             raise ResearchError('Unexpected documentation encoding')
         chunks=[]
         total=0
-        deadline=time.monotonic()+20
+        allowance=materialization_budget()
         while True:
-            if time.monotonic()>deadline:raise ResearchError('Documentation fetch exceeded time budget')
-            part=response.read(min(65536,MAX_BYTES+1-total))
+            part=response.read(65536)
             if not part:break
             total+=len(part)
-            if total>MAX_BYTES:raise ResearchError('Documentation exceeds byte budget')
+            if total>allowance:raise ResearchError('Document needs streamed ingestion at current available memory')
             chunks.append(part)
         raw=b''.join(chunks)
         source=raw.decode(response.headers.get_content_charset() or 'utf-8',errors='replace')
     if kind=='text/html':
         parser=Text();parser.feed(source);source=parser.text()
-    else:source=source[:MAX_TEXT]
     if not source.strip():raise ResearchError('No readable documentation')
     return source,hashlib.sha256(raw).hexdigest()
 
@@ -132,7 +129,7 @@ class ResearchStore:
             return {'url':row[0],'text':row[1],'sha256':row[2],'raw_sha256':row[3]}
         if not online:raise ResearchError('No current cached documentation')
         source,raw_sha=fetch(key)
-        if not source.strip() or len(source)>MAX_TEXT or not re.fullmatch('[0-9a-f]{64}',raw_sha):
+        if not source.strip() or len(source.encode('utf-8'))>materialization_budget() or not re.fullmatch('[0-9a-f]{64}',raw_sha):
             raise ResearchError('Invalid retrieved documentation')
         digest=sha(source)
         with sqlite3.connect(self.path) as db:

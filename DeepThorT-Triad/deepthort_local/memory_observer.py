@@ -215,7 +215,7 @@ class MemoryObserver:
         binding=identity(project,chat_id,original,job_id)
         with self._cv:
             reports=[(k,v) for k,v in reversed(self._results.items())
-                     if k[0]==binding and self.clock()-v[0]<=TTL]
+                     if k[0]==binding]
         duty=self._duty
         if not reports and (duty is None or not duty.has_reports(job_id)):return ''
         # Revalidate against a bounded read-only snapshot of the existing

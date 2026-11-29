@@ -133,7 +133,6 @@ class MemoryDuty:
                 (SELECT work_id FROM memory_duties_v47)""")
             count,tail=db.execute("SELECT COUNT(*),COALESCE(MAX(last_offer),0) FROM memory_pending_v54").fetchone()
             for work in discovered:
-                if count>=MAX_BACKLOG:break
                 if db.execute("SELECT 1 FROM memory_duties_v47 WHERE work_id=?",(work[0],)).fetchone():continue
                 # New work queues behind previously offered work; no silent eviction.
                 count+=db.execute("INSERT OR IGNORE INTO memory_pending_v54 VALUES(?,?,?,?,?,?,?,?)",
@@ -215,23 +214,21 @@ class MemoryDuty:
                 (work_id,bound['job_id'],bound['request_id'],canonical(signature(bound)),packet['focus'],
                  packet['phase'],record['outcome'],canonical(selected),sha(canonical(record)),self.clock()))
             db.execute("DELETE FROM memory_pending_v54 WHERE work_id=?",(work_id,))
-            db.execute("""DELETE FROM memory_duties_v47 WHERE work_id IN
-                (SELECT work_id FROM memory_duties_v47 ORDER BY completed DESC,work_id LIMIT -1 OFFSET ?)""",(MAX_REPORTS,))
 
     def has_reports(self,job_id):
         if not job_id:return False
         try:
             with closing(reader(self.path,timeout=.05)) as db:
-                return bool(db.execute("SELECT 1 FROM memory_duties_v47 WHERE job_id=? AND completed>=? AND outcome='findings' LIMIT 1",
-                                       (job_id,self.clock()-REPORT_TTL)).fetchone())
+                return bool(db.execute("SELECT 1 FROM memory_duties_v47 WHERE job_id=? AND outcome='findings' LIMIT 1",
+                                       (job_id,)).fetchone())
         except (OSError,sqlite3.Error):return False
 
     def advice_records(self,*,project,chat_id,original,job_id,current):
         if not job_id or not current:return []
         with closing(reader(self.path,timeout=.05)) as db:
             rows=[dict(r) for r in db.execute("""SELECT * FROM memory_duties_v47
-                WHERE job_id=? AND completed>=? AND outcome='findings'
-                ORDER BY completed DESC,work_id LIMIT 16""",(job_id,self.clock()-REPORT_TTL))]
+                WHERE job_id=? AND outcome='findings'
+                ORDER BY completed DESC,work_id""",(job_id,))]
         result=[];seen=set();scopes={}
         for row in rows:
             req=row['request_id']
@@ -287,7 +284,7 @@ def observe_memory_duties(job_db,*,clock=time.time):
         path=Path(job_db).parent/'memory-duty.sqlite3'
         with closing(reader(path)) as db:
             rows=[dict(r) for r in db.execute("""SELECT * FROM memory_duties_v47
-                WHERE completed>=? AND outcome='findings' ORDER BY completed DESC,work_id LIMIT 16""",(clock()-REPORT_TTL,))]
+                WHERE outcome='findings' ORDER BY completed DESC,work_id""")]
         result=[]
         for row in rows:
             bound=live_scope(job_db,row['job_id'],row['request_id'],states=DUTY_STATES)
@@ -320,7 +317,7 @@ def inspection_records(path,project,limit=80):
     with closing(reader(path,timeout=.15)) as db:
         rows=db.execute("""SELECT work_id,job_id,request_id,scope,focus,phase,outcome,findings,
                          receipt_sha,completed FROM memory_duties_v47
-                         ORDER BY completed DESC,work_id LIMIT ?""",(MAX_REPORTS,))
+                         ORDER BY completed DESC,work_id""")
         for row in rows:
             try:
                 scope=json.loads(row['scope'])

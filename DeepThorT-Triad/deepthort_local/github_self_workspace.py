@@ -25,7 +25,8 @@ REPO='Vardath/Vardath.github.io'
 SUBTREE='DeepThorT-Triad'
 API='https://api.github.com/repos/'+REPO
 DENIED={'state','models','runtime','backups','__pycache__','node_modules',
-        'venv','.venv','.git','site-packages','dist','build','cache'}
+        'venv','.venv','.git','site-packages','dist','build','cache',
+        'projects','_update_backups','_baseline_audit','verification-pycache'}
 SECRETS={'credentials.py','secrets.py','local_settings.py','settings_local.py',
          'passwords.py','.env'}
 MARKER='SELF_UPDATE_SCOPE.md'
@@ -234,7 +235,8 @@ def export(root,state,plan,destination):
                     for chunk in iter(lambda:stream.read(1024*1024),b''):h.update(chunk);out.write(chunk)
                 if h.hexdigest()!=row['after']:raise ValueError('Source changed while exporting: '+name)
         if review(root,state,workspace)!=plan:raise ValueError('Workspace changed during export')
-        os.link(tmp,destination) # publish only if destination does not exist
+        if os.name=='nt':os.rename(tmp,destination) # Windows refuses overwrite
+        else:os.link(tmp,destination)
     finally:
         Path(tmp).unlink(missing_ok=True)
     return destination
@@ -262,6 +264,7 @@ def package_plan(root,archive_path):
             actual=_hash_file(target) if target.is_file() else None
             if actual!=row['before'] or (target.exists() and not target.is_file()):
                 raise ValueError('Installed source does not match this update baseline: '+name)
+            diffs.append('\n'+name+'\nBefore SHA-256: '+str(row['before'])+'\nAfter SHA-256: '+str(row['after'])+'\n')
             if row['after'] is not None:
                 member='source/'+name;expected.add(member)
                 info=archive.getinfo(member)
