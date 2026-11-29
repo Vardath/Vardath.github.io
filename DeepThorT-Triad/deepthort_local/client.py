@@ -173,7 +173,7 @@ class LocalModelClient:
     def chat_as(self,role,session_id,prompt,max_tokens=96):
         return self.chat(session_id,prompt,max_tokens=max_tokens,triad_role=role)
 
-    def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None)
+    def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None):
         if not isinstance(prompt,str) or not prompt.strip(): raise ValueError('prompt required')
         if visible_prompt is not None and (not isinstance(visible_prompt,str) or not visible_prompt.strip()):
             raise ValueError('visible_prompt must be non-empty text')
