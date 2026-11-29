@@ -4,6 +4,7 @@ Known, isolated components run only their mapped regression suites.
 Unclassified/shared changes retain the integration gate; documentation needs
 no runtime tests. Explicit workflow dispatch always runs the full matrix.
 """
+import ast
 import json
 import os
 import re
@@ -115,7 +116,54 @@ def desktop_operational_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_planning=False,desktop_operational=False):
+CHAT_ROUTING_TESTS=frozenset({
+    'test_chat_action_router.py','test_conversation_workflow.py',
+    'test_desktop_planning_handoff.py','test_janus_interface_planning_v20.py',
+    'test_janus_handoff_v55.py','test_latest_acceptance_v53.py'})
+CHAT_ROUTING_PATHS={ROOT+x for x in ('deepthort_local/chat_action_router.py','deepthort_local/chat_actions.json')}
+def desktop_chat_signature(source):
+    """Compare all desktop code except the known chat-command entry points.
+
+    The large conversation worker/event loop retain exact unrelated branches.
+    Only the inserted action selection and named event bodies may differ.
+    """
+    start="                if request['mode']=='chat':\n                    from deepthort_local.chat_action_router import candidates,select_model,resolve,needs_typed_preparation,prepare_typed\n"
+    end="                self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))"
+    if source.count(start)>1 or source.count(end)!=1:return None
+    if start in source:
+        i=source.index(start);j=source.index(end,i)
+        source=source[:i]+source[j:]
+    start="            elif kind=='chat_action_selected':\n"
+    end="            elif kind=='github_self_update_ready':\n"
+    if source.count(start)>1 or source.count(end)!=1:return None
+    if start in source:
+        i=source.index(start);j=source.index(end,i)
+        source=source[:i]+source[j:]
+    for start,end in (
+        ("            elif kind=='github_self_update_ready':\n","            elif kind=='github_self_update_error':\n"),
+        ("            elif kind=='council_instruction_ready':\n","            elif kind=='council_instruction_failed':\n")):
+        if source.count(start)!=1 or source.count(end)!=1:return None
+        i=source.index(start)+len(start);j=source.index(end,i)
+        source=source[:i]+"                pass\n"+source[j:]
+    tree=ast.parse(source)
+    cls=next((x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='DeepThorTDesktop'),None)
+    if cls is None:return None
+    allowed={'_queue_input','_invoke_chat_action','_chat_project_check','_set_chat_queue_paused',
+             '_review_typed_tool','_run_github_self_update','_run_latest_test'}
+    cls.body=[x for x in cls.body if not (isinstance(x,ast.FunctionDef) and x.name in allowed)]
+    return ast.dump(tree,include_attributes=False)
+
+def desktop_chat_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_chat_signature(version(base))
+        new=desktop_chat_signature(version(head))
+        return old is not None and old==new
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
+def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -127,6 +175,10 @@ def select(paths,*,desktop_planning=False,desktop_operational=False):
             selected.update(CI_TESTS)
         elif path in GUI:
             gui=True
+        elif path==ROOT+'desktop_app.py' and desktop_chat:
+            selected.update(CHAT_ROUTING_TESTS)
+        elif path in CHAT_ROUTING_PATHS:
+            selected.update(CHAT_ROUTING_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_planning:
             selected.update(DESKTOP_PLANNING_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_operational:
@@ -135,7 +187,7 @@ def select(paths,*,desktop_planning=False,desktop_operational=False):
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
@@ -157,7 +209,8 @@ def select_diff(base,head):
     paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
     return select(paths,desktop_planning=desktop and desktop_planning_only(base,head),
-        desktop_operational=desktop and desktop_operational_only(base,head))
+        desktop_operational=desktop and desktop_operational_only(base,head),
+        desktop_chat=desktop and desktop_chat_only(base,head))
 
 def detect(base,head):
     try:return select_diff(base,head)[0]
