@@ -13,7 +13,7 @@ The register now includes a mandatory nine-step development protocol. At every c
 | 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
 | 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Green and merged: run 46254751008, main `106b4fa3e88c070a1d54140bd244ab401272a8bb`. |
 | 3 | N04 remaining existing tool contracts and natural-language invocation | N04 G3 green and merged; remaining specialist breadth and native semantic acceptance tracked for N10. |
-| 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Active N05 A — ordinary correction context overflow to existing indexed planner. N06–N09 queued in dependency order. |
+| 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | N05 A green and merged; active N05 B — adaptive ordinary planning output and role selection. N05 C onwards and N06–N09 queued below. |
 | 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
 | 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
 
@@ -239,3 +239,29 @@ Run 46269979744: scope, source and native Windows completed successfully. PR #41
 ## N05 A — ordinary planning correction context handoff candidate
 
 Reviewed current workflow doctrine, role bindings, native profiles, eleven-core deliberation, recovery councils, scoped Memory duties, project queues, task/workflow graphs, conversation router, action ledger, specification index, ordinary and indexed planners, and desktop callsites. Ordinary planning already transfers overlong initial prompts or >24 file candidates to the existing indexed planner, but an overlong mandatory revision packet raised a generic PlanError even when indexed handoff was permitted. Retrying could reproduce the same failure. Give that specific context overflow a typed PlanError subclass and route only that exception through the existing IndexedPlanRequired handoff, preserving accepted unapproved candidates and the exact original source. The desktop already catches the handoff and invokes indexed milestone review; preserve its attachment exclusions and independent review. Tests cover accepted partial candidates retained in continuation state, empty handoff, disabled handoff and no extra inference. Changes: agent_plan.py and test_planning_attempts_v15.py. Candidate base 4e11f7297d1aa15c9aca674eb1b00fb576d85dcc. CI pending; use existing scope policy. Next N05 B: audit ordinary planning's fixed small output budgets and evidence-directed role/strategy change, without adding models or increasing the 40-call batch minimum/limit. N06–N09 and reasoning passes remain queued. Native installed intelligence acceptance still outstanding. No new capabilities, UI, authority or installer.
+
+## N05 A — green and merged
+
+PR #419, exact candidate 3df7085800c8023d75c58d03122532083aa49f19, run 46307737695: scope, source and native Windows passed. Squash-merged at b972629da8b57818f2b0796ca1c0eff8900feb58; confirmed main. Installed model acceptance remains outstanding.
+
+## N05 B — adaptive ordinary planning candidate
+
+The ordinary planner's old 384/640/768-token output limit and JANUS-only proposals diverged from the already implemented indexed recovery path. Reuse its progressive 1024-token starting allowance with structural-failure escalation within the native context/transport bounds, and alternate Granite proposals after two consecutive passes closing no validator gap, returning to JANUS on progress or after the alternative pair. Use a role-specific session suffix and do not reuse legacy historical JANUS replies in Granite's alternate session. Existing review, immutable full brief, continuation, cancellation, validator, 40-pass attempt budget, indexed handoff and approval remain unchanged. Add role and objective no-progress count to existing numeric diagnostic evidence. Tests exercise malformed replies switching actual role routing, budget escalation, reviewed output and reset after a requirement closes. Scripted model tests are not evidence of improved native model competence; N10 compares real behavior and resource cost. Changes: agent_plan.py and test_planning_attempts_v15.py. Candidate base b972629da8b57818f2b0796ca1c0eff8900feb58. CI pending.
+
+## Owner-directed accelerated development queue — 30 November 2026
+
+User requests preparation of remaining work and automatic merging after GitHub acceptance to reduce waiting. Queue all remaining investigation/implementation batches in dependency order; prepare independent changes in parallel only if their exact source, acceptance and merge dependencies permit it. Do not treat queued work as implemented, merge on an obsolete base, bypass checks, or merge later dependent changes before their predecessors. GitHub repository metadata currently reports allow_auto_merge=false; native auto-merge cannot be assumed. When automation is available, have it check actual exact candidate head and tested base, all required scope/source/native-Windows jobs, and predecessor state, then squash-merge with expected head and record the merge. Failed/cancelled checks need actual diagnosis and fresh verification. No unrelated repository projects or PRs may be merged by the queue. If base changes, inspect integration and obtain fresh applicable verification before merge. User's request supersedes the earlier manual-only continuation preference, not the green gate or architecture invariants.
+
+| Ordered work | Intended production focus and gate | State |
+|---|---|---|
+| N05 B | Adaptive ordinary output budget and evidence-directed Granite alternative | Candidate; CI pending |
+| N05 C | Audit durable recovery and exact source/evidence identity across ordinary/indexed retries; fix remaining demonstrable no-progress/continuation faults with real store regressions | Queued |
+| N06 | Trace existing Sentinel review, recovery council and task execution checkpoints; fix observed stagnation, independent evidence review, strategy change and recovery/receipt reconciliation | Queued after N05 |
+| N07 | Trace conversation and job memory duty, scoped recall, cross-project transfer, ranking and checkpoint application; repair observed retrieval or nonblocking handoff faults | Queued after N06 |
+| N08 | Audit Granite and Gemma independent preparation, tool contracts, dependency notices and actual task/artifact handoffs; repair existing roles, not add tools/models | Queued after N07 |
+| N09 | Trace existing job/task graphs, action authority, actual output/test evidence, failure isolation, self-development and update packaging; repair end-to-end production gaps | Queued after N08 |
+| N09-R01–R09 | Follow exact register model-specific reasoning priorities, audit existing implementations first; measure benefit, no duplicate architecture | Queued after repaired baseline |
+| N10 | Actual installed five-role reasoning, resource/game-present continuation and genuine artifact acceptance; record evidence, not CI-only claims | Queued; owner PC evidence required |
+| N11 | Consolidation, regression review and verified updater only after relevant gates | Queued |
+
+Each section may need multiple scoped PRs; determine exact remaining fixes from its production path rather than inventing a fixed number of tasks. Do not schedule duplicate tests or change CI protections to accelerate merges.
