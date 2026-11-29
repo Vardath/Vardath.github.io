@@ -68,6 +68,35 @@ class StagedSourceTests(unittest.TestCase):
         self.assertIn('omitted',model.prompts[-1])
         self.assertTrue(validate_source('components.py',result['source']))
 
+    def test_paged_plan_rejects_repeated_goal_and_resumes(self):
+        import json
+        goals=[f'Define component {i}' for i in range(12)]
+        pages=[{'units':goals[:4],'more':True},
+               {'units':[goals[0]],'more':True},
+               {'units':goals[4:8],'more':True},
+               {'units':goals[8:],'more':False}]
+        council=Council([json.dumps(page) for page in pages])
+        model=Model([f'def component_{i}():\n    return {i}' for i in range(12)])
+        reviewed=[]
+        result=stage_new_python(model,council,model,session='paged',path='components.py',
+            goal='Implement all twelve components',scope='Exact ordered component requirements.',
+            master_sha=sha('master'),review=lambda p,k:reviewed.append((p,k)))
+        self.assertEqual(result['changed_ranges'],12)
+        self.assertEqual(sum(k=='plan' for _,k in reviewed),3)
+        self.assertIn('Accepted ordered prefix: 4 units',council.prompts[1])
+        self.assertIn('repeats an accepted goal',council.prompts[2])
+        self.assertIn('Accepted ordered prefix: 8 units',council.prompts[3])
+
+    def test_paged_plan_stagnation_blocks_before_generation(self):
+        import json
+        page=json.dumps({'units':['Define first component'],'more':True})
+        model=Model([])
+        with self.assertRaisesRegex(StageError,'stalled'):
+            stage_new_python(model,Council([page,page,page]),model,session='stalled',
+                path='components.py',goal='Implement components',scope='Exact requirements.',
+                master_sha=sha('master'),review=lambda p,k:None)
+        self.assertEqual(model.prompts,[])
+
     def test_working_context_keeps_exact_relevant_interface(self):
         import json
         units=['Define component '+str(i) for i in range(100)]+['Use critical_interface']
