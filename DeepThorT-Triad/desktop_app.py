@@ -3398,6 +3398,7 @@ class DeepThorTDesktop(tk.Tk):
             self.reply_stage=''
             self.conversations.change(request_id,'responded','Existing application command selected',
                 response='Operation selected: '+action['label'],allowed=('running',))
+        approved_action_id=None
         try:
             record(STATE,'desktop','chat_action_invoked',request_id=request_id,action_id=action['id'])
             if prepared and 'missing' in prepared:
@@ -3416,18 +3417,22 @@ class DeepThorTDesktop(tk.Tk):
                     payload.decode('utf-8')[:4000]+'\n\nThe existing full specification review and approval still apply.',parent=self):
                     with dest.open('xb') as stream:stream.write(payload)
                     queued=self._review_typed_tool(*action['args'],source=relative,output=prepared['output'])
+                    if type(queued) is int and queued>0:approved_action_id=queued
                     answer=(f'Operation #{queued} queued for {prepared["output"]}; execution result pending.'
                             if queued else 'Specification saved at '+relative+'; operation was not queued.')
                 else:answer='Operation preparation declined. Nothing written or queued.'
             else:
                 result=invoke(self,action['id'],original)
-                answer=(f'Operation #{result} queued; execution result pending.' if action['id'].startswith('tool.') and isinstance(result,int)
+                if action['method']=='_review_typed_tool' and type(result) is int and result>0:
+                    approved_action_id=result
+                answer=(f'Operation #{result} queued; execution result pending.' if approved_action_id is not None
                         else 'Invoked existing operation: '+action['label']+'. Its normal dialogs, queue and receipts report whether work was approved, started or completed.')
         except Exception as error:
             record(STATE,'desktop','chat_action_failed',level='ERROR',request_id=request_id,
                    action_id=action['id'],error_type=type(error).__name__,stack=traceback.format_exc()[-8000:])
             answer='Operation could not be invoked: '+action['label']+' — '+str(error)[:300]
-        self.conversations.change(request_id,'responded','Existing command result; see operation receipts',response=answer,allowed=('responded',))
+        self.conversations.change(request_id,'responded','Existing command result; see operation receipts',
+                                  response=answer,allowed=('responded',),approved_action_id=approved_action_id)
         if self.current_chat==chat and self._project_key()==project:self._reload_chat()
         self._render_reply_notice()
 
@@ -5147,7 +5152,7 @@ class DeepThorTDesktop(tk.Tk):
                         self.events.put(('conversation_reply',ident,answer))
                         return
                     from deepthort_local.context_compaction import history_evidence
-                    prior_chat=self.conversations.prior_chat_exchanges(request)
+                    prior_chat=self.conversations.prior_chat_exchanges(request,action_lookup=self.janus.action)
                     exact=resolve(request['prompt'])
                     choice=exact
                     offered=candidates(request['prompt'],history=prior_chat) if not choice else []
