@@ -26,6 +26,11 @@ def request_text(text):
 def labels(row):
     return [row['label'],*row['aliases'],row['id'].replace('tool.','').replace('_',' ')]
 
+def self_change(text):
+    norm=normalized(request_text(text))
+    return bool(re.match(r'^(?:fix|repair|redesign|improve|upgrade|modify|change|develop|implement|update)\b',norm)
+        and re.search(r'\b(?:yourself|your own|your interface|your code|your source|your application|your app|deepthortriad|deepthort triad)\b',norm))
+
 def resolve(text):
     """Conservative explicit matching; never dispatch quoted/question examples."""
     if not isinstance(text,str) or not text.strip():return None
@@ -52,6 +57,7 @@ def resolve(text):
             # unqualified lifecycle commands.
             if row['id'].startswith('tool.') or row['method'] in COMPOSER_HANDLERS:
                 return row
+    if self_change(text):return actions()['run_github_self_update']
     if re.match(r'^(?:build|create|develop|implement|write|make|design|fix|repair|redesign|upgrade|modify|improve)\b',norm) and re.search(r'\b(?:app|application|program|software|game|mod|extension|project|script|code|source|website|interface|ui|installer|updater|plugin)\b',norm):
         return actions()['queue_input.plan']
     return None
@@ -100,6 +106,8 @@ def invoke(ui,ident,original):
     if method in COMPOSER_HANDLERS:
         ui.input.delete('1.0','end')
         ui.input.insert('1.0',original)
+    if method=='_run_github_self_update' and self_change(original):
+        return handler(brief=original)
     if method=='_review_typed_tool':
         supplied=typed_paths(original)
         if supplied:return handler(*row['args'],**supplied)
