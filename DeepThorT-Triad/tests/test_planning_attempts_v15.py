@@ -138,6 +138,41 @@ class PlanningAttemptsV15(unittest.TestCase):
         self.assertEqual(handoff.exception.steps,())
         self.assertEqual(model.prompts,[REQUEST])
 
+    def test_ordinary_planner_uses_granite_after_stall_and_adapts_output(self):
+        class RoleModel(ScriptedLocalModel):
+            def __init__(self, replies):
+                super().__init__(replies)
+                self.calls=[]
+            def chat(self, session, prompt, **kwargs):
+                self.calls.append(('janus',session,kwargs['max_tokens']))
+                return super().chat(session,prompt,**kwargs)
+            def chat_as(self, role, session, prompt, **kwargs):
+                self.calls.append((role,session,kwargs['max_tokens']))
+                return super().chat(session,prompt,**kwargs)
+        model=RoleModel(['bad json','bad json',files(VALID)])
+        reviewed=[]
+        result,steps=generate_model_plan(model,'roles',REQUEST,self.project,
+            build_plan_prompt(REQUEST),max_rounds=3,reviewer=lambda items:reviewed.extend(items))
+        self.assertEqual(steps,VALID)
+        self.assertEqual(reviewed,VALID)
+        self.assertEqual([call[0] for call in model.calls],['janus','janus','implementation'])
+        self.assertEqual([call[2] for call in model.calls],[1024,2048,4096])
+        self.assertTrue(model.calls[2][1].endswith('-granite'))
+        self.assertTrue(all(REQUEST in p for p in model.prompts))
+
+    def test_ordinary_planner_resets_stall_on_closed_requirement(self):
+        class RoleModel(ScriptedLocalModel):
+            def __init__(self,replies):
+                super().__init__(replies)
+                self.alternates=[]
+            def chat_as(self,role,session,prompt,**kwargs):
+                self.alternates.append(role)
+                return super().chat(session,prompt,**kwargs)
+        model=RoleModel(['bad json',files(VALID[:1]),files(VALID[1:])])
+        _,steps=self.run_plan(model,rounds=3)
+        self.assertEqual(steps,VALID)
+        self.assertEqual(model.alternates,[])
+
     def test_desktop_uses_same_forty_attempt_budget(self):
         import desktop_app
         source = inspect.getsource(desktop_app.DeepThorTDesktop._execute_conversation)
