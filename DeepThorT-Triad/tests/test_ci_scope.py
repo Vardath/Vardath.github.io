@@ -8,6 +8,8 @@ import ci_scope as scope
 class VerificationScopeTests(unittest.TestCase):
     def test_documentation_only_needs_no_runtime_tests(self):
         self.assertEqual(scope.select([scope.ROOT+'RESTRICTION_REMOVAL_PROGRESS.md']),('docs',[]))
+        self.assertEqual(scope.select([scope.ROOT+'NECESSARY_REGISTER.md',
+                                      scope.ROOT+'WORKFLOW_DOCTRINE.md']),('docs',[]))
 
     def test_source_generation_runs_only_its_regressions(self):
         mode,tests=scope.select([scope.ROOT+'deepthort_local/staged_source.py',
