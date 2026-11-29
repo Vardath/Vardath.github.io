@@ -22,7 +22,7 @@ def native_error(error):
                     'model exhausted its reasoning budget before a final answer'):
             return 'reasoning_budget'
         if text=='empty model response':return 'empty_answer'
-    if re.search(r'exceeds \d+-token triad profile',text):return 'context_limit'
+    if re.search(r'exceeds \d+-token triad profile',text) or text=='active input fills native context; use indexed planning':return 'context_limit'
     return 'native_error'
 
 class WorkerFailure(RuntimeError):
