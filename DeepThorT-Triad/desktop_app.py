@@ -5139,7 +5139,8 @@ class DeepThorTDesktop(tk.Tk):
                         if route!='conversation':
                             record(STATE,'desktop','chat_agent_deferred',request_id=ident,
                                    route=route,reason='context, gaming or council availability')
-                        answer=self.client.chat(session,prompt,max_tokens=chat_tokens,visible_prompt=request['prompt'])
+                        answer=self.client.chat(session,prompt,max_tokens=chat_tokens,visible_prompt=request['prompt'],
+                            continue_output=route=='conversation',cancelled=cancelled)
                         if route!='conversation':
                             answer+='\n\nCollaborative review was not run (context, gaming priority or council availability). No online research or job execution was performed by this route.'
                 elif large_spec:
