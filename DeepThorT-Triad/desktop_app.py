@@ -7466,6 +7466,7 @@ class DeepThorTDesktop(tk.Tk):
                     original=master_for_job(j,self.conversations,self.hierarchies,self.specifications)
                     from deepthort_local.specification_amendments import root_request_for_job
                     amendments=self.conversations.amendment_history(root_request_for_job(j,self.conversations))
+                    choice=None
                     if explicit_order and not retry_requested and len(ready_options)>1:
                         from deepthort_local.worker_selection import choose
                         def selection_stopped():
@@ -7495,7 +7496,7 @@ class DeepThorTDesktop(tk.Tk):
                             self.events.put(('log',f'Job #{jobid}: no active source grant; manual review only.'))
                         else:
                             assignment,contract=self.project_assignments.begin(current,steps,step,original,amendments,
-                                STATE/'project-grants',enabled=True)
+                                STATE/'project-grants',enabled=True,**({'selection':choice} if choice is not None else {}))
                             self._project_attempts[jobid]=assignment
                             from deepthort_local.project_assignments import ProjectRoleClient
                             def worker_report(report):
