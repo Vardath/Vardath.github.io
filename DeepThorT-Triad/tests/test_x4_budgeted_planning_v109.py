@@ -65,6 +65,7 @@ class BudgetedPlanningTests(unittest.TestCase):
             (w/'turret'/'macros'/'turret_gen_m_laser_macro.xml').write_text('<macros><macro name="turret_gen_m_laser_macro"/></macros>')
             game=root/'X4 Foundations';game.mkdir();(game/'X4.exe').write_bytes(b'x4')
             with patch.object(appmod,'ROOT',app_root),patch.object(appmod,'STATE',app_root/'state'), \
+                 patch.object(appmod,'MAX_PLAN_ATTEMPTS',1), \
                  patch.object(appmod.DeepThorTDesktop,'_refresh_inventory',lambda self:None), \
                  patch.object(appmod.DeepThorTDesktop,'_auto_start_if_installed',lambda self:None), \
                  patch.object(appmod,'x4_evidence_for_prompt',return_value=EVIDENCE), \
