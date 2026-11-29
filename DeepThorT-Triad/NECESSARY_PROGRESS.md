@@ -13,7 +13,7 @@ The register now includes a mandatory nine-step development protocol. At every c
 | 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
 | 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Green and merged: run 46254751008, main `106b4fa3e88c070a1d54140bd244ab401272a8bb`. |
 | 3 | N04 remaining existing tool contracts and natural-language invocation | N04 G3 green and merged; remaining specialist breadth and native semantic acceptance tracked for N10. |
-| 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | N05 A/B green and merged; active N05 C — stable indexed recovery identity across rotating targets. N06–N09 queued below. |
+| 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | N05 A–C green and merged; active N06 A — exact independent council evidence and prompt identity. N07–N09 queued below. |
 | 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
 | 6 | N10 installed end-to-end acceptance, then N11 consolidation | Queued; no premature completion or packaging. |
 
@@ -255,8 +255,8 @@ User requests preparation of remaining work and automatic merging after GitHub a
 | Ordered work | Intended production focus and gate | State |
 |---|---|---|
 | N05 B | Adaptive ordinary output budget and evidence-directed Granite alternative | Green and merged |
-| N05 C | Stable indexed recovery identity across rotating X4 correction targets | Candidate; CI pending |
-| N06 | Trace existing Sentinel review, recovery council and task execution checkpoints; fix observed stagnation, independent evidence review, strategy change and recovery/receipt reconciliation | Queued after N05 |
+| N05 C | Stable indexed recovery identity across rotating X4 correction targets | Green and merged |
+| N06 | A: exact independent council evidence and prompt identity; further review of recovery and execution checkpoints follows | A candidate; CI pending |
 | N07 | Trace conversation and job memory duty, scoped recall, cross-project transfer, ranking and checkpoint application; repair observed retrieval or nonblocking handoff faults | Queued after N06 |
 | N08 | Audit Granite and Gemma independent preparation, tool contracts, dependency notices and actual task/artifact handoffs; repair existing roles, not add tools/models | Queued after N07 |
 | N09 | Trace existing job/task graphs, action authority, actual output/test evidence, failure isolation, self-development and update packaging; repair end-to-end production gaps | Queued after N08 |
@@ -273,3 +273,11 @@ PR #420, exact head cf2c2340a712b2e08d7f4ffe8b95d018586ff1da, run 46308190748: s
 ## N05 C — stable indexed recovery identity candidate
 
 The X4 indexed section prompt rotates its target using the persisted attempt count. The recovery identity previously hashed this rotating prompt, so the same section, source, evidence and proposals could acquire a new recovery epoch on every retry. That defeated durable failure counting and Granite alternative selection. Preserve the rotating actual prompt but reconstruct the identity packet with target rotation normalized to zero; retain exact project, inspected evidence, source, prior proposals and amendments. Non-X4 and variant paths retain their existing identity rules. Real SQLite regression drives the production indexed planner through two failed rotating targets, reopens the store, checks Granite on the next attempt, then confirms changed inspection evidence resets the strategy without approving or writing any project file. Changes: specification_library.py, test_source_backed_planning_v57.py. Candidate base f848b1da3c45eebab91348a7479484ea528a070e. CI pending. After green, audit remaining N05 evidence and advance to N06 Sentinel recovery; do not claim native intelligence acceptance from scripted responses.
+
+## N05 C — green and merged
+
+PR #421, exact head 568fb8e80926a298537db4cfdf1816d970de5bf9, run 46308602236: scope, source and native Windows all passed; base matched main. Squash-merged at 311c28cdb9685e7a1b4b7638f804e2f14b6a02c2. N05 source repairs A–C verified; native model effectiveness and real multi-section project acceptance remain outstanding under N10.
+
+## N06 A — exact independent council evidence and prompt identity candidate
+
+Existing council caching keyed the evidence envelope, role/model/runtime/doctrine and token budget, but not the exact review prompt. When callers supplied a changed prompt under the same evidence identity, the cache rejected fresh review indefinitely instead of obtaining a distinct verdict. Bind the exact prompt SHA to the new cache key and durable exchange ID; retain old stored records without reusing obsolete cache identities. Also hash full gaps, saved intentions and inspection evidence in the legacy deliberation path rather than prefix previews; a changed source digest outside the preview must invalidate advice. Concurrent identical requests now return the durable stored verdict, not a losing unpersisted answer. This is a cache/evidence integrity repair, not proof of Sentinel's reasoning quality; input previews remain bounded and advice is not verification or permission. Tests exercise fresh distinct Sentinel verdicts under a shared caller identity, persistent cache reuse after reopening, and changes beyond an inspection preview. Changes: reasoning_council.py and test_neural_council_and_x4_refs_v50.py. Base 311c28cdb9685e7a1b4b7638f804e2f14b6a02c2. CI pending; shared review path retains applicable integration gates. Next audit independent verdict completeness, actual failure-driven recovery and native Qwen3 reasoning-mode selection per N06. No new model, tool, feature or installer.
