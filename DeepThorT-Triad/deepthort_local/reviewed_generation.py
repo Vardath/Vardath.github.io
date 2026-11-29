@@ -23,6 +23,7 @@ def generate_reviewed(client,session,prompt,review,*,max_chars=7500,
         raise ValueError('Invalid generation output budget')
     original=prompt
     seen={}
+    rejected={}
     feedback=''
     previous_problem=None
     repetitions=0
@@ -51,13 +52,17 @@ def generate_reviewed(client,session,prompt,review,*,max_chars=7500,
             problem='Output format rejected: '+str(exc)
         else:
             fingerprint=sha(candidate)
-            try:
-                review(candidate)
-            except SpecificationRejected as exc:
-                problem=str(exc)
+            if fingerprint in rejected:
+                problem=rejected[fingerprint]
             else:
-                if cancelled and cancelled():raise SpecificationRejected('Reviewed generation cancelled')
-                return candidate
+                try:
+                    review(candidate)
+                except SpecificationRejected as exc:
+                    problem=str(exc)
+                    rejected[fingerprint]=problem
+                else:
+                    if cancelled and cancelled():raise SpecificationRejected('Reviewed generation cancelled')
+                    return candidate
         if stage:stage(f'Candidate {n} rejected; correcting from review evidence')
         repetitions=repetitions+1 if problem==previous_problem else 1
         previous_problem=problem
