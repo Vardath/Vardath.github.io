@@ -117,26 +117,53 @@ class DevelopmentCycleTests(unittest.TestCase):
         self.assertEqual(DevelopmentCycleStore(self.store.path).interrupted(),[37])
         self.assertEqual(self.store.pending_repairs(),[])
 
-    def test_no_beyond_test_budget(self):
-        for attempt in range(MAX_TEST_ATTEMPTS):
-            if attempt:
-                self.store.claim_repair(37)
-                self.store.finish_repair(37,'main.py','a'*64)
-            self.store.begin_test(self.job,self.steps,self.cmd)
-            state=self.store.finish_test(37,1,False,['AssertionError'])
+    def test_identical_failure_without_source_change_blocks(self):
+        self.store.begin_test(self.job,self.steps,self.cmd)
+        self.store.finish_test(37,1,False,['AssertionError'])
+        self.store.claim_repair(37)
+        self.store.finish_repair(37,'main.py','a'*64)
+        self.store.begin_test(self.job,self.steps,self.cmd)
+        state=self.store.finish_test(37,1,False,['AssertionError'])
         self.assertEqual(state['phase'],'needs_attention')
-        self.assertEqual(state['tests'],MAX_TEST_ATTEMPTS)
+        self.assertEqual(state['tests'],2)
         with self.assertRaises(CycleError):self.store.begin_test(self.job,self.steps,self.cmd)
 
-    def test_repair_limit_and_source_fingerprint(self):
+    def test_progress_can_continue_beyond_old_test_quota(self):
+        for i in range(6):
+            if i:
+                self.store.claim_repair(37)
+                (self.project/'main.py').write_text(f'def add(a,b): return {i}\n','utf-8')
+                self.store.finish_repair(37,'main.py','a'*64)
+            self.store.begin_test(self.job,self.steps,self.cmd)
+            state=self.store.finish_test(37,1,False,[f'AssertionError: distinct failure {i}'])
+            self.assertEqual(state['phase'],'repair_ready')
+        self.assertEqual(state['tests'],6)
+
+    def test_repair_receipts_continue_beyond_old_per_file_quota(self):
         self.job['state']='running'
-        for i in range(MAX_REPAIR_ATTEMPTS):
+        for i in range(5):
             auth=authorize_repair(self.grants,self.job,self.steps,self.steps[0],enabled=True)
             apply_approved_file(self.project,'main.py',f'def add(a,b): return {i+7}\n',
                                 self.backups,expected_existing_sha=auth['before_sha256'])
-            record_repair(self.grants,self.job,self.steps,self.steps[0],enabled=True)
-        with self.assertRaises(GrantError):
-            authorize_repair(self.grants,self.job,self.steps,self.steps[0],enabled=True)
+            receipt=record_repair(self.grants,self.job,self.steps,self.steps[0],enabled=True)
+            self.assertEqual(receipt['repair_count'],i+1)
+
+    def test_large_source_repair_preserves_other_bytes(self):
+        prefix='# unrelated baseline\n'*400
+        target='def add(a,b):\n    return a-b\n'
+        suffix='\n# preserve this too\n'
+        source=prefix+target+suffix
+        (self.project/'main.py').write_text(source,'utf-8')
+        diagnostic='Traceback\n  File "main.py", line 402, in add\nAssertionError'
+        prompt, candidates=build_repair_prompt(self.job,self.steps,diagnostic)
+        self.assertIn('EDITABLE SPAN',prompt)
+        self.assertNotIn(prefix,prompt)
+        replacement='def add(a,b):\n    return a+b\n'
+        path, code=parse_repair_response(json.dumps({'path':'main.py','code':replacement}),candidates)
+        self.assertEqual(path,'main.py')
+        self.assertEqual(code,prefix+replacement+suffix)
+        with self.assertRaises(CycleError):
+            parse_repair_response(json.dumps({'path':'main.py','code':'def broken('}),candidates)
 
     def test_external_modification_never_auto_overwritten(self):
         self.job['state']='running'
