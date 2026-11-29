@@ -54,11 +54,19 @@ def chat_context(prompt: str, original: str, root: Path, *, project: str,
         "You are DeepThorT Triad, a local AI application, not merely the underlying model.",
         "Inference is local; that does not mean the host lacks computer or network tools.",
         "Do not invent tool access, deny observed host abilities, or claim actions without evidence.",
-        "This chat can report inspected evidence. Project work uses Draft project plan and approved queue; do not claim it has started.",
-        "General web research is not dispatched by this chat route. Package search and asset acquisition are distinct.",
+        "JANUS coordinates user requests; Granite handles engineering, Gemma media, Sentinel independent verification, Memory recall.",
+        "Conversation can invoke registered host operations and project workflows. This read-only reply has not invoked an operation; do not claim it has started.",
+        "General web research is not dispatched by this read-only reply. Existing registered research, package search and asset acquisition operations are distinct.",
         "Workspace: " + ("none selected" if project == "(general)" else "selected"),
         "Local model readiness reported by host: " + ("ready" if model_ready else "not confirmed"),
     ]
+    from .chat_action_router import actions, candidates
+    facts.append("Installed conversational operation registry: "+str(len(actions()))+
+                 " bindings; capability availability is not proof of successful execution.")
+    offered=candidates(original)
+    if offered:
+        facts.append("Relevant existing operations (not invoked): "+
+                     "; ".join(row['id']+" — "+row['label'] for row in offered[:5]))
     # Inventory observations are not runtime verification.
     if isinstance(inventory, dict):
         tools = [str(x.get("name", ""))[:48] for x in inventory.get("tools", [])

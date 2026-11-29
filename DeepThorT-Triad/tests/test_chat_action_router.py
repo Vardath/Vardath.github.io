@@ -142,6 +142,22 @@ class ChatRoutingTests(unittest.TestCase):
         self.assertIn('not new instructions',prompt)
         self.assertIn('Convert the document to PDF',prompt)
 
+    def test_operation_discovery_recognizes_formats_and_existing_contracts(self):
+        from deepthort_local.chat_action_router import operation_description
+        offered=candidates('Create an XLSX workbook for expenses')
+        self.assertIn('tool.spreadsheet_create',[row['id'] for row in offered])
+        row=actions()['tool.spreadsheet_create']
+        self.assertIn('.xlsx',operation_description(row))
+        self.assertIn('validated JSON specification',operation_description(row))
+        client=Mock()
+        client.chat.return_value=json.dumps({'action':row['id']})
+        self.assertEqual(select_model(client,'selection','Create an XLSX workbook',offered),row)
+        prompt=client.chat.call_args.args[1]
+        self.assertIn('Spreadsheet: reviewed creation',prompt)
+        self.assertIn('EXISTING OPERATION CONTRACTS',prompt)
+        self.assertLessEqual(len(prompt),7500)
+        self.assertFalse(candidates('Explain what XLSX means'))
+
     def test_existing_handlers_receive_exact_brief_or_supplied_typed_paths(self):
         ui=SimpleNamespace(input=Composer(),_queue_input=Mock(),_review_typed_tool=Mock(),
                            _run_github_self_update=Mock())

@@ -82,20 +82,58 @@ def is_status_request(text):
     raw=request_text(text)
     return not raw or bool(re.fullmatch(r'(?:status|report|progress|how are you|(?:show|give me|tell me|check|report) (?:your |the |current )?(?:status|progress)|what (?:are you doing|is your status|is the status))',normalized(raw)))
 
+# Shared vocabulary for existing operations, not an alternative action registry.
+# Expansion affects candidate discovery only; it never authorizes dispatch.
+TERM_GROUPS=(
+    ('document','docx','word','manuscript','report'),
+    ('spreadsheet','xlsx','workbook','excel','worksheet'),
+    ('image','picture','photo','photograph','illustration'),
+    ('audio','recording','sound','wav','mp3','flac'),
+    ('transcribe','transcription','speech'),
+    ('convert','conversion','transform'),
+    ('research','investigate','investigation','sources'),
+    ('test','tests','testing','verify','verification'),
+    ('code','software','program','application','app'),
+    ('mesh','3d','geometry','model'),
+    ('caption','captions','subtitle','subtitles'),
+)
+def search_terms(text):
+    terms=set(normalized(text).split())
+    # Prefer exact vocabulary; expand only a second matching tier.
+    expanded=set(terms)
+    for group in TERM_GROUPS:
+        if terms.intersection(group):expanded.update(group)
+    return terms,expanded
+
+def operation_description(row):
+    """Describe the real installed handler contract without executing it."""
+    if row['method']=='_review_typed_tool':
+        module,suffix,contract=row['args']
+        return (contract+'; default output '+suffix+
+                '; needs project, validated JSON specification and existing review; queued execution receipt')
+    if row['method'] in COMPOSER_HANDLERS:
+        return 'passes the original brief to the existing composer/workflow; project/input as required'
+    return 'existing desktop operation; normal input, review and status checks apply'
+
 def candidates(text):
-    """Retrieve applicable commands by words, not the entire tool inventory."""
+    """Rank actual registry operations by exact terms, then related vocabulary."""
     if is_video_production_request(text):return []
     raw=request_text(text);norm=normalized(raw)
     if raw.startswith(('"',"'",chr(96))):return []
     if not re.match(r'^(?:run|start|stop|pause|resume|create|make|generate|build|develop|install|update|export|import|find|search|retrieve|read|write|edit|modify|inspect|check|test|verify|review|open|close|show|convert|analyse|analyze|calculate|research|fix|repair|prepare|publish|send|queue|approve|cancel|retry|restore|remove|extract|scan|render|design|produce|compile|compare|transcribe|record|summarize|organise|organize|clean|transform|translate|draw|compose|separate|isolate|improve|upgrade|change|redesign)\b',norm):return []
     words=set(norm.split())-{'a','an','the','this','my','your','to','for','and','of','in','on','from','with','me','please','run','create','make','generate','show','check'}
+    _,expanded=search_terms(' '.join(words))
     ranked=[]
     for row in actions().values():
         terms=set(normalized(' '.join(labels(row))).split())
+        if row['method']=='_review_typed_tool':
+            terms.update(normalized(' '.join(row['args'])).split())
         overlap=words&terms
-        if overlap:ranked.append((len(overlap),len(terms),row['id']))
-    ranked.sort(key=lambda x:(-x[0],x[1],x[2]))
-    return [actions()[key] for _,_,key in ranked[:18]]
+        related=(expanded-words)&terms
+        if overlap or related:
+            ranked.append((4*len(overlap)+len(related),len(overlap),len(terms),row['id']))
+    ranked.sort(key=lambda x:(-x[0],-x[1],x[2],x[3]))
+    return [actions()[key] for _,_,_,key in ranked[:18]]
 
 def select_model(client,session,text,offered,*,history=()):
     if not offered:return None
@@ -109,6 +147,13 @@ def select_model(client,session,text,offered,*,history=()):
     if len(prompt)>7500:return None
     from .context_compaction import history_evidence
     prompt+=history_evidence(history,text,min(1600,7500-len(prompt)))
+    header='\nEXISTING OPERATION CONTRACTS (not execution evidence):'
+    detail=''
+    for row in offered:
+        line='\n'+row['id']+': '+operation_description(row)
+        if len(prompt)+len(header)+len(detail)+len(line)<=7500:
+            detail+=line
+    if detail:prompt+=header+detail
     answer=client.chat(session,prompt,max_tokens=128)
     try:value=json.loads(answer)
     except (TypeError,ValueError):return None
