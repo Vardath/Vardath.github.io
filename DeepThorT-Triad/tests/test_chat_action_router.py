@@ -331,6 +331,37 @@ class ChatRoutingTests(unittest.TestCase):
         self.assertEqual(ui.input.text,'Create a Word document about the project')
         self.assertEqual(ui.attachments,['unsent.txt'])
 
+    def test_direction_specific_weight_conversion_uses_existing_validator(self):
+        client=Mock()
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            # Only fixture files: no production model, loading or conversion.
+            for name in ('fixture.npz','fixture.safetensors'):
+                (root/name).write_bytes(b'input fixture')
+            for ident,src,dst,target in (
+                ('tool.model_format_conversion','fixture.npz','new.safetensors','safetensors'),
+                ('tool.model_format_export','fixture.safetensors','new.npz','npz'),
+            ):
+                with self.subTest(ident=ident):
+                    row=actions()[ident]
+                    client.chat.return_value=json.dumps({'spec':{'weights':src},'output':dst})
+                    self.assertEqual(prepare_typed(client,'spec',row,'Convert the project weights',
+                        folder,[src])['output'],dst)
+                    packet=client.chat.call_args.args[1]
+                    self.assertIn('Fixed target: '+target,packet)
+                    self.assertIn(src,packet)
+                    self.assertFalse((root/dst).exists())
+                    client.chat.return_value=json.dumps({'spec':{'weights':dst},'output':dst})
+                    with self.assertRaisesRegex(ValueError,'Wrong input format'):
+                        prepare_typed(client,'spec',row,'Convert the project weights',folder)
+                    client.chat.return_value=json.dumps({'spec':{'weights':'missing'+Path(src).suffix},'output':dst})
+                    with self.assertRaisesRegex(ValueError,'Input file missing'):
+                        prepare_typed(client,'spec',row,'Convert the project weights',folder)
+                    client.chat.return_value=json.dumps({'spec':{'weights':src},'output':dst})
+                    with self.assertRaisesRegex(ValueError,'Protected or unsafe'):
+                        prepare_typed(client,'spec',row,'Convert the project weights',folder,exclude=[src])
+            self.assertEqual(sorted(x.name for x in root.iterdir()),['fixture.npz','fixture.safetensors'])
+
     def test_actual_desktop_send_invokes_existing_test_button_without_inference(self):
         import desktop_app as app
         with tempfile.TemporaryDirectory() as folder:
