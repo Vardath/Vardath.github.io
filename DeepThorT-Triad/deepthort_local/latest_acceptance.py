@@ -65,6 +65,20 @@ def check_record(name: str, status: str, detail: str, *, evidence: dict | None =
                                        'individual_results','concurrent_results','serial_memory_mode','memory_retries','collaboration_stages','artifact_sha256','production_stages','memory_cases','benchmark_results','benchmark_runtime'}}}
 
 
+def guarded_native_probe(probe,*,cancelled,gaming):
+    """A resource-policy deferral is not a failed backend or a user cancellation."""
+    if cancelled.is_set():return {'status':'cancelled','detail':'User stopped the latest test'}
+    if gaming():return {'status':'blocked','detail':'Gaming priority active; native check not started'}
+    try:result=probe()
+    except Exception:
+        if cancelled.is_set():return {'status':'cancelled','detail':'User stopped the native check'}
+        if gaming():return {'status':'blocked','detail':'Gaming priority activated during native check'}
+        raise
+    if result.get('status') in ('cancelled','failed') and not cancelled.is_set() and gaming():
+        return dict(result,status='blocked',detail='Gaming priority interrupted native check: '+str(result.get('detail','')))
+    return result
+
+
 def run_checks(definition: dict, checks: dict[str, Callable[[], dict]],
                *, cancelled=None, notify=None, clock=None, checkpoint=None) -> dict:
     """Run fixed probes in manifest order; isolate per-probe failures.
