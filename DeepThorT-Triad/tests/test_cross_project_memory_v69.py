@@ -72,7 +72,9 @@ class CrossProjectMemoryTests(unittest.TestCase):
     def test_cross_excerpt_bounds_and_ties(self):
         from deepthort_local.conversation_memory import _cross_excerpt, CROSS_SOURCE_CHARS
         words={'vessel','ownership'}
-        self.assertIsNone(_cross_excerpt('x'*CROSS_SOURCE_CHARS+' vessel ownership',words))
+        hit=_cross_excerpt('x'*CROSS_SOURCE_CHARS+' vessel ownership',words)
+        self.assertIsNotNone(hit)
+        self.assertIn('vessel ownership',hit[2])
         self.assertEqual(_cross_excerpt('vessel ownership '+'x '*300+' vessel ownership',words)[1],0)
     def test_general_and_non_planning_scope_not_expanded(self):
         from deepthort_local.conversation_memory import _candidates,_scope
