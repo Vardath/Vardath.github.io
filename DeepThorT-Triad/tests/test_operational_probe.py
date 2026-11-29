@@ -16,7 +16,8 @@ class Fixture:
         return json.dumps({'files':[{'path':'settings.json','description':'Set integer count to 7'}]})
     def chat_as(self,role,session,prompt,max_tokens):
         self.calls.append(role)
-        return '{"verdict":"ACCEPT","reason":"Exact requested file and count."}'
+        # The production PLAN guard expects its first line to be the verdict.
+        return 'ACCEPT\nExact requested file and count.'
 
 class OperationalProbeTests(unittest.TestCase):
     def test_actual_planner_review_queue_helpers_accept_serial_mode(self):
