@@ -5018,9 +5018,16 @@ class DeepThorTDesktop(tk.Tk):
                     if request['mode']=='draft_plan' and not large_spec:
                         self.events.put(('conversation_stage',ident,'Selecting verified X4 evidence within the model context limit'))
                         original_evidence=x4_evidence_for_prompt(report)
-                        prompt=build_budgeted_plan_prompt(
-                            prompt,self.inventory,x4_evidence=original_evidence,
-                            max_chars=MAX_INFERENCE_PROMPT)
+                        try:
+                            prompt=build_budgeted_plan_prompt(
+                                prompt,self.inventory,x4_evidence=original_evidence,
+                                max_chars=MAX_INFERENCE_PROMPT)
+                        except PlanError:
+                            if paths or pictures:raise
+                            # All budgeted-plan failures here mean that the
+                            # complete request plus required X4 evidence cannot fit.
+                            large_spec=True
+                            prompt=original
                         record(STATE,'desktop','x4_plan_evidence_budgeted',
                                request_id=ident,model_input_characters=len(prompt),
                                verified_evidence_characters=len(original_evidence),
@@ -5053,7 +5060,11 @@ class DeepThorTDesktop(tk.Tk):
                         finally:
                             if advisor is not None:advisor.release()
                 if not large_spec and len(prompt)>MAX_INFERENCE_PROMPT:
-                    raise ValueError(f'Model input of {len(prompt):,} characters exceeds {MAX_INFERENCE_PROMPT:,}; original is saved')
+                    if request['mode']=='draft_plan' and not paths and not pictures:
+                        large_spec=True
+                        prompt=original
+                    else:
+                        raise ValueError(f'Model input of {len(prompt):,} characters exceeds {MAX_INFERENCE_PROMPT:,}; original is saved')
                 if cancelled():return
                 session=request['chat_id'] if request['mode']=='chat' else f'plan-{ident}-{request["chat_id"]}'
                 self.events.put(('conversation_stage',ident,'Waiting for local model inference (response not yet returned)'))
