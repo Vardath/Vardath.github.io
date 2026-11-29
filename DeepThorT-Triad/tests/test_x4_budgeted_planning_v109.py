@@ -75,7 +75,8 @@ class BudgetedPlanningTests(unittest.TestCase):
                     # Request longer than an ordinary prompt but still reasonable.
                     req=ui.conversations.submit(ui.current_chat,str(project),'draft_plan',SPEC)
                     captured=[]
-                    ui.client.chat=lambda session,prompt,**kw: captured.append(prompt) or '{"files":[]}'
+                    # Production draft planning now uses the dedicated JANUS client.
+                    ui.planner_client.chat=lambda session,prompt,**kw: captured.append(prompt) or '{"files":[]}'
                     ui._execute_conversation(ui.conversations.get(req))
                     deadline=time.monotonic()+5
                     while not captured and time.monotonic()<deadline:
