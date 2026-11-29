@@ -108,6 +108,8 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
     existing=store.get(ident,code_sha)
     if existing:return existing
     _,rows,_,_=hierarchies._checked(index,ident,request['prompt'])
+    from .production_intent import is_complete_project_request
+    complete_project=is_complete_project_request(request['prompt'])
     tasks={}
     for ordinal,start,end,section_sha,_,plan_json in rows:
         if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
@@ -121,6 +123,11 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
             prompt=('JANUS: assess this exact specification section for required external-tool artifact work NOT '
                     'already represented by the code-file plan. Examples include mesh conversion, raster textures, '
                     'rendering, packaging. Do not invent requirements or treat ordinary code as an external artifact. '
+                    + ('For a complete product request, consider the actual runnable or installable deliverable for the stated platform, '
+                       'and any media, audio, data or conversion needed for the requested functionality. Include implied necessary outputs '
+                       'not already produced by the code plan; omit optional embellishments and existing usable assets. '
+                       'Do not assume a platform, engine, format or packaging requirement that the user did not specify or that the plan does not establish. '
+                       if complete_project else '')+
                     'Return ONLY JSON {"artifacts":[{"after":0,"goal":"specific required operation","output":"relative/file"}]}. '
                     'Optional acceptance object ONLY for explicitly requested measurable properties: PNG/DDS width,height; '
                     'PNG min_visible_pixels,min_distinct_visible_colors (8-bit noninterlaced, max 1048576 pixels, distinct count capped at 256); '

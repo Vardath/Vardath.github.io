@@ -164,7 +164,31 @@ def desktop_chat_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False):
+PRODUCTION_PATHS={ROOT+'deepthort_local/production_intent.py',ROOT+'deepthort_local/mixed_roadmap.py'}
+PRODUCTION_TESTS=DESKTOP_PLANNING_TESTS|frozenset({
+    'test_production_intent.py','test_mixed_roadmap_v61.py','test_roadmap_runs_v61.py',
+    'test_roadmap_tool_bridge_v61.py','test_roadmap_import_gate_v61.py','test_conversation_workflow.py'})
+
+def desktop_production_signature(source):
+    source=desktop_planning_signature(source)
+    if source is None:return None
+    start="            action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)\n"
+    end="        if mode=='chat' and self._is_local_diagnostic_request(prompt):"
+    if source.count(start)!=1 or source.count(end)!=1:return None
+    i=source.index(start)+len(start);j=source.index(end,i)
+    return source[:i]+'<complete-project-entry>\n'+source[j:]
+
+def desktop_production_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_production_signature(version(base))
+        new=desktop_production_signature(version(head))
+        return old is not None and old==new
+    except (OSError,ValueError,subprocess.SubprocessError):return False
+
+def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -176,6 +200,8 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(CI_TESTS)
         elif path in GUI:
             gui=True
+        elif path in PRODUCTION_PATHS or (path==ROOT+'desktop_app.py' and desktop_production):
+            selected.update(PRODUCTION_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_chat:
             selected.update(CHAT_ROUTING_TESTS)
         elif path in CHAT_ROUTING_PATHS:
@@ -188,7 +214,7 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
@@ -211,7 +237,8 @@ def select_diff(base,head):
     desktop=ROOT+'desktop_app.py' in paths
     return select(paths,desktop_planning=desktop and desktop_planning_only(base,head),
         desktop_operational=desktop and desktop_operational_only(base,head),
-        desktop_chat=desktop and desktop_chat_only(base,head))
+        desktop_chat=desktop and desktop_chat_only(base,head),
+        desktop_production=desktop and bool(PRODUCTION_PATHS.intersection(paths)) and desktop_production_only(base,head))
 
 def detect(base,head):
     try:return select_diff(base,head)[0]
