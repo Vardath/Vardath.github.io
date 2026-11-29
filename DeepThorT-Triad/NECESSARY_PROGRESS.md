@@ -10,8 +10,8 @@ The register now includes a mandatory nine-step development protocol. At every c
 
 | Queue order | Pass / dependency | State at 29 November 2026 handover update |
 |---|---|---|
-| 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Active verification: scope and Windows green; source at FFmpeg provisioning. Check current run before any merge. |
-| 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Documentation prepared separately; verify the updated documentation head, reconcile progress with merged #407, then merge. |
+| 1 | N04 B — PR #407, head `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408 | Green and squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`; all required checks passed. |
+| 2 | Reasoning and workflow handover — PR #408, dependent merge after #407 | Active documentation-only reconciliation after #407 merge; verify current head before merging. |
 | 3 | N04 remaining existing tool contracts and natural-language invocation | Queued; inspect source and identify smallest remaining repair after #407 and handover merge. |
 | 4 | N05 planning reliability → N06 Sentinel → N07 Memory → N08 Granite/Gemma → N09 actual autonomous execution | Queued in dependency order. Split into manageable green-gated passes. |
 | 5 | N09-R01 → R02 → R03 → R04 → R05 → R06 → R07 → R08 → R09 | Queued after repaired production baseline; follow register's dependency/acceptance details. R09 conditional on measured benefit. |
@@ -22,7 +22,7 @@ This is a resume snapshot, not permanently current GitHub status. Recheck on eac
 ### Resume state at this handover
 
 - N01, N02 A–C, N03 A–B and N04 A: green and merged, through main commit `b15bc3b8efdbbf5f3c5a303b0c32fe58f5f412b5` (PR #406). Physical installed native intelligence and game-present acceptance still outstanding. Existing 365 operation bindings preserved.
-- N04 B: PR #407, candidate `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408. At handover scope and native Windows passed; source was still provisioning FFmpeg. Check current status, fix any failures and merge only when all required jobs succeed. The current repair fixes actual FLAC/MP3 typed preparation, not a new capability.
+- N04 B: PR #407, candidate `a88f27c5ead3a680e7393add18edc36126273ef7`, run 46253543408. Scope, source and native Windows all passed; squash-merged at `f560ab5cbe47ef057178b984227f2ed543a0ce27`. Source provisioning was unusually delayed; final checks passed without cancelling/restarting. The repair fixes actual FLAC/MP3 typed preparation, not a new capability. Installed native semantic acceptance remains outstanding.
 - Next after N04 B: inspect remaining N04 gaps (all existing tool contracts, supported formats, exact inputs/prerequisites, specialist selection and genuine natural-language invocation); finish necessary repair work N05–N09 in order. Do not confuse structural CI success with installed model behavior. Preserve existing chat-to-tool/complete-project paths, approvals and role separation.
 - New user authorization: add nine advanced reasoning mechanisms to the existing architecture, not more models or UI. These are N09-R01 through N09-R09, staged after the repaired production baseline, then included in N10 live evaluation and N11 consolidation. Existing mechanisms may be repaired earlier under the appropriate N05–N09 item. No reasoning code has been added in this documentation pass. All nine entries are pending audit/implementation and native acceptance.
 
