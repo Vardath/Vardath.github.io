@@ -57,6 +57,15 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(set(tests),scope.DESKTOP_PLANNING_TESTS)
         for name in tests:self.assertTrue((Path(__file__).parent/name).is_file(),name)
 
+    def test_roadmap_recipe_authority_scope(self):
+        paths=[scope.ROOT+'desktop_app.py',scope.ROOT+'deepthort_local/roadmap_recipe_authority.py']
+        with patch.object(scope,'changed_paths',return_value=paths), \
+             patch.object(scope,'desktop_roadmap_authority_only',return_value=True):
+            mode,tests=scope.select_diff('base','head')
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.ROADMAP_AUTHORITY_TESTS)
+        self.assertNotIn('test_video_render_v30.py',tests)
+
     def test_complete_project_scope_does_not_repeat_video_or_unrelated_suites(self):
         paths=[scope.ROOT+'desktop_app.py',scope.ROOT+'deepthort_local/production_intent.py']
         with patch.object(scope,'changed_paths',return_value=paths), \

@@ -188,7 +188,32 @@ def desktop_production_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False):
+ROADMAP_AUTHORITY_PATHS={ROOT+'deepthort_local/roadmap_recipe_authority.py',ROOT+'deepthort_local/roadmap_runs.py'}
+ROADMAP_AUTHORITY_TESTS=frozenset({
+    'test_roadmap_recipe_authority.py','test_roadmap_runs_v61.py','test_roadmap_tool_bridge_v61.py',
+    'test_roadmap_import_gate_v61.py','test_mixed_roadmap_v61.py','test_tool_workflows_v61.py',
+    'test_conversation_workflow.py','test_production_intent.py'})
+
+def desktop_roadmap_authority_signature(source):
+    # Exclude only the two roadmap methods and approval entry point.
+    tree=ast.parse(source)
+    cls=next((x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='DeepThorTDesktop'),None)
+    if cls is None:return None
+    names={'_roadmap_automation','_advance_approved_roadmap','_approve_conversation_plan'}
+    cls.body=[x for x in cls.body if not (isinstance(x,ast.FunctionDef) and x.name in names)]
+    return ast.dump(tree,include_attributes=False)
+
+def desktop_roadmap_authority_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_roadmap_authority_signature(version(base))
+        new=desktop_roadmap_authority_signature(version(head))
+        return old is not None and old==new
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
+def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -200,6 +225,8 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(CI_TESTS)
         elif path in GUI:
             gui=True
+        elif path in ROADMAP_AUTHORITY_PATHS or (path==ROOT+'desktop_app.py' and desktop_roadmap_authority):
+            selected.update(ROADMAP_AUTHORITY_TESTS)
         elif path in PRODUCTION_PATHS or (path==ROOT+'desktop_app.py' and desktop_production):
             selected.update(PRODUCTION_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_chat:
@@ -214,7 +241,7 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
@@ -238,7 +265,8 @@ def select_diff(base,head):
     return select(paths,desktop_planning=desktop and desktop_planning_only(base,head),
         desktop_operational=desktop and desktop_operational_only(base,head),
         desktop_chat=desktop and desktop_chat_only(base,head),
-        desktop_production=desktop and bool(PRODUCTION_PATHS.intersection(paths)) and desktop_production_only(base,head))
+        desktop_production=desktop and bool(PRODUCTION_PATHS.intersection(paths)) and desktop_production_only(base,head),
+        desktop_roadmap_authority=desktop and bool(ROADMAP_AUTHORITY_PATHS.intersection(paths)) and desktop_roadmap_authority_only(base,head))
 
 def detect(base,head):
     try:return select_diff(base,head)[0]
