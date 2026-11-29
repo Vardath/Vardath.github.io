@@ -12,6 +12,7 @@ on:
       - 'Scratch-Chat/data/original_cc0_multiturn_20261124.jsonl'
       - 'Scratch-Chat/capability/dialogue_acceptance.py'
       - 'Scratch-Chat/capability/modern_train.py'
+      - 'Scratch-Chat/capability/train_instruct.py'
       - 'Scratch-Chat/capability/deepthort_bridge.py'
       - 'Scratch-Chat/tests/test_dialogue_corpus.py'
       - 'Scratch-Chat/tests/test_dialogue_evaluation_binding.py'
@@ -47,6 +48,10 @@ jobs:
           python -m capability.prepare_dialogue_splits data/original_cc0_multiturn_20261124.jsonl data/repaired-splits --seed original-cc0-20261124
           python -m capability.prepare_chat_training data/repaired-splits data/dialogue-smoke > dialogue-chat-conversion.json
           python -m capability.dialogue_tokenizer --corpus data/dialogue-smoke --output data/dialogue-smoke/tokenizer.json > dialogue-tokenizer-provenance.json
+      - name: Record experiment provenance
+        run: |
+          git rev-parse HEAD > dialogue-commit.txt
+          python -m pip freeze > dialogue-environment.txt
       - name: Train separate random-initialized dialogue checkpoint
         run: |
           python -m capability.modern_train train --corpus data/dialogue-smoke --tokenizer data/dialogue-smoke/tokenizer.json --checkpoint checkpoints/dialogue-smoke.pt --steps 80 --width 64 --layers 2 --heads 4 --context-size 128 --seq-len 16 --batch 2 --grad-accum 1 --threads 2 --save-every 40 --eval-every 40 --min-train-tokens 0 --quiet > dialogue-smoke-train.json
@@ -96,3 +101,5 @@ jobs:
             Scratch-Chat/dialogue-smoke-evaluation.json
             Scratch-Chat/dialogue-acceptance.json
             Scratch-Chat/dialogue-transport.json
+            Scratch-Chat/dialogue-commit.txt
+            Scratch-Chat/dialogue-environment.txt
