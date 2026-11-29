@@ -16,3 +16,7 @@ User diagnostic: 29 November 2026 17:10 local. Latest test had 9/17 checks passe
 - Remaining N01 acceptance: audit remaining modules and real Windows operation while gaming. User PC live inference has not been established by CI.
 
 N02–N11 pending. Do not begin a later change until this candidate is green.
+
+### N01 corrective verification
+
+Initial run 46237858219: source failed on stale diagnostic manifest and CI workflow scope expectations in test_triad_resident.py (not a resource-policy failure). Correct tests to current installed diagnostic contract and focused CI policy. Remove residual game veto from Sentinel independent review, Interface outbox and artificial gaming-only urgency/risk suppression. Add actual game-present approved process fixture and explicitly wire resource/coordinator regression suites to both CI jobs. Broader integration still pending; standalone capability dialogs and specialist hosts must be audited before N01 is complete. No N02 changes yet.

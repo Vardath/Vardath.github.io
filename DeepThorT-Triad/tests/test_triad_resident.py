@@ -51,7 +51,11 @@ class TriadTests(unittest.TestCase):
     def test_current_manifest(self):
         from deepthort_local.latest_acceptance import load_test
         m=load_test(Path(__file__).resolve().parents[1]/'LATEST_TEST.json')
-        self.assertEqual(m['checks'],["shared_cap","triad_residency","workflow_doctrine","delegation","team_delegation","project_assignment","janus_core","task_memory","memory_governance","portable_skills","portable_procedures","local_mcp","mcp_calls","task_mcp","mcp_stdio","live_memory","memory_core","memory_observer","application_workflow","speech_backend","visual_backend","video_render","multimedia_core","five_model_acceptance","native_model_benchmark"])
+        self.assertEqual(m['id'],'installed-operational-diagnostics-v2')
+        self.assertEqual(m['checks'],['shared_cap','state_health','chat_routing','workflow_doctrine',
+            'project_assignment','application_workflow','source_update','triad_residency','janus_core',
+            'native_planning','production_review','live_memory','memory_core','multimedia_core',
+            'speech_backend','visual_backend','video_render'])
 
     def test_disconnected_loopback_reply_does_not_raise_or_retry(self):
         from triad_server import handler
@@ -99,5 +103,5 @@ class VerificationScopeTests(unittest.TestCase):
         for path in ('desktop_app.py','deepthort_local/lattice_ui.py','tests/test_interface_acceptance.py',
                      'triad_openvino_worker.py','unknown.md'):
             self.assertEqual(classify([root+path,root+'README.md']),'full')
-        self.assertEqual(classify(['.github/workflows/deepthort-triad.yml']),'full')
+        self.assertEqual(classify(['.github/workflows/deepthort-triad.yml']),'focused')
         self.assertEqual(classify([]),'full')

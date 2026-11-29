@@ -58,6 +58,17 @@ class JanusSentinelTests(unittest.TestCase):
         self.assertIsNone(worker.execute_next_approved())
         self.assertTrue(Path(self.janus.action(ident)['output_file']).exists())
 
+    def test_approved_process_completes_with_game_active(self):
+        output=self.root/'during-game.txt'
+        ident=self.janus.add_approved_action(argv=[sys.executable,'-c',
+            f"from pathlib import Path;Path({str(output)!r}).write_text('verified')"],
+            cwd=self.root,kind='tool',label='Game-present test',user_approved=True)
+        worker=JanusWorker(self.janus_path,self.jobs_path,self.games,game_probe=lambda:True)
+        self.assertEqual(worker.execute_next_approved(),ident)
+        self.assertEqual(output.read_text(),'verified')
+        self.assertEqual(self.janus.action(ident)['status'],'succeeded')
+        self.assertIsNone(worker.execute_next_approved())
+
     def test_watchdog_does_not_restart_a_live_but_stale_worker(self):
         sentinel=self.sentinel(worker_command=[sys.executable,'-c','import time;time.sleep(10)'],stall_after=.001)
         try:

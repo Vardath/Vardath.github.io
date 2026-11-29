@@ -49,6 +49,15 @@ class GameResourceProgress(unittest.TestCase):
         self.assertNotIn('if self.game_gate.gaming()',worker)
         self.assertNotIn('or self.game_gate.gaming()',worker)
         self.assertNotIn('if not gaming and',worker)
+    def test_sentinel_and_outbox_do_not_suspend_reasoning_or_findings(self):
+        root=Path(__file__).resolve().parents[1]/'deepthort_local'
+        for name in ('watchdog.py','interface_outbox.py'):
+            source=(root/name).read_text(encoding='utf-8')
+            ast.parse(source)
+            self.assertNotIn("not observation['game_detected']",source)
+            self.assertNotIn("if observation.get('game_detected')",source)
+            self.assertNotIn("or state['paused'] or gaming",source)
+
     def test_actual_critical_memory_still_protected(self):
         guard=QuietPressureGuard()
         for gaming in (True,False):
