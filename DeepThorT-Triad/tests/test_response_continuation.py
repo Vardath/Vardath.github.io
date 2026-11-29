@@ -70,6 +70,41 @@ class ContinuationTests(unittest.TestCase):
         result, _ = self.run_chunks([length('partial '), ('more', 'stop', {})])
         self.assertEqual(result, ('partial more', 'completion_unobserved', 2))
 
+    def test_client_persists_only_one_exchange(self):
+        import io
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from deepthort_local.client import LocalModelClient
+        from deepthort_local.triad_profiles import MODEL_ID
+        payloads = []
+        replies = iter([length('first '), stop('second')])
+
+        class Opener:
+            def open(self, request, timeout):
+                packet = json.loads(request.data)
+                payloads.append(packet)
+                content, reason, generation = next(replies)
+                return io.BytesIO(json.dumps({
+                    'model': MODEL_ID, 'triad_role': packet['triad_role'],
+                    'choices': [{'message': {'content': content}, 'finish_reason': reason}],
+                    'generation': generation}).encode())
+
+        with tempfile.TemporaryDirectory() as folder:
+            client = LocalModelClient(Path(folder) / 'messages.sqlite3')
+            with patch('urllib.request.build_opener', return_value=Opener()):
+                answer = client.chat('fixture', 'Original prompt', visible_prompt='Visible prompt',
+                                     continue_output=True)
+            self.assertEqual(answer, 'first second')
+            history = client.display_history('fixture')
+            self.assertEqual([(x['role'], x['content']) for x in history],
+                             [('user', 'Visible prompt'), ('assistant', answer)])
+            self.assertEqual(len(payloads), 2)
+            self.assertTrue(payloads[1]['messages'][-1]['content'].startswith('Original prompt'))
+            with self.assertRaises(ValueError):
+                client.chat('fixture', 'Return JSON', triad_role='sentinel', continue_output=True)
+
 
 if __name__ == '__main__':
     unittest.main()
