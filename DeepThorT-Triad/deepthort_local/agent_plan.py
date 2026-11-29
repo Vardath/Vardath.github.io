@@ -13,6 +13,18 @@ from .workspace import safe_target
 class PlanError(ValueError):
     pass
 
+class IndexedPlanRequired(PlanError):
+    """A structurally reviewed ordinary draft needs the indexed executor.
+
+    Candidates are advisory inputs for exact-section review, never authority
+    to write files or a substitute for per-requirement provenance.
+    """
+    def __init__(self, steps):
+        self.steps=tuple(dict(step) for step in steps)
+        super().__init__('Ordinary plan exceeds one job; indexed milestone planning required. '
+                         'All candidate files and original requirements remain unapproved.')
+
+
 class VanillaSourceCollision(PlanError):
     """A single proposed output would replace an inspected game definition."""
 
@@ -537,7 +549,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                         first_prompt: str, *, x4_evidence: str = '',
                         max_chars: int = 7500, max_rounds: int = MAX_PLAN_ATTEMPTS,
                         stage=None, cancelled=None, continuation=None,
-                        chat_id: str = '', checkpoint=None, reviewer=None) -> tuple[str, list[dict]]:
+                        chat_id: str = '', checkpoint=None, reviewer=None, allow_indexed=False) -> tuple[str, list[dict]]:
     """Generate a complete plan through bounded, evidence-driven model revisions.
 
     No file intentions are hardcoded here. Each proposed path/description must
@@ -547,6 +559,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
     if not 1 <= max_rounds <= MAX_PLAN_ATTEMPTS:
         raise ValueError(f'max_rounds must be 1..{MAX_PLAN_ATTEMPTS}')
     if len(first_prompt) > max_chars:
+        if allow_indexed:raise IndexedPlanRequired([])
         raise PlanError('Initial planning request exceeds the model context limit')
     recovered = continuation.load(project,request,x4_evidence,context=first_prompt) if continuation else []
     if project_kind(request) == 'x4':
@@ -559,6 +572,9 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
             accepted.append(item)
         recovered=accepted
     all_steps: dict[str, dict] = {x['path'].casefold():x for x in recovered}
+    if len(all_steps)>24:
+        if allow_indexed:raise IndexedPlanRequired(all_steps.values())
+        raise PlanError('Saved draft requires indexed milestone planning; no execution approved')
     # Even a structurally valid saved fragment is not a validated project plan.
     # Re-evaluate the full current specification before accepting any draft.
     if recovered:
@@ -654,6 +670,9 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                     if candidate_steps.get(entry['path'].casefold()) != entry:
                         revised_count += 1
                     candidate_steps[entry['path'].casefold()] = entry
+                if len(candidate_steps) > 24 and allow_indexed:
+                    if continuation:continuation.save(project,request,x4_evidence,list(candidate_steps.values()),context=first_prompt)
+                    raise IndexedPlanRequired(candidate_steps.values())
                 if len(candidate_steps) > 24:
                     raise PlanError('The proposed additions would exceed the '
                                     '24-file plan limit. Correct existing paths '
@@ -679,6 +698,8 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                     # Still only a draft. Execution requires explicit approval.
                     if continuation:continuation.clear(project,request,x4_evidence,context=first_prompt)
                     return json.dumps({'files': approved_shape}, ensure_ascii=False), approved_shape
+            except IndexedPlanRequired:
+                raise
             except PlanError as exc:
                 finding = str(exc)
         # Valid partial JSON need not pass the full project validator yet;
