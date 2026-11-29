@@ -30,6 +30,41 @@ class StagedSourceTests(unittest.TestCase):
         self.assertEqual([kind for _,kind in reviewed],['plan','code'])
         self.assertIn('200',reviewed[-1][0])
 
+    def test_named_function_edit_preserves_neighbouring_bytes(self):
+        prefix='label = "a\\u2028b"\r\n\r\ndef unrelated():\r\n    return 1\r\n\r\n'
+        target='@staticmethod\r\ndef target():\r\n    return 2\r\n'
+        suffix='\r\ndef another():\r\n    return 3\r\n'
+        source=prefix+target+suffix
+        model=Model([target.replace('return 2','return 200')])
+        council=Council(['EDIT\nChange only target return value'])
+        result=stage_existing(model,council,model,session='exact',path='module.py',
+            goal='Update function target',scope='Change target to return 200.',
+            master_sha=sha('master'),source=source,review=lambda p,k:None)
+        self.assertEqual(result['source'],prefix+target.replace('return 2','return 200')+suffix)
+        self.assertEqual(len(council.prompts),1)
+        self.assertEqual(council.prompts[0].split('EDITABLE RANGE ONLY:\n',1)[1],target)
+        edited=[r for r in result['range_receipts'] if r['action']]
+        self.assertEqual([(r['start'],r['end']) for r in edited],[(len(prefix),len(prefix)+len(target))])
+
+    def test_large_named_function_across_many_packets(self):
+        prefix='before = "preserve me"\r\n\r\n'
+        target='def target():\r\n'+('    # '+('unchanged content '*6)+'\r\n')*180+'    return 2\r\n'
+        suffix='\r\nafter = "preserve me too"\r\n'
+        source=prefix+target+suffix
+        spans=source_ranges(source,boundaries=[len(prefix),len(prefix)+len(target)])
+        editable=[old for start,end,old in spans if len(prefix)<=start and end<=len(prefix)+len(target)]
+        self.assertGreater(len(editable),8)
+        decisions=['EDIT\nChange target return value' if 'return 2' in old else 'KEEP' for old in editable]
+        model=Model([old.replace('return 2','return 200') for old in editable if 'return 2' in old])
+        council=Council(decisions)
+        result=stage_existing(model,council,model,session='large-exact',path='module.py',
+            goal='Update function target',scope='Only target returns 200.',
+            master_sha=sha('master'),source=source,review=lambda p,k:None)
+        self.assertEqual(result['source'],prefix+target.replace('return 2','return 200')+suffix)
+        self.assertEqual(len(council.prompts),len(editable))
+        self.assertEqual([p.split('EDITABLE RANGE ONLY:\n',1)[1] for p in council.prompts],editable)
+        self.assertEqual(result['changed_ranges'],1)
+
     def test_rejected_change_retries_without_accepting_bad_source(self):
         model=Model(['sectors = 50','sectors = 200'])
         council=Council(['EDIT\nSet 200 sectors'])
