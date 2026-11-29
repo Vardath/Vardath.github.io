@@ -10,8 +10,9 @@ import json
 import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
+from .workspace import materialization_budget
 from .staged_source import (StageError,sha,_unit_plan,_check_cancel,_call,
-                            _replacement,validate_source)
+                            _replacement,validate_source,working_context)
 
 FORMATS=frozenset({'.xml','.svg','.json','.toml'})
 MARKER='<!--DEEPTHORT_UNITS-->'
@@ -50,7 +51,12 @@ def _envelope(text):
 
 def _plan(answer,suffix):
     # A model may return a single JSON fence, but never partial JSON.
-    value=_replacement(answer,'').strip()
+    value=answer.strip()
+    if value.startswith('```'):
+        lines=value.splitlines()
+        if len(lines)<3 or lines[-1].strip()!='```':raise StageError('Incomplete structured plan fence')
+        value='\n'.join(lines[1:-1])
+    if len(value.encode('utf-8'))>materialization_budget():raise StageError('Structured plan exceeds available memory')
     data=strict_json(value)
     if suffix in ('.xml','.svg'):
         if not isinstance(data,dict) or set(data)!={'envelope','units'}:
@@ -165,7 +171,7 @@ def stage_new_document(client,council,advisor,*,session,path,goal,scope,master_s
         shape=('Return JSON {"units":["goal one","goal two"]}. Place root keys before tables. '
                'Each unit is a complete TOML fragment, with explicit table headers for table entries.')
         instruction='Return standalone TOML with explicit tables where needed; never redefine earlier keys or tables.'
-    ask=('JANUS: plan 2 to 8 ordered small units for this exact structured file, not new paths. '
+    ask=('JANUS: plan as many ordered small units as this exact structured file requires, not new paths. '
          'Never invent installed game identifiers or claim execution. '+shape+'\n'+prefix)
     feedback=''
     planned=None
@@ -188,11 +194,12 @@ def stage_new_document(client,council,advisor,*,session,path,goal,scope,master_s
     for i,unit in enumerate(units):
         _check_cancel(cancelled)
         if stage:stage(f'JANUS assembling {path}: structured unit {i+1}/{len(units)}')
-        context=json.dumps({'envelope':envelope,'completed':units[:i],
-                            'remaining':units[i+1:],'observed_structure':observed},ensure_ascii=False)
-        if len(context)>1800:
-            raise StageError('Structured interfaces exceed bounded context; split the approved file')
-        request=(instruction+' Implement only this unit. Preserve earlier content. '
+        records=[]
+        for key,value in observed.items():
+            if isinstance(value,list):records.extend({key:item} for item in value)
+            else:records.append({key:value})
+        context=working_context(units,i,records,envelope=envelope)
+        request=(instruction+' Implement only this unit. Preserve earlier content; omitted observations still exist. '
                  'No markdown, placeholder values, invented identifiers or claims of testing.\n'+prefix+
                  f'UNIT {i+1}/{len(units)}: {unit}\nSTRUCTURE CONTEXT:\n{context}')
         feedback=''
