@@ -4,14 +4,14 @@ Companion to [RESTRICTION_REMOVAL_REGISTER.md](RESTRICTION_REMOVAL_REGISTER.md).
 
 ## Current position
 
-**Predecessor verification:** PR [#385](https://github.com/Vardath/Vardath.github.io/pull/385) merged as `8341297015864f599d7003971e3cdb9f8534167c` after run [#1765](https://github.com/Vardath/Vardath.github.io/actions/runs/46211563521) passed all scope, source and Windows jobs. RR-01 first implementation now in [PR #387](https://github.com/Vardath/Vardath.github.io/pull/387), head `0e5bc2baa7b6e9adaf0a0a6820e9b875b9b07558`, verification pending.
+**Predecessor verification:** #385 merged at `8341297` (run #1765 green). Register and ledger #386 merged at `2d18bba` (run [#1767](https://github.com/Vardath/Vardath.github.io/actions/runs/46213906898) green). RR-01 #387 merged at `26dab31` (run [#1766](https://github.com/Vardath/Vardath.github.io/actions/runs/46213885653) green). RR-02 first pass is on `deepthortriad-rr02-source-assembly`; verification pending.
 
 **Closure count: 0/8 fully accepted.** Earlier implementations are credited below, but their remaining acceptance criteria have not been met. This count does not mean none of the restriction-removal work has been implemented.
 
 | ID | State | Existing implementation/evidence | Next action |
 |---|---|---|---|
-| RR-01 | Implemented first pass; verification pending | Expanded output budgets and transport; measured native generation metadata (fcad143, 2befb16); incomplete client continuation hook deferred in PR #385. | Verify PR #387; review near-full-context fallback and native long-response behavior. |
-| RR-02 | Partial | Existing source range assembly; per-file repair quotas removed (3676557); exact traceback-linked Python span repair (06da2ff, db424d8, 9be6fef); reviewed-generation quota change (2b6d56f). | Remove eight-unit decomposition ceiling, page interface evidence and validate multi-unit assembly. |
+| RR-01 | First pass verified and merged; native acceptance outstanding | Expanded output budgets and transport; measured native generation metadata (fcad143, 2befb16); incomplete client continuation hook deferred in PR #385. | Review near-full-context fallback and actual native long-response behavior. |
+| RR-02 | First implementation pass; verification pending | Existing source range assembly; per-file repair quotas removed (3676557); exact traceback-linked Python span repair (06da2ff, db424d8, 9be6fef); reviewed-generation quota change (2b6d56f). | Verify expanded unit assembly and selected context. Then address planning pagination, evidence-driven retries, and larger fragments/review packets. |
 | RR-03 | Partial | Earlier indexed-plan and requirement provenance quotas removed (historical register). | Inspect ordinary planner and implement automatic indexed transition and durable milestones. |
 | RR-04 | Partial | Durable recall rejection/backoff (6850bb0); entire-history candidate search (9180ef2); diagnostic callsite reporting (8f31d81); relevance-based context correction in PR #385 (f0d5436). | Page historical retrieval and non-duty queues; validate durability and resource use. |
 | RR-05 | Partial | Pinned GitHub source/update preparation and reviewed owner-approved install (historical register); self-investigation rejection recovery (dcb7a6a). | Expand exact-range investigation and verify self-update/restart/rollback on Windows. |
@@ -36,6 +36,14 @@ Companion to [RESTRICTION_REMOVAL_REGISTER.md](RESTRICTION_REMOVAL_REGISTER.md).
 - RR-01: `238cd6a` continuation helper; `2528c6c` scripted regressions; `cddef0f` client integration; `2d17440` ordinary desktop chat routing; `fab72c5` CI inclusion; `0e5bc2b` transcript and structured-role isolation test.
 - [PR #387](https://github.com/Vardath/Vardath.github.io/pull/387) opened from the verified main baseline. Tests added but not yet reported passing; no merge. Actual native Windows long-response validation remains outstanding. Exact continuation cannot guarantee semantic completeness, and near-full input may prevent a continuation packet from fitting.
 - No other RR item started in this pass; no installer.
+
+### 2026-11-29 — Register and RR-01 merged; RR-02 first pass
+
+- #386 and #387 fully green in source and Windows CI, then merged at `2d18bba` and `26dab31`. The intervening register changes were documentation-only. Actual native long-response completeness and near-full-window recovery remain outstanding; RR-01 is not yet fully accepted.
+- RR-02: `5d82336` removes the eight-unit cap and selects exact relevant working-context records; `93f2f4a` applies the mechanism to structured documents and removes the old plan-string cap; `68768a4` and `b5b8051` add scripted forty-unit Python and forty-five-unit JSON assembly tests, context-selection and long-line reconstruction coverage; `433351c` adds both suites to source and Windows CI.
+- Complete plans and observed declarations remain available to assembly; selected context explicitly identifies omissions, and whole-output syntax, duplicate detection, approved scope and review remain in place.
+- Still outstanding: true multi-packet planning for plans that exceed a model window, retrieval of omitted dependency evidence on demand, fixed retry/fragment/review packet limits, and actual model-dependent large generation. Tests added, not yet verified. No claim of complete RR-02 acceptance.
+- No installer.
 
 ## Update template
 
