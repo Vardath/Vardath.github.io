@@ -245,11 +245,13 @@ def plan_pages(council,advisor,*,ask,parse,role,session,identity,review,path,
                 if len(json.dumps([unit]+tail,ensure_ascii=False))>1200:break
                 tail.insert(0,unit)
             packet=('\nAccepted ordered prefix: '+str(len(units))+' units; SHA-256 '+digest+
+                    '. Approved envelope: '+json.dumps(envelope,ensure_ascii=False)+
                     '. Recent accepted goals (not exhaustive): '+json.dumps(tail,ensure_ascii=False)+
                     '\nContinue with distinct subsequent goals; never restart or revise an accepted page.')
         if stage:stage(f'JANUS planning {path}: page {page+1}, {len(units)} accepted units')
         feedback=''
         rejected=set()
+        failures={}
         attempt=0
         while True:
             _check_cancel(cancelled)
@@ -278,9 +280,11 @@ def plan_pages(council,advisor,*,ask,parse,role,session,identity,review,path,
                 rejected.add(fingerprint)
                 feedback=str(exc)
                 attempt+=1
-                # A small per-failure-class guard stops varied but equally
-                # unproductive answers; a successful page resets it.
-                if len(rejected)>=3:
+                # Stop repeated evidence of the same unresolved validation
+                # problem, rather than enforcing a lifetime attempt quota.
+                problem=(type(exc).__name__,str(exc))
+                failures[problem]=failures.get(problem,0)+1
+                if failures[problem]>=3:
                     raise StageError('Plan page needs decomposition or revised evidence: '+feedback[:300]) from exc
                 continue
             break
