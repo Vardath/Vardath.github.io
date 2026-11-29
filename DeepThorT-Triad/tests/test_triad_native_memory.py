@@ -121,7 +121,14 @@ class IndependentCacheProfilesTests(unittest.TestCase):
         self.assertEqual(high['memory'].context,4096) # dedicated 3 GiB cap
         self.assertIsNot(high['janus'],high['implementation'])
         medium=allocate((32*GIB,35*GIB,40*GIB,5000),shapes,weights)
-        self.assertTrue(all(p.context==4096 for p in medium.values()))
+        # Medium still protects its RAM allowance, but does not categorically
+        # prohibit expanded context when the measured budget permits it.
+        self.assertGreater(medium['janus'].context,4096)
+        self.assertGreater(medium['implementation'].context,4096)
+        self.assertEqual(medium['memory'].context,4096)
+        from deepthort_local.kv_cache_policy import fallback_profiles
+        self.assertEqual([p.context for p in fallback_profiles('janus',high['janus'])],
+                         [32768,16384,8192,4096])
         self.assertTrue(all(p.context==4096 for p in allocate((8*GIB,10*GIB,40*GIB,8500),shapes,weights).values()))
         self.assertEqual(allocate((32*GIB,35*GIB,40*GIB,8500),{},weights)['janus'].context,4096)
     def test_scheduler_uses_independent_block_count(self):
