@@ -44,3 +44,62 @@ def choose(client,job,original,amendments,candidates,*,stopped):
     except (ValueError,TypeError,RuntimeError,OSError):pass
     if stopped():return None
     return decision or {'step_id':options[0]['id'],'reason':'No valid model preference; existing ready rank','origin':'host_ready'}
+
+
+def selection_receipt(attempt,contract,choice):
+    """A preference bound to an admitted assignment, not execution authority."""
+    if (not isinstance(choice,dict) or set(choice)!={'step_id','reason','origin'}
+        or type(choice['step_id']) is not int or choice['step_id']!=contract['step_id']
+        or choice['origin'] not in ('implementation','host_ready')
+        or not isinstance(choice['reason'],str) or not 1<=len(choice['reason'].strip())<=160
+        or any(ord(c)<32 for c in choice['reason'])):
+        raise ValueError('Invalid worker selection for admitted stage')
+    return {'attempt':attempt,'contract_sha':canonical_sha(contract),'choice':dict(choice),
+            'authority':False,'verified':False}
+
+
+def history(job_db,bound,steps):
+    """Read only the actual admitted assignment history for this exact task."""
+    from pathlib import Path
+    from contextlib import closing
+    from .memory_duty import reader
+    from .task_graph import same_workspace
+    path=Path(job_db).parent/'task-graph.sqlite3'
+    if not path.is_file():return []
+    with closing(reader(path,timeout=.15)) as db:
+        db.execute('BEGIN')
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='worker_selection_v62'").fetchone():
+            return []
+        rows=db.execute("""SELECT w.*,a.contract,a.contract_sha AS assignment_sha,
+            a.job_id,a.step_id,a.state AS assignment_state
+            FROM worker_selection_v62 w JOIN project_assignments_v43 a ON a.attempt=w.attempt
+            WHERE a.job_id=? ORDER BY w.rowid DESC""",(bound['job_id'],)).fetchall()
+        result=[]
+        for row in rows:
+            contract=json.loads(row['contract']);receipt=json.loads(row['receipt'])
+            step=next((s for s in steps if s['id']==row['step_id']),None)
+            if (canonical_sha(contract)!=row['assignment_sha']
+                or canonical_sha(receipt)!=row['receipt_sha']
+                or receipt!=selection_receipt(row['attempt'],contract,receipt['choice'])
+                or contract['job_id']!=bound['job_id'] or contract['step_id']!=row['step_id']
+                or contract['approval_key']!=bound['approval_key'] or contract['chat_id']!=bound['chat_id']
+                or contract['original_sha256']!=bound['spec_sha']
+                or not same_workspace(contract['project'],bound['project'])
+                or not step or contract['path']!=step['path']
+                or contract['description_sha256']!=sha(step['description'])):
+                raise ValueError('Worker selection history does not match approved task')
+            result.append({**receipt,'path':step['path'],'assignment_state':row['assignment_state'],
+                           'observed_step_state':step['state']})
+        return result
+
+
+def history_context(decisions,budget=600):
+    if not decisions:return ''
+    result='\nAdmitted worker task choices (preferences, not proof of success):\n'
+    for item in decisions:
+        c=item['choice']
+        line=(item['path']+' | '+c['origin']+' | '+item['assignment_state']+
+              ' | observed step '+item['observed_step_state']+' | reason: '+c['reason']+'\n')
+        if len(result)+len(line)>budget:break
+        result+=line
+    return result

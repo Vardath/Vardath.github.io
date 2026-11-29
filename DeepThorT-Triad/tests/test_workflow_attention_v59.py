@@ -114,6 +114,37 @@ class AttentionTests(unittest.TestCase):
         self.assertIsNone(finish(reopened.path,'sentinel',fresh,response()))
         self.assertIsNone(choose(reopened.path,'sentinel'))
 
+    def test_admitted_worker_choice_is_durable_and_scope_bound(self):
+        from test_corrective_coordination_v50 import CorrectiveCoordinationTests
+        from deepthort_local.workflow_attention import evidence
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.project_assignments import ProjectAssignments
+        f=CorrectiveCoordinationTests();f.setUp();self.addCleanup(f.doCleanups)
+        old=choose(f.jobs.path,'sentinel')
+        decision={'step_id':f.step['id'],'reason':'Owner interface must precede integration','origin':'implementation'}
+        attempt,contract=f.store.begin(f.jobs.get(f.ident),f.jobs.steps(f.ident),f.step,
+            f.original,[],f.grants,enabled=True,selection=decision)
+        self.assertIsNone(finish(f.jobs.path,'sentinel',old,response()))
+        reopened=JobStore(f.jobs.path)
+        ProjectAssignments(f.graph)
+        # Interrupted jobs pause on startup; supervision resumes only when eligible.
+        self.assertEqual(reopened.get(f.ident)['state'],'paused')
+        self.assertIsNone(choose(reopened.path,'sentinel'))
+        self.assertTrue(reopened.resume(f.ident))
+        fresh=choose(reopened.path,'sentinel')
+        self.assertEqual(fresh['selections'][0]['attempt'],attempt)
+        self.assertEqual(fresh['selections'][0]['choice'],decision)
+        self.assertFalse(fresh['selections'][0]['verified'])
+        self.assertIn(decision['reason'],evidence(reopened.path,fresh))
+        # Invalid target cannot create an admitted assignment.
+        with self.assertRaises(ValueError):
+            f.store.begin(reopened.get(f.ident),reopened.steps(f.ident),f.step,
+                f.original,[],f.grants,enabled=True,selection=dict(decision,step_id=999))
+        with f.graph._db() as db:
+            db.execute("UPDATE worker_selection_v62 SET receipt_sha='invalid'")
+        self.assertIsNone(finish(reopened.path,'sentinel',fresh,response()))
+        self.assertIsNone(choose(reopened.path,'sentinel'))
+
     def test_no_finding_and_stale_or_cancelled_scope(self):
         packet=choose(self.f.jobs.path,'janus')
         empty=json.dumps({'kind':'none','finding':'','guidance':''})
