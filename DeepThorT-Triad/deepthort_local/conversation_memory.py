@@ -60,53 +60,57 @@ def _focus(job_db,row):
 def _cross_allowed(row):
     return row['mode']=='draft_plan' and row['project']!='(general)'
 
-def _cross_excerpt(text,words):
-    """Select the strongest exact contiguous window from a bounded historical prefix."""
+def _cross_excerpt(text,words,minimum=2):
+    """Select a strongest exact window over the complete historical statement."""
     if not isinstance(text,str) or not text.strip():return None
-    ranked=[]
-    for offset in range(0,min(len(text),CROSS_SOURCE_CHARS),CROSS_STRIDE):
-        excerpt=text[offset:min(offset+CROSS_WINDOW,CROSS_SOURCE_CHARS)]
+    best=None
+    for offset in range(0,len(text),CROSS_STRIDE):
+        excerpt=text[offset:offset+CROSS_WINDOW]
         overlap=len(words&terms(excerpt))
-        if overlap>=2:ranked.append((-overlap,offset,excerpt))
-    if not ranked:return None
-    overlap,offset,excerpt=min(ranked)
+        if overlap>=minimum:
+            candidate=(-overlap,offset,excerpt)
+            if best is None or candidate<best:best=candidate
+    if best is None:return None
+    overlap,offset,excerpt=best
     return -overlap,offset,excerpt
 
 
 def _candidates(job_db,row,focus=None):
     words=terms(focus if focus is not None else row['prompt'][:2000])
     if not words:return []
-    with closing(reader(_conversations(job_db),timeout=.15)) as db:
-        rows=db.execute("""SELECT id,substr(prompt,1,400) AS excerpt FROM conversation_requests WHERE project=? AND chat_id=?
-            AND id<? AND state='responded' ORDER BY id DESC LIMIT 96""",
-            (row['project'],row['chat_id'],row['id'])).fetchall()
+    # Scan the durable history rather than a fixed recent prefix. Retain only
+    # the best candidates for the current model packet, not whole transcripts.
     ranked=[]
-    for source in rows:
-        excerpt=source['excerpt']
-        if not isinstance(excerpt,str) or not excerpt.strip():continue
-        # Exact bounded contiguous excerpt, not a digest of unseen content.
-        overlap=len(words&terms(excerpt))
-        if not overlap:continue
-        item={'id':'C'+str(source['id']),'kind':'historical_user_statement',
-              'observation':excerpt,'evidence':sha(excerpt)}
-        ranked.append((-overlap,-source['id'],item))
-    # Keep exact-scope candidates first. Cross-project recall is restricted to
-    # named project planning; general chats retain V66's isolation.
     cross=[]
-    if _cross_allowed(row):
-        with closing(reader(_conversations(job_db),timeout=.15)) as db:
-            other=db.execute("""SELECT id,project,substr(prompt,1,?) AS excerpt
-                FROM conversation_requests WHERE project<>? AND project<>'(general)'
-                AND id<? AND state='responded' AND mode='draft_plan'
-                ORDER BY id DESC LIMIT 160""",(CROSS_SOURCE_CHARS,row['project'],row['id'])).fetchall()
-        for source in other:
-            hit=_cross_excerpt(source['excerpt'],words)
+    def offer(ranking,entry):
+        ranking.append(entry)
+        ranking.sort(key=lambda x:(x[0],x[1]))
+        del ranking[6:]
+    with closing(reader(_conversations(job_db),timeout=.15)) as db:
+        rows=db.execute("""SELECT id,prompt FROM conversation_requests WHERE project=? AND chat_id=?
+            AND id<? AND state='responded' ORDER BY id DESC""",
+            (row['project'],row['chat_id'],row['id']))
+        for source in rows:
+            hit=_cross_excerpt(source['prompt'],words,minimum=1)
             if not hit:continue
             overlap,offset,excerpt=hit
-            item={'id':'X'+str(source['id']),'kind':'cross_project_user_statement',
-                  'source_project_sha':sha(source['project']),'source_offset':offset,
-                  'observation':excerpt,'evidence':sha(excerpt)}
-            cross.append((-overlap,-source['id'],item))
+            item={'id':'C'+str(source['id']),'kind':'historical_user_statement',
+                  'source_offset':offset,'observation':excerpt,'evidence':sha(excerpt)}
+            offer(ranked,(-overlap,-source['id'],item))
+        # Cross-project recall remains contextual, not a grant of authority.
+        if _cross_allowed(row):
+            other=db.execute("""SELECT id,project,prompt FROM conversation_requests
+                WHERE project<>? AND project<>'(general)'
+                AND id<? AND state='responded' AND mode='draft_plan'
+                ORDER BY id DESC""",(row['project'],row['id']))
+            for source in other:
+                hit=_cross_excerpt(source['prompt'],words)
+                if not hit:continue
+                overlap,offset,excerpt=hit
+                item={'id':'X'+str(source['id']),'kind':'cross_project_user_statement',
+                      'source_project_sha':sha(source['project']),'source_offset':offset,
+                      'observation':excerpt,'evidence':sha(excerpt)}
+                offer(cross,(-overlap,-source['id'],item))
     result=[]
     for _,_,item in sorted(ranked)[:4]+sorted(cross)[:2]+sorted(ranked)[4:]:
         if len(canonical(result+[item]))<=2600:result.append(item)
@@ -187,7 +191,7 @@ def run_once(job_db,select,stopped=lambda:False):
         with closing(sqlite3.connect(_path(job_db),timeout=2)) as db:
             previous=db.execute("SELECT reply_sha,reason,failures FROM conversation_memory_rejections WHERE work_key=?",(packet['key'],)).fetchone()
         if previous:
-            prompt+='\nPrior selection was invalid. Return exactly one JSON object with keep (a list of offered IDs) and reason (a nonempty string). An empty keep list is valid. No other keys or prose.'
+            prompt+='\nPrior selection was invalid. Return exactly one JSON object with keep (a list of offered IDs) and reason (a nonempty string). An empty keep list is valid. No other keys or prose. Corrective attempt: '+str(previous[2]+1)
         # Give the selector room to finish JSON; never accept malformed or invented IDs.
         answer=''
         try:
@@ -242,16 +246,18 @@ def _checked_saved(job_db,request,*,section_sha=None):
                 ident=item['id']
                 if not isinstance(ident,str) or ident[:1] not in ('C','X') or not ident[1:].isdigit():return None
                 if ident.startswith('C'):
-                    source=db.execute("""SELECT substr(prompt,1,400) FROM conversation_requests
+                    offset=item.get('source_offset',0)
+                    if type(offset) is not int or offset<0 or offset%CROSS_STRIDE:return None
+                    source=db.execute("""SELECT substr(prompt,?,?) FROM conversation_requests
                         WHERE id=? AND id<? AND project=? AND chat_id=? AND state='responded'""",
-                        (int(ident[1:]),request['id'],row['project'],row['chat_id'])).fetchone()
+                        (offset+1,CROSS_WINDOW,int(ident[1:]),request['id'],row['project'],row['chat_id'])).fetchone()
                     if not source or item['kind']!='historical_user_statement':return None
                 else:
                     if not _cross_allowed(row) or item['kind']!='cross_project_user_statement':return None
                     # Old V69 receipts used the initial 400 characters only.
                     offset=item.get('source_offset',0)
-                    if type(offset) is not int or not 0<=offset<CROSS_SOURCE_CHARS or offset%CROSS_STRIDE:return None
-                    size=min(CROSS_WINDOW,CROSS_SOURCE_CHARS-offset)
+                    if type(offset) is not int or offset<0 or offset%CROSS_STRIDE:return None
+                    size=CROSS_WINDOW
                     source=db.execute("""SELECT substr(prompt,?,?),project FROM conversation_requests
                         WHERE id=? AND id<? AND project<>? AND project<>'(general)' AND mode='draft_plan' AND state='responded'""",
                         (offset+1,size,int(ident[1:]),request['id'],row['project'])).fetchone()
