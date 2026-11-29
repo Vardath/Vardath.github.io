@@ -64,3 +64,7 @@ Run 46244888578 passed scope, source and native-Windows checks. PR #403 squash m
 ## N03 A — existing conversation role and persistence repair
 
 Confirmed ordinary user chat and collaborative fallback used the Granite-default client, not the existing JANUS client. Confirmed successful collaborative chat called a diagnostic-only persistence method that rejects normal model output. Route ordinary chat through the existing JANUS client (same transcript, normal history and continuation), retain Granite technical consultation, have JANUS compose the collaborative response and Sentinel verify that response, and persist the result as a normal complete exchange. No new tool, UI, model, authority or feature. Tests cover role routing, exact follow-up history, reviewed-answer persistence and rejection. CI pending; actual native role quality remains unverified.
+
+### N03 A — corrective verification
+
+Run 46246109516 failed the same legacy queue migration fixture on both source and native Windows: its fake response was attached to Granite's former ordinary chat entry point. Bind the fixture to JANUS, explicitly forbid Granite answering that turn, assert the actual response and retain the game-active queue migration assertions. Align the older ordinary-chat GUI fixture to the same routing and continuation contract. No production changes or weakened acceptance in this correction. Verification pending.
