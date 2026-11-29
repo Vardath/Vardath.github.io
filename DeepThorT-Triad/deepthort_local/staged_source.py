@@ -125,15 +125,17 @@ def generate_fragment(client,*,session,request,old,validate,cancelled=None):
         _check_cancel(cancelled)
         prompt=request+('\nCorrection needed: '+feedback[:600]+
                         f' (attempt {attempt+1})' if feedback else '')
-        raw=_call(client,f'{session}-{attempt+1}-{sha(prompt)[:16]}',
-                  prompt,MAX_REQUEST_OUTPUT_TOKENS)
-        _check_cancel(cancelled)
+        raw=None
         try:
+            raw=_call(client,f'{session}-{attempt+1}-{sha(prompt)[:16]}',
+                      prompt,MAX_REQUEST_OUTPUT_TOKENS)
+            _check_cancel(cancelled)
             candidate=_replacement(raw,old)
             evidence=validate(candidate)
         except ValueError as exc:
+            _check_cancel(cancelled)
             problem=(type(exc).__name__,str(exc))
-            fingerprint=sha(raw+'\n'+str(exc))
+            fingerprint=sha((raw or '')+'\n'+str(exc))
             if fingerprint in rejected:
                 raise StageError('Generation stalled on repeated rejected fragment: '+str(exc)[:300]) from exc
             rejected.add(fingerprint)
