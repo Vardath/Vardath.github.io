@@ -36,6 +36,29 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotIn('test_git_commit_ability.py',tests)
         self.assertNotIn('test_worktree_batch_ability.py',tests)
 
+    def test_typed_preparation_scope_uses_exact_function_diff(self):
+        path=scope.TYPED_PREPARATION_PATH
+        source=(Path(__file__).resolve().parents[1]/'deepthort_local/chat_action_router.py').read_text(encoding='utf-8')
+        signature=scope.typed_preparation_signature(source)
+        self.assertIsNotNone(signature)
+        local=source.replace("    raw=request_text(original)\n    if raw.startswith('/action '):return False",
+                             "    raw=request_text(original)\n    if raw.startswith('/action '):return True",1)
+        self.assertNotEqual(local,source)
+        self.assertEqual(scope.typed_preparation_signature(local),signature)
+        self.assertNotEqual(scope.typed_preparation_signature(local+"\nUNRELATED=1\n"),signature)
+        self.assertIsNone(scope.typed_preparation_signature('pass'))
+        self.assertIn('test_video_render_v30.py',scope.select([path])[1])
+        with patch.object(scope,'changed_paths',return_value=[path]), \
+             patch.object(scope,'typed_preparation_only',return_value=True):
+            mode,tests=scope.select_diff('base','head')
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.TYPED_PREPARATION_TESTS)
+        self.assertNotIn('test_video_render_v30.py',tests)
+        for name in tests:self.assertTrue((Path(__file__).parent/name).is_file(),name)
+        # Unknown/shared edits and genuine video changes retain their gates.
+        self.assertEqual(scope.select([path,scope.ROOT+'deepthort_local/client.py'],typed_preparation=True),('full',[]))
+        self.assertIn('test_video_render_v30.py',scope.select([path,scope.ROOT+'deepthort_local/video_production.py'],typed_preparation=True)[1])
+
     def test_gui_only_and_mixed_gui_changes(self):
         gui=scope.ROOT+'deepthort_local/ui_help.py'
         self.assertEqual(scope.select([gui]),('gui',[]))

@@ -124,6 +124,35 @@ CHAT_ROUTING_TESTS=frozenset({
     'test_janus_handoff_v55.py','test_latest_acceptance_v53.py',
     'test_application_workflow_v27.py','test_local_speech_v28.py','test_video_visuals_v29.py','test_video_render_v30.py'})
 CHAT_ROUTING_PATHS={ROOT+x for x in ('deepthort_local/chat_action_router.py','deepthort_local/chat_actions.json','deepthort_local/video_planning.py','deepthort_local/video_production.py')}
+TYPED_PREPARATION_PATH=ROOT+'deepthort_local/chat_action_router.py'
+TYPED_PREPARATION_TESTS=frozenset({
+    'test_chat_action_router.py','test_conversation_workflow.py','test_chat_capabilities.py',
+    'test_chat_agent.py','test_latest_acceptance_v53.py'})
+
+def typed_preparation_signature(source):
+    """Ignore only existing typed preparation functions, not routing/dispatch.
+
+    A module-level change, added unrelated function, import or changed direct
+    action resolver requires the broader chat routing regression set.
+    """
+    tree=ast.parse(source)
+    names={'needs_typed_preparation','typed_output_formats','prepare_typed'}
+    matches=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name in names]
+    if len(matches)!=len(names) or {node.name for node in matches}!=names:return None
+    for node in matches:
+        node.body=[ast.Pass()]
+    return ast.dump(tree,include_attributes=False)
+
+def typed_preparation_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+TYPED_PREPARATION_PATH],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=typed_preparation_signature(version(base))
+        new=typed_preparation_signature(version(head))
+        return old is not None and old==new
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 def desktop_chat_signature(source):
     """Compare all desktop code except the known chat-command entry points.
 
@@ -215,7 +244,7 @@ def desktop_roadmap_authority_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False):
+def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -233,6 +262,8 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(PRODUCTION_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_chat:
             selected.update(CHAT_ROUTING_TESTS)
+        elif path==TYPED_PREPARATION_PATH and typed_preparation:
+            selected.update(TYPED_PREPARATION_TESTS)
         elif path in CHAT_ROUTING_PATHS:
             selected.update(CHAT_ROUTING_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_planning:
@@ -264,7 +295,8 @@ def changed_paths(base,head):
 def select_diff(base,head):
     paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,desktop_planning=desktop and desktop_planning_only(base,head),
+    return select(paths,typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+        desktop_planning=desktop and desktop_planning_only(base,head),
         desktop_operational=desktop and desktop_operational_only(base,head),
         desktop_chat=desktop and desktop_chat_only(base,head),
         desktop_production=desktop and bool(PRODUCTION_PATHS.intersection(paths)) and desktop_production_only(base,head),
