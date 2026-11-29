@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 SCHEMA = 'deepthort-latest-test-v1'
-ALLOWED = frozenset({'shared_cap','triad_residency','triad_inference','concurrent_status','janus_core','triad_collaboration','production_review','task_memory','portable_skills','portable_procedures','local_mcp','mcp_calls','task_mcp','mcp_stdio','memory_governance','live_memory','application_workflow','speech_backend','visual_backend','video_render','multimedia_core','memory_core','memory_observer','workflow_doctrine','delegation','team_delegation','project_assignment','five_model_acceptance','native_model_benchmark','native_planning','source_update','state_health'})
+ALLOWED = frozenset({'shared_cap','triad_residency','triad_inference','concurrent_status','janus_core','triad_collaboration','production_review','task_memory','portable_skills','portable_procedures','local_mcp','mcp_calls','task_mcp','mcp_stdio','memory_governance','live_memory','application_workflow','speech_backend','visual_backend','video_render','multimedia_core','memory_core','memory_observer','workflow_doctrine','delegation','team_delegation','project_assignment','five_model_acceptance','native_model_benchmark','native_planning','source_update','state_health','chat_routing'})
 STATUSES = frozenset({'passed', 'failed', 'blocked', 'inconclusive', 'cancelled'})
 
 
@@ -63,6 +63,20 @@ def check_record(name: str, status: str, detail: str, *, evidence: dict | None =
                                        'local_role', 'http_status', 'thread_cpu_cap',
                                        'janus_cycle','sentinel_cycle','janus_paused','age_seconds','models','role_results','simultaneous_roles','job_cap_bytes','available_bytes',
                                        'individual_results','concurrent_results','serial_memory_mode','memory_retries','collaboration_stages','artifact_sha256','production_stages','memory_cases','benchmark_results','benchmark_runtime'}}}
+
+
+def guarded_native_probe(probe,*,cancelled,gaming):
+    """A resource-policy deferral is not a failed backend or a user cancellation."""
+    if cancelled.is_set():return {'status':'cancelled','detail':'User stopped the latest test'}
+    if gaming():return {'status':'blocked','detail':'Gaming priority active; native check not started'}
+    try:result=probe()
+    except Exception:
+        if cancelled.is_set():return {'status':'cancelled','detail':'User stopped the native check'}
+        if gaming():return {'status':'blocked','detail':'Gaming priority activated during native check'}
+        raise
+    if result.get('status') in ('cancelled','failed') and not cancelled.is_set() and gaming():
+        return dict(result,status='blocked',detail='Gaming priority interrupted native check: '+str(result.get('detail','')))
+    return result
 
 
 def run_checks(definition: dict, checks: dict[str, Callable[[], dict]],
