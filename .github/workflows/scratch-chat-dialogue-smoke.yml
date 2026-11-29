@@ -55,6 +55,23 @@ jobs:
       - name: Train separate random-initialized dialogue checkpoint
         run: |
           python -m capability.modern_train train --corpus data/dialogue-smoke --tokenizer data/dialogue-smoke/tokenizer.json --checkpoint checkpoints/dialogue-smoke.pt --steps 80 --width 64 --layers 2 --heads 4 --context-size 128 --seq-len 16 --batch 2 --grad-accum 1 --threads 2 --save-every 40 --eval-every 40 --min-train-tokens 0 --quiet > dialogue-smoke-train.json
+      - name: Train assistant-only full-context pilot from audited splits
+        run: |
+          python - <<'PY' > dialogue-sft-train.json
+          import json
+          from pathlib import Path
+          from capability.dialogue_format import serialize
+          from capability.dialogue_labels import encode_assistant_labels
+          from capability.dialogue_sft_train import run
+          from capability.bpe import ByteBPE
+          root=Path("data/dialogue-smoke")
+          tok=ByteBPE.load(root/"tokenizer.json")
+          for split in ("train","validation","test"):
+              rows=[json.loads(x) for x in (root/(split+".jsonl")).read_text().splitlines()]
+              labels=[encode_assistant_labels(serialize(r["messages"]),tok) for r in rows]
+              (root/(split+"-sft.jsonl")).write_text("".join(json.dumps(r)+"\n" for r in labels))
+          print(json.dumps(run(root/"train-sft.jsonl",root/"validation-sft.jsonl",Path("checkpoints/dialogue-sft.pt"),vocab_size=tok.vocab_size,steps=220,width=96,layers=3,heads=4,context_size=512,tokenizer_path=root/"tokenizer.json")))
+          PY
       - name: Evaluate isolated held-out task families
         run: |
           python -m capability.modern_train evaluate --corpus data/dialogue-smoke --tokenizer data/dialogue-smoke/tokenizer.json --checkpoint checkpoints/dialogue-smoke.pt > dialogue-smoke-evaluation.json
@@ -83,7 +100,7 @@ jobs:
           PY
       - name: Run independent held-out multi-turn and tool-boundary diagnostics
         run: |
-          python -m capability.dialogue_acceptance --checkpoint checkpoints/dialogue-smoke.pt --tokenizer data/dialogue-smoke/tokenizer.json --output dialogue-acceptance.json
+          python -m capability.dialogue_acceptance --checkpoint checkpoints/dialogue-sft.pt --tokenizer data/dialogue-smoke/tokenizer.json --output dialogue-acceptance.json
           python -m json.tool dialogue-acceptance.json > /dev/null
       - uses: actions/upload-artifact@v4
         if: always()
@@ -91,6 +108,9 @@ jobs:
           name: scratch-chat-original-dialogue-smoke
           retention-days: 30
           path: |
+            Scratch-Chat/checkpoints/dialogue-sft.pt
+            Scratch-Chat/dialogue-sft-train.json
+            Scratch-Chat/data/dialogue-smoke/*-sft.jsonl
             Scratch-Chat/checkpoints/dialogue-smoke.pt
             Scratch-Chat/data/dialogue-smoke/tokenizer.json
             Scratch-Chat/data/dialogue-smoke/provenance.json
