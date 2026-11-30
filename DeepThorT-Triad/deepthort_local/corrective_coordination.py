@@ -44,6 +44,30 @@ def _attempt_row(job_db,attempt):
             WHERE a.attempt=?""",(attempt,)).fetchone()
 
 
+def _test_observation(job_db,contract,candidate):
+    """Latest test of the exact saved bytes, not proof of causal correction."""
+    with closing(read(Path(job_db).parent/'task-graph.sqlite3')) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='graph_test_observations_v63'").fetchone():
+            return None
+        row=db.execute("""SELECT o.*,l.kind,l.node,l.status AS lease_status,g.plan_sha256
+            FROM graph_test_observations_v63 o JOIN leases l ON l.lease_id=o.lease_id AND l.job_id=o.job_id
+            JOIN graphs g ON g.job_id=o.job_id WHERE o.job_id=? ORDER BY o.rowid DESC LIMIT 1""",
+            (contract['job_id'],)).fetchone()
+        if not row:return None
+        obs=json.loads(row['receipt'])
+        if (canonical_sha(obs)!=row['receipt_sha'] or obs['job_id']!=contract['job_id']
+            or obs['lease']!=row['lease_id'] or obs['plan_sha']!=row['plan_sha256']
+            or obs['plan_sha']!=contract['graph_sha256'] or row['kind']!='test' or row['node']!='verify'
+            or obs['status'] not in ('accepted','not_accepted')
+            or row['lease_status']!=('passed' if obs['status']=='accepted' else 'failed')
+            or obs['authority'] is not False or obs['correction_proven'] is not False):
+            raise ValueError('Corrective test observation identity changed')
+        if obs['approved_files'].get(contract['path'])!=candidate:return None
+        return {'lease':obs['lease'],'receipt_sha':row['receipt_sha'],'status':obs['status'],
+                'assurance':obs['assurance'],'exit_code':obs['exit_code'],
+                'truncated':obs['truncated'],'correction_proven':False}
+
+
 def dispatch_outcome(job_db,report,dispatch):
     """Observe the exact retry, never infer success from unrelated later work."""
     if dispatch is None:return {'status':'unlinked_historical_dispatch'}
@@ -61,8 +85,10 @@ def dispatch_outcome(job_db,report,dispatch):
     if status=='saved':
         status=('matching_saved_artifact_receipt' if row['node_state']=='saved' and row['candidate_sha']
                 and row['candidate_sha']==row['node_sha'] else 'saved_receipt_no_longer_matches')
+    test=(_test_observation(job_db,contract,row['candidate_sha'])
+          if status=='matching_saved_artifact_receipt' else None)
     return {'attempt':attempt,'status':status,'candidate_sha':row['candidate_sha'],
-            'observed_node_sha':row['node_sha'],'runtime_verified':False}
+            'observed_node_sha':row['node_sha'],'project_test':test,'runtime_verified':False}
 
 
 def parse(answer,*,review=False):
