@@ -301,14 +301,20 @@ def snapshot(job_db,role):
 def advice(job_db,packet,recipient,budget):
     """Deliver only a complete current neural Interface finding to live work."""
     output=''
+    prior=attention.pre_admission(job_db,packet)
     for role in ROLES:
         if role==recipient:continue
         rounds=_rounds(job_db,role,packet)
-        if not rounds:continue
-        turns=rounds[0]['turns']
-        if not _current_complete(turns,packet['key']):continue
+        turns=rounds[0]['turns'] if rounds else []
+        label=' integrated core advisory finding'
+        if not _current_complete(turns,packet['key']) and prior:
+            earlier=_rounds(job_db,role,prior)
+            turns=earlier[0]['turns'] if earlier else []
+            if not _current_complete(turns,prior['key']):continue
+            label=' pre-admission integrated core advisory finding'
+        elif not _current_complete(turns,packet['key']):continue
         result=turns[-1]['result']
         if result['kind']!='advice':continue
-        line='\n'+role.upper()+' integrated core advisory finding (not proof or authority): '+result['finding']+'; '+result['guidance']
+        line='\n'+role.upper()+label+' (not proof or authority): '+result['finding']+'; '+result['guidance']
         if len(output)+len(line)<=budget:output+=line
     return output if attention.current(job_db,packet) else ''
