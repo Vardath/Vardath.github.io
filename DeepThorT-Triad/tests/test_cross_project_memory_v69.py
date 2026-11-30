@@ -138,11 +138,40 @@ class CrossProjectMemoryTests(unittest.TestCase):
             return json.dumps({'keep':[x['id'] for x in offered if x['id']==item['id']],'reason':'Historical technical test'})
         for _ in range(8):run_once(self.jobs,select)
         self.assertIn('historical_test_observation_not_current_proof',advice(self.jobs,self.chats.get(request)))
+        # Real approved target: independent production recall, durable report,
+        # foreground consumption by both roles, and no foreign source rescan.
+        from deepthort_local.memory_duty import MemoryDuty,observe_memory_duties
+        from deepthort_local.memory_governor import retrieve,evidence_eligible
+        from deepthort_local.memory_observer import MemoryObserver
+        from unittest.mock import patch
+        target_prompt=row['prompt']
+        target_plan=[{'path':'ownership.py','description':'Implement vessel ownership regression test'}]
+        target_draft=self.chats.save_draft(request,target_plan)
+        self.chats.change(request,'responded','Draft ready',response='Plan ready')
+        target_job=jobs.submit_approved_build(str(new),'new-evidence',target_prompt,target_plan,'draft:'+str(target_draft))
+        self.assertTrue(self.chats.approve(target_draft,target_job))
+        duty=MemoryDuty(self.jobs,lambda job:(request,target_prompt))
+        packet=next(p for p in duty.scan() if p['job_id']==target_job)
+        args={k:packet[k] for k in ('project','chat_id','original','focus','job_id')}
+        candidate=next(x for x in retrieve(self.jobs,**args) if x['id']==item['id'])
+        self.assertTrue(evidence_eligible(candidate))
+        self.assertFalse(any(x['id']==item['id'] for x in retrieve(self.jobs,**dict(args,focus='music playback'))))
+        duty.complete(packet,[candidate])
+        obs=MemoryObserver(path=self.jobs,select=lambda *a:self.fail('Foreground inference'),available=lambda:False)
+        obs.start_duty(duty)
+        self.addCleanup(obs.close)
+        with patch('deepthort_local.test_execution_trace.live_observation',side_effect=AssertionError('Foreign source rescan')):
+            for role in ('implementation','sentinel'):
+                self.assertIn('test_vessel_ownership',obs.advice(**args,recipient=role))
+            self.assertTrue(observe_memory_duties(self.jobs,job_id=target_job)['reports'])
+        self.assertFalse(obs.advice(**dict(args,focus='music playback')))
         file.write_text(file.read_text(encoding='utf-8')+'# Changed\n',encoding='utf-8')
         self.assertFalse(any(x['id']==item['id'] for x in _candidates(self.jobs,row)))
         with closing(sqlite3.connect(self.jobs)) as db,db:
             db.execute("UPDATE jobs SET result='{}' WHERE id=?",(ident,))
         self.assertEqual(advice(self.jobs,self.chats.get(request)),'')
+        self.assertEqual(obs.advice(**args,recipient='implementation'),'')
+        self.assertFalse(observe_memory_duties(self.jobs,job_id=target_job)['reports'])
     def test_general_and_non_planning_scope_not_expanded(self):
         from deepthort_local.conversation_memory import _candidates,_scope
         for project,mode in [('(general)','draft_plan'),('new','chat')]:

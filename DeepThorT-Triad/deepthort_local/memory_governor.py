@@ -57,7 +57,7 @@ def ensure_schema(db):
         UNIQUE(project,chat_id,job_id,scope,phase,review_sha))""")
     db.execute('CREATE INDEX IF NOT EXISTS memory_review_task ON task_memory_reviews(job_id,id)')
 
-def retrieve(path,*,project,chat_id,original,focus,job_id=0,read_only=False):
+def retrieve(path,*,project,chat_id,original,focus,job_id=0,read_only=False,historical=()):
     if not isinstance(original,str) or not original.strip() or not chat_id or not project or project=='(general)':
         raise ValueError('Scoped memory retrieval requires original project specification and chat')
     if type(job_id) is not int or job_id<0:raise ValueError('Invalid memory task')
@@ -124,6 +124,12 @@ def retrieve(path,*,project,chat_id,original,focus,job_id=0,read_only=False):
                 add('M'+str(row['receipt']),'historical_mcp_receipt',row['tool'],
                     row['state']+'; server observation only; result hash: '+str(row['result_sha'] or ''),
                     sha(canonical(row)),overlap*4+3)
+    if job_id and (not read_only or historical):
+        from .conversation_memory import production_examples
+        for entry in production_examples(path,project=project,chat_id=chat_id,original=original,
+                focus=focus,job_id=job_id,expected=historical if read_only else None):
+            overlap=len(words&terms(entry['observation'].replace('_',' ')))
+            ranked.append((overlap*5,entry['id'],entry))
     # Whole records only. Tie-break by stable ID, not mutable model text.
     selected=[];seen=set()
     for score,ident,entry in sorted(ranked,key=lambda row:(not evidence_eligible(row[2]),-row[0],row[1])):
@@ -146,7 +152,7 @@ def evidence_eligible(entry):
     if kind=='historical_sentinel':
         return entry['observation'].startswith('Rejected: ')
     return kind in ('historical_verification','historical_queue_state',
-                    'historical_repository_receipt','historical_mcp_receipt')
+                    'historical_repository_receipt','historical_mcp_receipt','cross_project_test_observation')
 
 
 def parse_selection(answer,offered):
