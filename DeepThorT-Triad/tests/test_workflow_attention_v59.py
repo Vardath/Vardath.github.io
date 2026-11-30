@@ -46,6 +46,43 @@ class AttentionTests(unittest.TestCase):
         self.f.jobs.set_step(self.f.jobs.steps(self.f.job)[0]['id'],'saved','Produced')
         self.assertEqual(advice(*args),'')
         self.assertIsNotNone(choose(self.f.jobs.path,'janus'))
+    def test_active_independent_stage_drives_supervisory_focus_and_delivery(self):
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.project_authority import issue_grant
+        from deepthort_local.project_assignments import ProjectAssignments
+        from deepthort_local.workflow_attention import fit_production_context
+        f=self.f
+        plan=[{'path':'first.py','description':'First independent stage; depends-on: none'},
+              {'path':'second.py','description':'Second independent stage; depends-on: none'}]
+        req=f.chats.submit(f.chat,f.project,'draft_plan',f.original)
+        draft=f.chats.save_draft(req,plan)
+        f.chats.change(req,'responded','Draft ready',response='Plan ready')
+        ident=f.jobs.submit_approved_build(f.project,f.chat,f.original,plan,'draft:'+str(draft))
+        self.assertTrue(f.chats.approve(draft,ident))
+        f.jobs.cancel(f.job)
+        job=f.jobs.get(ident);steps=f.jobs.steps(ident)
+        graph=TaskGraphStore(f.root/'task-graph.sqlite3');graph.create(job,steps)
+        grants=f.root/'grants';issue_grant(grants,job,steps)
+        store=ProjectAssignments(graph)
+        f.jobs.change(ident,'running','Production')
+        before=choose(f.jobs.path,'sentinel')
+        self.assertIn('first.py',before['focus'])
+        attempt,_=store.begin(f.jobs.get(ident),steps,steps[1],f.original,[],grants,enabled=True)
+        self.assertIsNone(finish(f.jobs.path,'sentinel',before,response()))
+        actual=choose(f.jobs.path,'sentinel')
+        self.assertEqual(actual['assignment']['attempt'],attempt)
+        self.assertEqual(actual['upcoming'][0]['path'],'second.py')
+        self.assertIn('second.py',actual['focus'])
+        self.assertIsNotNone(finish(f.jobs.path,'sentinel',actual,response('Second stage risk')))
+        self.assertEqual(advice(f.jobs.path,ident,f.original,before['focus']),'')
+        text=advice(f.jobs.path,ident,f.original,actual['focus'],budget=600)
+        self.assertIn('Second stage risk',text)
+        # No historical memory is required to deliver actual peer advice.
+        self.assertIn('Second stage risk',fit_production_context('',text,'',600))
+        self.assertEqual(fit_production_context('',text,'',20),'')
+        store.abandon(attempt)
+        self.assertEqual(advice(f.jobs.path,ident,f.original,actual['focus']),'')
+ 
     def test_repair_claim_keeps_exact_prior_supervisory_advice(self):
         from deepthort_local.workflow_attention import recovery_context
         from deepthort_local.recovery_council import reframe

@@ -7577,17 +7577,21 @@ class DeepThorTDesktop(tk.Tk):
                         stage=lambda message:self.events.put(('log',message)))
                     # Existing workers independently produce useful thoughts;
                     # consume already available scoped advice, never wait.
-                    from deepthort_local.workflow_attention import advice as live_advice
+                    from deepthort_local.workflow_attention import advice as live_advice,fit_production_context
+                    step_supervision=''
+                    step_peer=''
                     if assignment and not stopped_memory():
-                        step_memory+=live_advice(self.jobs.path,jobid,original,focus,budget=600)
+                        step_supervision=live_advice(self.jobs.path,jobid,original,focus,budget=600)
                         from deepthort_local.peer_context import for_software
-                        step_memory+=for_software(self.jobs.path,jobid,root_request_for_job(j,self.conversations),contract,paths=peer_paths)
+                        step_peer=for_software(self.jobs.path,jobid,root_request_for_job(j,self.conversations),contract,paths=peer_paths)
+                    def production_context(budget):
+                        return fit_production_context(step_memory,step_supervision,step_peer,budget)
                     if stopped_memory():raise PlanError('Task changed after memory retrieval')
                     from deepthort_local.behavior_tests import test_kind,validate as validate_behavior_test,guidance as test_guidance
                     behavior_test=bool(test_kind(step['path']))
                     from deepthort_local.supervision_policy import review_depth,prior_plan
                     policy=review_depth(contract,amendments,corrective=retry_requested,
-                        prior_attempt=self.project_assignments.prior_attempt(assignment),advice=step_memory) if assignment else None
+                        prior_attempt=self.project_assignments.prior_attempt(assignment),advice=production_context(600)) if assignment else None
                     def guard(proposal,kind):
                         if behavior_test and kind=='code':
                             validate_behavior_test(step['path'],proposal)
@@ -7608,7 +7612,7 @@ class DeepThorTDesktop(tk.Tk):
                         else:
                             receipt=self._sentinel_alignment(original,project,f'build-{jobid}',focus,proposal,
                                 kind=kind,stage=lambda message:self.events.put(('log',message)),
-                                cancelled=stopped_memory,amendments=amendments,memory_job=j,memory_override=step_memory,
+                                cancelled=stopped_memory,amendments=amendments,memory_job=j,memory_override=production_context(600),
                                 supervision=policy)
                         if stopped_memory():raise PlanError('Supervision scope stopped or superseded')
                         if assignment:self.project_assignments.review(assignment,kind,proposal,receipt)
@@ -7672,7 +7676,7 @@ class DeepThorTDesktop(tk.Tk):
                         if amendments:
                             extra=revision_context(original,amendments,focus,max_chars=750)
                             if extra:scope+='\n'+extra
-                        scope+=fit_memory(step_memory,max(0,2600-len(scope)))
+                        scope+=production_context(max(0,2600-len(scope)))
                         if research_guidance and len(scope)+len(research_guidance)+2<=2600:
                             scope+='\n\n'+research_guidance
                         def ask_advisor():
@@ -7705,7 +7709,7 @@ class DeepThorTDesktop(tk.Tk):
                         return
                     try:
                         try:
-                            request=budgeted_file_step_prompt(prompt,step['path'],step['description'],old,steps,max_chars=context_limit-500-len(step_memory))
+                            request=budgeted_file_step_prompt(prompt,step['path'],step['description'],old,steps,max_chars=context_limit-500-len(production_context(1250)))
                         except PlanError:
                             request=budgeted_file_step_prompt(prompt,step['path'],step['description'],old,steps,max_chars=context_limit)
                     except PlanError:
@@ -7718,7 +7722,7 @@ class DeepThorTDesktop(tk.Tk):
                         if len(request)+len(extra)>context_limit:
                             raise PlanError('Behavior test context exceeds bound; split the approved test file')
                         request+=extra
-                    request+=fit_memory(step_memory,max(0,context_limit-len(request)))
+                    request+=production_context(max(0,context_limit-len(request)))
                     from deepthort_local.repository_index import SUPPORTED_SUFFIXES
                     if dest.suffix.casefold() in SUPPORTED_SUFFIXES:
                         try:
