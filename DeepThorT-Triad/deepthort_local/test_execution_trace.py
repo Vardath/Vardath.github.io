@@ -139,3 +139,92 @@ def describe(trace,job,original):
         for t in f['tests'][:30]:lines.append(t['test']+': '+t['status'])
     lines.append('Unlabelled requirement candidates: '+str(trace['unlabelled_candidates']))
     return '\n'.join(lines)
+
+
+def matches_execution(trace,job,execution,exit_code):
+    """Bind the existing named trace to the actual fixed verification run."""
+    try:
+        return (trace['schema']=='deepthort-test-execution-v1'
+                and trace['job_id']==job['id']
+                and trace['project']==str(Path(job['project']).resolve(strict=True))
+                and trace['source_hashes']==execution['regression_before']==execution['regression_after']
+                and trace['argv_sha256']==hashlib.sha256(json.dumps(execution['argv']).encode()).hexdigest()
+                and trace['output_sha256']==hashlib.sha256('\n'.join(execution.get('lines',[])).encode()).hexdigest()
+                and trace['exit_code']==exit_code)
+    except (ValueError,OSError,TypeError,KeyError):return False
+
+
+def live_observation(job_db,bound):
+    """Reopen the existing trace only if its exact test receipt and scope match.
+
+    File-level declared test associations do not establish semantic coverage.
+    Stale or damaged optional trace evidence never stops project supervision.
+    """
+    from contextlib import closing
+    import sqlite3
+    from .agent_contract import canonical_sha
+    from .memory_duty import reader
+    from .diagnostic_evidence import read_snapshot
+    from .task_graph import same_workspace
+    root=Path(job_db).parent
+    try:
+        graph=root/'task-graph.sqlite3'
+        if not graph.is_file():return None
+        with closing(reader(graph,timeout=.15)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='graph_test_observations_v63'").fetchone():return None
+            row=db.execute("""SELECT o.*,l.kind,l.node,l.status AS lease_status,g.plan_sha256,g.state AS graph_state
+                FROM graph_test_observations_v63 o JOIN leases l ON l.lease_id=o.lease_id AND l.job_id=o.job_id
+                JOIN graphs g ON g.job_id=o.job_id WHERE o.job_id=? ORDER BY o.rowid DESC LIMIT 1""",
+                (bound['job_id'],)).fetchone()
+            if row is None:return None
+            latest=db.execute("SELECT lease_id FROM leases WHERE job_id=? AND kind='test' ORDER BY rowid DESC LIMIT 1",
+                              (bound['job_id'],)).fetchone()
+        obs=json.loads(row['receipt'])
+        if (canonical_sha(obs)!=row['receipt_sha'] or obs['job_id']!=bound['job_id']
+            or obs['lease']!=row['lease_id'] or obs['plan_sha']!=row['plan_sha256']
+            or row['kind']!='test' or row['node']!='verify'
+            or obs['status'] not in ('accepted','not_accepted')
+            or row['lease_status']!=('passed' if obs['status']=='accepted' else 'failed')
+            or obs['authority'] is not False or obs['correction_proven'] is not False):
+            return {'status':'invalid_test_receipt'}
+        if not latest or latest[0]!=row['lease_id'] or row['graph_state']!='active':
+            return {'status':'superseded_test_observation'}
+        if 'named_trace_sha' not in obs:return {'status':'no_bound_named_trace'}
+        trace=read_snapshot(root/'test-execution-traces'/f"job-{bound['job_id']}.json")
+        if (not trace or fingerprint(trace)!=obs['named_trace_sha']
+            or trace['schema']!='deepthort-test-execution-v1'
+            or trace['job_id']!=bound['job_id'] or trace['spec_sha256']!=bound['spec_sha']
+            or not same_workspace(trace['project'],bound['project'])
+            or canonical_sha(trace['source_hashes'])!=obs['baseline_sha']
+            or any(trace['source_hashes'].get(path)!=digest for path,digest in obs['approved_files'].items())
+            or trace['exit_code']!=obs['exit_code']):
+            return {'status':'unmatched_named_trace'}
+        if not current_sources(bound['project'],trace['source_hashes']):
+            return {'status':'stale_source','trace_sha':obs['named_trace_sha']}
+        return {'status':'observed','trace_sha':obs['named_trace_sha'],'project_test':obs['status'],
+                'complete_named_run':trace['complete_named_run'],'counts':trace['requirement_counts'],
+                'requirements':trace['requirements'],'unlabelled':trace['unlabelled_candidates'],
+                'authority':False,'semantic_coverage_proven':False}
+    except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+        return {'status':'trace_unavailable'}
+
+
+def supervision_context(observation,focus='',budget=700):
+    if not observation:return ''
+    if observation['status']!='observed':
+        return '\nNamed requirement test evidence: '+observation['status']+'; no current requirement success inferred.\n'
+    header=('\nNamed requirement tests (declared file links, NOT semantic proof): '+
+            json.dumps(observation['counts'],sort_keys=True)+'; unlabelled candidates '+
+            str(observation['unlabelled'])+'; project test '+observation['project_test']+'.\n')
+    ranked=sorted(observation['requirements'],key=lambda r:(
+        r['status']!='failed',not any(path in focus for path in r['test_files']),
+        r['status']=='linked_tests_passed'))
+    result=header[:budget]
+    for row in ranked:
+        line=row['label']+': '+row['status']+' ('+', '.join(row['test_files'])+')\n'
+        if len(result)+len(line)>budget:
+            if len(result)+len('Additional linked requirements omitted.\n')<=budget:
+                result+='Additional linked requirements omitted.\n'
+            break
+        result+=line
+    return result
