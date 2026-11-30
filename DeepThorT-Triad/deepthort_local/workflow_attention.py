@@ -145,15 +145,17 @@ def _scope(job_db,job_id):
     lineage=_instruction_lineage(job_db,bound)
     from .worker_selection import history as selection_history
     selections=selection_history(job_db,bound,rows)
+    from .test_execution_trace import live_observation
+    named_tests=live_observation(job_db,bound)
     planned=[s for s in rows if s['state'] in ('planned','proposed')]
     focus=(planned[0]['path']+': '+planned[0]['description'])[:500] if planned else 'Verification of approved project outputs'
     progress={'phase':'production' if row['state'] in ('queued','running') else row['state'],
               'steps':[{**s,'description':s['description'][:500]} for s in rows]}
-    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage),'correction_history_sha':canonical_sha(corrections),'selection_history_sha':canonical_sha(selections)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
+    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage),'correction_history_sha':canonical_sha(corrections),'selection_history_sha':canonical_sha(selections),'named_test_sha':canonical_sha(named_tests)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
               'progress_sha':canonical_sha(rows),
               'phase':progress['phase'],'focus':focus}
     return {'key':canonical_sha(identity),'identity':identity,'bound':bound,'focus':focus,
-            'upcoming':planned[:3],'progress':progress,'lineage':lineage,'corrections':corrections,'selections':selections}
+            'upcoming':planned[:3],'progress':progress,'lineage':lineage,'corrections':corrections,'selections':selections,'named_tests':named_tests}
 
 def _safe_scope(job_db,job_id):
     try:return _scope(job_db,job_id)
@@ -236,7 +238,9 @@ def evidence(job_db,packet,*,include_preparation=True):
         from .technical_preparation import advice as preparation_advice
         preparation=preparation_advice(job_db,bound['job_id'],bound['original'],focus,600)
     from .worker_selection import history_context
-    return ('Original specification SHA: '+bound['spec_sha']+'\n'+original+_correction_context(packet['corrections'],focus)+history_context(packet['selections'])+
+    from .test_execution_trace import supervision_context
+    return ('Original specification SHA: '+bound['spec_sha']+'\n'+original+
+            supervision_context(packet.get('named_tests'),focus)+_correction_context(packet['corrections'],focus)+history_context(packet['selections'])+
             '\nObserved approved progress: '+json.dumps(progress,ensure_ascii=False)[:1300]+
             '\nRelevant historical Memory observations (not current tests): '+json.dumps(memory,ensure_ascii=False)[:650]+
             '\nIndependent peer findings (advisory): '+json.dumps(peer,ensure_ascii=False)[:500]+preparation)
