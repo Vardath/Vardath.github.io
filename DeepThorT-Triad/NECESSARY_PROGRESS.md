@@ -365,3 +365,5 @@ Run 46367927234 failed source and Windows coordinator imports due to an accident
 ### N07 C1 — corrective verification
 
 Run 46380237410 failed both source and Windows Required component regressions because the newly authored fixture compared identical constants, correctly rejected by existing behavioral test validation. Replace fixture with two approved source files: actual JSON vessel ownership serialization/restoration function and unittest importing and asserting its output. Record both source hashes in the existing graph and verification baseline. No validator weakened, no production code changed in this correction. Corrected head must pass before merge. N07 D still queued.
+
+Run 46383727374: real ownership serialization test and named receipt now pass, but the new fixture omitted the mandatory source_evidence argument to TaskGraphStore.test_finished, causing both required component regressions to fail. Pass the already constructed exact snap (attach_verification result), matching the production graph contract. No production or gate changes. Corrected candidate requires all green before merge.
