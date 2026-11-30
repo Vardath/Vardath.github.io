@@ -94,6 +94,42 @@ class MemoryDuty:
             return bool(current and signature(current)==signature(bound))
         except (OSError,ValueError,sqlite3.Error):return False
 
+    def _lookahead(self,job,bound,all_steps):
+        """Prioritize observed production and dependency readiness, not authority."""
+        planned=[s for s in all_steps if s['state'] in ('planned','proposed')]
+        if not planned:return []
+        path=self.job_db.parent/'task-graph.sqlite3'
+        if not path.is_file():return planned[:LOOKAHEAD]
+        from .task_graph import TaskGraphStore
+        from .workflow_attention import _active_assignment
+        # Reuse existing graph validation/ranking without constructing a store
+        # (its constructor performs schema writes). A read-only connection
+        # also prevents any future accidental mutation through this path.
+        graph=object.__new__(TaskGraphStore)
+        graph.path=path
+        try:
+            with closing(reader(path,timeout=.15)) as db:
+                db.row_factory=None
+                if not db.execute('SELECT 1 FROM graphs WHERE job_id=?',(job['id'],)).fetchone():
+                    return planned[:LOOKAHEAD]
+                active=_active_assignment(self.job_db,bound,all_steps) if job['state']=='running' else None
+                held=set()
+                with closing(reader(self.job_db,timeout=.15)) as source:
+                    if source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='branch_holds_v61'").fetchone():
+                        held={r[0] for r in source.execute('SELECT step_id FROM branch_holds_v61 WHERE job_id=?',(job['id'],))}
+                ready=graph._ready_candidates(db,job,all_steps,exclude=held)
+            ordered=[]
+            if active:ordered.extend(s for s in planned if s['id']==active['step_id'])
+            ordered.extend(s for s in ready if s['id'] not in {x['id'] for x in ordered})
+            # Remaining approved stages are anticipatory research only,
+            # including blocked dependencies. Never call them executable.
+            ordered.extend(s for s in planned if s['id'] not in {x['id'] for x in ordered})
+            return ordered[:LOOKAHEAD]
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
+            # A changed/unreadable graph is not a basis for inferred ordering.
+            # Preserve existing approved research duties, not execution claims.
+            return planned[:LOOKAHEAD]
+
     def _discover(self):
         """Read bounded upcoming work from the existing approved job store."""
         with closing(reader(self.job_db)) as db:
@@ -112,8 +148,10 @@ class MemoryDuty:
                 try:bound=self._current(job)
                 except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):continue
                 if not bound:continue
-                steps=[dict(r) for r in db.execute("""SELECT id,path,description,state FROM job_steps
-                    WHERE job_id=? AND state IN ('planned','proposed') ORDER BY sequence LIMIT ?""",(job['id'],LOOKAHEAD))]
+                all_steps=[dict(r) for r in db.execute("""SELECT * FROM job_steps
+                    WHERE job_id=? ORDER BY sequence""",(job['id'],))]
+                steps=[{k:s[k] for k in ('id','path','description','state')}
+                       for s in self._lookahead(job,bound,all_steps)]
                 if not steps and job['state'] in ('waiting_verification','waiting_repair','needs_input'):
                     steps=[{'id':0,'path':'verification','description':'Check required tests and diagnose observed failures','state':job['state']}]
                 watermark=db.execute("""SELECT COALESCE(MAX(n.id),0) FROM task_memory_notes n JOIN jobs j ON j.id=n.job_id
