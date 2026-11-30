@@ -1,0 +1,22 @@
+import unittest
+from unittest.mock import patch
+from deepthort_local import memory_instance_probe as probe
+
+class MemoryInstanceProbeTests(unittest.TestCase):
+    def test_serial_admission_and_distinct_fixed_cases(self):
+        workers=[{'pid':1},{'pid':2}]
+        def sample(ws):
+            return {'workers':{str(w['pid']):{'peak_commit_bytes':10} for w in ws},
+                    'sum_private_commit_bytes':20,'sum_working_set_bytes':30,'cpu_rate':5000,'slots':1}
+        with patch.object(probe,'sample',side_effect=sample),patch.object(probe,'ask',side_effect=lambda w,c:{'pid':w['pid'],'correct':True,'case':c[1]}):
+            result=probe.trial(workers,probe.PROMPTS)
+        self.assertFalse(result['concurrent_dispatch'])
+        self.assertEqual([r['case'] for r in result['requests']],['A','B'])
+        self.assertEqual(result['peak_sampled_sum_private_commit_bytes'],20)
+    def test_missing_root_never_launches(self):
+        with patch.object(probe,'verify_root_cap',side_effect=RuntimeError('missing cap')),patch.object(probe,'model_group') as launch:
+            result=probe.exercise(None)
+        self.assertEqual(result['status'],'blocked')
+        launch.assert_not_called()
+
+if __name__=='__main__':unittest.main()
