@@ -93,4 +93,30 @@ class DiagnosticsEvidenceTests(unittest.TestCase):
                 self.assertFalse(summary['application_state']['engine_readiness_scan']['scanned'])
                 self.assertNotIn('D:\\Games',z.read('summary.json').decode())
 
+    def test_memory_feasibility_export_is_bounded_and_model_bound(self):
+        from deepthort_local.triad_profiles import MEMORY_PROFILE,RUNTIME_VERSION
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);state=root/'state';state.mkdir()
+            receipt={'schema':'deepthort-memory-instance-feasibility-v1',
+                'revision':MEMORY_PROFILE[2],'runtime':RUNTIME_VERSION,'status':'passed',
+                'model_path':'PRIVATE MODEL PATH','detail':'PRIVATE ERROR',
+                'dual':{'requests':[{'pid':123,'correct':True,'elapsed_seconds':1.25,
+                                     'unexpected':'PRIVATE TEXT'}],
+                        'initial':{'workers':{'123':{'private_commit_bytes':123456}}},
+                        'per_process_peak_commit_bytes':{'123':234567},
+                        'cpu_rates_observed':[5000,8500]}}
+            (state/'memory-feasibility.json').write_text(json.dumps(receipt),encoding='utf-8')
+            (state/'memory-full-team-feasibility.json').write_text(json.dumps(dict(receipt,
+                schema='deepthort-memory-full-team-feasibility-v1',revision='wrong')),encoding='utf-8')
+            with zipfile.ZipFile(export_diagnostics(state,root/'diag.zip')) as z:
+                raw=z.read('memory-feasibility/memory-feasibility.json')
+                self.assertNotIn(b'PRIVATE',raw)
+                row=json.loads(raw)
+                self.assertEqual(row['dual']['requests'][0]['elapsed_seconds'],1.25)
+                self.assertTrue(row['dual']['requests'][0]['correct'])
+                self.assertEqual(row['dual']['initial']['workers']['123']['private_commit_bytes'],123456)
+                self.assertEqual(row['dual']['per_process_peak_commit_bytes']['123'],234567)
+                self.assertEqual(row['dual']['cpu_rates_observed'],[5000,8500])
+                self.assertNotIn('memory-feasibility/memory-full-team-feasibility.json',z.namelist())
+
 if __name__=='__main__':unittest.main()
