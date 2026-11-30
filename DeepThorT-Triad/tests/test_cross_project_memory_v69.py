@@ -124,7 +124,7 @@ class CrossProjectMemoryTests(unittest.TestCase):
         snap=attach_verification(capture_verified_sources(old,steps),check,argv)
         self.assertTrue(save_snapshot(self.root/'test-execution-traces'/f'job-{ident}.json',trace))
         graph.finish_action(lease,ident,'passed')
-        graph.test_finished(job,steps,True,assurance='python_tests_passed',lease=lease,execution=execution,exit_code=0,named_trace=trace)
+        graph.test_finished(job,steps,True,source_evidence=snap,assurance='python_tests_passed',lease=lease,execution=execution,exit_code=0,named_trace=trace)
         jobs.change(ident,'complete','Verified',result=json.dumps(snap))
         request=self.chats.submit('new-evidence',str(new),'draft_plan','Implement vessel ownership regression test.')
         row=_scope(self.jobs,request)
