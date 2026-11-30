@@ -76,6 +76,73 @@ class CrossProjectMemoryTests(unittest.TestCase):
         self.assertIsNotNone(hit)
         self.assertIn('vessel ownership',hit[2])
         self.assertEqual(_cross_excerpt('vessel ownership '+'x '*300+' vessel ownership',words)[1],0)
+    def test_verified_example_uses_completed_bound_named_test_not_user_claim(self):
+        import sys
+        import subprocess
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.regression_guard import capture
+        from deepthort_local.test_execution_trace import build_trace,receipt
+        from deepthort_local.semantic_reconciliation import capture_verified_sources
+        from deepthort_local.verification_evidence import assess_verification,attach_verification
+        from deepthort_local.diagnostic_evidence import save_snapshot
+        from deepthort_local.conversation_memory import _verified_example,_candidates,_scope
+        old=self.root/'old';new=self.root/'new';old.mkdir();new.mkdir()
+        jobs=JobStore(self.jobs)
+        original='REQ-1. Vessel ownership survives serialization.'
+        req=self.chats.submit('old-evidence',str(old),'draft_plan',original)
+        plan=[{'path':'ownership.py','description':'Serialize and restore vessel ownership'},
+              {'path':'test_ownership.py','description':'Test vessel ownership; verifies: REQ-1'}]
+        draft=self.chats.save_draft(req,plan)
+        self.chats.change(req,'responded','Draft ready',response='Plan ready')
+        ident=jobs.submit_approved_build(str(old),'old-evidence',original,plan,'draft:'+str(draft))
+        self.assertTrue(self.chats.approve(draft,ident))
+        job=jobs.get(ident);steps=jobs.steps(ident)
+        graph=TaskGraphStore(self.root/'task-graph.sqlite3');graph.create(job,steps)
+        file=old/'test_ownership.py'
+        (old/'ownership.py').write_text('import json\ndef restore_owner(vessel):\n    return json.loads(json.dumps(vessel))["owner"]\n',encoding='utf-8')
+        file.write_text('import unittest\nfrom ownership import restore_owner\nclass TestVessel(unittest.TestCase):\n    def test_vessel_ownership(self):\n        self.assertEqual(restore_owner({"owner":"player"}),"player")\n',encoding='utf-8')
+        scope={'job_id':ident,'project':str(old),'protected':['ownership.py','test_ownership.py']}
+        hashes=capture(scope)
+        for step in steps:
+            graph.record_artifact(job,steps,step,hashes[step['path']])
+            jobs.set_step(step['id'],'saved','Saved approved source')
+        steps=jobs.steps(ident)
+        jobs.change(ident,'waiting_verification','Verification')
+        job=jobs.get(ident)
+        argv=[sys.executable,'-m','unittest','discover','-v']
+        self.assertTrue(graph.ready_to_test(job,steps,argv))
+        lease=graph.begin_action(job,steps,'test','verify')
+        run=subprocess.run(argv,cwd=old,capture_output=True,text=True,timeout=10)
+        lines=(run.stdout+run.stderr).splitlines()
+        execution={'argv':argv,'regression_scope':scope,'regression_before':hashes,
+                   'regression_after':capture(scope),'lines':lines,'truncated':False}
+        trace=build_trace(job,steps,original,execution,run.returncode)
+        check=assess_verification(argv,run.returncode,lines)
+        self.assertTrue(check['accepted'])
+        check['named_tests']=receipt(trace,check,argv)
+        snap=attach_verification(capture_verified_sources(old,steps),check,argv)
+        self.assertTrue(save_snapshot(self.root/'test-execution-traces'/f'job-{ident}.json',trace))
+        graph.finish_action(lease,ident,'passed')
+        graph.test_finished(job,steps,True,source_evidence=snap,assurance='python_tests_passed',lease=lease,execution=execution,exit_code=0,named_trace=trace)
+        jobs.change(ident,'complete','Verified',result=json.dumps(snap))
+        request=self.chats.submit('new-evidence',str(new),'draft_plan','Implement vessel ownership regression test.')
+        row=_scope(self.jobs,request)
+        candidates=_candidates(self.jobs,row)
+        item=next(x for x in candidates if x['id']=='V'+str(ident))
+        self.assertEqual(item['kind'],'cross_project_test_observation')
+        self.assertIn('test_vessel_ownership',item['observation'])
+        self.assertEqual(_verified_example(self.jobs,ident,row,expected=item),item)
+        def select(key,prompt,tokens):
+            offered=json.loads(prompt.split('CANDIDATES: ')[1])
+            return json.dumps({'keep':[x['id'] for x in offered if x['id']==item['id']],'reason':'Historical technical test'})
+        for _ in range(8):run_once(self.jobs,select)
+        self.assertIn('historical_test_observation_not_current_proof',advice(self.jobs,self.chats.get(request)))
+        file.write_text(file.read_text(encoding='utf-8')+'# Changed\n',encoding='utf-8')
+        self.assertFalse(any(x['id']==item['id'] for x in _candidates(self.jobs,row)))
+        with closing(sqlite3.connect(self.jobs)) as db,db:
+            db.execute("UPDATE jobs SET result='{}' WHERE id=?",(ident,))
+        self.assertEqual(advice(self.jobs,self.chats.get(request)),'')
     def test_general_and_non_planning_scope_not_expanded(self):
         from deepthort_local.conversation_memory import _candidates,_scope
         for project,mode in [('(general)','draft_plan'),('new','chat')]:
