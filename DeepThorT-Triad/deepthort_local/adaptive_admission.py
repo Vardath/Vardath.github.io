@@ -41,7 +41,13 @@ def parallel_media_admitted(health,expected_pid,headroom):
         return False
     memory=health.get('memory_model')
     if not isinstance(memory,dict) or memory.get('resident') is not True:return False
-    active=[models[r].get('generating') for r in ('janus','sentinel','implementation')]+[memory.get('generating')]
+    active=[models[r].get('generating') for r in ('janus','sentinel','implementation')]
+    instances=memory.get('instances')
+    if instances is None:
+        active.append(memory.get('generating'))
+    elif isinstance(instances,list) and all(isinstance(row,dict) for row in instances):
+        active.extend(row.get('generating') for row in instances)
+    else:return False
     if any(type(v) is not bool for v in active) or sum(active)>=slots:return False
     try:return bool(headroom())
     except (ValueError,OSError,RuntimeError,KeyError):return False
