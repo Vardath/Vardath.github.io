@@ -235,7 +235,7 @@ class MemoryObserver:
         Require original scope and fresh authoritative candidate identity at
         the current focus; Sentinel independently weighs present relevance.
         """
-        if recipient not in ('janus','sentinel'):raise ValueError('Unknown memory advice recipient')
+        if recipient not in ('janus','sentinel','implementation'):raise ValueError('Unknown memory advice recipient')
         if budget<=len(ADVISORY_HEADER) or (cancelled and cancelled()):return ''
         binding=identity(project,chat_id,original,job_id)
         with self._cv:
