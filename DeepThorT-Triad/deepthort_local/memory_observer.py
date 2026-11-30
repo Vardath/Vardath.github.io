@@ -49,6 +49,7 @@ class MemoryObserver:
         self._scan_at=-float('inf')
         self._conversation_scan_turn=False
         self._self_investigation_turn=0
+        self._prefer_priority=True
 
     def _emit(self,event,**kw):
         try:self.report(event,**kw)
@@ -72,7 +73,7 @@ class MemoryObserver:
             self._cv.notify_all()
 
     def observe(self, *, project, chat_id, original, focus, phase, job_id=0,
-                section='', cancelled=None, scope=''):
+                section='', cancelled=None, scope='', priority=False):
         """Foreground: bounded queue insertion only; no DB or model access."""
         if not project or str(project)=='(general)' or not chat_id or not original or not focus:
             return
@@ -83,11 +84,15 @@ class MemoryObserver:
         key=(binding,sha(focus),phase,sha(section))
         if phase=='anticipatory_recall':key+= (sha(str(scope)),)
         packet=dict(project=str(project),chat_id=chat_id,original=original,focus=focus,
-                    job_id=job_id,phase=phase,section=section,cancelled=cancelled,scope=str(scope)[:160])
+                    job_id=job_id,phase=phase,section=section,cancelled=cancelled,scope=str(scope)[:160],
+                    priority=bool(priority and phase=='anticipatory_recall' and str(scope).startswith('duty:')))
         with self._cv:
             if self._closed:return
             last=self._attempted.get(key)
-            if key==self._active or key in self._pending or (last is not None and self.clock()-last<RETRY_AFTER):
+            if key in self._pending:
+                self._pending[key]['priority']=packet['priority']
+                return
+            if key==self._active or (last is not None and self.clock()-last<RETRY_AFTER):
                 return
             if len(self._pending)+int(self._active is not None)>=MAX_PENDING:
                 # Retain admitted work and reserve a slot for an active retry.
@@ -102,6 +107,17 @@ class MemoryObserver:
     def _stopped(self,packet):
         callback=packet.get('cancelled')
         return self._closed or bool(callback and callback())
+
+    def _next_key(self,now):
+        """Under the observer lock: alternate priority and FIFO eligible work."""
+        eligible=[k for k in self._pending if self._retry_at.get(k,0)<=now]
+        if not eligible:return None
+        urgent=next((k for k in eligible if self._pending[k].get('priority')),None)
+        if urgent is not None and self._prefer_priority:
+            self._prefer_priority=False
+            return urgent
+        self._prefer_priority=True
+        return eligible[0]
 
     def _work(self):
         while True:
@@ -119,7 +135,11 @@ class MemoryObserver:
                 continue
             if due:
                 try:
-                    for packet in duty.scan():self.observe(**packet)
+                    packets=duty.scan()
+                    with self._cv:
+                        for item in self._pending.values():
+                            if item['phase']=='anticipatory_recall':item['priority']=False
+                    for packet in packets:self.observe(**packet)
                 except Exception as exc:self._emit('memory_duty_scan_failed',error_type=type(exc).__name__)
                 # Same dedicated model, rotating independent attention. Never
                 # add a conversation inference to the main workflow.
@@ -154,7 +174,7 @@ class MemoryObserver:
                     self._cv.wait(timeout=2)
                     continue
                 now=self.clock()
-                key=next((k for k in self._pending if self._retry_at.get(k,0)<=now),None)
+                key=self._next_key(now)
                 if key is None:
                     self._cv.wait(timeout=2)
                     continue
