@@ -139,3 +139,120 @@ def exercise(logs):
     except Exception as exc:
         result['detail']=type(exc).__name__+': '+str(exc)[:250]
     return result
+
+
+def root_peak_commit():
+    """Read the actual shared root's historical peak, including Gemma."""
+    import os
+    from .win_cpu_cap import ExtendedLimitInfo,JobObjectExtendedLimitInformation
+    k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
+    root=fn(k,'OpenJobObjectW',[D,wintypes.BOOL,wintypes.LPCWSTR],H)(
+        0x0004,False,os.environ['DEEPTHORT_TRIAD_ROOT_JOB'])
+    check(root,'Open shared root for feasibility measurement')
+    try:
+        limits=ExtendedLimitInfo()
+        check(fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)(
+            root,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None),
+            'Measure shared root peak commit')
+        return int(limits.PeakJobMemoryUsed)
+    finally:fn(k,'CloseHandle',[H],wintypes.BOOL)(root)
+
+
+def team_identity(workers):
+    ids=[w['pid'] for w in workers]
+    if len(ids)!=5 or any(type(pid) is not int or pid<=0 for pid in ids) or len(set(ids))!=5:
+        raise RuntimeError('Five distinct protected text worker processes required')
+    if not all(w['alive']() for w in workers):
+        raise RuntimeError('A resident worker exited')
+    return ids
+
+
+def exercise_full_team(logs):
+    """Actual native resident language workers plus on-demand Gemma.
+
+    Isolated diagnostic, not the running desktop. No extra inference
+    during Gemma's generation: Medium must remain safe and serial.
+    """
+    from .triad_profiles import PROFILES,ready,total_weights
+    from .creative_profile import installed as gemma_installed
+    from .creative_core import create_midi,creative_headroom
+    from .triad_errors import WORDS
+    from .kv_cache_policy import installed_profiles
+    from triad_server import Pool,admission,request
+    import os
+    result={'schema':'deepthort-memory-full-team-feasibility-v1','status':'blocked',
+            'memory_revision':MEMORY_PROFILE[2],'runtime':RUNTIME_VERSION,
+            'full_desktop_acceptance':False,'simultaneous_generation_proven':False,
+            'second_context_tokens':BASE_CONTEXT,'stages':{}}
+    stages=result['stages']
+    try:
+        cap,available,total=verify_root_cap()
+        if not ready() or not memory_installed() or not gemma_installed():
+            raise RuntimeError('All pinned models and native runtime must be installed')
+        admission(cap,available,total,total_weights())
+        with ExitStack() as stack:
+            group,budget=stack.enter_context(model_group())
+            result['aggregate_text_worker_cap_bytes']=budget
+            pool=Pool()
+            pool.cache_profiles=installed_profiles(verify_root_cap(include_cpu=True))
+            for role in PROFILES:
+                pool.children[role]=pool.start_cached_worker(stack,group,logs,role)
+            memory_specialist_admission()
+            pool.memory_child=pool.start_cached_worker(stack,group,logs,'memory')
+            def row(child):
+                port,key,pid,alive=child
+                return dict(port=port,key=key,pid=pid,alive=alive)
+            team={role:row(child) for role,child in pool.children.items()}
+            first=row(pool.memory_child)
+            residents=[*team.values(),first]
+            stages['original_residency']=sample(residents)
+            memory_specialist_admission()
+            second=start(stack,group,2,logs)
+            residents.append(second)
+            ids=team_identity(residents)
+            result['resident_text_pids']=dict(zip([*team,'memory','requested_memory'],ids))
+            if os.getpid() in ids:raise RuntimeError('Probe process cannot be a worker')
+            stages['dual_residency']=sample(residents)
+            stages['initial_root_peak_commit_bytes']=root_peak_commit()
+            def check_text():
+                answers={}
+                for role,worker in team.items():
+                    t=time.monotonic()
+                    reply=request(worker['port'],'/v1/chat/completions',worker['key'],{
+                        'model':role,'messages':[{'role':'user','content':'Return exactly '+WORDS[role]+' and nothing else.'}],
+                        'max_tokens':32,'stream':False,'temperature':0},timeout=900)
+                    answers[role]={'correct':reply.get('model')==role and reply['choices'][0]['message']['content'].strip()==WORDS[role],
+                                   'elapsed_seconds':round(time.monotonic()-t,3)}
+                return answers
+            stages['language_before']=check_text()
+            stages['memory_before']=trial([first,second],PROMPTS)
+            if not creative_headroom():
+                raise RuntimeError('Existing Gemma admission cannot accommodate the dual Memory configuration')
+            expected={'bpm':100,'notes':[[60,480],[62,480],[64,480],[65,480]]}
+            # The existing Gemma path validates the native PID, shared cap,
+            # checkpoint revision, MIDI semantics and actual artifact.
+            ready_samples=[]
+            def gemma_ready(message):
+                if team_identity(residents)!=ids:raise RuntimeError('Resident team changed')
+                ready_samples.append({'text_workers':sample(residents),'root_peak_commit_bytes':root_peak_commit()})
+            _,receipt=create_midi(requester='acceptance',scope='memory-full-team-feasibility',
+                brief='Produce MIDI at exactly 100 BPM: four quarter notes, MIDI pitches 60, 62, 64, 65 in this order. No additional notes.',
+                notify=gemma_ready,accept=lambda score:score==expected)
+            if (receipt.get('native_inference_verified') is not True or receipt.get('pid') in [os.getpid(),*ids]
+                    or type(receipt.get('pid')) is not int or receipt['pid']<=0 or not ready_samples):
+                raise RuntimeError('Independent Gemma native execution not verified')
+            stages['gemma']={'pid':receipt['pid'],'revision':receipt['revision'],'artifact_sha256':receipt['sha256'],
+                'ready_samples':ready_samples,'root_peak_commit_bytes':root_peak_commit()}
+            if team_identity(residents)!=ids:raise RuntimeError('Resident team changed during Gemma task')
+            stages['language_after']=check_text()
+            stages['memory_after']=trial([first,second],PROMPTS)
+            stages['final_residency']=sample(residents)
+            stages['final_root_peak_commit_bytes']=root_peak_commit()
+            if team_identity(residents)!=ids:raise RuntimeError('Resident team changed')
+            correct=all(r['correct'] for k in ('language_before','language_after') for r in stages[k].values())
+            correct=correct and all(r['correct'] for k in ('memory_before','memory_after') for r in stages[k]['requests'])
+            result['status']='passed' if correct else 'failed'
+            result['detail']='Native synthetic language and recall cases plus exact Gemma MIDI with five text workers resident; not full desktop or concurrent six-way inference acceptance.'
+    except Exception as exc:
+        result['detail']=type(exc).__name__+': '+str(exc)[:250]
+    return result
