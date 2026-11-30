@@ -19,4 +19,12 @@ class MemoryInstanceProbeTests(unittest.TestCase):
         self.assertEqual(result['status'],'blocked')
         launch.assert_not_called()
 
+    def test_team_requires_five_live_distinct_workers(self):
+        rows=[{'pid':i,'alive':lambda:True} for i in range(1,6)]
+        self.assertEqual(probe.team_identity(rows),list(range(1,6)))
+        with self.assertRaises(RuntimeError):
+            probe.team_identity(rows[:-1]+[rows[0]])
+        rows[-1]['alive']=lambda:False
+        with self.assertRaises(RuntimeError):probe.team_identity(rows)
+
 if __name__=='__main__':unittest.main()
