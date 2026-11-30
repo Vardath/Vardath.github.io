@@ -188,33 +188,37 @@ class TaskGraphStore:
         again by the production contract before publication.
         """
         with self._db() as db:
-            self._assert_bound(db,job,steps)
-            explicit=db.execute("SELECT 1 FROM explicit_graph_v60 WHERE job_id=?",(job['id'],)).fetchone()
-            planned=[s for s in steps if s['state']=='planned' and s['id'] not in exclude]
-            if not planned:return []
-            if not explicit:
-                if preferred is not None and preferred!=planned[0]['id']:return []
-                return [planned[0]]
-            available=[]
-            pending={f"file:{s['id']}" for s in planned}
-            project=Path(job['project']).resolve(strict=True)
-            for step in planned:
-                if preferred is not None and step['id']!=preferred:continue
-                node=f"file:{step['id']}"
-                exact=db.execute("SELECT kind,title,state FROM nodes WHERE job_id=? AND node=?",(job['id'],node)).fetchone()
-                if exact!=('artifact',step['path'],'waiting'):continue
-                deps=db.execute("""SELECT n.kind,n.title,n.state,n.evidence_sha256 FROM edges e
-                    LEFT JOIN nodes n ON n.job_id=e.job_id AND n.node=e.depends_on
-                    WHERE e.job_id=? AND e.node=?""",(job['id'],node)).fetchall()
-                if not deps or any(d[2] not in ('approved','saved','available','passed','linked') for d in deps):continue
-                try:
-                    if any(kind=='artifact' and (state!='saved' or not evidence or
-                        _sha(_safe_auto_path(project,title)[1])!=evidence) for kind,title,state,evidence in deps):continue
-                except (OSError,ValueError):continue
-                consumers=db.execute("SELECT node FROM edges WHERE job_id=? AND depends_on=?",(job['id'],node)).fetchall()
-                impact=sum(x[0] in pending for x in consumers)
-                available.append((-impact,step['sequence'],step))
-            return [item[2] for item in sorted(available,key=lambda x:(x[0],x[1]))]
+            return self._ready_candidates(db,job,steps,preferred=preferred,exclude=exclude)
+
+    def _ready_candidates(self,db,job,steps,*,preferred=None,exclude=()):
+        """Shared read-only ranking; does not create or modify graph records."""
+        self._assert_bound(db,job,steps)
+        explicit=db.execute("SELECT 1 FROM explicit_graph_v60 WHERE job_id=?",(job['id'],)).fetchone()
+        planned=[s for s in steps if s['state']=='planned' and s['id'] not in exclude]
+        if not planned:return []
+        if not explicit:
+            if preferred is not None and preferred!=planned[0]['id']:return []
+            return [planned[0]]
+        available=[]
+        pending={f"file:{s['id']}" for s in planned}
+        project=Path(job['project']).resolve(strict=True)
+        for step in planned:
+            if preferred is not None and step['id']!=preferred:continue
+            node=f"file:{step['id']}"
+            exact=db.execute("SELECT kind,title,state FROM nodes WHERE job_id=? AND node=?",(job['id'],node)).fetchone()
+            if exact!=('artifact',step['path'],'waiting'):continue
+            deps=db.execute("""SELECT n.kind,n.title,n.state,n.evidence_sha256 FROM edges e
+                LEFT JOIN nodes n ON n.job_id=e.job_id AND n.node=e.depends_on
+                WHERE e.job_id=? AND e.node=?""",(job['id'],node)).fetchall()
+            if not deps or any(d[2] not in ('approved','saved','available','passed','linked') for d in deps):continue
+            try:
+                if any(kind=='artifact' and (state!='saved' or not evidence or
+                    _sha(_safe_auto_path(project,title)[1])!=evidence) for kind,title,state,evidence in deps):continue
+            except (OSError,ValueError):continue
+            consumers=db.execute("SELECT node FROM edges WHERE job_id=? AND depends_on=?",(job['id'],node)).fetchall()
+            impact=sum(x[0] in pending for x in consumers)
+            available.append((-impact,step['sequence'],step))
+        return [item[2] for item in sorted(available,key=lambda x:(x[0],x[1]))]
 
     @staticmethod
     def _event(db, jobid, event, note):
