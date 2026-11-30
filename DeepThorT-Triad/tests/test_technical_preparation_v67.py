@@ -39,6 +39,35 @@ class TechnicalPreparationTests(unittest.TestCase):
         self.path.write_text('changed after approval',encoding='utf-8')
         self.assertEqual(advice(f.jobs.path,f.job,f.original,packet['focus']),'')
         self.assertIsNone(run_once(f.jobs.path,self.client,lambda:False))
+    def test_first_admission_preserves_exact_preparation_and_rejects_retry(self):
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.project_assignments import ProjectAssignments
+        from deepthort_local.workflow_attention import advice as live_advice,finish,pre_admission
+        f=self.f
+        job=f.jobs.get(f.job);steps=f.jobs.steps(f.job)
+        graph=TaskGraphStore(f.root/'task-graph.sqlite3')
+        graph.create(dict(job,state='queued'),steps)
+        store=ProjectAssignments(graph)
+        before=choose(f.jobs.path,'sentinel')
+        self.assertIsNotNone(run_once(f.jobs.path,self.client,lambda:False))
+        self.assertIsNotNone(finish(f.jobs.path,'sentinel',before,json.dumps({
+            'kind':'advice','finding':'Owner regression risk','guidance':'Preserve owner on load.'})))
+        choice={'step_id':steps[0]['id'],'reason':'Owner interface','origin':'implementation'}
+        attempt,_=store.begin(job,steps,steps[0],f.original,[],f.root/'project-grants',enabled=True,selection=choice)
+        admitted=choose(f.jobs.path,'sentinel')
+        self.assertEqual(pre_admission(f.jobs.path,admitted)['key'],before['key'])
+        self.assertIn('Check owner on load',advice(f.jobs.path,f.job,f.original,admitted['focus']))
+        self.assertIn('pre-admission advisory finding',live_advice(f.jobs.path,f.job,f.original,admitted['focus'],budget=1200))
+        self.path.write_text('changed after admission',encoding='utf-8')
+        self.assertEqual(advice(f.jobs.path,f.job,f.original,admitted['focus']),'')
+        self.path.write_text('def load_ship(owner): return owner',encoding='utf-8')
+        store.abandon(attempt)
+        store.begin(job,steps,steps[0],f.original,[],f.root/'project-grants',enabled=True)
+        retry=choose(f.jobs.path,'sentinel')
+        self.assertIsNone(pre_admission(f.jobs.path,retry))
+        self.assertEqual(advice(f.jobs.path,f.job,f.original,retry['focus']),'')
+        self.assertNotIn('Owner regression risk',live_advice(f.jobs.path,f.job,f.original,retry['focus']))
+
     def test_no_receipt_does_not_inspect_sources(self):
         from unittest.mock import patch
         f=self.f
