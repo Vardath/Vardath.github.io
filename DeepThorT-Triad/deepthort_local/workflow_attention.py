@@ -258,7 +258,6 @@ def evidence(job_db,packet,*,include_preparation=True):
             original=('Original beginning (verbatim): '+root[:400]+'\nRelevant original (verbatim): '+
                       select_source_section(root,focus,900))
     memory=packet['memory_findings']
-            if r['job_id']==bound['job_id'] and r['request_id']==bound['request_id']]
     peer=[{'role':r['role'],'result':r['result']} for r in _recent(job_db,packet) if r['result']['kind']=='advice']
     progress={'phase':packet['progress']['phase'],
               'saved':sum(s['state'] in ('saved','verified') for s in packet['progress']['steps']),
