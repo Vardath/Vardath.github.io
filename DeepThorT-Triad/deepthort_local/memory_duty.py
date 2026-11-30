@@ -65,6 +65,7 @@ class MemoryDuty:
         self.resolve=resolve
         self.clock=clock
         self.cursor=0
+        self.urgent=set()
         with closing(sqlite3.connect(self.path,timeout=2)) as db,db:
             db.executescript("""CREATE TABLE IF NOT EXISTS memory_duties_v47(
               work_id TEXT PRIMARY KEY,job_id INTEGER NOT NULL,request_id INTEGER NOT NULL,
@@ -132,6 +133,7 @@ class MemoryDuty:
 
     def _discover(self):
         """Read bounded upcoming work from the existing approved job store."""
+        self.urgent=set()
         with closing(reader(self.job_db)) as db:
             marks=','.join('?' for _ in DUTY_STATES)
             rows=[dict(r) for r in db.execute(
@@ -157,10 +159,12 @@ class MemoryDuty:
                 watermark=db.execute("""SELECT COALESCE(MAX(n.id),0) FROM task_memory_notes n JOIN jobs j ON j.id=n.job_id
                     WHERE j.project=? AND j.chat_id=? AND n.spec_sha=?""",
                     (bound['project'],bound['chat_id'],bound['spec_sha'])).fetchone()[0]
-                for step in steps:
+                for rank,step in enumerate(steps):
                     scope=signature(bound)
                     work_id=sha(canonical([scope,step,watermark]))
                     result.append((work_id,bound['job_id'],bound['request_id'],canonical(scope),canonical(step),watermark))
+                    if rank==0 and job['state'] in ('running','waiting_repair','waiting_verification','needs_input'):
+                        self.urgent.add(work_id)
         return result
 
     def _admit(self,discovered):
@@ -209,15 +213,28 @@ class MemoryDuty:
         """
         self._admit(self._discover())
         with closing(reader(self.path)) as db:
-            rows=[dict(r) for r in db.execute("""SELECT * FROM memory_pending_v54
-                ORDER BY last_offer,created,rowid LIMIT ?""",(OFFER_DUTIES,))]
+            # One priority slot, at least one fair slot. Single-slot scans
+            # remain fair; no work is discarded to make space.
+            rows=[]
+            if OFFER_DUTIES>1 and self.urgent:
+                marks=','.join('?' for _ in self.urgent)
+                row=db.execute("SELECT * FROM memory_pending_v54 WHERE work_id IN ("+marks+
+                               ") ORDER BY last_offer,created,rowid LIMIT 1",tuple(sorted(self.urgent))).fetchone()
+                if row:rows.append(dict(row))
+            if rows:
+                rows.extend(dict(r) for r in db.execute("""SELECT * FROM memory_pending_v54
+                    WHERE work_id<>? ORDER BY last_offer,created,rowid LIMIT ?""",
+                    (rows[0]['work_id'],OFFER_DUTIES-1)))
+            else:
+                rows=[dict(r) for r in db.execute("""SELECT * FROM memory_pending_v54
+                    ORDER BY last_offer,created,rowid LIMIT ?""",(OFFER_DUTIES,))]
         packets=[];stale=[]
         for row in rows:
             try:packet,obsolete=self._packet(row)
             except (ValueError,TypeError,KeyError):packet,obsolete=None,True
             except (OSError,sqlite3.Error):packet,obsolete=None,False
             if obsolete:stale.append(row['work_id'])
-            elif packet:packets.append(packet)
+            elif packet:packets.append(dict(packet,priority=row['work_id'] in self.urgent))
         # Do not hold a memory write transaction while inspecting other stores.
         # Rotate paused/transient offers too, so unrelated duties remain eligible.
         with closing(sqlite3.connect(self.path,timeout=2)) as db,db:
