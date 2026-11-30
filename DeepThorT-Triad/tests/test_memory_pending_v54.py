@@ -41,6 +41,43 @@ class PendingMemoryTests(unittest.TestCase):
             self.assertEqual(restarted.scan()[0]['scope'],a['scope'])
             self.assertEqual(self.count(),2)
 
+    def test_priority_offer_preserves_older_durable_work(self):
+        old=self.duty.scan()
+        fixture=self.fixture
+        plan=[{'path':'urgent.py','description':'Inspect urgent ship ownership regression'}]
+        request=fixture.chats.submit('other',fixture.project,'draft_plan',fixture.original)
+        draft=fixture.chats.save_draft(request,plan)
+        fixture.chats.change(request,'responded','Draft ready',response='Plan ready')
+        job=self.jobs.submit_approved_build(fixture.project,'other',fixture.original,plan,'draft:'+str(draft))
+        self.assertTrue(fixture.chats.approve(draft,job))
+        self.jobs.change(job,'running','Production')
+        with patch('deepthort_local.memory_duty.OFFER_DUTIES',2):
+            offers=self.duty.scan()
+            self.assertEqual(offers[0]['job_id'],job)
+            self.assertTrue(offers[0]['priority'])
+            self.assertIn(offers[1]['scope'],{x['scope'] for x in old})
+            later=self.duty.scan()
+            self.assertNotEqual(offers[1]['scope'],later[1]['scope'])
+            self.assertEqual(self.count(),3)
+        self.jobs.cancel(job)
+        remaining=self.duty.scan()
+        self.assertEqual({x['scope'] for x in remaining},{x['scope'] for x in old})
+
+    def test_observer_dispatch_alternates_priority_and_fair_retry(self):
+        from deepthort_local.memory_observer import MemoryObserver
+        observer=MemoryObserver(path=self.jobs.path,select=lambda *a:None,available=lambda:False)
+        self.addCleanup(observer.close)
+        with observer._cv:
+            observer._pending.update([('old',{'priority':False}),('urgent',{'priority':True}),
+                                      ('later',{'priority':True})])
+            self.assertEqual(observer._next_key(0),'urgent')
+            observer._pending.pop('urgent')
+            self.assertEqual(observer._next_key(0),'old')
+            observer._pending.pop('old')
+            observer._retry_at['later']=10
+            self.assertIsNone(observer._next_key(0))
+            self.assertEqual(observer._next_key(10),'later')
+
     def test_pause_retains_cancel_retires(self):
         packets=self.duty.scan()
         self.jobs.change(self.fixture.job,'paused','User paused')
