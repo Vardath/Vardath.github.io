@@ -7523,7 +7523,7 @@ class DeepThorTDesktop(tk.Tk):
                                         {'kind':'evidence_gap','need':need,'reason':'Reviewed corrective dependency request'},
                                         2100,enabled=self._project_work_is_enabled(),
                                         exclude=self.inspection_exclusions.paths(project))
-                                correction=consume(self.jobs,j,contract,resolve_evidence=corrective_evidence)
+                                correction=consume(self.jobs,j,contract,resolve_evidence=corrective_evidence,attempt=assignment)
                             def worker_notice(notice,output):
                                 if stopped_memory():raise PlanError('Worker notice superseded or stopped')
                                 import sqlite3

@@ -24,6 +24,47 @@ def ensure_schema(db):
         verdict TEXT, verdict_sha TEXT, state TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
 
+def _ensure_dispatch_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS corrective_dispatch_v63(
+        report_id TEXT PRIMARY KEY,attempt TEXT NOT NULL UNIQUE,
+        receipt TEXT NOT NULL,receipt_sha TEXT NOT NULL)""")
+
+
+def _dispatch_receipt(report,attempt,contract):
+    return {'report_id':report['report_id'],'proposal_sha':report['proposal_sha'],
+            'verdict_sha':report['verdict_sha'],'attempt':attempt,
+            'contract_sha':canonical_sha(contract),'authority':False,'verified':False}
+
+
+def _attempt_row(job_db,attempt):
+    with closing(read(Path(job_db).parent/'task-graph.sqlite3')) as db:
+        return db.execute("""SELECT a.*,n.state AS node_state,n.evidence_sha256 AS node_sha
+            FROM project_assignments_v43 a LEFT JOIN nodes n
+            ON n.job_id=a.job_id AND n.node='file:'||a.step_id
+            WHERE a.attempt=?""",(attempt,)).fetchone()
+
+
+def dispatch_outcome(job_db,report,dispatch):
+    """Observe the exact retry, never infer success from unrelated later work."""
+    if dispatch is None:return {'status':'unlinked_historical_dispatch'}
+    receipt=json.loads(dispatch['receipt'])
+    attempt=dispatch['attempt']
+    row=_attempt_row(job_db,attempt)
+    if row is None:raise ValueError('Corrective production attempt missing')
+    contract=json.loads(row['contract'])
+    if (canonical_sha(contract)!=row['contract_sha'] or row['contract_sha']!=report['contract_sha']
+        or row['job_id']!=report['job_id'] or row['step_id']!=report['step_id']
+        or receipt!=_dispatch_receipt(report,attempt,contract)
+        or canonical_sha(receipt)!=dispatch['receipt_sha']):
+        raise ValueError('Corrective dispatch identity changed')
+    status=row['state']
+    if status=='saved':
+        status=('matching_saved_artifact_receipt' if row['node_state']=='saved' and row['candidate_sha']
+                and row['candidate_sha']==row['node_sha'] else 'saved_receipt_no_longer_matches')
+    return {'attempt':attempt,'status':status,'candidate_sha':row['candidate_sha'],
+            'observed_node_sha':row['node_sha'],'runtime_verified':False}
+
+
 def parse(answer,*,review=False):
     if not isinstance(answer,str) or len(answer)>1800:raise ValueError('Invalid coordination response')
     obj=strict_json(answer.strip())
@@ -214,7 +255,7 @@ def queued_target(jobs,queued_job):
     return packet['step_id']
 
 
-def consume(jobs,queued_job,contract,*,resolve_evidence=None):
+def consume(jobs,queued_job,contract,*,resolve_evidence=None,attempt=None):
     """After the normal new assignment checks, bind and consume the exact packet."""
     detail=queued_job['detail']
     if not detail.startswith(READY):return ''
@@ -240,11 +281,23 @@ def consume(jobs,queued_job,contract,*,resolve_evidence=None):
         evidence=resolve_evidence(p['decision']['evidence_path'])
         if not isinstance(evidence,str) or not evidence or len(evidence)>2100:
             raise ValueError('Requested corrective dependency is unavailable or too large')
+    receipt=None
+    if attempt is not None:
+        row=_attempt_row(jobs.path,attempt)
+        if (not row or row['state']!='assigned' or row['job_id']!=p['job_id']
+            or row['step_id']!=p['step_id'] or row['contract_sha']!=canonical_sha(contract)
+            or json.loads(row['contract'])!=contract):
+            raise ValueError('Corrective dispatch requires the exact admitted retry attempt')
+        receipt=_dispatch_receipt(expected,attempt,contract)
     with jobs._conn() as db:
         db.row_factory=sqlite3.Row
         db.execute('BEGIN IMMEDIATE')
         fresh,p=current_packet(db)
         if fresh!=expected:raise ValueError('Corrective proposal changed during evidence acquisition')
+        if receipt is not None:
+            _ensure_dispatch_schema(db)
+            db.execute("INSERT INTO corrective_dispatch_v63 VALUES(?,?,?,?)",
+                       (ident,attempt,json.dumps(receipt,sort_keys=True),canonical_sha(receipt)))
         db.execute("UPDATE corrective_assignments_v50 SET state='consumed' WHERE report_id=?",(ident,))
     return ('\n\nINDEPENDENTLY REVIEWED CORRECTIVE GUIDANCE (advisory, not a specification change; '
             'do not invent missing inputs or tools): '+p['decision']['guidance']+
