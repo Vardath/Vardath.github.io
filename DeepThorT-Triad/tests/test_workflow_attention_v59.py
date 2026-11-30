@@ -124,6 +124,62 @@ class AttentionTests(unittest.TestCase):
         self.assertIsNone(finish(reopened.path,'sentinel',fresh,response()))
         self.assertIsNone(choose(reopened.path,'sentinel'))
 
+    def test_corrective_outcome_uses_stable_test_of_exact_saved_bytes(self):
+        import sys
+        from test_corrective_coordination_v50 import CorrectiveCoordinationTests
+        from deepthort_local.corrective_coordination import approved,requeue,consume
+        from deepthort_local.project_assignment_probe import fixture_receipt
+        from deepthort_local.project_authority import record_file
+        from deepthort_local.workflow_attention import evidence
+        from deepthort_local.regression_guard import capture
+        from deepthort_local.semantic_reconciliation import capture_verified_sources
+        f=CorrectiveCoordinationTests();f.setUp();self.addCleanup(f.doCleanups)
+        f.propose_and_review()
+        self.assertTrue(requeue(f.jobs,approved(f.jobs.path)[0],validate=lambda item:True))
+        queued=f.jobs.get(f.ident)
+        f.jobs.change(f.ident,'running','Processing',allowed=('queued',))
+        attempt,contract=f.begin()
+        consume(f.jobs,queued,contract,attempt=attempt)
+        job=f.jobs.get(f.ident);steps=f.jobs.steps(f.ident);step=steps[0]
+        plan=json.dumps({'path':step['path'],'description':step['description']},ensure_ascii=False)
+        source='owner = None\n'
+        f.store.review(attempt,'plan',plan,fixture_receipt(f.original,plan))
+        f.store.review(attempt,'code',source,fixture_receipt(f.original,source))
+        f.store.seal(attempt,source)
+        lease=f.graph.begin_action(job,steps,'write',f"file:{step['id']}")
+        f.store.commit(attempt,job,steps,step,f.original,[],f.grants,source,lease,enabled=True)
+        (f.project/step['path']).write_bytes(source.encode())
+        saved=record_file(f.grants,job,steps,step,enabled=True)
+        f.graph.record_artifact(job,steps,step,saved['sha256'])
+        f.store.saved(attempt,f.ident,saved['sha256'])
+        f.graph.finish_action(lease,f.ident,'saved')
+        f.jobs.set_step(step['id'],'saved','Source saved')
+        f.jobs.change(f.ident,'waiting_verification','Awaiting tests')
+        job=f.jobs.get(f.ident);steps=f.jobs.steps(f.ident)
+        cmd=[sys.executable,'-m','unittest','discover','-v']
+        scope={'job_id':f.ident,'project':str(f.project),'protected':[step['path']]}
+        before=capture(scope)
+        execution={'regression_scope':scope,'regression_before':before,'regression_after':before,
+                   'argv':cmd,'lines':['Test failed'],'truncated':False}
+        self.assertTrue(f.graph.ready_to_test(job,steps,cmd))
+        lease=f.graph.begin_action(job,steps,'test','verify')
+        f.graph.finish_action(lease,f.ident,'failed')
+        f.graph.test_finished(job,steps,False,assurance='failed',lease=lease,execution=execution,exit_code=1)
+        packet=choose(f.jobs.path,'sentinel')
+        result=packet['corrections'][0]['retry_outcome']
+        self.assertEqual(result['project_test']['status'],'not_accepted')
+        self.assertEqual(result['project_test']['exit_code'],1)
+        self.assertFalse(result['project_test']['correction_proven'])
+        self.assertIn('Historical project test of matching artifact',evidence(f.jobs.path,packet))
+        # New source bytes invalidate attribution to the old correction.
+        (f.project/step['path']).write_bytes(b'owner = 42\n')
+        from deepthort_local.project_authority import _sha
+        f.graph.record_repaired_artifact(job,steps,step,_sha(f.project/step['path']))
+        fresh=choose(f.jobs.path,'sentinel')
+        self.assertEqual(fresh['corrections'][0]['retry_outcome']['status'],'saved_receipt_no_longer_matches')
+        self.assertIsNone(fresh['corrections'][0]['retry_outcome']['project_test'])
+        self.assertIsNone(finish(f.jobs.path,'sentinel',packet,response()))
+
     def test_admitted_worker_choice_is_durable_and_scope_bound(self):
         from test_corrective_coordination_v50 import CorrectiveCoordinationTests
         from deepthort_local.workflow_attention import evidence
