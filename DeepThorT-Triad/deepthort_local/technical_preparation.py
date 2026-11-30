@@ -151,8 +151,15 @@ def advice(job_db,job_id,original,focus,budget=600):
     if not item or item['packet']['bound']['original']!=original or item['packet']['focus']!=focus:
         return ''
     body=_stored(job_db,item)
+    if not body:
+        prior=attention.pre_admission(job_db,item['packet'])
+        if prior:
+            identity=dict(item['identity'],attention=prior['identity'])
+            # Source observations were freshly re-read under the existing
+            # grant. Only the attention admission fields are reconstructed.
+            body=_stored(job_db,dict(item,identity=identity,key=canonical_sha(identity)))
     if not body or body['result']['kind']!='advice':
         return ''
     result=body['result']
     line='\nGranite independent technical preparation (advisory, not test evidence): '+result['finding']+'; '+result['guidance']
-    return line if len(line)<=budget else ''
+    return line if len(line)<=budget and attention.current(job_db,item['packet']) else ''
