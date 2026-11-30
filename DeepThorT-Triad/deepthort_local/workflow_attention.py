@@ -292,6 +292,35 @@ def finish(job_db,role,packet,answer,*,clock=time.time):
             (SELECT rowid FROM workflow_attention_v59 ORDER BY stamp DESC,rowid DESC LIMIT -1 OFFSET ?)""",(MAX_RESULTS,))
     return item if current(job_db,packet) else None
 
+def pre_admission(job_db,packet):
+    """Recover only the immediately preceding first-attempt preparation identity.
+
+    The admitted target must have been the previous ordinary attention focus.
+    Other history, requirements, progress and correction/test digests remain
+    unchanged. A retry is not allowed to resurrect earlier preparation.
+    """
+    try:
+        assignment=packet.get('assignment')
+        if not assignment or packet['identity']['phase']!='production':return None
+        planned=[s for s in packet['progress']['steps'] if s['state'] in ('planned','proposed')]
+        if not planned or planned[0]['id']!=assignment['step_id']:return None
+        path=Path(job_db).parent/'task-graph.sqlite3'
+        with closing(reader(path,timeout=.05)) as db:
+            rows=db.execute("""SELECT attempt,state,contract_sha FROM project_assignments_v43
+                WHERE job_id=? AND step_id=?""",(packet['bound']['job_id'],assignment['step_id'])).fetchall()
+        if (len(rows)!=1 or rows[0]['attempt']!=assignment['attempt']
+            or rows[0]['contract_sha']!=assignment['contract_sha']
+            or rows[0]['state'] not in ('assigned','reviewed')):return None
+        # Only the selection receipt created with this admission may differ.
+        selections=[s for s in packet['selections'] if s['attempt']!=assignment['attempt']]
+        scope=dict(packet['identity']['scope'],active_assignment_sha=canonical_sha(None),
+                   selection_history_sha=canonical_sha(selections))
+        identity=dict(packet['identity'],scope=scope)
+        return {**packet,'key':canonical_sha(identity),'identity':identity,
+                'assignment':None,'selections':selections}
+    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):return None
+
+
 def advice(job_db,job_id,original,focus,*,recipient='implementation',budget=640):
     """Read already produced role findings at a safe checkpoint, no inference."""
     if recipient not in ('implementation','janus','sentinel') or budget<100:return ''
@@ -305,9 +334,15 @@ def advice(job_db,job_id,original,focus,*,recipient='implementation',budget=640)
     focus=packet['focus']
     from .technical_preparation import advice as preparation_advice
     output=preparation_advice(job_db,job_id,original,focus,budget)
-    for item in _recent(job_db,packet):
+    items=_recent(job_db,packet)
+    prior=pre_admission(job_db,packet)
+    seen={item['role'] for item in items}
+    if prior:
+        items+=[item for item in _recent(job_db,prior) if item['role'] not in seen]
+    for item in items:
         if item['role']==recipient or item['result']['kind']!='advice':continue
-        line='\n'+item['role'].upper()+' independent advisory finding (not new authority or proof): '+item['result']['finding']+'; '+item['result']['guidance']
+        label=' independent advisory finding' if item['key']==packet['key'] else ' pre-admission advisory finding'
+        line='\n'+item['role'].upper()+label+' (not new authority or proof): '+item['result']['finding']+'; '+item['result']['guidance']
         if len(output)+len(line)<=budget:output+=line
     if budget-len(output)>=100:
         from .core_deliberation import advice as core_advice
