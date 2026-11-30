@@ -353,11 +353,27 @@ def fit_production_context(memory,supervision,peer,budget):
     """Keep independent advisory lines separate from governed memory syntax."""
     from .memory_governor import fit
     output=''
+    # Reserve room for one complete eligible Memory record when possible.
+    # Keep supervision ahead of peer advice in the remaining budget.
+    reserved=len(fit(memory,budget,max_records=1))
     for block in (supervision,peer):
         for line in block.splitlines():
-            if line and len(output)+len(line)+1<=budget:
+            if line and len(output)+len(line)+1<=budget-reserved:
                 output+='\n'+line
     return output+fit(memory,max(0,budget-len(output)))
+
+
+def refresh_production_context(observer,job_db,*,project,chat_id,original,focus,job_id,
+                               budget,cancelled,recipient,include_supervision,peer):
+    """Refresh read-only scoped findings at each actual production/review turn."""
+    if budget<=0 or cancelled():return ''
+    memory=observer.advice(project=project,chat_id=chat_id,original=original,focus=focus,
+                           job_id=job_id,budget=budget,cancelled=cancelled,recipient=recipient)
+    if cancelled():return ''
+    supervision=advice(job_db,job_id,original,focus,recipient='sentinel',budget=min(600,budget)) if include_supervision else ''
+    peer_text=peer()
+    if cancelled():return ''
+    return fit_production_context(memory,supervision,peer_text,budget)
 
 
 def recovery_context(job_db,job_id,original,*,budget=600):
