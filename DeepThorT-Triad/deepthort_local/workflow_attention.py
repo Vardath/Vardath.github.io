@@ -124,6 +124,33 @@ def _correction_context(decisions,focus,budget=850):
     return result if result!=header else ''
 
 
+def _active_assignment(job_db,bound,steps):
+    """Use the admitted producer contract, not a guessed next file."""
+    from .task_graph import same_workspace
+    from .reasoning_council import sha
+    path=Path(job_db).parent/'task-graph.sqlite3'
+    if not path.is_file():return None
+    with closing(reader(path,timeout=.15)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_assignments_v43'").fetchone():
+            return None
+        rows=db.execute("""SELECT a.*,g.state AS graph_state,g.plan_sha256 FROM project_assignments_v43 a
+            JOIN graphs g ON g.job_id=a.job_id WHERE a.job_id=?
+            AND a.state IN ('assigned','reviewed','committing')""",(bound['job_id'],)).fetchall()
+    if not rows:return None
+    if len(rows)!=1:raise ValueError('Ambiguous active production assignment')
+    row=rows[0];contract=json.loads(row['contract'])
+    step=next((s for s in steps if s['id']==row['step_id']),None)
+    if (not step or row['graph_state']!='active' or canonical_sha(contract)!=row['contract_sha']
+        or contract['graph_sha256']!=row['plan_sha256'] or contract['job_id']!=bound['job_id']
+        or contract['step_id']!=step['id'] or contract['path']!=step['path']
+        or contract['description_sha256']!=sha(step['description'])
+        or contract['approval_key']!=bound['approval_key'] or contract['chat_id']!=bound['chat_id']
+        or contract['original_sha256']!=bound['spec_sha'] or not same_workspace(contract['project'],bound['project'])):
+        raise ValueError('Active production assignment identity changed')
+    if step['state'] not in ('planned','proposed'):return None
+    return {'attempt':row['attempt'],'step_id':step['id'],'contract_sha':row['contract_sha']}
+
+
 def _scope(job_db,job_id):
     with closing(reader(job_db,timeout=.15)) as db:
         row=db.execute("SELECT id,approval_key,state FROM jobs WHERE id=? AND mode='build'",(job_id,)).fetchone()
@@ -148,14 +175,17 @@ def _scope(job_db,job_id):
     from .test_execution_trace import live_observation
     named_tests=live_observation(job_db,bound)
     planned=[s for s in rows if s['state'] in ('planned','proposed')]
+    assignment=_active_assignment(job_db,bound,rows) if row['state']=='running' else None
+    if assignment:
+        planned.sort(key=lambda s:s['id']!=assignment['step_id'])
     focus=(planned[0]['path']+': '+planned[0]['description'])[:500] if planned else 'Verification of approved project outputs'
     progress={'phase':'production' if row['state'] in ('queued','running') else row['state'],
               'steps':[{**s,'description':s['description'][:500]} for s in rows]}
-    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage),'correction_history_sha':canonical_sha(corrections),'selection_history_sha':canonical_sha(selections),'named_test_sha':canonical_sha(named_tests)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
+    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage),'correction_history_sha':canonical_sha(corrections),'selection_history_sha':canonical_sha(selections),'named_test_sha':canonical_sha(named_tests),'active_assignment_sha':canonical_sha(assignment)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
               'progress_sha':canonical_sha(rows),
               'phase':progress['phase'],'focus':focus}
     return {'key':canonical_sha(identity),'identity':identity,'bound':bound,'focus':focus,
-            'upcoming':planned[:3],'progress':progress,'lineage':lineage,'corrections':corrections,'selections':selections,'named_tests':named_tests}
+            'upcoming':planned[:3],'progress':progress,'lineage':lineage,'corrections':corrections,'selections':selections,'named_tests':named_tests,'assignment':assignment}
 
 def _safe_scope(job_db,job_id):
     try:return _scope(job_db,job_id)
@@ -267,7 +297,12 @@ def advice(job_db,job_id,original,focus,*,recipient='implementation',budget=640)
     if recipient not in ('implementation','janus','sentinel') or budget<100:return ''
     packet=_safe_scope(job_db,job_id)
     from .reasoning_council import sha
-    if not packet or sha(original)!=packet['bound']['spec_sha'] or focus!=packet['focus']:return ''
+    if not packet or sha(original)!=packet['bound']['spec_sha']:return ''
+    # Compare the exact full target, not an arbitrary matching truncated prefix.
+    full=(packet['upcoming'][0]['path']+': '+packet['upcoming'][0]['description']
+          if packet['upcoming'] else packet['focus'])
+    if focus not in (packet['focus'],full):return ''
+    focus=packet['focus']
     from .technical_preparation import advice as preparation_advice
     output=preparation_advice(job_db,job_id,original,focus,budget)
     for item in _recent(job_db,packet):
@@ -277,7 +312,18 @@ def advice(job_db,job_id,original,focus,*,recipient='implementation',budget=640)
     if budget-len(output)>=100:
         from .core_deliberation import advice as core_advice
         output+=core_advice(job_db,packet,recipient,budget-len(output))
-    return output
+    return output if current(job_db,packet) else ''
+
+def fit_production_context(memory,supervision,peer,budget):
+    """Keep independent advisory lines separate from governed memory syntax."""
+    from .memory_governor import fit
+    output=''
+    for block in (supervision,peer):
+        for line in block.splitlines():
+            if line and len(output)+len(line)+1<=budget:
+                output+='\n'+line
+    return output+fit(memory,max(0,budget-len(output)))
+
 
 def recovery_context(job_db,job_id,original,*,budget=600):
     """Deliver observed failure context and already-completed independent advice.
