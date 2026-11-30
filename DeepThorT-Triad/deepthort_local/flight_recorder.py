@@ -211,6 +211,7 @@ def memory_feasibility_receipts(state):
     schemas={
         'memory-feasibility.json':'deepthort-memory-instance-feasibility-v1',
         'memory-full-team-feasibility.json':'deepthort-memory-full-team-feasibility-v1',
+        **{f'memory-scale-{n}.json':'deepthort-memory-full-team-feasibility-v1' for n in (2,3,4)},
     }
     # Keep only known measurement fields, numeric PID map keys and fixed
     # role/stage names. Never copy arbitrary text, paths or native output.
@@ -221,14 +222,15 @@ def memory_feasibility_receipts(state):
         'peak_commit_bytes','sum_private_commit_bytes','sum_working_set_bytes',
         'root_cap_bytes','available_physical_bytes','total_physical_bytes','cpu_rate','slots',
         'peak_sampled_sum_private_commit_bytes','peak_sampled_sum_working_set_bytes',
-        'initial_root_peak_commit_bytes','final_root_peak_commit_bytes','root_peak_commit_bytes'))
+        'initial_root_peak_commit_bytes','final_root_peak_commit_bytes','root_peak_commit_bytes',
+        'memory_instance_count','startup_2_seconds','startup_3_seconds','startup_4_seconds'))
     flags={'correct','concurrent_dispatch','full_team_acceptance','full_desktop_acceptance',
-           'simultaneous_generation_proven'}
+           'simultaneous_generation_proven','scaling_comparison'}
     containers={'stages','original_residency','dual_residency','final_residency',
         'language_before','language_after','memory_before','memory_after','gemma',
         'ready_samples','text_workers','resident_text_pids','workers','requests',
         'initial','final','baseline','dual','per_process_peak_commit_bytes','cpu_rates_observed',
-        'implementation','janus','sentinel','memory','requested_memory'}
+        'implementation','janus','sentinel','memory','requested_memory','consolidation_memory','associative_memory','rounds'}
     def project(value,depth=0):
         if depth>12:return None
         if isinstance(value,list):
@@ -255,6 +257,7 @@ def memory_feasibility_receipts(state):
             if not isinstance(value,dict) or value.get('schema')!=schema:continue
             revision=value.get('memory_revision',value.get('revision'))
             if revision!=MEMORY_PROFILE[2] or value.get('runtime')!=RUNTIME_VERSION:continue
+            if filename.startswith('memory-scale-') and (value.get('memory_instance_count')!=int(filename[-6]) or value.get('scaling_comparison') is not True):continue
             status=value.get('status')
             if status not in ('passed','failed','blocked'):continue
             row=project(value)
