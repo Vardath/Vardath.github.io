@@ -27,4 +27,19 @@ class MemoryInstanceProbeTests(unittest.TestCase):
         rows[-1]['alive']=lambda:False
         with self.assertRaises(RuntimeError):probe.team_identity(rows)
 
+    def test_scaling_uses_identical_workload_at_each_count(self):
+        for n in (2,3,4):
+            workers=[{'pid':i,'alive':lambda:True} for i in range(1,n+1)]
+            seen=[]
+            def trial(ws,cases):
+                self.assertEqual(len(ws),n)
+                seen.extend(cases)
+                return {'requests':[{'correct':True,'pid':w['pid']} for w,c in zip(ws,cases)]}
+            with patch.object(probe,'trial',side_effect=trial):
+                result=probe.scaling_recall(workers)
+            self.assertEqual(tuple(seen),probe.SCALING_CASES)
+            self.assertEqual(len(result['requests']),4)
+            residents=[{'pid':i,'alive':lambda:True} for i in range(1,n+4)]
+            self.assertEqual(len(probe.team_identity(residents,n)),n+3)
+
 if __name__=='__main__':unittest.main()

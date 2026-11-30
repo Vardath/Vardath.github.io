@@ -158,21 +158,42 @@ def root_peak_commit():
     finally:fn(k,'CloseHandle',[H],wintypes.BOOL)(root)
 
 
-def team_identity(workers):
+def team_identity(workers,memory_count=2):
+    if type(memory_count) is not int or memory_count not in (2,3,4):
+        raise ValueError('Unsupported diagnostic Memory count')
     ids=[w['pid'] for w in workers]
-    if len(ids)!=5 or any(type(pid) is not int or pid<=0 for pid in ids) or len(set(ids))!=5:
-        raise RuntimeError('Five distinct protected text worker processes required')
+    if len(ids)!=3+memory_count or any(type(pid) is not int or pid<=0 for pid in ids) or len(set(ids))!=5:
+        raise RuntimeError('Distinct protected text worker processes required')
     if not all(w['alive']() for w in workers):
         raise RuntimeError('A resident worker exited')
     return ids
 
 
-def exercise_full_team(logs):
+SCALING_CASES=PROMPTS+(
+ ('Select the relevant record for a missing task amendment. A: recorded user amendment supersedes the original storage size. B: unrelated screen colour. Return only JSON with keep (array of IDs) and reason (short explanation).','A'),
+ ('Select the relevant record for a repeated compile failure. A: unrelated music tempo. B: verified earlier build test isolated a missing dependency. Return only JSON with keep (array of IDs) and reason (short explanation).','B'),
+)
+
+def scaling_recall(workers):
+    """Same four fixed cases in order for two, three and four instances."""
+    if len(workers) not in (2,3,4):raise ValueError('Unsupported diagnostic Memory count')
+    rounds=[]
+    started=time.monotonic()
+    for offset in range(0,len(SCALING_CASES),len(workers)):
+        cases=SCALING_CASES[offset:offset+len(workers)]
+        # Measure all Memory residents even during a partial final wave.
+        rounds.append(trial(workers,cases))
+    return {'rounds':rounds,'requests':[r for wave in rounds for r in wave['requests']],
+            'elapsed_seconds':round(time.monotonic()-started,3)}
+
+def exercise_full_team(logs,*,memory_count=2,scaling=False):
     """Actual native resident language workers plus on-demand Gemma.
 
     Isolated diagnostic, not the running desktop. No extra inference
     during Gemma's generation: Medium must remain safe and serial.
     """
+    if type(memory_count) is not int or memory_count not in (2,3,4) or (memory_count!=2 and not scaling):
+        raise ValueError('Unsupported diagnostic Memory count')
     from .triad_profiles import PROFILES,ready,total_weights
     from .creative_profile import installed as gemma_installed
     from .creative_core import create_midi,creative_headroom
@@ -183,7 +204,7 @@ def exercise_full_team(logs):
     result={'schema':'deepthort-memory-full-team-feasibility-v1','status':'blocked',
             'memory_revision':MEMORY_PROFILE[2],'runtime':RUNTIME_VERSION,
             'full_desktop_acceptance':False,'simultaneous_generation_proven':False,
-            'second_context_tokens':BASE_CONTEXT,'stages':{}}
+            'second_context_tokens':BASE_CONTEXT,'memory_instance_count':memory_count,'scaling_comparison':scaling,'stages':{}}
     stages=result['stages']
     try:
         cap,available,total=verify_root_cap()
@@ -206,11 +227,17 @@ def exercise_full_team(logs):
             first=row(pool.memory_child)
             residents=[*team.values(),first]
             stages['original_residency']=sample(residents)
-            memory_specialist_admission()
-            second=start(stack,group,2,logs)
-            residents.append(second)
-            ids=team_identity(residents)
-            result['resident_text_pids']=dict(zip([*team,'memory','requested_memory'],ids))
+            memories=[first]
+            for index in range(2,memory_count+1):
+                memory_specialist_admission()
+                extra=start(stack,group,index,logs)
+                memories.append(extra)
+                residents.append(extra)
+                stages['startup_'+str(index)+'_seconds']=extra['startup_seconds']
+                if not all(w['alive']() for w in residents):raise RuntimeError('Resident worker exited during admission')
+                if len({w['pid'] for w in residents})!=len(residents):raise RuntimeError('Duplicate process identity')
+            ids=team_identity(residents,memory_count)
+            result['resident_text_pids']=dict(zip([*team,'memory','requested_memory','consolidation_memory','associative_memory'][:3+memory_count],ids))
             if os.getpid() in ids:raise RuntimeError('Probe process cannot be a worker')
             stages['dual_residency']=sample(residents)
             stages['initial_root_peak_commit_bytes']=root_peak_commit()
@@ -225,15 +252,15 @@ def exercise_full_team(logs):
                                    'elapsed_seconds':round(time.monotonic()-t,3)}
                 return answers
             stages['language_before']=check_text()
-            stages['memory_before']=trial([first,second],PROMPTS)
+            stages['memory_before']=scaling_recall(memories) if scaling else trial(memories,PROMPTS)
             if not creative_headroom():
-                raise RuntimeError('Existing Gemma admission cannot accommodate the dual Memory configuration')
+                raise RuntimeError('Existing Gemma admission cannot accommodate this Memory configuration')
             expected={'bpm':100,'notes':[[60,480],[62,480],[64,480],[65,480]]}
             # The existing Gemma path validates the native PID, shared cap,
             # checkpoint revision, MIDI semantics and actual artifact.
             ready_samples=[]
             def gemma_ready(message):
-                if team_identity(residents)!=ids:raise RuntimeError('Resident team changed')
+                if team_identity(residents,memory_count)!=ids:raise RuntimeError('Resident team changed')
                 ready_samples.append({'text_workers':sample(residents),'root_peak_commit_bytes':root_peak_commit()})
             _,receipt=create_midi(requester='acceptance',scope='memory-full-team-feasibility',
                 brief='Produce MIDI at exactly 100 BPM: four quarter notes, MIDI pitches 60, 62, 64, 65 in this order. No additional notes.',
@@ -243,16 +270,16 @@ def exercise_full_team(logs):
                 raise RuntimeError('Independent Gemma native execution not verified')
             stages['gemma']={'pid':receipt['pid'],'revision':receipt['revision'],'artifact_sha256':receipt['sha256'],
                 'ready_samples':ready_samples,'root_peak_commit_bytes':root_peak_commit()}
-            if team_identity(residents)!=ids:raise RuntimeError('Resident team changed during Gemma task')
+            if team_identity(residents,memory_count)!=ids:raise RuntimeError('Resident team changed during Gemma task')
             stages['language_after']=check_text()
-            stages['memory_after']=trial([first,second],PROMPTS)
+            stages['memory_after']=scaling_recall(memories) if scaling else trial(memories,PROMPTS)
             stages['final_residency']=sample(residents)
             stages['final_root_peak_commit_bytes']=root_peak_commit()
-            if team_identity(residents)!=ids:raise RuntimeError('Resident team changed')
+            if team_identity(residents,memory_count)!=ids:raise RuntimeError('Resident team changed')
             correct=all(r['correct'] for k in ('language_before','language_after') for r in stages[k].values())
             correct=correct and all(r['correct'] for k in ('memory_before','memory_after') for r in stages[k]['requests'])
             result['status']='passed' if correct else 'failed'
-            result['detail']='Native synthetic language and recall cases plus exact Gemma MIDI with five text workers resident; not full desktop or concurrent six-way inference acceptance.'
+            result['detail']='Native synthetic language and recall cases plus exact Gemma MIDI with resident text workers; not full desktop or concurrent all-worker inference acceptance.'
     except Exception as exc:
         result['detail']=type(exc).__name__+': '+str(exc)[:250]
     return result

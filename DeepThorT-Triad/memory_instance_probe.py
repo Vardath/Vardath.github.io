@@ -11,12 +11,24 @@ def main():
     from deepthort_local.resource_policy import AutomaticResources,HIGH_RESERVE
     from deepthort_local.disk_gate import DiskGate
     args=sys.argv[1:]
+    scale='--scale-memory' in args
     full='--full-team' in args
-    if full:args=[a for a in args if a!='--full-team']
-    target=ROOT/'state'/('memory-full-team-feasibility.json' if full else 'memory-feasibility.json')
+    count_args=[a for a in args if a.startswith('--memory-count=')]
+    if len(count_args)>1 or (count_args and '--capped-child' not in args):return 2
+    count=2
+    if count_args:
+        if count_args[0] not in ('--memory-count=2','--memory-count=3','--memory-count=4'):return 2
+        count=int(count_args[0][-1])
+    if scale and full:return 2
+    if count_args and not scale:return 2
+    args=[a for a in args if a not in ('--full-team','--scale-memory',*count_args)]
+    target=ROOT/'state'/(f'memory-scale-{count}.json' if scale else 'memory-full-team-feasibility.json' if full else 'memory-feasibility.json')
     if args==['--capped-child']:
         # The probe itself verifies the inherited root before starting workers.
-        result=(exercise_full_team if full else exercise)(target.parent/('memory-full-team-logs' if full else 'memory-feasibility-logs'))
+        if scale:
+            result=exercise_full_team(target.parent/f'memory-scale-{count}-logs',memory_count=count,scaling=True)
+        else:
+            result=(exercise_full_team if full else exercise)(target.parent/('memory-full-team-logs' if full else 'memory-feasibility-logs'))
         target.parent.mkdir(parents=True,exist_ok=True)
         temp=target.with_suffix('.tmp')
         temp.write_text(json.dumps(result,indent=2),encoding='utf-8')
@@ -36,10 +48,20 @@ def main():
                 return 2
     policy=AutomaticResources()
     games=DiskGate(game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state'/'game-active.flag')
-    target.unlink(missing_ok=True)
-    result=run_capped([sys.executable,str(Path(__file__).resolve()),'--capped-child']+(['--full-team'] if full else []),cwd=str(ROOT),
-        percent=MAX_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
-        cpu_policy=lambda available,total:policy.choose(games.gaming(),available,total))
-    print('Feasibility receipt:',target if target.is_file() else 'not produced')
-    return result
+    def run(extra,destination):
+        destination.unlink(missing_ok=True)
+        result=run_capped([sys.executable,str(Path(__file__).resolve()),'--capped-child']+extra,cwd=str(ROOT),
+            percent=MAX_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
+            cpu_policy=lambda available,total:policy.choose(games.gaming(),available,total))
+        print('Feasibility receipt:',destination if destination.is_file() else 'not produced')
+        return result
+    if scale:
+        # Clear stale later stages; each fresh capped root has its own
+        # historical peak and cleans up before the next count is admitted.
+        for n in (2,3,4):(ROOT/'state'/f'memory-scale-{n}.json').unlink(missing_ok=True)
+        for n in (2,3,4):
+            result=run(['--scale-memory',f'--memory-count={n}'],ROOT/'state'/f'memory-scale-{n}.json')
+            if result!=0:return result
+        return 0
+    return run(['--full-team'] if full else [],target)
 if __name__=='__main__':sys.exit(main())
