@@ -272,7 +272,7 @@ def observed_record(db,bound,item):
     if actual!=item or not evidence_eligible(actual):return None
     return {'id':ident,'evidence':actual['evidence'],'observation':actual['observation']}
 
-def observe_memory_duties(job_db,*,clock=time.time):
+def observe_memory_duties(job_db,*,clock=time.time,job_id=None,request_id=None):
     """Both societies independently read exact, current, advisory report receipts.
 
     Journal findings are read-only revalidated and presented as scoped historical
@@ -282,24 +282,31 @@ def observe_memory_duties(job_db,*,clock=time.time):
     empty={'available':False,'reports':[]}
     try:
         path=Path(job_db).parent/'memory-duty.sqlite3'
-        with closing(reader(path)) as db:
-            rows=[dict(r) for r in db.execute("""SELECT * FROM memory_duties_v47
-                WHERE outcome='findings' ORDER BY completed DESC,work_id""")]
+        if job_id is not None and (type(job_id) is not int or job_id<=0):return empty
+        if request_id is not None and (type(request_id) is not int or request_id<=0 or job_id is None):return empty
+        where="outcome='findings'";params=[]
+        if job_id is not None:where+=' AND job_id=?';params.append(job_id)
+        if request_id is not None:where+=' AND request_id=?';params.append(request_id)
+        with closing(reader(path,timeout=.05)) as db:
+            rows=[dict(r) for r in db.execute("SELECT * FROM memory_duties_v47 WHERE "+where+
+                " ORDER BY completed DESC,work_id",params)]
         result=[]
         for row in rows:
-            bound=live_scope(job_db,row['job_id'],row['request_id'],states=DUTY_STATES)
-            if not bound or signature(bound)!=json.loads(row['scope']):continue
-            findings=json.loads(row['findings'])
-            record={'work_id':row['work_id'],'scope':signature(bound),'focus':row['focus'],'phase':row['phase'],
-                    'outcome':row['outcome'],'findings':findings}
-            if sha(canonical(record))!=row['receipt_sha'] or not 1<=len(findings)<=3:continue
-            with closing(reader(job_db)) as source:
-                checked=[observed_record(source,bound,v) for v in findings]
-            if any(v is None for v in checked):continue
-            result.append({'job_id':row['job_id'],'request_id':row['request_id'],
-                'scope_sha':sha(canonical(signature(bound))),'receipt_sha':row['receipt_sha'],
-                'records':checked,
-                'sender':'memory','recipients':['janus','sentinel'],'authority':False})
+            try:
+                bound=live_scope(job_db,row['job_id'],row['request_id'],states=DUTY_STATES,timeout=.05)
+                if not bound or signature(bound)!=json.loads(row['scope']):continue
+                findings=json.loads(row['findings'])
+                record={'work_id':row['work_id'],'scope':signature(bound),'focus':row['focus'],'phase':row['phase'],
+                        'outcome':row['outcome'],'findings':findings}
+                if not isinstance(findings,list) or sha(canonical(record))!=row['receipt_sha'] or not 1<=len(findings)<=3:continue
+                with closing(reader(job_db,timeout=.05)) as source:
+                    checked=[observed_record(source,bound,v) for v in findings]
+                if any(v is None for v in checked):continue
+                result.append({'job_id':row['job_id'],'request_id':row['request_id'],
+                    'scope_sha':sha(canonical(signature(bound))),'receipt_sha':row['receipt_sha'],
+                    'records':checked,
+                    'sender':'memory','recipients':['janus','sentinel'],'authority':False})
+            except (ValueError,TypeError,KeyError,AttributeError,IndexError):continue
             if len(result)>=4:break
         return {'available':True,'reports':result}
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):return empty
