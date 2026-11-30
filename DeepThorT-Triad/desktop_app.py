@@ -11872,7 +11872,7 @@ class DeepThorTDesktop(tk.Tk):
                                     self.graphs.test_finished(current_job,self.jobs.steps(job_id),
                                         bool(outcome),snapshot if outcome else None,
                                         check['assurance'] if check else '',lease=lease,
-                                        execution=verification_output,exit_code=code)
+                                        execution=verification_output,exit_code=code,named_trace=trace)
                             except (GraphError,OSError,ValueError) as exc:
                                 self._log(f'Job #{job_id}: task graph test evidence incomplete: {exc}')
                                 outcome=False
