@@ -246,9 +246,13 @@ class MemoryObserver:
         # Revalidate against a bounded read-only snapshot of the existing
         # search index. New/changed dirty rows await the Memory worker's
         # next scan; never force foreground index maintenance.
+        historical=[r for _,(_,packet,rows) in reports for r in rows
+                    if r.get('kind')=='cross_project_test_observation']
+        if duty is not None:
+            historical.extend(duty.historical_records(job_id))
         try:
             current={r['id']:r for r in retrieve(self.path,project=str(project),chat_id=chat_id,
-                  original=original,focus=str(focus)[:500],job_id=job_id,read_only=True) if evidence_eligible(r)}
+                  original=original,focus=str(focus)[:500],job_id=job_id,read_only=True,historical=historical[:16]) if evidence_eligible(r)}
         except Exception:return ''
         out=ADVISORY_HEADER;seen=set()
         for _,(_,packet,rows) in reports:

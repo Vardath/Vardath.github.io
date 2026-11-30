@@ -151,6 +151,49 @@ def _verified_candidates(job_db,row,words):
         return result
     except (OSError,ValueError,sqlite3.Error):return []
 
+def production_examples(job_db, *, project, chat_id, original, focus, job_id, expected=None):
+    """Reuse the named-test verifier for an exact approved production scope.
+
+    Discovery is independent Memory work. Foreground callers supply only
+    previously selected records; they never search foreign source trees.
+    """
+    from .memory_duty import live_scope,DUTY_STATES
+    if not job_id:return []
+    try:
+        with closing(reader(job_db,timeout=.05)) as db:
+            job=db.execute("SELECT approval_key FROM jobs WHERE id=?",(job_id,)).fetchone()
+        key=job['approval_key'] if job else None
+        if not key:return []
+        if key.startswith('draft:') and key[6:].isdigit():
+            with closing(reader(_conversations(job_db),timeout=.05)) as db:
+                row=db.execute("SELECT request_id FROM project_drafts WHERE id=?",(int(key[6:]),)).fetchone()
+            request=row[0] if row else None
+        elif key.startswith('milestone:') and len(key.split(':'))==4 and key.split(':')[1].isdigit():
+            request=int(key.split(':')[1])
+        else:return []
+        if request is None:return []
+        bound=live_scope(job_db,job_id,request,states=DUTY_STATES,timeout=.05)
+        if not bound or (bound['project'],bound['chat_id'],bound['original'])!=(str(project),chat_id,original):return []
+        target={'id':request,'project':str(project),'mode':'draft_plan'}
+        words=terms(str(focus)[:500])
+        def format_record(item):
+            return dict(item,focus='Historical named test (not current proof)')
+        if expected is None:
+            return [format_record(item) for item in _verified_candidates(job_db,target,words)]
+        result=[]
+        for item in expected:
+            if not isinstance(item,dict) or item.get('kind')!='cross_project_test_observation':continue
+            ident=item.get('id','')
+            if not isinstance(ident,str) or not ident.startswith('V') or not ident[1:].isdigit():continue
+            if len(words&terms(str(item.get('observation','')).replace('_',' ')))<2:continue
+            raw={k:v for k,v in item.items() if k!='focus'}
+            checked=_verified_example(job_db,int(ident[1:]),target,expected=raw)
+            if checked and format_record(checked)==item and item not in result:
+                result.append(item)
+        return result
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,sqlite3.Error):return []
+
+
 def _candidates(job_db,row,focus=None):
     words=terms(focus if focus is not None else row['prompt'][:2000])
     if not words:return []

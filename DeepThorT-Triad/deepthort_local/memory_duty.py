@@ -278,6 +278,24 @@ class MemoryDuty:
                                        (job_id,)).fetchone())
         except (OSError,sqlite3.Error):return False
 
+    def historical_records(self,job_id):
+        """Bounded prior selected records; caller must revalidate scope and evidence."""
+        if not job_id:return []
+        result=[]
+        try:
+            with closing(reader(self.path,timeout=.05)) as db:
+                rows=db.execute("""SELECT findings FROM memory_duties_v47 WHERE job_id=?
+                    AND outcome='findings' ORDER BY completed DESC,work_id LIMIT 16""",(job_id,)).fetchall()
+            for row in rows:
+                try:
+                    for item in json.loads(row['findings']):
+                        if isinstance(item,dict) and item.get('kind')=='cross_project_test_observation' and item not in result:
+                            result.append(item)
+                            if len(result)>=8:return result
+                except (ValueError,TypeError):continue
+        except (OSError,sqlite3.Error):pass
+        return result
+
     def advice_records(self,*,project,chat_id,original,job_id,current):
         if not job_id or not current:return []
         with closing(reader(self.path,timeout=.05)) as db:
@@ -301,7 +319,7 @@ class MemoryDuty:
                 if len(result)>=3:return result
         return result
 
-def observed_record(db,bound,item):
+def observed_record(db,bound,item,*,job_db=None,focus=''):
     """Read-only evidence check for journal and step records. Other receipts
     remain opaque references until the existing governed advice checkpoint."""
     ident=item['id']
@@ -321,6 +339,12 @@ def observed_record(db,bound,item):
         if not row:return None
         actual={'id':ident,'kind':'historical_queue_state','focus':row['path'][:100],
                 'observation':(row['state']+': '+row['outcome'])[:220],'evidence':sha(canonical(dict(row)))}
+    elif ident.startswith('V') and job_db is not None:
+        from .conversation_memory import production_examples
+        records=production_examples(job_db,project=bound['project'],chat_id=bound['chat_id'],
+            original=bound['original'],focus=focus,job_id=bound['job_id'],expected=[item])
+        if not records:return None
+        actual=records[0]
     elif ident.startswith(('T','M')):
         return {'id':ident,'evidence':item['evidence'],'scope':'Historical receipt reference; recheck at scoped review'}
     else:return None
@@ -355,7 +379,7 @@ def observe_memory_duties(job_db,*,clock=time.time,job_id=None,request_id=None):
                         'outcome':row['outcome'],'findings':findings}
                 if not isinstance(findings,list) or sha(canonical(record))!=row['receipt_sha'] or not 1<=len(findings)<=3:continue
                 with closing(reader(job_db,timeout=.05)) as source:
-                    checked=[observed_record(source,bound,v) for v in findings]
+                    checked=[observed_record(source,bound,v,job_db=job_db,focus=row['focus']) for v in findings]
                 if any(v is None for v in checked):continue
                 result.append({'job_id':row['job_id'],'request_id':row['request_id'],
                     'scope_sha':sha(canonical(signature(bound))),'receipt_sha':row['receipt_sha'],
