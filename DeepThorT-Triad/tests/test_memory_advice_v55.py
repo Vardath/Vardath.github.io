@@ -42,6 +42,27 @@ class MemoryAdviceTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM memory_term_dirty_v23").fetchone()[0],before)
         self.assertFalse(obs.advice(**dict(self.args,focus='music playback')))
 
+    def test_production_checkpoint_refreshes_late_and_invalidated_findings(self):
+        from deepthort_local.workflow_attention import refresh_production_context
+        obs=self.observer()
+        args=dict(self.args,budget=600,cancelled=lambda:False,include_supervision=False,
+                  peer=lambda:'Peer advisory detail '+('x'*490))
+        def context(recipient):
+            return refresh_production_context(obs,self.f.jobs.path,recipient=recipient,**args)
+        self.assertNotIn(self.f.note,context('implementation'))
+        packet=self.f.duty.scan()[0]
+        self.f.duty.complete(packet,self.f.records(packet))
+        for role in ('implementation','sentinel'):
+            actual=context(role)
+            self.assertIn(self.f.note,actual)
+            self.assertLessEqual(len(actual),600)
+            self.assertNotIn('x'*490,actual)
+        with self.f.jobs._conn() as db:
+            db.execute('DELETE FROM task_memory_notes WHERE job_id=?',(self.f.old,))
+        self.assertNotIn(self.f.note,context('sentinel'))
+        args['cancelled']=lambda:True
+        self.assertEqual(context('implementation'),'')
+
     def test_exact_group_retains_original_records_and_invalidates_old_report(self):
         second=self.f.jobs.submit(self.f.project,self.f.chat,'plan',self.f.original)
         self.f.jobs.remember(second,'verification','ship ownership loading',
