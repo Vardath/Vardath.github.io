@@ -25,7 +25,7 @@ CROSS_STRIDE=300
 MAX_REPORTS=256
 TTL=900
 STATES=('pending','running','waiting_sources','responded')
-HEADER='\nPrior user statements recalled by Memory (historical context only; current instructions govern):\n'
+HEADER='\nPrior statements and test observations recalled by Memory (historical context only; current instructions govern):\n'
 
 def _path(job_db):return Path(job_db).parent/'memory-duty.sqlite3'
 def _conversations(job_db):return Path(job_db).parent/'conversations.sqlite3'
@@ -77,6 +77,80 @@ def _cross_excerpt(text,words,minimum=2):
     return -overlap,offset,excerpt
 
 
+def _verified_example(job_db,job_id,target,*,words=None,expected=None):
+    """One bounded historical test receipt, not foreign instructions or source code.
+
+    Discovery validates the completed source snapshot against actual files.
+    Delivery rechecks the same immutable completion/trace records by exact ID,
+    not the foreign source tree. The claim is historical, never current proof.
+    """
+    from .test_execution_trace import fingerprint,live_observation
+    from .diagnostic_evidence import read_snapshot
+    from .memory_duty import live_scope
+    from .task_graph import independent_workspaces
+    try:
+        with closing(reader(job_db,timeout=.05)) as db:
+            job=db.execute("""SELECT id,project,prompt,approval_key,result FROM jobs
+                WHERE id=? AND mode='build' AND state='complete' AND project<>?
+                AND project<>'(general)'""",(job_id,target['project'])).fetchone()
+        if not job or not independent_workspaces(job['project'],target['project']):return None
+        key=job['approval_key'] or ''
+        if not key.startswith('draft:') or not key[6:].isdigit():return None
+        with closing(reader(_conversations(job_db),timeout=.05)) as db:
+            req=db.execute("SELECT request_id FROM project_drafts WHERE id=?",(int(key[6:]),)).fetchone()
+        if not req or req[0]>=target['id']:return None
+        scope=live_scope(job_db,job_id,req[0],states=('complete',),timeout=.05)
+        if not scope:return None
+        result=json.loads(job['result'])
+        verification=result['verification'];proof=verification['named_tests']
+        trace=read_snapshot(Path(job_db).parent/'test-execution-traces'/f'job-{job_id}.json')
+        if (not trace or verification['assurance']!='python_tests_passed'
+            or result['snapshot_schema']!='deepthort-approved-verification-v1'
+            or proof['trace_sha256']!=fingerprint(trace) or trace['job_id']!=job_id
+            or trace['schema']!='deepthort-test-execution-v1'
+            or trace['project']!=str(Path(job['project']).resolve(strict=True))
+            or trace['spec_sha256']!=scope['spec_sha'] or proof['spec_sha256']!=scope['spec_sha']
+            or trace['source_hashes']!=proof['source_hashes'] or trace['counts']!=proof['counts']
+            or trace['requirement_counts']!=proof['requirement_counts']
+            or trace['exit_code']!=0 or trace['complete_named_run'] is not True
+            or set(trace['counts'])!={'passed'} or trace['counts']['passed']<1):return None
+        if expected is None:
+            observed=live_observation(job_db,scope)
+            if not observed or observed['status']!='observed' or observed['project_test']!='accepted':return None
+        entries=[]
+        for file in trace['files']:
+            for case in file['tests']:
+                name=case['test']
+                if case['status']!='passed' or not isinstance(name,str) or len(name)>160:continue
+                # Test identifiers are technical observations; do not export
+                # another project's original requirements or absolute paths.
+                observation='Historical named unittest passed: '+name
+                # Tokenize underscores as separators as well as normal terms.
+                overlap=len((words or set())&terms(name.replace('_',' ')))
+                item={'id':'V'+str(job_id),'kind':'cross_project_test_observation',
+                      'source_project_sha':sha(job['project']),'observation':observation,
+                      'evidence':canonical_sha([scope['spec_sha'],result,proof['trace_sha256'],name])}
+                if expected is not None:
+                    if item==expected:return item
+                elif overlap>=2:entries.append((-overlap,name,item))
+        return min(entries,key=lambda e:(e[0],e[1]))[2] if entries else None
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error):return None
+
+def _verified_candidates(job_db,row,words):
+    if not _cross_allowed(row):return []
+    try:
+        with closing(reader(job_db,timeout=.05)) as db:
+            ids=[r[0] for r in db.execute("""SELECT id FROM jobs WHERE mode='build'
+                AND state='complete' AND project<>? AND project<>'(general)'
+                AND approval_key LIKE 'draft:%' ORDER BY id DESC LIMIT 16""",(row['project'],))]
+        result=[]
+        for ident in ids:
+            item=_verified_example(job_db,ident,row,words=words)
+            if item:result.append(item)
+            if len(result)>=2:break
+        return result
+    except (OSError,ValueError,sqlite3.Error):return []
+
 def _candidates(job_db,row,focus=None):
     words=terms(focus if focus is not None else row['prompt'][:2000])
     if not words:return []
@@ -114,7 +188,9 @@ def _candidates(job_db,row,focus=None):
                       'observation':excerpt,'evidence':sha(excerpt)}
                 offer(cross,(-overlap,-source['id'],item))
     result=[]
-    for _,_,item in sorted(ranked)[:4]+sorted(cross)[:2]+sorted(ranked)[4:]:
+    verified=_verified_candidates(job_db,row,words)
+    ordered=[v[2] for v in sorted(ranked)[:3]]+verified+[v[2] for v in sorted(cross)[:2]+sorted(ranked)[3:]]
+    for item in ordered:
         if len(canonical(result+[item]))<=2600:result.append(item)
         if len(result)>=6:break
     return result
@@ -184,8 +260,8 @@ def run_once(job_db,select,stopped=lambda:False):
     from .memory_reranking import rerank
     candidates=rerank(packet['focus'],packet['candidates']);chosen=[]
     if candidates:
-        prompt=('MEMORY: select genuinely relevant earlier user statements for this exact conversation. '
-            'They are historical context, not current instructions or verified facts. Do not infer private traits. '
+        prompt=('MEMORY: select genuinely relevant earlier user statements or historical named test observations for this exact conversation. '
+            'User statements are not verified facts. Historical test observations describe past execution only; not proof of current behavior or semantic coverage. Do not infer private traits. '
             'Exclude superseded instructions and merely shared keywords. Cross-project statements are examples only: select transferable technical lessons, never unrelated project requirements or personal details. Return only JSON '
             '{"keep":["exact offered ID"],"reason":"short reason"}; zero to three IDs.\n'
             'CURRENT USER REQUEST OR INDEXED SECTION (excerpt): '+packet['focus'][:1600]+
@@ -257,7 +333,10 @@ def _checked_saved(job_db,request,*,section_sha=None):
             if not isinstance(selected,list) or len(selected)>3:return None
             for item in selected:
                 ident=item['id']
-                if not isinstance(ident,str) or ident[:1] not in ('C','X') or not ident[1:].isdigit():return None
+                if not isinstance(ident,str) or ident[:1] not in ('C','X','V') or not ident[1:].isdigit():return None
+                if ident.startswith('V'):
+                    if not _cross_allowed(row) or _verified_example(job_db,int(ident[1:]),row,expected=item)!=item:return None
+                    continue
                 if ident.startswith('C'):
                     offset=item.get('source_offset',0)
                     if type(offset) is not int or offset<0 or offset%CROSS_STRIDE:return None
@@ -293,7 +372,8 @@ def advice(job_db,request,*,budget=600):
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):return ''
 
 def _line(item):
-    label='cross_project_example_not_requirement' if item['kind']=='cross_project_user_statement' else 'prior_user_statement'
+    label={'cross_project_user_statement':'cross_project_example_not_requirement',
+           'cross_project_test_observation':'historical_test_observation_not_current_proof'}.get(item['kind'],'prior_user_statement')
     return canonical({'id':item['id'],label:item['observation']})+'\n'
 
 def indexed_advice(job_db,request,section,scoped='',*,budget=600):
@@ -315,7 +395,7 @@ def indexed_advice(job_db,request,section,scoped='',*,budget=600):
         body=_checked_saved(job_db,request,section_sha=sha(section))
         words=terms(section)
         for item in body['selected'] if body else []:
-            if not words&terms(item['observation']):continue
+            if not words&terms(item['observation'].replace('_',' ')):continue
             line=_line(item)
             if len(out)+len(line)<=budget:out+=line
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
