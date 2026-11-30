@@ -91,7 +91,8 @@ class CrossProjectMemoryTests(unittest.TestCase):
         jobs=JobStore(self.jobs)
         original='REQ-1. Vessel ownership survives serialization.'
         req=self.chats.submit('old-evidence',str(old),'draft_plan',original)
-        plan=[{'path':'test_ownership.py','description':'Test vessel ownership; verifies: REQ-1'}]
+        plan=[{'path':'ownership.py','description':'Serialize and restore vessel ownership'},
+              {'path':'test_ownership.py','description':'Test vessel ownership; verifies: REQ-1'}]
         draft=self.chats.save_draft(req,plan)
         self.chats.change(req,'responded','Draft ready',response='Plan ready')
         ident=jobs.submit_approved_build(str(old),'old-evidence',original,plan,'draft:'+str(draft))
@@ -99,11 +100,13 @@ class CrossProjectMemoryTests(unittest.TestCase):
         job=jobs.get(ident);steps=jobs.steps(ident)
         graph=TaskGraphStore(self.root/'task-graph.sqlite3');graph.create(job,steps)
         file=old/'test_ownership.py'
-        file.write_text('import unittest\nclass TestVessel(unittest.TestCase):\n    def test_vessel_ownership(self):\n        self.assertEqual("owner","owner")\n',encoding='utf-8')
-        scope={'job_id':ident,'project':str(old),'protected':['test_ownership.py']}
+        (old/'ownership.py').write_text('import json\ndef restore_owner(vessel):\n    return json.loads(json.dumps(vessel))["owner"]\n',encoding='utf-8')
+        file.write_text('import unittest\nfrom ownership import restore_owner\nclass TestVessel(unittest.TestCase):\n    def test_vessel_ownership(self):\n        self.assertEqual(restore_owner({"owner":"player"}),"player")\n',encoding='utf-8')
+        scope={'job_id':ident,'project':str(old),'protected':['ownership.py','test_ownership.py']}
         hashes=capture(scope)
-        graph.record_artifact(job,steps,steps[0],hashes['test_ownership.py'])
-        jobs.set_step(steps[0]['id'],'saved','Saved test')
+        for step in steps:
+            graph.record_artifact(job,steps,step,hashes[step['path']])
+            jobs.set_step(step['id'],'saved','Saved approved source')
         steps=jobs.steps(ident)
         jobs.change(ident,'waiting_verification','Verification')
         job=jobs.get(ident)
