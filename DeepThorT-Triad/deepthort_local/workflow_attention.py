@@ -109,6 +109,11 @@ def _correction_context(decisions,focus,budget=850):
               '\nSentinel reason: '+d['review']['reason']+'\n')
         if d['retry_outcome'] is not None:
             line+='Exact retry observation: '+d['retry_outcome']['status']+'; runtime success not established.\n'
+            test=d['retry_outcome'].get('project_test')
+            if test:
+                line+=('Historical project test of matching artifact: '+test['status']+
+                       '; '+test['assurance']+'; exit '+str(test['exit_code'])+
+                       '; correction-specific behavior not proven.\n')
         if len(result)+len(line)>budget:
             # The exact complete decisions remain in the ledger and are
             # bound by hash. Label any bounded context, never imply completeness.
