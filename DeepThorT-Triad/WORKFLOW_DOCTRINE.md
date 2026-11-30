@@ -301,3 +301,7 @@ Review self-update is a narrowly bounded installation path for the existing V71 
 ## Pass 256 — bounded autonomous self-development regression
 
 The existing investigation lane can advance a reviewed correction of conversation_memory._cross_allowed to a fixed host-owned eight-case behavioral oracle. A restricted AST expression interpreter operates only on fixture rows; it does not execute generated Python, grant authority, or install a candidate. A pass requires all candidate cases to pass and at least one baseline failure. Other functions remain staged; arbitrary isolated runtime testing and native acceptance remain outstanding.
+
+## N06 C — Runtime role doctrine alignment
+
+The host-bound v3 doctrine now communicates the owner's autonomous team objective to all five model roles, including Sentinel's persistent original/amendment/decision guardianship and distinction between the local inference models and the two eleven-core societies. Granite and Gemma are independent investigators and tool selectors; Memory's mandatory asynchronous recall serves both societies. The native worker and creative binding remain the actual entry points. Exact caller messages, existing inference mode flags, authorization, resource controls and output schemas are unchanged. Doctrine fingerprints deliberately change so prior cached reasoning cannot impersonate a new review; older in-flight contracts may require normal re-admission or explicit reconciliation rather than silent reuse. Runtime model comprehension still requires N10 actual native acceptance.
