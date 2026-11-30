@@ -6195,7 +6195,12 @@ class DeepThorTDesktop(tk.Tk):
                     cycle['diagnostic']+' '+' '.join(candidates),'repair',job_id=jobid,
                     cancelled=stopped_memory,stage=lambda message:self.events.put(('log',message)),
                     budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
-                recovery_prompt=prompt+fit_memory(memory,MAX_INFERENCE_PROMPT-len(prompt))
+                from deepthort_local.workflow_attention import recovery_context
+                supervision=recovery_context(self.jobs.path,jobid,master,
+                    budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
+                recovery_memory=supervision+fit_memory(memory,max(0,600-len(supervision)))
+                recovery_prompt=prompt+supervision+fit_memory(memory,
+                    max(0,MAX_INFERENCE_PROMPT-len(prompt)-len(supervision)))
                 try:
                     excluded=self.inspection_exclusions.paths(job['project'])
                     stopped=lambda:self._quitting or self.active_job!=jobid
@@ -6241,7 +6246,7 @@ class DeepThorTDesktop(tk.Tk):
                             source_section=source,focus='Repair failed approved verification',
                             observed=observed,feedback=cycle['diagnostic'],revision=cycle['repairs']+1,
                             stage=lambda text:self.events.put(('log',text)),
-                            cancelled=stopped_memory,memory=memory)
+                            cancelled=stopped_memory,memory=fit_memory(memory,max(0,600-len(supervision))),supervision=supervision)
                         recovery_prompt=append_guidance(recovery_prompt,review,MAX_INFERENCE_PROMPT)
                         self.janus.recommend(evidence_key='repair-'+review['evidence_sha'][:40],
                             problem='Failed approved verification',proposal=review['janus'],origin='local_model')
@@ -6266,7 +6271,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._sentinel_alignment(master,job['project'],f'repair-{jobid}',
                     'Repair approved test failure: '+cycle['diagnostic'][:300],result,kind='repair',
                     cancelled=stopped_memory,
-                    stage=lambda message:self.events.put(('log',message)),amendments=amendments,memory_job=job,memory_override=memory)
+                    stage=lambda message:self.events.put(('log',message)),amendments=amendments,memory_job=job,memory_override=recovery_memory)
                 self.events.put(('repair_answer',jobid,result,candidates))
             except Exception as exc:
                 record(STATE,'desktop','repair_model_error',level='ERROR',job_id=jobid,
