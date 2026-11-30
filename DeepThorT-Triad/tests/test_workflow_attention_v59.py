@@ -46,6 +46,37 @@ class AttentionTests(unittest.TestCase):
         self.f.jobs.set_step(self.f.jobs.steps(self.f.job)[0]['id'],'saved','Produced')
         self.assertEqual(advice(*args),'')
         self.assertIsNotNone(choose(self.f.jobs.path,'janus'))
+    def test_repair_claim_keeps_exact_prior_supervisory_advice(self):
+        from deepthort_local.workflow_attention import recovery_context
+        from deepthort_local.recovery_council import reframe
+        f=self.f
+        for step in f.jobs.steps(f.job):f.jobs.set_step(step['id'],'saved','Produced')
+        f.jobs.change(f.job,'waiting_repair','Observed failed test')
+        packet=choose(f.jobs.path,'sentinel')
+        self.assertEqual(packet['identity']['phase'],'waiting_repair')
+        self.assertIsNotNone(finish(f.jobs.path,'sentinel',packet,response()))
+        f.jobs.change(f.job,'running','Claimed repair',allowed=('waiting_repair',))
+        # Ordinary phase-bound advice correctly rejects the old key.
+        self.assertEqual(advice(f.jobs.path,f.job,f.original,packet['focus']),'')
+        context=recovery_context(f.jobs.path,f.job,f.original)
+        self.assertIn('SENTINEL',context)
+        self.assertIn('Check the actual saved owner field',context)
+        self.assertLessEqual(len(context),600)
+        calls=[]
+        class Council:
+            def _run(self,client,**kw):
+                calls.append(kw)
+                return 'Inspect ownership loading.' if kw['role']=='JANUS_REFRAME' else 'ACCEPT'
+        result=reframe(Council(),None,session='repair',project=f.project,original=f.original,
+            source_section=f.original,focus='Repair failed test',observed='source',
+            feedback='AssertionError',revision=1,supervision=context)
+        self.assertTrue(result['accepted'])
+        self.assertTrue(all(context in call['prompt'] for call in calls))
+        self.assertEqual(recovery_context(f.jobs.path,f.job,'Different requirement'),'')
+        # A change of progress cannot cross the phase-only handoff.
+        f.jobs.set_step(f.jobs.steps(f.job)[0]['id'],'planned','Changed state')
+        self.assertEqual(recovery_context(f.jobs.path,f.job,f.original),'')
+
     def test_live_supervision_recovers_exact_amendment_lineage_after_restart(self):
         from deepthort_local.workflow_attention import evidence
         from deepthort_local.conversation_workflow import ConversationStore

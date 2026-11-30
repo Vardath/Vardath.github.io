@@ -279,6 +279,44 @@ def advice(job_db,job_id,original,focus,*,recipient='implementation',budget=640)
         output+=core_advice(job_db,packet,recipient,budget-len(output))
     return output
 
+def recovery_context(job_db,job_id,original,*,budget=600):
+    """Deliver observed failure context and already-completed independent advice.
+
+    The normal repair claim changes waiting_repair to running. Reconstruct
+    that exact preceding attention key only if every other identity field
+    (including source/test evidence, instructions and progress) still matches.
+    This is a read-only advisory handoff, not a new repair authority.
+    """
+    from .reasoning_council import sha
+    from .test_execution_trace import supervision_context
+    if budget<160:return ''
+    packet=_safe_scope(job_db,job_id)
+    if (not packet or packet['bound']['spec_sha']!=sha(original)
+        or packet['identity']['phase'] not in ('production','waiting_repair')
+        or packet['upcoming']):return ''
+    previous=dict(packet,identity=dict(packet['identity'],phase='waiting_repair'))
+    previous['key']=canonical_sha(previous['identity'])
+    items=_recent(job_db,packet)
+    if previous['key']!=packet['key']:items+=_recent(job_db,previous)
+    header='\nScoped recovery evidence and independent advice (not new authority or proof):\n'
+    out=header
+    obs=packet.get('named_tests')
+    if obs:
+        text=supervision_context(obs,packet['focus'],budget=min(280,budget-len(out)))
+        if len(out)+len(text)<=budget:out+=text
+    seen=set()
+    for item in sorted(items,key=lambda x:(x['role']!='sentinel',-x['stamp'])):
+        if item['role'] in seen or item['result']['kind']!='advice':continue
+        line=item['role'].upper()+': '+item['result']['finding']+'; '+item['result']['guidance']+'\n'
+        if len(out)+len(line)>budget:
+            # Prefer the complete actionable guidance over a clipped finding.
+            line=item['role'].upper()+' guidance: '+item['result']['guidance']+'\n'
+        if len(out)+len(line)<=budget:
+            out+=line;seen.add(item['role'])
+    if len(out)==len(header) or not current(job_db,packet):return ''
+    return out
+
+
 def run_once(job_db,role,counsel,stopped):
     """Called only from a society's own background thread."""
     if stopped():return None
