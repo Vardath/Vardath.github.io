@@ -15,6 +15,32 @@ class DoctrineTests(unittest.TestCase):
         self.assertEqual(result['status'],'passed',result)
         self.assertEqual(exercise(lambda:{'ready':True})['status'],'blocked')
 
+    def test_owner_doctrine_reaches_all_native_role_bindings(self):
+        from deepthort_local.agent_doctrine import VERSION,ROLES,bind_creative,fingerprint
+        from triad_openvino_worker import model_messages
+        self.assertEqual(VERSION,'triad-doctrine-v3')
+        required={'janus':('eleven-core JANUS society','conversational intent','without asking the user to choose a role'),
+                  'sentinel':('eleven-core Sentinel society','guardian of the evolving plan','original prompt',
+                              'recorded implementation decisions','supersede only conflicts','omissions'),
+                  'implementation':('Independently investigate','dependencies, tools and alternatives','observed failures'),
+                  'multimedia':('Independently analyze','compare available tools/formats','actual output'),
+                  'memory':('permanent asynchronous duty','both JANUS and Sentinel','never block production')}
+        source=[{'role':'system','content':'Return JSON only.'},{'role':'user','content':'Exact request and amendment.'}]
+        for role in ROLES:
+            text=role_instruction(role)
+            self.assertLessEqual(len(text),1450)
+            self.assertIn('Collaborate autonomously on the user outcome',text)
+            for fragment in required[role]:self.assertIn(fragment,text)
+            if role=='multimedia':
+                self.assertTrue(bind_creative(source[1]['content']).startswith(text))
+                self.assertTrue(bind_creative(source[1]['content']).endswith(source[1]['content']))
+            else:
+                bound=model_messages(role,source)
+                self.assertTrue(bound[0]['content'].startswith(text))
+                self.assertIn(source[0]['content'],bound[0]['content'])
+                self.assertEqual(bound[1:],source[1:])
+        self.assertEqual(len({fingerprint(role) for role in ROLES}),5)
+
     def test_role_queue_bound_and_other_worker_progress(self):
         inbox=RoleInbox('implementation',max_waiting=1,wait_seconds=2)
         other=RoleInbox('sentinel');started=threading.Event();finished=threading.Event();errors=[]
