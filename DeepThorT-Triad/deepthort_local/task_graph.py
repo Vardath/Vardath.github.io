@@ -97,6 +97,11 @@ class TaskGraphStore:
                     started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     finished_at TEXT);
                 CREATE INDEX IF NOT EXISTS leases_job ON leases(job_id,status);
+                CREATE TABLE IF NOT EXISTS graph_test_observations_v63(
+                    lease_id TEXT PRIMARY KEY,job_id INTEGER NOT NULL,
+                    receipt TEXT NOT NULL,receipt_sha TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS graph_test_observations_job_v63
+                    ON graph_test_observations_v63(job_id);
                 CREATE TABLE IF NOT EXISTS graph_events(
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     job_id INTEGER NOT NULL, event TEXT NOT NULL,
@@ -434,12 +439,52 @@ class TaskGraphStore:
             elif row[0]=='test' and result=='failed':
                 self._update_node(db,jobid,'verify','failed','Observed test failure; repair not yet proven')
 
-    def test_finished(self,job,steps,successful,source_evidence=None,assurance=''):
+    def _test_observation(self,db,job,steps,successful,source_evidence,lease,execution,exit_code,assurance):
+        """Retain historical test evidence only for stable, exact approved inputs."""
+        from .regression_guard import stable
+        from .agent_contract import canonical_sha
+        if not isinstance(execution,dict) or type(exit_code) is not int:return
+        try:
+            scope=execution['regression_scope'];before=execution['regression_before']
+            after=execution['regression_after'];argv=execution['argv']
+            if (scope['job_id']!=job['id'] or not same_workspace(scope['project'],job['project'])
+                or not recognized_test_command(argv,Path(job['project']))
+                or not isinstance(before,dict) or not stable(scope,before,after)):
+                return
+            lease_row=db.execute("SELECT kind,node,status FROM leases WHERE lease_id=? AND job_id=?",
+                                 (lease,job['id'])).fetchone()
+            if lease_row!=('test','verify','passed' if successful else 'failed'):return
+            plan=db.execute("SELECT plan_sha256 FROM graphs WHERE job_id=?",(job['id'],)).fetchone()[0]
+            files={}
+            for step in steps:
+                node=db.execute("SELECT state,evidence_sha256 FROM nodes WHERE job_id=? AND node=?",
+                                (job['id'],f"file:{step['id']}")).fetchone()
+                digest=before.get(step['path'])
+                if not digest or node!=('saved',digest):return
+                files[step['path']]=digest
+            if successful and (exit_code!=0 or source_evidence.get('files')!=files):return
+            record={'lease':lease,'job_id':job['id'],'plan_sha':plan,
+                    'approved_files':files,'baseline_sha':canonical_sha(before),
+                    'argv_sha':canonical_sha(argv),'output_sha':canonical_sha(execution.get('lines',[])),
+                    'exit_code':exit_code,'status':'accepted' if successful else 'not_accepted',
+                    'assurance':str(assurance or 'unspecified'),
+                    'acceptance_sha':_hash(source_evidence) if successful else None,
+                    'truncated':bool(execution.get('truncated')),
+                    'authority':False,'correction_proven':False}
+            db.execute("INSERT INTO graph_test_observations_v63 VALUES(?,?,?,?)",
+                       (lease,job['id'],json.dumps(record,sort_keys=True),canonical_sha(record)))
+        except (OSError,ValueError,KeyError,TypeError):
+            # A missing/changed baseline is not evidence of a corrective outcome.
+            return
+
+    def test_finished(self,job,steps,successful,source_evidence=None,assurance='',*,lease=None,execution=None,exit_code=None):
         if successful and not isinstance(source_evidence,dict):
             raise GraphError('A passing test needs source-backed acceptance evidence')
         with self._db() as db:
             db.execute('BEGIN IMMEDIATE')
             self._assert_bound(db,job,steps)
+            if lease is not None:
+                self._test_observation(db,job,steps,successful,source_evidence,lease,execution,exit_code,assurance)
             if successful:
                 digest=_hash(source_evidence)
                 self._update_node(db,job['id'],'verify','passed','Verified test exit 0 and accepted evidence',digest)
