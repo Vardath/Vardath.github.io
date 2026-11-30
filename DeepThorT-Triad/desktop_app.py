@@ -4252,7 +4252,7 @@ class DeepThorTDesktop(tk.Tk):
                 focus=focus,job_id=job_id,budget=budget,cancelled=cancelled,recipient='janus')
         return ''
 
-    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None):
+    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None,complete_memory_context=False):
         from deepthort_local.specification_guard import inspect_proposal, SpecificationRejected
         from deepthort_local.reasoning_council import ReasoningCouncil
         advisor=self._planning_council_client()
@@ -4270,10 +4270,10 @@ class DeepThorTDesktop(tk.Tk):
                 self.memory_observer.observe(original=original,project=project,chat_id=chat,
                     scope=session,focus=focus,phase='review_'+kind,
                     job_id=memory_job['id'] if memory_job else 0,section=section,cancelled=cancelled)
-                if not memory:
+                if not memory and not complete_memory_context:
                     memory=self.memory_observer.advice(original=original,project=project,chat_id=chat,
                         focus=focus,job_id=memory_job['id'] if memory_job else 0,cancelled=cancelled)
-            if memory_job and kind in ('plan','code','behavior_test'):
+            if memory_job and kind in ('plan','code','behavior_test') and not complete_memory_context:
                 from deepthort_local.workflow_attention import advice as live_advice
                 memory=(memory or '')+live_advice(self.jobs.path,memory_job['id'],original,focus,
                     recipient='sentinel',budget=500)
@@ -7571,21 +7571,21 @@ class DeepThorTDesktop(tk.Tk):
                         elif staged is not None:self.events.put(('staged_source_answer',jobid,staged))
                         else:self.events.put(('job_answer',jobid,code))
                     stopped_memory=lambda:self._quitting or self.active_job!=jobid or self._superseded_build(j) or (assignment is not None and self._project_attempts.get(jobid)!=assignment)
-                    from deepthort_local.memory_governor import fit as fit_memory
-                    step_memory=self._governed_memory(original,project,j['chat_id'],f'build-{jobid}-step-{step["id"]}',
+                    self._governed_memory(original,project,j['chat_id'],f'build-{jobid}-step-{step["id"]}',
                         focus,'implementation',job_id=jobid,cancelled=stopped_memory,
                         stage=lambda message:self.events.put(('log',message)))
                     # Existing workers independently produce useful thoughts;
                     # consume already available scoped advice, never wait.
-                    from deepthort_local.workflow_attention import advice as live_advice,fit_production_context
-                    step_supervision=''
-                    step_peer=''
-                    if assignment and not stopped_memory():
-                        step_supervision=live_advice(self.jobs.path,jobid,original,focus,budget=600)
+                    from deepthort_local.workflow_attention import refresh_production_context
+                    def peer_context():
+                        if not assignment:return ''
                         from deepthort_local.peer_context import for_software
-                        step_peer=for_software(self.jobs.path,jobid,root_request_for_job(j,self.conversations),contract,paths=peer_paths)
-                    def production_context(budget):
-                        return fit_production_context(step_memory,step_supervision,step_peer,budget)
+                        return for_software(self.jobs.path,jobid,root_request_for_job(j,self.conversations),contract,paths=peer_paths)
+                    def production_context(budget,recipient='implementation'):
+                        return refresh_production_context(self.memory_observer,self.jobs.path,
+                            project=project,chat_id=j['chat_id'],original=original,focus=focus,
+                            job_id=jobid,budget=budget,cancelled=stopped_memory,recipient=recipient,
+                            include_supervision=bool(assignment),peer=peer_context)
                     if stopped_memory():raise PlanError('Task changed after memory retrieval')
                     from deepthort_local.behavior_tests import test_kind,validate as validate_behavior_test,guidance as test_guidance
                     behavior_test=bool(test_kind(step['path']))
@@ -7597,11 +7597,10 @@ class DeepThorTDesktop(tk.Tk):
                             validate_behavior_test(step['path'],proposal)
                             kind='behavior_test'
                         receipt=None
+                        # Deliver the very same fresh snapshot used to decide
+                        # whether exact earlier intention review is reusable.
+                        fresh=production_context(600,recipient='sentinel')
                         if assignment and kind=='plan' and not stopped_memory() and policy['depth']=='ordinary':
-                            # New asynchronous findings can arrive since the initial snapshot.
-                            fresh=self.memory_observer.advice(original=original,project=project,chat_id=j['chat_id'],
-                                focus=focus,job_id=jobid,cancelled=stopped_memory)
-                            fresh+=live_advice(self.jobs.path,jobid,original,focus,budget=600)
                             if not fresh:
                                 receipt=prior_plan(STATE/'reasoning-council-v50.sqlite3',self.jobs.path,
                                     self.jobs.get(jobid),contract,original,proposal,focus,policy)
@@ -7612,8 +7611,8 @@ class DeepThorTDesktop(tk.Tk):
                         else:
                             receipt=self._sentinel_alignment(original,project,f'build-{jobid}',focus,proposal,
                                 kind=kind,stage=lambda message:self.events.put(('log',message)),
-                                cancelled=stopped_memory,amendments=amendments,memory_job=j,memory_override=production_context(600),
-                                supervision=policy)
+                                cancelled=stopped_memory,amendments=amendments,memory_job=j,memory_override=fresh,
+                                supervision=policy,complete_memory_context=True)
                         if stopped_memory():raise PlanError('Supervision scope stopped or superseded')
                         if assignment:self.project_assignments.review(assignment,kind,proposal,receipt)
                         return receipt
