@@ -174,6 +174,7 @@ def _scope(job_db,job_id):
     selections=selection_history(job_db,bound,rows)
     from .test_execution_trace import live_observation
     named_tests=live_observation(job_db,bound)
+    memory=observe_memory_duties(job_db,job_id=job_id,request_id=request_id)['reports']
     planned=[s for s in rows if s['state'] in ('planned','proposed')]
     assignment=_active_assignment(job_db,bound,rows) if row['state']=='running' else None
     if assignment:
@@ -181,11 +182,11 @@ def _scope(job_db,job_id):
     focus=(planned[0]['path']+': '+planned[0]['description'])[:500] if planned else 'Verification of approved project outputs'
     progress={'phase':'production' if row['state'] in ('queued','running') else row['state'],
               'steps':[{**s,'description':s['description'][:500]} for s in rows]}
-    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage),'correction_history_sha':canonical_sha(corrections),'selection_history_sha':canonical_sha(selections),'named_test_sha':canonical_sha(named_tests),'active_assignment_sha':canonical_sha(assignment)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
+    identity={'scope':{**signature(bound),'instruction_lineage_sha':canonical_sha(lineage),'correction_history_sha':canonical_sha(corrections),'selection_history_sha':canonical_sha(selections),'named_test_sha':canonical_sha(named_tests),'active_assignment_sha':canonical_sha(assignment),'memory_findings_sha':canonical_sha(memory)},'plan_sha':canonical_sha([{k:r[k] for k in ('id','path','description')} for r in rows]),
               'progress_sha':canonical_sha(rows),
               'phase':progress['phase'],'focus':focus}
     return {'key':canonical_sha(identity),'identity':identity,'bound':bound,'focus':focus,
-            'upcoming':planned[:3],'progress':progress,'lineage':lineage,'corrections':corrections,'selections':selections,'named_tests':named_tests,'assignment':assignment}
+            'upcoming':planned[:3],'progress':progress,'lineage':lineage,'corrections':corrections,'selections':selections,'named_tests':named_tests,'assignment':assignment,'memory_findings':memory}
 
 def _safe_scope(job_db,job_id):
     try:return _scope(job_db,job_id)
@@ -256,7 +257,7 @@ def evidence(job_db,packet,*,include_preparation=True):
         else:
             original=('Original beginning (verbatim): '+root[:400]+'\nRelevant original (verbatim): '+
                       select_source_section(root,focus,900))
-    memory=[r for r in observe_memory_duties(job_db)['reports']
+    memory=packet['memory_findings']
             if r['job_id']==bound['job_id'] and r['request_id']==bound['request_id']]
     peer=[{'role':r['role'],'result':r['result']} for r in _recent(job_db,packet) if r['result']['kind']=='advice']
     progress={'phase':packet['progress']['phase'],
