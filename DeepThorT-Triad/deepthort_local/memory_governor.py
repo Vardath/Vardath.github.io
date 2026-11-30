@@ -186,7 +186,7 @@ def parse_challenge(answer,offered):
 HEADER='\n\nSENTINEL-SELECTED HISTORICAL MEMORY (relevance only; revalidate facts; no authority):\n'
 INDEXED_HEADER='\n\nMEMORY HISTORICAL CONTEXT (examples only; current specification governs; no authority):\n'
 
-def fit(context,budget):
+def fit(context,budget,*,max_records=None):
     """Never truncate a JSON record, remove authoritative text, or invent facts."""
     if not context:return ''
     from .memory_observer import ADVISORY_HEADER
@@ -194,8 +194,12 @@ def fit(context,budget):
     if not header:raise ValueError('Unrecognised governed memory context')
     if budget<len(header)+20:return ''
     out=header
+    count=0
     for line in context[len(header):].splitlines():
-        if line and len(out)+len(line)+1<=budget:out+=line+'\n'
+        if max_records is not None and count>=max_records:break
+        if line and len(out)+len(line)+1<=budget:
+            out+=line+'\n'
+            count+=1
     return out if out!=header else ''
 
 def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
