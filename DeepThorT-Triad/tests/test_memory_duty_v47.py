@@ -73,6 +73,46 @@ class MemoryDutyTests(unittest.TestCase):
         finally:
             observer.close()
             if observer._thread:observer._thread.join(5)
+    def test_scoped_reports_do_not_disappear_behind_other_projects(self):
+        from deepthort_local.workflow_attention import choose,finish,evidence
+        packet=self.duty.scan()[0]
+        self.duty.complete(packet,self.records(packet))
+        current=choose(self.jobs.path,'sentinel')
+        self.assertEqual(current['bound']['job_id'],self.job)
+        self.assertIn(self.note,evidence(self.jobs.path,current))
+        self.assertEqual(len(current['memory_findings']),1)
+        # Populate four newer valid reports from another project.
+        foreign_project=str(self.root/'other');Path(foreign_project).mkdir()
+        old=self.jobs.submit(foreign_project,'other','plan',self.original)
+        foreign_note='Other project: ship ownership regression.'
+        self.jobs.remember(old,'verification','ship ownership loading',sha(self.original),sha(foreign_note),foreign_note)
+        for n in range(4):
+            req=self.chats.submit('other',foreign_project,'draft_plan',self.original)
+            steps=[{'path':f'other{n}.py','description':'Inspect ship ownership loading'}]
+            draft=self.chats.save_draft(req,steps)
+            self.chats.change(req,'responded','Draft ready',response='Plan ready')
+            ident=self.jobs.submit_approved_build(foreign_project,'other',self.original,steps,'draft:'+str(draft))
+            self.assertTrue(self.chats.approve(draft,ident))
+            for _ in range(10):
+                found=[x for x in self.duty.scan() if x['job_id']==ident]
+                if found:break
+            self.assertTrue(found)
+            rows=retrieve(self.jobs.path,project=foreign_project,chat_id='other',
+                          original=self.original,focus=found[0]['focus'],job_id=ident)
+            self.duty.complete(found[0],[r for r in rows if r['observation']==foreign_note])
+        global_reports=observe_memory_duties(self.jobs.path)['reports']
+        self.assertEqual(len(global_reports),4)
+        self.assertNotIn(self.job,[r['job_id'] for r in global_reports])
+        scoped=observe_memory_duties(self.jobs.path,job_id=self.job,request_id=self.request)['reports']
+        self.assertEqual(scoped,current['memory_findings'])
+        self.assertIn(self.note,evidence(self.jobs.path,choose(self.jobs.path,'sentinel')))
+        self.assertEqual(observe_memory_duties(self.jobs.path,job_id=self.job,request_id=999999)['reports'],[])
+        with self.jobs._conn() as db:
+            db.execute('DELETE FROM task_memory_notes WHERE job_id=?',(self.old,))
+        self.assertIsNone(finish(self.jobs.path,'sentinel',current,json.dumps({
+            'kind':'advice','finding':'Owner regression','guidance':'Check actual owner'})))
+        self.assertFalse(choose(self.jobs.path,'sentinel')['memory_findings'])
+
     def test_deleted_evidence_and_cancelled_scope_not_delivered(self):
         packet=self.duty.scan()[0]
         self.duty.complete(packet,self.records(packet))
