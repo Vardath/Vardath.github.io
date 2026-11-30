@@ -47,6 +47,40 @@ class MemoryDutyTests(unittest.TestCase):
         pending=restarted.scan()
         self.assertEqual([p['scope'] for p in pending],[packets[1]['scope']])
         self.assertEqual(self.jobs.get(self.job)['state'],'queued')
+    def test_lookahead_tracks_actual_assignment_and_dependency_ready_order(self):
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.project_assignments import ProjectAssignments
+        from deepthort_local.project_authority import issue_grant
+        self.jobs.cancel(self.job)
+        plan=[{'path':'consumer.py','description':'Load ownership; depends-on: base.py'},
+              {'path':'independent.py','description':'Independent ship ownership; depends-on: none'},
+              {'path':'base.py','description':'Ownership data; depends-on: none'}]
+        req=self.chats.submit(self.chat,self.project,'draft_plan',self.original)
+        draft=self.chats.save_draft(req,plan)
+        self.chats.change(req,'responded','Draft ready',response='Plan ready')
+        ident=self.jobs.submit_approved_build(self.project,self.chat,self.original,plan,'draft:'+str(draft))
+        self.assertTrue(self.chats.approve(draft,ident))
+        job=self.jobs.get(ident);steps=self.jobs.steps(ident)
+        graph=TaskGraphStore(self.root/'task-graph.sqlite3');graph.create(job,steps)
+        grants=self.root/'grants';issue_grant(grants,job,steps)
+        store=ProjectAssignments(graph)
+        self.jobs.change(ident,'running','Production')
+        job=self.jobs.get(ident)
+        bound=self.duty._current(job)
+        self.assertEqual([s['path'] for s in self.duty._lookahead(job,bound,steps)],
+                         ['base.py','independent.py'])
+        attempt,_=store.begin(job,steps,steps[1],self.original,[],grants,enabled=True)
+        self.assertEqual([s['path'] for s in self.duty._lookahead(job,bound,steps)],
+                         ['independent.py','base.py'])
+        packets=self.duty.scan()
+        self.assertEqual([p['focus'].split(':',1)[0] for p in packets],
+                         ['independent.py','base.py'])
+        restarted=MemoryDuty(self.jobs.path,self.resolve)
+        self.assertEqual({p['scope'] for p in restarted.scan()},{p['scope'] for p in packets})
+        store.abandon(attempt)
+        self.assertEqual([s['path'] for s in restarted._lookahead(job,bound,steps)],
+                         ['base.py','independent.py'])
+
     def test_self_initiated_recall_reaches_both_role_checkpoints(self):
         calls=[];published=threading.Event()
         def select(evidence,prompt,tokens):
