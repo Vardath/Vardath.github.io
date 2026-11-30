@@ -150,7 +150,7 @@ class CrossProjectMemoryTests(unittest.TestCase):
         self.chats.change(request,'responded','Draft ready',response='Plan ready')
         target_job=jobs.submit_approved_build(str(new),'new-evidence',target_prompt,target_plan,'draft:'+str(target_draft))
         self.assertTrue(self.chats.approve(target_draft,target_job))
-        duty=MemoryDuty(self.jobs,lambda job:request)
+        duty=MemoryDuty(self.jobs,lambda job:(request,target_prompt))
         packet=next(p for p in duty.scan() if p['job_id']==target_job)
         args={k:packet[k] for k in ('project','chat_id','original','focus','job_id')}
         candidate=next(x for x in retrieve(self.jobs,**args) if x['id']==item['id'])
