@@ -201,6 +201,70 @@ def retain_diagnostic_copy(source, backup, receipt_path):
     return receipt
 
 
+def memory_feasibility_receipts(state):
+    """Fixed bounded synthetic measurements; omit paths and free-form errors.
+
+    These are reported local diagnostic observations, not authorization to
+    activate a second worker or independent proof of native correctness.
+    """
+    from .triad_profiles import MEMORY_PROFILE,RUNTIME_VERSION
+    schemas={
+        'memory-feasibility.json':'deepthort-memory-instance-feasibility-v1',
+        'memory-full-team-feasibility.json':'deepthort-memory-full-team-feasibility-v1',
+    }
+    # Keep only known measurement fields, numeric PID map keys and fixed
+    # role/stage names. Never copy arbitrary text, paths or native output.
+    numeric=set(('worker_commit_cap_bytes','context_tokens','second_context_tokens',
+        'aggregate_worker_cap_bytes','aggregate_text_worker_cap_bytes',
+        'one_worker_startup_seconds','second_worker_startup_seconds','elapsed_seconds',
+        'pid','private_commit_bytes','working_set_bytes','peak_working_set_bytes',
+        'peak_commit_bytes','sum_private_commit_bytes','sum_working_set_bytes',
+        'root_cap_bytes','available_physical_bytes','total_physical_bytes','cpu_rate','slots',
+        'peak_sampled_sum_private_commit_bytes','peak_sampled_sum_working_set_bytes',
+        'initial_root_peak_commit_bytes','final_root_peak_commit_bytes','root_peak_commit_bytes'))
+    flags={'correct','concurrent_dispatch','full_team_acceptance','full_desktop_acceptance',
+           'simultaneous_generation_proven'}
+    containers={'stages','original_residency','dual_residency','final_residency',
+        'language_before','language_after','memory_before','memory_after','gemma',
+        'ready_samples','text_workers','resident_text_pids','workers','requests',
+        'initial','final','baseline','dual','per_process_peak_commit_bytes','cpu_rates_observed',
+        'implementation','janus','sentinel','memory','requested_memory'}
+    def project(value,depth=0):
+        if depth>12:return None
+        if isinstance(value,list):
+            return [project(v,depth+1) for v in value[:24] if isinstance(v,(dict,list)) or type(v) is int and 0<=v<2**63]
+        if type(value) is int and 0<=value<2**63:return value
+        if not isinstance(value,dict):return None
+        out={}
+        for key,v in list(value.items())[:40]:
+            if key in flags and type(v) is bool:out[key]=v
+            elif key in numeric and type(v) in (int,float) and 0<=v<2**63:out[key]=v
+            elif key in containers or (key.isascii() and key.isdigit() and len(key)<=10):
+                child=project(v,depth+1)
+                if child is not None:out[key]=child
+            elif key in ('revision','artifact_sha256') and isinstance(v,str) and len(v) in (40,64) and all(c in '0123456789abcdef' for c in v):out[key]=v
+        return out
+    result={}
+    for filename,schema in schemas.items():
+        try:
+            source=Path(state)/filename
+            if source.is_symlink() or not source.is_file():continue
+            with source.open('rb') as handle:raw=handle.read(65537)
+            if len(raw)>65536:continue
+            value=json.loads(raw)
+            if not isinstance(value,dict) or value.get('schema')!=schema:continue
+            revision=value.get('memory_revision',value.get('revision'))
+            if revision!=MEMORY_PROFILE[2] or value.get('runtime')!=RUNTIME_VERSION:continue
+            status=value.get('status')
+            if status not in ('passed','failed','blocked'):continue
+            row=project(value)
+            row.update(schema=schema,status=status,memory_revision=revision,runtime=RUNTIME_VERSION,
+                       source='local diagnostic receipt; not independently verified')
+            result[filename]=row
+        except (OSError,ValueError,TypeError,RecursionError):continue
+    return result
+
+
 def export_diagnostics(state, destination, *, app_root=None, app_state=None):
     """Create ONE bounded support ZIP; never upload, include model weights or copy private SQLite DBs."""
     state = Path(state)
@@ -250,6 +314,8 @@ def export_diagnostics(state, destination, *, app_root=None, app_state=None):
             if latest.is_file() and latest.stat().st_size<=65536:
                 try:z.writestr('latest-test.json',json.dumps(scrub(json.loads(latest.read_text('utf-8'))),indent=2,ensure_ascii=False))
                 except (OSError,ValueError,TypeError):pass
+            for name,receipt in memory_feasibility_receipts(state).items():
+                z.writestr('memory-feasibility/'+name,json.dumps(receipt,indent=2,allow_nan=False))
             logs=state/'logs'
             if logs.is_dir():
                 for item in sorted(logs.glob('*.jsonl*')):
