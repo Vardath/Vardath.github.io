@@ -316,10 +316,16 @@ def smoke():
     assert drift_solve(['0']*512,drift_spec)=={'signals':[]}
     assert drift_solve(stream[:256],drift_spec)=={'signals':[]}
     assert drift_solve(stream[:384],drift_spec)['signals']==[i for i in detected if i<=384]
-    print('All pinned intelligence libraries including River executed successfully',flush=True)
+    from deepthort_local.intelligence_wordnet import smoke as wordnet_smoke
+    wordnet_smoke()
+    print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
     args=sys.argv[1:]
+    if args==['--prepare-lexicon']:
+        from deepthort_local.triad_job import verify_root_cap
+        from deepthort_local.intelligence_wordnet import prepare
+        verify_root_cap();prepare(ROOT);return
     if args==['--smoke']:
         smoke();return
     if args==['--symbolic']:
