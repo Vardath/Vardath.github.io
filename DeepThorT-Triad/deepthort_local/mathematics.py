@@ -59,6 +59,8 @@ def calculate(spec):
         return unification_query(spec['unification_query'])
     if set(spec)=={'default_logic'}:
         return default_logic(spec['default_logic'])
+    if set(spec)=={'boolean_constraints'}:
+        return boolean_constraints(spec['boolean_constraints'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -160,6 +162,16 @@ def default_logic(spec):
     actual=invoke('--default-logic',spec)
     return {'kind':'default_logic','library':'Clingo','result':checked_result(**spec,result=actual)}
 
+def boolean_constraints(spec):
+    """Cross-check local SAT solvers and verify concrete witness assignments."""
+    if not isinstance(spec,dict) or set(spec)!={'variables','clauses','query'}:
+        raise ValueError('Expected variables, Boolean clauses and query')
+    from deepthort_local.intelligence_sat import validate,checked_result
+    from deepthort_local.intelligence_runtime import invoke
+    validate(**spec)
+    actual=invoke('--boolean-constraints',spec)
+    return {'kind':'boolean_constraints','library':'PySAT + Z3','result':checked_result(**spec,result=actual)}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
@@ -169,6 +181,8 @@ def checked(spec):
     only pattern may contain {"var":"name"}; repeated variables must agree.
     default_logic: facts, rules with then (literal or null constraint), if and unless lists, query.
     Default negation is absence in a stable model, not observed falsity.
+    boolean_constraints: variables (names), clauses (AND of OR lists of
+    {"atom":"name","negated":false} literals), query (known variable).
     No arbitrary code or assumed truth.
     """
     calculate(spec);return spec
