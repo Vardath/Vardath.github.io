@@ -97,8 +97,8 @@ class Engine:
         self.cache_profile=profile(role,context)
         self.lock=threading.Lock()
         # Native IR directory only. No GGUF, remote code, or runtime fallback.
-        from deepthort_local.resource_policy import native_thread_budget
-        threads=native_thread_budget(os.cpu_count() or 1)
+        from deepthort_local.resource_policy import native_role_threads
+        threads=native_role_threads(role,os.cpu_count() or 1)
         properties={'INFERENCE_NUM_THREADS':threads,'NUM_STREAMS':1,'ENABLE_MMAP':False}
         # All three replacement checkpoints use conventional attention.
         # Retain the shared worker-memory cap and explicit cache bounds.

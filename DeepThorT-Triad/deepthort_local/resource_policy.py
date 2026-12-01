@@ -76,3 +76,18 @@ def native_thread_budget(logical_processors, workers=4):
         logical_processors=1
     if type(workers) is not int or workers<1:raise ValueError('Invalid worker count')
     return max(1,min(logical_processors,(logical_processors*HIGH_CPU+100*workers-1)//(100*workers)))
+
+
+def native_role_threads(role,logical_processors):
+    """Compile-time per-role capacity, not a change to the shared CPU ceiling.
+
+    Idle resident workers do not need a permanent share of CPU execution.
+    Allow the three interactive/production language roles a two-active-worker
+    share while the asynchronous Memory pool retains its previous thread
+    profile. Windows still enforces the aggregate Medium/High CPU ceiling;
+    measured admission still controls concurrency. Native speed and game
+    coexistence must be checked on the installed machine.
+    """
+    if role not in ('janus','sentinel','implementation','memory'):
+        raise ValueError('Unknown native text role')
+    return native_thread_budget(logical_processors,workers=4 if role=='memory' else 2)
