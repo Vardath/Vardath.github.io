@@ -34,6 +34,24 @@ class MathTests(unittest.TestCase):
                 calculate(spec)
         with self.assertRaises(ValueError):
             calculate({'linear_system':{'coefficients':[['arbitrary code']],'constants':[1]}})
+    def test_rule_deduction_uses_local_backend_and_verifies_evidence(self):
+        from unittest.mock import patch
+        from deepthort_local.rule_reasoning import expected_deduction
+        data={'facts':['A'],'rules':[{'if':['A'],'then':'B'},{'if':['B'],'then':'C'}],'query':'C'}
+        expected=expected_deduction(**data)
+        self.assertEqual(expected['status'],'entailed')
+        self.assertEqual(expected['derived'],['B','C'])
+        self.assertFalse(expected['claims_verified'])
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=expected) as run:
+            result=calculate({'rule_query':data})
+            self.assertEqual(result['result'],expected)
+            run.assert_called_once_with('--rules',data)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(expected,status='not_entailed')):
+            with self.assertRaisesRegex(ValueError,'independent verification'):
+                calculate({'rule_query':data})
+        self.assertEqual(expected_deduction([],data['rules'],'C')['status'],'not_entailed')
+        with self.assertRaises(ValueError):
+            calculate({'rule_query':dict(data,rules=[{'raw':'arbitrary'}])})
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))

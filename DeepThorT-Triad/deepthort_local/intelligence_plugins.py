@@ -34,6 +34,25 @@ def install(root=ROOT,*,run=subprocess.run):
     temporary.replace(marker)
     return dict(RECEIPT)
 
+def acceptance_probe(root=ROOT,*,run=None,cancelled=lambda:False):
+    """Re-execute actual library smoke in the private runtime; no installation."""
+    root=Path(root).resolve()
+    if cancelled():return {'status':'cancelled','detail':'User stopped the intelligence check'}
+    if not installed(root):
+        return {'status':'blocked','detail':'Intelligence library receipt is missing or outdated; use Install AI'}
+    if run is None:
+        from .triad_job import verify_root_cap
+        verify_root_cap()
+        run=subprocess.run
+    try:
+        run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),'--smoke'],
+            cwd=root,check=True,capture_output=True,text=True,timeout=180)
+    except (OSError,subprocess.SubprocessError) as exc:
+        return {'status':'failed','detail':'Intelligence library smoke failed: '+type(exc).__name__}
+    if cancelled():return {'status':'cancelled','detail':'User stopped the intelligence check'}
+    return {'status':'passed','detail':'All pinned external library smoke operations executed; native model gains require separate evaluation',
+            'evidence':{'intelligence_libraries':dict(RECEIPT)}}
+
 def optimize_role(*,role,seed,train,validation,holdout,ask,score,max_metric_calls,cancelled=lambda:False):
     """Run GEPA against the existing local role callback, never a cloud model ID.
 

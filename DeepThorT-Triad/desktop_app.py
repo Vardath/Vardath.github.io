@@ -1871,7 +1871,10 @@ class DeepThorTDesktop(tk.Tk):
         def chat_routing_probe():
             from deepthort_local.chat_action_router import registry_probe
             return registry_probe(type(self))
-        probes={'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
+        def intelligence_libraries_probe():
+            from deepthort_local.intelligence_plugins import acceptance_probe
+            return acceptance_probe(ROOT,cancelled=cancel.is_set)
+        probes={'intelligence_libraries':intelligence_libraries_probe,'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
                 'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
                 'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
                 'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':live_memory_probe}

@@ -13,11 +13,33 @@ class LatestTestDefinitionTests(unittest.TestCase):
     def test_current_definition(self):
         definition=load_test(Path(__file__).resolve().parents[1]/'LATEST_TEST.json')
         self.assertEqual(definition['schema'],SCHEMA)
+        self.assertIn('intelligence_libraries',definition['checks'])
         self.assertIn('native_planning',definition['checks'])
         self.assertIn('source_update',definition['checks'])
         self.assertIn('production_review',definition['checks'])
         self.assertNotIn('native_model_benchmark',definition['checks'])
         self.assertLess(definition['checks'].index('triad_residency'),definition['checks'].index('native_planning'))
+
+    def test_intelligence_probe_requires_receipt_and_real_smoke(self):
+        import subprocess
+        from deepthort_local.intelligence_plugins import acceptance_probe,RECEIPT
+        from deepthort_local.triad_profiles import runtime_path
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve();runner=Mock()
+            self.assertEqual(acceptance_probe(root,run=runner)['status'],'blocked')
+            runner.assert_not_called()
+            exe=runtime_path(root);exe.parent.mkdir(parents=True,exist_ok=True);exe.touch()
+            marker=root/'runtime/intelligence-verified.json';marker.parent.mkdir(parents=True,exist_ok=True)
+            marker.write_text(json.dumps(RECEIPT),encoding='utf-8')
+            result=acceptance_probe(root,run=runner)
+            self.assertEqual(result['status'],'passed')
+            self.assertEqual(runner.call_args.args[0], [str(exe),'-I',str(root/'intelligence_library_probe.py'),'--smoke'])
+            report=run_checks(dict(schema=SCHEMA,id='libraries',title='Libraries',checks=['intelligence_libraries']),
+                {'intelligence_libraries':lambda:result})
+            self.assertEqual(report['results'][0]['evidence']['intelligence_libraries'],RECEIPT)
+            runner.side_effect=subprocess.CalledProcessError(1,'smoke')
+            self.assertEqual(acceptance_probe(root,run=runner)['status'],'failed')
+            self.assertEqual(acceptance_probe(root,run=runner,cancelled=lambda:True)['status'],'cancelled')
 
     def test_manifest_update_changes_checks_without_source_change(self):
         with tempfile.TemporaryDirectory() as td:

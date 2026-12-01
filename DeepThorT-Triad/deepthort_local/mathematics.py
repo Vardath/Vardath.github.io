@@ -51,6 +51,8 @@ def calculate(spec):
     if not isinstance(spec,dict):raise ValueError('Expected typed math request')
     if set(spec)=={'linear_system'}:
         return linear_system(spec['linear_system'])
+    if set(spec)=={'rule_query'}:
+        return rule_query(spec['rule_query'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -106,7 +108,24 @@ def linear_system(spec):
     return {'kind':'linear_system','library':'SymPy','result':result,
             'independent_substitution_verified':status=='unique'}
 
+def rule_query(spec):
+    """Use the actual ProbLog backend and verify its typed result independently."""
+    if not isinstance(spec,dict) or set(spec)!={'facts','rules','query'}:
+        raise ValueError('Expected facts, rules and query')
+    from deepthort_local.rule_reasoning import expected_deduction
+    from deepthort_local.intelligence_runtime import invoke
+    expected=expected_deduction(**spec)
+    actual=invoke('--rules',spec)
+    if (not isinstance(actual,dict) or
+            json.dumps(actual,sort_keys=True,allow_nan=False)!=json.dumps(expected,sort_keys=True,allow_nan=False)):
+        raise ValueError('Rule deduction failed independent verification')
+    return {'kind':'rule_deduction','library':'ProbLog','result':actual}
+
 def checked(spec):
+    """Existing expression/left-right, linear_system, or rule_query.
+    rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
+    Positive supplied facts/rules only; no arbitrary code or assumed truth.
+    """
     calculate(spec);return spec
 def review(root,source,output,exclude=()):
     plan,spec=guard.review(root,source,output,exclude,schema=SCHEMA,checked=checked,output_suffix='.json')
