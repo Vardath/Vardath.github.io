@@ -6,12 +6,13 @@ from .triad_profiles import ROOT,runtime_path
 
 GEPA_VERSION='0.1.4'
 Z3_VERSION='4.16.0.0'
-RECEIPT={'schema':'triad-intelligence-plugins-v8','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,
+RECEIPT={'schema':'triad-intelligence-plugins-v9','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,
          'sympy':'1.14.0','mpmath':'1.3.0','networkx':'3.5','rank-bm25':'0.2.2','problog':'2.2.10','setuptools':'80.9.0','rapidfuzz':'3.14.3','lark':'1.3.1','jsonschema':'4.25.1',
          'attrs':'25.3.0','referencing':'0.36.2','jsonschema-specifications':'2025.4.1',
          'rpds-py':'0.27.1','typing-extensions-on-python-before-3.13':'4.15.0',
          'rdflib':'7.6.0','owlrl':'7.6.2','pyparsing':'3.3.2',
-         'isodate-on-python-before-3.11':'0.7.2','mode':'local-callable-only'}
+         'isodate-on-python-before-3.11':'0.7.2',
+         'logical-unification':'0.4.7','multipledispatch':'1.0.0','toolz':'1.0.0','mode':'local-callable-only'}
 
 def installed(root=ROOT):
     root=Path(root)
