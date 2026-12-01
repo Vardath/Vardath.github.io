@@ -121,7 +121,14 @@ def smoke():
     assert plan_check(**plan_spec,result=outcome)['status']=='goal_reached'
     assert plan_solve(**dict(plan_spec,actions=[]))['plan'] is None
     assert plan_solve(**dict(plan_spec,goal=['raw']))['plan']==[]
-    print('All pinned intelligence libraries including pyDatalog and Pyperplan executed successfully',flush=True)
+    from deepthort_local.intelligence_simulation import solve as sim_solve,expected as sim_expected
+    sim_jobs=[{'name':'A','arrival':0,'duration':4},{'name':'B','arrival':1,'duration':2},
+              {'name':'C','arrival':1,'duration':3}]
+    serial=sim_solve(1,sim_jobs);parallel=sim_solve(2,sim_jobs)
+    assert serial==sim_expected(1,sim_jobs) and serial['finish']==9 and serial['total_wait']==8
+    assert parallel==sim_expected(2,sim_jobs) and parallel['finish']==6 and parallel['total_wait']==2
+    assert sim_solve(4,[])=={'jobs':[],'finish':0,'total_wait':0}
+    print('All pinned intelligence libraries including Pyperplan and SimPy executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -187,6 +194,10 @@ def main():
         from deepthort_local.intelligence_planning import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['facts'],data['initial'],data['goal'],data['actions'])),flush=True);return
+    if args==['--resource-simulation']:
+        from deepthort_local.intelligence_simulation import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['capacity'],data['jobs'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
