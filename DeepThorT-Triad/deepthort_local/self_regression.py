@@ -102,11 +102,16 @@ def verify(root,state,case,body):
     try:after=outcomes(candidate['source']);status='passed' if all(x['passed'] for x in after) and not all(x['passed'] for x in before) else 'failed'
     except ValueError:after=[];status='unsupported'
     property_search={'status':'not_run','witness':None,'exhaustive':False}
+    symbolic_search={'status':'not_run','witness':None,'exhaustive':False}
     if status=='passed':
         from .intelligence_counterexamples import search
         property_search=search(candidate['source'])
         if property_search['status']=='counterexample_found':status='failed'
+        else:
+            from .intelligence_symbolic_counterexamples import search as symbolic
+            symbolic_search=symbolic(candidate['source'])
+            if symbolic_search['status']=='counterexample_found':status='failed'
     return {'schema':'triad-fixed-predicate-regression-v1','scope_sha':case['key'],
             'baseline_sha':sha(case['source']),'candidate_sha':candidate['candidate_sha'],
-            'fixture_sha':canonical_sha(CASES),'baseline':before,'candidate':after,'status':status,'property_search':property_search,
+            'fixture_sha':canonical_sha(CASES),'baseline':before,'candidate':after,'status':status,'property_search':property_search,'symbolic_search':symbolic_search,
             'generated_python_executed':False,'native_runtime_verified':False,'installation_authorized':False}

@@ -50,6 +50,23 @@ class RegressionTests(unittest.TestCase):
         with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
             self.assertEqual(search(FIX)['status'],'unavailable')
 
+    def test_symbolic_counterexample_receipt_requires_replay(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_counterexamples import witness
+        from deepthort_local.intelligence_symbolic_counterexamples import search,fixture
+        weak="def _cross_allowed(row):\n    return row.get('mode')=='draft_plan' and row.get('project')=='example'"
+        observed=witness(weak,fixture('draft_plan','other',True,True))
+        receipt={'status':'counterexample_found','witness':observed}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=receipt) as call:
+            self.assertEqual(search(weak),dict(receipt,exhaustive=False))
+            call.assert_called_once_with('--symbolic-counterexample',{'source':weak},timeout=30)
+            self.assertEqual(search(FIX)['status'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'status':'no_counterexample_found','witness':None}):
+            self.assertFalse(search(FIX)['exhaustive'])
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.assertEqual(search(FIX)['status'],'unavailable')
+        self.assertEqual(fixture(None,'other',False,True),{'project':'other'})
+
     def test_never_claim_python_runtime(self):
         self.assertFalse(all(x['passed'] for x in m.outcomes("def _cross_allowed(row):\n    return True")))
 if __name__=='__main__':unittest.main()

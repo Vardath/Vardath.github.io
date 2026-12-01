@@ -190,6 +190,10 @@ def smoke():
     assert counterexample['status']=='counterexample_found'
     assert property_check(weak,counterexample)['witness']['passed'] is False
     assert property_solve(fixed)=={'status':'no_counterexample_found','witness':None}
+    from deepthort_local.intelligence_symbolic_counterexamples import solve as symbolic_search
+    symbolic=property_check(weak,symbolic_search(weak))
+    assert symbolic['status']=='counterexample_found' and symbolic['witness']['passed'] is False
+    assert symbolic_search(fixed)=={'status':'no_counterexample_found','witness':None}
     from deepthort_local.intelligence_refactoring import solve as cst_solve
     original='total = 100\n# total\n def_placeholder = 0\n'.replace(' def_placeholder','def_placeholder')+'def compute(x):\n    total = x + 1\n    return len("é") + total  # total\n'
     locations=[{'line':5,'utf8_column':4},{'line':6,'utf8_column':len('    return len("é") + '.encode('utf-8'))}]
@@ -398,6 +402,10 @@ def main():
         from deepthort_local.intelligence_temporal import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['text'],data['base'],data['zone'])),flush=True);return
+    if args==['--symbolic-counterexample']:
+        from deepthort_local.intelligence_symbolic_counterexamples import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['source'])),flush=True);return
     if args==['--predicate-counterexample']:
         from deepthort_local.intelligence_counterexamples import solve
         data=json.load(sys.stdin)
