@@ -10,13 +10,19 @@ def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
     from .intelligence_plugins import installed
     if mode not in MODES:raise ValueError('Unknown intelligence operation')
     root=Path(root).resolve()
-    if not installed(root):raise ValueError('Local intelligence libraries missing; use Install Dependencies')
+    independent=False
+    if not installed(root):
+        from .intelligence_mode_identity import ROOTS
+        if mode not in ROOTS:raise ValueError('Local intelligence libraries missing; use Install Dependencies')
+        if not runtime_path(root).is_file():raise ValueError('Private native runtime missing; use Install Dependencies')
+        independent=True
     if run is None:
         from .triad_job import verify_root_cap
         verify_root_cap()
         run=subprocess.run
     try:
-        output=run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),mode],
+        arguments=['--independent-mode',mode] if independent else [mode]
+        output=run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),*arguments],
             cwd=root,input=json.dumps(data,ensure_ascii=True,allow_nan=False),
             capture_output=True,text=True,timeout=timeout,check=True)
         from .structured_source import strict_json

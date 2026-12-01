@@ -14,6 +14,7 @@ from .triad_profiles import RUNTIME_VERSION,runtime_path
 
 COMMON=('intelligence_library_probe.py','deepthort_local/intelligence_mode_identity.py',
         'deepthort_local/intelligence_mode_fixtures.py','deepthort_local/intelligence_mode_receipts.py',
+        'deepthort_local/intelligence_mode_readiness.py',
         'deepthort_local/intelligence_runtime.py','deepthort_local/triad_profiles.py')
 SOURCES={
     '--verify-refactoring':('deepthort_local/intelligence_refactoring.py',),

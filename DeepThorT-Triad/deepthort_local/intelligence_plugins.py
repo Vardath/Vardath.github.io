@@ -23,6 +23,11 @@ def installed(root=ROOT):
         return False
 
 def install(root=ROOT,*,run=subprocess.run):
+    from .intelligence_mode_readiness import installation_guard
+    with installation_guard(root):
+        return _install_locked(root,run=run)
+
+def _install_locked(root=ROOT,*,run=subprocess.run):
     from .triad_job import verify_root_cap
     verify_root_cap()
     root=Path(root).resolve()
