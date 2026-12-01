@@ -231,6 +231,33 @@ class MathTests(unittest.TestCase):
         with self.assertRaises(ValueError):expected(0,jobs)
         with self.assertRaises(ValueError):expected(1,jobs+jobs)
 
+    def test_optional_resource_optimization_and_independent_feasibility(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_simulation import expected
+        from deepthort_local.intelligence_resource_optimization import checked
+        jobs=[{'name':'A','arrival':0,'duration':2},{'name':'B','arrival':0,'duration':2},
+              {'name':'C','arrival':0,'duration':8}]
+        scenario={'capacity':2,'jobs':jobs}
+        baseline=expected(**scenario)
+        rows=[{'name':'A','start':0,'end':2,'wait':0},{'name':'B','start':2,'end':4,'wait':2},
+              {'name':'C','start':0,'end':8,'wait':0}]
+        receipt={'status':'optimal','schedule':rows}
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=[baseline,receipt]) as run:
+            result=calculate({'resource_simulation':dict(scenario,optimize=True)})['result']
+            self.assertEqual(result['finish'],10)
+            self.assertEqual(result['optimization']['schedule']['finish'],8)
+            self.assertFalse(result['optimization']['authority'])
+            self.assertFalse(result['optimization']['independent_optimality_verified'])
+            self.assertEqual(run.call_count,2)
+        bad=[dict(rows[0]),dict(rows[1],start=0,end=2,wait=0),dict(rows[2])]
+        with self.assertRaises(ValueError):checked(**scenario,receipt=dict(receipt,schedule=bad))
+        with self.assertRaises(ValueError):checked(**scenario,receipt=dict(receipt,schedule=rows[:2]))
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=[baseline,ValueError('missing')]):
+            result=calculate({'resource_simulation':dict(scenario,optimize=True)})['result']
+            self.assertEqual(result['optimization']['status'],'unavailable')
+            self.assertEqual(result['finish'],10)
+        with self.assertRaises(ValueError):calculate({'resource_simulation':dict(scenario,optimize='yes')})
+
     def test_native_units_exact_rational_and_incompatible_dimensions(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_units import expected

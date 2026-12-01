@@ -218,13 +218,19 @@ def action_plan(spec):
 
 def resource_simulation(spec):
     """Simulate resource contention using explicitly supplied timings."""
-    if not isinstance(spec,dict) or set(spec)!={'capacity','jobs'}:
-        raise ValueError('Expected resource capacity and jobs')
+    if (not isinstance(spec,dict) or set(spec) not in ({'capacity','jobs'},{'capacity','jobs','optimize'})
+            or ('optimize' in spec and type(spec['optimize']) is not bool)):
+        raise ValueError('Expected resource capacity and jobs, optional Boolean optimize')
     from deepthort_local.intelligence_simulation import validate,checked_result
     from deepthort_local.intelligence_runtime import invoke
-    validate(**spec)
-    actual=invoke('--resource-simulation',spec)
-    return {'kind':'resource_simulation','library':'SimPy','result':checked_result(**spec,result=actual)}
+    scenario={k:spec[k] for k in ('capacity','jobs')}
+    validate(**scenario)
+    actual=invoke('--resource-simulation',scenario)
+    result=checked_result(**scenario,result=actual)
+    if spec.get('optimize',False):
+        from deepthort_local.intelligence_resource_optimization import observe
+        result['optimization']=observe(**scenario)
+    return {'kind':'resource_simulation','library':'SimPy','result':result}
 
 def unit_conversion(spec):
     if not isinstance(spec,dict) or set(spec)!={'value','source','target'}:
