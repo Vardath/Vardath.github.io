@@ -51,8 +51,8 @@ class TriadTests(unittest.TestCase):
     def test_current_manifest(self):
         from deepthort_local.latest_acceptance import load_test
         m=load_test(Path(__file__).resolve().parents[1]/'LATEST_TEST.json')
-        self.assertEqual(m['id'],'installed-operational-diagnostics-v2')
-        self.assertEqual(m['checks'],['shared_cap','state_health','chat_routing','workflow_doctrine',
+        self.assertEqual(m['id'],'installed-operational-diagnostics-v3')
+        self.assertEqual(m['checks'],['shared_cap','state_health','chat_routing','intelligence_libraries','workflow_doctrine',
             'project_assignment','application_workflow','source_update','triad_residency','janus_core',
             'native_planning','production_review','live_memory','memory_core','multimedia_core',
             'speech_backend','visual_backend','video_render'])

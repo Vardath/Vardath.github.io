@@ -567,3 +567,7 @@ Head abf20f8cc982f95190627b00c84a4158cffaa239 produced failed workflow event 465
 ### PR #458 — account routing syntax correction
 
 Run 46597195165 scope passed; source job 142469245192 and native Windows job 142469245259 both failed in test_chat_action_router.py with 20 errors from the same account_chat.py line 11 SyntaxError. Actual source contained a duplicated earlier module body inside an unterminated GMAIL_SEARCH regex, consistent with an earlier string replacement expanding the original suffix. Reconstruct the regex and explicit_gmail_search helper, retain the newer strict provider receipt validation and google_spec implementation, remove only the duplicate obsolete body. No authorization or tests weakened. Reverify same PR; actual library smoke has not yet run. Four Memory instances unchanged.
+
+### PR #458 — update exact installed diagnostic contract regression
+
+Run 46597714039 passed scope and advanced through the earlier chat routing failure. Both source job 142470992807 and Windows job 142470992777 now failed only at test_triad_resident.py test_current_manifest: the exact fixture still expected installed-operational-diagnostics-v2 and the 17-check list. Update the assertion to the shipped v3 manifest and all 18 checks, with intelligence_libraries after chat_routing; preserve every original check and ordering. No production change or weakened test. Reverify the corrected head. Actual installed library smoke remains unexecuted on this PR; no installer.
