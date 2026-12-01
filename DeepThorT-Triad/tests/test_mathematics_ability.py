@@ -21,6 +21,19 @@ class MathTests(unittest.TestCase):
         deep=n('1')
         for _ in range(18):deep=op('add',deep,n('1'))
         with self.assertRaises(ValueError):calculate({'expression':deep})
+    def test_simultaneous_equations_use_local_library_and_verify_result(self):
+        from unittest.mock import patch
+        spec={'linear_system':{'coefficients':[[2,1],[1,-1]],'constants':[5,1]}}
+        good={'status':'unique','values':['2','1'],'verified_by_substitution':True}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            result=calculate(spec)
+            self.assertTrue(result['independent_substitution_verified'])
+            run.assert_called_once_with('--mathematical',spec['linear_system'])
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(good,values=['3','1'])):
+            with self.assertRaisesRegex(ValueError,'independent substitution'):
+                calculate(spec)
+        with self.assertRaises(ValueError):
+            calculate({'linear_system':{'coefficients':[['arbitrary code']],'constants':[1]}})
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))

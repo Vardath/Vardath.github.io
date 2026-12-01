@@ -49,6 +49,8 @@ def direct(node,x):
     return bounded(a+b if op=='add' else a-b if op=='subtract' else a*b if op=='multiply' else a/b)
 def calculate(spec):
     if not isinstance(spec,dict):raise ValueError('Expected typed math request')
+    if set(spec)=={'linear_system'}:
+        return linear_system(spec['linear_system'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -67,6 +69,43 @@ def calculate(spec):
     if l!=r:raise ValueError('Independent substitution failed')
     return {'kind':'linear_equation','solution':str(x),'left_at_solution':str(l),'right_at_solution':str(r),
             'coefficient':str(slope),'constant':str(constant),'steps':trace,'verified':True}
+def linear_system(spec):
+    """Use SymPy, then independently verify any claimed unique solution."""
+    if not isinstance(spec,dict) or set(spec)!={'coefficients','constants'}:
+        raise ValueError('Expected coefficients and constants')
+    rows=spec['coefficients'];constants=spec['constants']
+    if not isinstance(rows,list) or not 1<=len(rows)<=32 or not isinstance(rows[0],list) or not 1<=len(rows[0])<=32:
+        raise ValueError('Invalid matrix dimensions')
+    width=len(rows[0])
+    if any(not isinstance(row,list) or len(row)!=width for row in rows) or not isinstance(constants,list) or len(constants)!=len(rows):
+        raise ValueError('Invalid equation dimensions')
+    def numeric(value):
+        if type(value) is int and abs(value)<=10**12:return Fraction(value)
+        if (isinstance(value,list) and len(value)==2 and all(type(v) is int and abs(v)<=10**12 for v in value)
+                and value[1]!=0):return Fraction(*value)
+        raise ValueError('Expected integer or rational coefficient data')
+    a=[[numeric(v) for v in row] for row in rows];b=[numeric(v) for v in constants]
+    from deepthort_local.intelligence_runtime import invoke
+    result=invoke('--mathematical',spec)
+    status=result.get('status')
+    if status=='unique':
+        if set(result)!={'status','values','verified_by_substitution'} or result['verified_by_substitution'] is not True:
+            raise ValueError('Unverified symbolic result')
+        values=result['values']
+        if not isinstance(values,list) or len(values)!=width or any(not isinstance(v,str) or not NUMBER.fullmatch(v) or len(v)>1024 for v in values):
+            raise ValueError('Invalid symbolic solution')
+        x=[Fraction(v) for v in values]
+        if any(sum(c*v for c,v in zip(row,x))!=target for row,target in zip(a,b)):
+            raise ValueError('Symbolic solution failed independent substitution')
+    elif status=='inconsistent':
+        if set(result)!={'status'}:raise ValueError('Invalid inconsistent result')
+    elif status=='underdetermined':
+        if set(result)!={'status','rank','variables'} or result['variables']!=width or type(result['rank']) is not int or not 0<=result['rank']<width:
+            raise ValueError('Invalid rank result')
+    else:raise ValueError('Unrecognized symbolic result')
+    return {'kind':'linear_system','library':'SymPy','result':result,
+            'independent_substitution_verified':status=='unique'}
+
 def checked(spec):
     calculate(spec);return spec
 def review(root,source,output,exclude=()):

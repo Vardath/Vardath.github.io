@@ -18,6 +18,17 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(g['adjacency']['granite']['incoming'],['e1'])
         self.assertEqual(g['edges'][0]['status'],'reviewed_assertion_not_verified')
         self.assertFalse(g['claims_verified']);self.assertFalse(g['authority'])
+    def test_external_relationship_path_retains_source_edge_evidence(self):
+        from unittest.mock import patch
+        s=copy.deepcopy(SPEC);s['relationship_query']={'source':'janus','target':'granite'}
+        found={'status':'path_found','path':['janus','granite'],'reachable':['granite'],'acyclic':True,'evidence_scope':'supplied_edges_only'}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=found) as run:
+            result=build(s,RAW)['relationship_analysis']
+            self.assertEqual(result['path_edge_ids'],[['e1']])
+            self.assertFalse(result['claims_verified'])
+            run.assert_called_once_with('--relationships',{'nodes':['granite','janus'],'edges':[['janus','granite']],'source':'janus','target':'granite'})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(found,path=['janus','granite','janus','granite'])):
+            with self.assertRaisesRegex(ValueError,'unobserved edge'):build(s,RAW)
     def test_bad_evidence_and_dangling_edge(self):
         for field,value in [('line',1),('start',1),('quote','Invented')]:
             s=copy.deepcopy(SPEC);s['edges'][0]['evidence'][field]=value

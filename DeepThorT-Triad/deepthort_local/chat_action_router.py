@@ -134,6 +134,8 @@ def operation_description(row):
     """Describe the real installed handler contract without executing it."""
     if row['method']=='_review_typed_tool':
         module,suffix,contract=row['args']
+        if module=='mathematics':contract+='; existing typed arithmetic/equations or SymPy linear_system with numeric coefficients and constants'
+        if module=='knowledge_graph':contract+='; source-located graph plus optional relationship_query with exact source and target IDs (NetworkX)'
         return (contract+'; default output '+suffix+
                 '; needs project, validated JSON specification and existing review; queued execution receipt')
     if row['method'] in COMPOSER_HANDLERS:
