@@ -131,7 +131,15 @@ def smoke():
     assert serial==sim_expected(1,sim_jobs) and serial['finish']==9 and serial['total_wait']==8
     assert parallel==sim_expected(2,sim_jobs) and parallel['finish']==6 and parallel['total_wait']==2
     assert sim_solve(4,[])=={'jobs':[],'finish':0,'total_wait':0}
-    print('All pinned intelligence libraries including Pyperplan and SimPy executed successfully',flush=True)
+    from deepthort_local.intelligence_calendar import solve as calendar_solve,expected as calendar_expected,parse_utc_due
+    anchor=parse_utc_due('2024-01-31 08:00')
+    leap=parse_utc_due('2024-02-29 08:00')
+    march=parse_utc_due('2024-03-31 08:00')
+    assert calendar_solve(anchor,anchor,1)=={'next_due_utc':leap}
+    assert calendar_solve(anchor,leap,1)=={'next_due_utc':march}
+    assert calendar_expected(anchor,leap,1)==march
+    assert calendar_solve(anchor,parse_utc_due('2024-08-30 08:00'),2)=={'next_due_utc':parse_utc_due('2024-09-30 08:00')}
+    print('All pinned intelligence libraries including Jellyfish and python-dateutil executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -201,6 +209,10 @@ def main():
         from deepthort_local.intelligence_simulation import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['capacity'],data['jobs'])),flush=True);return
+    if args==['--calendar-recurrence']:
+        from deepthort_local.intelligence_calendar import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['anchor'],data['after'],data['months'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
