@@ -5,7 +5,8 @@ from pathlib import Path
 from .triad_profiles import ROOT,runtime_path
 
 GEPA_VERSION='0.1.4'
-RECEIPT={'schema':'triad-intelligence-plugins-v1','gepa':GEPA_VERSION,'mode':'local-callable-only'}
+Z3_VERSION='4.16.0.0'
+RECEIPT={'schema':'triad-intelligence-plugins-v2','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,'mode':'local-callable-only'}
 
 def installed(root=ROOT):
     root=Path(root)
@@ -26,10 +27,7 @@ def install(root=ROOT,*,run=subprocess.run):
     run([str(exe),'-I','-m','pip','--isolated','install','--only-binary=:all:',
          '--require-hashes','--no-deps','--index-url','https://pypi.org/simple',
          '-r',str(root/'requirements-intelligence.txt')],check=True,cwd=root)
-    run([str(exe),'-I','-c',
-         "from importlib.metadata import version; import gepa; "
-         "assert version('gepa') == '0.1.4'; assert callable(gepa.optimize)"],
-         check=True,cwd=root)
+    run([str(exe),'-I',str(root/'intelligence_library_probe.py'),'--smoke'],check=True,cwd=root)
     temporary=marker.with_suffix('.tmp')
     temporary.write_text(json.dumps(RECEIPT,sort_keys=True),'utf-8')
     temporary.replace(marker)
@@ -53,13 +51,15 @@ def optimize_role(*,role,seed,train,validation,holdout,ask,score,max_metric_call
     if type(max_metric_calls) is not int or max_metric_calls<1:
         raise ValueError('Explicit evaluation budget required')
     # Reject duplicate evaluation examples across splits.
-    def keys(rows):return {json.dumps(r,sort_keys=True,ensure_ascii=False) for r in rows}
+    def keys(rows):return {json.dumps(r['input'],sort_keys=True,ensure_ascii=False) for r in rows}
     a,b,c=map(keys,(train,validation,holdout))
     if a&b or a&c or b&c:raise ValueError('Evaluation splits must be disjoint')
     def check():
         if cancelled():raise RuntimeError('Intelligence optimization cancelled')
     def evaluate(candidate,example):
         check()
+        if not isinstance(candidate,dict) or set(candidate)!={'instruction'} or not isinstance(candidate['instruction'],str) or not candidate['instruction'].strip():
+            raise ValueError('Invalid GEPA candidate')
         reply=ask(role,candidate['instruction'],example['input'])
         value,feedback=score(example,reply)
         if type(value) not in (int,float) or not 0<=value<=1:raise ValueError('Invalid semantic score')
@@ -69,7 +69,7 @@ def optimize_role(*,role,seed,train,validation,holdout,ask,score,max_metric_call
         # Only local Sentinel; no provider-name strings or external model APIs.
         if not isinstance(prompt,str):prompt=json.dumps(prompt,ensure_ascii=False)
         return ask('sentinel','Propose improved task-specific reasoning instructions from measured failures.',prompt)
-    config=GEPAConfig(engine=EngineConfig(max_metric_calls=max_metric_calls,parallel=False),
+    config=GEPAConfig(engine=EngineConfig(max_metric_calls=max_metric_calls,parallel=False,use_cloudpickle=False),
                       reflection=ReflectionConfig(reflection_lm=reflect))
     result=optimize_anything(seed_candidate={'instruction':seed},evaluator=evaluate,
         dataset=list(train),valset=list(validation),config=config,
