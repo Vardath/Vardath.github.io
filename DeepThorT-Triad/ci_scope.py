@@ -19,7 +19,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
     'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
-CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
+CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
 # that desktop_app, native worker, transport or shared authority changes
 # are isolated merely because a filename contains a familiar keyword.
@@ -62,7 +62,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
     'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
-    'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_plan_validation.py','deepthort_local/intelligence_simulation.py','deepthort_local/intelligence_resource_optimization.py','deepthort_local/intelligence_capacity_study.py','deepthort_local/intelligence_bayesian.py','deepthort_local/intelligence_causal.py','deepthort_local/intelligence_google.py','deepthort_local/intelligence_browser_replay.py',
+    'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_plan_validation.py','deepthort_local/intelligence_simulation.py','deepthort_local/intelligence_resource_optimization.py','deepthort_local/intelligence_capacity_study.py','deepthort_local/intelligence_bayesian.py','deepthort_local/intelligence_causal.py','deepthort_local/intelligence_google.py','deepthort_local/intelligence_linguistic.py','deepthort_local/intelligence_browser_replay.py',
     'deepthort_local/browser_automation.py','deepthort_local/browser_devtools.py',
     'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_symbolic_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
     'deepthort_local/recall_ranking.py','deepthort_local/intelligence_sparse_recall.py','deepthort_local/intelligence_windows_controls.py','deepthort_local/intelligence_numerical.py','deepthort_local/intelligence_change_points.py','deepthort_local/intelligence_sequential_drift.py','deepthort_local/rule_reasoning.py',
@@ -98,6 +98,7 @@ for name,tests in {
     'intelligence_bayesian':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_causal':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_google':('test_drive_storage_ability.py','test_google_oauth_ability.py'),
+    'intelligence_linguistic':('test_recall_ranking_ability.py','test_chat_action_router.py'),
     'drive_storage':('test_drive_storage_ability.py','test_google_oauth_ability.py','test_chat_action_router.py'),
     'intelligence_calendar':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'intelligence_cron':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
