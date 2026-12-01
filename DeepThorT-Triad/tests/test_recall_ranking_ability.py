@@ -27,3 +27,19 @@ class RecallRankingTests(unittest.TestCase):
                 {'id':'A','observation':'unrelated menu'},{'id':'B','observation':'phonetic recall'}]},timeout=5)
         with patch('deepthort_local.intelligence_runtime.invoke',return_value={'order':['outside','B']}):
             self.assertEqual(ordered_candidates('fonetic',rows),rows)
+
+    def test_sparse_comparison_falls_back_without_changing_candidates(self):
+        from deepthort_local.intelligence_sparse_recall import compare,verified_scores
+        reference=[[1.,2.],[0.,0.]]
+        self.assertTrue(compare(reference,[[1.,2.],[0.,0.]]))
+        for bad in ([[1.,2.]],[[1.,float('nan')],[0.,0.]],[[1.,9.],[0.,0.]],[[1.,2.,3.],[0.,0.]]):
+            with patch('deepthort_local.intelligence_sparse_recall.score',return_value=bad):
+                scores,status=verified_scores([['a'],['b']],[['a'],['missing']],reference)
+                self.assertIs(scores,reference)
+                self.assertEqual(status,'disagreement')
+        with patch('deepthort_local.intelligence_sparse_recall.score',side_effect=ImportError('missing')):
+            scores,status=verified_scores([['a'],['b']],[['a'],['missing']],reference)
+            self.assertIs(scores,reference)
+            self.assertEqual(status,'unavailable')
+        with patch('deepthort_local.intelligence_sparse_recall.score',return_value=reference):
+            self.assertEqual(verified_scores([['a'],['b']],[['a'],['missing']],reference),(reference,'verified'))

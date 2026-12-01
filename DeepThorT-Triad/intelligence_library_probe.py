@@ -245,7 +245,16 @@ def smoke():
         assert checked_receipt(observed,root,before)==observed
         row=next(r for r in observed['files'] if r['path']=='deepthort_local/fixture.py')
         assert row['missing_lines']==[4] and row['branches']==2 and row['branches_taken']==1
-    print('All pinned intelligence libraries including Pint and Coverage.py executed successfully',flush=True)
+    from deepthort_local.intelligence_sparse_recall import score as sparse_score,compare as sparse_compare
+    from rank_bm25 import BM25Plus
+    corpus=[[],['ship','ship','engine'],['engine'],['other','ship']]
+    queries=[['ship','engine'],['missing'],['ship','ship'],['engine']]
+    references=[BM25Plus(corpus).get_scores(q) for q in queries]
+    assert sparse_compare(references,sparse_score(corpus,queries))
+    comparison=rank('engine ship',[{'id':'A','observation':''},{'id':'B','observation':'ship ship engine'},{'id':'C','observation':'engine'}])
+    assert comparison['sparse_comparison']=='verified' and comparison['order'][0]=='B'
+    assert rank('fonetic',phonetic)['sparse_comparison']=='verified'
+    print('All pinned intelligence libraries including Coverage.py and BM25s executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]

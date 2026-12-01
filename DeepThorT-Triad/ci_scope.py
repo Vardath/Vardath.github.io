@@ -64,7 +64,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
     'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_simulation.py',
     'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
-    'deepthort_local/recall_ranking.py','deepthort_local/rule_reasoning.py',
+    'deepthort_local/recall_ranking.py','deepthort_local/intelligence_sparse_recall.py','deepthort_local/rule_reasoning.py',
     'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
     'deepthort_local/graph_reasoning.py')}
 for path in INTELLIGENCE_PATHS:
@@ -102,6 +102,7 @@ for name,tests in {
     'scheduled_tasks_dialog':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'memory_governor':('test_memory_governor_v21.py','test_live_memory_v22.py','test_memory_observer_v36.py','test_memory_advice_v55.py','test_latest_acceptance_v53.py'),
     'recall_ranking':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
+    'intelligence_sparse_recall':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'rule_reasoning':('test_mathematics_ability.py',),
     'mathematical_reasoning':('test_mathematics_ability.py',),
     'graph_reasoning':('test_knowledge_graph_ability.py',),
