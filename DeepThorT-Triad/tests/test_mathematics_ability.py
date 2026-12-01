@@ -276,6 +276,30 @@ class MathTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pareto_indices([{'capacity':1,'finish':True,'total_wait':0}])
 
+    def test_bayesian_query_checks_native_posterior_and_supplied_assumptions(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_bayesian import checked,exact,validate
+        from fractions import Fraction
+        spec={'nodes':[{'name':'fault','parents':[],'p_true':['1/10']},
+                       {'name':'signal','parents':['fault'],'p_true':['1/5','4/5']}],
+              'evidence':{'signal':1},'query':'fault'}
+        self.assertEqual(exact(spec),Fraction(4,13))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'status':'conditional','posterior':4/13}) as run:
+            result=calculate({'bayesian_query':spec})['result']
+            self.assertEqual(result['posterior'],'4/13')
+            self.assertTrue(result['assumptions_only'])
+            self.assertFalse(result['causal_claim_verified'])
+            run.assert_called_once_with('--bayesian-query',spec)
+        with self.assertRaisesRegex(ValueError,'disagrees'):
+            checked(spec,{'status':'conditional','posterior':0.99})
+        with self.assertRaises(ValueError):validate(dict(spec,evidence={'signal':True}))
+        with self.assertRaises(ValueError):validate(dict(spec,nodes=[{'name':'fault','parents':['signal'],'p_true':['0','1']},spec['nodes'][1]]))
+        with self.assertRaises(ValueError):validate(dict(spec,nodes=[dict(spec['nodes'][0],p_true=['2']),spec['nodes'][1]]))
+        impossible={'nodes':[{'name':'fault','parents':[],'p_true':['0']}],
+                    'evidence':{'fault':1},'query':'fault'}
+        self.assertIsNone(exact(impossible))
+        self.assertEqual(checked(impossible,{'status':'impossible_evidence'})['status'],'impossible_evidence')
+
     def test_optional_capacity_study_uses_exact_deadline_and_candidate_replay(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_capacity_study import checked,measurements,parameters

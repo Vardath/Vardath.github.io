@@ -38,6 +38,34 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotIn('test_git_commit_ability.py',tests)
         self.assertNotIn('test_worktree_batch_ability.py',tests)
 
+    def test_mathematics_description_and_alias_only_scope(self):
+        import json
+        root=Path(__file__).resolve().parents[1]
+        source=(root/'deepthort_local/chat_action_router.py').read_text('utf-8')
+        before=scope.mathematics_description_signature(source)
+        self.assertIsNotNone(before)
+        changed=source.replace('pyAgrum bayesian_query','Bayesian inference',1)
+        self.assertNotEqual(source,changed)
+        self.assertEqual(scope.mathematics_description_signature(changed),before)
+        self.assertNotEqual(scope.mathematics_description_signature(changed+'\nUNRELATED=1\n'),before)
+        self.assertNotEqual(scope.mathematics_description_signature(source.replace("if module=='knowledge_graph':","if module=='other':",1)),before)
+        raw=(root/'deepthort_local/chat_actions.json').read_text('utf-8')
+        original=scope.mathematics_alias_signature(raw)
+        data=json.loads(raw)
+        row=next(r for r in data if r['id']=='tool.mathematics')
+        row['aliases'].append('test math alias')
+        self.assertEqual(scope.mathematics_alias_signature(json.dumps(data)),original)
+        row['method']='other'
+        self.assertNotEqual(scope.mathematics_alias_signature(json.dumps(data)),original)
+        paths=[scope.TYPED_PREPARATION_PATH,scope.CHAT_ACTION_REGISTRY]
+        with patch.object(scope,'mathematics_route_only',return_value=True):
+            mode,tests=scope.select_diff('base','head',paths=paths)
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.MATHEMATICS_ROUTE_TESTS)
+        self.assertNotIn('test_video_render_v30.py',tests)
+        self.assertIn('test_video_render_v30.py',scope.select(paths)[1])
+        self.assertIn('test_video_render_v30.py',scope.select(paths+[scope.ROOT+'deepthort_local/video_production.py'],mathematics_routes=paths)[1])
+
     def test_typed_preparation_scope_uses_exact_function_diff(self):
         path=scope.TYPED_PREPARATION_PATH
         source=(Path(__file__).resolve().parents[1]/'deepthort_local/chat_action_router.py').read_text(encoding='utf-8')

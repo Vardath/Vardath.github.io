@@ -400,6 +400,19 @@ def smoke():
     assert study_check(3,optimization_jobs,impossible,study_solve(3,optimization_jobs,impossible))['status']=='deadline_unmet'
     from deepthort_local.intelligence_browser_replay import smoke as browser_smoke
     browser_smoke(ROOT)
+    from deepthort_local.intelligence_bayesian import solve as bayes_solve,checked as bayes_check
+    bayes={'nodes':[{'name':'fault','parents':[],'p_true':['1/10']},
+                    {'name':'signal','parents':['fault'],'p_true':['1/5','4/5']}],
+           'evidence':{'signal':1},'query':'fault'}
+    assert bayes_check(bayes,bayes_solve(bayes))['posterior']=='4/13'
+    both={'nodes':bayes['nodes']+[{'name':'alarm','parents':['fault','signal'],
+                    'p_true':['0','1/3','2/3','1']}],
+          'evidence':{'alarm':1,'signal':1},'query':'fault'}
+    assert bayes_check(both,bayes_solve(both))['posterior']=='4/7'
+    impossible={'nodes':[{'name':'fault','parents':[],'p_true':['0']}],
+                'evidence':{'fault':1},'query':'fault'}
+    assert bayes_check(impossible,bayes_solve(impossible))['status']=='impossible_evidence'
+    print('pyAgrum Bayesian evidence and exact independent enumeration passed',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
@@ -474,6 +487,10 @@ def main():
         from deepthort_local.intelligence_browser_replay import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['port'],data['path'],data['rows'])),flush=True);return
+    if args==['--bayesian-query']:
+        from deepthort_local.intelligence_bayesian import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data)),flush=True);return
     if args==['--capacity-study']:
         from deepthort_local.intelligence_capacity_study import solve
         data=json.load(sys.stdin)

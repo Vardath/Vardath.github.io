@@ -62,7 +62,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
     'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
-    'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_plan_validation.py','deepthort_local/intelligence_simulation.py','deepthort_local/intelligence_resource_optimization.py','deepthort_local/intelligence_capacity_study.py','deepthort_local/intelligence_browser_replay.py',
+    'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_plan_validation.py','deepthort_local/intelligence_simulation.py','deepthort_local/intelligence_resource_optimization.py','deepthort_local/intelligence_capacity_study.py','deepthort_local/intelligence_bayesian.py','deepthort_local/intelligence_browser_replay.py',
     'deepthort_local/browser_automation.py','deepthort_local/browser_devtools.py',
     'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_symbolic_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
     'deepthort_local/recall_ranking.py','deepthort_local/intelligence_sparse_recall.py','deepthort_local/intelligence_windows_controls.py','deepthort_local/intelligence_numerical.py','deepthort_local/intelligence_change_points.py','deepthort_local/intelligence_sequential_drift.py','deepthort_local/rule_reasoning.py',
@@ -95,6 +95,7 @@ for name,tests in {
     'intelligence_simulation':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_resource_optimization':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_capacity_study':('test_mathematics_ability.py','test_chat_action_router.py'),
+    'intelligence_bayesian':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_calendar':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'intelligence_cron':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'intelligence_temporal':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
@@ -233,9 +234,52 @@ CHAT_ROUTING_TESTS=frozenset({
     'test_application_workflow_v27.py','test_local_speech_v28.py','test_video_visuals_v29.py','test_video_render_v30.py'})
 CHAT_ROUTING_PATHS={ROOT+x for x in ('deepthort_local/chat_action_router.py','deepthort_local/chat_actions.json','deepthort_local/video_planning.py','deepthort_local/video_production.py')}
 TYPED_PREPARATION_PATH=ROOT+'deepthort_local/chat_action_router.py'
+CHAT_ACTION_REGISTRY=ROOT+'deepthort_local/chat_actions.json'
+MATHEMATICS_ROUTE_TESTS=frozenset({'test_mathematics_ability.py','test_chat_action_router.py','test_chat_capabilities.py','test_chat_agent.py','test_conversation_workflow.py','test_latest_acceptance_v53.py'})
 TYPED_PREPARATION_TESTS=frozenset({
     'test_chat_action_router.py','test_conversation_workflow.py','test_chat_capabilities.py',
     'test_chat_agent.py','test_latest_acceptance_v53.py'})
+
+def mathematics_description_signature(source):
+    """Ignore only the string literal appended to the existing math contract."""
+    tree=ast.parse(source)
+    descriptions=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name=='operation_description']
+    if len(descriptions)!=1:return None
+    matches=[]
+    for node in ast.walk(descriptions[0]):
+        if (isinstance(node,ast.If) and ast.dump(node.test)==ast.dump(ast.parse("module=='mathematics'",mode='eval').body)
+                and not node.orelse and len(node.body)==1):
+            stmt=node.body[0]
+            if (isinstance(stmt,ast.AugAssign) and isinstance(stmt.target,ast.Name)
+                    and stmt.target.id=='contract' and isinstance(stmt.op,ast.Add)
+                    and isinstance(stmt.value,ast.Constant) and isinstance(stmt.value.value,str)):
+                matches.append(stmt)
+    if len(matches)!=1:return None
+    matches[0].value=ast.Constant(value='')
+    return ast.dump(tree,include_attributes=False)
+
+def mathematics_alias_signature(source):
+    """Ignore math aliases only; retain action identity, handler and all other rows."""
+    data=json.loads(source)
+    if not isinstance(data,list) or any(not isinstance(row,dict) for row in data):return None
+    matches=[row for row in data if row.get('id')=='tool.mathematics']
+    if len(matches)!=1:return None
+    aliases=matches[0].get('aliases')
+    if not isinstance(aliases,list) or any(not isinstance(x,str) for x in aliases):return None
+    matches[0]['aliases']=[]
+    return data
+
+def mathematics_route_only(base,head,path):
+    signatures={TYPED_PREPARATION_PATH:mathematics_description_signature,
+                CHAT_ACTION_REGISTRY:mathematics_alias_signature}
+    if path not in signatures:return False
+    try:
+        def signature(ref):
+            return signatures[path](subprocess.check_output(['git','show',ref+':'+path],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8'))
+        before,after=signature(base),signature(head)
+        return before is not None and before==after
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
 def typed_preparation_signature(source):
     """Ignore only existing typed preparation functions, not routing/dispatch.
@@ -380,7 +424,7 @@ def desktop_dependency_only(base,head):
         return before is not None and before==after
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False):
+def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,mathematics_routes=()):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -402,6 +446,8 @@ def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_ope
             selected.update(CHAT_ROUTING_TESTS)
         elif path==INSTALL_PLAN_PATH and install_plan:
             selected.update(INSTALL_PLAN_TESTS)
+        elif path in mathematics_routes and path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY):
+            selected.update(MATHEMATICS_ROUTE_TESTS)
         elif path==TYPED_PREPARATION_PATH and chat_discovery:
             selected.update(TYPED_PREPARATION_TESTS)
         elif path==TYPED_PREPARATION_PATH and typed_preparation:
@@ -438,6 +484,7 @@ def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
     return select(paths,desktop_dependencies=desktop and desktop_dependency_only(base,head),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+        mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),
         desktop_planning=desktop and desktop_planning_only(base,head),
