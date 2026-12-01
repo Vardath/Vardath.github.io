@@ -101,7 +101,17 @@ def smoke():
     repeated={'relations':{'pair':[['A','B'],['A','A']]},
               'goals':[{'relation':'pair','terms':[{'var':'x'},{'var':'x'}]}],'select':['x']}
     assert relational_solve(**repeated)==relational_expected(**repeated)=={'columns':['x'],'rows':[['A']]}
-    print('All pinned intelligence libraries including miniKanren executed successfully',flush=True)
+    from deepthort_local.intelligence_datalog import solve as datalog_solve
+    def atom(relation,*terms):return {'relation':relation,'terms':list(terms)}
+    x,y,z=({'var':name} for name in ('x','y','z'))
+    d={'relations':{'edge':{'arity':2,'facts':[['A','B'],['B','C'],['C','D']]},
+                    'reach':{'arity':2,'facts':[]},'empty':{'arity':2,'facts':[]}},
+       'rules':[{'head':atom('reach',x,y),'body':[atom('edge',x,y)]},
+                {'head':atom('reach',x,z),'body':[atom('reach',x,y),atom('edge',y,z)]}],
+       'query':'reach'}
+    assert datalog_solve(**d)=={'rows':[['A','B'],['A','C'],['A','D'],['B','C'],['B','D'],['C','D']],'independent_closure_checked':True}
+    assert datalog_solve(**dict(d,query='empty'))=={'rows':[],'independent_closure_checked':True}
+    print('All pinned intelligence libraries including miniKanren and pyDatalog executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -159,6 +169,10 @@ def main():
         from deepthort_local.intelligence_relational import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['relations'],data['goals'],data['select'])),flush=True);return
+    if args==['--datalog-query']:
+        from deepthort_local.intelligence_datalog import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['relations'],data['rules'],data['query'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

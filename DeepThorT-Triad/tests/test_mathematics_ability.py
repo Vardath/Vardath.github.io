@@ -147,6 +147,29 @@ class MathTests(unittest.TestCase):
         for invalid in (dict(spec,select=['unbound']),dict(spec,goals=[{'relation':'owns','terms':[{'eval':'arbitrary'}]}])):
             with self.assertRaises(ValueError):calculate({'relational_query':invalid})
 
+    def test_recursive_datalog_positive_closure_and_typed_contract(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_datalog import expected
+        def atom(name,*terms):return {'relation':name,'terms':list(terms)}
+        x,y,z=({'var':n} for n in ('x','y','z'))
+        spec={'relations':{'edge':{'arity':2,'facts':[['A','B'],['B','C']]},'reach':{'arity':2,'facts':[]}},
+              'rules':[{'head':atom('reach',x,y),'body':[atom('edge',x,y)]},
+                       {'head':atom('reach',x,z),'body':[atom('reach',x,y),atom('edge',y,z)]}],
+              'query':'reach'}
+        good={'rows':[['A','B'],['A','C'],['B','C']],'independent_closure_checked':True}
+        self.assertEqual(expected(**spec),{'rows':good['rows']})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            result=calculate({'datalog_query':spec})['result']
+            self.assertEqual(result['rows'],good['rows'])
+            self.assertFalse(result['authority'])
+            self.assertFalse(result['claims_verified'])
+            run.assert_called_once_with('--datalog-query',spec)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(good,rows=[['A','invented']])):
+            with self.assertRaisesRegex(ValueError,'derived tuple'):calculate({'datalog_query':spec})
+        for bad in (dict(spec,rules=[{'head':atom('reach',x,z),'body':[atom('edge',x,y)]}]),
+                    dict(spec,query='unknown')):
+            with self.assertRaises(ValueError):calculate({'datalog_query':bad})
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
