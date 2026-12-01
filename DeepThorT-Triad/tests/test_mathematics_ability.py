@@ -309,6 +309,23 @@ class MathTests(unittest.TestCase):
         zero={'status':'impossible_evidence'}
         self.assertEqual(checked_backends(impossible,{'pyagrum':zero,'pgmpy':zero})['verified_backends'],[])
 
+    def test_causal_discovery_validates_endpoint_receipt_without_claiming_proof(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_causal import validate,checked
+        spec={'variables':['A','B','C'],'rows':[[i,i%3,(i*7)%11] for i in range(30)],'alpha':.05}
+        matrix=[[0,0,-1],[0,0,-1],[1,1,0]]
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'matrix':matrix}) as run:
+            result=calculate({'causal_discovery':spec})['result']
+            self.assertEqual(len(result['edges']),2)
+            self.assertEqual(result['edges'][0],{'source':'A','target':'C','kind':'directed_hypothesis'})
+            self.assertFalse(result['causal_claim_verified'])
+            self.assertFalse(result['intervention_effect_estimated'])
+            run.assert_called_once_with('--causal-discovery',spec)
+        self.assertEqual(checked(spec,{'matrix':[[0,-1,0],[-1,0,0],[0,0,0]]})['edges'][0]['kind'],'unoriented')
+        with self.assertRaises(ValueError):checked(spec,{'matrix':[[0,0,-1],[0,0,0],[0,0,0]]})
+        with self.assertRaises(ValueError):validate(dict(spec,rows=[[1,2,3]]*30))
+        with self.assertRaises(ValueError):validate(dict(spec,alpha=True))
+
     def test_pgmpy_prepared_binary_cpd_order_and_impossible_evidence(self):
         from fractions import Fraction
         from unittest.mock import patch
