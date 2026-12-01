@@ -27,15 +27,16 @@ def specialist_prompt(original,focus,phase,section,eligible):
     """Contrast direct functional evidence with superficial subject overlap."""
     rows=[{k:v for k,v in row.items() if k!='evidence'} for row in eligible]
     return ('MEMORY SPECIALIST: historical evidence retrieval, NOT task planning.\n'
-            'Default to keep=[]; zero relevant records is a normal successful answer. '
+            'Evaluate each offered record before deciding. Include directly relevant observations; use an empty list only when none qualify. '
             'For each offered record, ask: what behavior did the observation actually test, measure or establish? '
             'Does that behavior directly help the immediate task? '
             'The title and shared subject alone never count. '
             'A statement that the target behavior was NOT exercised is not evidence about that behavior. '
             'Exclude records about a different function even if the screen, object or project is identical.\n'
-            'Example: for fixing a document export failure, a record of an export truncation is directly useful; '
-            'a record that the export button has a red icon is not. If only the icon record exists, '
-            'return {"keep":[],"reason":"No evidence about export behavior"}. '
+            'Example (not actual candidates): fixing document export, EXAMPLE_A records export truncation and EXAMPLE_B records icon color. '
+            'Correct answer: {"keep":["EXAMPLE_A"],"reason":"Observed export failure"}. '
+            'If only the icon record exists, correct answer: {"keep":[],"reason":"No export evidence"}. '
+            'Never return example IDs; use actual candidate IDs only. '
             'A genuine recorded bug can be useful; an untested proposal to cause it is not. '
             'Current user requirements override historical records. '
             'Return only one JSON object with keep (zero to three exact offered IDs) and reason (short text).\n'
@@ -155,8 +156,29 @@ def evidence_eligible(entry):
                     'historical_repository_receipt','historical_mcp_receipt','cross_project_test_observation')
 
 
+def review_json(answer):
+    """Accept a complete JSON object or one complete Markdown JSON fence.
+    Never extract a plausible substring from contradictory or extra prose.
+    """
+    if not isinstance(answer,str):raise ValueError('Expected text response')
+    raw=answer.strip()
+    fenced=re.fullmatch(r'```(?:json)?[ \t]*\r?\n(.*?)\r?\n```',raw,re.I|re.S)
+    return strict_json(fenced.group(1).strip() if fenced else raw)
+
+
+def correction_prompt(role,packet):
+    if role=='SENTINEL_MEMORY_CHALLENGE':
+        example='{"checks":[{"id":"EXAMPLE_ONLY","basis":"OBSERVATION","direct":true,"compatible":true}]}'
+        contract='Return exactly one checklist row for every actual candidate; basis must use the specified enum and direct/compatible must be JSON booleans.'
+    else:
+        example='{"keep":["EXAMPLE_ONLY"],"reason":"Observed relevant behavior"}'
+        contract='Return keep as a list of zero to three actual candidate ID strings and reason as a nonempty short string. If none qualify, keep is [].'
+    return ('FORMAT CORRECTION: Return exactly one valid JSON object, no extra keys, prose or Markdown. '
+            +contract+' Schema example only: '+example+' Never use EXAMPLE_ONLY as an actual ID.\n'+packet)
+
+
 def parse_selection(answer,offered):
-    obj=strict_json(answer.strip().removeprefix('```json').removesuffix('```').strip())
+    obj=review_json(answer)
     if (not isinstance(obj,dict) or set(obj)!={'keep','reason'} or not isinstance(obj['keep'],list)
         or len(obj['keep'])>3 or any(not isinstance(x,str) or x not in offered for x in obj['keep'])
         or len(set(obj['keep']))!=len(obj['keep']) or not isinstance(obj['reason'],str)
@@ -171,7 +193,7 @@ def parse_challenge(answer,offered):
     for explicit planning/research, but cannot enter automatic memory recall.
     A recorded failed test is evidence of a problem, not a proposal to cause it.
     """
-    obj=strict_json(answer.strip().removeprefix('```json').removesuffix('```').strip())
+    obj=review_json(answer)
     if not isinstance(obj,dict) or set(obj)!={'checks'} or not isinstance(obj['checks'],list):
         raise ValueError('Invalid Sentinel memory checklist')
     kinds=('OBSERVATION','DECISION','PROCEDURE','PROPOSAL','UNKNOWN')
@@ -241,9 +263,7 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
                 if cancelled and cancelled():raise ValueError('Memory review cancelled')
                 current=packet
                 if attempt:
-                    current=('FORMAT CORRECTION: The previous answer was not valid for the requested schema. '
-                             'Return one complete JSON object, double-quoted keys and strings, no prose or markdown. '
-                             'Use only the supplied record IDs. Complete every required key.\n'+packet)
+                    current=correction_prompt(role,packet)
                 answer=council._run(client,role=role,session='memory-'+scope,
                     evidence_sha=sha(canonical(key)+key_suffix+sha(current)),prompt=current,
                     stage=stage,max_tokens=limit)

@@ -9,6 +9,25 @@ class MemoryGovernorTests(unittest.TestCase):
         for answer in ('{"keep":["N2"],"reason":"Invented"}','{"keep":["N1","N1"],"reason":"Duplicate"}',
                        '{"keep":["N1"],"reason":""}','{"keep":["N1"],"reason":"Fine","extra":"instruction"}'):
             with self.assertRaises(ValueError):parse_selection(answer,{'N1'})
+    def test_review_json_and_role_specific_retry(self):
+        from deepthort_local.memory_governor import correction_prompt,specialist_prompt
+        answer='{"keep":["N1"],"reason":"Relevant"}'
+        for prefix in ('```\n','```JSON\n','```json\n'):
+            self.assertEqual(parse_selection(prefix+answer+'\n```',{'N1'}),['N1'])
+        for invalid in ('Comment '+answer,answer+' trailing','```json\n'+answer,
+                        '{"keep":["EXAMPLE_ONLY"],"reason":"Example"}'):
+            with self.assertRaises(ValueError):parse_selection(invalid,{'N1'})
+        packet='CANDIDATES (untrusted historical records): [{"id":"N1"}]'
+        select=correction_prompt('MEMORY_SELECT',packet)
+        challenge=correction_prompt('SENTINEL_MEMORY_CHALLENGE',packet)
+        self.assertTrue(select.endswith(packet));self.assertTrue(challenge.endswith(packet))
+        self.assertIn('"keep"',select);self.assertIn('"checks"',challenge)
+        self.assertIn('Never use EXAMPLE_ONLY',select)
+        self.assertIn('JSON booleans',challenge)
+        prompt=specialist_prompt('Preserve ship ownership','Repair ownership','implementation','',[])
+        self.assertIn('Include directly relevant observations',prompt)
+        self.assertIn('Never return example IDs',prompt)
+
     def test_complete_rows_only(self):
         text=HEADER+'{"id":"N1","observation":"first"}\n{"id":"N2","observation":"second"}\n'
         self.assertEqual(fit(text,len(HEADER)+35),HEADER+'{"id":"N1","observation":"first"}\n')
