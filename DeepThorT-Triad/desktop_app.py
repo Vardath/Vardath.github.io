@@ -10804,6 +10804,9 @@ class DeepThorTDesktop(tk.Tk):
                 self._stopped_auto_tests.add(self._auto_verification_in_flight)
             if self._quiet_test_active is not None and self.tool_process in procs:
                 self._quiet_test_stopped=True
+            dependency_cancel=getattr(self,'_dependency_install_cancel',None)
+            if self.installing and dependency_cancel is not None:
+                dependency_cancel.set()
             for p in procs:p.terminate()
             self._log('User stopped external tool/installer process; no automatic repair will follow a stopped test.')
 
@@ -11078,18 +11081,32 @@ class DeepThorTDesktop(tk.Tk):
              'Qwen2.5-1.5B INT4 (~936 MB, Apache-2.0) is the fifth memory AI. '
              'Stable Diffusion (~2.3 GB, CreativeML OpenRAIL-M) is a separate image-production tool. '
              'Inference remains offline.\n\nApprove installation?',parent=self):return
+        dependency_cancel=threading.Event() if dependencies_only else None
+        self._dependency_install_cancel=dependency_cancel
         self.installing=True;self.model_status.set('Dependencies: installing…' if dependencies_only else 'AI: installing…');self.tabs.select(4)
+        def cancelled():
+            return self._quitting or (dependency_cancel is not None and dependency_cancel.is_set())
         def worker():
             try:
                 flags=getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0
-                for cmd,label in commands:
+                def run_component(cmd,label):
+                    if cancelled():raise RuntimeError('Installation stopped by user')
                     self.events.put(('log','Installing '+label+'…'))
                     with subprocess.Popen(cmd,cwd=str(ROOT),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                             text=True,encoding='utf-8',errors='replace',creationflags=flags) as proc:
                         self.install_process=proc
+                        if cancelled():
+                            proc.terminate()
+                            raise RuntimeError('Installation stopped by user')
                         if proc.stdout:
                             for line in proc.stdout:self.events.put(('log',line.rstrip()))
                         if proc.wait()!=0:raise RuntimeError(label+' failed; view Processes for details')
+                if dependencies_only:
+                    from deepthort_local.dependency_install import run_dependency_groups
+                    run_dependency_groups(commands,run_component,cancelled=cancelled,
+                        report=lambda message:self.events.put(('log',message)))
+                else:
+                    for cmd,label in commands:run_component(cmd,label)
                 self.events.put(('install_done',dependencies_only))
             except Exception as e:self.events.put(('install_error',str(e),dependencies_only))
             finally:self.install_process=None

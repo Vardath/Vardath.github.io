@@ -7,7 +7,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import subprocess
 from install_desktop_dependencies import GROUPS, group_pins, install_groups
-from deepthort_local.dependency_install import dependency_install_plan
+from deepthort_local.dependency_install import dependency_install_plan, run_dependency_groups
 from deepthort_local.triad_profiles import RUNTIME_VERSION,runtime_path
 
 class DependencyInstallTests(unittest.TestCase):
@@ -60,6 +60,30 @@ class DependencyInstallTests(unittest.TestCase):
             install_groups(root,run=run,python='desktop-python')
         self.assertEqual(len(calls),4)
 
+    def test_independent_native_failure_does_not_skip_desktop_dependencies(self):
+        commands=[('native','Native'),('desktop','Desktop')]
+        visited=[];reports=[]
+        def run(cmd,label):
+            visited.append(cmd)
+            if cmd=='native':raise RuntimeError('package failed')
+        with self.assertRaisesRegex(RuntimeError,'Native'):
+            run_dependency_groups(commands,run,cancelled=lambda:False,report=reports.append)
+        self.assertEqual(visited,['native','desktop'])
+        self.assertEqual(len(reports),1)
+
+    def test_stop_does_not_start_another_group_even_on_failure(self):
+        commands=[('native','Native'),('desktop','Desktop')]
+        visited=[];stopped=[]
+        def run(cmd,label):
+            visited.append(cmd);stopped.append(True)
+            raise RuntimeError('process terminated')
+        with self.assertRaisesRegex(RuntimeError,'stopped by user'):
+            run_dependency_groups(commands,run,cancelled=lambda:bool(stopped),report=lambda m:None)
+        self.assertEqual(visited,['native'])
+        with self.assertRaisesRegex(RuntimeError,'stopped by user'):
+            run_dependency_groups(commands,run,cancelled=lambda:True,report=lambda m:None)
+        self.assertEqual(visited,['native'])
+
     def test_desktop_wires_both_buttons_and_separate_completion(self):
         source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text('utf-8')
         tree=ast.parse(source)
@@ -81,5 +105,7 @@ class DependencyInstallTests(unittest.TestCase):
         self.assertIn("if len(event)>1 and event[1] is True:",source)
         self.assertIn("Dependencies: verified",source)
         self.assertIn("if self.installing:",ast.unparse(methods['_start_ai']))
+        self.assertIn('dependency_cancel.set()',ast.unparse(methods['_cancel_tool']))
+        self.assertIn('run_dependency_groups',ast.unparse(methods['_install_ai']))
 
 if __name__=='__main__':unittest.main()
