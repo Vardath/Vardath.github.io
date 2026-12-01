@@ -167,3 +167,68 @@ class DSPyPreparationTests(unittest.TestCase):
         ask=Mock()
         with self.assertRaises(ValueError):compare_role('multimedia',ask)
         ask.assert_not_called()
+
+
+    def test_existing_evaluation_keeps_gepa_evidence_and_measures_dspy(self):
+        from deepthort_local.intelligence_evaluation import evaluate_backends
+        baseline=Mock(return_value={'native_requests':8,'candidate':'original','production_changed':False})
+        ask=Mock(return_value='{}')
+        def dspy(role,call,**kw):
+            call(role,'instruction','prompt')
+            return {'native_requests':1,'production_changed':False}
+        result=evaluate_backends('janus',ask,gepa_evaluator=baseline,dspy_evaluator=dspy)
+        self.assertEqual(result['candidate'],'original')
+        self.assertEqual(result['dspy_comparison']['status'],'measured')
+        self.assertEqual(result['combined_native_requests'],9)
+        self.assertEqual(result['dspy_native_requests'],1)
+        self.assertFalse(result['production_changed'])
+        def unavailable(role,call,**kw):
+            call(role,'instruction','prompt')
+            raise ImportError('missing')
+        result=evaluate_backends('janus',ask,gepa_evaluator=baseline,dspy_evaluator=unavailable)
+        self.assertEqual(result['dspy_comparison']['status'],'unavailable')
+        self.assertEqual(result['candidate'],'original')
+        self.assertEqual(result['dspy_native_requests'],1)
+        skip=Mock()
+        result=evaluate_backends('multimedia',ask,gepa_evaluator=baseline,dspy_evaluator=skip)
+        self.assertEqual(result['dspy_comparison']['status'],'not_applicable_artifact_route')
+        skip.assert_not_called()
+
+
+    def test_dspy_35_typed_prompt_converts_only_plain_local_text(self):
+        from dataclasses import dataclass
+        from types import SimpleNamespace
+        from deepthort_local.intelligence_dspy import local_messages
+        @dataclass
+        class Part:
+            text:str
+            continuation:tuple=()
+        @dataclass
+        class Message:
+            role:str
+            parts:tuple
+            continuation:tuple=()
+        prompt='Keep original source.'
+        def convert(message,system='System instruction'):
+            return local_messages(SimpleNamespace(system=system,messages=(message,)),prompt,
+                                  message_type=Message,text_type=Part)
+        user=Message('user',(Part('Request: '),Part(prompt)))
+        self.assertEqual(convert(user),[{'role':'system','content':'System instruction'},
+                                       {'role':'user','content':'Request: '+prompt}])
+        for invalid in (Message('assistant',(Part(prompt),)),Message('user',(object(),)),
+                        Message('user',(Part(prompt,('state',)),)),
+                        Message('user',(Part(prompt),),('state',)),Message('user',(Part('missing'),))):
+            with self.assertRaises(ValueError):convert(invalid)
+        with self.assertRaises(ValueError):convert(user,system=('not plain text',))
+
+
+    def test_dspy_smoke_fixture_executes_serialization_and_paired_scoring(self):
+        from intelligence_library_probe import dspy_smoke
+        def formatter(instruction,prompt):
+            return [{'role':'system','content':instruction+' Return result.'},
+                    {'role':'user','content':prompt}]
+        result=dspy_smoke(formatter=formatter)
+        self.assertEqual(result['native_requests'],6)
+        self.assertEqual(result['baseline_mean'],1.0)
+        self.assertEqual(result['structured_mean'],1.0)
+        self.assertFalse(result['production_changed'])
