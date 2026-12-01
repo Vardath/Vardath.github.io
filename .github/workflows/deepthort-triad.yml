@@ -1364,6 +1364,41 @@ jobs:
           python -m venv runtime/openvino-env
           & runtime/openvino-env/Scripts/python.exe -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple openvino-genai==2026.4.1.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify changed pinned intelligence libraries with real Windows package execution
+        if: needs.scope.outputs.mode == 'full'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ($env:BASE_SHA) {
+            git fetch --no-tags --depth=1 origin $env:BASE_SHA
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $changed = git diff --name-only $env:BASE_SHA HEAD
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not ($changed -match '^DeepThorT-Triad/(requirements-intelligence\.txt|intelligence_library_probe\.py|deepthort_local/(intelligence_.*|rule_reasoning|recall_ranking|symbolic_reasoning|mathematical_reasoning|graph_reasoning)\.py)
+        if: needs.scope.outputs.mode == 'full'
+        run: |
+          & runtime/openvino-env/Scripts/python.exe triad_runtime_preflight.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always() && needs.scope.outputs.mode == 'full'
+        with:
+          name: triad-native-preflight
+          path: DeepThorT-Triad/state/logs/triad-ci-native-preflight.log
+          if-no-files-found: warn
+)) {
+              Write-Host 'No external intelligence library changes; existing native checks suffice.'
+              exit 0
+            }
+          }
+          if (!(Test-Path requirements-intelligence.txt)) { throw 'Pinned intelligence requirements missing' }
+          & runtime/openvino-env/Scripts/python.exe -I -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --index-url https://pypi.org/simple -r requirements-intelligence.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & runtime/openvino-env/Scripts/python.exe -I intelligence_library_probe.py --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($test in @('test_intelligence_evaluation_ability.py','test_recall_ranking_ability.py','test_mathematics_ability.py','test_knowledge_graph_ability.py','test_latest_acceptance_v53.py','test_multimedia_install.py')) {
+            python -m unittest discover -s tests -p $test -v
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Exercise real native OpenVINO CPU inside shared and nested jobs
         if: needs.scope.outputs.mode == 'full'
         run: |
