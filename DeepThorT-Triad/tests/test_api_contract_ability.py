@@ -32,3 +32,26 @@ class ContractTests(unittest.TestCase):
             plan,_=review(root,'spec.json','later.json')
             (root/'spec.json').write_text(json.dumps(dict(S,title='changed')),encoding='utf-8')
             with self.assertRaises(ValueError):execute(root,plan)
+
+class ContractComparisonPreparationTests(unittest.TestCase):
+    def test_fixed_in_process_fixture_and_exact_negative_control(self):
+        from deepthort_local.intelligence_api_contract import compare,ROUTE
+        def check(app):
+            def request(path):
+                status=[]
+                body=b''.join(app({'REQUEST_METHOD':'GET','PATH_INFO':path},
+                                  lambda s,h:status.append(s)))
+                self.assertEqual(status,['200 OK'])
+                return json.loads(body)
+            schema=request('/openapi.json')
+            self.assertEqual(schema['paths'][ROUTE]['get']['responses']['200']['content']
+                             ['application/json']['schema']['properties']['count']['type'],'integer')
+            return 'conforms' if type(request(ROUTE)['count']) is int else 'schema_violation'
+        result=compare(check=check,check_version=lambda name:'4.30.1')
+        self.assertTrue(result['fixture_only'])
+        self.assertEqual(result['generated_cases'],0)
+        self.assertFalse(result['production_changed'])
+        with self.assertRaisesRegex(ValueError,'request trace'):
+            compare(check=lambda app:'conforms',check_version=lambda name:'4.30.1')
+        with self.assertRaisesRegex(RuntimeError,'version'):
+            compare(check=check,check_version=lambda name:'4.34.4')

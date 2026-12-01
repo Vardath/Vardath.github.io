@@ -19,7 +19,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
     'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
-CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'ci_dspy_candidates.json',ROOT+'ci_mutmut_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
+CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'ci_dspy_candidates.json',ROOT+'ci_mutmut_candidates.json',ROOT+'ci_schemathesis_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
 # that desktop_app, native worker, transport or shared authority changes
 # are isolated merely because a filename contains a familiar keyword.
@@ -60,7 +60,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_dspy.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py','deepthort_local/intelligence_wordnet.py','deepthort_local/intelligence_word_senses.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
-    'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_mutation.py','deepthort_local/intelligence_unification.py',
+    'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_mutation.py','deepthort_local/intelligence_api_contract.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
     'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_plan_validation.py','deepthort_local/intelligence_simulation.py','deepthort_local/intelligence_resource_optimization.py','deepthort_local/intelligence_capacity_study.py','deepthort_local/intelligence_bayesian.py','deepthort_local/intelligence_causal.py','deepthort_local/intelligence_google.py','deepthort_local/intelligence_linguistic.py','deepthort_local/intelligence_browser_replay.py',
     'deepthort_local/browser_automation.py','deepthort_local/browser_devtools.py',
@@ -86,6 +86,7 @@ for name,tests in {
     'intelligence_units':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_coverage':('test_intelligence_coverage_ability.py',),
     'intelligence_mutation':('test_intelligence_coverage_ability.py',),
+    'intelligence_api_contract':('test_api_contract_ability.py','test_api_testing_ability.py'),
     'semantic_vectors':('test_semantic_vectors_ability.py','test_chat_action_router.py'),
     'intelligence_unification':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_defaults':('test_mathematics_ability.py','test_chat_action_router.py'),
