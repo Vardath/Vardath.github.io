@@ -61,6 +61,49 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select([path,scope.ROOT+'deepthort_local/client.py'],typed_preparation=True),('full',[]))
         self.assertIn('test_video_render_v30.py',scope.select([path,scope.ROOT+'deepthort_local/video_production.py'],typed_preparation=True)[1])
 
+    def test_intelligence_scope_keeps_native_smoke_and_skips_unrelated_application_tests(self):
+        paths=[scope.ROOT+x for x in ('requirements-intelligence.txt','intelligence_library_probe.py',
+            'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
+            'deepthort_local/intelligence_vocabulary.py','deepthort_local/chat_action_router.py',
+            'deepthort_local/multimedia_profile.py','tests/test_multimedia_install.py',
+            'tests/test_chat_action_router.py','NECESSARY_PROGRESS.md')]
+        mode,tests=scope.select(paths,chat_discovery=True,install_plan=True)
+        self.assertEqual(mode,'focused')
+        self.assertTrue(scope.INTELLIGENCE_TESTS<=set(tests))
+        self.assertTrue(scope.intelligence_required(paths))
+        for name in ('test_video_render_v30.py','test_interface_acceptance.py',
+                     'test_git_commit_ability.py','test_worktree_batch_ability.py'):
+            self.assertNotIn(name,tests)
+        self.assertFalse(scope.intelligence_required([scope.ROOT+'NECESSARY_PROGRESS.md']))
+        self.assertTrue(scope.intelligence_required(['.github/workflows/deepthort-triad.yml']))
+        self.assertEqual(scope.select(paths+[scope.ROOT+'triad_openvino_worker.py'],
+                         chat_discovery=True,install_plan=True),('full',[]))
+
+    def test_evaluation_only_runs_its_own_tests(self):
+        paths=[scope.ROOT+'deepthort_local/intelligence_evaluation.py',
+               scope.ROOT+'tests/test_intelligence_evaluation_ability.py']
+        self.assertEqual(scope.select(paths),('focused',['test_intelligence_evaluation_ability.py']))
+        self.assertTrue(scope.intelligence_required(paths))
+
+    def test_discovery_and_installer_scope_requires_exact_function_boundary(self):
+        for path,names in ((scope.TYPED_PREPARATION_PATH,{'candidates'}),
+                           (scope.INSTALL_PLAN_PATH,{'install_plan'})):
+            source=(Path(__file__).resolve().parents[2]/path).read_text(encoding='utf-8')
+            signature=scope.function_signature(source,names)
+            self.assertIsNotNone(signature)
+            self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',names),signature)
+            self.assertIsNone(scope.function_signature('pass',names))
+        self.assertEqual(scope.select([scope.INSTALL_PLAN_PATH]),('full',[]))
+        self.assertIn('test_video_render_v30.py',scope.select([scope.TYPED_PREPARATION_PATH])[1])
+
+    def test_native_package_gate_is_independent_of_full_mode(self):
+        workflow=(Path(__file__).resolve().parents[2]/'.github/workflows/deepthort-triad.yml').read_text(encoding='utf-8')
+        self.assertIn('intelligence: ${{ steps.detect.outputs.intelligence }}',workflow)
+        self.assertIn("Verify changed pinned intelligence libraries with real Windows package execution\n        if: needs.scope.outputs.intelligence == 'true'",workflow)
+        self.assertIn("Install pinned native runtime in isolated venv\n        if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.intelligence == 'true'",workflow)
+        self.assertIn('--require-hashes --no-deps',workflow)
+        self.assertIn('intelligence_library_probe.py --smoke',workflow)
+
     def test_gui_only_and_mixed_gui_changes(self):
         gui=scope.ROOT+'deepthort_local/ui_help.py'
         self.assertEqual(scope.select([gui]),('gui',[]))

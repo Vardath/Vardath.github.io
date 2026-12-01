@@ -47,7 +47,64 @@ MAPPING={}
 for modules,tests in GROUPS:
     filenames=frozenset('test_'+name+'.py' for name in tests)
     for module in modules:MAPPING[ROOT+'deepthort_local/'+module+'.py']=filenames
-KNOWN_TESTS=frozenset().union(*MAPPING.values())
+# Exact known intelligence modules and their consumers. A new module must
+# receive an explicit dependency mapping; unknown/shared edits still fail closed.
+INTELLIGENCE_TESTS=frozenset({
+    'test_intelligence_evaluation_ability.py','test_recall_ranking_ability.py',
+    'test_mathematics_ability.py','test_knowledge_graph_ability.py',
+    'test_latest_acceptance_v53.py','test_multimedia_install.py',
+    'test_memory_core_v35.py','test_triad_resident.py','test_chat_action_router.py',
+    'test_memory_governor_v21.py','test_core_deliberation_v64.py'})
+INTELLIGENCE_PATHS={ROOT+x for x in (
+    'requirements-intelligence.txt','intelligence_library_probe.py',
+    'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
+    'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_vocabulary.py',
+    'deepthort_local/recall_ranking.py','deepthort_local/rule_reasoning.py',
+    'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
+    'deepthort_local/graph_reasoning.py')}
+for path in INTELLIGENCE_PATHS:
+    MAPPING[path]=INTELLIGENCE_TESTS
+# Narrow direct implementations retain tests of their actual host consumers.
+for name,tests in {
+    'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
+    'intelligence_vocabulary':('test_chat_action_router.py',),
+    'recall_ranking':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
+    'rule_reasoning':('test_mathematics_ability.py',),
+    'mathematical_reasoning':('test_mathematics_ability.py',),
+    'graph_reasoning':('test_knowledge_graph_ability.py',),
+    'symbolic_reasoning':('test_intelligence_evaluation_ability.py','test_core_deliberation_v64.py','test_agent_plan.py'),
+    'mathematics':('test_mathematics_ability.py','test_chat_action_router.py'),
+    'knowledge_graph':('test_knowledge_graph_ability.py','test_chat_action_router.py'),
+}.items():
+    MAPPING[ROOT+'deepthort_local/'+name+'.py']=frozenset(tests)
+
+# The installer module also selects model downloads. Restrict its focused
+# scope to changes confined to the existing install_plan function.
+INSTALL_PLAN_PATH=ROOT+'deepthort_local/multimedia_profile.py'
+INSTALL_PLAN_TESTS=frozenset({'test_multimedia_install.py','test_memory_core_v35.py','test_triad_resident.py'})
+
+def function_signature(source,names):
+    tree=ast.parse(source)
+    nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
+    if len(nodes)!=len(names) or {n.name for n in nodes}!=names:return None
+    for n in nodes:n.body=[ast.Pass()]
+    return ast.dump(tree,include_attributes=False)
+
+def functions_only(base,head,path,names):
+    try:
+        def read(ref):
+            return subprocess.check_output(['git','show',ref+':'+path],stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=function_signature(read(base),names)
+        new=function_signature(read(head),names)
+        return old is not None and old==new
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
+def intelligence_required(paths):
+    # Reuse the exact scope diff, not another shallow Windows checkout/diff.
+    # Workflow changes exercise the native package route itself.
+    return bool(set(paths)&(INTELLIGENCE_PATHS|{'.github/workflows/deepthort-triad.yml'}))
+
+KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
 
@@ -244,7 +301,7 @@ def desktop_roadmap_authority_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False):
+def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -262,6 +319,10 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(PRODUCTION_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_chat:
             selected.update(CHAT_ROUTING_TESTS)
+        elif path==INSTALL_PLAN_PATH and install_plan:
+            selected.update(INSTALL_PLAN_TESTS)
+        elif path==TYPED_PREPARATION_PATH and chat_discovery:
+            selected.update(TYPED_PREPARATION_TESTS)
         elif path==TYPED_PREPARATION_PATH and typed_preparation:
             selected.update(TYPED_PREPARATION_TESTS)
         elif path in CHAT_ROUTING_PATHS:
@@ -292,10 +353,12 @@ def changed_paths(base,head):
                                 stderr=subprocess.DEVNULL,timeout=30)
     return [os.fsdecode(p) for p in raw.split(b'\0') if p]
 
-def select_diff(base,head):
-    paths=changed_paths(base,head)
+def select_diff(base,head,*,paths=None):
+    if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
     return select(paths,typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+        chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates'}),
+        install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),
         desktop_planning=desktop and desktop_planning_only(base,head),
         desktop_operational=desktop and desktop_operational_only(base,head),
         desktop_chat=desktop and desktop_chat_only(base,head),
@@ -320,10 +383,16 @@ if __name__=='__main__':
         run_focused(json.loads(os.environ['CI_TESTS']))
     else:
         mode,tests='full',[]
+        intelligence=True
         if os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch':
-            try:mode,tests=select_diff(os.environ.get('BASE_SHA',''),os.environ.get('HEAD_SHA',''))
+            try:
+                base,head=os.environ.get('BASE_SHA',''),os.environ.get('HEAD_SHA','')
+                paths=changed_paths(base,head)
+                mode,tests=select_diff(base,head,paths=paths)
+                intelligence=intelligence_required(paths) or not paths
             except (OSError,ValueError,subprocess.SubprocessError):pass
-        print('Verification scope:',mode,'; required regression suites:',tests)
+        print('Verification scope:',mode,'; required regression suites:',tests,'; native intelligence smoke:',intelligence)
         with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as out:
             out.write('mode='+mode+'\n')
             out.write('tests='+json.dumps(tests,separators=(',',':'))+'\n')
+            out.write('intelligence='+str(intelligence).lower()+'\n')
