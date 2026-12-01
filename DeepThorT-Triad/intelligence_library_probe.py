@@ -129,6 +129,12 @@ def smoke():
     assert plan_check(**plan_spec,result=outcome)['status']=='goal_reached'
     assert plan_solve(**dict(plan_spec,actions=[]))['plan'] is None
     assert plan_solve(**dict(plan_spec,goal=['raw']))['plan']==[]
+    from deepthort_local.intelligence_plan_validation import validate_plan
+    assert outcome['unified_planning_validation']=='verified'
+    assert validate_plan(**plan_spec,plan=['test','build'])=='disagreement'
+    assert validate_plan(**plan_spec,plan=['build'])=='disagreement'
+    assert validate_plan(**dict(plan_spec,goal=['raw']),plan=[])=='verified'
+    assert plan_solve(**dict(plan_spec,actions=[]))['unified_planning_validation']=='not_applicable'
     from deepthort_local.intelligence_simulation import solve as sim_solve,expected as sim_expected
     sim_jobs=[{'name':'A','arrival':0,'duration':4},{'name':'B','arrival':1,'duration':2},
               {'name':'C','arrival':1,'duration':3}]
