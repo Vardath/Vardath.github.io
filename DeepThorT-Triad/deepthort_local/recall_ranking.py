@@ -25,13 +25,26 @@ def rank(query,records):
     exact=set(words)
     added=sorted(set(mapping.values())-exact)
     secondary=model.get_scores(added) if added else None
-    def key(i):
-        if exact.intersection(corpus[i]):
-            return (0,-float(scores[i]),i)
-        if secondary is not None and set(added).intersection(corpus[i]):
-            return (1,-float(secondary[i]),i)
-        return (2,-float(scores[i]),i)
-    return {'order':[ids[i] for i in sorted(range(len(ids)),key=key)]}
+    # Compare the sparse backend in this same capped process, with the
+    # same lexical and phonetic query terms. No new candidates or routes.
+    from .intelligence_sparse_recall import verified_scores
+    queries=[words]+([added] if added else [])
+    reference=[scores]+([secondary] if added else [])
+    native,status=verified_scores(corpus,queries,reference)
+    def order(primary,extra):
+        def key(i):
+            if exact.intersection(corpus[i]):
+                return (0,-float(primary[i]),i)
+            if extra is not None and set(added).intersection(corpus[i]):
+                return (1,-float(extra[i]),i)
+            return (2,-float(primary[i]),i)
+        return [ids[i] for i in sorted(range(len(ids)),key=key)]
+    baseline_order=order(scores,secondary)
+    candidate_order=order(native[0],native[1] if added else None)
+    if status=='verified' and candidate_order!=baseline_order:
+        status='ordering_disagreement'
+        candidate_order=baseline_order
+    return {'order':candidate_order,'sparse_comparison':status}
 
 def ordered_candidates(query,eligible):
     if len(eligible)<2:return eligible
