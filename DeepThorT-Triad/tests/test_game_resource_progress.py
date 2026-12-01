@@ -25,7 +25,9 @@ class GameResourceProgress(unittest.TestCase):
         from deepthort_local.resource_policy import native_role_threads,native_thread_budget
         for role in ('janus','sentinel','implementation'):
             self.assertEqual(native_role_threads(role,4),2)
-            self.assertEqual(native_role_threads(role,8),4)
+            self.assertEqual(native_role_threads(role,8),2)
+            self.assertEqual(native_role_threads(role,2),2)
+            self.assertEqual(native_role_threads(role,16),4)
             self.assertEqual(native_role_threads(role,1),1)
         for cpus in (1,2,4,8,16):
             self.assertEqual(native_role_threads('memory',cpus),native_thread_budget(cpus))
