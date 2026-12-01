@@ -72,7 +72,7 @@ for path in INTELLIGENCE_PATHS:
 # Narrow direct implementations retain tests of their actual host consumers.
 for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
-    'intelligence_vocabulary':('test_chat_action_router.py',),
+    'intelligence_vocabulary':('test_chat_action_router.py','test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'intelligence_grammar':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_contracts':('test_memory_governor_v21.py',),
     'intelligence_ontology':('test_knowledge_graph_ability.py','test_chat_action_router.py'),
