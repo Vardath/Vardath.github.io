@@ -1374,18 +1374,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $changed = git diff --name-only $env:BASE_SHA HEAD
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            if (-not ($changed -match '^DeepThorT-Triad/(requirements-intelligence\.txt|intelligence_library_probe\.py|deepthort_local/(intelligence_.*|rule_reasoning|recall_ranking|symbolic_reasoning|mathematical_reasoning|graph_reasoning)\.py)
-        if: needs.scope.outputs.mode == 'full'
-        run: |
-          & runtime/openvino-env/Scripts/python.exe triad_runtime_preflight.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        if: always() && needs.scope.outputs.mode == 'full'
-        with:
-          name: triad-native-preflight
-          path: DeepThorT-Triad/state/logs/triad-ci-native-preflight.log
-          if-no-files-found: warn
-)) {
+            if (-not ($changed -match '^DeepThorT-Triad/(requirements-intelligence\.txt|intelligence_library_probe\.py|deepthort_local/(intelligence_.*|rule_reasoning|recall_ranking|symbolic_reasoning|mathematical_reasoning|graph_reasoning)\.py)$')) {
               Write-Host 'No external intelligence library changes; existing native checks suffice.'
               exit 0
             }
