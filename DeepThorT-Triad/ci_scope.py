@@ -63,7 +63,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
     'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_plan_validation.py','deepthort_local/intelligence_simulation.py','deepthort_local/intelligence_resource_optimization.py',
-    'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
+    'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_symbolic_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
     'deepthort_local/recall_ranking.py','deepthort_local/intelligence_sparse_recall.py','deepthort_local/intelligence_windows_controls.py','deepthort_local/intelligence_numerical.py','deepthort_local/intelligence_change_points.py','deepthort_local/intelligence_sequential_drift.py','deepthort_local/rule_reasoning.py',
     'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
     'deepthort_local/graph_reasoning.py')}
@@ -95,6 +95,7 @@ for name,tests in {
     'intelligence_cron':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'intelligence_temporal':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'intelligence_counterexamples':('test_self_regression_ability.py','test_self_investigation_v72.py','test_self_installation_ability.py'),
+    'intelligence_symbolic_counterexamples':('test_self_regression_ability.py','test_self_investigation_v72.py','test_self_installation_ability.py'),
     'self_regression':('test_self_regression_ability.py','test_self_investigation_v72.py','test_self_installation_ability.py'),
     'intelligence_refactoring':('test_code_refactoring_ability.py','test_chat_action_router.py'),
     'code_refactoring':('test_code_refactoring_ability.py','test_chat_action_router.py'),
