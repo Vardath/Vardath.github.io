@@ -91,10 +91,22 @@ def select(words,vocabulary,lookup):
         if len(matches)==1:out[word]=next(iter(matches))
     return out
 
-def suggest(words,vocabulary,root=ROOT):
+def suggest(words,vocabulary,root=ROOT,*,context=None):
     if not ready(root):return {}
     wn=configured(folder(root))
-    try:return select(words,vocabulary,wn.Wordnet(LEXICON).synsets)
+    try:
+        lookup=wn.Wordnet(LEXICON).synsets
+        baseline=select(words,vocabulary,lookup)
+        remaining=[w for w in words if w not in baseline]
+        if context and remaining:
+            try:
+                from .intelligence_word_senses import suggest as contextual
+                extra=contextual(remaining,vocabulary,context,lookup)
+                if isinstance(extra,dict) and all(k in remaining and isinstance(v,str) and v in vocabulary for k,v in extra.items()):
+                    baseline.update(extra)
+            except (ImportError,OSError,ValueError,RuntimeError,TypeError,KeyError):
+                pass
+        return baseline
     except (wn.Error,OSError,ValueError,TypeError):return {}
 
 # Original, synthetic fixture (no third-party lexical content). Import and

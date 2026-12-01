@@ -54,7 +54,7 @@ def expand(words,vocabulary):
     if remaining:
         try:
             from .intelligence_wordnet import suggest as lexical
-            matches=lexical(remaining,known)
+            matches=lexical(remaining,known,context=words)
             if isinstance(matches,dict) and all(k in remaining and isinstance(v,str) and v in known for k,v in matches.items()):
                 suggestions.update(matches)
         except (ImportError,OSError,RuntimeError,ValueError,TypeError,KeyError):
