@@ -1379,6 +1379,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & runtime/openvino-env/Scripts/python.exe -I intelligence_library_probe.py --smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & runtime/openvino-env/Scripts/python.exe ci_independent_runtime.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Intelligence host regressions on full integration runs
         if: needs.scope.outputs.mode == 'full' && needs.scope.outputs.intelligence == 'true'
         run: |
