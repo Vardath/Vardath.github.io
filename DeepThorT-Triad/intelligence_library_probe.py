@@ -66,7 +66,14 @@ def smoke():
     data={'nodes':['A','B','C','D'],'edges':[{'id':'e1','from':'A','to':'B'},{'id':'e2','from':'B','to':'C'}],'source':'A','target':'C'}
     assert entail(**data)=={'entailed':True} and proof(**data)==['e1','e2']
     assert entail(**dict(data,target='D'))=={'entailed':False} and proof(**dict(data,target='D')) is None
-    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark, JSON Schema, RDFLib and OWL-RL executed successfully',flush=True)
+    from deepthort_local.intelligence_unification import bind,expected
+    pattern=[['owns',{'var':'owner'},'ship'],['commands',{'var':'owner'},{'var':'fleet'}]]
+    ground=[['owns','player','ship'],['commands','player',['A','B']]]
+    assert bind(pattern,ground)==expected(pattern,ground)=={'status':'matched','bindings':{'owner':'player','fleet':['A','B']}}
+    wrong=[ground[0],['commands','other',['A','B']]]
+    assert bind(pattern,wrong)==expected(pattern,wrong)=={'status':'no_match','bindings':{}}
+    assert bind(['A'],['A'])=={'status':'matched','bindings':{}}
+    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark, JSON Schema, RDFLib, OWL-RL and logical-unification executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -108,6 +115,10 @@ def main():
         from deepthort_local.intelligence_ontology import entail
         data=json.load(sys.stdin)
         print(json.dumps(entail(data['nodes'],data['edges'],data['source'],data['target'])),flush=True);return
+    if args==['--unification']:
+        from deepthort_local.intelligence_unification import bind
+        data=json.load(sys.stdin)
+        print(json.dumps(bind(data['pattern'],data['ground'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

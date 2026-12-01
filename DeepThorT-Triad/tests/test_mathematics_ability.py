@@ -70,6 +70,26 @@ class MathTests(unittest.TestCase):
         for bad in ('fact "A"\nquery "A"\nquery "B"','fact "A"; exec()','fact "A"\nfact "A"\nquery "A"','query "A"\nunknown "B"'):
             with self.assertRaises(ValueError):calculate({'rule_text':bad})
 
+    def test_unification_consistency_and_independent_evidence(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_unification import expected
+        spec={'pattern':[['owns',{'var':'owner'},'ship'],['commands',{'var':'owner'},{'var':'fleet'}]],
+              'ground':[['owns','player','ship'],['commands','player',['A','B']]]}
+        good={'status':'matched','bindings':{'owner':'player','fleet':['A','B']}}
+        self.assertEqual(expected(**spec),good)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            result=calculate({'unification_query':spec})
+            self.assertEqual(result['result'],good)
+            self.assertFalse(result['claims_verified'])
+            self.assertFalse(result['authority'])
+            run.assert_called_once_with('--unification',spec)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'status':'matched','bindings':{'owner':'wrong'}}):
+            with self.assertRaisesRegex(ValueError,'independent binding'):calculate({'unification_query':spec})
+        bad=dict(spec,ground=[spec['ground'][0],['commands','other',['A','B']]])
+        self.assertEqual(expected(**bad),{'status':'no_match','bindings':{}})
+        for invalid in (dict(spec,ground=[{'var':'x'}]),dict(spec,pattern=[{'eval':'code'}])):
+            with self.assertRaises(ValueError):calculate({'unification_query':invalid})
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
