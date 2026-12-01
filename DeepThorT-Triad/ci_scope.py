@@ -19,7 +19,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
     'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
-CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
+CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'ci_dspy_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
 # that desktop_app, native worker, transport or shared authority changes
 # are isolated merely because a filename contains a familiar keyword.
@@ -58,7 +58,7 @@ INTELLIGENCE_TESTS=frozenset({
 INTELLIGENCE_PATHS={ROOT+x for x in (
     'requirements-intelligence.txt','intelligence_library_probe.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
-    'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py','deepthort_local/intelligence_wordnet.py','deepthort_local/intelligence_word_senses.py',
+    'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_dspy.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py','deepthort_local/intelligence_wordnet.py','deepthort_local/intelligence_word_senses.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
     'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
@@ -73,6 +73,7 @@ for path in INTELLIGENCE_PATHS:
 # Narrow direct implementations retain tests of their actual host consumers.
 for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
+    'intelligence_dspy':('test_intelligence_evaluation_ability.py',),
     'intelligence_vocabulary':('test_chat_action_router.py','test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'intelligence_lexical_similarity':('test_chat_action_router.py','test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'intelligence_wordnet':('test_chat_action_router.py','test_recall_ranking_ability.py','test_memory_governor_v21.py'),

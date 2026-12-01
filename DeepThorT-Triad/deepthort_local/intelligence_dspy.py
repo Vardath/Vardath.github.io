@@ -1,0 +1,61 @@
+"""Prepared DSPy signature evaluation over existing local role callbacks.
+
+No DSPy LM, external providers, model downloads, tools, serialization or
+production instruction adoption. Evaluate actual replies, not repaired JSON.
+"""
+import json
+from importlib.metadata import version
+from .intelligence_evaluation import SEEDS,cases,score
+from .structured_source import strict_json
+
+VERSION='3.5.0'
+
+def format_case(instruction,prompt):
+    if version('dspy')!=VERSION:raise RuntimeError('Unexpected DSPy version')
+    import dspy
+    signature=dspy.Signature('request: str -> result: dict',instructions=instruction)
+    return dspy.JSONAdapter().format(signature,[],{'request':prompt})
+
+def checked_messages(messages,prompt):
+    if not isinstance(messages,list) or len(messages)!=2:
+        raise ValueError('Expected one system instruction and one user message')
+    for row,role in zip(messages,('system','user')):
+        if (not isinstance(row,dict) or set(row)!={'role','content'} or row['role']!=role
+                or not isinstance(row['content'],str) or not row['content'].strip()):
+            raise ValueError('Invalid structured prompt')
+    if prompt not in messages[1]['content']:
+        raise ValueError('Original evaluation request not preserved')
+    return messages
+
+def exact_result(reply):
+    if not isinstance(reply,str):raise ValueError('Expected JSON text')
+    value=strict_json(reply)
+    if not isinstance(value,dict) or set(value)!={'result'} or not isinstance(value['result'],dict):
+        raise ValueError('Expected exactly one result object')
+    return value['result']
+
+def compare_role(role,ask,*,format_prompt=format_case,cancelled=lambda:False):
+    """Paired held-out comparison using the same role and unchanged metric.
+
+    Explicit evaluation callback only; no optimizer adopts either output.
+    """
+    if role not in SEEDS:raise ValueError('Unknown role')
+    if role=='multimedia':
+        raise ValueError('Creative artifact comparison requires its own verified MIDI route')
+    _,_,holdout=cases(role)
+    baseline=[];structured=[];calls=0
+    for example in holdout:
+        prompt=example['input']
+        messages=checked_messages(format_prompt(SEEDS[role],prompt),prompt)
+        if cancelled():raise RuntimeError('Evaluation cancelled')
+        reply=ask(role,SEEDS[role],prompt);calls+=1
+        baseline.append(score(example,reply)[0])
+        if cancelled():raise RuntimeError('Evaluation cancelled')
+        reply=ask(role,messages[0]['content'],messages[1]['content']);calls+=1
+        try:result=exact_result(reply)
+        except (ValueError,TypeError):structured.append(0.0)
+        else:structured.append(score(example,json.dumps(result,allow_nan=False))[0])
+    return {'role':role,'baseline_scores':baseline,'structured_scores':structured,
+            'baseline_mean':sum(baseline)/len(baseline),'structured_mean':sum(structured)/len(structured),
+            'native_requests':calls,'heldout_cases':len(holdout),'production_changed':False,
+            'model_weights_changed':False,'backend':'dspy_signature_comparison'}
