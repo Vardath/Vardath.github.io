@@ -55,6 +55,8 @@ def calculate(spec):
         return rule_query(spec['rule_query'])
     if set(spec)=={'rule_text'}:
         return rule_text(spec['rule_text'])
+    if set(spec)=={'unification_query'}:
+        return unification_query(spec['unification_query'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -133,11 +135,26 @@ def rule_text(text):
         raise ValueError('Logic grammar or deduction failed independent verification')
     return {'kind':'rule_deduction','library':'Lark + ProbLog','result':actual}
 
+def unification_query(spec):
+    """Use actual local unification and verify every returned binding."""
+    if not isinstance(spec,dict) or set(spec)!={'pattern','ground'}:
+        raise ValueError('Expected pattern and ground lists')
+    from deepthort_local.intelligence_unification import expected
+    from deepthort_local.intelligence_runtime import invoke
+    verified=expected(**spec)
+    actual=invoke('--unification',spec)
+    if json.dumps(actual,sort_keys=True,allow_nan=False)!=json.dumps(verified,sort_keys=True,allow_nan=False):
+        raise ValueError('Unification failed independent binding verification')
+    return {'kind':'unification','library':'logical-unification','result':actual,
+            'claims_verified':False,'authority':False}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
     rule_text: a string with one statement per line, e.g. fact "A",
     if "A" and "B" then "C", query "C" (one query, quoted names).
+    unification_query: pattern and ground lists of literal strings/nested lists;
+    only pattern may contain {"var":"name"}; repeated variables must agree.
     Positive supplied facts/rules only; no arbitrary code or assumed truth.
     """
     calculate(spec);return spec
