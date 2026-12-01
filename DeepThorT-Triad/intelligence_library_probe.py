@@ -45,7 +45,9 @@ def smoke():
     rules=[{'if':['A'],'then':'B'},{'if':['B'],'then':'C'}]
     assert deduce(['A'],rules,'C')['status']=='entailed'
     assert deduce([],rules,'C')['status']=='not_entailed'
-    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25 and ProbLog executed successfully',flush=True)
+    from deepthort_local.intelligence_vocabulary import expand
+    assert expand(['documant','spredsheet','colur','document'],['document','spreadsheet','colour','color'])=={'suggestions':{'documant':'document','spredsheet':'spreadsheet'}}
+    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog and RapidFuzz executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -71,6 +73,10 @@ def main():
         from deepthort_local.rule_reasoning import deduce
         data=json.load(sys.stdin)
         print(json.dumps(deduce(data['facts'],data['rules'],data['query'])),flush=True);return
+    if args==['--fuzzy-vocabulary']:
+        from deepthort_local.intelligence_vocabulary import expand
+        data=json.load(sys.stdin)
+        print(json.dumps(expand(data['words'],data['vocabulary'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

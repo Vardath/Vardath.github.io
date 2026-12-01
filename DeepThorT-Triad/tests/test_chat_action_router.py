@@ -24,6 +24,27 @@ class Composer:
 
 
 class ChatRoutingTests(unittest.TestCase):
+    def test_advisory_vocabulary_never_dispatches_or_invents_action(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_vocabulary import advisory_terms
+        from deepthort_local.chat_action_router import candidates,resolve
+        from deepthort_local.intelligence_runtime import invoke
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'suggestions':{'documant':'document'}}) as run:
+            self.assertEqual(advisory_terms({'documant'},{'document'}),{'document'})
+            self.assertTrue(run.called)
+        for result in ({'suggestions':{'documant':'unknown'}},{'suggestions':{'unasked':'document'}},{'suggestions':[]},{}):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value=result):
+                self.assertEqual(advisory_terms({'documant'},{'document'}),set())
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.assertEqual(advisory_terms({'documant'},{'document'}),set())
+        with patch('deepthort_local.intelligence_vocabulary.advisory_terms',return_value={'document'}) as fuzzy:
+            offered=candidates('Convert the documant to PDF')
+            self.assertTrue(offered)
+            self.assertTrue(fuzzy.called)
+            self.assertIsNone(resolve('documant'))
+            self.assertEqual(candidates('Do not convert the documant'),[])
+            self.assertEqual(candidates('Explain the documant'),[])
+
     def test_registry_targets_existing_desktop_handlers_and_typed_allowlist(self):
         import desktop_app as app
         source=Path(app.__file__).read_text(encoding='utf-8')

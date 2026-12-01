@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from .triad_profiles import ROOT,runtime_path
 
-MODES=frozenset(('--mathematical','--relationships','--symbolic','--rank-recall','--rules'))
+MODES=frozenset(('--mathematical','--relationships','--symbolic','--rank-recall','--rules','--fuzzy-vocabulary'))
 
 def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
     from .intelligence_plugins import installed

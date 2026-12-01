@@ -6,8 +6,8 @@ from .triad_profiles import ROOT,runtime_path
 
 GEPA_VERSION='0.1.4'
 Z3_VERSION='4.16.0.0'
-RECEIPT={'schema':'triad-intelligence-plugins-v4','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,
-         'sympy':'1.14.0','mpmath':'1.3.0','networkx':'3.5','rank-bm25':'0.2.2','problog':'2.2.10','setuptools':'80.9.0','mode':'local-callable-only'}
+RECEIPT={'schema':'triad-intelligence-plugins-v5','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,
+         'sympy':'1.14.0','mpmath':'1.3.0','networkx':'3.5','rank-bm25':'0.2.2','problog':'2.2.10','setuptools':'80.9.0','rapidfuzz':'3.14.3','mode':'local-callable-only'}
 
 def installed(root=ROOT):
     root=Path(root)
