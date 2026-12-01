@@ -18,6 +18,29 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(len(r['query_vector']),2);self.assertAlmostEqual(dot(r['query_vector'],r['query_vector']),1,places=8)
         self.assertFalse(r['pretrained_embedding_model']);self.assertFalse(r['network_performed'])
         self.assertEqual(r,fit(SPEC))
+    def test_native_vector_receipt_preserves_identity_and_canonical_order(self):
+        from unittest.mock import patch
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            baseline=fit(SPEC)
+            self.assertEqual(baseline['native_vector_search']['status'],'unavailable')
+        def native(mode,data):
+            self.assertEqual(mode,'--vector-search')
+            self.assertEqual(set(data),{'query','records'})
+            return {'rows':sorted([{'id':r['id'],'distance':1-max(-1.,min(1.,dot(data['query'],r['vector'])))}
+                                   for r in data['records']],key=lambda r:(r['distance'],r['id']))}
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=native):
+            result=fit(SPEC)
+        self.assertEqual(result['ranked_ids'],baseline['ranked_ids'])
+        self.assertEqual(result['documents'],baseline['documents'])
+        self.assertEqual(result['native_vector_search']['status'],'verified')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'rows':[{'id':'invented','distance':0.}]}):
+            with self.assertRaisesRegex(ValueError,'independent cosine'):fit(SPEC)
+
+    def test_vector_input_must_be_finite_and_normalized(self):
+        from deepthort_local.intelligence_vector_search import checked_inputs
+        for invalid in ([0.,0.],[1e20,0.],[1e-30,0.],[float('nan'),1.]):
+            with self.assertRaises(ValueError):checked_inputs(invalid,[{'id':'a','vector':[1.,0.]}])
+
     def test_real_eigenpairs_and_basis(self):
         pairs=eigen_symmetric([[2.,1.],[1.,2.]])
         self.assertAlmostEqual(pairs[0][0],3);self.assertAlmostEqual(pairs[1][0],1)
