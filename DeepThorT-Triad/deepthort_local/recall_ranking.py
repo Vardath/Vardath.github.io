@@ -14,7 +14,7 @@ def rank(query,records):
         ids.append(row['id']);corpus.append(tokens(row['observation']))
     if len(set(ids))!=len(ids):raise ValueError('Repeated candidate ID')
     words=tokens(query)
-    if not words or not any(corpus):return {'order':ids}
+    if not words or not any(corpus):return {'order':ids,'sparse_comparison':'not_applicable'}
     model=BM25Plus(corpus)
     scores=model.get_scores(words)
     # Only already eligible rows enter this process. Expand unknown query
@@ -46,16 +46,26 @@ def rank(query,records):
         candidate_order=baseline_order
     return {'order':candidate_order,'sparse_comparison':status}
 
-def ordered_candidates(query,eligible):
-    if len(eligible)<2:return eligible
+COMPARISON_STATES=frozenset(('verified','unavailable','disagreement','ordering_disagreement','not_applicable'))
+
+def ranked_candidates(query,eligible):
+    """Return only eligible records plus a fixed, non-authoritative observation."""
+    if len(eligible)<2:return eligible,'not_applicable'
     from .intelligence_runtime import invoke
     try:
         rows=[{'id':r['id'],'observation':r['observation']} for r in eligible]
         result=invoke('--rank-recall',{'query':query,'records':rows},timeout=5)
         order=result.get('order')
         by_id={r['id']:r for r in eligible}
-        if not isinstance(order,list) or len(order)!=len(by_id) or any(not isinstance(i,str) for i in order) or set(order)!=set(by_id):
-            return eligible
-        return [by_id[i] for i in order]
-    except (ValueError,OSError,RuntimeError,TypeError,KeyError):
-        return eligible
+        if (len(by_id)!=len(eligible) or not isinstance(order,list) or len(order)!=len(by_id)
+                or any(not isinstance(i,str) for i in order) or set(order)!=set(by_id)):
+            return eligible,'invalid_receipt'
+        status=result.get('sparse_comparison','not_reported')
+        if not isinstance(status,str) or (status not in COMPARISON_STATES and status!='not_reported'):
+            return eligible,'invalid_receipt'
+        return [by_id[i] for i in order],status
+    except (ValueError,OSError,RuntimeError,TypeError,KeyError,AttributeError):
+        return eligible,'rank_unavailable'
+
+def ordered_candidates(query,eligible):
+    return ranked_candidates(query,eligible)[0]
