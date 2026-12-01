@@ -192,6 +192,25 @@ class MathTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Final state'):calculate({'action_plan':spec})
         with self.assertRaises(ValueError):validate(**dict(spec,goal=['undeclared']))
 
+    def test_resource_simulation_fifo_and_independent_schedule(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_simulation import expected
+        jobs=[{'name':'A','arrival':0,'duration':4},{'name':'B','arrival':1,'duration':2},
+              {'name':'C','arrival':1,'duration':3}]
+        spec={'capacity':2,'jobs':jobs}
+        good=expected(**spec)
+        self.assertEqual((good['finish'],good['total_wait']),(6,2))
+        self.assertEqual(expected(1,jobs)['finish'],9)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            result=calculate({'resource_simulation':spec})['result']
+            self.assertTrue(result['assumptions_only'])
+            self.assertFalse(result['authority'])
+            run.assert_called_once_with('--resource-simulation',spec)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(good,finish=1)):
+            with self.assertRaisesRegex(ValueError,'independent FIFO'):calculate({'resource_simulation':spec})
+        with self.assertRaises(ValueError):expected(0,jobs)
+        with self.assertRaises(ValueError):expected(1,jobs+jobs)
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))

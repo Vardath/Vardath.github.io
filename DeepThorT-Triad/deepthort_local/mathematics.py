@@ -67,6 +67,8 @@ def calculate(spec):
         return datalog_query(spec['datalog_query'])
     if set(spec)=={'action_plan'}:
         return action_plan(spec['action_plan'])
+    if set(spec)=={'resource_simulation'}:
+        return resource_simulation(spec['resource_simulation'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -212,6 +214,16 @@ def action_plan(spec):
     actual=invoke('--action-plan',spec)
     return {'kind':'action_plan','library':'pyperplan','result':checked_result(**spec,result=actual)}
 
+def resource_simulation(spec):
+    """Simulate resource contention using explicitly supplied timings."""
+    if not isinstance(spec,dict) or set(spec)!={'capacity','jobs'}:
+        raise ValueError('Expected resource capacity and jobs')
+    from deepthort_local.intelligence_simulation import validate,checked_result
+    from deepthort_local.intelligence_runtime import invoke
+    validate(**spec)
+    actual=invoke('--resource-simulation',spec)
+    return {'kind':'resource_simulation','library':'SimPy','result':checked_result(**spec,result=actual)}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
@@ -230,6 +242,8 @@ def checked(spec):
     All head variables must occur in the positive body; no function terms.
     action_plan: facts, initial, goal (literal name lists), actions with name,
     requires, adds, removes (declared fact lists); supplied domain only.
+    resource_simulation: capacity (positive integer), jobs with unique name,
+    arrival (nonnegative integer), duration (positive integer), FIFO model.
     No arbitrary code or assumed truth.
     """
     calculate(spec);return spec
