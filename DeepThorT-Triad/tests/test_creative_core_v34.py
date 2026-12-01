@@ -66,6 +66,23 @@ class CreativeCoreTests(unittest.TestCase):
         self.assertFalse(budget_ok(20*GIB,20*GIB,40*GIB,13*GIB))
         self.assertFalse(budget_ok(20*GIB,8*GIB,40*GIB,10*GIB))
 
+    def test_current_commit_not_historical_peak_for_creative_admission(self):
+        import ctypes
+        from deepthort_local.triad_job import JobMemoryUsage,admission_commit
+        def query(job,kind,buffer,size,returned):
+            self.assertEqual(kind,28)
+            self.assertEqual(size,ctypes.sizeof(JobMemoryUsage))
+            value=ctypes.cast(buffer,ctypes.POINTER(JobMemoryUsage)).contents
+            value.JobMemory=10*GIB
+            value.PeakJobMemoryUsed=16*GIB
+            return True
+        commit,source=admission_commit(query,None,16*GIB)
+        self.assertEqual((commit,source),(10*GIB,'current'))
+        self.assertTrue(budget_ok(20*GIB,20*GIB,40*GIB,commit))
+        self.assertFalse(budget_ok(20*GIB,20*GIB,40*GIB,16*GIB))
+        self.assertEqual(admission_commit(lambda *a:False,None,16*GIB),(16*GIB,'peak_fallback'))
+        self.assertFalse(budget_ok(20*GIB,8*GIB,40*GIB,commit))
+
     def test_pinned_multimodal_profile(self):
         entries=[{'rfilename':name,'size':MIN_BYTES if name=='openvino_language_model.bin' else 10,
                   'lfs':{'sha256':'a'*64}} for name in FILES]

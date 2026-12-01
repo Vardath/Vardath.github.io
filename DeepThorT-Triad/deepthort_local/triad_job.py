@@ -55,6 +55,25 @@ def effective_admission_sample():
     from .resource_policy import admission_budget
     return admission_budget(*verify_root_cap(include_cpu=True))
 
+# Windows JobObjectMemoryUsageInformation (28), as used by Microsoft's
+# hcsshim Windows job accounting. Older/unavailable implementations retain
+# the conservative historical-peak admission fallback.
+class JobMemoryUsage(ctypes.Structure):
+    _fields_=[('JobMemory',ctypes.c_uint64),('PeakJobMemoryUsed',ctypes.c_uint64)]
+
+def admission_commit(query,job,peak):
+    """Current job commit if the kernel supplies a consistent measurement."""
+    usage=JobMemoryUsage()
+    try:
+        ok=query(job,28,ctypes.byref(usage),ctypes.sizeof(usage),None)
+        current=int(usage.JobMemory)
+        observed_peak=int(usage.PeakJobMemoryUsed)
+        if ok and 0<current<=observed_peak:
+            return current,'current'
+    except (OSError,ValueError,TypeError):
+        pass
+    return int(peak),'peak_fallback'
+
 CONTROL_RESERVE_BYTES=1024**3
 
 def worker_budget(root_limit):

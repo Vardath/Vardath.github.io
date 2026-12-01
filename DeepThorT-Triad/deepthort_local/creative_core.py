@@ -163,19 +163,19 @@ def inspect_midi(raw):
     return score
 
 def budget_ok(cap,available,total,peak,*,extra=0):
-    # Conservative admission: historical peak bounds observed root commit,
-    # not an exact current working set. Extra overlap reserve is additional
-    # headroom, never an increase in the shared root Job Object cap.
+    # Commit is measured current usage where supported, otherwise historical
+    # peak. Extra overlap reserve is additional headroom, never an increase
+    # in the shared root Job Object cap.
     return (type(extra) is int and extra>=0 and 0<peak<=cap
             and cap>=peak+BUDGET+GIB+extra
             and available>=BUDGET+total//10+extra)
 
 
 def creative_headroom(*,extra=0):
-    """Read real shared job/physical memory limits and historical peak."""
+    """Read real shared job/physical memory limits and current commit where supported."""
     import ctypes, os
     from ctypes import wintypes
-    from .triad_job import kernel,fn,check,effective_admission_sample
+    from .triad_job import kernel,fn,check,effective_admission_sample,admission_commit
     from .win_cpu_cap import ExtendedLimitInfo,JobObjectExtendedLimitInformation
     cap,available,total=effective_admission_sample()
     k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
@@ -187,7 +187,11 @@ def creative_headroom(*,extra=0):
     try:
         limits=ExtendedLimitInfo()
         check(query(root,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None),'Read root peak commit')
-        return budget_ok(cap,available,total,int(limits.PeakJobMemoryUsed),extra=extra)
+        commit,source=admission_commit(query,root,int(limits.PeakJobMemoryUsed))
+        allowed=budget_ok(cap,available,total,commit,extra=extra)
+        # Numeric evidence for a genuine resource blocker; never expose prompts.
+        print('Gemma admission:',source,'commit',commit,'cap',cap,'available',available,'total',total,'extra',extra,'admitted',allowed,flush=True)
+        return allowed
     finally:close(root)
 
 
