@@ -413,6 +413,15 @@ def smoke():
                 'evidence':{'fault':1},'query':'fault'}
     assert bayes_check(impossible,bayes_solve(impossible))['status']=='impossible_evidence'
     print('pyAgrum Bayesian evidence and exact independent enumeration passed',flush=True)
+    from deepthort_local.intelligence_bayesian import solve_backends,checked_backends
+    assert version('pgmpy')=='1.1.2'
+    paired=checked_backends(bayes,solve_backends(bayes))
+    assert paired['posterior']=='4/13' and paired['verified_backends']==['pyAgrum','pgmpy']
+    assert checked_backends(both,solve_backends(both))['posterior']=='4/7'
+    ordered=dict(both,evidence={'fault':0,'signal':1},query='alarm')
+    assert checked_backends(ordered,solve_backends(ordered))['posterior']=='1/3'
+    assert checked_backends(impossible,solve_backends(impossible))['status']=='impossible_evidence'
+    print('pgmpy local variable elimination and both exact Bayesian comparisons passed',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
@@ -488,9 +497,9 @@ def main():
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['port'],data['path'],data['rows'])),flush=True);return
     if args==['--bayesian-query']:
-        from deepthort_local.intelligence_bayesian import solve
+        from deepthort_local.intelligence_bayesian import solve_backends
         data=json.load(sys.stdin)
-        print(json.dumps(solve(data)),flush=True);return
+        print(json.dumps(solve_backends(data)),flush=True);return
     if args==['--capacity-study']:
         from deepthort_local.intelligence_capacity_study import solve
         data=json.load(sys.stdin)

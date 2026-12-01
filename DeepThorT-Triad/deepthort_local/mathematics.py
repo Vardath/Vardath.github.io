@@ -220,11 +220,11 @@ def action_plan(spec):
 
 def bayesian_query(spec):
     """Conditional inference on supplied probabilities, not factual certainty."""
-    from deepthort_local.intelligence_bayesian import validate,checked
+    from deepthort_local.intelligence_bayesian import validate,checked_backends
     from deepthort_local.intelligence_runtime import invoke
     validate(spec)
     actual=invoke('--bayesian-query',spec)
-    return {'kind':'bayesian_query','library':'pyAgrum','result':checked(spec,actual)}
+    return {'kind':'bayesian_query','library':'pyAgrum + pgmpy','result':checked_backends(spec,actual)}
 
 def resource_simulation(spec):
     """Simulate resource contention using explicitly supplied timings."""
