@@ -53,6 +53,25 @@ class GraphTests(unittest.TestCase):
         s['semantic_query']['assume_transitive']=False
         with self.assertRaises(ValueError):build(s,raw)
 
+    def test_explicit_constraints_preserve_assertions_and_independently_check(self):
+        from unittest.mock import patch
+        s=copy.deepcopy(SPEC)
+        s['constraint_query']=[{'id':'r1','source':'janus','predicate':'coordinates','target_kind':'artifact',
+                                'min_count':1,'max_count':1}]
+        wanted={'conforms':False,'violations':[{'rule_id':'r1','constraint':'target_kind'}]}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=wanted) as run:
+            graph=build(s,RAW)
+            result=graph['constraint_analysis']
+            self.assertEqual(result['violations'],wanted['violations'])
+            self.assertFalse(result['claims_verified']);self.assertFalse(result['authority'])
+            self.assertEqual(graph['edges'][0]['status'],'reviewed_assertion_not_verified')
+            self.assertEqual(run.call_args.args[0],'--graph-constraints')
+            self.assertEqual(run.call_args.args[1]['edges'],[{'id':'e1','from':'janus','to':'granite','predicate':'coordinates'}])
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'conforms':True,'violations':[]}):
+            with self.assertRaisesRegex(ValueError,'independent constraint'):build(s,RAW)
+        s['constraint_query'][0]['max_count']=0
+        with self.assertRaises(ValueError):build(s,RAW)
+
     def test_bad_evidence_and_dangling_edge(self):
         for field,value in [('line',1),('start',1),('quote','Invented')]:
             s=copy.deepcopy(SPEC);s['edges'][0]['evidence'][field]=value

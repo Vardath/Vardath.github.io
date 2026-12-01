@@ -197,7 +197,16 @@ def smoke():
     assert any(x['name']=='Trade' for x in structural_solve(ts,'.ts')['symbols'])
     cs='public class Market { public int Buy(int amount) { return amount; } }'
     assert any(x['name']=='Buy' for x in structural_solve(cs,'.cs')['symbols'])
-    print('All pinned intelligence libraries including LibCST and ast-grep executed successfully',flush=True)
+    from deepthort_local.intelligence_graph_constraints import solve as shacl_solve,expected as shacl_expected
+    constraint_nodes=[{'id':'a','kind':'worker'},{'id':'b','kind':'artifact'},{'id':'c','kind':'worker'}]
+    constraint_edges=[{'id':'e1','from':'a','to':'b','predicate':'produces'},{'id':'e2','from':'a','to':'c','predicate':'produces'}]
+    rules=[{'id':'r1','source':'a','predicate':'produces','target_kind':'artifact','min_count':1,'max_count':1},
+           {'id':'r2','source':'b','predicate':'produces','target_kind':None,'min_count':1,'max_count':None}]
+    wanted={'conforms':False,'violations':[{'rule_id':'r1','constraint':'max_count'},
+           {'rule_id':'r1','constraint':'target_kind'},{'rule_id':'r2','constraint':'min_count'}]}
+    assert shacl_solve(constraint_nodes,constraint_edges,rules)==shacl_expected(constraint_nodes,constraint_edges,rules)==wanted
+    assert shacl_solve(constraint_nodes,constraint_edges[:1],rules[:1])=={'conforms':True,'violations':[]}
+    print('All pinned intelligence libraries including ast-grep and pySHACL executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -291,6 +300,10 @@ def main():
         from deepthort_local.intelligence_structural_source import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['source'],data['suffix'])),flush=True);return
+    if args==['--graph-constraints']:
+        from deepthort_local.intelligence_graph_constraints import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['nodes'],data['edges'],data['rules'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

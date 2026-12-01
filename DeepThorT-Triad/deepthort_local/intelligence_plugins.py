@@ -6,13 +6,13 @@ from .triad_profiles import ROOT,runtime_path
 
 GEPA_VERSION='0.1.4'
 Z3_VERSION='4.16.0.0'
-RECEIPT={'schema':'triad-intelligence-plugins-v22','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,
+RECEIPT={'schema':'triad-intelligence-plugins-v23','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,
          'sympy':'1.14.0','mpmath':'1.3.0','networkx':'3.5','rank-bm25':'0.2.2','problog':'2.2.10','setuptools':'80.9.0','rapidfuzz':'3.14.3','lark':'1.3.1','jsonschema':'4.25.1',
          'attrs':'25.3.0','referencing':'0.36.2','jsonschema-specifications':'2025.4.1',
          'rpds-py':'0.27.1','typing-extensions':'4.15.0',
          'rdflib':'7.6.0','owlrl':'7.6.2','pyparsing':'3.3.2',
          'isodate-on-python-before-3.11':'0.7.2',
-         'logical-unification':'0.4.7','multipledispatch':'1.0.0','toolz':'1.0.0','clingo':'5.8.2','cffi':'1.17.1','pycparser':'2.22','python-sat':'1.8.dev30','six':'1.17.0','miniKanren':'1.0.5','cons':'0.4.7','etuples':'0.3.10','pyDatalog':'0.22.5','pyperplan':'2.1','wheel':'0.45.1','simpy':'4.1.2','jellyfish':'1.2.1','python-dateutil':'2.9.0.post0','croniter':'7.0.0','dateparser':'1.5.1','regex':'2025.11.3','pytz':'2026.2','tzlocal':'5.3.1','tzdata':'2026.2','hypothesis':'6.151.2','sortedcontainers':'2.4.0','exceptiongroup-on-python-before-3.11':'1.3.1','libcst':'1.7.0','PyYAML':'6.0.3','ast-grep-py':'0.51.3','mode':'local-callable-only'}
+         'logical-unification':'0.4.7','multipledispatch':'1.0.0','toolz':'1.0.0','clingo':'5.8.2','cffi':'1.17.1','pycparser':'2.22','python-sat':'1.8.dev30','six':'1.17.0','miniKanren':'1.0.5','cons':'0.4.7','etuples':'0.3.10','pyDatalog':'0.22.5','pyperplan':'2.1','wheel':'0.45.1','simpy':'4.1.2','jellyfish':'1.2.1','python-dateutil':'2.9.0.post0','croniter':'7.0.0','dateparser':'1.5.1','regex':'2025.11.3','pytz':'2026.2','tzlocal':'5.3.1','tzdata':'2026.2','hypothesis':'6.151.2','sortedcontainers':'2.4.0','exceptiongroup-on-python-before-3.11':'1.3.1','libcst':'1.7.0','PyYAML':'6.0.3','ast-grep-py':'0.51.3','pyshacl':'0.40.2','html5rdf':'1.2.1','prettytable':'3.17.0','wcwidth':'0.2.13','packaging':'26.0','importlib-metadata-on-python-before-3.12':'8.9.0','zipp-on-python-before-3.12':'3.23.0','mode':'local-callable-only'}
 
 def installed(root=ROOT):
     root=Path(root)
