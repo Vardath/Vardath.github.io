@@ -111,7 +111,17 @@ def smoke():
        'query':'reach'}
     assert datalog_solve(**d)=={'rows':[['A','B'],['A','C'],['A','D'],['B','C'],['B','D'],['C','D']],'independent_closure_checked':True}
     assert datalog_solve(**dict(d,query='empty'))=={'rows':[],'independent_closure_checked':True}
-    print('All pinned intelligence libraries including miniKanren and pyDatalog executed successfully',flush=True)
+    from deepthort_local.intelligence_planning import solve as plan_solve,checked_result as plan_check
+    assert version('wheel')=='0.45.1'
+    plan_spec={'facts':['raw','built','tested'],'initial':['raw'],'goal':['tested'],
+               'actions':[{'name':'build','requires':['raw'],'adds':['built'],'removes':['raw']},
+                          {'name':'test','requires':['built'],'adds':['tested'],'removes':[]}]}
+    outcome=plan_solve(**plan_spec)
+    assert outcome['plan']==['build','test'] and outcome['minimum_steps']==2
+    assert plan_check(**plan_spec,result=outcome)['status']=='goal_reached'
+    assert plan_solve(**dict(plan_spec,actions=[]))['plan'] is None
+    assert plan_solve(**dict(plan_spec,goal=['raw']))['plan']==[]
+    print('All pinned intelligence libraries including pyDatalog and Pyperplan executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -173,6 +183,10 @@ def main():
         from deepthort_local.intelligence_datalog import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['relations'],data['rules'],data['query'])),flush=True);return
+    if args==['--action-plan']:
+        from deepthort_local.intelligence_planning import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['facts'],data['initial'],data['goal'],data['actions'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

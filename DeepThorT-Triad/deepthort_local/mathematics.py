@@ -65,6 +65,8 @@ def calculate(spec):
         return relational_query(spec['relational_query'])
     if set(spec)=={'datalog_query'}:
         return datalog_query(spec['datalog_query'])
+    if set(spec)=={'action_plan'}:
+        return action_plan(spec['action_plan'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -200,6 +202,16 @@ def datalog_query(spec):
     actual=invoke('--datalog-query',spec)
     return {'kind':'datalog_query','library':'pyDatalog','result':checked_result(**spec,result=actual)}
 
+def action_plan(spec):
+    """Plan against explicit preconditions/effects; never execute actions."""
+    if not isinstance(spec,dict) or set(spec)!={'facts','initial','goal','actions'}:
+        raise ValueError('Expected facts, initial state, goal and typed actions')
+    from deepthort_local.intelligence_planning import validate,checked_result
+    from deepthort_local.intelligence_runtime import invoke
+    validate(**spec)
+    actual=invoke('--action-plan',spec)
+    return {'kind':'action_plan','library':'pyperplan','result':checked_result(**spec,result=actual)}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
@@ -216,6 +228,8 @@ def checked(spec):
     datalog_query: relations mapping names to arity/facts, rules with head and
     nonempty positive body (relation/terms atoms), query relation name.
     All head variables must occur in the positive body; no function terms.
+    action_plan: facts, initial, goal (literal name lists), actions with name,
+    requires, adds, removes (declared fact lists); supplied domain only.
     No arbitrary code or assumed truth.
     """
     calculate(spec);return spec
