@@ -8,6 +8,9 @@ import hashlib
 import re
 
 VERSION='3.9.0'
+# The installed console-script entry point imports the canonical module; avoid
+# re-executing __main__ under a second module identity in spawn workers.
+ENTRYPOINT='from mutmut.__main__ import cli; cli()'
 SOURCE='def increment(value):\n    return value + 1\n'
 STRONG_TEST='from sample import increment\n\ndef test_increment():\n    assert increment(2) == 3\n'
 WEAK_TEST='from sample import increment\n\ndef test_increment():\n    assert increment(2) is not None\n'
@@ -75,8 +78,21 @@ def run_fixture(*,run=None,check_version=None):
          ('PYTHONPATH','PYTHONHOME','PYTEST_ADDOPTS','PYTEST_PLUGINS','MUTANT_UNDER_TEST')}
     env['PYTEST_DISABLE_PLUGIN_AUTOLOAD']='1'
     def command(root,*args):
-        return execute([sys.executable,'-I','-m','mutmut',*args],cwd=root,env=env,
-                       check=True,capture_output=True,text=True,timeout=120)
+        try:
+            return execute([sys.executable,'-I','-X','utf8','-c',ENTRYPOINT,*args],
+                           cwd=root,env=env,check=True,capture_output=True,text=True,
+                           encoding='utf-8',errors='replace',timeout=120)
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+            # This runner only executes the fixed public synthetic fixture.
+            # Surface bounded diagnostic output instead of losing the cause.
+            def excerpt(value):
+                if isinstance(value,bytes):value=value.decode('utf-8',errors='replace')
+                return (value or '')[-6000:].replace(str(root),'<fixture>')
+            raise RuntimeError(
+                f'Mutmut {root.name} {args[0]} failed: {type(exc).__name__}; '
+                f'exit={getattr(exc,"returncode",None)}\n'
+                f'stdout:\n{excerpt(exc.stdout)}\nstderr:\n{excerpt(exc.stderr)}'
+            ) from exc
     results={}
     with tempfile.TemporaryDirectory(prefix='triad-mutation-') as td:
         for label,strong in (('strong',True),('weak',False)):
