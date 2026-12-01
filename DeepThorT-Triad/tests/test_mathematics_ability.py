@@ -90,6 +90,26 @@ class MathTests(unittest.TestCase):
         for invalid in (dict(spec,ground=[{'var':'x'}]),dict(spec,pattern=[{'eval':'code'}])):
             with self.assertRaises(ValueError):calculate({'unification_query':invalid})
 
+    def test_default_logic_witnesses_and_revisable_conclusions(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_defaults import stable_witness,checked_result
+        spec={'facts':['bird'],'rules':[{'then':'fly','if':['bird'],'unless':['injured']}],'query':'fly'}
+        good={'with_query':['bird','fly'],'without_query':None}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            r=calculate({'default_logic':spec})['result']
+            self.assertEqual(r['status'],'necessary_in_solver_models')
+            self.assertFalse(r['absence_independently_proven'])
+            self.assertFalse(r['authority'])
+            run.assert_called_once_with('--default-logic',spec)
+        revised=dict(spec,facts=['bird','injured'])
+        self.assertFalse(stable_witness(**revised,witness=['bird','injured','fly'],positive=True))
+        self.assertTrue(stable_witness(**revised,witness=['bird','injured'],positive=False))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'with_query':['bird'],'without_query':None}):
+            with self.assertRaisesRegex(ValueError,'stable-model'):calculate({'default_logic':spec})
+        alternatives={'facts':[],'rules':[{'then':'a','if':[],'unless':['b']},{'then':'b','if':[],'unless':['a']}],'query':'a'}
+        self.assertEqual(checked_result(**alternatives,result={'with_query':['a'],'without_query':['b']})['status'],'contingent')
+        with self.assertRaises(ValueError):calculate({'default_logic':dict(spec,rules=[{'raw':'arbitrary'}])})
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
