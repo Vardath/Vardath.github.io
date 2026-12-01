@@ -169,7 +169,16 @@ def smoke():
         except ValueError:pass
         else:raise AssertionError('Ambiguous local time was accepted')
     assert time_solve('in 2 hours',base,'local')['due_utc']>base
-    print('All pinned intelligence libraries including croniter and dateparser executed successfully',flush=True)
+    from deepthort_local.intelligence_counterexamples import solve as property_solve,checked as property_check
+    from deepthort_local.self_regression import outcomes
+    weak="def _cross_allowed(row):\n    return row.get('mode')=='draft_plan' and row.get('project')=='example'"
+    fixed="def _cross_allowed(row):\n    return bool(row.get('project')) and row.get('mode')=='draft_plan' and row.get('project')!='(general)'"
+    assert all(x['passed'] for x in outcomes(weak))
+    counterexample=property_solve(weak)
+    assert counterexample['status']=='counterexample_found'
+    assert property_check(weak,counterexample)['witness']['passed'] is False
+    assert property_solve(fixed)=={'status':'no_counterexample_found','witness':None}
+    print('All pinned intelligence libraries including dateparser and Hypothesis executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -251,6 +260,10 @@ def main():
         from deepthort_local.intelligence_temporal import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['text'],data['base'],data['zone'])),flush=True);return
+    if args==['--predicate-counterexample']:
+        from deepthort_local.intelligence_counterexamples import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['source'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
