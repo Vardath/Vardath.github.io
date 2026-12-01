@@ -25,6 +25,15 @@ class TriadInferenceRecovery(unittest.TestCase):
         f=http_failure(e,include_detail=True)
         self.assertEqual(f.code,'memory_pressure')
         self.assertEqual(f.detail,'bad_alloc')
+    def test_classified_conversation_failure_does_not_expose_native_details(self):
+        from deepthort_local.triad_errors import conversation_failure,CODES
+        for code in CODES:
+            text=conversation_failure(WorkerFailure(code,'private prompt or credential'))
+            self.assertTrue(text.startswith(code+':'))
+            self.assertIn('Original request retained',text)
+            self.assertNotIn('private prompt',text)
+        self.assertEqual(native_error(RuntimeError('Native inference produced no text')),'empty_answer')
+
     def test_memory_retry_exclusive_and_resident(self):
         p=make_pool();answer={'model':'implementation','choices':[{'message':{'content':'ok'}}]}
         with patch('triad_server.request',side_effect=[WorkerFailure('memory_pressure'),answer]) as req:

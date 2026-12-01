@@ -114,39 +114,48 @@ class Engine:
     def generate_raw(self,messages,tokens):
         from deepthort_local.context_compaction import fit_native_output
         def prepare(current):
+            self.failure_stage='chat_template'
             history=self.genai.ChatHistory()
             for message in model_messages(self.role,current):history.append(message)
             if self.role in ('janus','sentinel'):
                 history.set_extra_context({'enable_thinking':thinking_enabled(self.role,tokens)})
             rendered=self.tokenizer.apply_chat_template(history,add_generation_prompt=True)
+            self.failure_stage='tokenization'
             encoded=self.tokenizer.encode(rendered,add_special_tokens=False)
+            self.failure_stage='context_preflight'
             return history,int(encoded.input_ids.shape[-1])
         self.last_generation={}
+        self.failure_stage='context_preflight'
         requested=tokens
         history,count,removed,tokens=fit_native_output(messages,tokens,self.cache_profile.context,prepare)
         if tokens!=requested:
             print('Native context allocation:',self.role,'window',self.cache_profile.context,
                   'input',count,'requested output',requested,'admitted output',tokens,flush=True)
         if removed:print('Native context compacted:',removed,'historical exchanges omitted;',count,'input tokens',flush=True)
+        self.failure_stage='generation_configuration'
         config=self.genai.GenerationConfig()
         config.max_new_tokens=tokens
         config.do_sample=False
         config.num_beams=1
         # Tokenized preflight is for length only; generate uses native history.
         with measured(ROOT/'state',self.role,'native',budget_tokens=tokens,input_tokens=count,omitted_exchanges=removed) as metrics:
+            self.failure_stage='native_generation'
             out=self.pipe.generate(history,config)
+            self.failure_stage='generation_receipt'
             observed=runtime_counts(out)
             metrics.update(observed)
             generated=observed.get('generated_tokens')
             self.last_generation={'admitted_output_tokens':tokens,'generated_tokens':generated,
                                   'finish_reason':'length' if generated is not None and generated>=tokens else 'stop',
                                   'budget_observed':generated is not None}
+            self.failure_stage='response_extraction'
             raw=out.texts[0]
             if not isinstance(raw,str) or not raw.strip():raise RuntimeError('Native inference produced no text')
         return raw
 
     def generate(self,messages,tokens):
         raw=self.generate_raw(messages,tokens)
+        self.failure_stage='final_answer'
         # Qwen's template may prefill the opening tag. Require a completed
         # thought block for thinking-mode requests, never accept a partial
         # chain as the final structured answer.
@@ -193,6 +202,7 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})
             messages=None
+            engine.failure_stage='request_validation'
             try:
                 n=int(self.headers.get('Content-Length','0'))
                 from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
@@ -210,7 +220,8 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
             except Exception as e:
                 code=native_error(e)
                 detail=str(e)[:500] if synthetic(role,messages) else type(e).__name__
-                print('Native inference failure:',role,code,detail,flush=True)
+                # Fixed stage labels and exception class only for real requests.
+                print('Native inference failure:',role,code,engine.failure_stage,detail,flush=True)
                 self.reply(500,{'error':code,'code':code,'detail':detail})
     # Each model has one dedicated process; execute generation on the main
     # interpreter thread, as in the passing installer smoke test. The broker

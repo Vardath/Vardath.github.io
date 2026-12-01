@@ -16,6 +16,7 @@ def native_error(error):
         'cannot allocate memory','failed to allocate','allocation failed',
         'not enough storage','commitment limit','paging file is too small')):
         return 'memory_pressure'
+    if text=='native inference produced no text':return 'empty_answer'
     # Exact local validation messages only; never expose generated text.
     if isinstance(error,ValueError):
         if text in ('sentinel reasoning budget ended without completed thought block',
@@ -46,3 +47,19 @@ def error_record(error):
     if isinstance(error,HTTPError):return {'code':'transport_error','detail':'HTTP '+str(error.code)}
     # No arbitrary exception text from real project requests.
     return {'code':'transport_error','detail':type(error).__name__[:80]}
+
+
+CONVERSATION_FAILURES={
+    'memory_pressure':'Native memory allocation failed.',
+    'worker_busy':'The inference worker is temporarily occupied.',
+    'context_limit':'The active input does not fit the native context window; indexed planning may be required.',
+    'native_error':'Native inference failed; inspect the classified worker log and inference stage.',
+    'invalid_request':'The local inference request could not be validated.',
+    'transport_error':'The local inference response could not be verified.',
+    'worker_exit':'The selected inference worker is no longer available.',
+    'reasoning_budget':'The model did not finish its reasoning and return a final answer.',
+    'empty_answer':'The model returned no final answer.',
+}
+def conversation_failure(error):
+    code=error.code if isinstance(error,WorkerFailure) else 'transport_error'
+    return code+': '+CONVERSATION_FAILURES[code]+' Original request retained for retry.'
