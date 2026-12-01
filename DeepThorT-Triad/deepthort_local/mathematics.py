@@ -57,6 +57,8 @@ def calculate(spec):
         return rule_text(spec['rule_text'])
     if set(spec)=={'unification_query'}:
         return unification_query(spec['unification_query'])
+    if set(spec)=={'default_logic'}:
+        return default_logic(spec['default_logic'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -148,6 +150,16 @@ def unification_query(spec):
     return {'kind':'unification','library':'logical-unification','result':actual,
             'claims_verified':False,'authority':False}
 
+def default_logic(spec):
+    """Conditional answer-set reasoning with independent stable-model witnesses."""
+    if not isinstance(spec,dict) or set(spec)!={'facts','rules','query'}:
+        raise ValueError('Expected facts, normal rules and query')
+    from deepthort_local.intelligence_defaults import validate,checked_result
+    from deepthort_local.intelligence_runtime import invoke
+    validate(**spec)
+    actual=invoke('--default-logic',spec)
+    return {'kind':'default_logic','library':'Clingo','result':checked_result(**spec,result=actual)}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
@@ -155,7 +167,9 @@ def checked(spec):
     if "A" and "B" then "C", query "C" (one query, quoted names).
     unification_query: pattern and ground lists of literal strings/nested lists;
     only pattern may contain {"var":"name"}; repeated variables must agree.
-    Positive supplied facts/rules only; no arbitrary code or assumed truth.
+    default_logic: facts, rules with then (literal or null constraint), if and unless lists, query.
+    Default negation is absence in a stable model, not observed falsity.
+    No arbitrary code or assumed truth.
     """
     calculate(spec);return spec
 def review(root,source,output,exclude=()):
