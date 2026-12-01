@@ -627,3 +627,28 @@ PR #467 passed all three focused jobs run 46618297537 and merged f7e2d4493ed822f
 ### R-L15/R-L06 — pyDatalog recursive positive inference
 
 PR #468 passed focused run 46620464366 (all three jobs) and merged 8c30104d6eb9ce5e080da89dec1efadad144134c. Add pyDatalog 0.22.5, official release 18 November 2026, Python>=3.10, LGPL classifier, no mandatory dependencies per upstream v0.22.5 pyproject.toml. Exact Windows x64 CPython 3.10–3.13 and universal fallback wheel hashes from https://pypi.org/project/pyDatalog/0.22.5/#files; Trusted Publishing, no provenance attestations. Existing reviewed mathematics route gains typed finite positive recursive rules, declared relation arity, range-restricted head variables, and full query-relation results. Internally generated identifiers only; no raw input code, remote data, functions, negation or authority. Real pyDatalog evaluation independently compared with deterministic least-fixed-point closure inside the capped native subprocess to contain potentially expensive recursion; host checks exact result shape, constant identities, sorted uniqueness and closure-check flag. Empty relations supported using an unreachable internally generated marker condition. Actual smoke includes multi-hop recursive and empty queries, host tests cover invalid head variables and fabricated constants. Focused CI and native library verification required before merging. No changes to Memory count/routing, model weights, video or installer. General local model intelligence benefit remains unmeasured.
+
+### R-L15 completed merge — 1 December 2026
+
+PR #469 exact head `3db1aca8b3af4775ac01030a160e357b8d37df3f`, run [46622383613](https://github.com/Vardath/Vardath.github.io/actions/runs/46622383613): scope, source and native-windows all successful. Squash-merged to main `95ae14e00ca0a879c8838c3a12a4864839731b17`, main confirmed. pyDatalog is the 17th principal integrated library. Installed owner-device benefits remain unverified. No model, Memory, video or installer changes.
+
+### R-L25–L36 — owner-authorized additional candidates (1 December 2026)
+
+All twelve candidates below are queued for compatibility review and real integration, not installed or verified. Detailed rationale, upstream links, role assignments and acceptance in Necessary Register. Preserve existing local models, four Memory instances, ordinary operation routing, existing credentials/scheduler, video and output budgets. No new persistent neural model. Verify exact dependencies and production use before claiming completion.
+
+| ID | Candidate | Status |
+|---|---|---|
+| R-L25 | Wn / Open English WordNet | Queued — exact compatibility and integration pending |
+| R-L26 | pywsd | Queued — exact compatibility and integration pending |
+| R-L27 | Jellyfish | Queued — exact compatibility and integration pending |
+| R-L28 | River | Queued — exact compatibility and integration pending |
+| R-L29 | DoWhy | Queued — exact compatibility and integration pending |
+| R-L30 | CrossHair | Queued — exact compatibility and integration pending |
+| R-L31 | Coverage.py | Queued — exact compatibility and integration pending |
+| R-L32 | mutmut | Queued — exact compatibility and integration pending |
+| R-L33 | Schemathesis | Queued — exact compatibility and integration pending |
+| R-L34 | Playwright | Queued — exact compatibility and integration pending |
+| R-L35 | pywinauto | Queued — exact compatibility and integration pending |
+| R-L36 | Google API Python Client | Queued — exact compatibility and integration pending |
+
+Remaining named candidates: 36 (24 original + 12 new); 17 merged. Next code pass R-L16, retaining pySHACL in queue. This documentation pass adds no dependencies and does not assert native intelligence gains.
