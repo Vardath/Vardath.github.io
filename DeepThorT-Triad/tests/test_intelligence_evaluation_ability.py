@@ -193,3 +193,30 @@ class DSPyPreparationTests(unittest.TestCase):
         result=evaluate_backends('multimedia',ask,gepa_evaluator=baseline,dspy_evaluator=skip)
         self.assertEqual(result['dspy_comparison']['status'],'not_applicable_artifact_route')
         skip.assert_not_called()
+
+
+    def test_dspy_35_typed_prompt_converts_only_plain_local_text(self):
+        from dataclasses import dataclass
+        from types import SimpleNamespace
+        from deepthort_local.intelligence_dspy import local_messages
+        @dataclass
+        class Part:
+            text:str
+            continuation:tuple=()
+        @dataclass
+        class Message:
+            role:str
+            parts:tuple
+            continuation:tuple=()
+        prompt='Keep original source.'
+        def convert(message,system='System instruction'):
+            return local_messages(SimpleNamespace(system=system,messages=(message,)),prompt,
+                                  message_type=Message,text_type=Part)
+        user=Message('user',(Part('Request: '),Part(prompt)))
+        self.assertEqual(convert(user),[{'role':'system','content':'System instruction'},
+                                       {'role':'user','content':'Request: '+prompt}])
+        for invalid in (Message('assistant',(Part(prompt),)),Message('user',(object(),)),
+                        Message('user',(Part(prompt,('state',)),)),
+                        Message('user',(Part(prompt),),('state',)),Message('user',(Part('missing'),))):
+            with self.assertRaises(ValueError):convert(invalid)
+        with self.assertRaises(ValueError):convert(user,system=('not plain text',))

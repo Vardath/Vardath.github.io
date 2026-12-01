@@ -15,7 +15,30 @@ def format_case(instruction,prompt):
     import dspy
     signature=dspy.Signature('request: str -> result: dict',instructions=instruction+
         '\nReturn the requested fields inside the result object; the outer JSON object contains only result.')
-    return dspy.JSONAdapter().format(signature,[],{'request':prompt})
+    from dspy.adapters.base import Prompt
+    from dspy.lm15 import Message,TextPart
+    rendered=dspy.JSONAdapter(use_native_function_calling=False).format(signature,[],{'request':prompt})
+    if not isinstance(rendered,Prompt):raise ValueError('Unexpected DSPy prompt type')
+    return local_messages(rendered,prompt,message_type=Message,text_type=TextPart)
+
+
+def local_messages(rendered,prompt,*,message_type,text_type):
+    """Translate DSPy 3.5 typed text-only Prompt to the existing local broker.
+    
+    No provider SDK, transport, serialization, tool call or continuation.
+    Reject rather than discard unfamiliar message parts.
+    """
+    if (not isinstance(rendered.system,str) or not rendered.system.strip()
+            or not isinstance(rendered.messages,tuple) or len(rendered.messages)!=1):
+        raise ValueError('Expected DSPy system text and one user turn')
+    user=rendered.messages[0]
+    if (not isinstance(user,message_type) or user.role!='user'
+            or user.continuation or not isinstance(user.parts,tuple) or not user.parts
+            or any(not isinstance(part,text_type) or part.continuation
+                   or not isinstance(part.text,str) for part in user.parts)):
+        raise ValueError('Expected plain DSPy user text without tools or continuation')
+    return checked_messages([{'role':'system','content':rendered.system},
+                             {'role':'user','content':''.join(part.text for part in user.parts)}],prompt)
 
 def checked_messages(messages,prompt):
     if not isinstance(messages,list) or len(messages)!=2:
