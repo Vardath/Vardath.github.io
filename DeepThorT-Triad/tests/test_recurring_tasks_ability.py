@@ -92,3 +92,41 @@ class RecurringTests(unittest.TestCase):
                           calendar_months=1,interval_seconds=900,occurrences=2)
         self.assertEqual(self.s.rows('p','c'),[])
         with self.assertRaises(ValueError):parse_utc_due('2025-02-30 08:00')
+
+    def test_cron_persists_and_coalesces_without_overlapping(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_calendar import parse_utc_due
+        from deepthort_local.intelligence_cron import expected,canonical
+        friday=parse_utc_due('2024-02-02 08:00')
+        monday=parse_utc_due('2024-02-05 08:00')
+        tuesday=parse_utc_due('2024-02-06 08:00')
+        wednesday=parse_utc_due('2024-02-07 08:00')
+        expression='0 8 * * 1-5'
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'next_due_utc':friday}) as run:
+            n=self.s.create('p','c','Check reports',friday,now=friday-60,user_approved=True,
+                            cron_expression=expression,occurrences=3)
+            run.assert_called_once_with('--cron-recurrence',{'expression':canonical(expression),'after':friday-1})
+        r=self.release(friday);self.assertEqual(r['next_due_utc'],monday)
+        self.assertIsNone(self.release(tuesday))
+        self.respond(r)
+        self.s=ScheduledTasks(ConversationStore(self.path))
+        r2=self.release(tuesday)
+        self.assertEqual(r2['due_utc'],monday)
+        self.assertEqual(r2['next_due_utc'],wednesday)
+        self.assertEqual(len(self.s.occurrences(n,'p','c')),2)
+        self.assertEqual(expected('0 0 29 2 *',parse_utc_due('2024-02-29 00:00')),
+                         parse_utc_due('2028-02-29 00:00'))
+
+    def test_cron_rejects_invalid_expression_and_mismatched_due(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_calendar import parse_utc_due
+        from deepthort_local.intelligence_cron import canonical,expected
+        due=parse_utc_due('2024-02-02 08:00')
+        for invalid in ('0 25 * * *','0 8 * *','0 8 * * 8','*/0 * * * *','0 0 30 2 *'):
+            with self.assertRaises(ValueError):expected(invalid,due)
+        self.assertEqual(canonical('0 8 * * 7'),'0 8 * * 0')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'next_due_utc':due+60}):
+            with self.assertRaisesRegex(ValueError,'independent UTC'):
+                self.s.create('p','c','Check reports',due,now=due-60,user_approved=True,
+                              cron_expression='0 8 * * 1-5',occurrences=2)
+        self.assertEqual(self.s.rows('p','c'),[])

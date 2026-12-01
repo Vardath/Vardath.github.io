@@ -139,7 +139,16 @@ def smoke():
     assert calendar_solve(anchor,leap,1)=={'next_due_utc':march}
     assert calendar_expected(anchor,leap,1)==march
     assert calendar_solve(anchor,parse_utc_due('2024-08-30 08:00'),2)=={'next_due_utc':parse_utc_due('2024-09-30 08:00')}
-    print('All pinned intelligence libraries including Jellyfish and python-dateutil executed successfully',flush=True)
+    from deepthort_local.intelligence_cron import solve as cron_solve,expected as cron_expected
+    for expression,after,wanted in (
+        ('0 8 * * 1-5','2024-02-02 08:00','2024-02-05 08:00'),
+        ('*/15 * * * *','2024-02-01 08:00','2024-02-01 08:15'),
+        ('0 0 29 2 *','2024-02-29 00:00','2028-02-29 00:00'),
+        ('0 8 1 * 1','2024-02-01 08:00','2024-02-05 08:00')):
+        epoch=parse_utc_due(after);due=parse_utc_due(wanted)
+        assert cron_solve(expression,epoch)=={'next_due_utc':due}
+        assert cron_expected(expression,epoch)==due
+    print('All pinned intelligence libraries including python-dateutil and croniter executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -213,6 +222,10 @@ def main():
         from deepthort_local.intelligence_calendar import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['anchor'],data['after'],data['months'])),flush=True);return
+    if args==['--cron-recurrence']:
+        from deepthort_local.intelligence_cron import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['expression'],data['after'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

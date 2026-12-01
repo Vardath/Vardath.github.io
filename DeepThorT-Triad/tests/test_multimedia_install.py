@@ -28,7 +28,7 @@ class MultimediaInstallTests(unittest.TestCase):
 
     def test_intelligence_library_install_without_weight_download(self):
         self.assertEqual(install_plan(role_ok=lambda role:True,runtime_ok=True,media_ok=True,creative_ok=True,memory_ok=True,intelligence_ok=False),
-            [('download_model.py',('--intelligence-only',),'Local intelligence libraries: GEPA, Z3, SymPy, mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark, JSON Schema, RDFLib, OWL-RL, logical-unification, Clingo, PySAT, miniKanren, pyDatalog, Pyperplan, SimPy, Jellyfish, python-dateutil')])
+            [('download_model.py',('--intelligence-only',),'Local intelligence libraries: GEPA, Z3, SymPy, mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark, JSON Schema, RDFLib, OWL-RL, logical-unification, Clingo, PySAT, miniKanren, pyDatalog, Pyperplan, SimPy, Jellyfish, python-dateutil, croniter')])
 
     def test_missing_intelligent_fourth_is_not_diffusion(self):
         plan=install_plan(role_ok=lambda role:True,runtime_ok=True,media_ok=True,creative_ok=False,memory_ok=True,intelligence_ok=True)
