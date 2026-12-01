@@ -20,7 +20,8 @@ EXTRA=('csv','.csv')
 MAX_ROWS=10000
 MAX_EXAMPLES=1000
 def checked(s):
-    if not isinstance(s,dict) or set(s)!={'csv','delimiter','column','baseline_rows','missing_tokens','iqr_multiplier'}:
+    required={'csv','delimiter','column','baseline_rows','missing_tokens','iqr_multiplier'}
+    if not isinstance(s,dict) or not required<=set(s) or set(s)-required-{'change_points'}:
         raise ValueError('Expected CSV, numeric column, baseline prefix and explicit IQR threshold')
     if not isinstance(s['csv'],str) or not isinstance(s['delimiter'],str) or s['delimiter'] not in DELIMITERS:
         raise ValueError('Invalid source or delimiter')
@@ -33,6 +34,9 @@ def checked(s):
     if not isinstance(s['iqr_multiplier'],str):raise ValueError('Use a numeric string for IQR multiplier')
     k=Fraction(numeric(s['iqr_multiplier']))
     if not 0<k<=10:raise ValueError('Multiplier must be positive and at most 10')
+    if 'change_points' in s:
+        from deepthort_local.intelligence_change_points import parameters
+        parameters(s['change_points'])
     return s
 
 def analyze(raw,s):
@@ -55,7 +59,7 @@ def analyze(raw,s):
         if len(hits)<MAX_EXAMPLES:hits.append({'data_row':i,'value':record(v),'side':side})
     complete=len(monitoring)-missing
     if below+above>complete:raise ValueError('Anomaly count reconciliation failed')
-    return {'schema':'janus-anomaly-candidates-result-v1','source_sha256':hashlib.sha256(raw).hexdigest(),
+    result={'schema':'janus-anomaly-candidates-result-v1','source_sha256':hashlib.sha256(raw).hexdigest(),
             'column':s['column'],'source_rows':len(rows),'baseline_rows':s['baseline_rows'],
             'baseline_complete':len(base),'baseline_missing':s['baseline_rows']-len(base),
             'monitoring_rows':len(monitoring),'monitoring_missing':missing,
@@ -63,6 +67,12 @@ def analyze(raw,s):
             'degenerate_zero_iqr':not bool(iqr),'below':below,'above':above,'unflagged':complete-below-above,
             'examples':hits,'omitted_examples':below+above-len(hits),
             'anomalies_verified':False,'scope':'Baseline-relative IQR candidate flags only. Zero IQR flags any departure from the equal quartiles; this may be oversensitive. No causal inference, automatic removal or distributional guarantee.'}
+    if 'change_points' in s:
+        from deepthort_local.intelligence_change_points import observe
+        result['change_points']={**observe(values,s['change_points']),
+            'requested':dict(s['change_points']),'method':'ruptures Binseg L2',
+            'scope':'Offline fixed-count candidate segmentation of ordered complete CSV rows; not proof of change or causation.'}
+    return result
 def validate(root,plan):
     return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json',extra=EXTRA)
 def review(root,source,output,exclude=()):
