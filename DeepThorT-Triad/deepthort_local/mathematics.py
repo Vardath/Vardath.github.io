@@ -69,6 +69,8 @@ def calculate(spec):
         return action_plan(spec['action_plan'])
     if set(spec)=={'bayesian_query'}:
         return bayesian_query(spec['bayesian_query'])
+    if set(spec)=={'causal_discovery'}:
+        return causal_discovery(spec['causal_discovery'])
     if set(spec)=={'resource_simulation'}:
         return resource_simulation(spec['resource_simulation'])
     if set(spec)=={'unit_conversion'}:
@@ -226,6 +228,13 @@ def bayesian_query(spec):
     actual=invoke('--bayesian-query',spec)
     return {'kind':'bayesian_query','library':'pyAgrum + pgmpy','result':checked_backends(spec,actual)}
 
+def causal_discovery(spec):
+    from deepthort_local.intelligence_causal import validate,checked
+    from deepthort_local.intelligence_runtime import invoke
+    validate(spec)
+    return {'kind':'causal_discovery','library':'causal-learn',
+            'result':checked(spec,invoke('--causal-discovery',spec))}
+
 def resource_simulation(spec):
     """Simulate resource contention using explicitly supplied timings."""
     if (not isinstance(spec,dict) or not {'capacity','jobs'}<=set(spec)
@@ -276,6 +285,8 @@ def checked(spec):
     bayesian_query: nodes with name, ordered parents and p_true (rational strings
     ordered by binary parent assignment from all zeros to all ones), evidence
     mapping names to 0 or 1, query node name; explicit probability assumptions only.
+    causal_discovery: variables (unique names), rows of complete numerical observations,
+    alpha (significance level); PC-stable observational hypotheses only, not causal proof.
     resource_simulation: capacity (positive integer), jobs with unique name,
     arrival (nonnegative integer), duration (positive integer), FIFO model.
     unit_conversion: value (exact rational string), source and target unit IDs;

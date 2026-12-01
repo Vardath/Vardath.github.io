@@ -422,6 +422,17 @@ def smoke():
     assert checked_backends(ordered,solve_backends(ordered))['posterior']=='1/3'
     assert checked_backends(impossible,solve_backends(impossible))['status']=='impossible_evidence'
     print('pgmpy local variable elimination and both exact Bayesian comparisons passed',flush=True)
+    from deepthort_local.intelligence_causal import solve as causal_solve,checked as causal_check
+    import numpy as np
+    rng=np.random.default_rng(192)
+    a,b,noise=rng.normal(size=(3,4000))
+    c=a+b+noise*.7
+    causal={'variables':['A','B','C'],'rows':np.column_stack((a,b,c)).tolist(),'alpha':.001}
+    discovered=causal_check(causal,causal_solve(causal))
+    assert {(e['source'],e['target'],e['kind']) for e in discovered['edges']}=={
+        ('A','C','directed_hypothesis'),('B','C','directed_hypothesis')}
+    assert not discovered['causal_claim_verified']
+    print('causal-learn local PC-stable known collider fixture passed',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
@@ -496,6 +507,10 @@ def main():
         from deepthort_local.intelligence_browser_replay import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['port'],data['path'],data['rows'])),flush=True);return
+    if args==['--causal-discovery']:
+        from deepthort_local.intelligence_causal import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data)),flush=True);return
     if args==['--bayesian-query']:
         from deepthort_local.intelligence_bayesian import solve_backends
         data=json.load(sys.stdin)

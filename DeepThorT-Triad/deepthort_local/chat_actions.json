@@ -2702,7 +2702,7 @@
       "logical deduction",
       "deduce from facts and rules",
       "rule inference",
-      "solve logical rules","bayesian probability","bayesian inference","conditional probability","update probability from evidence"
+      "solve logical rules","bayesian probability","bayesian inference","conditional probability","update probability from evidence","causal discovery","infer causal graph","observational causal hypotheses"
     ]
   },
   {
