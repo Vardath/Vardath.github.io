@@ -67,6 +67,28 @@ class MemoryCoreTests(unittest.TestCase):
         self.assertTrue(p.healthy())
         self.assertFalse(p.status(False)['memory_model']['resident'])
 
+    def test_four_memory_production_dispatch_and_shared_route(self):
+        from deepthort_local.memory_core_probe import exercise_four
+        p=Pool();p.ready=True
+        p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
+        with patch('deepthort_local.triad_job.memory_specialist_admission') as admission, patch.object(p,'start_cached_worker',side_effect=lambda stack,group,logs,role,instance: (100+instance,'key',130+instance,lambda:True)) as start:
+            p.start_memory(None,None,None)
+            self.assertEqual(admission.call_count,4)
+            self.assertEqual(start.call_count,4)
+        ports=[]
+        def answer(port,path,key,body,timeout):
+            self.assertEqual(body['model'],'memory')
+            ports.append(port)
+            return {'model':'memory','choices':[{'message':{'content':'{"keep":["N1"],"reason":"Relevant"}'}}]}
+        with patch('triad_server.request',side_effect=answer):
+            result=exercise_four(lambda:p.status(False),p.status(False)['pid'],lambda role,prompt,tokens:p.infer(role,[{'role':'user','content':prompt}],tokens))
+        self.assertEqual(result['status'],'passed',result)
+        self.assertEqual(ports,[100,101,102,103])
+        self.assertEqual(p.status(False)['memory_model']['resident_instances'],4)
+        p.memory_children[2]=(102,'key',132,lambda:False)
+        self.assertEqual(p.status(False)['memory_model']['resident_instances'],3)
+        self.assertEqual(exercise_four(lambda:p.status(False),p.status(False)['pid'],lambda *_:self.fail('Must not infer on partial residency'))['status'],'blocked')
+
     def test_memory_admission_preserves_foreground_reserve(self):
         g=1024**3
         self.assertTrue(memory_specialist_fits(20*g,20*g,40*g,10*g))

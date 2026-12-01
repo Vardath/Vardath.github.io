@@ -96,3 +96,44 @@ def exercise(health,pid,live_result,*,cancelled=lambda:False,ask=None):
         return {'status':status,'detail':'Exact governed recall passed. '+detail,'evidence':evidence}
     return {'status':'passed','detail':'Independent fifth AI produced correct scoped recall IDs, Sentinel governed delivery, advisory-only records excluded. Live overlap not exercised.',
             'evidence':evidence}
+
+
+def exercise_four(health,pid,ask,cancelled=lambda:False):
+    """Check four production broker processes using the original memory role.
+    No standalone probe, no alternative routing, no claim of concurrent inference.
+    """
+    from .memory_governor import parse_selection
+    def snapshot():
+        h=health()
+        resident_roles(h,pid)
+        row=h.get('memory_model',{})
+        instances=row.get('instances',[])
+        if row.get('configured_instances')!=4 or row.get('resident_instances')!=4 or len(instances)!=4:
+            raise ValueError('Four production Memory instances are not resident')
+        if {r.get('instance') for r in instances}!={1,2,3,4}:
+            raise ValueError('Invalid Memory instance identities')
+        ids=[r.get('pid') for r in instances]
+        if (any(type(v) is not int or v<=0 for v in ids) or len(set(ids))!=4
+                or set(ids)&{pid,*[m['pid'] for m in h['models'].values()]}
+                or any(r.get('resident') is not True or type(r.get('completed')) is not int for r in instances)):
+            raise ValueError('Invalid independent Memory process receipts')
+        return {r['pid']:r['completed'] for r in instances}
+    try:before=snapshot()
+    except Exception as exc:return {'status':'blocked','detail':str(exc)[:200]}
+    prompt=('Select records directly relevant to repairing ship ownership. '
+            'N1: Regression: reloading incorrectly resets player ship owner. '
+            'N2: Visual test of blue interface text. Return only JSON '
+            '{"keep":["record ID"],"reason":"short explanation"}.')
+    try:
+        results=[]
+        for _ in range(4):
+            if cancelled():return {'status':'cancelled','detail':'Four-Memory test cancelled'}
+            results.append(set(parse_selection(ask('memory',prompt,96),{'N1','N2'}))=={'N1'})
+        after=snapshot()
+        evidence={'pids':sorted(before),'per_instance_completed':{str(k):after.get(k,0)-v for k,v in before.items()},'correct_replies':sum(results)}
+        if set(after)!=set(before) or any(after[k]-v!=1 for k,v in before.items()):
+            return {'status':'inconclusive','detail':'Expected one recall on each unchanged process; other work or process changes detected','evidence':evidence}
+        return {'status':'passed' if all(results) else 'failed',
+                'detail':'Four distinct production Memory processes each answered through the existing Memory role; exact recall checked.',
+                'evidence':evidence}
+    except Exception as exc:return {'status':'blocked','detail':'Four-Memory recall unavailable: '+type(exc).__name__}

@@ -70,13 +70,16 @@ class GenerationText(str):
         result.generation=dict(generation) if isinstance(generation,dict) else {}
         return result
 
+MEMORY_INSTANCES=4
+
 class Pool:
     def __init__(self,*,resource_sample=None,resource_capacity=capacity):
         self.resource_sample=resource_sample
         self.resource_capacity=resource_capacity
         self.resource_slots=0 if resource_sample is not None else 4
         self.resource_sample_at=-float('inf')
-        self.children={};self.memory_child=None;self.memory_stage='not installed';self.locks={r:RoleInbox(r) for r in ALL_PROFILES}
+        self.children={};self.memory_child=None;self.memory_children={};self.memory_stage='not installed';self.locks={r:RoleInbox(r) for r in ALL_PROFILES}
+        self.memory_cursor=0;self.memory_busy=set();self.memory_completed={}
         self.admission_lock=threading.Condition()
         self.generating=set()
         self.serial_waiters=[]
@@ -126,15 +129,22 @@ class Pool:
         # Keep the same inherited hard cap and original worker group. A
         # separate child cleanup/commit cap prevents a runaway memory worker.
         from deepthort_local.triad_job import memory_specialist_admission
-        memory_specialist_admission()
-        self.memory_stage='loading memory specialist'
-        self.set_stage('Loading independent memory specialist: '+MEMORY_PROFILE[0])
-        self.memory_child=self.start_cached_worker(stack,group,logs,'memory')
-        self.memory_stage='resident'
+        failures=[]
+        for index in range(MEMORY_INSTANCES):
+            try:
+                memory_specialist_admission()
+                self.memory_stage=f'loading memory instance {index+1}/{MEMORY_INSTANCES}'
+                self.memory_children[index]=self.start_cached_worker(stack,group,logs,'memory',instance=index)
+                if index==0:self.memory_child=self.memory_children[index]
+            except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
+                failures.append(f'{index+1}: {type(exc).__name__}')
+                print(f'Memory instance {index+1} blocked: {str(exc)[:400]}',flush=True)
+        count=len(self.memory_children)
+        self.memory_stage=f'{count}/{MEMORY_INSTANCES} resident'+('; blocked '+', '.join(failures) if failures else '')
 
-    def start_cached_worker(self,stack,group,logs,role):
+    def start_cached_worker(self,stack,group,logs,role,instance=None):
         from deepthort_local.kv_cache_policy import profile,BASE_CONTEXT,fallback_profiles
-        selected=self.cache_profiles.get(role,profile(role))
+        selected=profile(role) if instance is not None else self.cache_profiles.get(role,profile(role))
         options=fallback_profiles(role,selected)
         for candidate in options:
             self.set_stage(f'Loading {role} with independent {candidate.context}-token cache')
@@ -142,7 +152,7 @@ class Pool:
                 with ExitStack() as trial:
                     port=free_port();key=secrets.token_hex(32)
                     _,alive=trial.enter_context(child_server(command(role,port,key,candidate.context),
-                        ROOT,logs/f'triad-{role}-native.log',group=group,memory_specialist=role=='memory'))
+                        ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role=='memory'))
                     deadline=time.monotonic()+900
                     while time.monotonic()<deadline:
                         if not all(c[3]() for c in self.children.values()):
@@ -168,8 +178,25 @@ class Pool:
                       '; trying next smaller admitted profile',flush=True)
         raise RuntimeError('No protected cache profile started')
 
+    def memory_workers(self):
+        # Legacy single-child callers keep the same logical Memory role.
+        return self.memory_children or ({0:self.memory_child} if self.memory_child is not None else {})
+
     def memory_ready(self):
-        return self.memory_child is not None and self.memory_child[3]()
+        return any(c[3]() for c in self.memory_workers().values())
+
+    def claim_memory(self):
+        with self.admission_lock:
+            workers=self.memory_workers()
+            for offset in range(MEMORY_INSTANCES):
+                index=(self.memory_cursor+offset)%MEMORY_INSTANCES
+                child=workers.get(index)
+                if child is not None and child[3]() and index not in self.memory_busy:
+                    self.memory_busy.add(index)
+                    self.memory_cursor=(index+1)%MEMORY_INSTANCES
+                    return index,child
+            if not self.memory_ready():raise WorkerFailure('worker_exit')
+            raise WorkerFailure('worker_busy','All resident Memory instances are occupied')
 
     def activate_resident_pool(self):
         if (self.worker_commit_limit<=0 or set(self.children)!=set(PROFILES)
@@ -191,28 +218,32 @@ class Pool:
             self.resource_sample_at=now
         return min(1,self.resource_slots) if self.serial_memory_mode else self.resource_slots
 
-    def _generate(self,role,messages,tokens):
+    def _generate(self,role,messages,tokens,memory_index=None,memory_child=None):
         # All four text roles are required workers. Recall runs independently,
         # with a lower initial rank but the same bounded aging as other calls.
         # Admission waits occur in the caller's own thread, never the GUI.
+        slot=role if memory_index is None else f'memory:{memory_index}'
+        def rank(ticket,now):
+            stamp,seq,key=ticket
+            return serial_rank((stamp,seq,'memory' if key.startswith('memory:') else key),now)
         with measured(ROOT/'state',role,'admission',budget_tokens=tokens), self.admission_lock:
             if not self.healthy():raise WorkerFailure('worker_exit')
             self.serial_sequence+=1
-            ticket=(time.monotonic(),self.serial_sequence,role)
+            ticket=(time.monotonic(),self.serial_sequence,slot)
             self.serial_waiters.append(ticket)
             deadline=ticket[0]+600
             try:
-                while not admission_ready(self.generating,self.serial_waiters,ticket,self._slots_locked(),serial_rank,time.monotonic()):
+                while not admission_ready(self.generating,self.serial_waiters,ticket,self._slots_locked(),rank,time.monotonic()):
                     if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
                     if time.monotonic()>=deadline:raise WorkerFailure('worker_busy','Measured resource admission wait expired; reschedule')
                     self.admission_lock.wait(.5)
                 if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
-                self.generating.add(role)
+                self.generating.add(slot)
             finally:
                 self.serial_waiters.remove(ticket)
                 self.admission_lock.notify_all()
         try:
-            child=self.memory_child if role=='memory' else self.children[role]
+            child=memory_child if role=='memory' else self.children[role]
             if child is None or not child[3]():raise WorkerFailure('worker_exit')
             port,key,pid,alive=child
             result=request(port,'/v1/chat/completions',key,
@@ -222,6 +253,8 @@ class Pool:
             if not isinstance(answer,str) or not answer.strip():raise ValueError('Model returned no final text')
             if not self.healthy():raise WorkerFailure('worker_exit')
             generation=result.get('generation',{})
+            if memory_index is not None:
+                with self.admission_lock:self.memory_completed[memory_index]=self.memory_completed.get(memory_index,0)+1
             return GenerationText(answer,generation)
         except WorkerFailure as error:
             if error.code=='memory_pressure':
@@ -232,13 +265,20 @@ class Pool:
             raise
         finally:
             with self.admission_lock:
-                self.generating.discard(role)
+                self.generating.discard(slot)
                 self.admission_lock.notify_all()
     def infer(self,role,messages,tokens):
         with measured(ROOT/'state',role,'broker',budget_tokens=tokens):
             return self._infer(role,messages,tokens)
     def _infer(self,role,messages,tokens):
         if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
+        if role=='memory':
+            index,child=self.claim_memory()
+            try:return self._generate(role,messages,tokens,index,child)
+            finally:
+                with self.admission_lock:
+                    self.memory_busy.discard(index)
+                    self.admission_lock.notify_all()
         with self.locks[role]:
             try:return self._generate(role,messages,tokens)
             except WorkerFailure as error:
@@ -251,6 +291,12 @@ class Pool:
         with self.admission_lock:
             active=set(self.generating);serial=self.serial_memory_mode;retries=self.memory_retries
             slots=self._slots_locked();waiting=len(self.serial_waiters)
+            workers=self.memory_workers()
+            memory_rows=[{'instance':i+1,'pid':c[2] if c[3]() else None,'resident':bool(c[3]()),
+                          'busy':i in self.memory_busy,'generating':f'memory:{i}' in active,
+                          'completed':self.memory_completed.get(i,0)} for i,c in sorted(workers.items())]
+            resident=[r for r in memory_rows if r['resident']]
+            memory_count=len(resident)
         return {'model':MODEL_ID,'backend':'native-openvino-ir-cpu','offline':True,'ready':self.healthy(),
             'role':'council' if council else 'implementation','pid':os.getpid(),
             'phase':'ready' if self.healthy() else 'loading','stage':self.stage,
@@ -263,8 +309,10 @@ class Pool:
             'cache_profiles':{r:p.receipt() for r,p in self.cache_profiles.items()
                               if r in self.children or (r=='memory' and self.memory_ready())},
             'memory_model':{'name':MEMORY_PROFILE[0],'revision':MEMORY_PROFILE[2],
-                'resident':self.memory_ready(),'pid':self.memory_child[2] if self.memory_ready() else None,
-                'busy':self.locks['memory'].locked(),'generating':'memory' in active,'stage':self.memory_stage},
+                'resident':bool(resident),'pid':resident[0]['pid'] if resident else None,
+                'busy':bool(resident) and all(r['busy'] for r in resident),
+                'generating':any(r['generating'] for r in resident),'stage':self.memory_stage,
+                'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows},
             'models':{r:{'name':PROFILES[r][0],'pid':c[2],'resident':c[3](),'busy':self.locks[r].locked(),'generating':r in active} for r,c in self.children.items()}}
 
 def handler(pool,token,council):

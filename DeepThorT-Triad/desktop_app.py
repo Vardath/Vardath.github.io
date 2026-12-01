@@ -1780,13 +1780,20 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.memory_observer_probe import exercise
             return exercise(cancelled=cancel.is_set)
         def memory_core_probe():
-            from deepthort_local.memory_core_probe import exercise
+            from deepthort_local.memory_core_probe import exercise, exercise_four
             import tempfile
             with tempfile.TemporaryDirectory(prefix='triad-memory-overlap-') as temp:
                 client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
-                return exercise(health,expected_primary,observed.get('live_memory_result'),
-                    cancelled=lambda:cancel.is_set(),
-                    ask=None if manifest['id']=='installed-operational-diagnostics-v1' else lambda role,prompt,tokens:client.chat_as(role,'memory-overlap-'+role,prompt,max_tokens=tokens))
+                sequence=iter(range(100))
+                def ask(role,prompt,tokens):
+                    return client.chat_as(role,'memory-test-'+str(next(sequence)),prompt,max_tokens=tokens)
+                four=exercise_four(health,expected_primary,ask,cancelled=cancel.is_set)
+                if four['status']!='passed':return four
+                result=exercise(health,expected_primary,observed.get('live_memory_result'),
+                    cancelled=cancel.is_set,
+                    ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask)
+                result.setdefault('evidence',{})['four_memory_instances']=four
+                return result
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
             if not observed['resident']:
