@@ -148,7 +148,23 @@ def smoke():
         epoch=parse_utc_due(after);due=parse_utc_due(wanted)
         assert cron_solve(expression,epoch)=={'next_due_utc':due}
         assert cron_expected(expression,epoch)==due
-    print('All pinned intelligence libraries including python-dateutil and croniter executed successfully',flush=True)
+    from deepthort_local.intelligence_temporal import solve as time_solve,checked as time_check
+    base=parse_utc_due('2026-12-01 00:00')
+    for phrase,zone,expected_utc in (
+        ('in 2 hours','UTC','2026-12-01 02:00'),
+        ('tomorrow at 9 AM','Australia/Brisbane','2026-12-01 23:00')):
+        outcome=time_solve(phrase,base,zone)
+        assert outcome['due_utc']==parse_utc_due(expected_utc)
+        assert time_check(phrase,base,zone,outcome)==outcome
+    for phrase,zone,b in (
+        ('03/04/2027','UTC',base),
+        ('2027-03-14 02:30','America/New_York',base),
+        ('2027-11-07 01:30','America/New_York',base)):
+        try:time_solve(phrase,b,zone)
+        except ValueError:pass
+        else:raise AssertionError('Ambiguous local time was accepted')
+    assert time_solve('in 2 hours',base,'local')['due_utc']>base
+    print('All pinned intelligence libraries including croniter and dateparser executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -226,6 +242,10 @@ def main():
         from deepthort_local.intelligence_cron import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['expression'],data['after'])),flush=True);return
+    if args==['--parse-schedule-time']:
+        from deepthort_local.intelligence_temporal import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['text'],data['base'],data['zone'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

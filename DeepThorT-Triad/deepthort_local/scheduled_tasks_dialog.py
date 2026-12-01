@@ -45,7 +45,7 @@ def show(app):
         prompt=simpledialog.askstring('Schedule a conversation','Exact request to submit later (no attachments):',parent=dialog,
                                        initialvalue=app.input.get('1.0','end').strip()[:8000])
         if not prompt:return
-        interval=None;months=None;expression=None;occurrences=1
+        interval=None;months=None;expression=None;occurrences=1;interpretation=None
         if cron:
             from .intelligence_cron import canonical,verified_next
             raw=simpledialog.askstring('UTC cron schedule','Minute hour day month weekday (e.g. 0 8 * * 1-5):',parent=dialog)
@@ -63,8 +63,22 @@ def show(app):
             months=simpledialog.askinteger('Calendar cadence','Repeat every how many calendar months (1–12)?',minvalue=1,maxvalue=12,parent=dialog)
             if months is None:return
         else:
-            minutes=simpledialog.askinteger('When to submit','Minutes from now (1–525600):',minvalue=1,maxvalue=MAX_DELAY//60,parent=dialog)
-            if minutes is None:return
+            raw=simpledialog.askstring('When to submit','Minutes from now, or a date phrase (e.g. tomorrow at 9 AM):',parent=dialog)
+            if raw is None:return
+            raw=raw.strip()
+            if raw.isascii() and raw.isdecimal():
+                try:minutes=int(raw)
+                except ValueError:minutes=0
+                if not 1<=minutes<=MAX_DELAY//60:
+                    messagebox.showwarning('Invalid delay','Choose a future delay within the existing schedule horizon.',parent=dialog);return
+            else:
+                from .intelligence_temporal import preview
+                zone=simpledialog.askstring('Timezone','Enter local, UTC, or an IANA timezone such as Australia/Brisbane:',initialvalue='local',parent=dialog)
+                if zone is None:return
+                try:interpretation=preview(raw,int(time.time()),zone.strip())
+                except (ValueError,OSError) as exc:
+                    messagebox.showwarning('Date interpretation unavailable',str(exc),parent=dialog);return
+                due=interpretation['due_utc']
             if recurring:
                 every=simpledialog.askinteger('Repeat interval','Minutes between scheduled requests (15–525600):',
                     minvalue=MIN_INTERVAL//60,maxvalue=MAX_DELAY//60,parent=dialog)
@@ -79,14 +93,15 @@ def show(app):
             try:due=verified_next(expression,now)
             except (ValueError,OSError) as exc:
                 messagebox.showwarning('Cron calculation unavailable',str(exc),parent=dialog);return
-        elif not monthly:due=now+minutes*60
+        elif not monthly and interpretation is None:due=now+minutes*60
         cadence=(f'Repeat every {interval//60} minutes, up to {occurrences} actual requests. Missed intervals are coalesced; never overlap pending requests. A failed or cancelled previous request stops recurrence.' if recurring else 'One-time request.')
         if monthly:
             cadence=f'Repeat every {months} calendar month(s) in UTC, on the original day or the last day of a shorter month, for up to {occurrences} actual requests. Missed occurrences are coalesced; no overlapping requests. A failed or cancelled previous request stops recurrence.'
         if cron:
             cadence=f'UTC cron: {expression}; up to {occurrences} actual requests. Missed occurrences are coalesced, requests never overlap, and a failed or cancelled request stops recurrence.'
+        local_preview='' if interpretation is None else f"Interpreted '{interpretation['phrase']}' as {interpretation['local_iso']} ({interpretation['zone']}).\n"
         if not messagebox.askyesno('Confirm schedule',
-            f'First due: {utc_stamp(due)}\n{cadence}\n\nSubmit this exact conversation request when dispatch is available?\n\n{prompt}\n\nNo build or tool execution is approved.',parent=dialog):return
+            f'{local_preview}First due: {utc_stamp(due)}\n{cadence}\n\nSubmit this exact conversation request when dispatch is available?\n\n{prompt}\n\nNo build or tool execution is approved.',parent=dialog):return
         try:
             store.create(project,chat,prompt,due,user_approved=True,interval_seconds=interval,occurrences=occurrences,calendar_months=months,cron_expression=expression)
             refresh()
