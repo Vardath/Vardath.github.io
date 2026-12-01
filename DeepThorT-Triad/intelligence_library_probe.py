@@ -433,6 +433,11 @@ def smoke():
         ('A','C','directed_hypothesis'),('B','C','directed_hypothesis')}
     assert not discovered['causal_claim_verified']
     print('causal-learn local PC-stable known collider fixture passed',flush=True)
+    from deepthort_local.intelligence_google import solve as google_solve,checked as google_check
+    google_spec={'folder_id':'root','limit':7}
+    google_path=google_check(google_spec,google_solve(google_spec))
+    assert google_path.startswith('/files?') and 'pageSize=7' in google_path
+    print('Google API client bundled static Drive discovery request passed; no network or credentials',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
@@ -507,6 +512,10 @@ def main():
         from deepthort_local.intelligence_browser_replay import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['port'],data['path'],data['rows'])),flush=True);return
+    if args==['--google-drive-list-plan']:
+        from deepthort_local.intelligence_google import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data)),flush=True);return
     if args==['--causal-discovery']:
         from deepthort_local.intelligence_causal import solve
         data=json.load(sys.stdin)

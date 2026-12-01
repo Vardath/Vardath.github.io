@@ -20,6 +20,30 @@ class DriveStorageTests(unittest.TestCase):
         with patch.object(tool,'fetch',return_value={'user':{'emailAddress':'other@example.com'}}):
             with self.assertRaises(ValueError):tool.inspect(s,'dummy',approved=True)
         with self.assertRaises(PermissionError):tool.inspect(s,'dummy')
+    def test_google_discovery_plan_checks_scope_and_preserves_authority(self):
+        from urllib.parse import urlencode
+        from deepthort_local.intelligence_google import expected_query,checked
+        spec={'folder_id':'root','limit':2}
+        receipt={'method':'GET','uri':'https://www.googleapis.com/drive/v3/files?'+urlencode(
+            {**{k:v[0] for k,v in expected_query(spec).items()},'alt':'json'})}
+        self.assertTrue(checked(spec,receipt).startswith('/files?'))
+        for bad in (dict(receipt,method='POST'),dict(receipt,uri=receipt['uri']+'&key=unexpected'),
+                    dict(receipt,uri=receipt['uri'].replace('www.googleapis.com','example.com'))):
+            with self.assertRaises(ValueError):checked(spec,bad)
+        s={'operation':'list','account':self.account,**spec}
+        with patch('deepthort_local.intelligence_plugins.installed',return_value=True), patch(
+                'deepthort_local.intelligence_runtime.invoke',return_value=receipt) as run, patch.object(
+                tool,'fetch',side_effect=[self.profile,{'files':[]},self.profile]) as fetch:
+            result,_=tool.inspect(s,'dummy',approved=True)
+            self.assertEqual(result['request_builder'],'google_discovery_verified')
+            self.assertEqual(run.call_args.args,('--google-drive-list-plan',spec))
+            self.assertEqual(fetch.call_count,3)
+        with patch('deepthort_local.intelligence_plugins.installed',return_value=True), patch(
+                'deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('SDK unavailable')), patch.object(
+                tool,'fetch',side_effect=[self.profile,{'files':[]},self.profile]):
+            result,_=tool.inspect(s,'dummy',approved=True)
+            self.assertEqual(result['request_builder'],'reviewed_reference_sdk_unavailable')
+
     def test_verified_download_and_exclusive_save(self):
         s={'operation':'download','account':self.account,'file_id':'abc'}
         raw=b'actual bytes'
