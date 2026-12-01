@@ -191,6 +191,13 @@ class MemoryObserver:
                 if not eligible:
                     if duty is not None:duty.complete(packet,[])
                     continue
+                # Rank only previously eligible scoped observations, in the
+                # existing asynchronous lane, before the original model selection.
+                from .recall_ranking import ranked_candidates
+                eligible,comparison=ranked_candidates(packet['focus'],eligible)
+                if self._stopped(packet):continue
+                self._emit('memory_observer_rank_comparison',status=comparison,
+                           count=len(eligible),binding_sha=sha(canonical(key[0])))
                 prompt=specialist_prompt(packet['original'],packet['focus'],packet['phase'],packet['section'],eligible)
                 if len(prompt)>7000:raise ValueError('Memory observation exceeds context budget')
                 answer=self.select(sha(canonical(key))+sha(prompt),prompt,MEMORY_SPECIALIST_TOKENS)

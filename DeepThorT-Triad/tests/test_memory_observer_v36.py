@@ -66,5 +66,36 @@ class ObserverTests(unittest.TestCase):
                     observer.close()
                     if observer._thread:observer._thread.join(3)
 
+    def test_async_ranker_receipt_and_scoped_selection(self):
+        import json,threading
+        rows=[{'id':'N1','kind':'historical_verification','observation':'first','evidence':'a'},
+              {'id':'N2','kind':'historical_verification','observation':'second','evidence':'b'},
+              {'id':'N3','kind':'historical_implementation','observation':'unverified','evidence':'c'}]
+        events=[];offered=[];finished=threading.Event()
+        def select(evidence,prompt,tokens):
+            offered.extend(r['id'] for r in json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1]))
+            return '{"keep":["N2"],"reason":"Relevant observation"}'
+        def report(event,**fields):
+            events.append((event,fields))
+            if event in ('memory_observer_findings','memory_observer_failed'):finished.set()
+        observer=MemoryObserver(path='unused',select=select,available=lambda:True,report=report)
+        with patch('deepthort_local.memory_observer.retrieve',return_value=rows), patch(
+                'deepthort_local.intelligence_runtime.invoke',return_value={'order':['N2','N1'],'sparse_comparison':'verified'}) as rank:
+            try:
+                observer.observe(project='p',chat_id='c',original='spec',focus='second',phase='implementation')
+                self.assertTrue(finished.wait(5))
+                self.assertEqual(offered,['N2','N1'])
+                rank.assert_called_once_with('--rank-recall',{'query':'second','records':[
+                    {'id':'N1','observation':'first'},{'id':'N2','observation':'second'}]},timeout=5)
+                receipts=[v for e,v in events if e=='memory_observer_rank_comparison']
+                self.assertEqual(len(receipts),1)
+                self.assertEqual(receipts[0]['status'],'verified')
+                self.assertEqual(receipts[0]['count'],2)
+                self.assertEqual(set(receipts[0]),{'status','count','binding_sha'})
+                self.assertTrue(any(e=='memory_observer_findings' for e,v in events))
+            finally:
+                observer.close()
+                if observer._thread:observer._thread.join(3)
+
 if __name__=='__main__':
     unittest.main()

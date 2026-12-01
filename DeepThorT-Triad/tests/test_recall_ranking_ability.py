@@ -43,3 +43,20 @@ class RecallRankingTests(unittest.TestCase):
             self.assertEqual(status,'unavailable')
         with patch('deepthort_local.intelligence_sparse_recall.score',return_value=reference):
             self.assertEqual(verified_scores([['a'],['b']],[['a'],['missing']],reference),(reference,'verified'))
+
+    def test_comparison_receipt_is_fixed_and_identity_preserving(self):
+        from deepthort_local.recall_ranking import ranked_candidates
+        rows=[{'id':'A','observation':'first'},{'id':'B','observation':'second'}]
+        for status in ('verified','unavailable','disagreement','ordering_disagreement','not_applicable'):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value={'order':['B','A'],'sparse_comparison':status}):
+                ranked,observed=ranked_candidates('focus',rows)
+                self.assertIs(ranked[0],rows[1])
+                self.assertEqual(observed,status)
+        for status in ('arbitrary model text',[],None):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value={'order':['B','A'],'sparse_comparison':status}):
+                self.assertEqual(ranked_candidates('focus',rows),(rows,'invalid_receipt'))
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('unavailable')):
+            self.assertEqual(ranked_candidates('focus',rows),(rows,'rank_unavailable'))
+        with patch('deepthort_local.intelligence_runtime.invoke') as run:
+            self.assertEqual(ranked_candidates('focus',rows[:1]),(rows[:1],'not_applicable'))
+            run.assert_not_called()
