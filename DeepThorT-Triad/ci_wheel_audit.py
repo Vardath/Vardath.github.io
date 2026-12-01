@@ -25,6 +25,7 @@ except ImportError:
 
 LOCK='DeepThorT-Triad/requirements-intelligence.txt'
 SCRIPT='DeepThorT-Triad/ci_wheel_audit.py'
+PYMOO_CANDIDATES='DeepThorT-Triad/ci_pymoo_candidates.json'
 MINORS=(10,11,12,13)
 REPAIR_SAMPLES={'h11','anyio','click','tqdm'}
 HASH=re.compile(r'--hash=sha256:([0-9a-f]{64})(?=\s|$)')
@@ -110,6 +111,46 @@ def audit(pin,fetch=metadata):
         selected[f'3.{minor}']=matches
     return selected
 
+def candidate_metadata(name,version,fetch=metadata):
+    """Generate proposed Windows wheel pins from official release metadata.
+    
+    Advisory CI output only. No package download, installation or lock mutation.
+    A later reviewed commit must add the compatible required pins.
+    """
+    name=canonicalize_name(name)
+    req=Requirement(name+'=='+version)
+    release=fetch(name,version)
+    info=release['info']
+    hashes=set()
+    for entry in release['urls']:
+        if entry.get('packagetype')!='bdist_wheel' or entry.get('yanked'):continue
+        filename=entry.get('filename','')
+        wheel_name,wheel_version,_,tags=parse_wheel_filename(filename)
+        if wheel_name!=name or str(wheel_version) not in req.specifier:continue
+        requires=SpecifierSet(entry.get('requires_python') or info.get('requires_python') or '')
+        if not any(tags&supported_tags(minor) and f'3.{minor}.0' in requires for minor in MINORS):continue
+        digest=entry.get('digests',{}).get('sha256','')
+        if not re.fullmatch(r'[0-9a-f]{64}',digest):raise ValueError('Invalid published wheel digest')
+        hashes.add(digest)
+    if not hashes:raise ValueError('No compatible Windows wheel')
+    selected=audit((req,version,frozenset(hashes)),lambda *_:release)
+    return {'name':name,'version':version,'requires_dist':info.get('requires_dist') or [],
+            'requires_python':info.get('requires_python'),'wheels':selected,
+            'proposed_pin':str(req)+' '+' '.join('--hash=sha256:'+h for h in sorted(hashes))}
+
+def report_pymoo_candidates(source):
+    candidates=json.loads(source)
+    if not isinstance(candidates,dict) or not candidates or len(candidates)>32:
+        raise ValueError('Invalid bounded pymoo candidate list')
+    for name,version in candidates.items():
+        try:
+            result=candidate_metadata(name,version)
+            print('PYMOO_CANDIDATE '+json.dumps(result,sort_keys=True),flush=True)
+        except (OSError,ValueError,KeyError,TypeError) as error:
+            # Keep other package metadata available even when one candidate
+            # is unavailable. No such proposal is approved for installation.
+            print('PYMOO_CANDIDATE_ERROR '+json.dumps({'name':name,'version':version,'error':str(error)}),flush=True)
+
 def git(*args):
     return subprocess.check_output(['git',*args],timeout=30,text=True,encoding='utf-8')
 
@@ -118,7 +159,7 @@ def main():
     p.add_argument('--base',required=True)
     p.add_argument('--head',required=True)
     args=p.parse_args()
-    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT).splitlines())
+    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT,PYMOO_CANDIDATES).splitlines())
     if not files:return
     previous=git('show',args.base+':'+LOCK)
     current=git('show',args.head+':'+LOCK)
@@ -127,5 +168,7 @@ def main():
         print(f'Auditing {pin[0].name}=={pin[1]}',flush=True)
         print(json.dumps(audit(pin),sort_keys=True),flush=True)
     print(f'Wheel metadata audit passed: {len(work)} changed/sample pins; native execution remains required.',flush=True)
+    if PYMOO_CANDIDATES in files:
+        report_pymoo_candidates(git('show',args.head+':'+PYMOO_CANDIDATES))
 
 if __name__=='__main__':main()

@@ -17,6 +17,22 @@ def artifact(filename,digest=H,kind='bdist_wheel',yanked=False,requires='>=3.10'
             'yanked':yanked,'requires_python':requires}
 
 class WheelAuditTests(unittest.TestCase):
+    def test_candidate_metadata_excludes_archives_yanked_and_wrong_platform(self):
+        source=release(artifact('sample-1.0-py3-none-any.whl'),
+                       artifact('sample-1.0.tar.gz',kind='sdist',digest=B),
+                       artifact('sample-1.0-py3-none-manylinux2014_x86_64.whl',digest=B),
+                       artifact('sample-1.0-cp310-cp310-win_amd64.whl',digest=B,yanked=True))
+        source['info']['requires_dist']=['other>=1']
+        result=audit.candidate_metadata('sample','1.0',lambda *_:source)
+        self.assertEqual(result['proposed_pin'],'sample==1.0 --hash=sha256:'+H)
+        self.assertEqual(result['requires_dist'],['other>=1'])
+        self.assertEqual(len(result['wheels']),4)
+
+    def test_candidate_metadata_rejects_missing_supported_minor(self):
+        with self.assertRaisesRegex(ValueError,'no pinned compatible'):
+            audit.candidate_metadata('sample','1.0',lambda *_:release(
+                artifact('sample-1.0-cp311-cp311-win_amd64.whl')))
+
     def test_universal_wheel_all_minors(self):
         out=audit.audit(pin(),lambda *_:release(artifact('sample-1.0-py3-none-any.whl')))
         self.assertEqual(set(out),{'3.10','3.11','3.12','3.13'})
