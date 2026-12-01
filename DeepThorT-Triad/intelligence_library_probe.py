@@ -279,7 +279,13 @@ def smoke():
         finally:
             for handle in reversed(handles):
                 if win32gui.IsWindow(handle):win32gui.DestroyWindow(handle)
-    print('All pinned intelligence libraries including BM25s and pywinauto executed successfully',flush=True)
+    from deepthort_local.intelligence_numerical import solve as numerical_solve,compare as numerical_compare
+    for matrix,rhs,expected in (
+            ([['2','1'],['1','-1']],['7','2'],['3','1']),
+            ([['0','1'],['1','0']],['5','2'],['2','5']),
+            ([['3']],['1'],['1/3'])):
+        assert numerical_compare(expected,numerical_solve(matrix,rhs))=='verified'
+    print('All pinned intelligence libraries including native SciPy numerical checks executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -389,6 +395,10 @@ def main():
         from deepthort_local.intelligence_windows_controls import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['pid'],data['top'],data['chain'])),flush=True);return
+    if args==['--scientific-linear-check']:
+        from deepthort_local.intelligence_numerical import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['matrix'],data['rhs']),allow_nan=False),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

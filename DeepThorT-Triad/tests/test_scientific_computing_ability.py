@@ -29,3 +29,25 @@ class ScientificTests(unittest.TestCase):
             (root/'spec.json').write_text(json.dumps(INTEGRAL),encoding='utf-8')
             with self.assertRaises(ValueError):execute(root,plan)
             self.assertFalse((root/'later.json').exists())
+
+    def test_numerical_comparison_preserves_exact_result(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_numerical import compare
+        for receipt,status in (({'values':[3.,1.]},'verified'),
+                               ({'values':[4.,1.]},'disagreement'),
+                               ({'values':[True,1.]},'invalid_receipt'),
+                               ({'values':[3.,float('nan')]},'invalid_receipt'),
+                               ({'values':[3.]},'invalid_receipt')):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value=receipt) as invoke:
+                result=calculate(SYSTEM)
+                self.assertEqual(result['numerical_comparison'],status)
+                self.assertEqual([v['exact'] for v in result['solution']],['3','1'])
+                self.assertTrue(result['substitution_verified'])
+                invoke.assert_called_once_with('--scientific-linear-check',
+                    {'matrix':SYSTEM['matrix'],'rhs':SYSTEM['rhs']},timeout=10)
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.assertEqual(calculate(SYSTEM)['numerical_comparison'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke') as invoke:
+            self.assertEqual(calculate(dict(SYSTEM,matrix=[['1','2'],['2','4']],rhs=['3','6']))['numerical_comparison'],'not_applicable')
+            invoke.assert_not_called()
+        self.assertEqual(compare(['1/3'],{'values':[1/3]}),'verified')
