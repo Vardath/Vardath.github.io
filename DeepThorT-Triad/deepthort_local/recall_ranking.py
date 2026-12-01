@@ -44,7 +44,19 @@ def rank(query,records):
     if status=='verified' and candidate_order!=baseline_order:
         status='ordering_disagreement'
         candidate_order=baseline_order
-    return {'order':candidate_order,'sparse_comparison':status}
+    # Sentence-local term co-occurrence only resolves exact score ties among
+    # already eligible exact-match rows. Keep both BM25 backends and fallback.
+    linguistic_status='not_applicable'
+    if len(exact)>1:
+        from .intelligence_linguistic import break_ties
+        primary=native[0] if status=='verified' else scores
+        extra=(native[1] if added else None) if status=='verified' else secondary
+        keys={ident:(0,-float(primary[i])) if exact.intersection(corpus[i]) else
+              (1,-float(extra[i])) if extra is not None and set(added).intersection(corpus[i]) else
+              (2,-float(primary[i])) for i,ident in enumerate(ids)}
+        texts={row['id']:row['observation'] for row in records}
+        candidate_order,linguistic_status=break_ties(candidate_order,keys,texts,exact)
+    return {'order':candidate_order,'sparse_comparison':status,'linguistic_comparison':linguistic_status}
 
 COMPARISON_STATES=frozenset(('verified','unavailable','disagreement','ordering_disagreement','not_applicable'))
 
