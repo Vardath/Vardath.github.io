@@ -220,3 +220,15 @@ class DSPyPreparationTests(unittest.TestCase):
                         Message('user',(Part(prompt),),('state',)),Message('user',(Part('missing'),))):
             with self.assertRaises(ValueError):convert(invalid)
         with self.assertRaises(ValueError):convert(user,system=('not plain text',))
+
+
+    def test_dspy_smoke_fixture_executes_serialization_and_paired_scoring(self):
+        from intelligence_library_probe import dspy_smoke
+        def formatter(instruction,prompt):
+            return [{'role':'system','content':instruction+' Return result.'},
+                    {'role':'user','content':prompt}]
+        result=dspy_smoke(formatter=formatter)
+        self.assertEqual(result['native_requests'],6)
+        self.assertEqual(result['baseline_mean'],1.0)
+        self.assertEqual(result['structured_mean'],1.0)
+        self.assertFalse(result['production_changed'])
