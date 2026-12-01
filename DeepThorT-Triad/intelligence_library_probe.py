@@ -482,6 +482,11 @@ def smoke():
         identity=scoped_identity(mode,manifest)
         assert identity['status']=='metadata_consistent', (mode,identity)
         print('Scoped dependency metadata identity verified: '+mode,flush=True)
+    from deepthort_local.intelligence_mode_fixtures import run_fixture as independent_fixture
+    for mode in MODE_ROOTS:
+        evidence=independent_fixture(mode)
+        assert evidence=={'mode':mode,'status':'passed','fixture_only':True}, evidence
+        print('Independent native operation fixture passed: '+mode,flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def dspy_smoke(*,formatter=None):
     import json
