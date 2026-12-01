@@ -353,6 +353,7 @@ def desktop_roadmap_authority_only(base,head):
 
 DEPENDENCY_TESTS=frozenset({'test_dependency_install.py','test_interface_acceptance.py','test_multimedia_install.py'})
 MAPPING[ROOT+'deepthort_local/dependency_install.py']=DEPENDENCY_TESTS
+MAPPING[ROOT+'install_desktop_dependencies.py']=DEPENDENCY_TESTS
 
 def desktop_dependency_signature(source):
     source=source.replace("('Install Dependencies',self._install_dependencies),",'')

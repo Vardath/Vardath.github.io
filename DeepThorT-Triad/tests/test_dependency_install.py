@@ -4,6 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from types import SimpleNamespace
+import subprocess
+from install_desktop_dependencies import GROUPS, group_pins, install_groups
 from deepthort_local.dependency_install import dependency_install_plan
 from deepthort_local.triad_profiles import RUNTIME_VERSION,runtime_path
 
@@ -21,6 +24,41 @@ class DependencyInstallTests(unittest.TestCase):
             self.assertEqual(dependency_install_plan(root)[0][:2],('download_model.py',('--intelligence-only',)))
             marker.write_text('broken','utf-8')
             self.assertEqual(dependency_install_plan(root)[0][:2],('download_model.py',('--runtime-only',)))
+
+    def test_desktop_dependency_groups_in_both_native_plans(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            expected=('install_desktop_dependencies.py',())
+            self.assertEqual(dependency_install_plan(root)[1][:2],expected)
+            exe=runtime_path(root);exe.parent.mkdir(parents=True);exe.touch()
+            (root/'runtime/openvino-verified.json').write_text(json.dumps({'version':RUNTIME_VERSION}),'utf-8')
+            self.assertEqual(dependency_install_plan(root)[1][:2],expected)
+
+    def test_group_manifest_pins_and_installs_only_missing_groups(self):
+        root=Path(__file__).resolve().parents[1]
+        for _,_,manifests,modules in GROUPS:
+            self.assertEqual(group_pins(root,manifests,modules).keys(),modules.keys())
+        calls=[]
+        def run(command,**kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=1 if len(calls)==1 else 0)
+        install_groups(root,run=run,python='desktop-python')
+        self.assertEqual(len(calls),5)
+        self.assertEqual(calls[1],['desktop-python','-m','pip','--isolated','install','--no-input','--only-binary=:all:',
+                                   '-r',str(root/'requirements-pdf-production.txt')])
+        self.assertTrue(all(c[0]=='desktop-python' for c in calls))
+
+    def test_one_failed_desktop_group_does_not_hide_other_checks(self):
+        root=Path(__file__).resolve().parents[1]
+        calls=[]
+        def run(command,**kwargs):
+            calls.append(command)
+            if len(calls)==1:return SimpleNamespace(returncode=1)
+            if len(calls)==2:raise subprocess.CalledProcessError(1,command)
+            return SimpleNamespace(returncode=0)
+        with self.assertRaisesRegex(RuntimeError,'PDF'):
+            install_groups(root,run=run,python='desktop-python')
+        self.assertEqual(len(calls),4)
 
     def test_desktop_wires_both_buttons_and_separate_completion(self):
         source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text('utf-8')
