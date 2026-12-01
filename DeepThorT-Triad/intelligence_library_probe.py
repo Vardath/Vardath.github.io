@@ -285,7 +285,10 @@ def smoke():
             ([['0','1'],['1','0']],['5','2'],['2','5']),
             ([['3']],['1'],['1/3'])):
         assert numerical_compare(expected,numerical_solve(matrix,rhs))=='verified'
-    print('All pinned intelligence libraries including native SciPy numerical checks executed successfully',flush=True)
+    from deepthort_local.intelligence_change_points import solve as change_solve
+    assert change_solve(['0']*12+['10']*12,{'count':1,'min_segment':4})=={'points':[12]}
+    assert change_solve(['5']*24,{'count':1,'min_segment':4})=={'points':[]}
+    print('All pinned intelligence libraries including ruptures executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -399,6 +402,10 @@ def main():
         from deepthort_local.intelligence_numerical import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['matrix'],data['rhs']),allow_nan=False),flush=True);return
+    if args==['--change-points']:
+        from deepthort_local.intelligence_change_points import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['values'],data['spec'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

@@ -29,3 +29,25 @@ class AnomalyTests(unittest.TestCase):
             (root/'data.csv').write_bytes(RAW+b'4\n')
             with self.assertRaises(ValueError):execute(root,plan)
             self.assertFalse((root/'later.json').exists())
+
+    def test_optional_change_points_preserve_iqr_and_row_identity(self):
+        from unittest.mock import patch
+        raw=b'value\n1\n1\n1\n1\n8\n8\n8\n8\n'
+        spec=dict(SPEC,change_points={'count':1,'min_segment':2})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'points':[4]}) as call:
+            result=analyze(raw,spec)
+            points=result.pop('change_points')
+            self.assertEqual(points['status'],'candidate_segmentation')
+            self.assertEqual(points['points'],[{'after_data_row':4,'next_data_row':5}])
+            self.assertEqual(result,analyze(raw,SPEC))
+            call.assert_called_once_with('--change-points',{'values':['1']*4+['8']*4,'spec':spec['change_points']},timeout=30)
+        for invalid in ([0],[7],[4,4],[True],['4']):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value={'points':invalid}):
+                self.assertEqual(analyze(raw,spec)['change_points']['status'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.assertEqual(analyze(raw,spec)['change_points']['status'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke') as call:
+            self.assertEqual(analyze(RAW,spec)['change_points']['status'],'missing_rows')
+            self.assertEqual(analyze(b'value\n2\n2\n2\n2\n2\n2\n',spec)['change_points']['status'],'constant_signal')
+            self.assertEqual(analyze(raw,dict(SPEC,change_points={'count':5,'min_segment':2}))['change_points']['status'],'insufficient_rows')
+            call.assert_not_called()
