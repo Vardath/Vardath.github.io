@@ -81,7 +81,17 @@ def smoke():
     assert checked_result(**ambiguous,result=solve(**ambiguous))['status']=='contingent'
     inconsistent={'facts':['a'],'rules':[{'then':None,'if':['a'],'unless':[]}],'query':'a'}
     assert solve(**inconsistent)=={'with_query':None,'without_query':None}
-    print('All pinned intelligence libraries including Clingo executed successfully',flush=True)
+    from deepthort_local.intelligence_sat import solve as sat_solve,checked_result as sat_check
+    def lit(atom,negated=False):return {'atom':atom,'negated':negated}
+    sat={'variables':['A','B'],'clauses':[[lit('A')],[lit('A',True),lit('B')]],'query':'B'}
+    assert sat_check(**sat,result=sat_solve(**sat))['status']=='entailed'
+    free=dict(sat,clauses=[])
+    assert sat_check(**free,result=sat_solve(**free))['status']=='contingent'
+    impossible=dict(sat,clauses=[[lit('A')],[lit('A',True)]])
+    assert sat_check(**impossible,result=sat_solve(**impossible))['status']=='inconsistent'
+    negative=dict(sat,clauses=[[lit('B',True)]])
+    assert sat_check(**negative,result=sat_solve(**negative))['status']=='negation_entailed'
+    print('All pinned intelligence libraries including Clingo and PySAT executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -131,6 +141,10 @@ def main():
         from deepthort_local.intelligence_defaults import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['facts'],data['rules'],data['query'])),flush=True);return
+    if args==['--boolean-constraints']:
+        from deepthort_local.intelligence_sat import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['variables'],data['clauses'],data['query'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

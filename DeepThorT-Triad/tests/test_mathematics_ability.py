@@ -110,6 +110,24 @@ class MathTests(unittest.TestCase):
         self.assertEqual(checked_result(**alternatives,result={'with_query':['a'],'without_query':['b']})['status'],'contingent')
         with self.assertRaises(ValueError):calculate({'default_logic':dict(spec,rules=[{'raw':'arbitrary'}])})
 
+    def test_boolean_constraints_check_exact_witness_and_cross_check(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_sat import checked_result
+        spec={'variables':['A','B'],'clauses':[[{'atom':'A','negated':False}],
+              [{'atom':'A','negated':True},{'atom':'B','negated':False}]],'query':'B'}
+        good={'witnesses':{'with_query':{'A':True,'B':True},'without_query':None},'cross_checked_with_z3':True}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            result=calculate({'boolean_constraints':spec})['result']
+            self.assertEqual(result['status'],'entailed')
+            self.assertFalse(result['formal_unsat_certificate_verified'])
+            self.assertFalse(result['authority'])
+            run.assert_called_once_with('--boolean-constraints',spec)
+        bad=dict(good,witnesses={'with_query':{'A':False,'B':True},'without_query':None})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=bad):
+            with self.assertRaisesRegex(ValueError,'Boolean witness'):calculate({'boolean_constraints':spec})
+        with self.assertRaises(ValueError):checked_result(**spec,result=dict(good,cross_checked_with_z3=False))
+        with self.assertRaises(ValueError):calculate({'boolean_constraints':dict(spec,clauses=[[{'atom':'unknown','negated':False}]])})
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
