@@ -4,6 +4,7 @@ Typed, enumerated unit identifiers only. The host's exact rational result is
 canonical; floating native calculations provide an independent check.
 """
 from fractions import Fraction
+from functools import lru_cache
 from importlib.metadata import version
 import math
 
@@ -47,13 +48,18 @@ def expected(value,source,target):
     result=(magnitude*a[1]+a[2]-b[2])/b[1]
     return {'status':'converted','exact_value':str(result),'unit':target,'dimension':a[0]}
 
+@lru_cache(maxsize=1)
+def _registry():
+    from pint import UnitRegistry
+    return UnitRegistry(cache_folder=None)
+
 def solve(value,source,target):
     from .mathematics import number
     baseline=expected(value,source,target)
     pins={'Pint':'0.24.4','flexcache':'0.3','flexparser':'0.4','platformdirs':'4.4.0'}
     if any(version(k)!=v for k,v in pins.items()):raise RuntimeError('Unexpected unit library version')
-    from pint import UnitRegistry,DimensionalityError
-    registry=UnitRegistry(cache_folder=None)
+    from pint import DimensionalityError
+    registry=_registry()
     # Absolute temperatures and temperature differences are separate typed
     # quantities; a kelvin difference must not silently become an absolute.
     if {UNITS[source][0],UNITS[target][0]}=={'temperature','temperature_difference'}:
