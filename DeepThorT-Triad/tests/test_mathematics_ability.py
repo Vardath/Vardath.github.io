@@ -170,6 +170,28 @@ class MathTests(unittest.TestCase):
                     dict(spec,query='unknown')):
             with self.assertRaises(ValueError):calculate({'datalog_query':bad})
 
+    def test_typed_action_planning_and_independent_replay(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_planning import validate,distance
+        spec={'facts':['raw','built','tested'],'initial':['raw'],'goal':['tested'],
+              'actions':[{'name':'build','requires':['raw'],'adds':['built'],'removes':['raw']},
+                         {'name':'test','requires':['built'],'adds':['tested'],'removes':[]}]}
+        self.assertEqual(distance(spec['initial'],spec['goal'],validate(**spec)),2)
+        self.assertIsNone(distance(spec['initial'],spec['goal'],{}))
+        good={'plan':['build','test'],'final_facts':['built','tested'],'minimum_steps':2,
+              'independent_distance_checked':True}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            result=calculate({'action_plan':spec})['result']
+            self.assertEqual(result['status'],'goal_reached')
+            self.assertFalse(result['authority'])
+            self.assertFalse(result['claims_verified'])
+            run.assert_called_once_with('--action-plan',spec)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(good,plan=['test','build'])):
+            with self.assertRaisesRegex(ValueError,'prerequisite'):calculate({'action_plan':spec})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(good,final_facts=['invented'])):
+            with self.assertRaisesRegex(ValueError,'Final state'):calculate({'action_plan':spec})
+        with self.assertRaises(ValueError):validate(**dict(spec,goal=['undeclared']))
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
