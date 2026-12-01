@@ -60,3 +60,21 @@ class RecallRankingTests(unittest.TestCase):
         with patch('deepthort_local.intelligence_runtime.invoke') as run:
             self.assertEqual(ranked_candidates('focus',rows[:1]),(rows[:1],'not_applicable'))
             run.assert_not_called()
+
+class LinguisticSourceTests(unittest.TestCase):
+    def test_exact_source_offsets_and_sentence_boundaries(self):
+        from deepthort_local.intelligence_linguistic import checked
+        text="Keep A. Then B."
+        def span(a,b):return {'start':a,'end':b,'text':text[a:b]}
+        receipt={'tokens':[span(0,4),span(5,6),span(6,7),span(8,12),span(13,14),span(14,15)],
+                 'sentences':[span(0,7),span(8,15)]}
+        result=checked(text,receipt)
+        self.assertTrue(result['source_offsets_verified'])
+        self.assertFalse(result['semantic_identity_verified'])
+        self.assertFalse(result['model_loaded'])
+        with self.assertRaises(ValueError):
+            checked(text,dict(receipt,tokens=receipt['tokens'][1:]))
+        with self.assertRaises(ValueError):
+            checked(text,dict(receipt,tokens=[dict(receipt['tokens'][0],text='Fake')]+receipt['tokens'][1:]))
+        with self.assertRaises(ValueError):
+            checked(text,dict(receipt,sentences=[span(0,2),span(2,15)]))
