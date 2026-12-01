@@ -30,7 +30,16 @@ def smoke():
     value=examine(['A','B','C'],[('R1','A','B'),('R2','B','C')])
     if value!={'status':'consistent','feasible_order':['A','B','C']}:
         raise RuntimeError('Z3 exact feasible precedence probe failed')
-    print('GEPA optimizer and Z3 symbolic solver executed successfully',flush=True)
+    from deepthort_local.mathematical_reasoning import solve_linear
+    from deepthort_local.graph_reasoning import relationships
+    assert version('sympy')=='1.14.0' and version('mpmath')=='1.3.0' and version('networkx')=='3.5'
+    assert solve_linear([[2,1],[1,-1]],[5,1])=={'status':'unique','values':['2','1'],'verified_by_substitution':True}
+    assert solve_linear([[1],[1]],[1,2])=={'status':'inconsistent'}
+    assert solve_linear([[1,1]],[1])['status']=='underdetermined'
+    graph=relationships(['A','B','C','D'],[['A','B'],['B','C']],'A','C')
+    assert graph['path']==['A','B','C'] and graph['reachable']==['B','C'] and graph['acyclic']
+    assert relationships(['A','B'],[],'A','B')['status']=='no_path'
+    print('GEPA, Z3, SymPy/mpmath and NetworkX executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -40,6 +49,14 @@ def main():
         from deepthort_local.symbolic_reasoning import examine
         data=json.load(sys.stdin)
         print(json.dumps(examine(data['tasks'],data['requirements'])),flush=True);return
+    if args==['--mathematical']:
+        from deepthort_local.mathematical_reasoning import solve_linear
+        data=json.load(sys.stdin)
+        print(json.dumps(solve_linear(data['coefficients'],data['constants'])),flush=True);return
+    if args==['--relationships']:
+        from deepthort_local.graph_reasoning import relationships
+        data=json.load(sys.stdin)
+        print(json.dumps(relationships(data['nodes'],data['edges'],data['source'],data['target'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
@@ -49,5 +66,5 @@ def main():
         target=folder/'evaluation.json'
         with target.open('x',encoding='utf-8') as out:json.dump(result,out,ensure_ascii=False,indent=2)
         return
-    raise SystemExit('Use --smoke, --symbolic or --evaluate ROLE FOLDER')
+    raise SystemExit('Use --smoke, --symbolic, --mathematical, --relationships or --evaluate ROLE FOLDER')
 if __name__=='__main__':main()

@@ -6,7 +6,8 @@ from .triad_profiles import ROOT,runtime_path
 
 GEPA_VERSION='0.1.4'
 Z3_VERSION='4.16.0.0'
-RECEIPT={'schema':'triad-intelligence-plugins-v2','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,'mode':'local-callable-only'}
+RECEIPT={'schema':'triad-intelligence-plugins-v3','gepa':GEPA_VERSION,'z3-solver':Z3_VERSION,
+         'sympy':'1.14.0','mpmath':'1.3.0','networkx':'3.5','mode':'local-callable-only'}
 
 def installed(root=ROOT):
     root=Path(root)
