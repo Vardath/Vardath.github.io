@@ -258,6 +258,24 @@ class MathTests(unittest.TestCase):
             self.assertEqual(result['finish'],10)
         with self.assertRaises(ValueError):calculate({'resource_simulation':dict(scenario,optimize='yes')})
 
+    def test_capacity_study_pareto_reference_and_prepared_native_comparator(self):
+        from deepthort_local.intelligence_capacity_study import pareto_indices,pymoo_indices
+        rows=[{'capacity':1,'finish':2**60+1,'total_wait':9},
+              {'capacity':2,'finish':2**60,'total_wait':8},
+              {'capacity':3,'finish':2**60,'total_wait':8},
+              {'capacity':4,'finish':2**60-1,'total_wait':7}]
+        self.assertEqual(pareto_indices(rows),[0,1,3])
+        def compare(ranked):
+            self.assertEqual(ranked,[[0,2,2],[1,1,1],[2,1,1],[3,0,0]])
+            return [3,0,1]
+        self.assertEqual(pymoo_indices(rows,sorter=compare),[0,1,3])
+        for invalid in ([0,1,2,3],[0,1],[0,0,1,3]):
+            with self.assertRaisesRegex(ValueError,'disagrees'):
+                pymoo_indices(rows,sorter=lambda _values:invalid)
+        self.assertEqual(pareto_indices([]),[])
+        with self.assertRaises(ValueError):
+            pareto_indices([{'capacity':1,'finish':True,'total_wait':0}])
+
     def test_optional_capacity_study_uses_exact_deadline_and_candidate_replay(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_capacity_study import checked,measurements,parameters
@@ -271,6 +289,9 @@ class MathTests(unittest.TestCase):
             result=calculate({'resource_simulation':dict(scenario,capacity_study=study)})['result']
             self.assertEqual(result['capacity_study']['selected']['capacity'],2)
             self.assertFalse(result['capacity_study']['authority'])
+            self.assertEqual(result['capacity_study']['pareto_backend'],'exact_reference')
+            self.assertEqual(result['capacity_study']['pareto_objectives'],['capacity','finish','total_wait'])
+            self.assertEqual(result['capacity_study']['pareto_front'],receipt['trials'])
             self.assertEqual(run.call_args.args[0],'--capacity-study')
         self.assertEqual(checked(**scenario,spec=dict(study,deadline=7),receipt=receipt)['status'],'deadline_unmet')
         with self.assertRaises(ValueError):checked(**scenario,spec=study,receipt={'trials':receipt['trials'][:-1]})

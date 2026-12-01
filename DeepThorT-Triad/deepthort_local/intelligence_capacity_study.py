@@ -22,6 +22,53 @@ def measurements(capacity,jobs):
     report=expected(capacity,jobs)
     return {'capacity':capacity,'finish':report['finish'],'total_wait':report['total_wait']}
 
+OBJECTIVES=('capacity','finish','total_wait')
+
+def objective_vectors(rows):
+    """Keep integer objective ordering exact, including beyond float precision."""
+    vectors=[]
+    for row in rows:
+        values=tuple(row[key] for key in OBJECTIVES)
+        if any(type(value) is not int or value<0 for value in values):
+            raise ValueError('Expected nonnegative integer objectives')
+        vectors.append(values)
+    return vectors
+
+def pareto_indices(rows):
+    """Reference nondominated set: all three objectives are minimised."""
+    vectors=objective_vectors(rows)
+    return [i for i,a in enumerate(vectors)
+            if not any(all(x<=y for x,y in zip(b,a))
+                       and any(x<y for x,y in zip(b,a)) for b in vectors)]
+
+def pymoo_indices(rows, *, sorter=None):
+    """Prepared R-L18 backend; not called by production until dependency lock.
+
+    Replace each objective by its exact ordinal rank. This preserves
+    dominance without rounding large integer durations into float ties.
+    Independently verify the candidate front before returning it.
+    """
+    from operator import index
+    vectors=objective_vectors(rows)
+    if not vectors:return []
+    columns=list(zip(*vectors))
+    ranks=[{value:rank for rank,value in enumerate(sorted(set(column)))} for column in columns]
+    ranked=[[rank[value] for rank,value in zip(ranks,row)] for row in vectors]
+    if sorter is None:
+        if version('pymoo')!='0.6.2':raise RuntimeError('Unexpected pymoo version')
+        import numpy as np
+        from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
+        sorter=lambda values:NonDominatedSorting().do(np.asarray(values,dtype=np.int64),
+                                                       only_non_dominated_front=True)
+    observed=[]
+    for value in sorter(ranked):
+        if isinstance(value,bool):raise ValueError('Invalid Pareto index')
+        observed.append(index(value))
+    expected_indices=pareto_indices(rows)
+    if sorted(observed)!=expected_indices:
+        raise ValueError('Pymoo front disagrees with exact dominance reference')
+    return expected_indices
+
 def checked(capacity,jobs,spec,receipt):
     choices,deadline=parameters(capacity,jobs,spec)
     rows=[measurements(c,jobs) for c in choices]
@@ -35,6 +82,8 @@ def checked(capacity,jobs,spec,receipt):
     feasible=[row for row in rows if row['finish']<=deadline]
     return {'status':'deadline_met' if feasible else 'deadline_unmet',
             'deadline':deadline,'trials':rows,'selected':feasible[0] if feasible else None,
+            'pareto_front':[rows[i] for i in pareto_indices(rows)],
+            'pareto_objectives':list(OBJECTIVES),'pareto_backend':'exact_reference',
             'all_supplied_candidates_checked':True,'assumptions_only':True,'authority':False}
 
 def solve(capacity,jobs,spec):
