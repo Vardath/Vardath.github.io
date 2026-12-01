@@ -61,6 +61,8 @@ def calculate(spec):
         return default_logic(spec['default_logic'])
     if set(spec)=={'boolean_constraints'}:
         return boolean_constraints(spec['boolean_constraints'])
+    if set(spec)=={'relational_query'}:
+        return relational_query(spec['relational_query'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -172,6 +174,20 @@ def boolean_constraints(spec):
     actual=invoke('--boolean-constraints',spec)
     return {'kind':'boolean_constraints','library':'PySAT + Z3','result':checked_result(**spec,result=actual)}
 
+def relational_query(spec):
+    """Verify complete finite relation joins against the independent host result."""
+    if not isinstance(spec,dict) or set(spec)!={'relations','goals','select'}:
+        raise ValueError('Expected relations, goals and selected variables')
+    from deepthort_local.intelligence_relational import expected,validate
+    from deepthort_local.intelligence_runtime import invoke
+    validate(**spec)
+    actual=invoke('--relational-query',spec)
+    verified=expected(**spec)
+    if json.dumps(actual,sort_keys=True,allow_nan=False)!=json.dumps(verified,sort_keys=True,allow_nan=False):
+        raise ValueError('Relational query failed independent join verification')
+    return {'kind':'relational_query','library':'miniKanren','result':actual,
+            'claims_verified':False,'authority':False}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
@@ -183,6 +199,8 @@ def checked(spec):
     Default negation is absence in a stable model, not observed falsity.
     boolean_constraints: variables (names), clauses (AND of OR lists of
     {"atom":"name","negated":false} literals), query (known variable).
+    relational_query: finite named relation tuple lists, conjunctive goals with
+    relation and terms (strings or var objects), select (bound variable names).
     No arbitrary code or assumed truth.
     """
     calculate(spec);return spec

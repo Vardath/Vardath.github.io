@@ -91,7 +91,17 @@ def smoke():
     assert sat_check(**impossible,result=sat_solve(**impossible))['status']=='inconsistent'
     negative=dict(sat,clauses=[[lit('B',True)]])
     assert sat_check(**negative,result=sat_solve(**negative))['status']=='negation_entailed'
-    print('All pinned intelligence libraries including Clingo and PySAT executed successfully',flush=True)
+    from deepthort_local.intelligence_relational import solve as relational_solve,expected as relational_expected
+    query={'relations':{'owns':[['Alice','ship'],['Bob','station']], 'located':[['ship','sector'],['station','other']]},
+           'goals':[{'relation':'owns','terms':[{'var':'owner'},{'var':'asset'}]},
+                    {'relation':'located','terms':[{'var':'asset'},'sector']}],'select':['owner','asset']}
+    assert relational_solve(**query)==relational_expected(**query)=={'columns':['owner','asset'],'rows':[['Alice','ship']]}
+    empty=dict(query,relations=dict(query['relations'],located=[]))
+    assert relational_solve(**empty)==relational_expected(**empty)=={'columns':['owner','asset'],'rows':[]}
+    repeated={'relations':{'pair':[['A','B'],['A','A']]},
+              'goals':[{'relation':'pair','terms':[{'var':'x'},{'var':'x'}]}],'select':['x']}
+    assert relational_solve(**repeated)==relational_expected(**repeated)=={'columns':['x'],'rows':[['A']]}
+    print('All pinned intelligence libraries including miniKanren executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -145,6 +155,10 @@ def main():
         from deepthort_local.intelligence_sat import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['variables'],data['clauses'],data['query'])),flush=True);return
+    if args==['--relational-query']:
+        from deepthort_local.intelligence_relational import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['relations'],data['goals'],data['select'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
