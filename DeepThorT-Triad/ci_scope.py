@@ -63,7 +63,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
     'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_simulation.py',
-    'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_refactoring.py',
+    'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
     'deepthort_local/recall_ranking.py','deepthort_local/rule_reasoning.py',
     'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
     'deepthort_local/graph_reasoning.py')}
@@ -90,6 +90,9 @@ for name,tests in {
     'self_regression':('test_self_regression_ability.py','test_self_investigation_v72.py','test_self_installation_ability.py'),
     'intelligence_refactoring':('test_code_refactoring_ability.py','test_chat_action_router.py'),
     'code_refactoring':('test_code_refactoring_ability.py','test_chat_action_router.py'),
+    'intelligence_structural_source':('test_repository_code_formats_v61.py','test_repository_formats_v61.py','test_repository_index_v61.py','test_repository_impact_v61.py','test_agent_repository_tools_v61.py'),
+    'repository_code_formats':('test_repository_code_formats_v61.py','test_repository_formats_v61.py','test_repository_index_v61.py','test_repository_impact_v61.py','test_agent_repository_tools_v61.py'),
+    'repository_index':('test_repository_code_formats_v61.py','test_repository_formats_v61.py','test_repository_index_v61.py','test_repository_impact_v61.py','test_agent_repository_tools_v61.py'),
     'scheduled_tasks':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'scheduled_tasks_dialog':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'memory_governor':('test_memory_governor_v21.py','test_live_memory_v22.py','test_memory_observer_v36.py','test_memory_advice_v55.py','test_latest_acceptance_v53.py'),

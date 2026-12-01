@@ -183,7 +183,21 @@ def smoke():
     locations=[{'line':5,'utf8_column':4},{'line':6,'utf8_column':len('    return len("é") + '.encode('utf-8'))}]
     wanted=original.replace('    total = x','    result = x').replace('+ total  # total','+ result  # total')
     assert cst_solve(original,'total','result',locations)=={'source':wanted,'matched':2}
-    print('All pinned intelligence libraries including Hypothesis and LibCST executed successfully',flush=True)
+    from deepthort_local.intelligence_structural_source import solve as structural_solve,checked as structural_check
+    source='const text = `function fake() {}`;\nfunction real() { return buy(3); }\n'
+    parsed=structural_solve(source,'.js')
+    assert {'name':'real','kind':'js_function','line':2,'signature':'js_function real'} in parsed['symbols']
+    assert {'name':'buy','line':2} in parsed['references']
+    assert not any(x['name']=='fake' for x in parsed['symbols'])
+    assert structural_check(source,'.js',parsed)['parse']=='js_ast_grep'
+    crlf_source=source.replace('\n','\r\n')
+    assert structural_solve(crlf_source,'.js')==parsed
+    assert structural_check(crlf_source,'.js',parsed)['parse']=='js_ast_grep'
+    ts='interface Trade { amount: number; }\nfunction buy(amount: number) { return amount; }'
+    assert any(x['name']=='Trade' for x in structural_solve(ts,'.ts')['symbols'])
+    cs='public class Market { public int Buy(int amount) { return amount; } }'
+    assert any(x['name']=='Buy' for x in structural_solve(cs,'.cs')['symbols'])
+    print('All pinned intelligence libraries including LibCST and ast-grep executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -273,6 +287,10 @@ def main():
         from deepthort_local.intelligence_refactoring import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['source'],data['old'],data['new'],data['locations'])),flush=True);return
+    if args==['--structural-source']:
+        from deepthort_local.intelligence_structural_source import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['source'],data['suffix'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
