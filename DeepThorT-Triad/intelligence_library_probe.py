@@ -210,7 +210,23 @@ def smoke():
     vector_rows=[{'id':'same','vector':[1.,0.]},{'id':'orthogonal','vector':[0.,1.]},{'id':'opposite','vector':[-1.,0.]}]
     vector_result=vector_solve([1.,0.],vector_rows)
     assert vector_check([1.,0.],vector_rows,vector_result)==['same','orthogonal','opposite']
-    print('All pinned intelligence libraries including pySHACL and sqlite-vec executed successfully',flush=True)
+    from deepthort_local.intelligence_units import solve as unit_solve,expected as unit_expected,UNITS
+    from fractions import Fraction
+    import math
+    # Check every declared native unit spelling against its exact SI factor,
+    # including affine temperatures, compound units, and incompatible dimensions.
+    canonical={}
+    for unit,info in UNITS.items():canonical.setdefault(info[0],unit)
+    for unit,info in UNITS.items():
+        target=canonical[info[0]]
+        for value in ('0','1','-40','123/7'):
+            wanted=unit_expected(value,unit,target)
+            native=unit_solve(value,unit,target)
+            assert native['status']=='converted'
+            assert math.isclose(native['magnitude'],float(Fraction(wanted['exact_value'])),rel_tol=2e-12,abs_tol=1e-9)
+    assert unit_solve('1','kg','m')=={'status':'incompatible_dimensions'}
+    assert unit_solve('1','K','delta_degC')=={'status':'incompatible_dimensions'}
+    print('All pinned intelligence libraries including sqlite-vec and Pint executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -312,6 +328,10 @@ def main():
         from deepthort_local.intelligence_vector_search import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['query'],data['records'])),flush=True);return
+    if args==['--unit-conversion']:
+        from deepthort_local.intelligence_units import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['value'],data['source'],data['target'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

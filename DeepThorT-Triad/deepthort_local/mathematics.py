@@ -69,6 +69,8 @@ def calculate(spec):
         return action_plan(spec['action_plan'])
     if set(spec)=={'resource_simulation'}:
         return resource_simulation(spec['resource_simulation'])
+    if set(spec)=={'unit_conversion'}:
+        return unit_conversion(spec['unit_conversion'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -224,6 +226,12 @@ def resource_simulation(spec):
     actual=invoke('--resource-simulation',spec)
     return {'kind':'resource_simulation','library':'SimPy','result':checked_result(**spec,result=actual)}
 
+def unit_conversion(spec):
+    if not isinstance(spec,dict) or set(spec)!={'value','source','target'}:
+        raise ValueError('Expected rational value and source/target units')
+    from deepthort_local.intelligence_units import verified
+    return {'kind':'unit_conversion','result':verified(**spec)}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
@@ -244,6 +252,8 @@ def checked(spec):
     requires, adds, removes (declared fact lists); supplied domain only.
     resource_simulation: capacity (positive integer), jobs with unique name,
     arrival (nonnegative integer), duration (positive integer), FIFO model.
+    unit_conversion: value (exact rational string), source and target unit IDs;
+    SI, common imperial, compound speed/area/volume and absolute/delta temperature.
     No arbitrary code or assumed truth.
     """
     calculate(spec);return spec

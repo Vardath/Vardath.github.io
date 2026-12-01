@@ -211,6 +211,25 @@ class MathTests(unittest.TestCase):
         with self.assertRaises(ValueError):expected(0,jobs)
         with self.assertRaises(ValueError):expected(1,jobs+jobs)
 
+    def test_native_units_exact_rational_and_incompatible_dimensions(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_units import expected
+        spec={'value':'72','source':'km/h','target':'m/s'}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'status':'converted','magnitude':20.}) as run:
+            result=calculate({'unit_conversion':spec})['result']
+            self.assertEqual(result['exact_value'],'20')
+            self.assertTrue(result['independent_rational_check'])
+            self.assertFalse(result['physical_feasibility_verified'])
+            run.assert_called_once_with('--unit-conversion',spec)
+        self.assertEqual(expected('32','degF','degC')['exact_value'],'0')
+        self.assertEqual(expected('0','degC','K')['exact_value'],'5463/20')
+        self.assertEqual(expected('9','delta_degF','delta_degC')['exact_value'],'5')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'status':'converted','magnitude':21.}):
+            with self.assertRaisesRegex(ValueError,'independent rational'):calculate({'unit_conversion':spec})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'status':'incompatible_dimensions'}):
+            self.assertEqual(calculate({'unit_conversion':dict(spec,source='kg')})['result']['status'],'incompatible_dimensions')
+        with self.assertRaises(ValueError):expected('1','arbitrary expression','m')
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
