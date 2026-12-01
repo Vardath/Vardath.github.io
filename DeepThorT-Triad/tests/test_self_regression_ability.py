@@ -34,6 +34,22 @@ class RegressionTests(unittest.TestCase):
             self.assertFalse(result['regression']['installation_authorized'])
             self.assertEqual(target.read_text('utf8'),BASE)
             self.assertIsNone(investigation.run_once(root,state,client,lambda:False))
+    def test_independent_property_counterexample_replay(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_counterexamples import witness,search
+        weak="def _cross_allowed(row):\n    return row.get('mode')=='draft_plan' and row.get('project')=='example'"
+        self.assertTrue(all(x['passed'] for x in m.outcomes(weak)))
+        row={'mode':'draft_plan','project':'other'}
+        observed=witness(weak,row)
+        self.assertFalse(observed['passed'])
+        result={'status':'counterexample_found','witness':observed}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=result):
+            self.assertEqual(search(weak),dict(result,exhaustive=False))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=result):
+            self.assertEqual(search(FIX)['status'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.assertEqual(search(FIX)['status'],'unavailable')
+
     def test_never_claim_python_runtime(self):
         self.assertFalse(all(x['passed'] for x in m.outcomes("def _cross_allowed(row):\n    return True")))
 if __name__=='__main__':unittest.main()
