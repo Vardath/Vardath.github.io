@@ -114,11 +114,7 @@ def pgmpy_probability_rows(table):
     return [[float(1-p) for p in table],[float(p) for p in table]]
 
 def solve_pgmpy(spec):
-    """Prepared local variable-elimination comparator; not yet dispatched.
-
-    The existing rational reference remains authoritative. This adapter is
-    activated only after reviewed pinned dependency closure and native smoke.
-    """
+    """Local variable-elimination comparator with exact rational verification."""
     model,order,evidence,query=validate(spec)
     expected=exact(spec)
     if expected is None:return {'status':'impossible_evidence'}
@@ -141,4 +137,21 @@ def solve_pgmpy(spec):
         posterior=float(factor.values[1])
     receipt={'status':'conditional','posterior':posterior}
     checked(spec,receipt)
+    return receipt
+
+
+def checked_backends(spec,receipt):
+    """Both native results must independently agree with the exact reference."""
+    if not isinstance(receipt,dict) or set(receipt)!={'pyagrum','pgmpy'}:
+        raise ValueError('Missing independent Bayesian backend receipts')
+    primary=checked(spec,receipt['pyagrum'])
+    secondary=checked(spec,receipt['pgmpy'])
+    if primary!=secondary:raise ValueError('Bayesian backends disagree')
+    return dict(primary,verified_backends=['pyAgrum','pgmpy'] if primary['status']=='conditional' else [],
+                independent_exact_check=True)
+
+def solve_backends(spec):
+    """Use the existing local route; never infer probabilities or causal facts."""
+    receipt={'pyagrum':solve(spec),'pgmpy':solve_pgmpy(spec)}
+    checked_backends(spec,receipt)
     return receipt

@@ -278,20 +278,27 @@ class MathTests(unittest.TestCase):
 
     def test_bayesian_query_checks_native_posterior_and_supplied_assumptions(self):
         from unittest.mock import patch
-        from deepthort_local.intelligence_bayesian import checked,exact,validate
+        from deepthort_local.intelligence_bayesian import checked,checked_backends,exact,validate
         from fractions import Fraction
         spec={'nodes':[{'name':'fault','parents':[],'p_true':['1/10']},
                        {'name':'signal','parents':['fault'],'p_true':['1/5','4/5']}],
               'evidence':{'signal':1},'query':'fault'}
         self.assertEqual(exact(spec),Fraction(4,13))
-        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'status':'conditional','posterior':4/13}) as run:
+        native={'status':'conditional','posterior':4/13}
+        paired={'pyagrum':native,'pgmpy':native}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=paired) as run:
             result=calculate({'bayesian_query':spec})['result']
             self.assertEqual(result['posterior'],'4/13')
+            self.assertEqual(result['verified_backends'],['pyAgrum','pgmpy'])
             self.assertTrue(result['assumptions_only'])
             self.assertFalse(result['causal_claim_verified'])
             run.assert_called_once_with('--bayesian-query',spec)
         with self.assertRaisesRegex(ValueError,'disagrees'):
             checked(spec,{'status':'conditional','posterior':0.99})
+        with self.assertRaisesRegex(ValueError,'disagrees'):
+            checked_backends(spec,dict(paired,pgmpy={'status':'conditional','posterior':.99}))
+        with self.assertRaisesRegex(ValueError,'Missing independent'):
+            checked_backends(spec,{'pyagrum':native})
         with self.assertRaises(ValueError):validate(dict(spec,evidence={'signal':True}))
         with self.assertRaises(ValueError):validate(dict(spec,nodes=[{'name':'fault','parents':['signal'],'p_true':['0','1']},spec['nodes'][1]]))
         with self.assertRaises(ValueError):validate(dict(spec,nodes=[dict(spec['nodes'][0],p_true=['2']),spec['nodes'][1]]))
@@ -299,6 +306,8 @@ class MathTests(unittest.TestCase):
                     'evidence':{'fault':1},'query':'fault'}
         self.assertIsNone(exact(impossible))
         self.assertEqual(checked(impossible,{'status':'impossible_evidence'})['status'],'impossible_evidence')
+        zero={'status':'impossible_evidence'}
+        self.assertEqual(checked_backends(impossible,{'pyagrum':zero,'pgmpy':zero})['verified_backends'],[])
 
     def test_pgmpy_prepared_binary_cpd_order_and_impossible_evidence(self):
         from fractions import Fraction
