@@ -17,13 +17,17 @@ EXTRA=('executable','.exe')
 MAX_LOG=1024*1024
 
 def checked(s):
-    if not isinstance(s,dict) or set(s)!={'executable','window_title','window_class','control_id','text'} or not isinstance(s['executable'],str):
+    required={'executable','window_title','window_class','control_id','text'}
+    if not isinstance(s,dict) or not required<=set(s) or set(s)-required-{'container_ids'} or not isinstance(s['executable'],str):
         raise ValueError('Choose exact project executable, window title/class, Edit ID and literal text')
     for k,limit in (('window_title',160),('window_class',120),('text',120)):
         v=s[k]
         if not isinstance(v,str) or not 1<=len(v)<=limit or any(not 32<=ord(c)<=126 for c in v):
             raise ValueError('Use bounded printable ASCII values')
     if type(s['control_id']) is not int or not 1<=s['control_id']<=65535:raise ValueError('Use exact positive control ID')
+    containers=s.get('container_ids',[])
+    if not isinstance(containers,list) or any(type(i) is not int or not 1<=i<=65535 for i in containers):
+        raise ValueError('Use exact positive IDs for each nested parent control')
     return s
 
 class Windows:
@@ -61,6 +65,31 @@ class Windows:
         if not fn(self.u,'EnumWindows',[cbtype,ctypes.c_ssize_t],w.BOOL)(visit,0):raise ValueError('Window enumeration failed')
         if len(rows)>1:raise ValueError('Ambiguous reviewed window')
         return rows[0] if rows else None
+    def direct_child(self,parent,pid,ident):
+        if self.pid(parent)!=pid:raise ValueError('Parent identity changed')
+        rows=[]
+        cbtype=ctypes.WINFUNCTYPE(w.BOOL,w.HWND,ctypes.c_ssize_t)
+        @cbtype
+        def visit(hwnd,_):
+            try:
+                if self.parent(hwnd)==parent and self.pid(hwnd)==pid and self.control_id(hwnd)==ident:
+                    rows.append(hwnd)
+            except ValueError:pass
+            return True
+        fn(self.u,'EnumChildWindows',[w.HWND,cbtype,ctypes.c_ssize_t],w.BOOL)(parent,visit,0)
+        if len(rows)!=1 or self.child(parent,ident)!=rows[0]:
+            raise ValueError('Exact unique direct child control required')
+        return rows[0]
+    def resolve_chain(self,top,pid,containers,ident):
+        parent=top;chain=[];seen={top}
+        for cid in [*containers,ident]:
+            child=self.direct_child(parent,pid,cid)
+            if child in seen:raise ValueError('Cyclic control hierarchy')
+            chain.append({'handle':int(child),'parent':int(parent),'control_id':cid})
+            seen.add(child);parent=child
+        if self.edit(chain[-1]['parent'],pid,ident)!=chain[-1]['handle']:
+            raise ValueError('Reviewed Edit control changed')
+        return chain
     def edit(self,parent,pid,ident):
         if self.pid(parent)!=pid:raise ValueError('Parent identity changed')
         hwnd=self.child(parent,ident)
@@ -91,7 +120,7 @@ class Windows:
 def validate(root,plan):return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json',extra=EXTRA)
 def review(root,source,output,exclude=()):
     plan,s=guard.review(root,source,output,exclude,schema=SCHEMA,checked=checked,output_suffix='.json',extra=EXTRA)
-    return plan,dict(s,scope='Launch the exact trusted project executable in a fresh capped child process. On its uniquely matching visible top-level window, set one exact direct standard Edit control and verify literal readback. May display a window and trigger application side effects; executable runs with your user permissions. No existing applications, passwords, global input, arbitrary commands or clicks. Close the entire child scope afterward. Not a security sandbox.')
+    return plan,dict(s,scope='Launch the exact trusted project executable in a fresh capped child process. On its uniquely matching visible top-level window, follow optional exact container_ids (direct-child IDs at each nesting level), set one exact standard Edit control and verify literal readback. May display a window and trigger application side effects; executable runs with your user permissions. No existing applications, passwords, global input, arbitrary commands or clicks. Close the entire child scope afterward. Not a security sandbox.')
 
 def operate(s,exe,stage,plan):
     from deepthort_local.triad_job import verify_root_cap,child_server
@@ -111,8 +140,18 @@ def operate(s,exe,stage,plan):
             time.sleep(.25)
         verify_guards(plan['guards'])
         if backend.matching(pid,s['window_title'],s['window_class'])!=hwnd:raise ValueError('Window changed')
-        backend.set_text(hwnd,pid,s['control_id'],s['text'],still_owned=lambda p:alive() and alive.member(p))
+        containers=s.get('container_ids',[])
+        chain=backend.resolve_chain(hwnd,pid,containers,s['control_id'])
+        from deepthort_local.intelligence_windows_controls import corroborate
+        structural_status=corroborate(pid,int(hwnd),chain)
+        def still_owned(p):
+            return (alive() and alive.member(p)
+                    and backend.matching(pid,s['window_title'],s['window_class'])==hwnd
+                    and backend.resolve_chain(hwnd,pid,containers,s['control_id'])==chain)
+        verify_guards(plan['guards'])
+        backend.set_text(chain[-1]['parent'],pid,s['control_id'],s['text'],still_owned=still_owned)
     return {'literal_readback_verified':True,'control_class':'Edit','control_id':s['control_id'],
+            'container_ids':containers,'control_identity_status':structural_status,
             'characters':len(s['text']),'global_input_used':False,'external_application_controlled':True,
             'application_task_success_verified':False,'cleanup_scope_closed':True,'shared_root_cap_verified':True}
 

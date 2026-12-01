@@ -254,7 +254,32 @@ def smoke():
     comparison=rank('engine ship',[{'id':'A','observation':''},{'id':'B','observation':'ship ship engine'},{'id':'C','observation':'engine'}])
     assert comparison['sparse_comparison']=='verified' and comparison['order'][0]=='B'
     assert rank('fonetic',phonetic)['sparse_comparison']=='verified'
-    print('All pinned intelligence libraries including Coverage.py and BM25s executed successfully',flush=True)
+    if sys.platform=='win32':
+        from deepthort_local.intelligence_windows_controls import solve as control_solve
+        from deepthort_local.gui_operation import Windows
+        import os
+        import win32gui
+        import win32con
+        # Hidden, local, disposable built-in controls; no external app or global input.
+        handles=[]
+        try:
+            top=win32gui.CreateWindow('Static','',win32con.WS_OVERLAPPED,0,0,100,100,0,0,0,None)
+            handles.append(top)
+            container=win32gui.CreateWindow('Static','',win32con.WS_CHILD,0,0,90,90,top,101,0,None)
+            handles.append(container)
+            edit=win32gui.CreateWindow('Edit','',win32con.WS_CHILD,0,0,80,20,container,102,0,None)
+            handles.append(edit)
+            pid=os.getpid();backend=Windows()
+            chain=backend.resolve_chain(top,pid,[101],102)
+            assert chain[-1]['handle']==edit
+            assert control_solve(pid,top,chain)=={'matches':True}
+            wrong=[dict(chain[0]),dict(chain[1],control_id=103)]
+            assert control_solve(pid,top,wrong)=={'matches':False}
+            assert backend.set_text(container,pid,102,'DeepThor fixture',still_owned=lambda p:p==pid)
+        finally:
+            for handle in reversed(handles):
+                if win32gui.IsWindow(handle):win32gui.DestroyWindow(handle)
+    print('All pinned intelligence libraries including BM25s and pywinauto executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -360,6 +385,10 @@ def main():
         from deepthort_local.intelligence_units import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['value'],data['source'],data['target'])),flush=True);return
+    if args==['--windows-control-identity']:
+        from deepthort_local.intelligence_windows_controls import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['pid'],data['top'],data['chain'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
