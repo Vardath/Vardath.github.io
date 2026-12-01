@@ -28,7 +28,7 @@ def locator(evidence):
     literal(evidence['quote'],500)
 
 def checked(spec):
-    if not isinstance(spec,dict) or not {'document','nodes','edges'}<=set(spec) or set(spec)-{'document','nodes','edges','relationship_query','semantic_query'} or not isinstance(spec['document'],str):
+    if not isinstance(spec,dict) or not {'document','nodes','edges'}<=set(spec) or set(spec)-{'document','nodes','edges','relationship_query','semantic_query','constraint_query'} or not isinstance(spec['document'],str):
         raise ValueError('Expected document, nodes and directed edges')
     nodes=spec['nodes'];edges=spec['edges']
     if not isinstance(nodes,list) or not 1<=len(nodes)<=64 or not isinstance(edges,list) or len(edges)>128:
@@ -61,6 +61,11 @@ def checked(spec):
                 or q['assume_transitive'] is not True):
             raise ValueError('Semantic query requires known endpoints and explicit conditional transitivity')
         literal(q['predicate'],120)
+    if 'constraint_query' in spec:
+        from deepthort_local.intelligence_graph_constraints import check
+        check([{'id':n['id'],'kind':n['kind']} for n in nodes],
+              [dict(id='e'+str(i+1),**{k:e[k] for k in ('from','to','predicate')}) for i,e in enumerate(edges)],
+              spec['constraint_query'])
     return spec
 
 def source_lines(raw):
@@ -135,6 +140,13 @@ def build(spec,raw):
             'assumptions':{'transitivity':True},'premise_edge_ids':path or [],
             'library':'RDFLib + OWL-RL','claims_verified':False,'authority':False,
             'interpretation':'Conditional inference over supplied assertions and assumed transitivity; not independently verified truth or evidence of causation.'}
+    if 'constraint_query' in spec:
+        from deepthort_local.intelligence_graph_constraints import verified
+        result['constraint_analysis']=verified(
+            [{'id':n['id'],'kind':n['kind']} for n in nodes.values()],
+            [{k:e[k] for k in ('id','from','to','predicate')} for e in edges],
+            spec['constraint_query'])
+        result['constraint_analysis']['rules']=spec['constraint_query']
     return result
 
 def validate(root,plan):
