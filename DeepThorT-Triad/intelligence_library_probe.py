@@ -390,6 +390,8 @@ def smoke():
     assert study_result['selected']['capacity']==2 and study_result['all_supplied_candidates_checked']
     impossible={'candidates':[1,2,3],'deadline':7}
     assert study_check(3,optimization_jobs,impossible,study_solve(3,optimization_jobs,impossible))['status']=='deadline_unmet'
+    from deepthort_local.intelligence_browser_replay import smoke as browser_smoke
+    browser_smoke(ROOT)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
@@ -460,6 +462,10 @@ def main():
         from deepthort_local.intelligence_planning import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['facts'],data['initial'],data['goal'],data['actions'])),flush=True);return
+    if args==['--browser-form-replay']:
+        from deepthort_local.intelligence_browser_replay import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['port'],data['path'],data['rows'])),flush=True);return
     if args==['--capacity-study']:
         from deepthort_local.intelligence_capacity_study import solve
         data=json.load(sys.stdin)

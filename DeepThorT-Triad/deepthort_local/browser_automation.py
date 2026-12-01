@@ -117,11 +117,28 @@ def review(root,source,output,exclude=()):
     plan,s=guard.review(root,source,output,exclude,schema=SCHEMA,checked=checked,output_suffix='.json',extra=EXTRA)
     plan['guards'].append(runtime(root,{'browser':s['browser']}))
     _,_,rows=validate(root,plan)
-    return plan,dict(s,fields=rows,scope='Start a disposable headless browser under the existing cap, construct inert local text inputs from reviewed names only, enter exact values using native CDP input and verify DOM values. No original website HTML, network navigation, personal profile, authentication or submission. This is local browser replay, not live website completion.')
+    return plan,dict(s,fields=rows,scope='Start a disposable headless browser under the existing cap, construct inert local text inputs from reviewed names only, enter exact values using installed Playwright accessible locators or existing native CDP input and verify DOM values. No original website HTML, network navigation, personal profile, authentication or submission. This is local browser replay, not live website completion.')
 
 def execute(root,plan):
     s,dst,rows=validate(root,plan)
-    with native_connection(plan,dst.parent) as ws:r=replay(ws,rows)
+    from deepthort_local.intelligence_plugins import installed
+    from deepthort_local.intelligence_runtime import invoke
+    r=None
+    if installed():
+        try:
+            with native_connection(plan,dst.parent,yield_endpoint=True) as (port,path):
+                observed=invoke('--browser-form-replay',{'port':port,'path':path,'rows':rows},timeout=45)
+                if (observed.get('backend')!='playwright' or observed.get('controls_filled')!=len(rows)
+                        or observed.get('dom_values_verified') is not True or observed.get('submitted') is not False
+                        or observed.get('accessible_labels_verified') is not True):
+                    raise ValueError('Playwright receipt mismatch')
+            r=observed
+        except (ValueError,RuntimeError,OSError):
+            # Inert local replay only: preserve the existing CDP capability.
+            r=None
+    if r is None:
+        with native_connection(plan,dst.parent) as ws:r=replay(ws,rows)
+        r['backend']='cdp'
     r.update(schema=SCHEMA,browser=s['browser'],disposable_profile=True,shared_root_cap_verified=True,
              cleanup_scope_closed=True,personal_profile_used=False)
     sha=guard.publish(json.dumps(r,sort_keys=True,indent=2).encode(),dst,lambda:validate(root,plan))
