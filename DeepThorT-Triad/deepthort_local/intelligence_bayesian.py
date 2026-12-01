@@ -101,3 +101,44 @@ def solve(spec):
     receipt={'status':'conditional','posterior':float(infer.posterior(query).tolist()[1])}
     checked(spec,receipt)
     return receipt
+
+
+PGMPY_VERSION='1.1.2'
+
+def pgmpy_probability_rows(table):
+    """Translate explicit P(true) entries to ordered binary CPD rows.
+
+    The last parent varies fastest, matching the existing exact enumerator.
+    Keep this mapping independently testable before native provisioning.
+    """
+    return [[float(1-p) for p in table],[float(p) for p in table]]
+
+def solve_pgmpy(spec):
+    """Prepared local variable-elimination comparator; not yet dispatched.
+
+    The existing rational reference remains authoritative. This adapter is
+    activated only after reviewed pinned dependency closure and native smoke.
+    """
+    model,order,evidence,query=validate(spec)
+    expected=exact(spec)
+    if expected is None:return {'status':'impossible_evidence'}
+    if version('pgmpy')!=PGMPY_VERSION:raise RuntimeError('Unexpected pgmpy version')
+    from pgmpy.models import DiscreteBayesianNetwork
+    from pgmpy.factors.discrete import TabularCPD
+    from pgmpy.inference import VariableElimination
+    bn=DiscreteBayesianNetwork()
+    bn.add_nodes_from(order)
+    bn.add_edges_from((parent,name) for name in order for parent in model[name][0])
+    for name in order:
+        parents,table=model[name]
+        kwargs={'evidence':parents,'evidence_card':[2]*len(parents)} if parents else {}
+        bn.add_cpds(TabularCPD(name,2,pgmpy_probability_rows(table),**kwargs))
+    if not bn.check_model():raise ValueError('Invalid native pgmpy model')
+    if query in evidence:
+        posterior=float(evidence[query])
+    else:
+        factor=VariableElimination(bn).query([query],evidence=evidence,show_progress=False)
+        posterior=float(factor.values[1])
+    receipt={'status':'conditional','posterior':posterior}
+    checked(spec,receipt)
+    return receipt
