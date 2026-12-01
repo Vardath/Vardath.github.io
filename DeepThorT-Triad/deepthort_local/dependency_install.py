@@ -15,3 +15,21 @@ def dependency_install_plan(root=ROOT):
     # These existing capabilities import packages in desktop Python, not in
     # the OpenVINO environment. Do not provision weights or unrelated tools.
     return [native,('install_desktop_dependencies.py',(),'PDF, spreadsheet and presentation dependencies (desktop Python)')]
+
+def run_dependency_groups(commands, run_component, *, cancelled, report):
+    """Independent dependency groups; never claim success after a failure or stop."""
+    failed=[]
+    for command,label in commands:
+        if cancelled():
+            raise RuntimeError('Dependency installation stopped by user')
+        try:
+            run_component(command,label)
+        except (OSError,RuntimeError) as error:
+            if cancelled():
+                raise RuntimeError('Dependency installation stopped by user') from error
+            failed.append(label)
+            report(label+' failed: '+str(error))
+        if cancelled():
+            raise RuntimeError('Dependency installation stopped by user')
+    if failed:
+        raise RuntimeError('Dependency groups failed: '+', '.join(failed)+'; see Processes for details')
