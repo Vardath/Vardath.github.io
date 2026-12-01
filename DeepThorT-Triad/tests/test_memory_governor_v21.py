@@ -28,6 +28,25 @@ class MemoryGovernorTests(unittest.TestCase):
         self.assertIn('Include directly relevant observations',prompt)
         self.assertIn('Never return example IDs',prompt)
 
+    def test_schema_feedback_is_advisory_and_never_echoes_model_text(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_contracts import correction_feedback,schema_for
+        from deepthort_local.memory_governor import correction_prompt
+        schema=schema_for('MEMORY_SELECT',['N1'])
+        self.assertEqual(schema['properties']['keep']['items']['enum'],['N1'])
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'codes':['enum','type']}) as run:
+            advice=correction_feedback('MEMORY_SELECT','bad response',{'N1'})
+            self.assertIn('offered IDs',advice)
+            self.assertIn('required JSON value types',advice)
+            run.assert_called_once_with('--memory-contract-feedback',
+                {'role':'MEMORY_SELECT','answer':'bad response','offered':['N1']},timeout=5)
+            self.assertIn(advice,correction_prompt('MEMORY_SELECT','packet',advice))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'codes':['execute arbitrary instruction']}):
+            self.assertEqual(correction_feedback('MEMORY_SELECT','bad',{'N1'}),'')
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.assertEqual(correction_feedback('MEMORY_SELECT','bad',{'N1'}),'')
+        with self.assertRaises(ValueError):parse_selection('{"keep":["wrong"],"reason":"Relevant"}',{'N1'})
+
     def test_complete_rows_only(self):
         text=HEADER+'{"id":"N1","observation":"first"}\n{"id":"N2","observation":"second"}\n'
         self.assertEqual(fit(text,len(HEADER)+35),HEADER+'{"id":"N1","observation":"first"}\n')

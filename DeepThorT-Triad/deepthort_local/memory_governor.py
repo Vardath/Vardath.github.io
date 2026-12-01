@@ -166,7 +166,7 @@ def review_json(answer):
     return strict_json(fenced.group(1).strip() if fenced else raw)
 
 
-def correction_prompt(role,packet):
+def correction_prompt(role,packet,feedback=''):
     if role=='SENTINEL_MEMORY_CHALLENGE':
         example='{"checks":[{"id":"EXAMPLE_ONLY","basis":"OBSERVATION","direct":true,"compatible":true}]}'
         contract='Return exactly one checklist row for every actual candidate; basis must use the specified enum and direct/compatible must be JSON booleans.'
@@ -174,7 +174,7 @@ def correction_prompt(role,packet):
         example='{"keep":["EXAMPLE_ONLY"],"reason":"Observed relevant behavior"}'
         contract='Return keep as a list of zero to three actual candidate ID strings and reason as a nonempty short string. If none qualify, keep is [].'
     return ('FORMAT CORRECTION: Return exactly one valid JSON object, no extra keys, prose or Markdown. '
-            +contract+' Schema example only: '+example+' Never use EXAMPLE_ONLY as an actual ID.\n'+packet)
+            +contract+(' Format diagnosis: '+feedback+' ' if feedback else '')+' Schema example only: '+example+' Never use EXAMPLE_ONLY as an actual ID.\n'+packet)
 
 
 def parse_selection(answer,offered):
@@ -264,11 +264,12 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
         def review_call(role,packet,key_suffix,limit,validator):
             """Retry one malformed contract with an altered packet, never
             invent IDs or relax scope, evidence, or independent review."""
+            feedback=''
             for attempt in range(2):
                 if cancelled and cancelled():raise ValueError('Memory review cancelled')
                 current=packet
                 if attempt:
-                    current=correction_prompt(role,packet)
+                    current=correction_prompt(role,packet,feedback)
                 answer=council._run(client,role=role,session='memory-'+scope,
                     evidence_sha=sha(canonical(key)+key_suffix+sha(current)),prompt=current,
                     stage=stage,max_tokens=limit)
@@ -276,6 +277,9 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
                     validator(answer)
                     return answer
                 except (ValueError,TypeError,KeyError):
+                    if attempt==0:
+                        from .intelligence_contracts import correction_feedback
+                        feedback=correction_feedback(role,answer,{row['id'] for row in eligible})
                     if stage:stage('Invalid '+role+' response; retrying exact schema' if attempt==0 else 'Invalid '+role+' response withheld')
             return answer
         if use_memory_core is None:
