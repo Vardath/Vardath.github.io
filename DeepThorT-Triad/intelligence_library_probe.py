@@ -476,6 +476,12 @@ def smoke():
     assert generated['generated_cases']>=2 and generated['distinct_inputs']>=2
     assert generated['fixture_only'] and not generated['production_changed']
     print('Schemathesis native WSGI response schema negative control and generated cases passed',flush=True)
+    from deepthort_local.intelligence_mode_identity import scoped_identity,ROOTS as MODE_ROOTS
+    manifest=(ROOT/'requirements-intelligence.txt').read_text('utf-8')
+    for mode in MODE_ROOTS:
+        identity=scoped_identity(mode,manifest)
+        assert identity['status']=='metadata_consistent', (mode,identity)
+        print('Scoped dependency metadata identity verified: '+mode,flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def dspy_smoke(*,formatter=None):
     import json
