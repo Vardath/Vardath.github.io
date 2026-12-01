@@ -468,6 +468,14 @@ def smoke():
     assert mutation['source_integrity_verified'] and mutation['fixture_only']
     assert mutation['strong_killed']>mutation['weak_killed'] and not mutation['production_changed']
     print('mutmut Windows spawn fixture passed with actual stronger-test mutation detection; source intact',flush=True)
+    from deepthort_local.intelligence_api_contract import compare as api_compare,generated_check
+    comparison=api_compare()
+    assert comparison['status']=='observed' and comparison['fixture_only']
+    assert comparison['evidence']['invalid']['result']=='schema_violation'
+    generated=generated_check()
+    assert generated['generated_cases']>=2 and generated['distinct_inputs']>=2
+    assert generated['fixture_only'] and not generated['production_changed']
+    print('Schemathesis native WSGI response schema negative control and generated cases passed',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def dspy_smoke(*,formatter=None):
     import json

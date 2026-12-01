@@ -55,3 +55,24 @@ class ContractComparisonPreparationTests(unittest.TestCase):
             compare(check=lambda app:'conforms',check_version=lambda name:'4.30.1')
         with self.assertRaisesRegex(RuntimeError,'version'):
             compare(check=check,check_version=lambda name:'4.34.4')
+
+    def test_generated_fixture_evidence_checks(self):
+        from io import BytesIO
+        from deepthort_local.intelligence_api_contract import generated_fixture,generated_evidence,GENERATED_ROUTE
+        app,trace,values,digest=generated_fixture()
+        def request(method,path,body=b''):
+            status=[]
+            result=b''.join(app({'REQUEST_METHOD':method,'PATH_INFO':path,
+                                 'CONTENT_LENGTH':str(len(body)),'wsgi.input':BytesIO(body)},
+                                lambda s,h:status.append(s)))
+            self.assertEqual(status,['200 OK'])
+            return json.loads(result)
+        contract=request('GET','/openapi.json')
+        self.assertIn('post',contract['paths'][GENERATED_ROUTE])
+        for value in (0,123):
+            self.assertEqual(request('POST',GENERATED_ROUTE,json.dumps({'count':value}).encode()),{'count':value})
+        self.assertEqual(generated_evidence(trace,values,2,digest)['distinct_inputs'],2)
+        for invalid in (0,1,3,6):
+            with self.assertRaises(ValueError):generated_evidence(trace,values,invalid,digest)
+        with self.assertRaises(ValueError):generated_evidence(trace,[0,0],2,digest)
+        with self.assertRaises(ValueError):generated_evidence(trace+[('GET','/other')],values,2,digest)
