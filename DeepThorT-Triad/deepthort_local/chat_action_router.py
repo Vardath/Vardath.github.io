@@ -134,7 +134,7 @@ def operation_description(row):
     """Describe the real installed handler contract without executing it."""
     if row['method']=='_review_typed_tool':
         module,suffix,contract=row['args']
-        if module=='mathematics':contract+='; typed arithmetic/equations, SymPy linear_system, or ProbLog rule_query with facts, rules (if/then) and query'
+        if module=='mathematics':contract+='; typed arithmetic/equations, SymPy linear_system, ProbLog rule_query with facts/rules/query, or Lark rule_text with quoted facts, if/and/then rules and one query on separate lines'
         if module=='knowledge_graph':contract+='; source-located graph plus optional relationship_query with exact source and target IDs (NetworkX)'
         return (contract+'; default output '+suffix+
                 '; needs project, validated JSON specification and existing review; queued execution receipt')

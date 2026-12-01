@@ -59,6 +59,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'requirements-intelligence.txt','intelligence_library_probe.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_vocabulary.py',
+    'deepthort_local/intelligence_grammar.py',
     'deepthort_local/recall_ranking.py','deepthort_local/rule_reasoning.py',
     'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
     'deepthort_local/graph_reasoning.py')}
@@ -68,6 +69,7 @@ for path in INTELLIGENCE_PATHS:
 for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
     'intelligence_vocabulary':('test_chat_action_router.py',),
+    'intelligence_grammar':('test_mathematics_ability.py','test_chat_action_router.py'),
     'recall_ranking':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'rule_reasoning':('test_mathematics_ability.py',),
     'mathematical_reasoning':('test_mathematics_ability.py',),
@@ -357,7 +359,7 @@ def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
     return select(paths,typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
-        chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates'}),
+        chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),
         desktop_planning=desktop and desktop_planning_only(base,head),
         desktop_operational=desktop and desktop_operational_only(base,head),

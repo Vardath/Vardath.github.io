@@ -79,6 +79,14 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths+[scope.ROOT+'triad_openvino_worker.py'],
                          chat_discovery=True,install_plan=True),('full',[]))
 
+    def test_grammar_scope_keeps_native_execution_and_host_math_checks(self):
+        paths=[scope.ROOT+'deepthort_local/intelligence_grammar.py',
+               scope.ROOT+'deepthort_local/mathematics.py']
+        mode,tests=scope.select(paths)
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),{'test_mathematics_ability.py','test_chat_action_router.py'})
+        self.assertTrue(scope.intelligence_required(paths))
+
     def test_evaluation_only_runs_its_own_tests(self):
         paths=[scope.ROOT+'deepthort_local/intelligence_evaluation.py',
                scope.ROOT+'tests/test_intelligence_evaluation_ability.py']

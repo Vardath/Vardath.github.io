@@ -47,7 +47,17 @@ def smoke():
     assert deduce([],rules,'C')['status']=='not_entailed'
     from deepthort_local.intelligence_vocabulary import expand
     assert expand(['documant','spredsheet','colur','document'],['document','spreadsheet','colour','color'])=={'suggestions':{'documant':'document','spredsheet':'spreadsheet'}}
-    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog and RapidFuzz executed successfully',flush=True)
+    from deepthort_local.intelligence_grammar import infer
+    text='fact "A"\nfact "B"\nif "A" and "B" then "C"\nquery "C"'
+    parsed=infer(text)
+    assert parsed['parsed']=={'facts':['A','B'],'rules':[{'if':['A','B'],'then':'C'}],'query':'C'}
+    assert parsed['deduction']['status']=='entailed'
+    assert infer('if "A" then "B"\nquery "B"')['deduction']['status']=='not_entailed'
+    for invalid in ('fact "A"\nquery "A"\nquery "B"','fact "A"; arbitrary()'):
+        try:infer(invalid)
+        except ValueError:pass
+        else:raise RuntimeError('Invalid logic grammar accepted')
+    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog, RapidFuzz and Lark executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -77,6 +87,10 @@ def main():
         from deepthort_local.intelligence_vocabulary import expand
         data=json.load(sys.stdin)
         print(json.dumps(expand(data['words'],data['vocabulary'])),flush=True);return
+    if args==['--rule-text']:
+        from deepthort_local.intelligence_grammar import infer
+        data=json.load(sys.stdin)
+        print(json.dumps(infer(data['text'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

@@ -11,7 +11,8 @@ class ConversationWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
         self.addCleanup(self.t.cleanup)
-        self.root=Path(self.t.name)
+        # Use the same canonical project path for the action, plan and file guards.
+        self.root=Path(self.t.name).resolve(strict=True)
         self.project=self.root/'project'
         self.project.mkdir()
         self.inbox=ConversationStore(self.root/'conversations.sqlite3')

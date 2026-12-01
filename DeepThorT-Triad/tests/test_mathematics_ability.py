@@ -52,6 +52,24 @@ class MathTests(unittest.TestCase):
         self.assertEqual(expected_deduction([],data['rules'],'C')['status'],'not_entailed')
         with self.assertRaises(ValueError):
             calculate({'rule_query':dict(data,rules=[{'raw':'arbitrary'}])})
+    def test_text_logic_preserves_names_and_verifies_native_result(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_grammar import expected_inference
+        text='fact "owner player"\nfact "ready"\nif "owner player" and "ready" then "valid"\nquery "valid"'
+        expected=expected_inference(text)
+        self.assertEqual(expected['parsed']['facts'],['owner player','ready'])
+        self.assertEqual(expected['deduction']['status'],'entailed')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=expected) as run:
+            result=calculate({'rule_text':text})
+            self.assertEqual(result['result'],expected)
+            run.assert_called_once_with('--rule-text',{'text':text})
+        wrong=dict(expected,parsed=dict(expected['parsed'],query='other'))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=wrong):
+            with self.assertRaisesRegex(ValueError,'independent verification'):
+                calculate({'rule_text':text})
+        for bad in ('fact "A"\nquery "A"\nquery "B"','fact "A"; exec()','fact "A"\nfact "A"\nquery "A"','query "A"\nunknown "B"'):
+            with self.assertRaises(ValueError):calculate({'rule_text':bad})
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))

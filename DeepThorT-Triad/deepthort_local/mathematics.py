@@ -53,6 +53,8 @@ def calculate(spec):
         return linear_system(spec['linear_system'])
     if set(spec)=={'rule_query'}:
         return rule_query(spec['rule_query'])
+    if set(spec)=={'rule_text'}:
+        return rule_text(spec['rule_text'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -121,9 +123,21 @@ def rule_query(spec):
         raise ValueError('Rule deduction failed independent verification')
     return {'kind':'rule_deduction','library':'ProbLog','result':actual}
 
+def rule_text(text):
+    """Parse and infer in the native runtime, independently verify exact input."""
+    from deepthort_local.intelligence_grammar import expected_inference
+    from deepthort_local.intelligence_runtime import invoke
+    expected=expected_inference(text)
+    actual=invoke('--rule-text',{'text':text})
+    if json.dumps(actual,sort_keys=True,allow_nan=False)!=json.dumps(expected,sort_keys=True,allow_nan=False):
+        raise ValueError('Logic grammar or deduction failed independent verification')
+    return {'kind':'rule_deduction','library':'Lark + ProbLog','result':actual}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
+    rule_text: a string with one statement per line, e.g. fact "A",
+    if "A" and "B" then "C", query "C" (one query, quoted names).
     Positive supplied facts/rules only; no arbitrary code or assumed truth.
     """
     calculate(spec);return spec
