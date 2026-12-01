@@ -452,6 +452,22 @@ def smoke():
     assert recall['order']==['B','A'] and recall['linguistic_comparison']=='reordered_equal_scores'
     print('spaCy native source spans, contraction and scoped recall tie-break passed',flush=True)
     dspy_smoke()
+    from importlib.metadata import version
+    import click
+    import yaml
+    assert version('click')=='8.4.2' and version('libcst')=='1.9.0'
+    assert yaml.safe_load('keep: true')=={'keep':True}
+    if sys.version_info[:2]==(3,13):
+        import yaml_ft
+        assert version('PyYAML-ft')=='8.0.0'
+        assert yaml_ft.safe_load('keep: true')=={'keep':True}
+        assert yaml.__name__!=yaml_ft.__name__
+    from deepthort_local.intelligence_mutation import run_fixture
+    mutation=run_fixture()
+    assert mutation['status']=='observed' and mutation['newly_detected']
+    assert mutation['source_integrity_verified'] and mutation['fixture_only']
+    assert mutation['strong_killed']>mutation['weak_killed'] and not mutation['production_changed']
+    print('mutmut Windows spawn fixture passed with actual stronger-test mutation detection; source intact',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def dspy_smoke(*,formatter=None):
     import json

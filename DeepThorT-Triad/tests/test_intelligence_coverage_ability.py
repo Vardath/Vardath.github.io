@@ -57,7 +57,7 @@ class MutationPreparationTests(unittest.TestCase):
     def test_mutation_runner_executes_only_disposable_fixture_and_checks_results(self):
         from pathlib import Path
         from types import SimpleNamespace
-        from deepthort_local.intelligence_mutation import run_fixture
+        from deepthort_local.intelligence_mutation import run_fixture,ENTRYPOINT
         calls=[]
         def run(args,**kw):
             root=kw['cwd']
@@ -65,8 +65,10 @@ class MutationPreparationTests(unittest.TestCase):
             self.assertTrue((root/'sample.py').is_file())
             self.assertEqual(kw['env']['PYTEST_DISABLE_PLUGIN_AUTOLOAD'],'1')
             self.assertTrue(kw['check'])
-            self.assertEqual(args[1:4],['-I','-m','mutmut'])
-            if args[-1]=='--all':
+            self.assertEqual(args[1:6],['-I','-X','utf8','-c',ENTRYPOINT])
+            self.assertEqual(kw['encoding'],'utf-8')
+            if args[-2]=='results':
+                self.assertEqual(args[-2:],['results','--all=true'])
                 return SimpleNamespace(stdout='sample.x_increment__mutmut_1: '+('killed' if root.name=='strong' else 'survived'))
             self.assertEqual(args[-3:],['run','--max-children','1'])
             return SimpleNamespace(stdout='')
@@ -76,7 +78,32 @@ class MutationPreparationTests(unittest.TestCase):
         self.assertEqual(report['newly_detected'],['sample.x_increment__mutmut_1'])
         self.assertFalse(calls[0][0].parent.exists())
         def altered(args,**kw):
-            if args[-1]=='--all':(kw['cwd']/'sample.py').write_text('changed',encoding='utf-8')
+            if args[-2:]==['results','--all=true']:(kw['cwd']/'sample.py').write_text('changed',encoding='utf-8')
             return run(args,**kw)
         with self.assertRaisesRegex(RuntimeError,'Original fixture changed'):
             run_fixture(run=altered,check_version=lambda name:'3.9.0')
+
+    def test_native_failure_exposes_bounded_fixture_diagnostics(self):
+        import subprocess
+        from deepthort_local.intelligence_mutation import run_fixture
+        def fails(args,**kw):
+            raise subprocess.CalledProcessError(1,args,output='x'*7000+'fixture stats failed',
+                                                stderr='spawn worker error')
+        with self.assertRaises(RuntimeError) as caught:
+            run_fixture(run=fails,check_version=lambda name:'3.9.0')
+        detail=str(caught.exception)
+        self.assertIn('strong run failed',detail)
+        self.assertIn('exit=1',detail)
+        self.assertIn('fixture stats failed',detail)
+        self.assertIn('spawn worker error',detail)
+        self.assertLess(len(detail),6500)
+
+    def test_native_timeout_exposes_partial_diagnostics(self):
+        import subprocess
+        from deepthort_local.intelligence_mutation import run_fixture
+        def fails(args,**kw):
+            raise subprocess.TimeoutExpired(args,120,output=b'partial output',stderr=b'child stalled')
+        with self.assertRaisesRegex(RuntimeError,'TimeoutExpired') as caught:
+            run_fixture(run=fails,check_version=lambda name:'3.9.0')
+        self.assertIn('partial output',str(caught.exception))
+        self.assertIn('child stalled',str(caught.exception))
