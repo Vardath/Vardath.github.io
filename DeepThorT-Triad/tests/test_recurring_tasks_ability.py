@@ -51,3 +51,44 @@ class RecurringTests(unittest.TestCase):
         self.assertEqual(len(self.s.occurrences(n,'p','c')),1)
         for occurrences,interval in ((1,900),(1001,900),(2,899),(2,True),(2,None)):
             with self.assertRaises(ValueError):self.create(occurrences,interval)
+
+    def test_calendar_recurrence_verified_before_creation_and_anchored_across_restart(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_calendar import parse_utc_due,expected
+        anchor=parse_utc_due('2024-01-31 08:00')
+        feb=parse_utc_due('2024-02-29 08:00')
+        march=parse_utc_due('2024-03-31 08:00')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'next_due_utc':feb}) as run:
+            n=self.s.create('p','c','Calendar work',anchor,now=anchor-60,user_approved=True,
+                            calendar_months=1,occurrences=3)
+            run.assert_called_once_with('--calendar-recurrence',{'anchor':anchor,'after':anchor,'months':1})
+        r=self.release(anchor)
+        self.assertEqual(r['next_due_utc'],feb)
+        self.respond(r)
+        self.s=ScheduledTasks(ConversationStore(self.path))
+        r2=self.release(feb)
+        self.assertEqual(r2['next_due_utc'],march)
+        self.respond(r2)
+        r3=self.release(march)
+        self.assertEqual(r3['remaining_runs'],0)
+        self.assertEqual(len(self.s.occurrences(n,'p','c')),3)
+        self.assertEqual(expected(anchor,parse_utc_due('2024-04-15 08:00'),1),
+                         parse_utc_due('2024-04-30 08:00'))
+
+    def test_invalid_calendar_and_library_disagreement_rejected(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_calendar import parse_utc_due
+        anchor=parse_utc_due('2025-01-31 08:00')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'next_due_utc':anchor}):
+            with self.assertRaisesRegex(ValueError,'independent UTC'):
+                self.s.create('p','c','Calendar work',anchor,now=anchor-60,user_approved=True,
+                              calendar_months=1,occurrences=2)
+        for bad in (True,0,13):
+            with self.assertRaises(ValueError):
+                self.s.create('p','c','Calendar work',anchor,now=anchor-60,user_approved=True,
+                              calendar_months=bad,occurrences=2)
+        with self.assertRaises(ValueError):
+            self.s.create('p','c','Calendar work',anchor,now=anchor-60,user_approved=True,
+                          calendar_months=1,interval_seconds=900,occurrences=2)
+        self.assertEqual(self.s.rows('p','c'),[])
+        with self.assertRaises(ValueError):parse_utc_due('2025-02-30 08:00')

@@ -32,32 +32,48 @@ def show(app):
             details.insert('1.0',row['prompt'])
             if row['interval_seconds']:
                 details.insert('end',f"\n\nCadence: {row['interval_seconds']//60} minutes; admitted: {row['released_count']}; remaining: {row['remaining_runs']}.")
+            if row['calendar_months'] is not None:
+                details.insert('end',f"\n\nCalendar cadence: every {row['calendar_months']} month(s), anchored to {utc_stamp(row['calendar_anchor_utc'])}; remaining: {row['remaining_runs']}.")
             for occurrence in store.occurrences(row['id'],project,chat)[:5]:
                 details.insert('end',f"\n{utc_stamp(occurrence['released_utc'])}: request #{occurrence['request_id']} [{occurrence['request_state'] or 'missing'}]")
         details.configure(state='disabled')
-    def add(recurring=False):
+    def add(recurring=False,monthly=False):
         if app._project_key()!=project or chat not in {i for i,_ in app.chats.list(project)}:
             messagebox.showwarning('Workspace changed','Reopen schedule management in the desired chat.',parent=dialog);return
         prompt=simpledialog.askstring('Schedule a conversation','Exact request to submit later (no attachments):',parent=dialog,
                                        initialvalue=app.input.get('1.0','end').strip()[:8000])
         if not prompt:return
-        minutes=simpledialog.askinteger('When to submit','Minutes from now (1–525600):',minvalue=1,maxvalue=MAX_DELAY//60,parent=dialog)
-        if minutes is None:return
-        interval=None;occurrences=1
-        if recurring:
-            every=simpledialog.askinteger('Repeat interval','Minutes between scheduled requests (15–525600):',
-                minvalue=MIN_INTERVAL//60,maxvalue=MAX_DELAY//60,parent=dialog)
-            if every is None:return
+        interval=None;months=None;occurrences=1
+        if monthly:
+            from .intelligence_calendar import parse_utc_due
+            raw=simpledialog.askstring('First occurrence','Enter UTC date/time (YYYY-MM-DD HH:MM):',parent=dialog)
+            if raw is None:return
+            try:due=parse_utc_due(raw)
+            except ValueError as exc:
+                messagebox.showwarning('Invalid first occurrence',str(exc),parent=dialog);return
+            months=simpledialog.askinteger('Calendar cadence','Repeat every how many calendar months (1–12)?',minvalue=1,maxvalue=12,parent=dialog)
+            if months is None:return
+        else:
+            minutes=simpledialog.askinteger('When to submit','Minutes from now (1–525600):',minvalue=1,maxvalue=MAX_DELAY//60,parent=dialog)
+            if minutes is None:return
+            if recurring:
+                every=simpledialog.askinteger('Repeat interval','Minutes between scheduled requests (15–525600):',
+                    minvalue=MIN_INTERVAL//60,maxvalue=MAX_DELAY//60,parent=dialog)
+                if every is None:return
+                interval=every*60
+        if recurring or monthly:
             occurrences=simpledialog.askinteger('Occurrence limit','Maximum actual requests (2–1000):',
                 minvalue=2,maxvalue=MAX_OCCURRENCES,parent=dialog)
             if occurrences is None:return
-            interval=every*60
-        now=int(time.time());due=now+minutes*60
+        now=int(time.time())
+        if not monthly:due=now+minutes*60
         cadence=(f'Repeat every {interval//60} minutes, up to {occurrences} actual requests. Missed intervals are coalesced; never overlap pending requests. A failed or cancelled previous request stops recurrence.' if recurring else 'One-time request.')
+        if monthly:
+            cadence=f'Repeat every {months} calendar month(s) in UTC, on the original day or the last day of a shorter month, for up to {occurrences} actual requests. Missed occurrences are coalesced; no overlapping requests. A failed or cancelled previous request stops recurrence.'
         if not messagebox.askyesno('Confirm schedule',
             f'First due: {utc_stamp(due)}\n{cadence}\n\nSubmit this exact conversation request when dispatch is available?\n\n{prompt}\n\nNo build or tool execution is approved.',parent=dialog):return
         try:
-            store.create(project,chat,prompt,due,user_approved=True,interval_seconds=interval,occurrences=occurrences)
+            store.create(project,chat,prompt,due,user_approved=True,interval_seconds=interval,occurrences=occurrences,calendar_months=months)
             refresh()
         except (ValueError,OSError) as exc:messagebox.showwarning('Schedule not saved',str(exc),parent=dialog)
     def cancel():
@@ -69,6 +85,6 @@ def show(app):
             refresh()
     tree.bind('<<TreeviewSelect>>',select)
     bar=ttk.Frame(dialog);bar.pack(fill='x',padx=8,pady=8)
-    for label,action in (('One-time…',add),('Recurring…',lambda:add(True)),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
+    for label,action in (('One-time…',add),('Recurring…',lambda:add(True)),('Calendar monthly…',lambda:add(monthly=True)),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
         ttk.Button(bar,text=label,command=action).pack(side='left',padx=3)
     refresh();dialog.grab_set();app.wait_window(dialog)
