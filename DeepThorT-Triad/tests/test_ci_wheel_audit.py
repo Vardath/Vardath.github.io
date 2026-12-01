@@ -33,6 +33,16 @@ class WheelAuditTests(unittest.TestCase):
             audit.candidate_metadata('sample','1.0',lambda *_:release(
                 artifact('sample-1.0-cp311-cp311-win_amd64.whl')))
 
+    def test_candidate_report_label_and_error_are_separate(self):
+        from unittest.mock import patch
+        from io import StringIO
+        from contextlib import redirect_stdout
+        out=StringIO()
+        with patch.object(audit,'candidate_metadata',side_effect=[{'name':'sample'},ValueError('missing wheel')]), redirect_stdout(out):
+            audit.report_candidates('{"sample":"1.0","other":"2.0"}',label='PGMPY')
+        self.assertIn('PGMPY_CANDIDATE {"name": "sample"}',out.getvalue())
+        self.assertIn('PGMPY_CANDIDATE_ERROR',out.getvalue())
+
     def test_universal_wheel_all_minors(self):
         out=audit.audit(pin(),lambda *_:release(artifact('sample-1.0-py3-none-any.whl')))
         self.assertEqual(set(out),{'3.10','3.11','3.12','3.13'})

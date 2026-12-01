@@ -300,6 +300,21 @@ class MathTests(unittest.TestCase):
         self.assertIsNone(exact(impossible))
         self.assertEqual(checked(impossible,{'status':'impossible_evidence'})['status'],'impossible_evidence')
 
+    def test_pgmpy_prepared_binary_cpd_order_and_impossible_evidence(self):
+        from fractions import Fraction
+        from unittest.mock import patch
+        from deepthort_local.intelligence_bayesian import pgmpy_probability_rows,solve_pgmpy
+        table=[Fraction(0),Fraction(1,4),Fraction(3,4),Fraction(1)]
+        self.assertEqual(pgmpy_probability_rows(table),[[1.,.75,.25,0.],[0.,.25,.75,1.]])
+        impossible={'nodes':[{'name':'fault','parents':[],'p_true':['0']}],
+                    'evidence':{'fault':1},'query':'fault'}
+        with patch('deepthort_local.intelligence_bayesian.version') as version:
+            self.assertEqual(solve_pgmpy(impossible),{'status':'impossible_evidence'})
+            version.assert_not_called()
+        with patch('deepthort_local.intelligence_bayesian.version',return_value='unexpected'):
+            with self.assertRaisesRegex(RuntimeError,'Unexpected pgmpy'):
+                solve_pgmpy(dict(impossible,evidence={}))
+
     def test_optional_capacity_study_uses_exact_deadline_and_candidate_replay(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_capacity_study import checked,measurements,parameters

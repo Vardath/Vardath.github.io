@@ -26,6 +26,7 @@ except ImportError:
 LOCK='DeepThorT-Triad/requirements-intelligence.txt'
 SCRIPT='DeepThorT-Triad/ci_wheel_audit.py'
 PYMOO_CANDIDATES='DeepThorT-Triad/ci_pymoo_candidates.json'
+PGMPY_CANDIDATES='DeepThorT-Triad/ci_pgmpy_candidates.json'
 MINORS=(10,11,12,13)
 REPAIR_SAMPLES={'h11','anyio','click','tqdm'}
 HASH=re.compile(r'--hash=sha256:([0-9a-f]{64})(?=\s|$)')
@@ -138,18 +139,18 @@ def candidate_metadata(name,version,fetch=metadata):
             'requires_python':info.get('requires_python'),'wheels':selected,
             'proposed_pin':str(req)+' '+' '.join('--hash=sha256:'+h for h in sorted(hashes))}
 
-def report_pymoo_candidates(source):
+def report_candidates(source,*,label):
     candidates=json.loads(source)
     if not isinstance(candidates,dict) or not candidates or len(candidates)>32:
-        raise ValueError('Invalid bounded pymoo candidate list')
+        raise ValueError('Invalid bounded wheel candidate list')
     for name,version in candidates.items():
         try:
             result=candidate_metadata(name,version)
-            print('PYMOO_CANDIDATE '+json.dumps(result,sort_keys=True),flush=True)
+            print(label+'_CANDIDATE '+json.dumps(result,sort_keys=True),flush=True)
         except (OSError,ValueError,KeyError,TypeError) as error:
             # Keep other package metadata available even when one candidate
             # is unavailable. No such proposal is approved for installation.
-            print('PYMOO_CANDIDATE_ERROR '+json.dumps({'name':name,'version':version,'error':str(error)}),flush=True)
+            print(label+'_CANDIDATE_ERROR '+json.dumps({'name':name,'version':version,'error':str(error)}),flush=True)
 
 def git(*args):
     return subprocess.check_output(['git',*args],timeout=30,text=True,encoding='utf-8')
@@ -159,7 +160,7 @@ def main():
     p.add_argument('--base',required=True)
     p.add_argument('--head',required=True)
     args=p.parse_args()
-    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT,PYMOO_CANDIDATES).splitlines())
+    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT,PYMOO_CANDIDATES,PGMPY_CANDIDATES).splitlines())
     if not files:return
     previous=git('show',args.base+':'+LOCK)
     current=git('show',args.head+':'+LOCK)
@@ -169,6 +170,8 @@ def main():
         print(json.dumps(audit(pin),sort_keys=True),flush=True)
     print(f'Wheel metadata audit passed: {len(work)} changed/sample pins; native execution remains required.',flush=True)
     if PYMOO_CANDIDATES in files:
-        report_pymoo_candidates(git('show',args.head+':'+PYMOO_CANDIDATES))
+        report_candidates(git('show',args.head+':'+PYMOO_CANDIDATES),label='PYMOO')
+    if PGMPY_CANDIDATES in files:
+        report_candidates(git('show',args.head+':'+PGMPY_CANDIDATES),label='PGMPY')
 
 if __name__=='__main__':main()
