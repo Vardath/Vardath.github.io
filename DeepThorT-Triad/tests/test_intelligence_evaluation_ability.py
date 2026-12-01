@@ -138,3 +138,32 @@ class IntelligenceEvaluationTests(unittest.TestCase):
             (folder/'score.mid').write_bytes(b'changed')
             with self.assertRaisesRegex(RuntimeError,'identity changed'):
                 creative_evaluation_reply('instruction','exact prompt',create=create)
+
+
+class DSPyPreparationTests(unittest.TestCase):
+    def test_structured_evaluation_uses_same_role_cases_and_strict_score(self):
+        import json
+        from deepthort_local.intelligence_dspy import compare_role
+        _,_,rows=cases('janus')
+        replies=[]
+        for row in rows:
+            replies.extend([json.dumps(row['expected']),json.dumps({'result':row['expected']})])
+        ask=Mock(side_effect=replies)
+        result=compare_role('janus',ask,format_prompt=lambda instruction,prompt:[
+            {'role':'system','content':instruction+' Return result object.'},
+            {'role':'user','content':prompt}])
+        self.assertEqual(result['baseline_mean'],1)
+        self.assertEqual(result['structured_mean'],1)
+        self.assertEqual(result['native_requests'],6)
+        self.assertFalse(result['production_changed'])
+        self.assertTrue(all(call.args[0]=='janus' for call in ask.call_args_list))
+
+    def test_no_json_repair_and_no_missing_source_or_creative_substitution(self):
+        from deepthort_local.intelligence_dspy import exact_result,checked_messages,compare_role
+        for raw in ('{"result":{}} trailing','{"result":{},"result":{}}','{"result":[]}','{"result":{},"extra":0}'):
+            with self.assertRaises(ValueError):exact_result(raw)
+        with self.assertRaises(ValueError):
+            checked_messages([{'role':'system','content':'system'},{'role':'user','content':'omitted'}],'original')
+        ask=Mock()
+        with self.assertRaises(ValueError):compare_role('multimedia',ask)
+        ask.assert_not_called()
