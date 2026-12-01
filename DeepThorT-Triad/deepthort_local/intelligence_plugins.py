@@ -1,0 +1,84 @@
+"""Pinned external local intelligence libraries, separate from model weights."""
+import json
+import subprocess
+from pathlib import Path
+from .triad_profiles import ROOT,runtime_path
+
+GEPA_VERSION='0.1.4'
+RECEIPT={'schema':'triad-intelligence-plugins-v1','gepa':GEPA_VERSION,'mode':'local-callable-only'}
+
+def installed(root=ROOT):
+    root=Path(root)
+    try:
+        return runtime_path(root).is_file() and json.loads(
+            (root/'runtime/intelligence-verified.json').read_text('utf-8'))==RECEIPT
+    except (OSError,ValueError,TypeError):
+        return False
+
+def install(root=ROOT,*,run=subprocess.run):
+    from .triad_job import verify_root_cap
+    verify_root_cap()
+    root=Path(root).resolve()
+    exe=runtime_path(root)
+    if not exe.is_file():raise RuntimeError('Install the private native Python runtime first')
+    marker=root/'runtime/intelligence-verified.json'
+    if marker.exists():marker.unlink()
+    run([str(exe),'-I','-m','pip','--isolated','install','--only-binary=:all:',
+         '--require-hashes','--no-deps','--index-url','https://pypi.org/simple',
+         '-r',str(root/'requirements-intelligence.txt')],check=True,cwd=root)
+    run([str(exe),'-I','-c',
+         "from importlib.metadata import version; import gepa; "
+         "assert version('gepa') == '0.1.4'; assert callable(gepa.optimize)"],
+         check=True,cwd=root)
+    temporary=marker.with_suffix('.tmp')
+    temporary.write_text(json.dumps(RECEIPT,sort_keys=True),'utf-8')
+    temporary.replace(marker)
+    return dict(RECEIPT)
+
+def optimize_role(*,role,seed,train,validation,holdout,ask,score,max_metric_calls,cancelled=lambda:False):
+    """Run GEPA against the existing local role callback, never a cloud model ID.
+
+    Caller supplies disjoint synthetic evaluation data and a semantic scoring
+    function returning a score in [0,1] and evidence feedback. No production
+    instruction change is made by this function. Candidate adoption needs
+    a held-out comparison and existing independent approval.
+    """
+    from importlib.metadata import version
+    from gepa.optimize_anything import optimize_anything,GEPAConfig,EngineConfig,ReflectionConfig
+    if version('gepa')!=GEPA_VERSION:raise RuntimeError('Unexpected GEPA version')
+    if role not in ('janus','sentinel','implementation','multimedia','memory'):
+        raise ValueError('Unknown role')
+    if not isinstance(seed,str) or not seed.strip() or not all((train,validation,holdout)):
+        raise ValueError('Seed and all three datasets required')
+    if type(max_metric_calls) is not int or max_metric_calls<1:
+        raise ValueError('Explicit evaluation budget required')
+    # Reject duplicate evaluation examples across splits.
+    def keys(rows):return {json.dumps(r,sort_keys=True,ensure_ascii=False) for r in rows}
+    a,b,c=map(keys,(train,validation,holdout))
+    if a&b or a&c or b&c:raise ValueError('Evaluation splits must be disjoint')
+    def check():
+        if cancelled():raise RuntimeError('Intelligence optimization cancelled')
+    def evaluate(candidate,example):
+        check()
+        reply=ask(role,candidate['instruction'],example['input'])
+        value,feedback=score(example,reply)
+        if type(value) not in (int,float) or not 0<=value<=1:raise ValueError('Invalid semantic score')
+        return float(value),{'feedback':str(feedback)}
+    def reflect(prompt,**kwargs):
+        check()
+        # Only local Sentinel; no provider-name strings or external model APIs.
+        if not isinstance(prompt,str):prompt=json.dumps(prompt,ensure_ascii=False)
+        return ask('sentinel','Propose improved task-specific reasoning instructions from measured failures.',prompt)
+    config=GEPAConfig(engine=EngineConfig(max_metric_calls=max_metric_calls,parallel=False),
+                      reflection=ReflectionConfig(reflection_lm=reflect))
+    result=optimize_anything(seed_candidate={'instruction':seed},evaluator=evaluate,
+        dataset=list(train),valset=list(validation),config=config,
+        objective='Improve semantic accuracy, requirement retention and task interpretation on held-out tests.')
+    candidate=result.best_candidate
+    if not isinstance(candidate,dict) or set(candidate)!={'instruction'} or not isinstance(candidate['instruction'],str):
+        raise ValueError('Unexpected GEPA candidate')
+    baseline=[evaluate({'instruction':seed},case)[0] for case in holdout]
+    improved=[evaluate(candidate,case)[0] for case in holdout]
+    return {'role':role,'seed':seed,'candidate':candidate['instruction'],'baseline':baseline,
+            'candidate_scores':improved,'improved_without_regression':sum(improved)>sum(baseline) and all(y>=x for x,y in zip(baseline,improved)),
+            'production_changed':False}

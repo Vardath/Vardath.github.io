@@ -232,6 +232,8 @@ def install_runtime():
         '--index-url','https://pypi.org/simple','openvino-genai=='+RUNTIME_VERSION],check=True)
     subprocess.run([str(exe),'-I',str(ROOT/'triad_openvino_worker.py'),'--probe'],cwd=ROOT,check=True)
     atomic_json(marker,{'version':RUNTIME_VERSION,'backend':'native-openvino-ir-cpu'})
+    from deepthort_local.intelligence_plugins import install
+    install()
 
 def read_smoke_result(log,role):
     # The log is produced by the supervised, fixed synthetic probe, not by
@@ -252,8 +254,11 @@ def main():
     gate=DiskGate(bytes_per_second=3*1024**2,game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state/game-active.flag')
     gate.wait_for_non_game()
     args=sys.argv[1:]
-    if args and args!=['--runtime-only'] and not (len(args)==2 and args[0]=='--role' and args[1] in PROFILES):
+    if args and args not in (['--runtime-only'],['--intelligence-only']) and not (len(args)==2 and args[0]=='--role' and args[1] in PROFILES):
         raise SystemExit('Usage: download_model.py [--runtime-only | --role implementation|janus|sentinel|memory]')
+    if args==['--intelligence-only']:
+        from deepthort_local.intelligence_plugins import install
+        install();return
     # A missing fifth checkpoint must not reinstall the already verified runtime.
     if args==['--role','memory']:
         from deepthort_local.triad_profiles import ready
