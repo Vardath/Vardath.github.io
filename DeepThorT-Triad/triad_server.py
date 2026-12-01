@@ -80,6 +80,7 @@ class Pool:
         self.resource_sample_at=-float('inf')
         self.children={};self.memory_child=None;self.memory_children={};self.memory_stage='not installed';self.locks={r:RoleInbox(r) for r in ALL_PROFILES}
         self.memory_cursor=0;self.memory_busy=set();self.memory_completed={}
+        self.memory_attempted={};self.memory_failed={};self.memory_last_error={}
         self.admission_lock=threading.Condition()
         self.generating=set()
         self.serial_waiters=[]
@@ -193,6 +194,7 @@ class Pool:
                 child=workers.get(index)
                 if child is not None and child[3]() and index not in self.memory_busy:
                     self.memory_busy.add(index)
+                    self.memory_attempted[index]=self.memory_attempted.get(index,0)+1
                     self.memory_cursor=(index+1)%MEMORY_INSTANCES
                     return index,child
             if not self.memory_ready():raise WorkerFailure('worker_exit')
@@ -274,7 +276,17 @@ class Pool:
         if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
         if role=='memory':
             index,child=self.claim_memory()
-            try:return self._generate(role,messages,tokens,index,child)
+            try:
+                result=self._generate(role,messages,tokens,index,child)
+                with self.admission_lock:self.memory_last_error.pop(index,None)
+                return result
+            except Exception as error:
+                from deepthort_local.triad_errors import error_record
+                code=error_record(error)['code']
+                with self.admission_lock:
+                    self.memory_failed[index]=self.memory_failed.get(index,0)+1
+                    self.memory_last_error[index]=code
+                raise
             finally:
                 with self.admission_lock:
                     self.memory_busy.discard(index)
@@ -294,7 +306,10 @@ class Pool:
             workers=self.memory_workers()
             memory_rows=[{'instance':i+1,'pid':c[2] if c[3]() else None,'resident':bool(c[3]()),
                           'busy':i in self.memory_busy,'generating':f'memory:{i}' in active,
-                          'completed':self.memory_completed.get(i,0)} for i,c in sorted(workers.items())]
+                          'attempted':self.memory_attempted.get(i,0),
+                          'completed':self.memory_completed.get(i,0),
+                          'failed':self.memory_failed.get(i,0),
+                          'last_error':self.memory_last_error.get(i)} for i,c in sorted(workers.items())]
             resident=[r for r in memory_rows if r['resident']]
             memory_count=len(resident)
         return {'model':MODEL_ID,'backend':'native-openvino-ir-cpu','offline':True,'ready':self.healthy(),
