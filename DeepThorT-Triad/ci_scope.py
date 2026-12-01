@@ -64,7 +64,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
     'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_plan_validation.py','deepthort_local/intelligence_simulation.py','deepthort_local/intelligence_resource_optimization.py',
     'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
-    'deepthort_local/recall_ranking.py','deepthort_local/intelligence_sparse_recall.py','deepthort_local/intelligence_windows_controls.py','deepthort_local/intelligence_numerical.py','deepthort_local/intelligence_change_points.py','deepthort_local/rule_reasoning.py',
+    'deepthort_local/recall_ranking.py','deepthort_local/intelligence_sparse_recall.py','deepthort_local/intelligence_windows_controls.py','deepthort_local/intelligence_numerical.py','deepthort_local/intelligence_change_points.py','deepthort_local/intelligence_sequential_drift.py','deepthort_local/rule_reasoning.py',
     'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
     'deepthort_local/graph_reasoning.py')}
 for path in INTELLIGENCE_PATHS:
@@ -111,6 +111,7 @@ for name,tests in {
     'intelligence_numerical':('test_scientific_computing_ability.py',),
     'scientific_computing':('test_scientific_computing_ability.py',),
     'intelligence_change_points':('test_anomaly_detection_ability.py',),
+    'intelligence_sequential_drift':('test_anomaly_detection_ability.py',),
     'anomaly_detection':('test_anomaly_detection_ability.py',),
     'rule_reasoning':('test_mathematics_ability.py',),
     'mathematical_reasoning':('test_mathematics_ability.py',),

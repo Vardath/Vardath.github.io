@@ -21,7 +21,7 @@ MAX_ROWS=10000
 MAX_EXAMPLES=1000
 def checked(s):
     required={'csv','delimiter','column','baseline_rows','missing_tokens','iqr_multiplier'}
-    if not isinstance(s,dict) or not required<=set(s) or set(s)-required-{'change_points'}:
+    if not isinstance(s,dict) or not required<=set(s) or set(s)-required-{'change_points','sequential_drift'}:
         raise ValueError('Expected CSV, numeric column, baseline prefix and explicit IQR threshold')
     if not isinstance(s['csv'],str) or not isinstance(s['delimiter'],str) or s['delimiter'] not in DELIMITERS:
         raise ValueError('Invalid source or delimiter')
@@ -37,6 +37,9 @@ def checked(s):
     if 'change_points' in s:
         from deepthort_local.intelligence_change_points import parameters
         parameters(s['change_points'])
+    if 'sequential_drift' in s:
+        from deepthort_local.intelligence_sequential_drift import parameters
+        parameters(s['sequential_drift'])
     return s
 
 def analyze(raw,s):
@@ -72,6 +75,11 @@ def analyze(raw,s):
         result['change_points']={**observe(values,s['change_points']),
             'requested':dict(s['change_points']),'method':'ruptures Binseg L2',
             'scope':'Offline fixed-count candidate segmentation of ordered complete CSV rows; not proof of change or causation.'}
+    if 'sequential_drift' in s:
+        from deepthort_local.intelligence_sequential_drift import observe
+        result['sequential_drift']={**observe(values,s['sequential_drift']),
+            'requested':dict(s['sequential_drift']),'method':'River ADWIN',
+            'scope':'Sequential candidate drift alarms on complete normalized [0,1] observations; detection row is not the true change boundary. No autonomous policy or model change.'}
     return result
 def validate(root,plan):
     return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json',extra=EXTRA)
