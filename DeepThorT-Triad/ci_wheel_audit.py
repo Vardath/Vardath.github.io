@@ -32,6 +32,7 @@ GOOGLE_CANDIDATES='DeepThorT-Triad/ci_google_candidates.json'
 SPACY_CANDIDATES='DeepThorT-Triad/ci_spacy_candidates.json'
 DSPY_CANDIDATES='DeepThorT-Triad/ci_dspy_candidates.json'
 MUTMUT_CANDIDATES='DeepThorT-Triad/ci_mutmut_candidates.json'
+SCHEMATHESIS_CANDIDATES='DeepThorT-Triad/ci_schemathesis_candidates.json'
 MINORS=(10,11,12,13)
 REPAIR_SAMPLES={'h11','anyio','click','tqdm'}
 HASH=re.compile(r'--hash=sha256:([0-9a-f]{64})(?=\s|$)')
@@ -165,7 +166,7 @@ def main():
     p.add_argument('--base',required=True)
     p.add_argument('--head',required=True)
     args=p.parse_args()
-    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT,PYMOO_CANDIDATES,PGMPY_CANDIDATES,DOWHY_CANDIDATES,GOOGLE_CANDIDATES,SPACY_CANDIDATES,DSPY_CANDIDATES,MUTMUT_CANDIDATES).splitlines())
+    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT,PYMOO_CANDIDATES,PGMPY_CANDIDATES,DOWHY_CANDIDATES,GOOGLE_CANDIDATES,SPACY_CANDIDATES,DSPY_CANDIDATES,MUTMUT_CANDIDATES,SCHEMATHESIS_CANDIDATES).splitlines())
     if not files:return
     previous=git('show',args.base+':'+LOCK)
     current=git('show',args.head+':'+LOCK)
@@ -188,5 +189,7 @@ def main():
         report_candidates(git('show',args.head+':'+DSPY_CANDIDATES),label='DSPY')
     if MUTMUT_CANDIDATES in files:
         report_candidates(git('show',args.head+':'+MUTMUT_CANDIDATES),label='MUTMUT')
+    if SCHEMATHESIS_CANDIDATES in files:
+        report_candidates(git('show',args.head+':'+SCHEMATHESIS_CANDIDATES),label='SCHEMATHESIS')
 
 if __name__=='__main__':main()
