@@ -99,13 +99,17 @@ def exercise(health,pid,live_result,*,cancelled=lambda:False,ask=None):
 
 
 def exercise_four(health,pid,ask,cancelled=lambda:False):
-    """Check four production broker processes using the original memory role.
-    No standalone probe, no alternative routing, no claim of concurrent inference.
+    """Exercise every production Memory worker despite an individual failure.
+
+    Keep the ordinary logical role and round-robin dispatcher. Counter deltas
+    establish attribution, rather than guessing from invocation order.
     """
     from .memory_governor import parse_selection
+    from .triad_errors import http_failure,error_record
+    from urllib.error import HTTPError
     def snapshot():
         h=health()
-        resident_roles(h,pid)
+        models=resident_roles(h,pid)
         row=h.get('memory_model',{})
         instances=row.get('instances',[])
         if row.get('configured_instances')!=4 or row.get('resident_instances')!=4 or len(instances)!=4:
@@ -114,26 +118,57 @@ def exercise_four(health,pid,ask,cancelled=lambda:False):
             raise ValueError('Invalid Memory instance identities')
         ids=[r.get('pid') for r in instances]
         if (any(type(v) is not int or v<=0 for v in ids) or len(set(ids))!=4
-                or set(ids)&{pid,*[m['pid'] for m in h['models'].values()]}
-                or any(r.get('resident') is not True or type(r.get('completed')) is not int for r in instances)):
+                or set(ids)&{pid,*[m['pid'] for m in models.values()]}
+                or any(r.get('resident') is not True or
+                    any(type(r.get(k)) is not int or r[k]<0 for k in ('attempted','completed','failed'))
+                    for r in instances)):
             raise ValueError('Invalid independent Memory process receipts')
-        return {r['pid']:r['completed'] for r in instances}
+        return {r['pid']:{k:r[k] for k in ('instance','attempted','completed','failed')} for r in instances}
     try:before=snapshot()
     except Exception as exc:return {'status':'blocked','detail':str(exc)[:200]}
     prompt=('Select records directly relevant to repairing ship ownership. '
             'N1: Regression: reloading incorrectly resets player ship owner. '
             'N2: Visual test of blue interface text. Return only JSON '
             '{"keep":["record ID"],"reason":"short explanation"}.')
-    try:
-        results=[]
-        for _ in range(4):
-            if cancelled():return {'status':'cancelled','detail':'Four-Memory test cancelled'}
-            results.append(set(parse_selection(ask('memory',prompt,96),{'N1','N2'}))=={'N1'})
-        after=snapshot()
-        evidence={'pids':sorted(before),'per_instance_completed':{str(k):after.get(k,0)-v for k,v in before.items()},'correct_replies':sum(results)}
-        if set(after)!=set(before) or any(after[k]-v!=1 for k,v in before.items()):
-            return {'status':'inconclusive','detail':'Expected one recall on each unchanged process; other work or process changes detected','evidence':evidence}
-        return {'status':'passed' if all(results) else 'failed',
-                'detail':'Four distinct production Memory processes each answered through the existing Memory role; exact recall checked.',
-                'evidence':evidence}
-    except Exception as exc:return {'status':'blocked','detail':'Four-Memory recall unavailable: '+type(exc).__name__}
+    calls=[];attributed=set();previous=before;unattributed=False
+    def evidence():
+        return {'pids':sorted(before),
+                'per_instance_completed':{str(k):previous[k]['completed']-v['completed'] for k,v in before.items() if k in previous},
+                'correct_replies':sum(c['status']=='passed' for c in calls),
+                'recall_attempts':calls}
+    for turn in range(4):
+        if cancelled():return {'status':'cancelled','detail':'Four-Memory test cancelled','evidence':evidence()}
+        call={'turn':turn+1,'status':'failed'}
+        try:
+            raw=ask('memory',prompt,96)
+        except Exception as exc:
+            failure=http_failure(exc) if isinstance(exc,HTTPError) else exc
+            call.update(status='blocked',error_code=error_record(failure)['code'])
+        else:
+            try:correct=set(parse_selection(raw,{'N1','N2'}))=={'N1'}
+            except (ValueError,TypeError,KeyError):correct=False
+            call.update(status='passed' if correct else 'failed')
+            if not correct:call['error_code']='invalid_or_incorrect_selection'
+        calls.append(call)
+        try:current=snapshot()
+        except Exception:
+            return {'status':'inconclusive','detail':'Memory residency changed during recall; prior attempts retained','evidence':evidence()}
+        if set(current)!=set(previous) or any(current[k]['instance']!=previous[k]['instance'] for k in previous):
+            return {'status':'inconclusive','detail':'Memory process identity changed during recall','evidence':evidence()}
+        deltas={k:tuple(current[k][f]-previous[k][f] for f in ('attempted','completed','failed')) for k in current}
+        changed=[k for k,v in deltas.items() if v!=(0,0,0)]
+        if len(changed)==1:
+            worker=changed[0];delta=deltas[worker]
+            expected=(1,0,1) if call['status']=='blocked' else (1,1,0)
+            if delta==expected and worker not in attributed:
+                call.update(pid=worker,instance=current[worker]['instance'])
+                attributed.add(worker)
+            else:unattributed=True
+        else:unattributed=True
+        previous=current
+    if unattributed or attributed!=set(before):
+        return {'status':'inconclusive','detail':'Concurrent work or unmatched recall counters prevented unique attribution; individual outcomes retained','evidence':evidence()}
+    passed=all(c['status']=='passed' for c in calls)
+    return {'status':'passed' if passed else 'failed',
+            'detail':'All four distinct Memory workers were exercised through the ordinary broker; '+str(sum(c['status']=='passed' for c in calls))+'/4 exact recall replies passed.',
+            'evidence':evidence()}

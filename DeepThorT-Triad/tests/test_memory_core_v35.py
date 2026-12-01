@@ -89,6 +89,29 @@ class MemoryCoreTests(unittest.TestCase):
         self.assertEqual(p.status(False)['memory_model']['resident_instances'],3)
         self.assertEqual(exercise_four(lambda:p.status(False),p.status(False)['pid'],lambda *_:self.fail('Must not infer on partial residency'))['status'],'blocked')
 
+    def test_four_memory_probe_continues_after_third_native_failure(self):
+        from deepthort_local.memory_core_probe import exercise_four
+        from deepthort_local.triad_errors import WorkerFailure
+        p=Pool();p.ready=True
+        p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
+        p.memory_children={i:(100+i,'key',130+i,lambda:True) for i in range(4)}
+        ports=[]
+        def answer(port,path,key,body,timeout):
+            ports.append(port)
+            if port==102:raise WorkerFailure('native_error')
+            return {'model':'memory','choices':[{'message':{'content':'{"keep":["N1"],"reason":"Relevant"}'}}]}
+        with patch('triad_server.request',side_effect=answer):
+            result=exercise_four(lambda:p.status(False),p.status(False)['pid'],
+                lambda role,prompt,tokens:p.infer(role,[{'role':'user','content':prompt}],tokens))
+        self.assertEqual(ports,[100,101,102,103])
+        self.assertEqual(result['status'],'failed',result)
+        rows=result['evidence']['recall_attempts']
+        self.assertEqual([r['instance'] for r in rows],[1,2,3,4])
+        self.assertEqual([r['status'] for r in rows],['passed','passed','blocked','passed'])
+        self.assertEqual(rows[2]['error_code'],'native_error')
+        self.assertEqual(result['evidence']['correct_replies'],3)
+        self.assertEqual(p.status(False)['memory_model']['instances'][2]['failed'],1)
+
     def test_memory_admission_preserves_foreground_reserve(self):
         g=1024**3
         self.assertTrue(memory_specialist_fits(20*g,20*g,40*g,10*g))
