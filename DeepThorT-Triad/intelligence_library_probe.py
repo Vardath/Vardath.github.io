@@ -487,6 +487,30 @@ def smoke():
         evidence=independent_fixture(mode)
         assert evidence=={'mode':mode,'status':'passed','fixture_only':True}, evidence
         print('Independent native operation fixture passed: '+mode,flush=True)
+    # Use a disposable binding root with actual current native package metadata
+    # and fixture execution. Do not write an installed application receipt in CI.
+    from deepthort_local.intelligence_mode_readiness import ensure as ensure_mode
+    from deepthort_local.intelligence_mode_receipts import COMMON,SOURCES
+    from deepthort_local.triad_profiles import runtime_path,RUNTIME_VERSION
+    import tempfile
+    import shutil
+    import json
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as temporary:
+        fixture_root=Path(temporary)
+        for name in set(COMMON).union(*(set(paths) for paths in SOURCES.values()),{'requirements-intelligence.txt'}):
+            destination=fixture_root/name
+            destination.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(ROOT/name,destination)
+        executable=runtime_path(fixture_root)
+        executable.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(sys.executable,executable)
+        (fixture_root/'runtime/openvino-verified.json').write_text(
+            json.dumps({'version':RUNTIME_VERSION,'fixture_only':True}),encoding='utf-8')
+        for mode in MODE_ROOTS:
+            assert ensure_mode(fixture_root,mode)['evidence']=='new_verified_fixture'
+            assert ensure_mode(fixture_root,mode)['evidence']=='reused_verified_fixture'
+            print('Independent native receipt refresh and reuse verified: '+mode,flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def dspy_smoke(*,formatter=None):
     import json
@@ -509,6 +533,18 @@ def dspy_smoke(*,formatter=None):
 def main():
     import json
     args=sys.argv[1:]
+    if len(args)==2 and args[0]=='--independent-mode':
+        from deepthort_local.intelligence_mode_readiness import ensure,installation_guard
+        from deepthort_local.triad_job import verify_root_cap
+        verify_root_cap()
+        with installation_guard(ROOT):
+            ensure(ROOT,args[1])
+            dispatch([args[1]])
+        return
+    dispatch(args)
+
+def dispatch(args):
+    import json
     if args==['--prepare-lexicon']:
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_wordnet import prepare
