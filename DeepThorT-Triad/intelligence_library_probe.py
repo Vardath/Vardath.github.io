@@ -388,6 +388,14 @@ def smoke():
     study_spec={'candidates':[1,2,3],'deadline':10}
     study_result=study_check(3,optimization_jobs,study_spec,study_solve(3,optimization_jobs,study_spec))
     assert study_result['selected']['capacity']==2 and study_result['all_supplied_candidates_checked']
+    assert study_result['pareto_backend']=='pymoo_verified'
+    from deepthort_local.intelligence_capacity_study import pymoo_indices
+    pareto_fixture=[{'capacity':1,'finish':2**60+1,'total_wait':9},
+                    {'capacity':2,'finish':2**60,'total_wait':8},
+                    {'capacity':3,'finish':2**60,'total_wait':8},
+                    {'capacity':4,'finish':2**60-1,'total_wait':7}]
+    assert pymoo_indices(pareto_fixture)==[0,1,3]
+    print('Pymoo native nondominated sorting and exact host comparison passed',flush=True)
     impossible={'candidates':[1,2,3],'deadline':7}
     assert study_check(3,optimization_jobs,impossible,study_solve(3,optimization_jobs,impossible))['status']=='deadline_unmet'
     from deepthort_local.intelligence_browser_replay import smoke as browser_smoke

@@ -293,6 +293,12 @@ class MathTests(unittest.TestCase):
             self.assertEqual(result['capacity_study']['pareto_objectives'],['capacity','finish','total_wait'])
             self.assertEqual(result['capacity_study']['pareto_front'],receipt['trials'])
             self.assertEqual(run.call_args.args[0],'--capacity-study')
+        native=dict(receipt,pareto_indices=[0,1,2])
+        self.assertEqual(checked(**scenario,spec=study,receipt=native)['pareto_backend'],'pymoo_verified')
+        with self.assertRaisesRegex(ValueError,'Native Pareto front'):
+            checked(**scenario,spec=study,receipt=dict(receipt,pareto_indices=[0,2]))
+        with self.assertRaisesRegex(ValueError,'Native Pareto front'):
+            checked(**scenario,spec=study,receipt=dict(receipt,pareto_indices=[False,1,2]))
         self.assertEqual(checked(**scenario,spec=dict(study,deadline=7),receipt=receipt)['status'],'deadline_unmet')
         with self.assertRaises(ValueError):checked(**scenario,spec=study,receipt={'trials':receipt['trials'][:-1]})
         with self.assertRaises(ValueError):checked(**scenario,spec=study,receipt={'trials':[dict(receipt['trials'][0],finish=0),*receipt['trials'][1:]]})
