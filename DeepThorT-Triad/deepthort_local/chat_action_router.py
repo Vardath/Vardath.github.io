@@ -171,10 +171,19 @@ def candidates(text,*,history=()):
     verb=norm.split()[0]
     _,verb_terms=search_terms(verb)
     ranked=[]
+    row_terms={}
     for row in actions().values():
         terms=set(normalized(' '.join(labels(row))).split())
         if row['method']=='_review_typed_tool':
             terms.update(normalized(' '.join(row['args'])).split())
+        row_terms[row['id']]=terms
+    vocabulary=set().union(*row_terms.values())
+    from .intelligence_vocabulary import advisory_terms
+    # Only discovery: exact lexical matches retain greater weight, and the
+    # existing model selection still sees the original unmodified request.
+    expanded.update(advisory_terms(words,vocabulary))
+    for row in actions().values():
+        terms=row_terms[row['id']]
         overlap=words&terms
         related=(expanded-words)&terms
         context_overlap=(historical&terms)-words if verb_terms&terms else set()
