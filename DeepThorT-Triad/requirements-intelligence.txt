@@ -156,4 +156,4 @@ charset-normalizer==3.4.4 --hash=sha256:5ae497466c7901d54b639cf42d5b8c1b6a4fead5
 # R-L17.CL: local PC causal discovery; existing scientific stack reused.
 causal-learn==0.1.4.8 --hash=sha256:8c8d408c0b2fecdf150584cbcd8271efeb590e692b8e7f6f67ed215339a094e6
 graphviz==0.21 --hash=sha256:54f33de9f4f911d7e84e4191749cac8cc5653f815b06738c54db9a15ab8b1e42
-momentchi2==0.1.8 --hash=sha256:95d4becfd181d447c0281292c5827d74a09b04c38bd312da48a8a08932e8de1f
+momentchi2==0.1.8 --hash=sha256:39523a545882c5eaee205496a007954f4db4dedb4e5009206c92c0a865ad3c4d
