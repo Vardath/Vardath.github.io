@@ -70,6 +70,28 @@ class ChatRoutingTests(unittest.TestCase):
             self.assertEqual(advisory_terms({'rendering'},{'render','document'}),set())
         self.assertIsNone(resolve('rendering'))
 
+    def test_wordnet_advisory_selection_and_offline_archive_integrity(self):
+        from deepthort_local import intelligence_wordnet as wn
+        from io import BytesIO
+        import hashlib
+        from pathlib import Path
+        import tempfile
+        class Sense:
+            def __init__(self,*terms):self.terms=list(terms)
+            def lemmas(self):return self.terms
+        self.assertEqual(wn.select(['vessel'],['ship','document'],lambda w:[Sense('vessel','ship')]),{'vessel':'ship'})
+        self.assertEqual(wn.select(['vessel'],['ship','craft'],lambda w:[Sense('ship'),Sense('craft')]),{})
+        self.assertEqual(wn.select(['ship'],['ship','vessel'],lambda w:[Sense('vessel')]),{})
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            self.assertEqual(wn.suggest(['vessel'],['ship'],root),{})
+            raw=b'fixture archive'
+            with patch.object(wn,'ASSET_SIZE',len(raw)),patch.object(wn,'ASSET_SHA256',hashlib.sha256(raw).hexdigest()):
+                wn.download(root/'valid',opener=lambda *a,**k:BytesIO(raw))
+                self.assertEqual((root/'valid').read_bytes(),raw)
+                with self.assertRaises(ValueError):wn.download(root/'bad',opener=lambda *a,**k:BytesIO(b'x'*len(raw)))
+                with self.assertRaises(ValueError):wn.download(root/'oversize',opener=lambda *a,**k:BytesIO(raw+b'x'))
+
     def test_registry_targets_existing_desktop_handlers_and_typed_allowlist(self):
         import desktop_app as app
         source=Path(app.__file__).read_text(encoding='utf-8')

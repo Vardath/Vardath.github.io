@@ -50,6 +50,15 @@ def expand(words,vocabulary):
                 suggestions.update(expanded)
         except (ImportError,OSError,RuntimeError,ValueError,TypeError,KeyError):
             pass
+    remaining=[word for word in unresolved if word not in suggestions]
+    if remaining:
+        try:
+            from .intelligence_wordnet import suggest as lexical
+            matches=lexical(remaining,known)
+            if isinstance(matches,dict) and all(k in remaining and isinstance(v,str) and v in known for k,v in matches.items()):
+                suggestions.update(matches)
+        except (ImportError,OSError,RuntimeError,ValueError,TypeError,KeyError):
+            pass
     return {'suggestions':suggestions}
 
 def advisory_terms(words,vocabulary):
