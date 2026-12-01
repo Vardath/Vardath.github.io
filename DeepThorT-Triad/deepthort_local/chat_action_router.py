@@ -216,6 +216,8 @@ def invoke(ui,ident,original,*,request_id=None):
     if method in COMPOSER_HANDLERS:
         ui.input.delete('1.0','end')
         ui.input.insert('1.0',original)
+    from .account_chat import READ_HANDLERS
+    if method in READ_HANDLERS:return handler(brief=original)
     if method=='_run_github_self_update' and self_change(original):
         return handler(brief=original)
     if method=='_review_typed_tool':

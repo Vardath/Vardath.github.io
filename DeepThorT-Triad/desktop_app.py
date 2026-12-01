@@ -2311,9 +2311,9 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.webhook_dialog import show
         show(self)
 
-    def _show_github_account(self):
+    def _show_github_account(self,*,brief=None):
         from deepthort_local.github_account_dialog import show
-        show(self)
+        return show(self,brief=brief)
 
     def _show_reaper_batch(self):
         from deepthort_local.reaper_batch_dialog import show
@@ -2323,9 +2323,9 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.social_publish_dialog import show
         show(self)
 
-    def _show_drive_storage(self):
+    def _show_drive_storage(self,*,brief=None):
         from deepthort_local.drive_storage_dialog import show
-        show(self)
+        return show(self,brief=brief)
 
     def _show_gmail_organise(self):
         from deepthort_local.gmail_organise_dialog import show
@@ -2335,9 +2335,9 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.gmail_send_dialog import show
         show(self)
 
-    def _show_gmail_read(self):
+    def _show_gmail_read(self,*,brief=None):
         from deepthort_local.gmail_read_dialog import show
-        show(self)
+        return show(self,brief=brief)
 
     def _show_github_ci(self):
         from deepthort_local.ci_management_dialog import show
@@ -3448,7 +3448,12 @@ class DeepThorTDesktop(tk.Tk):
                 result=invoke(self,action['id'],original,request_id=request_id)
                 if action['method']=='_review_typed_tool' and type(result) is int and result>0:
                     approved_action_id=result
-                answer=(f'Operation #{result} queued; execution result pending.' if approved_action_id is not None
+                from deepthort_local.account_chat import AccountReadResult,READ_HANDLERS
+                if isinstance(result,AccountReadResult) and action['method'] in READ_HANDLERS:
+                    answer=result.text
+                elif action['method'] in READ_HANDLERS:
+                    answer='No verified account read result was returned to this chat. Check the operation dialog or reconnect and retry.'
+                else:answer=(f'Operation #{result} queued; execution result pending.' if approved_action_id is not None
                         else 'Invoked existing operation: '+action['label']+'. Its normal dialogs, queue and receipts report whether work was approved, started or completed.')
         except Exception as error:
             record(STATE,'desktop','chat_action_failed',level='ERROR',request_id=request_id,
