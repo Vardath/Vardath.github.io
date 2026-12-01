@@ -11,6 +11,20 @@ class RefactorTests(unittest.TestCase):
         self.assertEqual(output,RAW.replace(b'    total = x',b'    result = x').replace(b'    return total +',b'    return result +'))
         self.assertEqual(r['changed_occurrences'],2)
         self.assertTrue(r['ast_comparison_verified']);self.assertFalse(r['runtime_equivalence_verified'])
+    def test_concrete_syntax_receipt_and_legacy_fallback(self):
+        from unittest.mock import patch
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            expected,receipt=refactor(RAW,S)
+            self.assertEqual(receipt['concrete_syntax_status'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'source':expected.decode('utf-8'),'matched':2}) as run:
+            output,receipt=refactor(RAW,S)
+            self.assertEqual(output,expected)
+            self.assertEqual(receipt['concrete_syntax_status'],'verified')
+            run.assert_called_once_with('--verify-refactoring',{'source':RAW.decode('utf-8'),
+                'old':'total','new':'result','locations':receipt['source_locations']})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'source':'changed','matched':2}):
+            with self.assertRaisesRegex(ValueError,'Concrete syntax result'):refactor(RAW,S)
+
     def test_unsafe_bindings_and_collision(self):
         for body in ('    global total\n    total = x\n','    total = x\n    return locals()\n',
                      '    total = x\n    result = 1\n','    total = x\n    return [total for x in range(2)]\n',
