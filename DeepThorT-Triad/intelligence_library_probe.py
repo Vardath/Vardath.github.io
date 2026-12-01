@@ -288,7 +288,11 @@ def smoke():
     from deepthort_local.intelligence_change_points import solve as change_solve
     assert change_solve(['0']*12+['10']*12,{'count':1,'min_segment':4})=={'points':[12]}
     assert change_solve(['5']*24,{'count':1,'min_segment':4})=={'points':[]}
-    print('All pinned intelligence libraries including ruptures executed successfully',flush=True)
+    from deepthort_local.intelligence_lexical_similarity import suggest
+    assert suggest(['rendering'],['render','document'])=={'rendering':'render'}
+    assert suggest(['rendering'],['render','rendered'])=={}
+    assert expand(['rendering'],['render','document'])=={'suggestions':{'rendering':'render'}}
+    print('All pinned intelligence libraries including scikit-learn executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]

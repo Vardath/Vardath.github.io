@@ -57,6 +57,19 @@ class ChatRoutingTests(unittest.TestCase):
             self.assertEqual(candidates('Do not convert the documant'),[])
             self.assertEqual(candidates('Explain the documant'),[])
 
+    def test_statistical_lexical_discovery_is_advisory(self):
+        from deepthort_local.intelligence_lexical_similarity import choose
+        from deepthort_local.intelligence_vocabulary import advisory_terms
+        self.assertEqual(choose([('render',.8),('document',.2)]),'render')
+        for scores in ([('render',.58)],[('render',.8),('rendered',.75)],
+                       [('render',float('nan'))],[('render',.8),('render',.2)]):
+            self.assertIsNone(choose(scores))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'suggestions':{'rendering':'render'}}):
+            self.assertEqual(advisory_terms({'rendering'},{'render','document'}),{'render'})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'suggestions':{'rendering':'unknown'}}):
+            self.assertEqual(advisory_terms({'rendering'},{'render','document'}),set())
+        self.assertIsNone(resolve('rendering'))
+
     def test_registry_targets_existing_desktop_handlers_and_typed_allowlist(self):
         import desktop_app as app
         source=Path(app.__file__).read_text(encoding='utf-8')
