@@ -4,6 +4,8 @@ No inferred entity identity, semantic model download, or authority to execute.
 Original source offsets are retained and independently checked.
 """
 from importlib.metadata import version
+from functools import lru_cache
+import re
 
 VERSION='3.8.15'
 
@@ -38,15 +40,48 @@ def checked(text,receipt):
     return {'tokens':tokens,'sentences':sentences,'source_offsets_verified':True,
             'semantic_identity_verified':False,'model_loaded':False,'authority':False}
 
-def solve(text):
-    text=validate(text)
+@lru_cache(maxsize=1)
+def pipeline():
     if version('spacy')!=VERSION:raise RuntimeError('Unexpected spaCy version')
     import spacy
     nlp=spacy.blank('en')
     nlp.add_pipe('sentencizer')
+    return nlp
+
+def solve(text):
+    text=validate(text)
+    nlp=pipeline()
     nlp.max_length=max(nlp.max_length,len(text)+1)
     doc=nlp(text)
     receipt={'tokens':[{'start':t.idx,'end':t.idx+len(t.text),'text':t.text} for t in doc],
              'sentences':[{'start':s.start_char,'end':s.end_char,'text':s.text} for s in doc.sents]}
     checked(text,receipt)
     return receipt
+
+
+def sentence_overlap(text,words,*,segment=solve):
+    """Tie-break with the maximum exact query-term coverage in one sentence."""
+    receipt=checked(text,segment(text))
+    return max(len(words.intersection(re.findall(r'[a-z0-9]{2,}',row['text'].casefold())))
+               for row in receipt['sentences'])
+
+def break_ties(order,keys,texts,words,*,segment=solve):
+    """Only reorder exactly tied primary scores; never add or remove candidates.
+
+    If segmentation is unavailable or incomplete, retain the entire baseline.
+    """
+    if len(words)<2:return order,'not_applicable'
+    result=list(order);changed=False;used=False;i=0
+    try:
+        while i<len(order):
+            j=i+1
+            while j<len(order) and keys[order[j]]==keys[order[i]]:j+=1
+            if j-i>1 and keys[order[i]][0]==0:
+                group=order[i:j]
+                scores={ident:sentence_overlap(texts[ident],words,segment=segment) for ident in group}
+                ranked=sorted(group,key=lambda ident:-scores[ident])
+                result[i:j]=ranked;used=True;changed|=ranked!=group
+            i=j
+    except (ImportError,OSError,RuntimeError,ValueError,TypeError,KeyError,AttributeError):
+        return order,'unavailable'
+    return result,('reordered_equal_scores' if changed else 'verified_equal_scores') if used else 'not_applicable'

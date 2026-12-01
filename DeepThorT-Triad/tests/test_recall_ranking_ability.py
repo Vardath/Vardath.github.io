@@ -78,3 +78,23 @@ class LinguisticSourceTests(unittest.TestCase):
             checked(text,dict(receipt,tokens=[dict(receipt['tokens'][0],text='Fake')]+receipt['tokens'][1:]))
         with self.assertRaises(ValueError):
             checked(text,dict(receipt,sentences=[span(0,2),span(2,15)]))
+
+
+    def test_linguistic_tie_break_preserves_primary_scores_and_falls_back(self):
+        from deepthort_local.intelligence_linguistic import break_ties
+        import re
+        texts={'A':'Keep. Source.','B':'Keep source.','C':'Keep source.'}
+        def segment(text):
+            def spans(pattern):
+                return [{'start':m.start(),'end':m.end(),'text':m.group()} for m in re.finditer(pattern,text)]
+            return {'tokens':spans(r'\w+|[^\w\s]'),'sentences':spans(r'[^\s.][^.]*\.')}
+        keys={'A':(0,-2.),'B':(0,-2.),'C':(0,-1.)}
+        actual,status=break_ties(['A','B','C'],keys,texts,{'keep','source'},segment=segment)
+        self.assertEqual(actual,['B','A','C'])
+        self.assertEqual(status,'reordered_equal_scores')
+        keys['B']=(0,-1.)
+        actual,status=break_ties(['A','B','C'],keys,texts,{'keep','source'},segment=segment)
+        self.assertEqual(actual,['A','B','C'])
+        def fail(text):raise ImportError('not installed')
+        self.assertEqual(break_ties(['A','B','C'],{'A':(0,-2.),'B':(0,-2.),'C':(0,-1.)},texts,{'keep','source'},segment=fail),
+                         (['A','B','C'],'unavailable'))
