@@ -78,9 +78,12 @@ def refactor(raw,s):
     actual=parse(output.decode('utf-8'))
     if ast.dump(actual,include_attributes=False)!=ast.dump(tree,include_attributes=False):
         raise ValueError('AST differs beyond reviewed rename')
+    from .intelligence_refactoring import verify as verify_cst
+    locations=[{'line':l,'utf8_column':c} for a,b,l,c in sorted(spans)]
+    cst_status=verify_cst(text,old,new,locations,output.decode('utf-8'))
     return output,{'source_sha256':hashlib.sha256(raw).hexdigest(),'function':s['function'],
         'old_name':old,'new_name':new,'changed_occurrences':len(spans),
-        'source_locations':[{'line':l,'utf8_column':c} for a,b,l,c in sorted(spans)],
+        'source_locations':locations,'concrete_syntax_status':cst_status,
         'ast_comparison_verified':True,'runtime_equivalence_verified':False}
 def validate(root,plan):return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.py',extra=EXTRA)
 def review(root,source,output,exclude=()):

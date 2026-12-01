@@ -178,7 +178,12 @@ def smoke():
     assert counterexample['status']=='counterexample_found'
     assert property_check(weak,counterexample)['witness']['passed'] is False
     assert property_solve(fixed)=={'status':'no_counterexample_found','witness':None}
-    print('All pinned intelligence libraries including dateparser and Hypothesis executed successfully',flush=True)
+    from deepthort_local.intelligence_refactoring import solve as cst_solve
+    original='total = 100\n# total\n def_placeholder = 0\n'.replace(' def_placeholder','def_placeholder')+'def compute(x):\n    total = x + 1\n    return len("é") + total  # total\n'
+    locations=[{'line':5,'utf8_column':4},{'line':6,'utf8_column':len('    return len("é") + '.encode('utf-8'))}]
+    wanted=original.replace('    total = x','    result = x').replace('+ total  # total','+ result  # total')
+    assert cst_solve(original,'total','result',locations)=={'source':wanted,'matched':2}
+    print('All pinned intelligence libraries including Hypothesis and LibCST executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -264,6 +269,10 @@ def main():
         from deepthort_local.intelligence_counterexamples import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['source'])),flush=True);return
+    if args==['--verify-refactoring']:
+        from deepthort_local.intelligence_refactoring import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['source'],data['old'],data['new'],data['locations'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
