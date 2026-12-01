@@ -190,6 +190,9 @@ def smoke():
     assert {'name':'buy','line':2} in parsed['references']
     assert not any(x['name']=='fake' for x in parsed['symbols'])
     assert structural_check(source,'.js',parsed)['parse']=='js_ast_grep'
+    crlf_source=source.replace('\n','\r\n')
+    assert structural_solve(crlf_source,'.js')==parsed
+    assert structural_check(crlf_source,'.js',parsed)['parse']=='js_ast_grep'
     ts='interface Trade { amount: number; }\nfunction buy(amount: number) { return amount; }'
     assert any(x['name']=='Trade' for x in structural_solve(ts,'.ts')['symbols'])
     cs='public class Market { public int Buy(int amount) { return amount; } }'

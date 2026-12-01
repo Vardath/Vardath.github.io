@@ -36,7 +36,7 @@ class CodeFormatTests(unittest.TestCase):
     def test_structural_fallback_is_scoped_and_recovers_after_installation(self):
         from unittest.mock import patch
         source='const text = `function fake() {}`;\nfunction real() { return buy(3); }\n'
-        self.put('complex.js',source)
+        (self.root/'complex.js').write_bytes(source.encode('utf-8'))
         with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
             self.index.refresh(self.root)
         self.assertEqual(self.index.search(self.root,'real'),[])
@@ -51,6 +51,13 @@ class CodeFormatTests(unittest.TestCase):
         self.assertEqual(self.index.search(self.root,'real',exclude=['complex.js']),[])
         self.put('complex.js',source+'// modified')
         self.assertEqual(self.index.search(self.root,'real'),[])
+        # CRLF is valid source and must reach the parser without translation.
+        crlf=source.replace('\n','\r\n')
+        (self.root/'complex.js').write_bytes(crlf.encode('utf-8'))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=result) as run:
+            self.index.refresh(self.root)
+            run.assert_called_once_with('--structural-source',{'source':crlf,'suffix':'.js'})
+        self.assertEqual(self.index.search(self.root,'real')[0]['line'],2)
 
     def test_cs_namespaces_and_methods(self):
         self.put('Economy.cs','namespace Game.Economy;\npublic class Market {\npublic int Buy(int amount) { return amount; }\n}')
