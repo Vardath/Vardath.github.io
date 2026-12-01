@@ -74,8 +74,13 @@ def polynomial_integral(s):
             'independent_evaluation_verified':True}
 def calculate(s):
     checked(s)
-    return {'schema':'janus-scientific-computation-result-v1',**(solve(s) if s['operation']=='solve_linear_system' else polynomial_integral(s)),
-            'scope':'Exact rational arithmetic on explicitly typed bounded inputs. No physical model or experimental claim.'}
+    result=solve(s) if s['operation']=='solve_linear_system' else polynomial_integral(s)
+    if s['operation']=='solve_linear_system':
+        from deepthort_local.intelligence_numerical import observe
+        result['numerical_comparison']=(observe(s['matrix'],s['rhs'],[v['exact'] for v in result['solution']])
+                                         if result['status']=='unique' else 'not_applicable')
+    return {'schema':'janus-scientific-computation-result-v1',**result,
+            'scope':'Exact rational arithmetic on explicitly typed bounded inputs. Numerical comparison is advisory. No physical model or experimental claim.'}
 def validate(root,plan):
     return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json')
 def review(root,source,output,exclude=()):
