@@ -350,7 +350,33 @@ def desktop_roadmap_authority_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False):
+DEPENDENCY_TESTS=frozenset({'test_dependency_install.py','test_interface_acceptance.py','test_multimedia_install.py'})
+MAPPING[ROOT+'deepthort_local/dependency_install.py']=DEPENDENCY_TESTS
+
+def desktop_dependency_signature(source):
+    source=source.replace("('Install Dependencies',self._install_dependencies),",'')
+    source=source.replace("        if self.installing:\n            if not automatic:messagebox.showinfo('Install running','Finish dependency or AI installation before starting AI.',parent=self)\n            return\n",'')
+    if "            elif kind=='install_done':\n                self.installing=False\n                if len(event)>1 and event[1] is True:\n                    self.model_status.set('Dependencies: verified')\n                    self._log('Pinned dependency installation and library smoke completed. See Processes for optional dictionary readiness.')\n                    messagebox.showinfo('Dependencies installed','Pinned libraries passed native checks. See Processes for any optional dictionary provisioning warnings. No model weights were downloaded. Use Start AI when ready.',parent=self)\n                else:\n                    self.model_status.set('AI: installed')\n                    self._log('Selected AI components installed. Starting the language models if ready.')\n                    self._auto_start_if_installed()\n                    messagebox.showinfo('Installed','Selected AI components installed. Run latest test for operational verification, including the multimedia-core check. The language models start automatically when ready.')\n            elif kind=='install_error':\n                self.installing=False;self.model_status.set('Dependencies: installation failed' if len(event)>2 and event[2] is True else 'AI: installation failed')\n                self._log('Installation failed: '+event[1]);messagebox.showerror('Install failed',event[1])\n" in source:
+        source=source.replace("            elif kind=='install_done':\n                self.installing=False\n                if len(event)>1 and event[1] is True:\n                    self.model_status.set('Dependencies: verified')\n                    self._log('Pinned dependency installation and library smoke completed. See Processes for optional dictionary readiness.')\n                    messagebox.showinfo('Dependencies installed','Pinned libraries passed native checks. See Processes for any optional dictionary provisioning warnings. No model weights were downloaded. Use Start AI when ready.',parent=self)\n                else:\n                    self.model_status.set('AI: installed')\n                    self._log('Selected AI components installed. Starting the language models if ready.')\n                    self._auto_start_if_installed()\n                    messagebox.showinfo('Installed','Selected AI components installed. Run latest test for operational verification, including the multimedia-core check. The language models start automatically when ready.')\n            elif kind=='install_error':\n                self.installing=False;self.model_status.set('Dependencies: installation failed' if len(event)>2 and event[2] is True else 'AI: installation failed')\n                self._log('Installation failed: '+event[1]);messagebox.showerror('Install failed',event[1])\n","            elif kind=='install_done':\n                self.installing=False;self.model_status.set('AI: installed')\n                self._log('Selected AI components installed. Starting the language models if ready.')\n                self._auto_start_if_installed()\n                messagebox.showinfo('Installed','Selected AI components installed. Run latest test for operational verification, including the multimedia-core check. The language models start automatically when ready.')\n            elif kind=='install_error':\n                self.installing=False;self.model_status.set('AI: installation failed')\n                self._log('Installation failed: '+event[1]);messagebox.showerror('Install failed',event[1])\n",1)
+    tree=ast.parse(source)
+    cls=next((x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='DeepThorTDesktop'),None)
+    if cls is None:return None
+    methods=[x for x in cls.body if isinstance(x,ast.FunctionDef) and x.name=='_install_ai']
+    if len(methods)!=1:return None
+    methods[0].args=ast.parse('def f(self): pass').body[0].args
+    methods[0].body=[ast.Pass()]
+    cls.body=[x for x in cls.body if not (isinstance(x,ast.FunctionDef) and x.name=='_install_dependencies')]
+    return ast.dump(tree,include_attributes=False)
+
+def desktop_dependency_only(base,head):
+    try:
+        def read(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        before,after=desktop_dependency_signature(read(base)),desktop_dependency_signature(read(head))
+        return before is not None and before==after
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
+def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -366,6 +392,8 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(ROADMAP_AUTHORITY_TESTS)
         elif path in PRODUCTION_PATHS or (path==ROOT+'desktop_app.py' and desktop_production):
             selected.update(PRODUCTION_TESTS)
+        elif path==ROOT+'desktop_app.py' and desktop_dependencies:
+            selected.update(DEPENDENCY_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_chat:
             selected.update(CHAT_ROUTING_TESTS)
         elif path==INSTALL_PLAN_PATH and install_plan:
@@ -384,7 +412,7 @@ def select(paths,*,desktop_planning=False,desktop_operational=False,desktop_chat
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
@@ -405,7 +433,7 @@ def changed_paths(base,head):
 def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+    return select(paths,desktop_dependencies=desktop and desktop_dependency_only(base,head),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),
         desktop_planning=desktop and desktop_planning_only(base,head),

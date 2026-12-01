@@ -189,6 +189,21 @@ class VerificationScopeTests(unittest.TestCase):
         for name in scope.KNOWN_TESTS|scope.CI_TESTS:
             self.assertTrue((Path(__file__).parent/name).is_file(),name)
 
+    def test_dependency_install_scope_preserves_unrelated_desktop(self):
+        source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text('utf-8')
+        signature=scope.desktop_dependency_signature(source)
+        self.assertIsNotNone(signature)
+        self.assertNotEqual(signature,scope.desktop_dependency_signature(source+'\nUNRELATED=1\n'))
+        paths=[scope.ROOT+'desktop_app.py',scope.ROOT+'deepthort_local/dependency_install.py']
+        with patch.object(scope,'desktop_dependency_only',return_value=True):
+            mode,tests=scope.select_diff('base','head',paths=paths)
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.DEPENDENCY_TESTS)
+        self.assertNotIn('test_video_render_v30.py',tests)
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_dependency_install.py']),
+                         ('focused',['test_dependency_install.py']))
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_interface_acceptance.py']),('full',[]))
+
     def test_runner_invokes_only_explicit_selected_suites(self):
         with patch.object(scope.subprocess,'run') as run:
             scope.run_focused(['test_staged_source_v61.py'])

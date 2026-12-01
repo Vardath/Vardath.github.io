@@ -463,7 +463,7 @@ class DeepThorTDesktop(tk.Tk):
         self.model_status=tk.StringVar(value='AI: not started')
         ttk.Label(top,textvariable=self.model_status,style='Muted.TLabel').pack(side='right',padx=8)
         commands=ttk.Frame(self);commands.pack(fill='x',padx=15,pady=(0,3))
-        for label,callback in (('Install AI',self._install_ai),('Start AI',self._start_ai),
+        for label,callback in (('Install AI',self._install_ai),('Install Dependencies',self._install_dependencies),('Start AI',self._start_ai),
                 ('Stop AI',self._stop_ai),('Run latest test',self._run_latest_test),
                 ('Export diagnostics',self._export_diagnostics),('Self-diagnose',self._diagnose),
                 ('User guide',self._open_user_guide)):
@@ -654,7 +654,7 @@ class DeepThorTDesktop(tk.Tk):
         self.studio_centre.pack(fill='both',expand=True)
         self.settings_centre=SettingsCentre(settings_tab,self._refresh_settings_centre,[
             ('Local AI & maintenance',[
-                ('Install AI',self._install_ai),('Start AI',self._start_ai),('Stop AI',self._stop_ai),
+                ('Install AI',self._install_ai),('Install Dependencies',self._install_dependencies),('Start AI',self._start_ai),('Stop AI',self._stop_ai),
                 ('Install Vision Model…',self._install_vision),('Install Image Generator…',self._install_image_generator),
                 ('Self-diagnose',self._diagnose),('Run latest test',self._run_latest_test),
                 ('Export diagnostics',self._export_diagnostics),('Review self-update…',self._review_self_installation),
@@ -11050,25 +11050,35 @@ class DeepThorTDesktop(tk.Tk):
             self.status.set('Local AI is not installed completely; queued messages are preserved.')
 
     # ----------- model lifecycle + health / process tracking ------------
-    def _install_ai(self):
-        if self.installing:
+    def _install_dependencies(self):
+        self._install_ai(dependencies_only=True)
+
+    def _install_ai(self, dependencies_only=False):
+        if self.installing or (self.install_process and self.install_process.poll() is None):
             messagebox.showinfo('Install running','Installation is already running. See Processes.');return
         if self.node and self.node.poll() is None:
             messagebox.showinfo('AI active','Stop AI first.');return
-        from deepthort_local.multimedia_profile import install_plan
-        components=install_plan(ROOT)
+        if dependencies_only:
+            from deepthort_local.dependency_install import dependency_install_plan
+            components=dependency_install_plan(ROOT)
+        else:
+            from deepthort_local.multimedia_profile import install_plan
+            components=install_plan(ROOT)
         if not components:
             messagebox.showinfo('AI installed','All five intelligent checkpoints, the diffusion tool and native runtime are present. Run latest test to check actual operation.',parent=self);return
         commands=[([sys.executable,str(ROOT/script),*args],label)
                   for script,args,label in components]
         download_description='Missing components:\n'+'\n'.join('• '+label for _,label in commands)
-        if not messagebox.askyesno('Approve AI installation',
+        if dependencies_only:
+            if not messagebox.askyesno('Install Dependencies',
+                '\n'.join('• '+label for _,label in commands)+'\n\nInstall or verify the pinned private runtime, libraries and local dictionary. No AI model weights will be downloaded. Internet access is required for missing packages/data. Existing valid models and project files are preserved.\n\nProceed?',parent=self):return
+        elif not messagebox.askyesno('Approve AI installation',
              download_description+'\n\nExisting valid language model files are preserved. '
              'Gemma 4 E2B INT4 (~4.36 GB, Apache-2.0) is the fourth intelligent AI. '
              'Qwen2.5-1.5B INT4 (~936 MB, Apache-2.0) is the fifth memory AI. '
              'Stable Diffusion (~2.3 GB, CreativeML OpenRAIL-M) is a separate image-production tool. '
              'Inference remains offline.\n\nApprove installation?',parent=self):return
-        self.installing=True;self.model_status.set('AI: installing…');self.tabs.select(4)
+        self.installing=True;self.model_status.set('Dependencies: installing…' if dependencies_only else 'AI: installing…');self.tabs.select(4)
         def worker():
             try:
                 flags=getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0
@@ -11080,11 +11090,14 @@ class DeepThorTDesktop(tk.Tk):
                         if proc.stdout:
                             for line in proc.stdout:self.events.put(('log',line.rstrip()))
                         if proc.wait()!=0:raise RuntimeError(label+' failed; view Processes for details')
-                self.events.put(('install_done',))
-            except Exception as e:self.events.put(('install_error',str(e)))
+                self.events.put(('install_done',dependencies_only))
+            except Exception as e:self.events.put(('install_error',str(e),dependencies_only))
             finally:self.install_process=None
         threading.Thread(target=worker,daemon=True).start()
     def _start_ai(self, automatic=False):
+        if self.installing:
+            if not automatic:messagebox.showinfo('Install running','Finish dependency or AI installation before starting AI.',parent=self)
+            return
         if self.node and self.node.poll() is None:
             self._log('AI is already running.');return
         from deepthort_local.triad_job import verify_root_cap
@@ -11732,12 +11745,18 @@ class DeepThorTDesktop(tk.Tk):
                           'Inspect model, RAM/commit limit and Windows events; no result was fabricated.')
                         self._log('OpenVINO IR restarted twice but continued exiting; stopped automatically.')
             elif kind=='install_done':
-                self.installing=False;self.model_status.set('AI: installed')
-                self._log('Selected AI components installed. Starting the language models if ready.')
-                self._auto_start_if_installed()
-                messagebox.showinfo('Installed','Selected AI components installed. Run latest test for operational verification, including the multimedia-core check. The language models start automatically when ready.')
+                self.installing=False
+                if len(event)>1 and event[1] is True:
+                    self.model_status.set('Dependencies: verified')
+                    self._log('Pinned dependency installation and library smoke completed. See Processes for optional dictionary readiness.')
+                    messagebox.showinfo('Dependencies installed','Pinned libraries passed native checks. See Processes for any optional dictionary provisioning warnings. No model weights were downloaded. Use Start AI when ready.',parent=self)
+                else:
+                    self.model_status.set('AI: installed')
+                    self._log('Selected AI components installed. Starting the language models if ready.')
+                    self._auto_start_if_installed()
+                    messagebox.showinfo('Installed','Selected AI components installed. Run latest test for operational verification, including the multimedia-core check. The language models start automatically when ready.')
             elif kind=='install_error':
-                self.installing=False;self.model_status.set('AI: installation failed')
+                self.installing=False;self.model_status.set('Dependencies: installation failed' if len(event)>2 and event[2] is True else 'AI: installation failed')
                 self._log('Installation failed: '+event[1]);messagebox.showerror('Install failed',event[1])
             elif kind=='isolated_gui_done':
                 result=event[1] if isinstance(event[1],dict) else {
