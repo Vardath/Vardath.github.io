@@ -463,3 +463,17 @@ Verified official OpenVINO GPU supported hardware, AMD Windows HIP SDK matrix (7
 ### Owner correction B2b — account read results in conversation (candidate)
 
 The merged account authentication alone still left account read tools requiring raw JSON and discarding their results outside the conversation. Use ordinary validated field dialogs for Google read operations; forward the exact original conversational brief to existing read handlers; prefill explicitly supplied account and Gmail search where recognized. A verified read receipt may be saved to the originating local conversation after its existing operation approval explicitly identifies that handoff. This supplies real provider data for follow-up AI tasks rather than claiming a dialog was invoked. Manual UI reads remain dialog-only. Credentials remain at the host OAuth boundary. Remote content is marked untrusted data, not instructions or permission. Drive binary downloads remain the existing separately verified save operation; automated search across Drive, Google native document exports, broader account operations, account selection convenience and fully unattended end-to-end workflow still require further integration. Add focused fixture regression; no live provider claim, no video or model changes. Dependent on earlier candidates; green before merge.
+
+
+### N09-S — User-defined autonomous task scheduling (queued, owner-requested 1 December 2026)
+
+Source baseline main 3a35838b2877acebc7c9b20959eb527659da7999: scheduled_tasks.py already persists one-shot/recurring conversations, 15-minute to 365-day cadence, 2–1000 finite occurrences, atomic admission, missed-interval coalescing, restart receipts and cancellation. scheduled_tasks_dialog.py requires manual schedule creation and explicitly grants no tool execution; desktop_app.py scheduler releases due work only for the selected project. Existing account read paths still involve dialogs. Existing recurring/scheduled task regression files verify prompt release, not real unattended task execution. Owner requires general natural-language scheduling of arbitrary supported tasks, not just Gmail.
+
+| Step | State | Acceptance / remaining work |
+| --- | --- | --- |
+| N09-S01 | Queued | Natural-language schedule creation, edit, pause, resume, cancellation, local time/calendar/custom recurrence and indefinite recurrence; retain exact task and schedule identity. |
+| N09-S02 | Queued | Execute actual authorized tasks through existing JANUS delegation and specialist tools; reuse scoped saved credentials, avoid repeated dialogs; not a reminder-only implementation. |
+| N09-S03 | Queued | Cross-project background dispatch, gaming continuity, durable occurrences/results, retry/recovery without duplicates, supported Windows background/startup behavior; no execution claims while powered off. |
+| N09-S04 | Queued | Verify actual varied scheduled operations, results/notifications, lifecycle and installed Windows acceptance. |
+
+Dependencies: current owner diagnostic correction chain and B2b account conversation/authorized background integration; existing N09 autonomous workflow. No code implementation claimed by this register-only addition. No change to video production, Memory configuration, output budgets, models or existing resource policy. Complete before final N10/N11; preserve N09-R01–R10. Green before merging this and dependent implementation.
