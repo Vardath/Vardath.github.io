@@ -11071,7 +11071,7 @@ class DeepThorTDesktop(tk.Tk):
         download_description='Missing components:\n'+'\n'.join('• '+label for _,label in commands)
         if dependencies_only:
             if not messagebox.askyesno('Install Dependencies',
-                '\n'.join('• '+label for _,label in commands)+'\n\nInstall or verify the pinned private runtime, libraries and local dictionary. No AI model weights will be downloaded. Internet access is required for missing packages/data. Existing valid models and project files are preserved.\n\nProceed?',parent=self):return
+                '\n'.join('• '+label for _,label in commands)+'\n\nInstall or verify the pinned private runtime, intelligence libraries, local dictionary and PDF, spreadsheet and presentation dependencies in the existing desktop Python. No AI model weights will be downloaded. Internet access is required for missing packages/data. Existing valid models and project files are preserved.\n\nProceed?',parent=self):return
         elif not messagebox.askyesno('Approve AI installation',
              download_description+'\n\nExisting valid language model files are preserved. '
              'Gemma 4 E2B INT4 (~4.36 GB, Apache-2.0) is the fourth intelligent AI. '
