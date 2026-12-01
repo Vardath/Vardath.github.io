@@ -20,7 +20,8 @@ def show(app):
     try:s=checked(json.loads(raw))
     except (ValueError,TypeError) as e:messagebox.showwarning('Invalid inbox rule',str(e),parent=app);return
     if not messagebox.askyesno('Approve read-only preview','Search and inspect these bounded messages? No writes yet.\n\n'+json.dumps(s,indent=2),parent=app):return
-    token=simpledialog.askstring('Google access token','Transient OAuth token with gmail.modify scope (not stored):',show='*',parent=app)
+    from .google_oauth_dialog import access_token
+    token=access_token(app,app,s['account'],'gmail_modify',permitted)
     if not token or not permitted():return
     dlg=tk.Toplevel(app);dlg.title('Review inbox organisation');fit_dialog(dlg,800,650);dlg.transient(app)
     status=tk.StringVar(value='Retrieving read-only preview…')

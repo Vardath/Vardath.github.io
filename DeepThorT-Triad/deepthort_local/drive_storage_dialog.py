@@ -20,7 +20,8 @@ def show(app):
     try:s=checked(json.loads(raw))
     except (ValueError,TypeError):messagebox.showwarning('Invalid Drive scope','Enter exact account and bounded Drive request.',parent=app);return
     if not messagebox.askyesno('Approve Drive read','Read only the requested Drive folder or file via Google HTTPS; no cloud changes or model sharing.\n\n'+json.dumps(s,indent=2),parent=app):return
-    token=simpledialog.askstring('Google access token','Transient OAuth access token with drive.readonly scope (not stored):',show='*',parent=app)
+    from .google_oauth_dialog import access_token
+    token=access_token(app,app,s['account'],'drive',permitted)
     if not token or not permitted():return
     dlg=tk.Toplevel(app);dlg.title('Google Drive results');fit_dialog(dlg,760,540);dlg.transient(app)
     status=tk.StringVar(value='Retrieving approved Drive data…')

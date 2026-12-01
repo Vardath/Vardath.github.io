@@ -20,7 +20,8 @@ def show(app):
     try:s=checked(json.loads(raw))
     except (ValueError,TypeError):messagebox.showwarning('Invalid mail scope','Enter exact account and bounded mail request.',parent=app);return
     if not messagebox.askyesno('Approve Gmail read','Read only the requested Gmail account/search or message via Google HTTPS; no changes, attachments or model sharing.\n\n'+json.dumps(s,indent=2),parent=app):return
-    token=simpledialog.askstring('Google access token','Transient OAuth access token with gmail.readonly scope (not stored):',show='*',parent=app)
+    from .google_oauth_dialog import access_token
+    token=access_token(app,app,s['account'],'gmail_read',permitted)
     if not token or not permitted():return
     dlg=tk.Toplevel(app);dlg.title('Gmail read results');fit_dialog(dlg,760,540);dlg.transient(app)
     status=tk.StringVar(value='Retrieving approved mail…')

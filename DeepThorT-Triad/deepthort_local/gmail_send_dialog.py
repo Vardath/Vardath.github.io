@@ -36,7 +36,8 @@ def show(app):
         try:s=checked(dict({k:v.get() for k,v in fields.items()},body=body.get('1.0','end-1c')))
         except ValueError as e:messagebox.showwarning('Invalid message',str(e),parent=dlg);return
         if not messagebox.askyesno('Approve sending exactly this message','Send one email via Gmail to this recipient?\n\nFrom: '+s['account']+'\nTo: '+s['to']+'\nSubject: '+s['subject']+'\n\n'+s['body']+'\n\nNo automatic retry. Provider acceptance does not prove delivery.',parent=dlg):return
-        token=simpledialog.askstring('Google access token','Transient OAuth access token with Gmail read-only and send scopes (not stored):',show='*',parent=dlg)
+        from .google_oauth_dialog import access_token
+        token=access_token(app,dlg,s['account'],'gmail_send',permitted)
         if not token or not permitted():return
         start.configure(state='disabled');body.configure(state='disabled');app._web_research_active=True
         status.set('Submitting approved mail once…')
