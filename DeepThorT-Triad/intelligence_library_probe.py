@@ -451,6 +451,19 @@ def smoke():
     recall=recall_rank('keep source',[{'id':'A','observation':'Keep. Source.'},{'id':'B','observation':'Keep source.'}])
     assert recall['order']==['B','A'] and recall['linguistic_comparison']=='reordered_equal_scores'
     print('spaCy native source spans, contraction and scoped recall tie-break passed',flush=True)
+    from deepthort_local.intelligence_dspy import format_case,checked_messages,compare_role
+    from deepthort_local.intelligence_evaluation import cases,SEEDS
+    _,_,dspy_rows=cases('janus')
+    messages=checked_messages(format_case(SEEDS['janus'],dspy_rows[0]['input']),dspy_rows[0]['input'])
+    assert messages[0]['role']=='system' and 'result' in messages[0]['content']
+    # The callback is an offline synthetic fixture, not evidence of model inference.
+    dspy_replies=iter(reply for row in dspy_rows for reply in
+        (json.dumps(row['expected']),json.dumps({'result':row['expected']})))
+    dspy_comparison=compare_role('janus',lambda role,instruction,prompt:next(dspy_replies))
+    assert dspy_comparison['native_requests']==6
+    assert dspy_comparison['baseline_mean']==dspy_comparison['structured_mean']==1.0
+    assert not dspy_comparison['production_changed']
+    print('DSPy native JSONAdapter local signature and paired evaluation fixture passed; no LM provider',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json

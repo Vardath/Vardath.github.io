@@ -13,7 +13,8 @@ VERSION='3.5.0'
 def format_case(instruction,prompt):
     if version('dspy')!=VERSION:raise RuntimeError('Unexpected DSPy version')
     import dspy
-    signature=dspy.Signature('request: str -> result: dict',instructions=instruction)
+    signature=dspy.Signature('request: str -> result: dict',instructions=instruction+
+        '\nReturn the requested fields inside the result object; the outer JSON object contains only result.')
     return dspy.JSONAdapter().format(signature,[],{'request':prompt})
 
 def checked_messages(messages,prompt):
@@ -49,7 +50,9 @@ def compare_role(role,ask,*,format_prompt=format_case,cancelled=lambda:False):
         messages=checked_messages(format_prompt(SEEDS[role],prompt),prompt)
         if cancelled():raise RuntimeError('Evaluation cancelled')
         reply=ask(role,SEEDS[role],prompt);calls+=1
-        baseline.append(score(example,reply)[0])
+        try:baseline_result=strict_json(reply)
+        except (ValueError,TypeError):baseline.append(0.0)
+        else:baseline.append(score(example,json.dumps(baseline_result,allow_nan=False))[0] if isinstance(baseline_result,dict) else 0.0)
         if cancelled():raise RuntimeError('Evaluation cancelled')
         reply=ask(role,messages[0]['content'],messages[1]['content']);calls+=1
         try:result=exact_result(reply)
@@ -57,5 +60,7 @@ def compare_role(role,ask,*,format_prompt=format_case,cancelled=lambda:False):
         else:structured.append(score(example,json.dumps(result,allow_nan=False))[0])
     return {'role':role,'baseline_scores':baseline,'structured_scores':structured,
             'baseline_mean':sum(baseline)/len(baseline),'structured_mean':sum(structured)/len(structured),
-            'native_requests':calls,'heldout_cases':len(holdout),'production_changed':False,
+            'native_requests':calls,'heldout_cases':len(holdout),
+            'improved_without_regression':sum(structured)>sum(baseline) and all(b>=a for a,b in zip(baseline,structured)),
+            'production_changed':False,
             'model_weights_changed':False,'backend':'dspy_signature_comparison'}
