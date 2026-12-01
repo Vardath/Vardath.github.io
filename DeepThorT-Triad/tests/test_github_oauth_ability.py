@@ -44,3 +44,34 @@ class OAuthTests(unittest.TestCase):
         with self.assertRaises(PermissionError):connect('fixtureclient',lambda x:None,lambda:False)
         s=Session('example',1,900,'fixture_token');s.disconnect()
         with self.assertRaises(ValueError):s.token(0)
+
+class DurableAuthorizationTests(unittest.TestCase):
+    def test_saved_authorization_revalidated_and_reused_after_local_expiry(self):
+        from deepthort_local import github_oauth as g
+        from unittest.mock import patch
+        class Store:
+            def __init__(self):self.data={}
+            def get(self,k):return self.data.get(k)
+            def put(self,k,v):self.data[k]=v
+            def remove(self,k):return self.data.pop(k,None) is not None
+        store=Store();f=Fixture();session=f.run()
+        # Save against a real local monotonic session deadline.
+        import time
+        session.expires=time.monotonic()+900
+        with self.assertRaises(PermissionError):g.save_session(session,backend=store)
+        g.save_session(session,approved=True,backend=store)
+        session.disconnect()
+        self.assertTrue(g.saved_available(approved=True,backend=store))
+        with patch.object(g,'_request',return_value=({'login':'example','id':42},'hash')) as req:
+            restored=g.restore_session(approved=True,backend=store,clock=lambda:10000)
+            self.assertEqual(restored.token(10000),'fixture_token')
+            self.assertEqual(req.call_args.args[:3],('GET','/user',None))
+            self.assertNotIn('fixture_token',repr(restored))
+        with patch.object(g,'_request',return_value=({'login':'other','id':1},'hash')):
+            with self.assertRaises(ValueError):g.restore_session(approved=True,backend=store)
+        self.assertTrue(g.forget_session(approved=True,backend=store))
+        self.assertIsNone(g.restore_session(approved=True,backend=store))
+    def test_explicit_repository_scope(self):
+        f=Fixture('repo,read:user')
+        s=connect('fixtureclient',f.codes.append,lambda:False,approved=True,repository_access=True,resolver=resolver,connection=f.connection,clock=f.clock,wait=f.wait)
+        self.assertTrue(s.repository_access)
