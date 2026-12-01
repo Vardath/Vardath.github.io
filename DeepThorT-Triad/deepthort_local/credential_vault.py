@@ -36,12 +36,13 @@ class WindowsVault:
             raise OSError('Credential retrieval failed')
         try:
             c=p.contents
-            if c.Type!=1 or c.TargetName!=name or not c.CredentialBlob or not 8<=c.CredentialBlobSize<=512:
+            if c.Type!=1 or c.TargetName!=name or not c.CredentialBlob or not 8<=c.CredentialBlobSize<=2560:
                 raise ValueError('Invalid stored credential')
             try:return ctypes.string_at(c.CredentialBlob,c.CredentialBlobSize).decode('ascii')
             except UnicodeError:raise ValueError('Invalid stored credential') from None
         finally:self.free(p)
     def put(self,name,secret):
+        if not isinstance(secret,str) or not 8<=len(secret)<=2560:raise ValueError('Invalid credential storage size')
         buf=(ctypes.c_ubyte*len(secret)).from_buffer_copy(secret.encode('ascii'))
         try:
             c=Credential();c.Type=1;c.TargetName=name;c.CredentialBlobSize=len(buf)

@@ -16,7 +16,7 @@ FEATURES = (
     ("deepthort_local/project_authority.py", "Project-bound authorization and rollback-related safeguards"),
 )
 ACCESS_FEATURES = (
-    ("show_github_oauth", "deepthort_local/github_oauth.py", "GitHub device login: browser authorization with registered OAuth client ID; existing session is temporary."),
+    ("show_github_oauth", "deepthort_local/github_oauth.py", "GitHub device login: browser authorization with registered OAuth client ID, Windows-stored authorization reuse and optional provider-approved repository access."),
     ("show_github_account", "deepthort_local/github_account.py", "GitHub account inventory and separate repository-scoped PR, CI and release tools."),
     ("show_drive_storage", "deepthort_local/drive_storage.py", "Google Drive: authorized folder listing and download; currently requires Google access token."),
     ("show_gmail_read", "deepthort_local/gmail_read.py", "Gmail: authorized mail search and reading; currently requires Google access token."),

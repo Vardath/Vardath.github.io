@@ -30,3 +30,11 @@ class AccountTests(unittest.TestCase):
     def test_identity_change(self):
         with patch.object(g,'_request',side_effect=[({'login':'example','id':1},'a'),([row()],'b'),({'login':'example','id':3},'c')]):
             with self.assertRaises(ValueError):g.inspect(self.s,1,approved=True)
+
+    def test_private_repository_scope(self):
+        self.s.scopes=frozenset(('read:user','repo'))
+        identity={'login':'example','id':1}
+        with patch.object(g,'_request',side_effect=[(identity,'a'),([dict(row(),private=True)],'b'),(identity,'c')]) as req:
+            result=g.inspect(self.s,1,approved=True)
+        self.assertTrue(result['repositories'][0]['private'])
+        self.assertTrue(req.call_args_list[1].args[1].startswith('/user/repos?affiliation=owner'))

@@ -1,4 +1,4 @@
-"""Explicitly approved account inventory, using only the existing transient OAuth session."""
+"""Explicitly approved account inventory, using the connected OAuth account."""
 import json
 import queue
 import threading
@@ -16,7 +16,7 @@ def show(app):
         session.token()
     except ValueError:
         from .github_oauth_dialog import show as connect_account
-        connect_account(app)
+        connect_account(app,for_access=True)
         session=getattr(app,'_github_oauth_session',None)
         if session is None:return
     def permitted():
@@ -29,12 +29,13 @@ def show(app):
     try:session.token()
     except ValueError:
         messagebox.showwarning('Session expired','Reconnect your GitHub account.',parent=app);return
-    page=simpledialog.askinteger('Public repositories','Page of up to 30 public repositories owned by '+session.login+' (1–10):',minvalue=1,maxvalue=MAX_PAGE,parent=app)
+    visibility='authorized public/private' if session.repository_access else 'public'
+    page=simpledialog.askinteger('Repositories','Page of up to 30 '+visibility+' repositories owned by '+session.login+' (1–10):',minvalue=1,maxvalue=MAX_PAGE,parent=app)
     if page is None:return
-    if not messagebox.askyesno('Approve account inventory','Use the connected read-only session to verify account identity and retrieve public repository page '+str(page)+'? Three HTTPS GET requests; no changes or private repository access.',parent=app):return
+    if not messagebox.askyesno('Approve account inventory','Use the connected account to verify identity and retrieve repository page '+str(page)+'? Three HTTPS GET requests; no remote changes.',parent=app):return
     if not permitted():return
     dlg=tk.Toplevel(app);dlg.title('GitHub account inventory');fit_dialog(dlg,760,540);dlg.transient(app)
-    state=tk.StringVar(value='Retrieving approved public repository page…')
+    state=tk.StringVar(value='Retrieving approved repository page…')
     ttk.Label(dlg,textvariable=state,wraplength=720).pack(fill='x',padx=8,pady=8)
     view=tk.Text(dlg,wrap='word',state='disabled');view.pack(fill='both',expand=True,padx=8,pady=8)
     cancelled=threading.Event();messages=queue.Queue(maxsize=1);closing=False
@@ -55,7 +56,7 @@ def show(app):
         except queue.Empty:kind,value='error',None
         if kind=='ok' and not cancelled.is_set():
             view.configure(state='normal');view.insert('1.0',json.dumps(value,indent=2));view.configure(state='disabled')
-            state.set('Public page retrieved. Inventory is bounded; no repository was cloned or changed.')
+            state.set('Repository page retrieved. Inventory is bounded; no repository was cloned or changed.')
         else:state.set('Account inventory unavailable or cancelled.')
         button.configure(text='Close',command=dlg.destroy);dlg.protocol('WM_DELETE_WINDOW',dlg.destroy)
     button=ttk.Button(dlg,text='Cancel',command=close);button.pack(pady=8)

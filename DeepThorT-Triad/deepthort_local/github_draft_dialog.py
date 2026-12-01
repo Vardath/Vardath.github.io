@@ -56,10 +56,21 @@ def show(app,mode='pull_request'):
         except ValueError as exc:messagebox.showwarning('Invalid draft',str(exc),parent=dialog);return
         if not messagebox.askyesno('Approve GitHub remote creation',('Retrieve remote PR evidence with these exact commit identities?' if review else 'Check the existing tag, then create one remote draft release with these exact fields?' if release else 'Create one remote draft pull request with these exact fields?')+'\n\n'+json.dumps(s,ensure_ascii=True,indent=2)+'\n\nThese fields and token go to GitHub. No automatic retries.',parent=dialog):return
         key=None
-        session=getattr(app,'_github_oauth_session',None) if review else None
+        session=getattr(app,'_github_oauth_session',None)
         if session is not None:
+            try:session.token()
+            except ValueError:app._github_oauth_session=None;session=None
+        if session is None and vault.available():
+            from .github_oauth import saved_available
+            try:has_saved=saved_available(approved=True)
+            except (OSError,ValueError):has_saved=False
+            if has_saved and messagebox.askyesno('Use saved GitHub account','Restore your saved GitHub authorization for this reviewed operation?',parent=dialog):
+                from .github_oauth_dialog import show as connect_account
+                connect_account(app,for_access=True);dialog.grab_set()
+                session=getattr(app,'_github_oauth_session',None)
+        if session is not None and (review or session.repository_access):
             try:
-                if messagebox.askyesno('Use connected account','Use the transient read-only OAuth session for '+session.login+'?',parent=dialog):key=session.token()
+                if messagebox.askyesno('Use connected account','Use the authorized OAuth account '+session.login+' for this reviewed operation?',parent=dialog):key=session.token()
             except ValueError:app._github_oauth_session=None
         if key is None and vault.available() and permitted():
             if messagebox.askyesno('Use stored token','Retrieve a JANUS-owned Windows credential for '+s['repository']+' / '+mode+' for this approved request only?',parent=dialog):
