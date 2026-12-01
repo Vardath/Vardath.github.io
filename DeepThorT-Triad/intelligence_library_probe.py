@@ -31,6 +31,23 @@ def smoke():
     if value!={'status':'consistent','feasible_order':['A','B','C']}:
         raise RuntimeError('Z3 exact feasible precedence probe failed')
     print('GEPA optimizer and Z3 symbolic solver executed successfully',flush=True)
-if __name__=='__main__':
-    if sys.argv[1:]!=['--smoke']:raise SystemExit('Use --smoke')
-    smoke()
+def main():
+    import json
+    args=sys.argv[1:]
+    if args==['--smoke']:
+        smoke();return
+    if args==['--symbolic']:
+        from deepthort_local.symbolic_reasoning import examine
+        data=json.load(sys.stdin)
+        print(json.dumps(examine(data['tasks'],data['requirements'])),flush=True);return
+    if len(args)==3 and args[0]=='--evaluate':
+        from deepthort_local.triad_job import verify_root_cap
+        from deepthort_local.intelligence_evaluation import broker_evaluate
+        verify_root_cap()
+        folder=Path(args[2]).resolve(strict=True)
+        result=broker_evaluate(args[1],folder)
+        target=folder/'evaluation.json'
+        with target.open('x',encoding='utf-8') as out:json.dump(result,out,ensure_ascii=False,indent=2)
+        return
+    raise SystemExit('Use --smoke, --symbolic or --evaluate ROLE FOLDER')
+if __name__=='__main__':main()

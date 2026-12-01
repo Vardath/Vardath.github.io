@@ -130,7 +130,8 @@ def dependency_order(steps: list[dict]) -> tuple[list[dict], dict[str,tuple[str,
             if not indegree[dependent]:
                 heapq.heappush(available, original_positions[dependent])
     if len(ordered) != len(steps):
-        raise PlanError('Declared model file dependencies contain a cycle; model must reconcile the plan')
+        from .symbolic_reasoning import cycle_evidence
+        raise PlanError('Declared model file dependencies contain a cycle; model must reconcile the plan.'+cycle_evidence(graph))
     return ordered,graph
 
 
