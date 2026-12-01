@@ -399,6 +399,7 @@ def registry_probe(desktop_type):
         except (AttributeError,TypeError,ValueError):errors.append(ident)
     examples={'JANUS, please run the latest test':'run_latest_test',
               'Pause the queue':'pause_queue','Resume the queue':'resume_queue',
+              'JANUS, install the dependencies':'install_dependencies',
               'Build an Android game':'queue_input.plan',
               'Redesign your own interface':'run_github_self_update',
               'Create a Word document about my project':'tool.word_document'}

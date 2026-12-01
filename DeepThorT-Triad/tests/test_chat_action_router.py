@@ -158,6 +158,22 @@ class ChatRoutingTests(unittest.TestCase):
         self.assertTrue(is_status_request('JANUS, report current status'))
         self.assertFalse(is_status_request('JANUS, create a game'))
 
+    def test_dependency_install_uses_same_confirmed_desktop_handler(self):
+        for phrase in ('Install Dependencies','JANUS, install the dependencies',
+                       'Could you update the intelligence libraries?',
+                       'Repair the installed dependencies','Verify the intelligence libraries',
+                       '/action install_dependencies'):
+            self.assertEqual(resolve(phrase)['id'],'install_dependencies',phrase)
+        for phrase in ('Do not install dependencies','What are the dependencies?',
+                       'How do I install dependencies?','"Install Dependencies" is a button',
+                       'Install dependencies and delete my models'):
+            self.assertIsNone(resolve(phrase),phrase)
+        ui=SimpleNamespace(_install_dependencies=Mock(),_install_ai=Mock())
+        invoke(ui,'install_dependencies','Install dependencies')
+        ui._install_dependencies.assert_called_once_with()
+        ui._install_ai.assert_not_called()
+        self.assertEqual(resolve('Install AI')['id'],'install_ai')
+
     def test_explicit_account_access_uses_existing_host_operations(self):
         for phrase,ident in (
             ('Connect to my GitHub account','show_github_oauth'),
