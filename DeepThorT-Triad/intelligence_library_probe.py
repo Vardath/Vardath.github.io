@@ -304,7 +304,15 @@ def smoke():
     assert suggest(['rendering'],['render','document'])=={'rendering':'render'}
     assert suggest(['rendering'],['render','rendered'])=={}
     assert expand(['rendering'],['render','document'])=={'suggestions':{'rendering':'render'}}
-    print('All pinned intelligence libraries including scikit-learn executed successfully',flush=True)
+    from deepthort_local.intelligence_sequential_drift import solve as drift_solve,checked as drift_check
+    drift_spec={'delta':'1/500'}
+    stream=['0']*256+['1']*256
+    detected=drift_check(drift_solve(stream,drift_spec),len(stream))
+    assert detected and all(256<i<=512 for i in detected)
+    assert drift_solve(['0']*512,drift_spec)=={'signals':[]}
+    assert drift_solve(stream[:256],drift_spec)=={'signals':[]}
+    assert drift_solve(stream[:384],drift_spec)['signals']==[i for i in detected if i<=384]
+    print('All pinned intelligence libraries including River executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -422,6 +430,10 @@ def main():
         from deepthort_local.intelligence_numerical import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['matrix'],data['rhs']),allow_nan=False),flush=True);return
+    if args==['--sequential-drift']:
+        from deepthort_local.intelligence_sequential_drift import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['values'],data['spec'])),flush=True);return
     if args==['--change-points']:
         from deepthort_local.intelligence_change_points import solve
         data=json.load(sys.stdin)

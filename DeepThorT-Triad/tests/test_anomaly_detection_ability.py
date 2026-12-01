@@ -51,3 +51,28 @@ class AnomalyTests(unittest.TestCase):
             self.assertEqual(analyze(b'value\n2\n2\n2\n2\n2\n2\n',spec)['change_points']['status'],'constant_signal')
             self.assertEqual(analyze(raw,dict(SPEC,change_points={'count':5,'min_segment':2}))['change_points']['status'],'insufficient_rows')
             call.assert_not_called()
+
+    def test_optional_sequential_drift_preserves_iqr_and_detection_rows(self):
+        from unittest.mock import patch
+        raw=b'value\n0\n0\n0\n0\n1\n1\n1\n1\n'
+        spec=dict(SPEC,sequential_drift={'delta':'1/500'})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'signals':[6]}) as call:
+            result=analyze(raw,spec)
+            drift=result.pop('sequential_drift')
+            self.assertEqual(drift['status'],'candidate_drift')
+            self.assertEqual(drift['signals'],[{'detected_at_data_row':6}])
+            self.assertEqual(result,analyze(raw,SPEC))
+            call.assert_called_once_with('--sequential-drift',{'values':['0']*4+['1']*4,'spec':spec['sequential_drift']},timeout=30)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'signals':[]}):
+            self.assertEqual(analyze(raw,spec)['sequential_drift']['status'],'no_signal_observed')
+        for bad in ([0],[9],[6,6],[True],['6'],[7,6]):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value={'signals':bad}):
+                self.assertEqual(analyze(raw,spec)['sequential_drift']['status'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.assertEqual(analyze(raw,spec)['sequential_drift']['status'],'unavailable')
+        with patch('deepthort_local.intelligence_runtime.invoke') as call:
+            self.assertEqual(analyze(RAW,spec)['sequential_drift']['status'],'missing_rows')
+            self.assertEqual(analyze(b'value\n2\n2\n2\n2\n3\n',spec)['sequential_drift']['status'],'normalization_required')
+            call.assert_not_called()
+        for delta in ('0','1','-1/2'):
+            with self.assertRaises(ValueError):analyze(raw,dict(SPEC,sequential_drift={'delta':delta}))
