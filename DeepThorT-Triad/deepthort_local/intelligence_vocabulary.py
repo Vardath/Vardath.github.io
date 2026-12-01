@@ -10,6 +10,16 @@ def expand(words,vocabulary):
             raise ValueError('Expected normalized vocabulary')
     known=set(vocabulary)
     suggestions={}
+    # Phonetic matching is a fallback to unambiguous exact/edit discovery.
+    # Only alphabetic English-like terms can be pronunciation candidates.
+    from jellyfish import metaphone
+    if version('jellyfish')!='1.2.1':
+        raise RuntimeError('Unexpected phonetic library version')
+    codes={}
+    for term in known:
+        if len(term)>=5 and term.isascii() and term.isalpha():
+            code=metaphone(term)
+            if code:codes.setdefault(code,[]).append(term)
     for word in sorted(set(words)-known):
         if len(word)<5:
             continue
@@ -18,6 +28,15 @@ def expand(words,vocabulary):
         # Ambiguous spellings are not rewritten or treated as identified actions.
         if len(close)==1:
             suggestions[word]=close[0]
+        elif not close and word.isascii() and word.isalpha():
+            code=metaphone(word)
+            # Never select between multiple plausible phonetic candidates.
+            # Restrict matching by edit similarity as phonetic codes collide.
+            matches=[term for term in codes.get(code,())
+                     if abs(len(term)-len(word))<=2 and
+                     DamerauLevenshtein.distance(word,term,score_cutoff=3)<=3]
+            if len(matches)==1:
+                suggestions[word]=matches[0]
     return {'suggestions':suggestions}
 
 def advisory_terms(words,vocabulary):

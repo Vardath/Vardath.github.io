@@ -47,6 +47,9 @@ def smoke():
     assert deduce([],rules,'C')['status']=='not_entailed'
     from deepthort_local.intelligence_vocabulary import expand
     assert expand(['documant','spredsheet','colur','document'],['document','spreadsheet','colour','color'])=={'suggestions':{'documant':'document','spredsheet':'spreadsheet'}}
+    assert expand(['fonetic'],['phonetic','document'])=={'suggestions':{'fonetic':'phonetic'}}
+    assert expand(['fonetic'],['phonetic','phonetik'])=={'suggestions':{}}
+    assert expand(['phonetic'],['phonetic','phonetik'])=={'suggestions':{}}
     from deepthort_local.intelligence_grammar import infer
     text='fact "A"\nfact "B"\nif "A" and "B" then "C"\nquery "C"'
     parsed=infer(text)

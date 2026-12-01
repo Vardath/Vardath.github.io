@@ -24,6 +24,18 @@ class Composer:
 
 
 class ChatRoutingTests(unittest.TestCase):
+    def test_phonetic_discovery_preserves_literal_request_and_negative_gates(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_vocabulary import advisory_terms
+        from deepthort_local.chat_action_router import candidates,resolve
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'suggestions':{'fonetic':'phonetic'}}) as run:
+            self.assertEqual(advisory_terms({'fonetic'},{'phonetic'}),{'phonetic'})
+            run.assert_called_once_with('--fuzzy-vocabulary',{'words':['fonetic'],'vocabulary':['phonetic']},timeout=5)
+        self.assertIsNone(resolve('fonetic'))
+        with patch('deepthort_local.intelligence_vocabulary.advisory_terms',return_value={'document'}):
+            self.assertEqual(candidates('Do not convert the dokyument'),[])
+            self.assertEqual(candidates('Explain the dokyument'),[])
+
     def test_advisory_vocabulary_never_dispatches_or_invents_action(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_vocabulary import advisory_terms
