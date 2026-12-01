@@ -54,11 +54,15 @@ def run_isolated(cmd, *, cwd, env, timeout):
 def main(argv=None) -> int:
     ap=argparse.ArgumentParser(description='Run local DeepThorT tests in isolated modules')
     ap.add_argument('--report',default='',help='Optional JSON result file')
+    ap.add_argument('--coverage',action='store_true',help='Include optional per-module source and branch coverage in JSON report')
     ap.add_argument('--timeout',type=int,default=180,help='Per-module timeout in seconds')
     args=ap.parse_args(argv)
     if not 15<=args.timeout<=900:
         ap.error('timeout must be 15..900 seconds')
     root=Path(__file__).resolve().parent
+    if args.coverage and not args.report:ap.error('--coverage requires --report')
+    if args.coverage:
+        from deepthort_local.intelligence_coverage import baseline,read_result,MARKER
     modules=sorted('tests.'+p.stem for p in (root/'tests').glob('test_*.py'))
     if not modules:
         print('No test modules found',file=sys.stderr)
@@ -70,12 +74,19 @@ def main(argv=None) -> int:
     env['PYTHONWARNINGS']='ignore::ResourceWarning'
     for module in modules:
         cmd=[sys.executable,'-m','unittest','-q',module]
+        coverage_result={'status':'not_requested','files':[]}
+        if args.coverage:
+            before=baseline(root)
+            cmd=[sys.executable,'-m','deepthort_local.intelligence_coverage',module]
         # CI often inherits a stale DISPLAY (for example :0 with no X server).
         # Always supply a fresh isolated virtual display when available.
         if os.name!='nt' and shutil.which('xvfb-run'):
             cmd=['xvfb-run','-a',*cmd]
         try:
             code, output, timed_out=run_isolated(cmd,cwd=root,env=env,timeout=args.timeout)
+            if args.coverage:
+                coverage_result=read_result(output,root,before,timed_out=timed_out)
+                output='\n'.join(line for line in output.splitlines() if not line.startswith(MARKER))
             m=re.search(r'Ran\s+(\d+)\s+tests?',output)
             count=int(m.group(1)) if m else 0
             success=(not timed_out and code==0 and count>0 and re.search(r'\bOK\b',output) is not None)
@@ -84,7 +95,9 @@ def main(argv=None) -> int:
         except OSError as exc:
             count=0;success=False;excerpt='Could not launch module: '+str(exc)[:500]
         total+=count
-        result.append({'module':module,'tests':count,'passed':success,'error_tail':excerpt})
+        row={'module':module,'tests':count,'passed':success,'error_tail':excerpt}
+        if args.coverage:row['coverage']=coverage_result
+        result.append(row)
         print(f'{"PASS" if success else "FAIL"} {module} ({count} tests)',flush=True)
     summary={'modules':len(modules),'tests_run':total,'passed_modules':sum(r['passed'] for r in result),
              'failed_modules':[r['module'] for r in result if not r['passed']], 'results':result}

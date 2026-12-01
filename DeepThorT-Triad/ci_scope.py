@@ -60,7 +60,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_vocabulary.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
-    'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_unification.py',
+    'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
     'deepthort_local/intelligence_relational.py','deepthort_local/intelligence_datalog.py','deepthort_local/intelligence_planning.py','deepthort_local/intelligence_simulation.py',
     'deepthort_local/intelligence_calendar.py','deepthort_local/intelligence_cron.py','deepthort_local/intelligence_temporal.py','deepthort_local/intelligence_counterexamples.py','deepthort_local/intelligence_refactoring.py','deepthort_local/intelligence_structural_source.py',
@@ -79,6 +79,7 @@ for name,tests in {
     'intelligence_graph_constraints':('test_knowledge_graph_ability.py','test_chat_action_router.py'),
     'intelligence_vector_search':('test_semantic_vectors_ability.py','test_chat_action_router.py'),
     'intelligence_units':('test_mathematics_ability.py','test_chat_action_router.py'),
+    'intelligence_coverage':('test_intelligence_coverage_ability.py',),
     'semantic_vectors':('test_semantic_vectors_ability.py','test_chat_action_router.py'),
     'intelligence_unification':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_defaults':('test_mathematics_ability.py','test_chat_action_router.py'),
@@ -109,6 +110,8 @@ for name,tests in {
     'knowledge_graph':('test_knowledge_graph_ability.py','test_chat_action_router.py'),
 }.items():
     MAPPING[ROOT+'deepthort_local/'+name+'.py']=frozenset(tests)
+
+MAPPING[ROOT+'regression_cli.py']=frozenset({'test_intelligence_coverage_ability.py'})
 
 # The installer module also selects model downloads. Restrict its focused
 # scope to changes confined to the existing install_plan function.

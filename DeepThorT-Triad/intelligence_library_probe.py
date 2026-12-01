@@ -226,7 +226,26 @@ def smoke():
             assert math.isclose(native['magnitude'],float(Fraction(wanted['exact_value'])),rel_tol=2e-12,abs_tol=1e-9)
     assert unit_solve('1','kg','m')=={'status':'incompatible_dimensions'}
     assert unit_solve('1','K','delta_degC')=={'status':'incompatible_dimensions'}
-    print('All pinned intelligence libraries including sqlite-vec and Pint executed successfully',flush=True)
+    from deepthort_local.intelligence_coverage import baseline as coverage_baseline,collector,observation,checked_receipt
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as temp:
+        root=Path(temp);scope=root/'deepthort_local';scope.mkdir()
+        source=scope/'fixture.py'
+        program='def choose(flag):\n    if flag:\n        return 1\n    return 0\n'
+        source.write_bytes(program.encode())
+        before=coverage_baseline(root)
+        cov=collector(root);cov.start()
+        try:
+            namespace={}
+            exec(compile(program,str(source),'exec'),namespace)
+            assert namespace['choose'](True)==1
+        finally:cov.stop()
+        observed=observation(cov,root,before)
+        assert checked_receipt(observed,root,before)==observed
+        row=next(r for r in observed['files'] if r['path']=='deepthort_local/fixture.py')
+        assert row['missing_lines']==[4] and row['branches']==2 and row['branches_taken']==1
+    print('All pinned intelligence libraries including Pint and Coverage.py executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
