@@ -8,5 +8,8 @@
   "scipy": "1.15.3",
   "numpy": "2.2.6",
   "highspy": "1.11.0",
-  "qdldl": "0.1.7.post5"
+  "qdldl": "0.1.7.post5",
+  "numba": "0.66.0",
+  "llvmlite": "0.48.0",
+  "jinja2": "3.1.6"
 }

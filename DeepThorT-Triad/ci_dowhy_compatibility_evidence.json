@@ -1,0 +1,360 @@
+{
+  "schema": "dowhy-compatibility-evidence-v1",
+  "scope_job": 142994366018,
+  "run": 46745610076,
+  "source_head": "0f1f062ee34e304df44c12bf49c81a6aba9c89ee",
+  "tested_integration": "353abe57ad02a0f03b5c970639eeb28c99d1726d",
+  "candidates": [
+    {
+      "name": "dowhy",
+      "version": "0.14",
+      "requires_python": "<3.14,>=3.9",
+      "requires_dist": [
+        "causal-learn>=0.1.3.0",
+        "cvxpy<2.0.0,>=1.7.1",
+        "cython>=3.0",
+        "econml>=0.16; extra == \"econml\"",
+        "joblib>=1.1.0",
+        "matplotlib>=3.5.3; extra == \"plotting\"",
+        "networkx>=2.8.5; python_version < \"3.10\"",
+        "networkx>=3.3; python_version >= \"3.10\"",
+        "numba>=0.59",
+        "numpy>2.0",
+        "pandas>1.0",
+        "pydot<2.0.0,>=1.4.2; extra == \"pydot\"",
+        "pygraphviz>=1.9; extra == \"pygraphviz\"",
+        "scikit-learn>1.0",
+        "scipy<=1.15.3; python_version >= \"3.9\" and python_version < \"3.13\"",
+        "scipy>=1.15; python_version >= \"3.13\"",
+        "statsmodels>=0.14",
+        "sympy>=1.10.1",
+        "tqdm>=4.64.0"
+      ],
+      "proposed_pin": "dowhy==0.14 --hash=sha256:9c5855d80601e0feb2d0d232c19e7b660db4cd0ea04ace2ebaefcdb3599ab9db",
+      "wheels": {
+        "3.10": [
+          "dowhy-0.14-py3-none-any.whl"
+        ],
+        "3.11": [
+          "dowhy-0.14-py3-none-any.whl"
+        ],
+        "3.12": [
+          "dowhy-0.14-py3-none-any.whl"
+        ],
+        "3.13": [
+          "dowhy-0.14-py3-none-any.whl"
+        ]
+      }
+    },
+    {
+      "name": "cvxpy",
+      "version": "1.7.5",
+      "requires_python": ">=3.9",
+      "requires_dist": [
+        "osqp>=1.0.0",
+        "clarabel>=0.5.0",
+        "scs>=3.2.4.post1",
+        "numpy>=1.22.4",
+        "scipy>=1.13.0",
+        "cylp>=0.91.5; extra == \"cbc\"",
+        "cuopt-cu12>=25.5; extra == \"cuopt\"",
+        "nvidia-cuda-runtime-cu12<13.0,>=12.8; extra == \"cuopt\"",
+        "cvxopt; extra == \"cvxopt\"",
+        "diffcp; extra == \"diffcp\"",
+        "ecos; extra == \"ecos\"",
+        "ecos; extra == \"ecos-bb\"",
+        "ortools<9.15,>=9.7; extra == \"glop\"",
+        "cvxopt; extra == \"glpk\"",
+        "cvxopt; extra == \"glpk-mi\"",
+        "gurobipy; extra == \"gurobi\"",
+        "highspy; extra == \"highs\"",
+        "Mosek; extra == \"mosek\"",
+        "ortools<9.15,>=9.7; extra == \"pdlp\"",
+        "piqp; extra == \"piqp\"",
+        "proxsuite; extra == \"proxqp\"",
+        "qoco; extra == \"qoco\"",
+        "PySCIPOpt; extra == \"scip\"",
+        "scipy; extra == \"scipy\"",
+        "xpress>=9.5; extra == \"xpress\"",
+        "daqp; extra == \"daqp\"",
+        "pytest; extra == \"testing\"",
+        "hypothesis; extra == \"testing\"",
+        "sphinx; extra == \"doc\"",
+        "sphinxcontrib.jquery; extra == \"doc\"",
+        "sphinx-inline-tabs; extra == \"doc\"",
+        "sphinx-design; extra == \"doc\"",
+        "sphinx-immaterial>=0.11.7; extra == \"doc\""
+      ],
+      "proposed_pin": "cvxpy==1.7.5 --hash=sha256:3207a3cf7360d176fe7f1dfe172846d7a3befd9b1db604c0082e4fa242373aff --hash=sha256:911575f28ecd3fd913165354aad24ebfe264a59a1d86a2c0e296177c6a13092f --hash=sha256:d71688a5725ee61666cc9cf456f048d0016ae96c206c1030af06f3ad803b5d22 --hash=sha256:e8308b88b515567d7a5a5762c8e7c971692e1022a924613d808648916c20834b",
+      "wheels": {
+        "3.10": [
+          "cvxpy-1.7.5-cp310-cp310-win_amd64.whl"
+        ],
+        "3.11": [
+          "cvxpy-1.7.5-cp311-cp311-win_amd64.whl"
+        ],
+        "3.12": [
+          "cvxpy-1.7.5-cp312-cp312-win_amd64.whl"
+        ],
+        "3.13": [
+          "cvxpy-1.7.5-cp313-cp313-win_amd64.whl"
+        ]
+      }
+    },
+    {
+      "name": "cython",
+      "version": "3.1.6",
+      "requires_python": ">=3.8",
+      "requires_dist": [],
+      "proposed_pin": "cython==3.1.6 --hash=sha256:29d6141b0c9697dfcaf5940eceb06353bec76f51f0579658964c0d29418000df --hash=sha256:4066908ee24a18572880966de1d0865d178f5ab9828a9249faa97e1ffdfbed9f --hash=sha256:71d099d8d6094c5de63a32e67b29964565aed889a218e8d16a94083f4239b904 --hash=sha256:91dcf7eb9b6a089ce4e9e1140e571d84c3bca834afb77ec269be7aa9d31a8157 --hash=sha256:c844004712a9fe2a6f2ed4d6fe02aabb2e0e34f88c150724aad1afec7caff37a",
+      "wheels": {
+        "3.10": [
+          "cython-3.1.6-cp310-cp310-win_amd64.whl",
+          "cython-3.1.6-py3-none-any.whl"
+        ],
+        "3.11": [
+          "cython-3.1.6-cp311-cp311-win_amd64.whl",
+          "cython-3.1.6-py3-none-any.whl"
+        ],
+        "3.12": [
+          "cython-3.1.6-cp312-cp312-win_amd64.whl",
+          "cython-3.1.6-py3-none-any.whl"
+        ],
+        "3.13": [
+          "cython-3.1.6-cp313-cp313-win_amd64.whl",
+          "cython-3.1.6-py3-none-any.whl"
+        ]
+      }
+    },
+    {
+      "name": "osqp",
+      "version": "1.0.5",
+      "requires_python": ">=3.8",
+      "requires_dist": [
+        "jinja2",
+        "numpy>=1.7",
+        "scipy>=0.13.2",
+        "setuptools",
+        "joblib",
+        "osqp-mkl; extra == \"mkl\"",
+        "pre-commit; extra == \"dev\"",
+        "pytest>=6; extra == \"dev\"",
+        "torch; extra == \"dev\"",
+        "scipy!=1.12.0; extra == \"dev\"",
+        "osqp-cu12; extra == \"cu12\""
+      ],
+      "proposed_pin": "osqp==1.0.5 --hash=sha256:0a90b8fee99daa00760bd336dd074731289690700d9e7eae3900db233f8bfa02 --hash=sha256:301bee9fb60b5f2f64d54f5999b8fc33289195452edcd8939dd586f51df5de0a --hash=sha256:aafb6c65352ce7fd691927275a8ebd67974ceb4496925961d73a74e4f9a6e7fa --hash=sha256:e1f6d0231ea47269ccf3df5587987797a5a2fca4083058ea6d53e2d777c9e3fb",
+      "wheels": {
+        "3.10": [
+          "osqp-1.0.5-cp310-cp310-win_amd64.whl"
+        ],
+        "3.11": [
+          "osqp-1.0.5-cp311-cp311-win_amd64.whl"
+        ],
+        "3.12": [
+          "osqp-1.0.5-cp312-cp312-win_amd64.whl"
+        ],
+        "3.13": [
+          "osqp-1.0.5-cp313-cp313-win_amd64.whl"
+        ]
+      }
+    },
+    {
+      "name": "clarabel",
+      "version": "0.11.1",
+      "requires_python": ">=3.9",
+      "requires_dist": [
+        "numpy",
+        "scipy",
+        "cffi"
+      ],
+      "proposed_pin": "clarabel==0.11.1 --hash=sha256:557d5148a4377ae1980b65d00605ae870a8f34f95f0f6a41e04aa6d3edf67148",
+      "wheels": {
+        "3.10": [
+          "clarabel-0.11.1-cp39-abi3-win_amd64.whl"
+        ],
+        "3.11": [
+          "clarabel-0.11.1-cp39-abi3-win_amd64.whl"
+        ],
+        "3.12": [
+          "clarabel-0.11.1-cp39-abi3-win_amd64.whl"
+        ],
+        "3.13": [
+          "clarabel-0.11.1-cp39-abi3-win_amd64.whl"
+        ]
+      }
+    },
+    {
+      "name": "scs",
+      "version": "3.2.9",
+      "requires_python": ">=3.9",
+      "requires_dist": [
+        "numpy",
+        "scipy"
+      ],
+      "proposed_pin": "scs==3.2.9 --hash=sha256:46cae38494221a1964cd6ca460fc2d2442ea4b65ddea0cd97ba4d98b3d700dbb --hash=sha256:6c75f835df827e8a9e1c19668fa4b21d4b7047017d19ceab4e98db2506acc466 --hash=sha256:d56f5df1dc6b465f9ad544c6d2f83d8829da03856c9874aa81a7257f1b5a98dd --hash=sha256:e35cb089d536bc001a53fa708a40db0e6c304f1a318b623be3779db89d3411e7",
+      "wheels": {
+        "3.10": [
+          "scs-3.2.9-cp310-cp310-win_amd64.whl"
+        ],
+        "3.11": [
+          "scs-3.2.9-cp311-cp311-win_amd64.whl"
+        ],
+        "3.12": [
+          "scs-3.2.9-cp312-cp312-win_amd64.whl"
+        ],
+        "3.13": [
+          "scs-3.2.9-cp313-cp313-win_amd64.whl"
+        ]
+      }
+    },
+    {
+      "name": "scipy",
+      "version": "1.15.3",
+      "requires_python": ">=3.10",
+      "requires_dist": [
+        "numpy<2.5,>=1.23.5",
+        "pytest; extra == \"test\"",
+        "pytest-cov; extra == \"test\"",
+        "pytest-timeout; extra == \"test\"",
+        "pytest-xdist; extra == \"test\"",
+        "asv; extra == \"test\"",
+        "mpmath; extra == \"test\"",
+        "gmpy2; extra == \"test\"",
+        "threadpoolctl; extra == \"test\"",
+        "scikit-umfpack; extra == \"test\"",
+        "pooch; extra == \"test\"",
+        "hypothesis>=6.30; extra == \"test\"",
+        "array-api-strict<2.1.1,>=2.0; extra == \"test\"",
+        "Cython; extra == \"test\"",
+        "meson; extra == \"test\"",
+        "ninja; sys_platform != \"emscripten\" and extra == \"test\"",
+        "sphinx<8.0.0,>=5.0.0; extra == \"doc\"",
+        "intersphinx_registry; extra == \"doc\"",
+        "pydata-sphinx-theme>=0.15.2; extra == \"doc\"",
+        "sphinx-copybutton; extra == \"doc\"",
+        "sphinx-design>=0.4.0; extra == \"doc\"",
+        "matplotlib>=3.5; extra == \"doc\"",
+        "numpydoc; extra == \"doc\"",
+        "jupytext; extra == \"doc\"",
+        "myst-nb; extra == \"doc\"",
+        "pooch; extra == \"doc\"",
+        "jupyterlite-sphinx>=0.19.1; extra == \"doc\"",
+        "jupyterlite-pyodide-kernel; extra == \"doc\"",
+        "mypy==1.10.0; extra == \"dev\"",
+        "typing_extensions; extra == \"dev\"",
+        "types-psutil; extra == \"dev\"",
+        "pycodestyle; extra == \"dev\"",
+        "ruff>=0.0.292; extra == \"dev\"",
+        "cython-lint>=0.12.2; extra == \"dev\"",
+        "rich-click; extra == \"dev\"",
+        "doit>=0.36.0; extra == \"dev\"",
+        "pydevtool; extra == \"dev\""
+      ],
+      "proposed_pin": "scipy==1.15.3 --hash=sha256:52092bc0472cfd17df49ff17e70624345efece4e1a12b23783a1ac59a1b728ed --hash=sha256:9d61e97b186a57350f6d6fd72640f9e99d5a4a2b8fbf4b9ee9a841eab327dc13 --hash=sha256:ae48a786a28412d744c62fd7816a4118ef97e5be0bee968ce8f0a2fba7acf3bb --hash=sha256:b90ab29d0c37ec9bf55424c064312930ca5f4bde15ee8619ee44e69319aab163",
+      "wheels": {
+        "3.10": [
+          "scipy-1.15.3-cp310-cp310-win_amd64.whl"
+        ],
+        "3.11": [
+          "scipy-1.15.3-cp311-cp311-win_amd64.whl"
+        ],
+        "3.12": [
+          "scipy-1.15.3-cp312-cp312-win_amd64.whl"
+        ],
+        "3.13": [
+          "scipy-1.15.3-cp313-cp313-win_amd64.whl"
+        ]
+      }
+    },
+    {
+      "name": "numpy",
+      "version": "2.2.6",
+      "requires_python": ">=3.10",
+      "requires_dist": [],
+      "proposed_pin": "numpy==2.2.6 --hash=sha256:b0544343a702fa80c95ad5d3d608ea3599dd54d4632df855e4c8d24eb6ecfa1c --hash=sha256:c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2 --hash=sha256:e8213002e427c69c45a52bbd94163084025f533a55a59d6f9c5b820774ef3303 --hash=sha256:f0fd6321b839904e15c46e0d257fdd101dd7f530fe03fd6359c1ea63738703f3",
+      "wheels": {
+        "3.10": [
+          "numpy-2.2.6-cp310-cp310-win_amd64.whl"
+        ],
+        "3.11": [
+          "numpy-2.2.6-cp311-cp311-win_amd64.whl"
+        ],
+        "3.12": [
+          "numpy-2.2.6-cp312-cp312-win_amd64.whl"
+        ],
+        "3.13": [
+          "numpy-2.2.6-cp313-cp313-win_amd64.whl"
+        ]
+      }
+    },
+    {
+      "name": "highspy",
+      "version": "1.11.0",
+      "requires_python": ">=3.8",
+      "requires_dist": [
+        "numpy",
+        "pytest; extra == \"test\"",
+        "numpy; extra == \"test\""
+      ],
+      "proposed_pin": "highspy==1.11.0 --hash=sha256:07cbe4ffe9f07a920edf764d006b0e9c4743eca06ec3db9304cba55209b90c70 --hash=sha256:5d341d7bcb51a729e39253fcddc5b1dad1d8f2f29525640116a50cbad90e9f21 --hash=sha256:a0aed8c80d33e2fc2eb1def75dbd34c9fa463acb589d19a5ed5dcc0178ae7062 --hash=sha256:ceac08be37f75dc0af95669a0cfb073e5db5f07ead05cdcc81fd4b4394708d53",
+      "wheels": {
+        "3.10": [
+          "highspy-1.11.0-cp310-cp310-win_amd64.whl"
+        ],
+        "3.11": [
+          "highspy-1.11.0-cp311-cp311-win_amd64.whl"
+        ],
+        "3.12": [
+          "highspy-1.11.0-cp312-cp312-win_amd64.whl"
+        ],
+        "3.13": [
+          "highspy-1.11.0-cp313-cp313-win_amd64.whl"
+        ]
+      }
+    },
+    {
+      "name": "qdldl",
+      "version": "0.1.7.post5",
+      "requires_python": null,
+      "requires_dist": [
+        "numpy>=1.7",
+        "scipy>=0.13.2"
+      ],
+      "proposed_pin": "qdldl==0.1.7.post5 --hash=sha256:13dfc0b225a5c180512488fa51f1771e8fa3c06d7fce9fd3c1d018bc03ba0eec --hash=sha256:66c5e0e9175dd0c2a511b4dc9e0ee106ababc5e4e05ef8107598f14e346c5632 --hash=sha256:b1280e886f734e3d0d67f643e3d76c55d2e23d0e7b06d89b987681dc165892c5 --hash=sha256:cc9be378e7bec67d4c62b7fa27cafb4f77d3e5e059d753c3dce0a5ae1ef5fea0",
+      "wheels": {
+        "3.10": [
+          "qdldl-0.1.7.post5-cp310-cp310-win_amd64.whl"
+        ],
+        "3.11": [
+          "qdldl-0.1.7.post5-cp311-cp311-win_amd64.whl"
+        ],
+        "3.12": [
+          "qdldl-0.1.7.post5-cp312-cp312-win_amd64.whl"
+        ],
+        "3.13": [
+          "qdldl-0.1.7.post5-cp313-cp313-win_amd64.whl"
+        ]
+      }
+    }
+  ],
+  "decision": {
+    "shared_runtime_scipy": {
+      "3.10": "1.15.3",
+      "3.11": "1.17.1",
+      "3.12": "1.17.1",
+      "3.13": "1.17.1"
+    },
+    "incompatible": [
+      "3.11",
+      "3.12"
+    ],
+    "isolate": true,
+    "additional_candidates": [
+      "numba",
+      "llvmlite",
+      "jinja2"
+    ],
+    "note": "Evidence only. Do not install this report; verify complete standalone lock and native execution first."
+  }
+}
