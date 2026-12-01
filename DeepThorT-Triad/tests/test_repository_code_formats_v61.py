@@ -33,6 +33,25 @@ class CodeFormatTests(unittest.TestCase):
         self.index.refresh(self.root)
         self.assertEqual(self.index.impact(self.root,['provider.js'])['dependents'],[])
         self.assertFalse(any(x['name']=='fake' for x in self.index.search(self.root,'fake')))
+    def test_structural_fallback_is_scoped_and_recovers_after_installation(self):
+        from unittest.mock import patch
+        source='const text = `function fake() {}`;\nfunction real() { return buy(3); }\n'
+        self.put('complex.js',source)
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
+            self.index.refresh(self.root)
+        self.assertEqual(self.index.search(self.root,'real'),[])
+        result={'symbols':[{'name':'real','kind':'js_function','line':2,'signature':'js_function real'}],
+                'references':[{'name':'buy','line':2}]}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=result) as run:
+            self.index.refresh(self.root)
+            run.assert_called_once_with('--structural-source',{'source':source,'suffix':'.js'})
+        self.assertEqual(self.index.search(self.root,'real')[0]['name'],'real')
+        self.assertEqual(self.index.references(self.root,'buy')[0]['path'],'complex.js')
+        self.assertEqual(self.index.search(self.root,'fake'),[])
+        self.assertEqual(self.index.search(self.root,'real',exclude=['complex.js']),[])
+        self.put('complex.js',source+'// modified')
+        self.assertEqual(self.index.search(self.root,'real'),[])
+
     def test_cs_namespaces_and_methods(self):
         self.put('Economy.cs','namespace Game.Economy;\npublic class Market {\npublic int Buy(int amount) { return amount; }\n}')
         self.put('Main.cs','using Game.Economy;\nnamespace Game.UI;\npublic class Main {}')

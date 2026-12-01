@@ -19,7 +19,7 @@ from .workspace import safe_target,SKIP_DIRS,materialization_budget
 
 # Total repository size is not a retrieval packet limit. Keep all metadata
 # on disk; only materializing a single file requires RAM admission.
-INDEX_SCHEMA=5
+INDEX_SCHEMA=6
 from .repository_formats import SUFFIXES as EXTRA_SUFFIXES, parse as parse_format
 SUPPORTED_SUFFIXES={'.py'}|EXTRA_SUFFIXES
 SKIP=set(SKIP_DIRS)|{'state','backups','cache','vendor','site-packages','env'}
@@ -147,7 +147,11 @@ class RepositoryIndex:
                     except (OSError,ValueError):complete=False;continue
                     total+=len(raw);sha=hashlib.sha256(raw).hexdigest()
                     old=db.execute('SELECT sha,metadata FROM repo_python_files WHERE project=? AND path=?',(key,rel)).fetchone()
-                    if old and old[0]==sha and json.loads(old[1]).get('schema')==INDEX_SCHEMA:meta=old[1];reused+=1
+                    previous=json.loads(old[1]) if old and old[0]==sha else {}
+                    # Retry previously unparsed code after optional parser installation.
+                    from .repository_code_formats import SUFFIXES as CODE_SUFFIXES
+                    retry=previous.get('parse')=='unparsed' and path.suffix.casefold() in CODE_SUFFIXES
+                    if old and previous.get('schema')==INDEX_SCHEMA and not retry:meta=old[1];reused+=1
                     else:
                         parsed=_parse(raw) if path.suffix.casefold()=='.py' else parse_format(raw,path.suffix.casefold())
                         parsed['schema']=INDEX_SCHEMA
@@ -175,7 +179,7 @@ class RepositoryIndex:
             try:
                 if hashlib.sha256(_read(root,p,excluded)).hexdigest()!=sha:continue
                 value=json.loads(meta)
-                if value.get('schema')!=INDEX_SCHEMA or value['parse'] not in ('python_ast','godot_lexical','xml_static','js_lexical','cs_lexical'):continue
+                if value.get('schema')!=INDEX_SCHEMA or value['parse'] not in ('python_ast','godot_lexical','xml_static','js_lexical','cs_lexical','js_ast_grep','cs_ast_grep'):continue
                 result[p]=(sha,value)
             except (ValueError,OSError,KeyError):continue
         return result

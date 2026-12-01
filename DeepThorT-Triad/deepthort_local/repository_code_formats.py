@@ -20,7 +20,8 @@ def parse(data,suffix):
     # a real parser. Refuse those files rather than index their embedded text.
     if (suffix in JS_SUFFIXES and ('\x60' in text or re.search(r'/[^/*\n][^\n]*/[gimsuyd]*\s*[;,.)]',text))
         or suffix=='.cs' and ('"""' in text or '$"' in text or '$@"' in text or '@$"' in text)):
-        return empty()
+        from .intelligence_structural_source import observe
+        return observe(text,suffix)
     out=empty('cs_lexical' if suffix=='.cs' else 'js_lexical')
     out.update(module_paths=[],namespaces=[],namespace_uses=[])
     lines=text.splitlines()
