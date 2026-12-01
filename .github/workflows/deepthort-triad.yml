@@ -30,6 +30,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: python DeepThorT-Triad/ci_scope.py
+      - name: Audit changed intelligence wheel pins before native verification
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: python DeepThorT-Triad/ci_wheel_audit.py --base "$BASE_SHA" --head "$HEAD_SHA"
   source:
     needs: scope
     runs-on: ubuntu-24.04
