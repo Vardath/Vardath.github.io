@@ -53,7 +53,8 @@ def native_check(app):
     import schemathesis
     from schemathesis.config import SchemathesisConfig
     from schemathesis.core.failures import FailureGroup
-    from schemathesis.openapi.checks import JsonSchemaError,response_schema_conformance
+    from schemathesis.openapi.checks import JsonSchemaError
+    from schemathesis.specs.openapi.checks import response_schema_conformance
     schema=schemathesis.openapi.from_wsgi('/openapi.json',app,config=SchemathesisConfig())
     case=schema[ROUTE]['GET'].Case()
     try:
@@ -65,3 +66,62 @@ def native_check(app):
             return 'schema_violation'
         raise
     return 'conforms'
+
+GENERATED_ROUTE='/calculate'
+MAX_GENERATED=5
+
+def generated_fixture():
+    """Pure, fixed WSGI endpoint: no writes, network or user-provided code."""
+    from .api_contract import contract
+    spec={'title':'Local generated fixture','version':'1.0','endpoints':[
+        {'path':GENERATED_ROUTE,'method':'post','id':'calculate','summary':'Return value',
+         'request':[{'name':'count','type':'integer','required':True}],
+         'response':[{'name':'count','type':'integer','required':True}],'status':200}]}
+    document=json.dumps(contract(spec),sort_keys=True,ensure_ascii=True).encode('ascii')
+    trace=[];values=[]
+    def app(environ,start_response):
+        method=environ.get('REQUEST_METHOD');path=environ.get('PATH_INFO')
+        trace.append((method,path))
+        if (method,path)==('GET','/openapi.json'):
+            status='200 OK';body=document
+        elif (method,path)==('POST',GENERATED_ROUTE):
+            size=int(environ.get('CONTENT_LENGTH') or 0)
+            if not 0<size<=8192:raise ValueError('Unexpected fixture payload size')
+            data=json.loads(environ['wsgi.input'].read(size))
+            if not isinstance(data,dict) or set(data)!={'count'} or type(data['count']) is not int:
+                raise ValueError('Generated positive request violates reviewed fixture contract')
+            values.append(data['count'])
+            body=json.dumps(data,ensure_ascii=True).encode('ascii');status='200 OK'
+        else:
+            status='404 Not Found';body=b'{}'
+        start_response(status,[('Content-Type','application/json'),('Content-Length',str(len(body)))])
+        return [body]
+    return app,trace,values,hashlib.sha256(document).hexdigest()
+
+def generated_evidence(trace,values,checked,digest):
+    if (type(checked) is not int or not 2<=checked<=MAX_GENERATED
+            or len(values)!=checked or len(set(values))<2
+            or any(type(value) is not int for value in values)
+            or trace!=[('GET','/openapi.json')]+[('POST',GENERATED_ROUTE)]*checked):
+        raise ValueError('Missing or inconsistent generated case evidence')
+    return {'generated_cases':checked,'distinct_inputs':len(set(values)),
+            'contract_sha256':digest,'fixture_only':True,'production_changed':False}
+
+def generated_check():
+    import schemathesis
+    from schemathesis.config import SchemathesisConfig
+    from schemathesis.specs.openapi.checks import response_schema_conformance
+    from hypothesis import given,settings,Phase
+    app,trace,values,digest=generated_fixture()
+    schema=schemathesis.openapi.from_wsgi('/openapi.json',app,config=SchemathesisConfig())
+    checked=0
+    @settings(max_examples=MAX_GENERATED,derandomize=True,database=None,
+              deadline=None,phases=(Phase.generate,))
+    @given(case=schema[GENERATED_ROUTE]['POST'].as_strategy())
+    def verify(case):
+        nonlocal checked
+        response=case.call_and_validate(checks=[response_schema_conformance])
+        if response.status_code!=200:raise ValueError('Unexpected fixture response status')
+        checked+=1
+    verify()
+    return generated_evidence(trace,values,checked,digest)

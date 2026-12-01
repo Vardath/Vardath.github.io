@@ -219,3 +219,12 @@ mdit-py-plugins==0.5.0 --hash=sha256:07a08422fc1936a5d26d146759e9155ea466e842f5a
 linkify-it-py==2.0.3 --hash=sha256:6bcbc417b0ac14323382aef5c5192c0075bf8a9d6b41820a2b66371eac6b6d79
 uc-micro-py==1.0.3 --hash=sha256:db1dffff340817673d7b466ec86114a9dc0e9d4d9b5ba229d9d60e5c12600cd5
 PyYAML-ft==8.0.0 ; python_version == "3.13" --hash=sha256:58e1015098cf8d8aec82f360789c16283b88ca670fe4275ef6c48c5e30b22a96
+
+# Native OpenAPI schema verification; no optional provider or development extras.
+schemathesis==4.30.1 --hash=sha256:5abfe8a0bd9aafea56d00ba2da4b063a89ea870433874f8ea83f0b7d1e7ced0b
+harfile==0.7.1 --hash=sha256:0b5a99adca97808da1ee2d9b9d4f9cafe252c1763ea9eacb26c208b16a65eca3
+hypothesis-graphql==0.13.7 --hash=sha256:6e07e0b86dcb1443eacd0765f6adcce45a9b6f0035805b3febde61d943e5375e
+jsonschema-rs==0.58.6 --hash=sha256:b4319d634748d57a21017753838a663e08f58b69227170b994ac2da07677c519
+pyrate-limiter==4.6.0 --hash=sha256:d8275519d0c8466c6fec956d804d893355afce23ffeec2b21c88b8c9930941a6
+werkzeug==3.1.9 --hash=sha256:6392e50c78460ba618e5b21f08a71f59c99ce99cdc6cf6e3dd7e6ccca8754fab
+graphql-core==3.2.14 --hash=sha256:fb0eaaad81c558325f037a79dab7c6dd568cd17196030fb5c46fc4996948cc42
