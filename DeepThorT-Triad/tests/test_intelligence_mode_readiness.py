@@ -70,3 +70,13 @@ class IndependentReadinessTests(unittest.TestCase):
                     with installation_guard(self.root):pass
                 raise RuntimeError('probe failed')
         with installation_guard(self.root):pass
+
+    def test_guard_never_reads_or_writes_lock_file(self):
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        path=self.root/'runtime'/'intelligence-operation.lock'
+        with installation_guard(self.root):
+            self.assertEqual(path.stat().st_size,0)
+        path.write_bytes(b'existing lock contents')
+        with installation_guard(self.root):
+            self.assertEqual(path.stat().st_size,len(b'existing lock contents'))
+        self.assertEqual(path.read_bytes(),b'existing lock contents')

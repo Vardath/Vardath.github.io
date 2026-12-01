@@ -56,9 +56,9 @@ def installation_guard(root):
     path=Path(root)/'runtime'/'intelligence-operation.lock'
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open('a+b') as handle:
-        handle.seek(0)
-        if not handle.read(1):
-            handle.write(b'0');handle.flush()
+        # Windows byte-range locks may cover bytes beyond EOF. No data
+        # needs to be read or written: a competing handle would otherwise
+        # hit PermissionError before the nonblocking lock attempt.
         handle.seek(0)
         if os.name=='nt':
             import msvcrt
