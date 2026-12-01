@@ -1,0 +1,49 @@
+"""Independent fixed native fixtures for the existing intelligence operations.
+
+No project execution, network, installer changes or readiness marker writes.
+A successful return is evidence of this fixed fixture only.
+"""
+import math
+
+MODES=('--verify-refactoring','--unit-conversion','--vector-search','--google-drive-list-plan')
+
+def require(condition):
+    if not condition:raise RuntimeError('Independent native fixture disagrees with expected result')
+
+def refactoring():
+    from .intelligence_refactoring import solve
+    source='def compute(x):\n    total = x + 1\n    return len("é") + total  # total\n'
+    locations=[{'line':2,'utf8_column':4},
+               {'line':3,'utf8_column':len('    return len("é") + '.encode('utf-8'))}]
+    expected=source.replace('    total =','    result =').replace('+ total  # total','+ result  # total')
+    require(solve(source,'total','result',locations)=={'source':expected,'matched':2})
+
+def units():
+    from .intelligence_units import solve
+    for value,source,target,expected in [('2','km','m',2000),('32','degF','degC',0),
+                                          ('1','kWh','J',3600000)]:
+        result=solve(value,source,target)
+        require(set(result)=={'status','magnitude'} and result['status']=='converted'
+                and type(result['magnitude']) in (int,float)
+                and math.isclose(result['magnitude'],expected,rel_tol=2e-12,abs_tol=1e-9))
+    require(solve('1','kg','m')=={'status':'incompatible_dimensions'})
+    require(solve('1','K','delta_degC')=={'status':'incompatible_dimensions'})
+
+def vectors():
+    from .intelligence_vector_search import solve,verified_order
+    rows=[{'id':'same','vector':[1.,0.]},{'id':'orthogonal','vector':[0.,1.]},
+          {'id':'opposite','vector':[-1.,0.]}]
+    query=[1.,0.]
+    require(verified_order(query,rows,solve(query,rows))==['same','orthogonal','opposite'])
+
+def google():
+    from .intelligence_google import solve,checked
+    spec={'folder_id':'root','limit':7}
+    result=checked(spec,solve(spec))
+    require(result.startswith('/files?') and 'pageSize=7' in result)
+
+def run_fixture(mode):
+    handlers=dict(zip(MODES,(refactoring,units,vectors,google)))
+    if mode not in handlers:raise ValueError('Unknown independent native fixture')
+    handlers[mode]()
+    return {'mode':mode,'status':'passed','fixture_only':True}
