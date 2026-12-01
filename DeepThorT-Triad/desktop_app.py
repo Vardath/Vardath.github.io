@@ -1871,7 +1871,10 @@ class DeepThorTDesktop(tk.Tk):
         def chat_routing_probe():
             from deepthort_local.chat_action_router import registry_probe
             return registry_probe(type(self))
-        probes={'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
+        def intelligence_libraries_probe():
+            from deepthort_local.intelligence_plugins import acceptance_probe
+            return acceptance_probe(ROOT,cancelled=cancel.is_set)
+        probes={'intelligence_libraries':intelligence_libraries_probe,'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
                 'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
                 'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
                 'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':live_memory_probe}
@@ -2311,9 +2314,9 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.webhook_dialog import show
         show(self)
 
-    def _show_github_account(self):
+    def _show_github_account(self,*,brief=None):
         from deepthort_local.github_account_dialog import show
-        show(self)
+        return show(self,brief=brief)
 
     def _show_reaper_batch(self):
         from deepthort_local.reaper_batch_dialog import show
@@ -2323,9 +2326,9 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.social_publish_dialog import show
         show(self)
 
-    def _show_drive_storage(self):
+    def _show_drive_storage(self,*,brief=None):
         from deepthort_local.drive_storage_dialog import show
-        show(self)
+        return show(self,brief=brief)
 
     def _show_gmail_organise(self):
         from deepthort_local.gmail_organise_dialog import show
@@ -2335,9 +2338,9 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.gmail_send_dialog import show
         show(self)
 
-    def _show_gmail_read(self):
+    def _show_gmail_read(self,*,brief=None):
         from deepthort_local.gmail_read_dialog import show
-        show(self)
+        return show(self,brief=brief)
 
     def _show_github_ci(self):
         from deepthort_local.ci_management_dialog import show
@@ -3448,7 +3451,12 @@ class DeepThorTDesktop(tk.Tk):
                 result=invoke(self,action['id'],original,request_id=request_id)
                 if action['method']=='_review_typed_tool' and type(result) is int and result>0:
                     approved_action_id=result
-                answer=(f'Operation #{result} queued; execution result pending.' if approved_action_id is not None
+                from deepthort_local.account_chat import AccountReadResult,READ_HANDLERS
+                if isinstance(result,AccountReadResult) and action['method'] in READ_HANDLERS:
+                    answer=result.text
+                elif action['method'] in READ_HANDLERS:
+                    answer='No verified account read result was returned to this chat. Check the operation dialog or reconnect and retry.'
+                else:answer=(f'Operation #{result} queued; execution result pending.' if approved_action_id is not None
                         else 'Invoked existing operation: '+action['label']+'. Its normal dialogs, queue and receipts report whether work was approved, started or completed.')
         except Exception as error:
             record(STATE,'desktop','chat_action_failed',level='ERROR',request_id=request_id,

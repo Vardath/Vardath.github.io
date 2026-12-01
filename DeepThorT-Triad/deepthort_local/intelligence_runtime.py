@@ -1,0 +1,27 @@
+"""Use installed reasoning libraries in the existing capped private runtime."""
+import json
+import subprocess
+from pathlib import Path
+from .triad_profiles import ROOT,runtime_path
+
+MODES=frozenset(('--mathematical','--relationships','--symbolic','--rank-recall','--rules'))
+
+def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
+    from .intelligence_plugins import installed
+    if mode not in MODES:raise ValueError('Unknown intelligence operation')
+    root=Path(root).resolve()
+    if not installed(root):raise ValueError('Local intelligence libraries missing; use Install AI')
+    if run is None:
+        from .triad_job import verify_root_cap
+        verify_root_cap()
+        run=subprocess.run
+    try:
+        output=run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),mode],
+            cwd=root,input=json.dumps(data,ensure_ascii=True,allow_nan=False),
+            capture_output=True,text=True,timeout=timeout,check=True)
+        from .structured_source import strict_json
+        result=strict_json(output.stdout)
+    except (subprocess.SubprocessError,OSError,ValueError,TypeError) as exc:
+        raise ValueError('Local intelligence operation failed: '+type(exc).__name__) from None
+    if not isinstance(result,dict):raise ValueError('Missing structured library result')
+    return result

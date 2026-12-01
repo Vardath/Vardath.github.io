@@ -4,7 +4,8 @@ import threading
 import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
-from .social_publish import checked,publish
+from .social_publish import checked,publish,saved_authorization,save_authorization,forget_authorization
+from .credential_vault import available as vault_available
 
 def show(app):
     if getattr(app,'_web_research_active',False):return
@@ -36,12 +37,21 @@ def show(app):
         try:s=checked({'account':account.get(),'visibility':visibility.get(),'text':body.get('1.0','end-1c')})
         except ValueError as e:messagebox.showwarning('Invalid post',str(e),parent=dlg);return
         if not messagebox.askyesno('Approve publishing exactly this text','Publish one '+s['visibility']+' post as @'+s['account']+'@mastodon.social?\n\n'+s['text']+'\n\nThis is a remote publication. No automatic retry.',parent=dlg):return
-        token=simpledialog.askstring('Mastodon access token','Transient token with read:accounts and write:statuses scopes (not stored):',show='*',parent=dlg)
+        token=None;remember=False
+        if vault_available():
+            try:token=saved_authorization(s['account'],approved=True)
+            except (OSError,ValueError):token=None
+        if not token:
+            token=simpledialog.askstring('Mastodon access token','Provider-issued token with read:accounts and write:statuses scopes:',show='*',parent=dlg)
+            if token and vault_available():
+                remember=messagebox.askyesno('Remember account authorization','Keep this account token in Windows Credential Manager for future authorized publishing? No password or token is given to the AI models.',parent=dlg)
         if not token or not permitted():return
         start.configure(state='disabled');body.configure(state='disabled');app._web_research_active=True
         status.set('Submitting approved post once…')
         def work(secret):
-            try:messages.put(('ok',publish(s,secret,cancel.is_set,approved=True)))
+            try:
+                if remember:save_authorization(s['account'],secret,cancel.is_set,approved=True)
+                messages.put(('ok',publish(s,secret,cancel.is_set,approved=True)))
             except Exception:messages.put(('uncertain',None))
         worker=threading.Thread(target=work,args=(token,),daemon=True,name='mastodon-reviewed-post');worker.start()
     def poll():
@@ -56,7 +66,15 @@ def show(app):
                 if kind=='ok':status.set('Provider accepted post '+value['post_id']+'. Rendered text and reach not verified.')
                 else:status.set('Publication outcome unconfirmed. Inspect account before any retry.')
         dlg.after(150,poll)
+    def forget():
+        if worker is not None or not permitted():return
+        if not messagebox.askyesno('Forget saved authorization','Remove this Mastodon account grant from local Windows Credential Manager? This does not revoke it on Mastodon.',parent=dlg):return
+        try:
+            removed=forget_authorization(account.get(),approved=True)
+            status.set('Saved grant removed.' if removed else 'No saved grant for this account.')
+        except (OSError,ValueError):status.set('Could not remove saved grant; check exact account name.')
     row=ttk.Frame(dlg);row.pack(fill='x',padx=8,pady=8)
     start=ttk.Button(row,text='Review and publish…',command=begin);start.pack(side='left')
+    if vault_available():ttk.Button(row,text='Forget saved account',command=forget).pack(side='left',padx=5)
     ttk.Button(row,text='Close',command=close).pack(side='right')
     dlg.protocol('WM_DELETE_WINDOW',close);dlg.after(150,poll);dlg.grab_set();app.wait_window(dlg)

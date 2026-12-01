@@ -1,4 +1,4 @@
-"""Reviewed single text post to mastodon.social; no retry or credential storage."""
+"""Reviewed Mastodon text publishing and account-bound Windows credential reuse."""
 from __future__ import annotations
 import hashlib
 import re
@@ -78,3 +78,30 @@ def publish(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,
     return {'schema':'janus-mastodon-post-v1','host':HOST,'account':s['account'],'account_id':owner,
             'post_id':result['id'],'visibility':s['visibility'],'requested_text_sha256':hashlib.sha256(s['text'].encode()).hexdigest(),
             'provider_accepted':True,'rendered_text_verified':False,'reach_verified':False,'automatic_retry':False}
+
+def credential_target(username):
+    if not isinstance(username,str) or not ACCOUNT.fullmatch(username):
+        raise ValueError('Choose exact Mastodon account')
+    return 'JANUS/Mastodon/v1/'+HOST+'/'+username.casefold()+'/publish'
+
+def save_authorization(username,token,cancelled=None,*,approved=False,backend=None):
+    """Verify the account before retaining its owner-approved grant; no post."""
+    if approved is not True:raise PermissionError('Explicit account authorization required')
+    from .credential_vault import WindowsVault
+    name=credential_target(username);token_checked(token)
+    account({'account':username},request('/api/v1/accounts/verify_credentials',token,cancelled))
+    stopped(cancelled,time.monotonic()+1)
+    store=backend if backend is not None else WindowsVault()
+    store.put(name,token)
+
+def saved_authorization(username,*,approved=False,backend=None):
+    if approved is not True:raise PermissionError('Explicit credential use required')
+    from .credential_vault import WindowsVault
+    name=credential_target(username)
+    secret=(backend if backend is not None else WindowsVault()).get(name)
+    return None if secret is None else token_checked(secret)
+
+def forget_authorization(username,*,approved=False,backend=None):
+    if approved is not True:raise PermissionError('Explicit credential removal required')
+    from .credential_vault import WindowsVault
+    return (backend if backend is not None else WindowsVault()).remove(credential_target(username))

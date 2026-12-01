@@ -28,7 +28,7 @@ def locator(evidence):
     literal(evidence['quote'],500)
 
 def checked(spec):
-    if not isinstance(spec,dict) or set(spec)!={'document','nodes','edges'} or not isinstance(spec['document'],str):
+    if not isinstance(spec,dict) or set(spec) not in ({'document','nodes','edges'},{'document','nodes','edges','relationship_query'}) or not isinstance(spec['document'],str):
         raise ValueError('Expected document, nodes and directed edges')
     nodes=spec['nodes'];edges=spec['edges']
     if not isinstance(nodes,list) or not 1<=len(nodes)<=64 or not isinstance(edges,list) or len(edges)>128:
@@ -50,6 +50,10 @@ def checked(spec):
         key=(e['from'],e['to'],e['predicate'].casefold())
         if key in seen:raise ValueError('Duplicate edge')
         seen.add(key)
+    if 'relationship_query' in spec:
+        q=spec['relationship_query']
+        if not isinstance(q,dict) or set(q)!={'source','target'} or any(not isinstance(q[k],str) or q[k] not in ids for k in ('source','target')):
+            raise ValueError('Choose exact known source and target IDs')
     return spec
 
 def source_lines(raw):
@@ -78,9 +82,36 @@ def build(spec,raw):
         edges.append(dict(e,id=ident,status='reviewed_assertion_not_verified'))
         adjacency[e['from']]['outgoing'].append(ident)
         adjacency[e['to']]['incoming'].append(ident)
-    return {'schema':'janus-knowledge-graph-result-v1','document':spec['document'],
+    result={'schema':'janus-knowledge-graph-result-v1','document':spec['document'],
             'document_sha256':hashlib.sha256(raw).hexdigest(),'nodes':list(nodes.values()),
             'edges':edges,'adjacency':adjacency,'claims_verified':False,'authority':False}
+    if 'relationship_query' in spec:
+        q=spec['relationship_query']
+        from deepthort_local.intelligence_runtime import invoke
+        found=invoke('--relationships',{'nodes':list(nodes),
+            'edges':[[e['from'],e['to']] for e in edges],**q})
+        if set(found)!={'status','path','reachable','acyclic','evidence_scope'} or found['evidence_scope']!='supplied_edges_only':
+            raise ValueError('Unexpected relationship result')
+        path=found['path']
+        reachable=found['reachable']
+        if not isinstance(reachable,list) or any(not isinstance(v,str) or v not in nodes for v in reachable) or type(found['acyclic']) is not bool:
+            raise ValueError('Invalid graph analysis')
+        if path is None:
+            if found['status']!='no_path' or q['target'] in reachable or q['source']==q['target']:
+                raise ValueError('Invalid missing path result')
+            evidence=[]
+        else:
+            if found['status']!='path_found' or not isinstance(path,list) or not path or any(not isinstance(v,str) or v not in nodes for v in path) or path[0]!=q['source'] or path[-1]!=q['target']:
+                raise ValueError('Invalid relationship path')
+            evidence=[]
+            for first,second in zip(path,path[1:]):
+                matching=[e['id'] for e in edges if e['from']==first and e['to']==second]
+                if not matching:raise ValueError('Relationship path contains an unobserved edge')
+                evidence.append(matching)
+        result['relationship_analysis']={**found,'source':q['source'],'target':q['target'],
+            'path_edge_ids':evidence,'library':'NetworkX','claims_verified':False,'authority':False,
+            'interpretation':'Structural path through source-located assertions; not a proof of truth, causality, or transitive predicate.'}
+    return result
 
 def validate(root,plan):
     return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json',extra=EXTRA)

@@ -73,7 +73,7 @@ def installed(root=ROOT):
         return False
 
 
-def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None):
+def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None, intelligence_ok=None):
     """Return exact missing components without disturbing valid model weights."""
     if role_ok is None:
         def role_ok(role):
@@ -96,6 +96,11 @@ def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, cre
             commands.append(('download_model.py',('--role',role),'Language model: '+role))
     elif not runtime_ok:
         commands.append(('download_model.py',('--runtime-only',),'OpenVINO runtime'))
+    if intelligence_ok is None:
+        from .intelligence_plugins import installed as intelligence_installed
+        intelligence_ok=intelligence_installed(root)
+    if not missing and runtime_ok and not intelligence_ok:
+        commands.append(('download_model.py',('--intelligence-only',),'Local intelligence libraries: GEPA, Z3, SymPy, mpmath, NetworkX, BM25, ProbLog'))
     if creative_ok is None:
         from .creative_profile import installed as creative_installed
         creative_ok=creative_installed(root)

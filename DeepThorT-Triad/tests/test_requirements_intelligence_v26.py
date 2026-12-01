@@ -63,6 +63,15 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(PlanError,'cycle'):
             dependency_order(steps)
 
+    def test_cycle_recovery_includes_symbolic_evidence(self):
+        from unittest.mock import patch
+        steps=[{'path':'a.py','description':'One; depends-on: b.py'},
+               {'path':'b.py','description':'Two; depends-on: a.py'}]
+        with patch('deepthort_local.symbolic_reasoning.cycle_evidence',return_value=' Z3 identified contradictory declared precedence.') as evidence:
+            with self.assertRaisesRegex(PlanError,'Z3 identified'):
+                dependency_order(steps)
+            evidence.assert_called_once_with({'a.py':('b.py',),'b.py':('a.py',)})
+
     def test_missing_dependency_fails_closed(self):
         with self.assertRaisesRegex(PlanError,'unknown file'):
             declared_dependencies([{'path':'a.py','description':'Requires more; depends-on: imaginary.py'}])
