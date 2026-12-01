@@ -170,6 +170,26 @@ class MathTests(unittest.TestCase):
                     dict(spec,query='unknown')):
             with self.assertRaises(ValueError):calculate({'datalog_query':bad})
 
+    def test_optional_unified_planning_evidence_preserves_independent_replay(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_planning import checked_result
+        from deepthort_local.intelligence_plan_validation import observe
+        spec={'facts':['raw','built'],'initial':['raw'],'goal':['built'],
+              'actions':[{'name':'build','requires':['raw'],'adds':['built'],'removes':['raw']}]}
+        good={'plan':['build'],'final_facts':['built'],'minimum_steps':1,'independent_distance_checked':True}
+        for state in ('verified','unavailable'):
+            result=checked_result(**spec,result=dict(good,unified_planning_validation=state))
+            self.assertEqual(result['unified_planning_validation'],state)
+            self.assertFalse(result['authority'])
+        for state in ('disagreement','not_applicable','invented',None,[]):
+            with self.assertRaises(ValueError):checked_result(**spec,result=dict(good,unified_planning_validation=state))
+        with self.assertRaises(ValueError):checked_result(**spec,result=dict(good,plan=[],minimum_steps=0,unified_planning_validation='verified'))
+        with patch('deepthort_local.intelligence_plan_validation.validate_plan',side_effect=ImportError):
+            self.assertEqual(observe(**spec,plan=['build']),'unavailable')
+        with patch('deepthort_local.intelligence_plan_validation.validate_plan') as validate:
+            self.assertEqual(observe(**spec,plan=None),'not_applicable')
+            validate.assert_not_called()
+
     def test_typed_action_planning_and_independent_replay(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_planning import validate,distance

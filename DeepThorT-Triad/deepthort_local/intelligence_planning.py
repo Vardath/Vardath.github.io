@@ -60,14 +60,22 @@ def solve(facts,initial,goal,actions):
     if (plan is None and expected is not None) or (plan is not None and len(plan)!=expected):
         raise ValueError('Planner disagrees with independent shortest distance')
     final=None if plan is None else replay(initial,goal,operators,plan)
-    return {'plan':plan,'final_facts':final,'minimum_steps':expected,'independent_distance_checked':True}
+    from .intelligence_plan_validation import observe
+    validation=observe(facts,initial,goal,actions,plan)
+    if validation=='disagreement':raise ValueError('Unified Planning disagrees with plan replay')
+    return {'plan':plan,'final_facts':final,'minimum_steps':expected,'independent_distance_checked':True,
+            'unified_planning_validation':validation}
 
 def checked_result(facts,initial,goal,actions,result):
     operators=validate(facts,initial,goal,actions)
-    if (not isinstance(result,dict) or set(result)!={'plan','final_facts','minimum_steps','independent_distance_checked'}
+    required={'plan','final_facts','minimum_steps','independent_distance_checked'}
+    if (not isinstance(result,dict) or not required<=set(result) or set(result)-required-{'unified_planning_validation'}
             or result['independent_distance_checked'] is not True):
         raise ValueError('Missing independent planning evidence')
     plan=result['plan']
+    validation=result.get('unified_planning_validation','not_reported')
+    allowed=('not_applicable','not_reported') if plan is None else ('verified','unavailable','not_reported')
+    if validation not in allowed:raise ValueError('Invalid or disagreeing plan validation evidence')
     if plan is None:
         if result['minimum_steps'] is not None or result['final_facts'] is not None:
             raise ValueError('Inconsistent infeasibility evidence')
