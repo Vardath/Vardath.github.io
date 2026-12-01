@@ -438,6 +438,19 @@ def smoke():
     google_path=google_check(google_spec,google_solve(google_spec))
     assert google_path.startswith('/files?') and 'pageSize=7' in google_path
     print('Google API client bundled static Drive discovery request passed; no network or credentials',flush=True)
+    from deepthort_local.intelligence_linguistic import solve as linguistic_solve,checked as linguistic_check,break_ties
+    sample="Don't delete café. Keep the source."
+    linguistic=linguistic_check(sample,linguistic_solve(sample))
+    assert [r['text'] for r in linguistic['sentences']]==["Don't delete café.","Keep the source."]
+    assert any(r['text']=="n't" for r in linguistic['tokens'])
+    assert not linguistic['model_loaded']
+    order,kind=break_ties(['A','B'],{'A':(0,-1.),'B':(0,-1.)},
+        {'A':'Keep. Source.','B':'Keep source.'},{'keep','source'})
+    assert order==['B','A'] and kind=='reordered_equal_scores'
+    from deepthort_local.recall_ranking import rank as recall_rank
+    recall=recall_rank('keep source',[{'id':'A','observation':'Keep. Source.'},{'id':'B','observation':'Keep source.'}])
+    assert recall['order']==['B','A'] and recall['linguistic_comparison']=='reordered_equal_scores'
+    print('spaCy native source spans, contraction and scoped recall tie-break passed',flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
