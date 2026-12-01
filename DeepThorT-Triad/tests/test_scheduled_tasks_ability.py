@@ -42,3 +42,21 @@ class ScheduleTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.s.create('p','c','run',110,now=100)
         with self.assertRaises(ValueError):self.create(prompt=' ')
         self.assertEqual(self.s.rows('p','c'),[])
+
+    def test_natural_time_preview_preserves_phrase_and_checks_exact_utc(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_temporal import preview
+        from deepthort_local.intelligence_calendar import parse_utc_due
+        base=parse_utc_due('2026-12-01 00:00')
+        due=parse_utc_due('2026-12-01 23:00')
+        phrase='tomorrow at 9 AM'
+        result={'due_utc':due,'local_iso':'2026-12-02T09:00:00+10:00',
+                'zone':'Australia/Brisbane','base_utc':base,'phrase':phrase}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=result) as run:
+            self.assertEqual(preview(phrase,base,'Australia/Brisbane'),result)
+            run.assert_called_once_with('--parse-schedule-time',{'text':phrase,'base':base,'zone':'Australia/Brisbane'})
+        for bad in (dict(result,due_utc=due+1),dict(result,phrase='different'),
+                    dict(result,zone='UTC'),dict(result,base_utc=base+1),dict(result,local_iso='2026-12-02T09:00:00')):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value=bad):
+                with self.assertRaises(ValueError):preview(phrase,base,'Australia/Brisbane')
+        self.assertEqual(self.s.rows('p','c'),[])
