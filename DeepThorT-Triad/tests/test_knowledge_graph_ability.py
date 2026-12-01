@@ -29,6 +29,30 @@ class GraphTests(unittest.TestCase):
             run.assert_called_once_with('--relationships',{'nodes':['granite','janus'],'edges':[['janus','granite']],'source':'janus','target':'granite'})
         with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(found,path=['janus','granite','janus','granite'])):
             with self.assertRaisesRegex(ValueError,'unobserved edge'):build(s,RAW)
+    def test_conditional_semantics_retains_exact_predicate_and_premises(self):
+        from unittest.mock import patch
+        raw=b'A contains B.\nB contains C.\nC coordinates D.\n'
+        s={'document':'source.txt','nodes':[
+            {'id':i.lower(),'label':i,'kind':'entity','evidence':loc(line,quote)}
+            for i,line,quote in [('A',1,'A contains B.'),('B',1,'A contains B.'),('C',2,'B contains C.'),('D',3,'C coordinates D.')]],
+            'edges':[{'from':a,'to':b,'predicate':predicate,'evidence':loc(line,quote)}
+              for a,b,predicate,line,quote in [('a','b','contains',1,'A contains B.'),('b','c','contains',2,'B contains C.'),('c','d','coordinates',3,'C coordinates D.')]],
+            'semantic_query':{'source':'a','target':'c','predicate':'contains','assume_transitive':True}}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'entailed':True}) as run:
+            result=build(s,raw)['semantic_analysis']
+            self.assertEqual(result['premise_edge_ids'],['e1','e2'])
+            self.assertEqual(result['status'],'conditionally_entailed')
+            self.assertFalse(result['claims_verified'])
+            self.assertFalse(result['authority'])
+            self.assertEqual(run.call_args.args[1]['edges'],[{'id':'e1','from':'a','to':'b'},{'id':'e2','from':'b','to':'c'}])
+        s['semantic_query']['target']='d'
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'entailed':False}):
+            self.assertEqual(build(s,raw)['semantic_analysis']['status'],'not_entailed')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'entailed':True}):
+            with self.assertRaisesRegex(ValueError,'independent premise'):build(s,raw)
+        s['semantic_query']['assume_transitive']=False
+        with self.assertRaises(ValueError):build(s,raw)
+
     def test_bad_evidence_and_dangling_edge(self):
         for field,value in [('line',1),('start',1),('quote','Invented')]:
             s=copy.deepcopy(SPEC);s['edges'][0]['evidence'][field]=value
