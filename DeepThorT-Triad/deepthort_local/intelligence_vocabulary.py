@@ -10,6 +10,7 @@ def expand(words,vocabulary):
             raise ValueError('Expected normalized vocabulary')
     known=set(vocabulary)
     suggestions={}
+    unresolved=[]
     # Phonetic matching is a fallback to unambiguous exact/edit discovery.
     # Only alphabetic English-like terms can be pronunciation candidates.
     from jellyfish import metaphone
@@ -37,6 +38,18 @@ def expand(words,vocabulary):
                      DamerauLevenshtein.distance(word,term,score_cutoff=3)<=3]
             if len(matches)==1:
                 suggestions[word]=matches[0]
+            elif not matches:
+                unresolved.append(word)
+    # Do not override exact, edit or ambiguous phonetic candidates. The
+    # optional statistical lexical expansion remains in this same subprocess.
+    if unresolved:
+        try:
+            from .intelligence_lexical_similarity import suggest
+            expanded=suggest(unresolved,known)
+            if isinstance(expanded,dict) and all(k in unresolved and isinstance(v,str) and v in known for k,v in expanded.items()):
+                suggestions.update(expanded)
+        except (ImportError,OSError,RuntimeError,ValueError,TypeError,KeyError):
+            pass
     return {'suggestions':suggestions}
 
 def advisory_terms(words,vocabulary):

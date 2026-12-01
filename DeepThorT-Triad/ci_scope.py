@@ -58,7 +58,7 @@ INTELLIGENCE_TESTS=frozenset({
 INTELLIGENCE_PATHS={ROOT+x for x in (
     'requirements-intelligence.txt','intelligence_library_probe.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
-    'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_vocabulary.py',
+    'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
     'deepthort_local/intelligence_ontology.py','deepthort_local/intelligence_graph_constraints.py','deepthort_local/intelligence_vector_search.py','deepthort_local/intelligence_units.py','deepthort_local/intelligence_coverage.py','deepthort_local/intelligence_unification.py',
     'deepthort_local/intelligence_defaults.py','deepthort_local/intelligence_sat.py',
@@ -73,6 +73,7 @@ for path in INTELLIGENCE_PATHS:
 for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
     'intelligence_vocabulary':('test_chat_action_router.py','test_recall_ranking_ability.py','test_memory_governor_v21.py'),
+    'intelligence_lexical_similarity':('test_chat_action_router.py','test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'intelligence_grammar':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_contracts':('test_memory_governor_v21.py',),
     'intelligence_ontology':('test_knowledge_graph_ability.py','test_chat_action_router.py'),
