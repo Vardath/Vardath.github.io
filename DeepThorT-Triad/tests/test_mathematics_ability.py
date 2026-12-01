@@ -128,6 +128,25 @@ class MathTests(unittest.TestCase):
         with self.assertRaises(ValueError):checked_result(**spec,result=dict(good,cross_checked_with_z3=False))
         with self.assertRaises(ValueError):calculate({'boolean_constraints':dict(spec,clauses=[[{'atom':'unknown','negated':False}]])})
 
+    def test_relational_query_join_and_exact_bindings(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_relational import expected
+        spec={'relations':{'owns':[['A','ship'],['B','station']], 'located':[['ship','sector'],['station','other']]},
+              'goals':[{'relation':'owns','terms':[{'var':'owner'},{'var':'asset'}]},
+                       {'relation':'located','terms':[{'var':'asset'},'sector']}],'select':['owner','asset']}
+        good={'columns':['owner','asset'],'rows':[['A','ship']]}
+        self.assertEqual(expected(**spec),good)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=good) as run:
+            r=calculate({'relational_query':spec})
+            self.assertEqual(r['result'],good)
+            self.assertFalse(r['authority'])
+            run.assert_called_once_with('--relational-query',spec)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(good,rows=[])):
+            with self.assertRaisesRegex(ValueError,'independent join'):calculate({'relational_query':spec})
+        self.assertEqual(expected(**dict(spec,relations=dict(spec['relations'],located=[])))['rows'],[])
+        for invalid in (dict(spec,select=['unbound']),dict(spec,goals=[{'relation':'owns','terms':[{'eval':'arbitrary'}]}])):
+            with self.assertRaises(ValueError):calculate({'relational_query':invalid})
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
