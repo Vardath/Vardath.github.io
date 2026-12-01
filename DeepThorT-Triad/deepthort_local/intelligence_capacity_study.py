@@ -42,7 +42,7 @@ def pareto_indices(rows):
                        and any(x<y for x,y in zip(b,a)) for b in vectors)]
 
 def pymoo_indices(rows, *, sorter=None):
-    """Prepared R-L18 backend; not called by production until dependency lock.
+    """R-L18 native nondominated sorting with an independent exact reference.
 
     Replace each objective by its exact ordinal rank. This preserves
     dominance without rounding large integer durations into float ties.
@@ -72,18 +72,26 @@ def pymoo_indices(rows, *, sorter=None):
 def checked(capacity,jobs,spec,receipt):
     choices,deadline=parameters(capacity,jobs,spec)
     rows=[measurements(c,jobs) for c in choices]
-    if (not isinstance(receipt,dict) or set(receipt)!={'trials'}
+    if (not isinstance(receipt,dict) or set(receipt) not in ({'trials'},{'trials','pareto_indices'})
             or not isinstance(receipt['trials'],list) or len(receipt['trials'])!=len(rows)):
         raise ValueError('Incomplete capacity study')
     for observed,reference in zip(receipt['trials'],rows):
         if (not isinstance(observed,dict) or set(observed)!=set(reference)
                 or any(type(v) is not int for v in observed.values()) or observed!=reference):
             raise ValueError('Capacity study disagrees with exact FIFO replay')
+    indices=pareto_indices(rows)
+    backend='exact_reference'
+    if 'pareto_indices' in receipt:
+        observed=receipt['pareto_indices']
+        if (not isinstance(observed,list) or any(type(i) is not int for i in observed)
+                or observed!=indices):
+            raise ValueError('Native Pareto front disagrees with exact dominance reference')
+        backend='pymoo_verified'
     feasible=[row for row in rows if row['finish']<=deadline]
     return {'status':'deadline_met' if feasible else 'deadline_unmet',
             'deadline':deadline,'trials':rows,'selected':feasible[0] if feasible else None,
-            'pareto_front':[rows[i] for i in pareto_indices(rows)],
-            'pareto_objectives':list(OBJECTIVES),'pareto_backend':'exact_reference',
+            'pareto_front':[rows[i] for i in indices],
+            'pareto_objectives':list(OBJECTIVES),'pareto_backend':backend,
             'all_supplied_candidates_checked':True,'assumptions_only':True,'authority':False}
 
 def solve(capacity,jobs,spec):
@@ -104,6 +112,12 @@ def solve(capacity,jobs,spec):
     study=optuna.create_study(direction='minimize',sampler=optuna.samplers.GridSampler({'capacity':choices},seed=0))
     study.optimize(objective,n_trials=len(choices),n_jobs=1,show_progress_bar=False)
     receipt={'trials':[seen[c] for c in choices]}
+    # Preserve the valid Optuna result if an optional native comparison
+    # is unavailable; the independent host front remains authoritative.
+    try:
+        receipt['pareto_indices']=pymoo_indices(receipt['trials'])
+    except (ValueError,RuntimeError,ImportError,OSError):
+        pass
     verified=checked(capacity,jobs,spec,receipt)
     if len(study.trials)!=len(choices) or (verified['selected'] is not None and study.best_params.get('capacity')!=verified['selected']['capacity']):
         raise ValueError('Optuna study winner disagrees with independent selection')
