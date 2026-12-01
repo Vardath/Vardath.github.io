@@ -10,7 +10,7 @@ def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
     from .intelligence_plugins import installed
     if mode not in MODES:raise ValueError('Unknown intelligence operation')
     root=Path(root).resolve()
-    if not installed(root):raise ValueError('Local intelligence libraries missing; use Install AI')
+    if not installed(root):raise ValueError('Local intelligence libraries missing; use Install Dependencies')
     if run is None:
         from .triad_job import verify_root_cap
         verify_root_cap()

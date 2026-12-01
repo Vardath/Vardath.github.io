@@ -51,7 +51,7 @@ def acceptance_probe(root=ROOT,*,run=None,cancelled=lambda:False):
     root=Path(root).resolve()
     if cancelled():return {'status':'cancelled','detail':'User stopped the intelligence check'}
     if not installed(root):
-        return {'status':'blocked','detail':'Intelligence library receipt is missing or outdated; use Install AI'}
+        return {'status':'blocked','detail':'Intelligence library receipt is missing or outdated; use Install Dependencies'}
     if run is None:
         from .triad_job import verify_root_cap
         verify_root_cap()
