@@ -1,0 +1,8 @@
+{
+  "dspy": "3.5.0",
+  "orjson": "3.13.0",
+  "diskcache": "5.6.3",
+  "json-repair": "0.54.2",
+  "cloudpickle": "3.1.2",
+  "gepa": "0.1.4"
+}
