@@ -69,6 +69,9 @@ def calculate(spec):
         return action_plan(spec['action_plan'])
     if set(spec)=={'bayesian_query'}:
         return bayesian_query(spec['bayesian_query'])
+    if set(spec)=={'causal_adjustment'}:
+        from deepthort_local.intelligence_causal import evaluate_adjustment
+        return {'kind':'causal_adjustment','library':'graph reference','result':evaluate_adjustment(spec['causal_adjustment'])}
     if set(spec)=={'causal_discovery'}:
         return causal_discovery(spec['causal_discovery'])
     if set(spec)=={'resource_simulation'}:
@@ -285,6 +288,8 @@ def checked(spec):
     bayesian_query: nodes with name, ordered parents and p_true (rational strings
     ordered by binary parent assignment from all zeros to all ones), evidence
     mapping names to 0 or 1, query node name; explicit probability assumptions only.
+    causal_adjustment: supplied DAG nodes, edges (ordered pairs), observed names,
+    treatment, outcome and adjust (covariate names); backdoor graph check only.
     causal_discovery: variables (unique names), rows of complete numerical observations,
     alpha (significance level); PC-stable observational hypotheses only, not causal proof.
     resource_simulation: capacity (positive integer), jobs with unique name,

@@ -331,6 +331,12 @@ class MathTests(unittest.TestCase):
         spec={'nodes':['T','Y','C','M'],'edges':[['C','T'],['C','Y'],['T','M'],['M','Y']],
               'observed':['T','Y','C','M'],'treatment':'T','outcome':'Y','adjust':['C']}
         self.assertTrue(reference_backdoor(spec))
+        routed=calculate({'causal_adjustment':spec})['result']
+        self.assertEqual(routed['status'],'valid_adjustment')
+        self.assertEqual(routed['backend'],'ancestral_moral_graph')
+        self.assertFalse(routed['independent_native_check'])
+        self.assertFalse(routed['effect_estimated'])
+        self.assertEqual(calculate({'causal_adjustment':dict(spec,adjust=[])})['result']['status'],'invalid_adjustment')
         result=checked_adjustment(spec,{'valid':True})
         self.assertTrue(result['assumed_graph_only'])
         self.assertFalse(result['effect_estimated'])

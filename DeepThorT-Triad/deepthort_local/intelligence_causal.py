@@ -71,8 +71,6 @@ def solve(spec):
     return receipt
 
 
-DOWHY_VERSION='0.14'
-
 def adjustment_spec(spec):
     """Validate a supplied DAG and one proposed adjustment set.
 
@@ -147,20 +145,11 @@ def checked_adjustment(spec,receipt):
             'independent_graph_check':True,'assumed_graph_only':True,
             'causal_claim_verified':False,'effect_estimated':False,'authority':False}
 
-def solve_adjustment(spec):
-    """Prepared DoWhy graph comparator. Not dispatched until dependency review."""
-    parents,children,t,y,adjust=adjustment_spec(spec)
-    if version('dowhy')!=DOWHY_VERSION:raise RuntimeError('Unexpected DoWhy version')
-    import networkx as nx
-    from dowhy.graph import check_valid_backdoor_set
-    # DoWhy graph helper tests d-separation after surgery. Separately
-    # exclude treatment descendants per the standard backdoor criterion.
-    graph=nx.DiGraph()
-    graph.add_nodes_from(parents)
-    graph.add_edges_from((p,n) for n,ps in parents.items() for p in ps)
-    if adjust & (closure([t],children)-{t}):valid=False
-    else:
-        valid=bool(check_valid_backdoor_set(graph,[t],[y],list(adjust))['is_dseparated'])
-    receipt={'valid':valid}
-    checked_adjustment(spec,receipt)
-    return receipt
+def evaluate_adjustment(spec):
+    """Use the existing pure graph reference without external runtime requirements."""
+    valid=reference_backdoor(spec)
+    return {'status':'valid_adjustment' if valid else 'invalid_adjustment',
+            'adjustment':list(spec['adjust']),'criterion':'standard_backdoor',
+            'backend':'ancestral_moral_graph','independent_native_check':False,
+            'assumed_graph_only':True,'causal_claim_verified':False,
+            'effect_estimated':False,'authority':False}
