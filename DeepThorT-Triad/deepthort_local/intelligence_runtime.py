@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from .triad_profiles import ROOT,runtime_path
 
-MODES=frozenset(('--mathematical','--relationships','--symbolic','--rank-recall','--rules','--fuzzy-vocabulary','--rule-text','--memory-contract-feedback','--ontology','--unification','--default-logic','--boolean-constraints','--relational-query','--datalog-query','--action-plan','--resource-simulation','--calendar-recurrence','--cron-recurrence','--parse-schedule-time','--predicate-counterexample','--verify-refactoring','--structural-source','--graph-constraints','--vector-search','--unit-conversion','--windows-control-identity','--scientific-linear-check','--change-points','--resource-optimization','--sequential-drift','--symbolic-counterexample','--capacity-study','--browser-form-replay','--bayesian-query','--causal-discovery','--google-drive-list-plan'))
+MODES=frozenset(('--mathematical','--relationships','--symbolic','--rank-recall','--rules','--fuzzy-vocabulary','--rule-text','--memory-contract-feedback','--ontology','--unification','--default-logic','--boolean-constraints','--relational-query','--datalog-query','--action-plan','--resource-simulation','--calendar-recurrence','--cron-recurrence','--parse-schedule-time','--predicate-counterexample','--verify-refactoring','--structural-source','--graph-constraints','--vector-search','--unit-conversion','--windows-control-identity','--scientific-linear-check','--change-points','--resource-optimization','--sequential-drift','--symbolic-counterexample','--capacity-study','--browser-form-replay','--bayesian-query','--causal-discovery','--google-drive-list-plan','--mutation-fixture'))
 
 def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
     from .intelligence_plugins import installed

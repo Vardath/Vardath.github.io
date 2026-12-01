@@ -16,7 +16,7 @@ def solve(source,old,new,locations):
             raise ValueError('Invalid reviewed location')
         wanted.add((row['line'],row['utf8_column']))
     if len(wanted)!=len(locations):raise ValueError('Duplicate reviewed location')
-    if version('libcst')!='1.7.0' or version('PyYAML')!='6.0.3':
+    if version('libcst')!='1.9.0' or version('PyYAML')!='6.0.3':
         raise RuntimeError('Unexpected concrete syntax library version')
     import libcst as cst
     from libcst.metadata import MetadataWrapper,PositionProvider

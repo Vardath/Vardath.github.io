@@ -452,6 +452,11 @@ def smoke():
     assert recall['order']==['B','A'] and recall['linguistic_comparison']=='reordered_equal_scores'
     print('spaCy native source spans, contraction and scoped recall tie-break passed',flush=True)
     dspy_smoke()
+    from deepthort_local.intelligence_mutation import run_fixture
+    mutation=run_fixture()
+    assert mutation['status']=='observed' and mutation['source_integrity_verified']
+    assert mutation['newly_detected'] and mutation['strong_killed']>mutation['weak_killed']
+    print('mutmut native Windows disposable mutation comparison passed: '+str(mutation),flush=True)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def dspy_smoke(*,formatter=None):
     import json
@@ -480,6 +485,11 @@ def main():
         verify_root_cap();prepare(ROOT);return
     if args==['--smoke']:
         smoke();return
+    if args==['--mutation-fixture']:
+        from deepthort_local.intelligence_mutation import run_fixture
+        data=json.load(sys.stdin)
+        if data!={}:raise ValueError('Expected empty fixed-fixture request')
+        print(json.dumps(run_fixture(),allow_nan=False),flush=True);return
     if args==['--symbolic']:
         from deepthort_local.symbolic_reasoning import examine
         data=json.load(sys.stdin)
