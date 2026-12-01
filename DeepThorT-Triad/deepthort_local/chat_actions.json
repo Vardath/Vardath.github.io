@@ -420,6 +420,26 @@
     "aliases": []
   },
   {
+    "id": "install_dependencies",
+    "label": "Install Dependencies",
+    "method": "_install_dependencies",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "install the dependencies",
+      "install ai dependencies",
+      "install intelligence libraries",
+      "install the intelligence libraries",
+      "update dependencies",
+      "update the dependencies",
+      "update the intelligence libraries",
+      "repair dependencies",
+      "repair the installed dependencies",
+      "verify the intelligence libraries",
+      "retry dependency installation"
+    ]
+  },
+  {
     "id": "install_github_self_update",
     "label": "Install source update ZIP…",
     "method": "_install_github_self_update",

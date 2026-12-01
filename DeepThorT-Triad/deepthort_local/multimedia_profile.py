@@ -100,7 +100,7 @@ def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, cre
         from .intelligence_plugins import installed as intelligence_installed
         intelligence_ok=intelligence_installed(root)
     if not missing and runtime_ok and not intelligence_ok:
-        commands.append(('download_model.py',('--intelligence-only',),'Local intelligence libraries: GEPA, Z3, SymPy, mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark, JSON Schema, RDFLib, OWL-RL, logical-unification, Clingo, PySAT, miniKanren, pyDatalog, Pyperplan, SimPy, Jellyfish, python-dateutil, croniter, dateparser, Hypothesis, LibCST, ast-grep, pySHACL, sqlite-vec, Pint, Coverage.py, BM25s, pywinauto'))
+        commands.append(('download_model.py',('--intelligence-only',),'Pinned intelligence libraries and local lexical data (requirements-intelligence.txt)'))
     if creative_ok is None:
         from .creative_profile import installed as creative_installed
         creative_ok=creative_installed(root)
