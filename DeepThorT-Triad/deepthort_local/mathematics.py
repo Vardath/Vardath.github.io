@@ -67,6 +67,8 @@ def calculate(spec):
         return datalog_query(spec['datalog_query'])
     if set(spec)=={'action_plan'}:
         return action_plan(spec['action_plan'])
+    if set(spec)=={'bayesian_query'}:
+        return bayesian_query(spec['bayesian_query'])
     if set(spec)=={'resource_simulation'}:
         return resource_simulation(spec['resource_simulation'])
     if set(spec)=={'unit_conversion'}:
@@ -216,6 +218,14 @@ def action_plan(spec):
     actual=invoke('--action-plan',spec)
     return {'kind':'action_plan','library':'pyperplan','result':checked_result(**spec,result=actual)}
 
+def bayesian_query(spec):
+    """Conditional inference on supplied probabilities, not factual certainty."""
+    from deepthort_local.intelligence_bayesian import validate,checked
+    from deepthort_local.intelligence_runtime import invoke
+    validate(spec)
+    actual=invoke('--bayesian-query',spec)
+    return {'kind':'bayesian_query','library':'pyAgrum','result':checked(spec,actual)}
+
 def resource_simulation(spec):
     """Simulate resource contention using explicitly supplied timings."""
     if (not isinstance(spec,dict) or not {'capacity','jobs'}<=set(spec)
@@ -263,6 +273,9 @@ def checked(spec):
     All head variables must occur in the positive body; no function terms.
     action_plan: facts, initial, goal (literal name lists), actions with name,
     requires, adds, removes (declared fact lists); supplied domain only.
+    bayesian_query: nodes with name, ordered parents and p_true (rational strings
+    ordered by binary parent assignment from all zeros to all ones), evidence
+    mapping names to 0 or 1, query node name; explicit probability assumptions only.
     resource_simulation: capacity (positive integer), jobs with unique name,
     arrival (nonnegative integer), duration (positive integer), FIFO model.
     unit_conversion: value (exact rational string), source and target unit IDs;
