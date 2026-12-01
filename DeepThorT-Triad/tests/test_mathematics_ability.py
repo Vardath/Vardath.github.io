@@ -326,6 +326,26 @@ class MathTests(unittest.TestCase):
         with self.assertRaises(ValueError):validate(dict(spec,rows=[[1,2,3]]*30))
         with self.assertRaises(ValueError):validate(dict(spec,alpha=True))
 
+    def test_dowhy_prepared_independent_backdoor_criterion(self):
+        from deepthort_local.intelligence_causal import reference_backdoor,checked_adjustment
+        spec={'nodes':['T','Y','C','M'],'edges':[['C','T'],['C','Y'],['T','M'],['M','Y']],
+              'observed':['T','Y','C','M'],'treatment':'T','outcome':'Y','adjust':['C']}
+        self.assertTrue(reference_backdoor(spec))
+        result=checked_adjustment(spec,{'valid':True})
+        self.assertTrue(result['assumed_graph_only'])
+        self.assertFalse(result['effect_estimated'])
+        self.assertFalse(reference_backdoor(dict(spec,adjust=[])))
+        self.assertFalse(reference_backdoor(dict(spec,adjust=['C','M'])))
+        with self.assertRaisesRegex(ValueError,'disagrees'):
+            checked_adjustment(spec,{'valid':False})
+        hidden=dict(spec,observed=['T','Y','M'],adjust=[])
+        self.assertFalse(reference_backdoor(hidden))
+        collider={'nodes':['T','Y','A','B','C'],'edges':[['A','T'],['A','C'],['B','C'],['B','Y']],
+                  'observed':['T','Y','A','B','C'],'treatment':'T','outcome':'Y','adjust':[]}
+        self.assertTrue(reference_backdoor(collider))
+        self.assertFalse(reference_backdoor(dict(collider,adjust=['C'])))
+        with self.assertRaises(ValueError):reference_backdoor(dict(spec,edges=spec['edges']+[['Y','C']]))
+
     def test_pgmpy_prepared_binary_cpd_order_and_impossible_evidence(self):
         from fractions import Fraction
         from unittest.mock import patch

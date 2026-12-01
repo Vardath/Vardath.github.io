@@ -69,3 +69,98 @@ def solve(spec):
     receipt={'matrix':graph.G.graph.tolist()}
     checked(spec,receipt)
     return receipt
+
+
+DOWHY_VERSION='0.14'
+
+def adjustment_spec(spec):
+    """Validate a supplied DAG and one proposed adjustment set.
+
+    Graph is an explicit assumption, not generated or confirmed by the adapter.
+    The bounded first integration uses the standard backdoor criterion only.
+    """
+    from graphlib import TopologicalSorter,CycleError
+    if not isinstance(spec,dict) or set(spec)!={'nodes','edges','observed','treatment','outcome','adjust'}:
+        raise ValueError('Expected declared DAG, observed nodes, treatment, outcome and adjustment set')
+    nodes=spec['nodes']
+    if (not isinstance(nodes,list) or not 2<=len(nodes)<=24
+            or any(not isinstance(n,str) or not IDENT.fullmatch(n) for n in nodes)
+            or len(set(nodes))!=len(nodes)):
+        raise ValueError('Expected unique graph node names')
+    known=set(nodes);edges=spec['edges']
+    if not isinstance(edges,list) or len(edges)>len(nodes)*(len(nodes)-1):
+        raise ValueError('Invalid edge list')
+    parents={n:set() for n in nodes};children={n:set() for n in nodes}
+    for edge in edges:
+        if (not isinstance(edge,list) or len(edge)!=2 or any(not isinstance(n,str) or n not in known for n in edge)
+                or edge[0]==edge[1] or edge[0] in parents[edge[1]]):
+            raise ValueError('Invalid or repeated directed edge')
+        a,b=edge;parents[b].add(a);children[a].add(b)
+    try:list(TopologicalSorter(parents).static_order())
+    except CycleError:raise ValueError('Expected an acyclic graph') from None
+    for key in ('observed','adjust'):
+        values=spec[key]
+        if (not isinstance(values,list) or any(not isinstance(n,str) or n not in known for n in values)
+                or len(set(values))!=len(values)):
+            raise ValueError('Expected unique known nodes in '+key)
+    t,y=spec['treatment'],spec['outcome']
+    observed=set(spec['observed']);adjust=set(spec['adjust'])
+    if (not isinstance(t,str) or not isinstance(y,str) or t==y or t not in observed or y not in observed
+            or not adjust<=observed or t in adjust or y in adjust):
+        raise ValueError('Expected distinct observed treatment/outcome and observed covariates')
+    return parents,children,t,y,adjust
+
+def closure(seeds,links):
+    reached=set(seeds);pending=list(reached)
+    while pending:
+        for nxt in links[pending.pop()]-reached:
+            reached.add(nxt);pending.append(nxt)
+    return reached
+
+def reference_backdoor(spec):
+    """Independent ancestral moral-graph d-separation on backdoor DAG."""
+    parents,children,t,y,adjust=adjustment_spec(spec)
+    if adjust & (closure([t],children)-{t}):
+        return False
+    # Remove all arrows out of treatment. Preserve edges entering it.
+    parents={n:(p-{t}) for n,p in parents.items()}
+    ancestors=closure({t,y}|adjust,parents)
+    undirected={n:set() for n in ancestors}
+    for n in ancestors:
+        p=parents[n]&ancestors
+        for a in p:
+            undirected[n].add(a);undirected[a].add(n)
+            undirected[a].update(p-{a})
+    for n in adjust:
+        undirected.pop(n,None)
+    undirected={n:adj-adjust for n,adj in undirected.items()}
+    return y not in closure([t],undirected)
+
+def checked_adjustment(spec,receipt):
+    expected=reference_backdoor(spec)
+    if not isinstance(receipt,dict) or set(receipt)!={'valid'} or type(receipt['valid']) is not bool:
+        raise ValueError('Invalid backdoor check receipt')
+    if receipt['valid']!=expected:
+        raise ValueError('Native backdoor check disagrees with independent graph reference')
+    return {'status':'valid_adjustment' if expected else 'invalid_adjustment',
+            'adjustment':list(spec['adjust']),'criterion':'standard_backdoor',
+            'independent_graph_check':True,'assumed_graph_only':True,
+            'causal_claim_verified':False,'effect_estimated':False,'authority':False}
+
+def solve_adjustment(spec):
+    """Prepared DoWhy graph comparator. Not dispatched until dependency review."""
+    parents,children,t,y,adjust=adjustment_spec(spec)
+    if version('dowhy')!=DOWHY_VERSION:raise RuntimeError('Unexpected DoWhy version')
+    import networkx as nx
+    from dowhy.graph import check_valid_backdoor_set
+    # DoWhy graph helper tests d-separation after surgery. Separately
+    # exclude treatment descendants per the standard backdoor criterion.
+    graph=nx.DiGraph()
+    graph.add_nodes_from(parents)
+    graph.add_edges_from((p,n) for n,ps in parents.items() for p in ps)
+    if adjust & (closure([t],children)-{t}):valid=False
+    else:
+        valid=bool(check_valid_backdoor_set(graph,[t],[y],list(adjust))['is_dseparated'])
+    receipt={'valid':valid}
+    checked_adjustment(spec,receipt)
+    return receipt
