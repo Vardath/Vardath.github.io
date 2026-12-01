@@ -56,6 +56,29 @@ def resolve(text):
         return actions().get(raw.split(None,1)[1].strip())
     norm=normalized(raw)
     if not norm or norm.startswith(('what ','why ','how ','when ','where ','is ','are ','do not ','dont ','never ','explain ','describe ','tell me about ')):return None
+    account_commands={
+        'connect github':'show_github_oauth',
+        'connect my github':'show_github_oauth',
+        'connect to github':'show_github_oauth',
+        'connect to my github':'show_github_oauth',
+        'connect my github account':'show_github_oauth',
+        'connect to my github account':'show_github_oauth',
+        'log in to github':'show_github_oauth',
+        'log into github':'show_github_oauth',
+        'login to github':'show_github_oauth',
+        'access github':'show_github_account',
+        'access my github':'show_github_account',
+        'access my github account':'show_github_account',
+        'open my google drive':'show_drive_storage',
+        'access google drive':'show_drive_storage',
+        'access my google drive':'show_drive_storage',
+        'access my drive':'show_drive_storage',
+        'read my gmail':'show_gmail_read',
+        'access gmail':'show_gmail_read',
+        'access my gmail':'show_gmail_read',
+        'open my gmail':'show_gmail_read',
+    }
+    if norm in account_commands:return actions().get(account_commands[norm])
     exact=[row for row in actions().values() if any(norm==normalized(v) for v in labels(row))]
     if len(exact)==1:return exact[0]
     prefixes=[]

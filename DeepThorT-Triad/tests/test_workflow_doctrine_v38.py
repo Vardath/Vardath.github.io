@@ -18,7 +18,7 @@ class DoctrineTests(unittest.TestCase):
     def test_owner_doctrine_reaches_all_native_role_bindings(self):
         from deepthort_local.agent_doctrine import VERSION,ROLES,bind_creative,fingerprint
         from triad_openvino_worker import model_messages
-        self.assertEqual(VERSION,'triad-doctrine-v3')
+        self.assertEqual(VERSION,'triad-doctrine-v4')
         required={'janus':('eleven-core JANUS society','conversational intent','without asking the user to choose a role'),
                   'sentinel':('eleven-core Sentinel society','guardian of the evolving plan','original prompt',
                               'recorded implementation decisions','supersede only conflicts','omissions'),
@@ -28,7 +28,8 @@ class DoctrineTests(unittest.TestCase):
         source=[{'role':'system','content':'Return JSON only.'},{'role':'user','content':'Exact request and amendment.'}]
         for role in ROLES:
             text=role_instruction(role)
-            self.assertLessEqual(len(text),1450)
+            self.assertLessEqual(len(text),1650)
+            self.assertIn('without unnecessary moralizing or invented restrictions',text)
             self.assertIn('Collaborate autonomously on the user outcome',text)
             for fragment in required[role]:self.assertIn(fragment,text)
             if role=='multimedia':
