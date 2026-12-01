@@ -19,7 +19,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
     'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
-CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
+CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
 # that desktop_app, native worker, transport or shared authority changes
 # are isolated merely because a filename contains a familiar keyword.
