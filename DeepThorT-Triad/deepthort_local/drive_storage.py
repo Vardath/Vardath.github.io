@@ -95,8 +95,10 @@ def inspect(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,
     if s['operation']=='list':
         folder=s['folder_id']
         if folder!='root' and file(folder)['mimeType']!=FOLDER:raise ValueError('Not a Drive folder')
-        page=get('/files?'+urlencode({'q':"'"+folder+"' in parents and trashed = false",'pageSize':s['limit'],
-            'fields':'nextPageToken,files('+FIELDS+')','supportsAllDrives':'true','includeItemsFromAllDrives':'true'}))
+        from .intelligence_google import listing_path
+        path,builder=listing_path({'folder_id':folder,'limit':s['limit']})
+        page=get(path)
+        receipt['request_builder']=builder
         if not isinstance(page,dict) or not isinstance(page.get('files'),list) or len(page['files'])>s['limit']:
             raise ValueError('Invalid bounded Drive listing')
         rows=[metadata(row) for row in page['files']]
