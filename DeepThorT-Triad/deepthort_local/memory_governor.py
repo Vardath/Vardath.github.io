@@ -256,6 +256,11 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
         status='provenance_withheld'
         if stage:stage('Historical candidates are advisory only; records withheld')
     if eligible and budget>=len(HEADER)+80:
+        # Advisory ordering never changes authoritative packet identity.
+        from .recall_ranking import ordered_candidates
+        eligible=ordered_candidates(focus,eligible)
+        key['review_order']=[entry['id'] for entry in eligible]
+        if cancelled and cancelled():raise ValueError('Memory review cancelled')
         def review_call(role,packet,key_suffix,limit,validator):
             """Retry one malformed contract with an altered packet, never
             invent IDs or relax scope, evidence, or independent review."""

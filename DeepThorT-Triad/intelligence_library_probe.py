@@ -39,7 +39,13 @@ def smoke():
     graph=relationships(['A','B','C','D'],[['A','B'],['B','C']],'A','C')
     assert graph['path']==['A','B','C'] and graph['reachable']==['B','C'] and graph['acyclic']
     assert relationships(['A','B'],[],'A','B')['status']=='no_path'
-    print('GEPA, Z3, SymPy/mpmath and NetworkX executed successfully',flush=True)
+    from deepthort_local.recall_ranking import rank
+    from deepthort_local.rule_reasoning import deduce
+    assert rank('reload owner',[{'id':'A','observation':'blue menu'},{'id':'B','observation':'reload owner incorrect'}])['order']==['B','A']
+    rules=[{'if':['A'],'then':'B'},{'if':['B'],'then':'C'}]
+    assert deduce(['A'],rules,'C')['status']=='entailed'
+    assert deduce([],rules,'C')['status']=='not_entailed'
+    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25 and ProbLog executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -57,6 +63,14 @@ def main():
         from deepthort_local.graph_reasoning import relationships
         data=json.load(sys.stdin)
         print(json.dumps(relationships(data['nodes'],data['edges'],data['source'],data['target'])),flush=True);return
+    if args==['--rank-recall']:
+        from deepthort_local.recall_ranking import rank
+        data=json.load(sys.stdin)
+        print(json.dumps(rank(data['query'],data['records'])),flush=True);return
+    if args==['--rules']:
+        from deepthort_local.rule_reasoning import deduce
+        data=json.load(sys.stdin)
+        print(json.dumps(deduce(data['facts'],data['rules'],data['query'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

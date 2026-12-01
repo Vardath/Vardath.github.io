@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 from .triad_profiles import ROOT,runtime_path
 
-MODES=frozenset(('--mathematical','--relationships','--symbolic'))
+MODES=frozenset(('--mathematical','--relationships','--symbolic','--rank-recall','--rules'))
 
-def invoke(mode,data,*,root=ROOT,run=None):
+def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
     from .intelligence_plugins import installed
     if mode not in MODES:raise ValueError('Unknown intelligence operation')
     root=Path(root).resolve()
@@ -18,7 +18,7 @@ def invoke(mode,data,*,root=ROOT,run=None):
     try:
         output=run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),mode],
             cwd=root,input=json.dumps(data,ensure_ascii=True,allow_nan=False),
-            capture_output=True,text=True,timeout=30,check=True)
+            capture_output=True,text=True,timeout=timeout,check=True)
         from .structured_source import strict_json
         result=strict_json(output.stdout)
     except (subprocess.SubprocessError,OSError,ValueError,TypeError) as exc:
