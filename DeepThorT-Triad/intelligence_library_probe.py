@@ -62,7 +62,11 @@ def smoke():
     assert 'enum' in diagnose('MEMORY_SELECT','{"keep":["invented"],"reason":"Relevant"}',['N1'])['codes']
     assert 'type' in diagnose('SENTINEL_MEMORY_CHALLENGE','{"checks":[{"id":"N1","basis":"OBSERVATION","direct":"true","compatible":true}]}',['N1'])['codes']
     assert 'coverage' in diagnose('SENTINEL_MEMORY_CHALLENGE','{"checks":[{"id":"N1","basis":"OBSERVATION","direct":true,"compatible":true},{"id":"N1","basis":"OBSERVATION","direct":true,"compatible":true}]}',['N1','N2'])['codes']
-    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark and JSON Schema executed successfully',flush=True)
+    from deepthort_local.intelligence_ontology import entail,proof
+    data={'nodes':['A','B','C','D'],'edges':[{'id':'e1','from':'A','to':'B'},{'id':'e2','from':'B','to':'C'}],'source':'A','target':'C'}
+    assert entail(**data)=={'entailed':True} and proof(**data)==['e1','e2']
+    assert entail(**dict(data,target='D'))=={'entailed':False} and proof(**dict(data,target='D')) is None
+    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark, JSON Schema, RDFLib and OWL-RL executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -100,6 +104,10 @@ def main():
         from deepthort_local.intelligence_contracts import diagnose
         data=json.load(sys.stdin)
         print(json.dumps(diagnose(data['role'],data['answer'],data['offered'])),flush=True);return
+    if args==['--ontology']:
+        from deepthort_local.intelligence_ontology import entail
+        data=json.load(sys.stdin)
+        print(json.dumps(entail(data['nodes'],data['edges'],data['source'],data['target'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

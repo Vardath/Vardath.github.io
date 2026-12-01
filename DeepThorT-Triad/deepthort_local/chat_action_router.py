@@ -135,7 +135,7 @@ def operation_description(row):
     if row['method']=='_review_typed_tool':
         module,suffix,contract=row['args']
         if module=='mathematics':contract+='; typed arithmetic/equations, SymPy linear_system, ProbLog rule_query with facts/rules/query, or Lark rule_text with quoted facts, if/and/then rules and one query on separate lines'
-        if module=='knowledge_graph':contract+='; source-located graph plus optional relationship_query with exact source and target IDs (NetworkX)'
+        if module=='knowledge_graph':contract+='; source-located graph, optional relationship_query with exact source and target IDs (NetworkX), optional semantic_query with source, target, exact predicate and assume_transitive:true for explicitly conditional OWL inference'
         return (contract+'; default output '+suffix+
                 '; needs project, validated JSON specification and existing review; queued execution receipt')
     if row['method'] in COMPOSER_HANDLERS:
