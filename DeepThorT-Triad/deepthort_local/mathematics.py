@@ -63,6 +63,8 @@ def calculate(spec):
         return boolean_constraints(spec['boolean_constraints'])
     if set(spec)=={'relational_query'}:
         return relational_query(spec['relational_query'])
+    if set(spec)=={'datalog_query'}:
+        return datalog_query(spec['datalog_query'])
     trace=[]
     if set(spec)=={'expression'}:
         a,b=form(spec['expression'],trace)
@@ -188,6 +190,16 @@ def relational_query(spec):
     return {'kind':'relational_query','library':'miniKanren','result':actual,
             'claims_verified':False,'authority':False}
 
+def datalog_query(spec):
+    """Recursive positive relation rules checked in the capped native runtime."""
+    if not isinstance(spec,dict) or set(spec)!={'relations','rules','query'}:
+        raise ValueError('Expected declared relations, positive rules and query')
+    from deepthort_local.intelligence_datalog import validate,checked_result
+    from deepthort_local.intelligence_runtime import invoke
+    validate(**spec)
+    actual=invoke('--datalog-query',spec)
+    return {'kind':'datalog_query','library':'pyDatalog','result':checked_result(**spec,result=actual)}
+
 def checked(spec):
     """Existing expression/left-right, linear_system, or rule_query.
     rule_query: {"facts":["A"],"rules":[{"if":["A"],"then":"B"}],"query":"B"}.
@@ -201,6 +213,9 @@ def checked(spec):
     {"atom":"name","negated":false} literals), query (known variable).
     relational_query: finite named relation tuple lists, conjunctive goals with
     relation and terms (strings or var objects), select (bound variable names).
+    datalog_query: relations mapping names to arity/facts, rules with head and
+    nonempty positive body (relation/terms atoms), query relation name.
+    All head variables must occur in the positive body; no function terms.
     No arbitrary code or assumed truth.
     """
     calculate(spec);return spec
