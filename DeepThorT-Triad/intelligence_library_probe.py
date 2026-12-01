@@ -320,6 +320,12 @@ def smoke():
     wordnet_smoke()
     from deepthort_local.intelligence_word_senses import smoke as senses_smoke
     senses_smoke()
+    from deepthort_local.intelligence_capacity_study import solve as study_solve,checked as study_check
+    study_spec={'candidates':[1,2,3],'deadline':10}
+    study_result=study_check(3,optimization_jobs,study_spec,study_solve(3,optimization_jobs,study_spec))
+    assert study_result['selected']['capacity']==2 and study_result['all_supplied_candidates_checked']
+    impossible={'candidates':[1,2,3],'deadline':7}
+    assert study_check(3,optimization_jobs,impossible,study_solve(3,optimization_jobs,impossible))['status']=='deadline_unmet'
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
@@ -390,6 +396,10 @@ def main():
         from deepthort_local.intelligence_planning import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['facts'],data['initial'],data['goal'],data['actions'])),flush=True);return
+    if args==['--capacity-study']:
+        from deepthort_local.intelligence_capacity_study import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['capacity'],data['jobs'],data['spec'])),flush=True);return
     if args==['--resource-optimization']:
         from deepthort_local.intelligence_resource_optimization import solve
         data=json.load(sys.stdin)

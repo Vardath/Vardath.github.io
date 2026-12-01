@@ -258,6 +258,30 @@ class MathTests(unittest.TestCase):
             self.assertEqual(result['finish'],10)
         with self.assertRaises(ValueError):calculate({'resource_simulation':dict(scenario,optimize='yes')})
 
+    def test_optional_capacity_study_uses_exact_deadline_and_candidate_replay(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_capacity_study import checked,measurements,parameters
+        from deepthort_local.intelligence_simulation import expected
+        jobs=[{'name':'A','arrival':0,'duration':2},{'name':'B','arrival':0,'duration':2},
+              {'name':'C','arrival':0,'duration':8}]
+        scenario={'capacity':3,'jobs':jobs}
+        study={'candidates':[3,1,2],'deadline':10}
+        receipt={'trials':[measurements(c,jobs) for c in (1,2,3)]}
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=[expected(3,jobs),receipt]) as run:
+            result=calculate({'resource_simulation':dict(scenario,capacity_study=study)})['result']
+            self.assertEqual(result['capacity_study']['selected']['capacity'],2)
+            self.assertFalse(result['capacity_study']['authority'])
+            self.assertEqual(run.call_args.args[0],'--capacity-study')
+        self.assertEqual(checked(**scenario,spec=dict(study,deadline=7),receipt=receipt)['status'],'deadline_unmet')
+        with self.assertRaises(ValueError):checked(**scenario,spec=study,receipt={'trials':receipt['trials'][:-1]})
+        with self.assertRaises(ValueError):checked(**scenario,spec=study,receipt={'trials':[dict(receipt['trials'][0],finish=0),*receipt['trials'][1:]]})
+        for invalid in ([0],[4],[2,2],[True]):
+            with self.assertRaises(ValueError):parameters(**scenario,spec=dict(study,candidates=invalid))
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=[expected(3,jobs),ValueError('missing')]):
+            result=calculate({'resource_simulation':dict(scenario,capacity_study=study)})['result']
+            self.assertEqual(result['capacity_study']['status'],'unavailable')
+            self.assertEqual(result['finish'],8)
+
     def test_native_units_exact_rational_and_incompatible_dimensions(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_units import expected
