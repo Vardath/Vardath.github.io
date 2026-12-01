@@ -120,6 +120,35 @@ def creative_evaluation_reply(instruction,prompt,*,create=None):
         raise RuntimeError('Creative evaluation artifact identity changed')
     return json.dumps(inspect_midi(raw))
 
+def evaluate_backends(role,ask,*,cancelled=lambda:False,gepa_evaluator=None,dspy_evaluator=None):
+    """Run existing GEPA and a complementary read-only DSPy evaluation.
+
+    A failed optional formatting/measurement pass cannot erase GEPA's evidence.
+    The original optimization budget and model selection are unchanged.
+    """
+    from .intelligence_dspy import compare_role
+    started=time.monotonic()
+    result=(gepa_evaluator or evaluate)(role,ask,cancelled=cancelled)
+    if role=='multimedia':
+        return dict(result,dspy_comparison={'status':'not_applicable_artifact_route'})
+    if cancelled():raise RuntimeError('Evaluation cancelled')
+    calls=0
+    def measured(recipient,instruction,prompt):
+        nonlocal calls
+        if cancelled():raise RuntimeError('Evaluation cancelled')
+        calls+=1
+        return ask(recipient,instruction,prompt)
+    try:
+        comparison=(dspy_evaluator or compare_role)(role,measured,cancelled=cancelled)
+        comparison=dict(comparison,status='measured')
+    except (ImportError,RuntimeError,OSError,ValueError,TypeError,AttributeError) as exc:
+        if cancelled():raise RuntimeError('Evaluation cancelled') from None
+        comparison={'status':'unavailable','error_type':type(exc).__name__,'production_changed':False}
+    return dict(result,dspy_comparison=comparison,dspy_native_requests=calls,
+                combined_native_requests=result.get('native_requests',0)+calls,
+                combined_elapsed_seconds=round(time.monotonic()-started,2))
+
+
 def broker_evaluate(role,folder):
     from pathlib import Path
     from .client import LocalModelClient
@@ -129,4 +158,4 @@ def broker_evaluate(role,folder):
         if recipient=='multimedia':return creative_evaluation_reply(instruction,prompt)
         return client.chat_as(recipient,'gepa-'+uuid.uuid4().hex,
             instruction+'\n\n'+prompt,max_tokens=512)
-    return evaluate(role,ask)
+    return evaluate_backends(role,ask)
