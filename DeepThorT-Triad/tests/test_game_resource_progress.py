@@ -21,6 +21,22 @@ class GameResourceProgress(unittest.TestCase):
         self.assertEqual(managed_slots((32*GIB,16*GIB,40*GIB,MEDIUM_CPU*100)),1)
         self.assertEqual(managed_slots((32*GIB,1*GIB,40*GIB,MEDIUM_CPU*100)),1)
         self.assertEqual(managed_slots((32*GIB,0,40*GIB,MEDIUM_CPU*100)),0)
+    def test_active_language_roles_can_use_idle_cpu_capacity(self):
+        from deepthort_local.resource_policy import native_role_threads,native_thread_budget
+        for role in ('janus','sentinel','implementation'):
+            self.assertEqual(native_role_threads(role,4),2)
+            self.assertEqual(native_role_threads(role,8),2)
+            self.assertEqual(native_role_threads(role,2),2)
+            self.assertEqual(native_role_threads(role,16),4)
+            self.assertEqual(native_role_threads(role,1),1)
+        for cpus in (1,2,4,8,16):
+            self.assertEqual(native_role_threads('memory',cpus),native_thread_budget(cpus))
+            for role in ('janus','sentinel','implementation','memory'):
+                self.assertLessEqual(native_role_threads(role,cpus),cpus)
+        with self.assertRaises(ValueError):native_role_threads('unknown',4)
+        self.assertEqual((MEDIUM_CPU,HIGH_CPU),(50,85))
+        self.assertEqual(managed_slots((32*GIB,16*GIB,40*GIB,MEDIUM_CPU*100)),1)
+
     def test_copy_is_not_stalled_by_game_flag(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t);g=DiskGate(game_names_path=root/'games.txt',game_flag=root/'game.flag',game_probe=lambda:True)
