@@ -29,3 +29,54 @@ class CoverageReceiptTests(unittest.TestCase):
             before=baseline(root)
             self.assertEqual(read_result(MARKER+'{"status":"unavailable","files":[]}',root,before)['status'],'unavailable')
             self.assertEqual(read_result('Ran 10 tests\nOK',root,before)['status'],'incomplete')
+
+
+class MutationPreparationTests(unittest.TestCase):
+    def test_disposable_fixture_integrity_and_results(self):
+        import tempfile
+        from pathlib import Path
+        from deepthort_local.intelligence_mutation import create_fixture,intact,parse_results,compare
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)/'fixture'
+            hashes=create_fixture(root,strong=True)
+            self.assertTrue(intact(root,hashes))
+            (root/'sample.py').write_text('changed',encoding='utf-8')
+            self.assertFalse(intact(root,hashes))
+            with self.assertRaises(FileExistsError):create_fixture(root,strong=False)
+        strong=parse_results('    sample.x_increment__mutmut_1: killed\n')
+        weak=parse_results('    sample.x_increment__mutmut_1: survived\n')
+        result=compare(strong,weak)
+        self.assertEqual(result['strong_killed'],1)
+        self.assertEqual(result['weak_killed'],0)
+        self.assertTrue(result['fixture_only'])
+        self.assertFalse(result['production_changed'])
+        with self.assertRaises(ValueError):compare(strong,{'sample.other':'killed'})
+        for invalid in ('','other.x: killed','sample.x: invented','sample.x: killed\nsample.x: survived'):
+            with self.assertRaises(ValueError):parse_results(invalid)
+
+    def test_mutation_runner_executes_only_disposable_fixture_and_checks_results(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from deepthort_local.intelligence_mutation import run_fixture
+        calls=[]
+        def run(args,**kw):
+            root=kw['cwd']
+            calls.append((root,args[1:]))
+            self.assertTrue((root/'sample.py').is_file())
+            self.assertEqual(kw['env']['PYTEST_DISABLE_PLUGIN_AUTOLOAD'],'1')
+            self.assertTrue(kw['check'])
+            self.assertEqual(args[1:4],['-I','-m','mutmut'])
+            if args[-1]=='--all':
+                return SimpleNamespace(stdout='sample.x_increment__mutmut_1: '+('killed' if root.name=='strong' else 'survived'))
+            self.assertEqual(args[-3:],['run','--max-children','1'])
+            return SimpleNamespace(stdout='')
+        report=run_fixture(run=run,check_version=lambda name:'3.9.0')
+        self.assertEqual(len(calls),4)
+        self.assertTrue(report['source_integrity_verified'])
+        self.assertEqual(report['newly_detected'],['sample.x_increment__mutmut_1'])
+        self.assertFalse(calls[0][0].parent.exists())
+        def altered(args,**kw):
+            if args[-1]=='--all':(kw['cwd']/'sample.py').write_text('changed',encoding='utf-8')
+            return run(args,**kw)
+        with self.assertRaisesRegex(RuntimeError,'Original fixture changed'):
+            run_fixture(run=altered,check_version=lambda name:'3.9.0')
