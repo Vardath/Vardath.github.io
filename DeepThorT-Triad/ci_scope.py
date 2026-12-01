@@ -19,7 +19,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
     'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
-CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py','.github/workflows/deepthort-triad.yml'}
+CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
 # that desktop_app, native worker, transport or shared authority changes
 # are isolated merely because a filename contains a familiar keyword.
@@ -154,7 +154,7 @@ def intelligence_required(paths):
     return bool(set(paths)&(INTELLIGENCE_PATHS|{'.github/workflows/deepthort-triad.yml'}))
 
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS
-CI_TESTS=frozenset({'test_ci_scope.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
+CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
 
 DESKTOP_PLANNING_TESTS=frozenset({
