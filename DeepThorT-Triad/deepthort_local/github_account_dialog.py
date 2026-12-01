@@ -11,6 +11,14 @@ def show(app):
     if getattr(app,'_web_research_active',False):return
     project=app._project_key();chat=app.current_chat
     session=getattr(app,'_github_oauth_session',None)
+    try:
+        if session is None:raise ValueError('Not connected')
+        session.token()
+    except ValueError:
+        from .github_oauth_dialog import show as connect_account
+        connect_account(app)
+        session=getattr(app,'_github_oauth_session',None)
+        if session is None:return
     def permitted():
         return (not app._quitting and app._project_key()==project and app.current_chat==chat and
                 not app.queue_paused and not app._explicit_model_stop and

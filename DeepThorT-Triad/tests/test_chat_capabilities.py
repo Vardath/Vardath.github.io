@@ -39,6 +39,22 @@ class ChatCapabilityTests(unittest.TestCase):
                                             project="(general)")
             self.assertEqual(prompt, original)
 
+    def test_installed_account_evidence_preserves_output_budget(self):
+        from deepthort_local.chat_capabilities import ACCESS_FEATURES
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            for _,relative,_ in ACCESS_FEATURES:
+                path=root/relative
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_text('# installed module',encoding='utf-8')
+            request='What are you capable of?'
+            prompt,tokens,route,_=chat_context(request,request,root,project='(general)')
+            for fragment in ('GitHub device login','Google Drive: authorized','Gmail: authorized','unnecessary moralizing','connection workflow'):
+                self.assertIn(fragment,prompt)
+            self.assertEqual(tokens,MAX_REQUEST_OUTPUT_TOKENS)
+            self.assertEqual(route,'conversation')
+            self.assertTrue(prompt.startswith(request))
+
     def test_unrelated_state_not_inspected(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

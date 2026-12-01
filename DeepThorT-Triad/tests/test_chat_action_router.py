@@ -71,6 +71,18 @@ class ChatRoutingTests(unittest.TestCase):
         self.assertTrue(is_status_request('JANUS, report current status'))
         self.assertFalse(is_status_request('JANUS, create a game'))
 
+    def test_explicit_account_access_uses_existing_host_operations(self):
+        for phrase,ident in (
+            ('Connect to my GitHub account','show_github_oauth'),
+            ('Could you access my GitHub?','show_github_account'),
+            ('Access my Google Drive','show_drive_storage'),
+            ('Read my Gmail','show_gmail_read'),
+        ):
+            self.assertEqual(resolve(phrase)['id'],ident)
+        for phrase in ('Do not connect to GitHub','What is GitHub?','"Access my Gmail" is a phrase',
+                       'Access my Gmail and delete everything'):
+            self.assertIsNone(resolve(phrase))
+
     def test_finished_video_is_not_a_neural_clip_or_video_game(self):
         for phrase in ('Make me a video about stars','JANUS, create a narrated 60-second video about stars',
                        'Could you produce a YouTube video about stars','Generate a documentary about stars'):

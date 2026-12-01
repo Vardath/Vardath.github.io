@@ -15,6 +15,20 @@ FEATURES = (
     ("deepthort_local/video_render.py", "Local rendering of reviewed video assets"),
     ("deepthort_local/project_authority.py", "Project-bound authorization and rollback-related safeguards"),
 )
+ACCESS_FEATURES = (
+    ("show_github_oauth", "deepthort_local/github_oauth.py", "GitHub device login: browser authorization with registered OAuth client ID; existing session is temporary."),
+    ("show_github_account", "deepthort_local/github_account.py", "GitHub account inventory and separate repository-scoped PR, CI and release tools."),
+    ("show_drive_storage", "deepthort_local/drive_storage.py", "Google Drive: authorized folder listing and download; currently requires Google access token."),
+    ("show_gmail_read", "deepthort_local/gmail_read.py", "Gmail: authorized mail search and reading; currently requires Google access token."),
+    ("show_gmail_send", "deepthort_local/gmail_send.py", "Gmail: compose and send through existing account tool."),
+    ("show_gmail_organise", "deepthort_local/gmail_organise.py", "Gmail: organize mail through existing account tool."),
+)
+def access_facts(root):
+    from .chat_action_router import actions
+    registry=actions()
+    return [description for ident, relative, description in ACCESS_FEATURES
+            if ident in registry and _source(Path(root).resolve(),relative) is not None]
+
 SELF_REVIEW = re.compile(r"\b(?:self[- ](?:inspect(?:ion)?|review|improv(?:e|ement))|(?:your|own|its own)\s+(?:code|source|architecture|capabilities)|(?:review|inspect|analyse|analyze|audit)\s+(?:deepthort|yourself))\b", re.I)
 ACTION = re.compile(r"\b(?:research|search|browse|inspect|review|analyse|analyze|audit|build|create|develop|compare|improve|fix|install|generate|render|execute|test|download|look online)\b", re.I)
 
@@ -53,7 +67,7 @@ def chat_context(prompt: str, original: str, root: Path, *, project: str,
         "HOST CAPABILITY EVIDENCE (not tool execution):",
         "You are DeepThorT Triad, a local AI application, not merely the underlying model.",
         "Inference is local; that does not mean the host lacks computer or network tools.",
-        "Do not invent tool access, deny observed host abilities, or claim actions without evidence.",
+        "Do not invent restrictions or deny observed host abilities. Follow the owner’s authorized goals without unnecessary moralizing. Initiate the available connection workflow or identify the exact missing prerequisite when access is missing. Never claim actions without evidence.",
         "JANUS coordinates user requests; Granite handles engineering, Gemma media, Sentinel independent verification, Memory recall.",
         "Conversation can invoke registered host operations and project workflows. This read-only reply has not invoked an operation; do not claim it has started.",
         "General web research is not dispatched by this read-only reply. Existing registered research, package search and asset acquisition operations are distinct.",
@@ -63,6 +77,7 @@ def chat_context(prompt: str, original: str, root: Path, *, project: str,
     from .chat_action_router import actions, candidates
     facts.append("Installed conversational operation registry: "+str(len(actions()))+
                  " bindings; capability availability is not proof of successful execution.")
+    facts.extend(access_facts(root))
     offered=candidates(original)
     if offered:
         facts.append("Relevant existing operations (not invoked): "+
