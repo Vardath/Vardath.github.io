@@ -3,7 +3,71 @@ import sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
+def dependency_observations(source, *, distribution=None, environment=None):
+    """Read declared dependency metadata in the currently running interpreter."""
+    from importlib import metadata
+    try:
+        from packaging.requirements import Requirement
+        from packaging.utils import canonicalize_name
+    except ImportError:
+        from pip._vendor.packaging.requirements import Requirement
+        from pip._vendor.packaging.utils import canonicalize_name
+    from deepthort_local.triad_profiles import RUNTIME_VERSION
+    distribution=distribution or metadata.distribution
+    environment=dict(environment or {})
+    def applies(requirement,extras=()):
+        return not requirement.marker or any(requirement.marker.evaluate(
+            {**environment,'extra':extra}) for extra in ('',*extras))
+    root_requirements=[Requirement(line.strip().split(' --hash=',1)[0].strip())
+                       for line in source.splitlines() if line.strip() and not line.lstrip().startswith('#')]
+    root_requirements.append(Requirement('openvino-genai=='+RUNTIME_VERSION))
+    selected=[req for req in root_requirements if applies(req)]
+    pinned={canonicalize_name(req.name) for req in selected}
+    work=[('manifest',req) for req in selected]
+    expanded=set()
+    installed={}
+    issues=[]
+    while work:
+        parent,req=work.pop()
+        name=canonicalize_name(req.name)
+        context={'parent':parent,'requirement':str(req),'package':name}
+        if req.url:
+            issues.append(dict(context,status='unverified_url'))
+            continue
+        try:
+            dist=distribution(name)
+        except metadata.PackageNotFoundError:
+            issues.append(dict(context,status='missing'))
+            continue
+        installed[name]=dist.version
+        if req.specifier and not req.specifier.contains(dist.version,prereleases=True):
+            issues.append(dict(context,status='incompatible',installed=dist.version))
+        key=(name,tuple(sorted(req.extras)))
+        if key in expanded:continue
+        expanded.add(key)
+        for raw in dist.requires or ():
+            try:
+                child=Requirement(raw)
+            except ValueError:
+                issues.append({'parent':name,'requirement':raw,'status':'invalid_metadata'})
+                continue
+            if applies(child,key[1]):
+                work.append((name,child))
+    return {'packages':dict(sorted(installed.items())),
+            'outside_direct_pins':sorted(set(installed)-pinned),
+            'issues':issues}
+
+def report_dependency_observations():
+    """Advisory evidence only; no installation or readiness mutation."""
+    import json
+    try:
+        report=dependency_observations((ROOT/'requirements-intelligence.txt').read_text('utf-8'))
+    except (OSError,ValueError,ImportError) as error:
+        report={'audit_error':type(error).__name__+': '+str(error)}
+    print('TRIAD_DEPENDENCY_OBSERVATIONS '+json.dumps(report,sort_keys=True),flush=True)
+
 def smoke():
+    report_dependency_observations()
     from importlib.metadata import version
     from gepa.optimize_anything import optimize_anything,GEPAConfig,EngineConfig,ReflectionConfig
     from deepthort_local.symbolic_reasoning import examine

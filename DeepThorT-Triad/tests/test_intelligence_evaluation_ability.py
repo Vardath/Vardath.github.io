@@ -4,6 +4,41 @@ from deepthort_local.intelligence_evaluation import cases,score,evaluate,creativ
 from deepthort_local.symbolic_reasoning import cycle_evidence
 
 class IntelligenceEvaluationTests(unittest.TestCase):
+    def test_dependency_observations_follow_declared_extras_and_cycles(self):
+        from importlib.metadata import PackageNotFoundError
+        from types import SimpleNamespace
+        from intelligence_library_probe import dependency_observations
+        from deepthort_local.triad_profiles import RUNTIME_VERSION
+        packages={
+            'alpha':SimpleNamespace(version='1',requires=['beta[feature]>=2','unused; extra == "other"']),
+            'beta':SimpleNamespace(version='1',requires=['gamma; extra == "feature"','alpha>=2']),
+            'openvino-genai':SimpleNamespace(version=RUNTIME_VERSION,requires=['numpy>=1']),
+            'numpy':SimpleNamespace(version='2',requires=[]),
+        }
+        def lookup(name):
+            if name not in packages:raise PackageNotFoundError(name)
+            return packages[name]
+        report=dependency_observations('alpha==1 --hash=sha256:'+'a'*64,distribution=lookup)
+        self.assertEqual({(x['package'],x['status']) for x in report['issues']},
+                         {('alpha','incompatible'),('beta','incompatible'),('gamma','missing')})
+        self.assertEqual(report['outside_direct_pins'],['beta','numpy'])
+        packages['alpha'].requires=['beta[feature]>=1']
+        packages['beta'].requires=['gamma; extra == "feature"','alpha>=1']
+        packages['gamma']=SimpleNamespace(version='1',requires=[])
+        report=dependency_observations('alpha==1 --hash=sha256:'+'a'*64,distribution=lookup)
+        self.assertEqual(report['issues'],[])
+        self.assertEqual(report['outside_direct_pins'],['beta','gamma','numpy'])
+
+    def test_dependency_observations_parse_real_manifest(self):
+        from pathlib import Path
+        from importlib.metadata import PackageNotFoundError
+        from intelligence_library_probe import dependency_observations
+        source=(Path(__file__).resolve().parents[1]/'requirements-intelligence.txt').read_text('utf-8')
+        def missing(name):raise PackageNotFoundError(name)
+        report=dependency_observations(source,distribution=missing)
+        names={x['package'] for x in report['issues']}
+        self.assertTrue({'openvino-genai','gepa','optuna','sympy'}<=names)
+
     def test_disjoint_role_cases_and_exact_semantics(self):
         import json
         for role in ('janus','sentinel','implementation','memory','multimedia'):
