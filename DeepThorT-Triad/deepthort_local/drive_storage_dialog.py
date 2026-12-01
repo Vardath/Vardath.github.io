@@ -1,4 +1,4 @@
-"""Transient reviewed Drive access; never send remote content into model or memory."""
+"""Reviewed Drive access; optional explicitly approved local chat receipt handoff."""
 import json
 import queue
 import threading

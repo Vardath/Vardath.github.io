@@ -1,4 +1,4 @@
-"""Transient reviewed Gmail read dialog; never send message text into model or memory."""
+"""Reviewed Gmail read; optional explicitly approved local chat handoff."""
 import json
 import queue
 import threading

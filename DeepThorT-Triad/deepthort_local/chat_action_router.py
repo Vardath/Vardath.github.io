@@ -79,6 +79,8 @@ def resolve(text):
         'open my gmail':'show_gmail_read',
     }
     if norm in account_commands:return actions().get(account_commands[norm])
+    from .account_chat import explicit_gmail_search
+    if explicit_gmail_search(raw):return actions().get('show_gmail_read')
     exact=[row for row in actions().values() if any(norm==normalized(v) for v in labels(row))]
     if len(exact)==1:return exact[0]
     prefixes=[]
@@ -150,7 +152,7 @@ def candidates(text,*,history=()):
     # Temporal connectives are ordinary speech, not additional actions.
     norm=re.sub(r'^(?:(?:now|then|next)\s+)+','',norm)
     if not norm or norm.startswith(('do not ','dont ','don t ','never ','avoid ')):return []
-    if not re.match(r'^(?:run|start|stop|pause|resume|create|make|generate|build|develop|install|update|export|import|find|search|retrieve|read|write|edit|modify|inspect|check|test|verify|review|open|close|show|convert|analyse|analyze|calculate|research|fix|repair|prepare|publish|send|queue|approve|cancel|retry|restore|remove|extract|scan|render|design|produce|compile|compare|transcribe|record|summarize|organise|organize|clean|transform|translate|draw|compose|separate|isolate|improve|upgrade|change|redesign)\b',norm):return []
+    if not re.match(r'^(?:access|connect|run|start|stop|pause|resume|create|make|generate|build|develop|install|update|export|import|find|search|retrieve|read|write|edit|modify|inspect|check|test|verify|review|open|close|show|convert|analyse|analyze|calculate|research|fix|repair|prepare|publish|send|queue|approve|cancel|retry|restore|remove|extract|scan|render|design|produce|compile|compare|transcribe|record|summarize|organise|organize|clean|transform|translate|draw|compose|separate|isolate|improve|upgrade|change|redesign)\b',norm):return []
     words=set(norm.split())-{'a','an','the','this','my','your','to','for','and','of','in','on','from','with','me','please','run','create','make','generate','show','check'}
     _,expanded=search_terms(' '.join(words))
     # Only an explicit action with a referential subject may borrow context.

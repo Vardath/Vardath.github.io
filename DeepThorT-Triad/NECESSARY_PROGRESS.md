@@ -477,3 +477,8 @@ Source baseline main 3a35838b2877acebc7c9b20959eb527659da7999: scheduled_tasks.p
 | N09-S04 | Queued | Verify actual varied scheduled operations, results/notifications, lifecycle and installed Windows acceptance. |
 
 Dependencies: current owner diagnostic correction chain and B2b account conversation/authorized background integration; existing N09 autonomous workflow. No code implementation claimed by this register-only addition. No change to video production, Memory configuration, output budgets, models or existing resource policy. Complete before final N10/N11; preserve N09-R01–R10. Green before merging this and dependent implementation.
+
+
+### B2b follow-up — direct read routing and verified receipt contract (candidate)
+
+Route explicit Gmail search requests to the existing read handler without a needless neural action-selection turn. Preserve exact search query and account field; add account-access verbs to candidate discovery. Tighten top-level returned receipt validation to existing read-only provider schemas and omit stale retrieval-time persistence/model-dispatch flags when subsequently handing data to the approved conversation. Correct dialog documentation. Add focused regressions for direct routing, denial/description non-dispatch and rejecting unexpected credential fields. No remote writes or unattended execution granted by this change. All prior queued dependencies remain, including N09-S. No video or model budget changes. Green before merge.
