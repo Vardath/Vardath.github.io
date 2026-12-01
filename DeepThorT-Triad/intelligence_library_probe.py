@@ -57,7 +57,12 @@ def smoke():
         try:infer(invalid)
         except ValueError:pass
         else:raise RuntimeError('Invalid logic grammar accepted')
-    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog, RapidFuzz and Lark executed successfully',flush=True)
+    from deepthort_local.intelligence_contracts import diagnose
+    assert diagnose('MEMORY_SELECT','{"keep":["N1"],"reason":"Relevant"}',['N1'])=={'codes':[]}
+    assert 'enum' in diagnose('MEMORY_SELECT','{"keep":["invented"],"reason":"Relevant"}',['N1'])['codes']
+    assert 'type' in diagnose('SENTINEL_MEMORY_CHALLENGE','{"checks":[{"id":"N1","basis":"OBSERVATION","direct":"true","compatible":true}]}',['N1'])['codes']
+    assert 'coverage' in diagnose('SENTINEL_MEMORY_CHALLENGE','{"checks":[{"id":"N1","basis":"OBSERVATION","direct":true,"compatible":true},{"id":"N1","basis":"OBSERVATION","direct":true,"compatible":true}]}',['N1','N2'])['codes']
+    print('GEPA, Z3, SymPy/mpmath, NetworkX, BM25, ProbLog, RapidFuzz, Lark and JSON Schema executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -91,6 +96,10 @@ def main():
         from deepthort_local.intelligence_grammar import infer
         data=json.load(sys.stdin)
         print(json.dumps(infer(data['text'])),flush=True);return
+    if args==['--memory-contract-feedback']:
+        from deepthort_local.intelligence_contracts import diagnose
+        data=json.load(sys.stdin)
+        print(json.dumps(diagnose(data['role'],data['answer'],data['offered'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate

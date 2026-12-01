@@ -59,7 +59,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'requirements-intelligence.txt','intelligence_library_probe.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_vocabulary.py',
-    'deepthort_local/intelligence_grammar.py',
+    'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
     'deepthort_local/recall_ranking.py','deepthort_local/rule_reasoning.py',
     'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
     'deepthort_local/graph_reasoning.py')}
@@ -70,6 +70,8 @@ for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
     'intelligence_vocabulary':('test_chat_action_router.py',),
     'intelligence_grammar':('test_mathematics_ability.py','test_chat_action_router.py'),
+    'intelligence_contracts':('test_memory_governor_v21.py',),
+    'memory_governor':('test_memory_governor_v21.py','test_live_memory_v22.py','test_memory_observer_v36.py','test_memory_advice_v55.py','test_latest_acceptance_v53.py'),
     'recall_ranking':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'rule_reasoning':('test_mathematics_ability.py',),
     'mathematical_reasoning':('test_mathematics_ability.py',),
