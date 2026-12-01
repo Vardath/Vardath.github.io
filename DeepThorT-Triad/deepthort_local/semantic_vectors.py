@@ -122,7 +122,14 @@ def fit(s):
         rows.append({'id':doc['id'],'text_sha256':hashlib.sha256(doc['text'].encode()).hexdigest(),
                      'vector':None if v is None else [round(z,10) for z in v],
                      'cosine_similarity':None if similarity is None else round(similarity,10)})
-    ranked=sorted((r for r in rows if r['cosine_similarity'] is not None),key=lambda r:(-r['cosine_similarity'],r['id']))[:s['top_k']]
+    # Compare native SQLite vector distances on this exact normalized corpus.
+    # Float32 near ties use the original higher-precision canonical ordering.
+    from deepthort_local.intelligence_vector_search import rank as native_rank
+    eligible=[r for r in rows if r['vector'] is not None]
+    native=native_rank([round(z,10) for z in q],[{'id':r['id'],'vector':r['vector']} for r in eligible])
+    by_id={r['id']:r for r in eligible}
+    candidates=[by_id[i] for i in native['order']] if native['status']=='verified' else eligible
+    ranked=sorted(candidates,key=lambda r:(-r['cosine_similarity'],r['id']))[:s['top_k']]
     known=set(vocab)
     return {'schema':'janus-latent-semantic-vectors-result-v1','algorithm':'corpus TF-IDF / truncated SVD (LSA)',
             'dimensions':dims,'corpus_rank':rank,'vocabulary_size':len(vocab),'omitted_vocabulary_terms':len(df)-len(vocab),
@@ -132,6 +139,8 @@ def fit(s):
             'query':s['query'],'query_vector':[round(z,10) for z in q],
             'unknown_query_terms':sorted(set(qcounter)-known),'documents':rows,
             'ranked_ids':[r['id'] for r in ranked],
+            'native_vector_search':{'library':'sqlite-vec','status':native['status'],'database':'in_memory',
+                                    'canonical_tie_break':'existing cosine score then ID'},
             'network_performed':False,'pretrained_embedding_model':False,
             'limitations':'Corpus-trained distributional latent vectors only; not a pretrained contextual neural model. Small corpus, unknown terms, latent dimensionality and repeated wording affect similarity. No factual relevance or general semantic accuracy guarantee.'}
 

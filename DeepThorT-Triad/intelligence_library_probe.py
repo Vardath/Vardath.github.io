@@ -206,7 +206,11 @@ def smoke():
            {'rule_id':'r1','constraint':'target_kind'},{'rule_id':'r2','constraint':'min_count'}]}
     assert shacl_solve(constraint_nodes,constraint_edges,rules)==shacl_expected(constraint_nodes,constraint_edges,rules)==wanted
     assert shacl_solve(constraint_nodes,constraint_edges[:1],rules[:1])=={'conforms':True,'violations':[]}
-    print('All pinned intelligence libraries including ast-grep and pySHACL executed successfully',flush=True)
+    from deepthort_local.intelligence_vector_search import solve as vector_solve,verified_order as vector_check
+    vector_rows=[{'id':'same','vector':[1.,0.]},{'id':'orthogonal','vector':[0.,1.]},{'id':'opposite','vector':[-1.,0.]}]
+    vector_result=vector_solve([1.,0.],vector_rows)
+    assert vector_check([1.,0.],vector_rows,vector_result)==['same','orthogonal','opposite']
+    print('All pinned intelligence libraries including pySHACL and sqlite-vec executed successfully',flush=True)
 def main():
     import json
     args=sys.argv[1:]
@@ -304,6 +308,10 @@ def main():
         from deepthort_local.intelligence_graph_constraints import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['nodes'],data['edges'],data['rules'])),flush=True);return
+    if args==['--vector-search']:
+        from deepthort_local.intelligence_vector_search import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['query'],data['records'])),flush=True);return
     if len(args)==3 and args[0]=='--evaluate':
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.intelligence_evaluation import broker_evaluate
