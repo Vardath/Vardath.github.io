@@ -142,6 +142,12 @@ def smoke():
     assert serial==sim_expected(1,sim_jobs) and serial['finish']==9 and serial['total_wait']==8
     assert parallel==sim_expected(2,sim_jobs) and parallel['finish']==6 and parallel['total_wait']==2
     assert sim_solve(4,[])=={'jobs':[],'finish':0,'total_wait':0}
+    from deepthort_local.intelligence_resource_optimization import solve as optimize_solve,checked as optimize_check
+    optimization_jobs=[{'name':'A','arrival':0,'duration':2},{'name':'B','arrival':0,'duration':2},
+                       {'name':'C','arrival':0,'duration':8}]
+    optimum=optimize_check(2,optimization_jobs,optimize_solve(2,optimization_jobs))
+    assert optimum['status']=='optimal' and optimum['schedule']['finish']==8 and optimum['fifo_finish']==10
+    assert optimize_solve(2,[])=={'status':'optimal','schedule':[]}
     from deepthort_local.intelligence_calendar import solve as calendar_solve,expected as calendar_expected,parse_utc_due
     anchor=parse_utc_due('2024-01-31 08:00')
     leap=parse_utc_due('2024-02-29 08:00')
@@ -364,6 +370,10 @@ def main():
         from deepthort_local.intelligence_planning import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['facts'],data['initial'],data['goal'],data['actions'])),flush=True);return
+    if args==['--resource-optimization']:
+        from deepthort_local.intelligence_resource_optimization import solve
+        data=json.load(sys.stdin)
+        print(json.dumps(solve(data['capacity'],data['jobs'])),flush=True);return
     if args==['--resource-simulation']:
         from deepthort_local.intelligence_simulation import solve
         data=json.load(sys.stdin)
