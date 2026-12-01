@@ -92,6 +92,25 @@ class ChatRoutingTests(unittest.TestCase):
                 with self.assertRaises(ValueError):wn.download(root/'bad',opener=lambda *a,**k:BytesIO(b'x'*len(raw)))
                 with self.assertRaises(ValueError):wn.download(root/'oversize',opener=lambda *a,**k:BytesIO(raw+b'x'))
 
+    def test_contextual_sense_candidates_require_positive_unique_verified_score(self):
+        from deepthort_local.intelligence_word_senses import choose
+        class Sense:
+            def __init__(self,gloss,*terms):self.gloss=gloss;self.terms=terms
+            def definition(self):return self.gloss
+            def examples(self):return []
+            def lemmas(self):return list(self.terms)
+        a=Sense('river water','bank','shore')
+        b=Sense('financial money','bank','institution')
+        def rank(context,signatures,**kw):
+            return sorted(((len(set(context)&sig),s) for s,sig in signatures.items()),key=lambda p:-p[0])
+        vocab={'shore','institution'}
+        self.assertEqual(choose('bank',{'bank','river','water'},[a,b],vocab,rank),'shore')
+        self.assertEqual(choose('bank',{'bank','money'},[a,b],vocab,rank),'institution')
+        self.assertIsNone(choose('bank',{'bank','water','money'},[a,b],vocab,rank))
+        self.assertIsNone(choose('bank',{'bank'},[a,b],vocab,rank))
+        self.assertIsNone(choose('bank',{'water'},[a,b],vocab,lambda *a,**kw:[(99,b),(0,a)]))
+        self.assertIsNone(choose('bank',{'water'},[a,b],{'bank'},rank))
+
     def test_registry_targets_existing_desktop_handlers_and_typed_allowlist(self):
         import desktop_app as app
         source=Path(app.__file__).read_text(encoding='utf-8')

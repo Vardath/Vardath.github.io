@@ -318,6 +318,8 @@ def smoke():
     assert drift_solve(stream[:384],drift_spec)['signals']==[i for i in detected if i<=384]
     from deepthort_local.intelligence_wordnet import smoke as wordnet_smoke
     wordnet_smoke()
+    from deepthort_local.intelligence_word_senses import smoke as senses_smoke
+    senses_smoke()
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def main():
     import json
