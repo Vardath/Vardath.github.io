@@ -119,12 +119,13 @@ def review(root,source,output,exclude=()):
         scope='Launch installed browser with a new headless disposable profile, ephemeral loopback DevTools port and fixed blank page. Fixed read-only CDP commands, no personal profile, websites, arbitrary code or remote debugging attachment. Network-reducing flags are not an OS sandbox. Requires separately installed websocket-client; no automatic install.')
 
 @contextmanager
-def native_connection(plan,directory):
+def native_connection(plan,directory,*,yield_endpoint=False):
     from deepthort_local.triad_job import verify_root_cap,child_server
     from deepthort_local.quiet_playtest import WindowsPressureSampler
     verify_root_cap()
-    importlib.metadata.version('websocket-client')
-    import websocket
+    if not yield_endpoint:
+        importlib.metadata.version('websocket-client')
+        import websocket
     sampler=WindowsPressureSampler();_,ram=sampler.read()
     if ram is None or ram<15:raise ValueError('Insufficient RAM reserve')
     require_storage(directory,install=True)
@@ -142,12 +143,15 @@ def native_connection(plan,directory):
                 time.sleep(.25)
             port,path=parse_port(guard.read_bound(endpoint,256))
             local_version(port,path)
-            sock=socket.create_connection(('127.0.0.1',port),timeout=3)
-            try:
-                ws=websocket.create_connection(f'ws://127.0.0.1:{port}{path}',timeout=3,socket=sock,suppress_origin=True)
-                try:yield ws
-                finally:ws.close(timeout=1)
-            finally:sock.close()
+            if yield_endpoint:
+                yield port,path
+            else:
+                sock=socket.create_connection(('127.0.0.1',port),timeout=3)
+                try:
+                    ws=websocket.create_connection(f'ws://127.0.0.1:{port}{path}',timeout=3,socket=sock,suppress_origin=True)
+                    try:yield ws
+                    finally:ws.close(timeout=1)
+                finally:sock.close()
             if not alive() or log.stat().st_size>MAX_LOG:raise ValueError('Browser stopped or log bound exceeded')
 
 def execute(root,plan):

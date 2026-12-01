@@ -4,6 +4,35 @@ from deepthort_local.intelligence_evaluation import cases,score,evaluate,creativ
 from deepthort_local.symbolic_reasoning import cycle_evidence
 
 class IntelligenceEvaluationTests(unittest.TestCase):
+    def test_playwright_replay_checks_exact_labels_and_values(self):
+        from deepthort_local.intelligence_browser_replay import replay_page
+        page=Mock(url='about:blank')
+        inputs=page.locator.return_value
+        inputs.count.return_value=2
+        first=Mock();second=Mock()
+        first.count.return_value=second.count.return_value=1
+        first.get_attribute.return_value='f0';second.get_attribute.return_value='f1'
+        page.get_by_label.side_effect=[first,second]
+        inputs.nth.side_effect=[first,second]
+        first.input_value.return_value='A';second.input_value.return_value=''
+        rows=[{'name':'title','value':'A'},{'name':'description','value':''}]
+        result=replay_page(page,rows)
+        self.assertEqual(result['backend'],'playwright')
+        self.assertTrue(result['accessible_labels_verified'])
+        self.assertFalse(result['submitted'])
+        first.fill.assert_called_once_with('A',timeout=3000)
+        second.fill.assert_called_once_with('',timeout=3000)
+        page.url='https://example.com'
+        with self.assertRaises(ValueError):replay_page(page,rows)
+
+    def test_playwright_replay_rejects_ambiguous_label(self):
+        from deepthort_local.intelligence_browser_replay import replay_page
+        page=Mock(url='about:blank')
+        page.locator.return_value.count.return_value=1
+        page.get_by_label.return_value.count.return_value=2
+        with self.assertRaises(ValueError):replay_page(page,[{'name':'title','value':'A'}])
+        page.get_by_label.return_value.fill.assert_not_called()
+
     def test_dependency_observations_follow_declared_extras_and_cycles(self):
         from importlib.metadata import PackageNotFoundError
         from types import SimpleNamespace
