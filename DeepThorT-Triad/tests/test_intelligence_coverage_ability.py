@@ -67,7 +67,8 @@ class MutationPreparationTests(unittest.TestCase):
             self.assertTrue(kw['check'])
             self.assertEqual(args[1:6],['-I','-X','utf8','-c',ENTRYPOINT])
             self.assertEqual(kw['encoding'],'utf-8')
-            if args[-1]=='--all':
+            if args[-2]=='results':
+                self.assertEqual(args[-2:],['results','--all=true'])
                 return SimpleNamespace(stdout='sample.x_increment__mutmut_1: '+('killed' if root.name=='strong' else 'survived'))
             self.assertEqual(args[-3:],['run','--max-children','1'])
             return SimpleNamespace(stdout='')
@@ -77,7 +78,7 @@ class MutationPreparationTests(unittest.TestCase):
         self.assertEqual(report['newly_detected'],['sample.x_increment__mutmut_1'])
         self.assertFalse(calls[0][0].parent.exists())
         def altered(args,**kw):
-            if args[-1]=='--all':(kw['cwd']/'sample.py').write_text('changed',encoding='utf-8')
+            if args[-2:]==['results','--all=true']:(kw['cwd']/'sample.py').write_text('changed',encoding='utf-8')
             return run(args,**kw)
         with self.assertRaisesRegex(RuntimeError,'Original fixture changed'):
             run_fixture(run=altered,check_version=lambda name:'3.9.0')

@@ -99,7 +99,8 @@ def run_fixture(*,run=None,check_version=None):
             root=Path(td)/label
             hashes=create_fixture(root,strong=strong)
             command(root,'run','--max-children','1')
-            result=command(root,'results','--all')
+            # mutmut 3.9.0 declares --all as a Boolean value, not a flag.
+            result=command(root,'results','--all=true')
             if not intact(root,hashes):
                 raise RuntimeError('Original fixture changed during mutation testing')
             results[label]=parse_results(result.stdout)
