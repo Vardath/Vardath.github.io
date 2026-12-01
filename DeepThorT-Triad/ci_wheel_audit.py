@@ -27,6 +27,7 @@ LOCK='DeepThorT-Triad/requirements-intelligence.txt'
 SCRIPT='DeepThorT-Triad/ci_wheel_audit.py'
 PYMOO_CANDIDATES='DeepThorT-Triad/ci_pymoo_candidates.json'
 PGMPY_CANDIDATES='DeepThorT-Triad/ci_pgmpy_candidates.json'
+DOWHY_CANDIDATES='DeepThorT-Triad/ci_dowhy_candidates.json'
 MINORS=(10,11,12,13)
 REPAIR_SAMPLES={'h11','anyio','click','tqdm'}
 HASH=re.compile(r'--hash=sha256:([0-9a-f]{64})(?=\s|$)')
@@ -160,7 +161,7 @@ def main():
     p.add_argument('--base',required=True)
     p.add_argument('--head',required=True)
     args=p.parse_args()
-    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT,PYMOO_CANDIDATES,PGMPY_CANDIDATES).splitlines())
+    files=set(git('diff','--name-only',args.base,args.head,'--',LOCK,SCRIPT,PYMOO_CANDIDATES,PGMPY_CANDIDATES,DOWHY_CANDIDATES).splitlines())
     if not files:return
     previous=git('show',args.base+':'+LOCK)
     current=git('show',args.head+':'+LOCK)
@@ -173,5 +174,7 @@ def main():
         report_candidates(git('show',args.head+':'+PYMOO_CANDIDATES),label='PYMOO')
     if PGMPY_CANDIDATES in files:
         report_candidates(git('show',args.head+':'+PGMPY_CANDIDATES),label='PGMPY')
+    if DOWHY_CANDIDATES in files:
+        report_candidates(git('show',args.head+':'+DOWHY_CANDIDATES),label='DOWHY')
 
 if __name__=='__main__':main()
