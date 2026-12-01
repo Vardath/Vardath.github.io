@@ -1707,7 +1707,7 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 from deepthort_local.production_review_probe import exercise
                 return exercise(health,expected_primary,cancel,require_parallel=False,
-                    client_factory=lambda path:LocalModelClient(path,timeout=180),notify=lambda stage:self.events.put(('latest_test_progress','production_review: '+stage)))
+                    client_factory=lambda path:LocalModelClient(path,timeout=900),notify=lambda stage:self.events.put(('latest_test_progress','production_review: '+stage)))
             finally:self._council_busy=False
         def task_memory_probe():
             from deepthort_local.task_memory_probe import exercise
@@ -1747,7 +1747,7 @@ class DeepThorTDesktop(tk.Tk):
                 try:resident_memory(initial,expected_primary);use_memory=True
                 except (ValueError,TypeError,KeyError):use_memory=False
                 result=exercise(health,expected_primary,cancel,use_memory_core=use_memory,require_parallel=False,
-                    client_factory=lambda path:LocalModelClient(path,timeout=180),notify=lambda stage:self.events.put(('latest_test_progress','live memory: '+stage)))
+                    client_factory=lambda path:LocalModelClient(path,timeout=900),notify=lambda stage:self.events.put(('latest_test_progress','live memory: '+stage)))
                 observed['live_memory_result']=result
                 return result
             finally:self._council_busy=False
@@ -1781,19 +1781,27 @@ class DeepThorTDesktop(tk.Tk):
             return exercise(cancelled=cancel.is_set)
         def memory_core_probe():
             from deepthort_local.memory_core_probe import exercise, exercise_four
-            import tempfile
-            with tempfile.TemporaryDirectory(prefix='triad-memory-overlap-') as temp:
-                client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
-                sequence=iter(range(100))
-                def ask(role,prompt,tokens):
-                    return client.chat_as(role,'memory-test-'+str(next(sequence)),prompt,max_tokens=tokens)
-                four=exercise_four(health,expected_primary,ask,cancelled=cancel.is_set)
-                if four['status']!='passed':return four
-                result=exercise(health,expected_primary,observed.get('live_memory_result'),
-                    cancelled=cancel.is_set,
-                    ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask)
-                result.setdefault('evidence',{})['four_memory_instances']=four
-                return result
+            from urllib.request import Request,build_opener,ProxyHandler
+            from urllib.error import HTTPError
+            from deepthort_local.triad_errors import http_failure
+            def ask(role,prompt,tokens):
+                # One real broker invocation per probe, without client-level
+                # resource retries that could silently rotate to another PID.
+                body={'model':MODEL_ID,'triad_role':role,'messages':[{'role':'system','content':'Perform the current scoped task in the requested output format.'},{'role':'user','content':prompt}],'max_tokens':tokens,'stream':False}
+                req=Request('http://127.0.0.1:8765/v1/chat/completions',data=json.dumps(body).encode(),
+                    headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ['DEEPTHORT_TRIAD_TOKEN']})
+                try:
+                    with build_opener(ProxyHandler({})).open(req,timeout=900) as response:reply=json.load(response)
+                except HTTPError as error:raise http_failure(error) from None
+                if reply.get('model')!=MODEL_ID or reply.get('triad_role')!=role:raise ValueError('Wrong role response')
+                return reply['choices'][0]['message']['content']
+            four=exercise_four(health,expected_primary,ask,cancelled=cancel.is_set)
+            if four['status']!='passed':return four
+            result=exercise(health,expected_primary,observed.get('live_memory_result'),
+                cancelled=cancel.is_set,
+                ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask)
+            result.setdefault('evidence',{})['four_memory_instances']=four
+            return result
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
             if not observed['resident']:
@@ -5488,7 +5496,11 @@ class DeepThorTDesktop(tk.Tk):
             except Exception as exc:
                 record(STATE,'desktop','conversation_worker_exception',level='ERROR',request_id=ident,
                        error_type=type(exc).__name__,stack=traceback.format_exc()[-12000:])
-                from deepthort_local.triad_errors import WorkerFailure
+                from deepthort_local.triad_errors import WorkerFailure,http_failure,conversation_failure
+                from urllib.error import HTTPError
+                if isinstance(exc,HTTPError) and exc.code==500:
+                    exc=http_failure(exc)
+                    record(STATE,'desktop','conversation_inference_classified',request_id=ident,code=exc.code)
                 if retryable_inference and isinstance(exc,WorkerFailure) and exc.code in ('memory_pressure','worker_busy'):
                     if not cancelled():self.events.put(('conversation_resource_wait',ident,exc.code))
                     return
@@ -5496,7 +5508,7 @@ class DeepThorTDesktop(tk.Tk):
                                     BrokenPipeError, TimeoutError)):
                     self.events.put(('conversation_transport_lost',ident,type(exc).__name__,str(exc)))
                 else:
-                    self.events.put(('conversation_error',ident,str(exc)))
+                    self.events.put(('conversation_error',ident,conversation_failure(exc) if isinstance(exc,WorkerFailure) else str(exc)))
         threading.Thread(target=work,daemon=True,name=f'Conversation-{ident}').start()
 
     def _conversation_reply(self,ident,answer):
