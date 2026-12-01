@@ -42,6 +42,11 @@ def smoke():
     from deepthort_local.recall_ranking import rank
     from deepthort_local.rule_reasoning import deduce
     assert rank('reload owner',[{'id':'A','observation':'blue menu'},{'id':'B','observation':'reload owner incorrect'}])['order']==['B','A']
+    phonetic=[{'id':'A','observation':'blue menu'},{'id':'B','observation':'phonetic recall'}]
+    assert rank('fonetic',phonetic)['order']==['B','A']
+    assert rank('fonetic blue',phonetic)['order']==['A','B']
+    ambiguous=phonetic+[{'id':'C','observation':'phonetik notes'}]
+    assert rank('fonetic',ambiguous)['order']==['A','B','C']
     rules=[{'if':['A'],'then':'B'},{'if':['B'],'then':'C'}]
     assert deduce(['A'],rules,'C')['status']=='entailed'
     assert deduce([],rules,'C')['status']=='not_entailed'

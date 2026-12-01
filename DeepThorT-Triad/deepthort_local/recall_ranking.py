@@ -15,8 +15,23 @@ def rank(query,records):
     if len(set(ids))!=len(ids):raise ValueError('Repeated candidate ID')
     words=tokens(query)
     if not words or not any(corpus):return {'order':ids}
-    scores=BM25Plus(corpus).get_scores(words)
-    return {'order':[ids[i] for i in sorted(range(len(ids)),key=lambda i:(-float(scores[i]),i))]}
+    model=BM25Plus(corpus)
+    scores=model.get_scores(words)
+    # Only already eligible rows enter this process. Expand unknown query
+    # tokens inside the scoped corpus, never the query or stored evidence.
+    from .intelligence_vocabulary import expand
+    vocabulary=set().union(*map(set,corpus))
+    mapping=expand(words,sorted(vocabulary))['suggestions']
+    exact=set(words)
+    added=sorted(set(mapping.values())-exact)
+    secondary=model.get_scores(added) if added else None
+    def key(i):
+        if exact.intersection(corpus[i]):
+            return (0,-float(scores[i]),i)
+        if secondary is not None and set(added).intersection(corpus[i]):
+            return (1,-float(secondary[i]),i)
+        return (2,-float(scores[i]),i)
+    return {'order':[ids[i] for i in sorted(range(len(ids)),key=key)]}
 
 def ordered_candidates(query,eligible):
     if len(eligible)<2:return eligible
