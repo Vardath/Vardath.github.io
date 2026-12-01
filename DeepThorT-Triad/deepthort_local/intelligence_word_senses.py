@@ -10,7 +10,7 @@ def tokens(text):
     return set(re.findall(r'[a-z0-9]{2,}',text.casefold()))
 
 def choose(word,context,senses,known,rank):
-    if len(senses)<2:return None
+    if word in known or len(senses)<2:return None
     context=set(context)-{word}
     signatures={}
     for sense in senses:
