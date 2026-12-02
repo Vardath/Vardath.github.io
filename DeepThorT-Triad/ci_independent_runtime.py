@@ -119,6 +119,12 @@ def inner(report_path):
             ('--sequential-drift',{'values':['0']*256+['1']*256,'spec':{'delta':'1/500'}},lambda r:bool(check_drift(r,512)) and all(256<i<=512 for i in r['signals'])),
             ('--resource-optimization',{'capacity':2,'jobs':optimization_jobs},optimization_result),
         ])
+        cases.extend([
+            ('--mathematical',{'coefficients':[[2,1],[1,-1]],'constants':[7,2]},lambda r:r=={'status':'unique','values':['3','1'],'verified_by_substitution':True}),
+            ('--relationships',{'nodes':['A','B','C'],'edges':[['A','B'],['B','C']],'source':'A','target':'C'},lambda r:r=={'status':'path_found','path':['A','B','C'],'reachable':['B','C'],'acyclic':True,'evidence_scope':'supplied_edges_only'}),
+            ('--symbolic',{'tasks':['A','B'],'requirements':[['R1','A','B'],['R2','B','A']]},lambda r:r=={'status':'inconsistent','conflicting_requirements':['R1','R2']}),
+            ('--memory-contract-feedback',{'role':'MEMORY_SELECT','answer':'{"keep":["unknown"],"reason":"Relevant"}','offered':['N1']},lambda r:r=={'codes':['enum']}),
+        ])
         timings={}
         for mode,data,check in cases:
             path=receipt_path(ROOT,mode)
@@ -135,7 +141,7 @@ def inner(report_path):
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
             timings[mode]={'first_seconds':first,'reuse_seconds':reused}
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
-        try:invoke('--relationships',{})
+        try:invoke('--rank-recall',{})
         except ValueError as error:require('Install Dependencies' in str(error),'Unexpected unconverted-mode error')
         else:raise RuntimeError('Unconverted mode bypassed aggregate gate')
         with installation_guard(ROOT):

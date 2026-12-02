@@ -15,7 +15,7 @@ from .triad_profiles import RUNTIME_VERSION,runtime_path
 COMMON=('intelligence_library_probe.py','deepthort_local/intelligence_mode_identity.py',
         'deepthort_local/intelligence_mode_fixtures.py','deepthort_local/intelligence_mode_receipts.py',
         'deepthort_local/intelligence_mode_readiness.py','deepthort_local/intelligence_mode_reasoning_fixtures.py','deepthort_local/intelligence_mode_logic_fixtures.py','deepthort_local/intelligence_mode_planning_fixtures.py','deepthort_local/intelligence_mode_scientific_fixtures.py','deepthort_local/intelligence_shared_runtime_identity.py',
-        'deepthort_local/intelligence_runtime.py','deepthort_local/triad_profiles.py')
+        'deepthort_local/intelligence_runtime.py','deepthort_local/triad_profiles.py','deepthort_local/intelligence_mode_core_fixtures.py')
 SOURCES={
     '--verify-refactoring':('deepthort_local/intelligence_refactoring.py',),
     '--unit-conversion':('deepthort_local/intelligence_units.py','deepthort_local/mathematics.py'),
@@ -33,6 +33,8 @@ from .intelligence_mode_planning_fixtures import PROFILES as PLANNING_PROFILES
 SOURCES.update({mode:sources for mode,(_,sources) in PLANNING_PROFILES.items()})
 from .intelligence_mode_scientific_fixtures import PROFILES as SCIENTIFIC_PROFILES
 SOURCES.update({mode:sources for mode,(_,sources) in SCIENTIFIC_PROFILES.items()})
+from .intelligence_mode_core_fixtures import PROFILES as CORE_PROFILES
+SOURCES.update({mode:sources for mode,(_,sources) in CORE_PROFILES.items()})
 SCHEMA='triad-mode-fixture-v1'
 DIGEST=re.compile(r'[0-9a-f]{64}')
 

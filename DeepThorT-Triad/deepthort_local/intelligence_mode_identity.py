@@ -25,6 +25,10 @@ from .intelligence_mode_planning_fixtures import PROFILES as PLANNING_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in PLANNING_PROFILES.items()})
 from .intelligence_mode_scientific_fixtures import PROFILES as SCIENTIFIC_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in SCIENTIFIC_PROFILES.items()})
+from .intelligence_mode_core_fixtures import PROFILES as CORE_PROFILES
+ROOTS.update({mode:roots for mode,(roots,_) in CORE_PROFILES.items()})
+# diagnose explicitly verifies typing-extensions on Python <3.13, even if
+# dependency metadata does not expose it via an applicable edge.
 HASH=re.compile(r'[0-9a-f]{64}')
 
 def scoped_identity(mode,source,*,distribution=None,environment=None):
@@ -54,6 +58,9 @@ def scoped_identity(mode,source,*,distribution=None,environment=None):
         name=canonicalize_name(req.name)
         pins.setdefault(name,[]).append((req,tuple(sorted(p.strip() for p in parts[1:]))))
     pending=[Requirement(name) for name in ROOTS[mode]]
+    if mode=='--memory-contract-feedback':
+        conditional=Requirement('typing-extensions; python_version < "3.13"')
+        if applies(conditional):pending.append(conditional)
     seen=set();packages={};issues=[]
     while pending:
         req=pending.pop()
