@@ -151,6 +151,14 @@ def inner(report_path):
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
             timings[mode]={'first_seconds':first,'reuse_seconds':reused}
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
+        from deepthort_local.symbolic_reasoning import cycle_evidence
+        # Real production consumer with the aggregate receipt absent, not a
+        # mock of the dispatcher or an isolated Z3 fixture.
+        conflict=cycle_evidence({'A':('B',),'B':('A',)},root=ROOT)
+        require('Z3 identified contradictory declared precedence:' in conflict,
+                'Z3 consumer skipped independent route')
+        require(cycle_evidence({'A':(), 'B':('A',)},root=ROOT)=='',
+                'Z3 consumer reported a conflict for an acyclic graph')
         try:invoke('--browser-form-replay',{})
         except ValueError as error:require('Install Dependencies' in str(error),'Unexpected unconverted-mode error')
         else:raise RuntimeError('Unconverted mode bypassed aggregate gate')
