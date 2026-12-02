@@ -190,14 +190,15 @@ class ScheduledTasks:
                 WHERE project=? AND chat_id=? ORDER BY CASE WHEN state='scheduled' THEN 0 ELSE 1 END,
                 due_utc DESC,id DESC LIMIT ? OFFSET ?""",(project,chat_id,PAGE_SIZE,offset))]
 
-    def occurrences(self,ident,project,chat_id,*,offset=0):
+    def occurrences(self,ident,project,chat_id,*,offset=0,before=None):
+        if before is not None and (type(before) is not int or before<0):raise ValueError('Invalid occurrence cursor')
         if type(offset) is not int or offset<0:raise ValueError('Invalid occurrence page')
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT o.*,c.state AS request_state FROM scheduled_occurrences_v1 o
                 JOIN scheduled_conversations_v1 s ON s.id=o.schedule_id
                 LEFT JOIN conversation_requests c ON c.id=o.request_id
-                WHERE s.id=? AND s.project=? AND s.chat_id=? ORDER BY o.due_utc DESC LIMIT ? OFFSET ?""",
-                (ident,project,chat_id,PAGE_SIZE,offset))]
+                WHERE s.id=? AND s.project=? AND s.chat_id=? AND (? IS NULL OR o.due_utc<?) ORDER BY o.due_utc DESC LIMIT ? OFFSET ?""",
+                (ident,project,chat_id,before,before,PAGE_SIZE,offset))]
 
     def pause(self,ident,project,chat_id,*,now=None):
         now=clock(now)
