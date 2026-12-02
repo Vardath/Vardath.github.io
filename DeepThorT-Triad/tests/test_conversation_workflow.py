@@ -152,16 +152,20 @@ class ConversationWorkflowTests(unittest.TestCase):
             raise AssertionError(mode)
         with patch('deepthort_local.intelligence_runtime.invoke',side_effect=native):
             plan,_=knowledge_graph.review(project,'spec.json','graph.json')
-            receipt=knowledge_graph.execute(project,plan)
         script=Path(knowledge_graph.__file__).resolve()
         out=self.project/'graph.json'
-        original=out.read_bytes()
+        req=self.inbox.submit('chat-abc',project,'chat','Build the graph')
+        self.assertTrue(self.inbox.change(req,'responded','selected',response='Operation selected'))
         action=janus.add_approved_action(argv=[sys.executable,'-I','-B',str(script),'--root',
             project,'--plan',json.dumps(plan)],cwd=project,label='Reviewed graph',kind='tool',
             user_approved=True,input_guards=[snapshot_file(script),*plan['guards'],
-                {'path':str(out),'kind':'absent'}])
-        req=self.inbox.submit('chat-abc',project,'chat','Build the graph')
-        self.inbox.change(req,'responded','queued',response='Graph queued',approved_action_id=action)
+                snapshot_file(out,kind='absent')],conversation_request_id=req,
+            conversation_chat_id='chat-abc')
+        self.assertTrue(self.inbox.change(req,'responded','queued',response='Graph queued',
+            allowed=('responded',),approved_action_id=action))
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=native):
+            receipt=knowledge_graph.execute(project,plan)
+        original=out.read_bytes()
         later=self.inbox.submit('chat-abc',project,'chat','What did the graph show?')
         logs=self.root/'janus-process-logs';logs.mkdir()
         log=logs/f'action-{action}.log';log.write_text(json.dumps(receipt)+'\n',encoding='utf-8')
