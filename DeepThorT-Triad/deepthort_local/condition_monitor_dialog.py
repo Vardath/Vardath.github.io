@@ -8,7 +8,8 @@ import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
 from .condition_monitor import checked,observe,MIN_INTERVAL,MAX_INTERVAL,MAX_CHECKS
-from .scheduled_tasks import utc_stamp,remaining_label
+from .scheduled_tasks import utc_stamp
+from .scheduled_tasks_dialog import remaining_label
 
 class ConditionController:
     def __init__(self,app,store):
