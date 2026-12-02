@@ -41,7 +41,7 @@ class CodeFormatTests(unittest.TestCase):
             self.index.refresh(self.root)
         self.assertEqual(self.index.search(self.root,'real'),[])
         result={'symbols':[{'name':'real','kind':'js_function','line':2,'signature':'js_function real'}],
-                'references':[{'name':'buy','line':2}]}
+                'references':[{'name':'buy','line':2}],'module_paths':[]}
         with patch('deepthort_local.intelligence_runtime.invoke',return_value=result) as run:
             self.index.refresh(self.root)
             run.assert_called_once_with('--structural-source',{'source':source,'suffix':'.js'})
@@ -58,6 +58,25 @@ class CodeFormatTests(unittest.TestCase):
             self.index.refresh(self.root)
             run.assert_called_once_with('--structural-source',{'source':crlf,'suffix':'.js'})
         self.assertEqual(self.index.search(self.root,'real')[0]['line'],2)
+
+    def test_structural_imports_feed_existing_impact_graph(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_structural_source import checked
+        self.put('provider.js','export function buy() {}')
+        self.put('fake.js','export function fake() {}')
+        source='import { buy } from "./provider.js";\nconst s = `import "./fake.js"`;\n'
+        (self.root/'complex.js').write_bytes(source.encode('utf-8'))
+        result={'symbols':[],'references':[],'module_paths':[{'path':'./provider.js','line':1}]}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=result):
+            self.index.refresh(self.root)
+        self.assertEqual(self.index.impact(self.root,['provider.js'])['dependents'],['complex.js'])
+        self.assertEqual(self.index.impact(self.root,['fake.js'])['dependents'],[])
+        self.assertEqual(self.index.impact(self.root,['provider.js'],exclude=['complex.js'])['dependents'],[])
+        for bad in ({'path':'./provider.js','line':2},{'path':'../outside','line':1},{'path':'pkg','line':1}):
+            with self.assertRaises(ValueError):
+                checked(source,'.js',dict(result,module_paths=[bad]))
+        (self.root/'complex.js').write_bytes(b'const other = 1;')
+        self.assertEqual(self.index.impact(self.root,['provider.js'])['dependents'],[])
 
     def test_cs_namespaces_and_methods(self):
         self.put('Economy.cs','namespace Game.Economy;\npublic class Market {\npublic int Buy(int amount) { return amount; }\n}')

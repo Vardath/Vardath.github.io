@@ -151,9 +151,14 @@ class RepositoryIndex:
                     # Retry previously unparsed code after optional parser installation.
                     from .repository_code_formats import SUFFIXES as CODE_SUFFIXES
                     retry=previous.get('parse')=='unparsed' and path.suffix.casefold() in CODE_SUFFIXES
-                    if old and previous.get('schema')==INDEX_SCHEMA and not retry:meta=old[1];reused+=1
+                    upgrade=(previous.get('parse')=='js_ast_grep' and previous.get('structural_module_evidence')!=1)
+                    if old and previous.get('schema')==INDEX_SCHEMA and not (retry or upgrade):meta=old[1];reused+=1
                     else:
                         parsed=_parse(raw) if path.suffix.casefold()=='.py' else parse_format(raw,path.suffix.casefold())
+                        # Keep previous same-byte declaration observations if the optional
+                        # native parser is unavailable; retry the upgrade next refresh.
+                        if upgrade and previous.get('schema')==INDEX_SCHEMA and parsed.get('parse')=='unparsed':
+                            parsed=previous
                         parsed['schema']=INDEX_SCHEMA
                         meta=json.dumps(parsed,ensure_ascii=False)
                     db.execute('INSERT INTO staged_repo VALUES(?,?,?)',(rel,sha,meta))

@@ -96,6 +96,13 @@ def structural():
     require(not any(row['name']=='fake' for row in result['symbols']))
     crlf=source.replace('\n','\r\n')
     require(solve(crlf,'.js')==result and checked(crlf,'.js',result)['parse']=='js_ast_grep')
+    imports='import { buy } from "./provider.js";\nconst s = `import "./fake.js"`;\nexport { buy } from "./other.js";\n'
+    wanted=[{'path':'./provider.js','line':1},{'path':'./other.js','line':3}]
+    for suffix in ('.js','.ts'):
+        parsed=solve(imports,suffix)
+        require(parsed['module_paths']==wanted)
+        require(checked(imports,suffix,parsed)['module_paths']==['./provider.js','./other.js'])
+        require(solve(imports.replace('\n','\r\n'),suffix)==parsed)
 
 def api_get():
     from .intelligence_api_contract import generate_reviewed_get_cases,checked_generated_get
