@@ -107,6 +107,17 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths+[scope.ROOT+'triad_openvino_worker.py'],
                          chat_discovery=True,install_plan=True),('full',[]))
 
+    def test_runtime_install_scope_requires_exact_function_boundary(self):
+        paths=[scope.RUNTIME_INSTALL_PATH]
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,runtime_install=True),
+                         ('focused',sorted(scope.RUNTIME_INSTALL_TESTS)))
+        self.assertTrue(scope.intelligence_required(paths))
+        source=(Path(__file__).resolve().parents[2]/scope.RUNTIME_INSTALL_PATH).read_text('utf-8')
+        signature=scope.function_signature(source,{'install_runtime'})
+        self.assertIsNotNone(signature)
+        self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'install_runtime'}),signature)
+
     def test_grammar_scope_keeps_native_execution_and_host_math_checks(self):
         paths=[scope.ROOT+'deepthort_local/intelligence_grammar.py',
                scope.ROOT+'deepthort_local/mathematics.py']

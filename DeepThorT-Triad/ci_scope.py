@@ -56,7 +56,7 @@ INTELLIGENCE_TESTS=frozenset({
     'test_memory_core_v35.py','test_triad_resident.py','test_chat_action_router.py',
     'test_memory_governor_v21.py','test_core_deliberation_v64.py'})
 INTELLIGENCE_PATHS={ROOT+x for x in (
-    'requirements-intelligence.txt','intelligence_library_probe.py',
+    'requirements-intelligence.txt','intelligence_library_probe.py','download_model.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_dspy.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py','deepthort_local/intelligence_wordnet.py','deepthort_local/intelligence_word_senses.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
@@ -69,7 +69,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/symbolic_reasoning.py','deepthort_local/mathematical_reasoning.py',
     'deepthort_local/graph_reasoning.py')}
 for path in INTELLIGENCE_PATHS:
-    MAPPING[path]=INTELLIGENCE_TESTS
+    if path!=RUNTIME_INSTALL_PATH:MAPPING[path]=INTELLIGENCE_TESTS
 # Narrow direct implementations retain tests of their actual host consumers.
 for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
@@ -151,6 +151,8 @@ MAPPING[ROOT+'regression_cli.py']=frozenset({'test_intelligence_coverage_ability
 # The installer module also selects model downloads. Restrict its focused
 # scope to changes confined to the existing install_plan function.
 INSTALL_PLAN_PATH=ROOT+'deepthort_local/multimedia_profile.py'
+RUNTIME_INSTALL_PATH=ROOT+'download_model.py'
+RUNTIME_INSTALL_TESTS=frozenset({'test_triad_runtime_python.py','test_intelligence_mode_readiness.py','test_dependency_install.py'})
 INSTALL_PLAN_TESTS=frozenset({'test_multimedia_install.py','test_memory_core_v35.py','test_triad_resident.py'})
 
 def function_signature(source,names):
@@ -442,7 +444,7 @@ def desktop_dependency_only(base,head):
         return before is not None and before==after
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,mathematics_routes=()):
+def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,mathematics_routes=()):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -464,6 +466,8 @@ def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_ope
             selected.update(CHAT_ROUTING_TESTS)
         elif path==INSTALL_PLAN_PATH and install_plan:
             selected.update(INSTALL_PLAN_TESTS)
+        elif path==RUNTIME_INSTALL_PATH and runtime_install:
+            selected.update(RUNTIME_INSTALL_TESTS)
         elif path in mathematics_routes and path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY):
             selected.update(MATHEMATICS_ROUTE_TESTS)
         elif path==TYPED_PREPARATION_PATH and chat_discovery:
@@ -505,6 +509,7 @@ def select_diff(base,head,*,paths=None):
         mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),
+        runtime_install=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'install_runtime'}),
         desktop_planning=desktop and desktop_planning_only(base,head),
         desktop_operational=desktop and desktop_operational_only(base,head),
         desktop_chat=desktop and desktop_chat_only(base,head),

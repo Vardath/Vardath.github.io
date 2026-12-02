@@ -57,8 +57,8 @@ class IndependentReadinessTests(unittest.TestCase):
         with patch('deepthort_local.intelligence_plugins.installed',return_value=False):
             self.assertEqual(invoke(self.mode,{},root=self.root,run=run),{'rows':[]})
             self.assertEqual(run.call_args.args[0][-2:],['--independent-mode',self.mode])
-            with self.assertRaisesRegex(ValueError,'Install Dependencies'):
-                invoke('--rules',{},root=self.root,run=run)
+            with self.assertRaisesRegex(ValueError,'Unknown intelligence operation'):
+                invoke('--unknown-mode',{},root=self.root,run=run)
         with patch('deepthort_local.intelligence_plugins.installed',return_value=True):
             invoke(self.mode,{},root=self.root,run=run)
             self.assertEqual(run.call_args.args[0][-2:], ['--aggregate-mode',self.mode])
