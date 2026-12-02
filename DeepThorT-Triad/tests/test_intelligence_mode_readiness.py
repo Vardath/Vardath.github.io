@@ -61,7 +61,7 @@ class IndependentReadinessTests(unittest.TestCase):
                 invoke('--rules',{},root=self.root,run=run)
         with patch('deepthort_local.intelligence_plugins.installed',return_value=True):
             invoke(self.mode,{},root=self.root,run=run)
-            self.assertEqual(run.call_args.args[0][-1:], [self.mode])
+            self.assertEqual(run.call_args.args[0][-2:], ['--aggregate-mode',self.mode])
     def test_installation_guard_released_on_error(self):
         from deepthort_local.intelligence_mode_readiness import installation_guard
         with self.assertRaisesRegex(RuntimeError,'probe failed'):
@@ -80,3 +80,43 @@ class IndependentReadinessTests(unittest.TestCase):
         with installation_guard(self.root):
             self.assertEqual(path.stat().st_size,len(b'existing lock contents'))
         self.assertEqual(path.read_bytes(),b'existing lock contents')
+
+
+    def test_aggregate_dispatch_rechecks_under_installation_lock(self):
+        from unittest.mock import patch
+        import intelligence_library_probe as probe
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        import sys
+        for ready in (True,False):
+            with patch.object(probe,'ROOT',self.root),patch.object(sys,'argv',['probe','--aggregate-mode',self.mode]),patch('deepthort_local.triad_job.verify_root_cap'),patch('deepthort_local.intelligence_plugins.installed',return_value=ready),patch('deepthort_local.intelligence_mode_readiness.ensure') as ensure,patch.object(probe,'dispatch') as dispatch:
+                def locked(args):
+                    self.assertEqual(args,[self.mode])
+                    with self.assertRaisesRegex(RuntimeError,'busy'):
+                        with installation_guard(self.root):pass
+                dispatch.side_effect=locked
+                probe.main()
+                dispatch.assert_called_once_with([self.mode])
+                if ready:ensure.assert_not_called()
+                else:ensure.assert_called_once_with(self.root,self.mode)
+        with patch.object(probe,'ROOT',self.root),patch.object(sys,'argv',['probe','--aggregate-mode',self.mode]),patch('deepthort_local.triad_job.verify_root_cap'),patch.object(probe,'dispatch') as dispatch:
+            with installation_guard(self.root):
+                with self.assertRaisesRegex(RuntimeError,'busy'):probe.main()
+            dispatch.assert_not_called()
+
+    def test_intelligence_reinstall_invalidates_scoped_receipts_before_pip(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_plugins import install
+        from deepthort_local.triad_profiles import runtime_path
+        exe=runtime_path(self.root)
+        exe.parent.mkdir(parents=True,exist_ok=True)
+        exe.touch()
+        self.ensure()
+        marker=self.root/'runtime/intelligence-verified.json'
+        marker.write_text('old')
+        def fail(*args,**kwargs):
+            self.assertFalse(marker.exists())
+            self.assertIsNone(load(self.root,self.mode))
+            raise OSError('pip failed')
+        with patch('deepthort_local.triad_job.verify_root_cap'):
+            with self.assertRaisesRegex(OSError,'pip failed'):install(self.root,run=fail)
+        self.assertIsNone(load(self.root,self.mode))

@@ -34,7 +34,11 @@ def _install_locked(root=ROOT,*,run=subprocess.run):
     exe=runtime_path(root)
     if not exe.is_file():raise RuntimeError('Install the private native Python runtime first')
     marker=root/'runtime/intelligence-verified.json'
-    if marker.exists():marker.unlink()
+    marker.unlink(missing_ok=True)
+    # A same-version package reinstall may change installed bytes without
+    # changing metadata identity. Invalidate scoped readiness before pip.
+    from .intelligence_mode_receipts import ROOTS,receipt_path
+    for mode in ROOTS:receipt_path(root,mode).unlink(missing_ok=True)
     run([str(exe),'-I','-m','pip','--isolated','install','--only-binary=:all:',
          '--require-hashes','--no-deps','--index-url','https://pypi.org/simple',
          '-r',str(root/'requirements-intelligence.txt')],check=True,cwd=root)

@@ -21,7 +21,7 @@ def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
         verify_root_cap()
         run=subprocess.run
     try:
-        arguments=['--independent-mode',mode] if independent else [mode]
+        arguments=['--independent-mode' if independent else '--aggregate-mode',mode]
         output=run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),*arguments],
             cwd=root,input=json.dumps(data,ensure_ascii=True,allow_nan=False),
             capture_output=True,text=True,timeout=timeout,check=True)
