@@ -38,24 +38,31 @@ UNITS={
     'delta_degF':entry('temperature_difference','5/9','delta_degF'),
 }
 
-def expected(value,source,target):
+def expected(value,source,target,uncertainty=None):
     from .mathematics import number
     if not isinstance(source,str) or not isinstance(target,str) or source not in UNITS or target not in UNITS:
         raise ValueError('Expected supported unit identifiers')
     magnitude=number(value)
+    spread=number(uncertainty) if uncertainty is not None else None
+    if spread is not None and spread<0:raise ValueError('Uncertainty must be nonnegative')
     a,b=UNITS[source],UNITS[target]
     if a[0]!=b[0]:return {'status':'incompatible_dimensions','source_dimension':a[0],'target_dimension':b[0]}
     result=(magnitude*a[1]+a[2]-b[2])/b[1]
-    return {'status':'converted','exact_value':str(result),'unit':target,'dimension':a[0]}
+    answer={'status':'converted','exact_value':str(result),'unit':target,'dimension':a[0]}
+    if spread is not None:
+        # For y=ax+b, absolute uncertainty scales by |a|, never by b.
+        answer['exact_uncertainty']=str(spread*abs(a[1]/b[1]))
+        answer['uncertainty_unit']={'degC':'delta_degC','degF':'delta_degF'}.get(target,target)
+    return answer
 
 @lru_cache(maxsize=1)
 def _registry():
     from pint import UnitRegistry
     return UnitRegistry(cache_folder=None)
 
-def solve(value,source,target):
+def solve(value,source,target,uncertainty=None):
     from .mathematics import number
-    baseline=expected(value,source,target)
+    baseline=expected(value,source,target,uncertainty)
     pins={'Pint':'0.24.4','flexcache':'0.3','flexparser':'0.4','platformdirs':'4.4.0'}
     if any(version(k)!=v for k,v in pins.items()):raise RuntimeError('Unexpected unit library version')
     from pint import DimensionalityError
@@ -69,19 +76,34 @@ def solve(value,source,target):
     except DimensionalityError:return {'status':'incompatible_dimensions'}
     magnitude=float(converted.magnitude)
     if not math.isfinite(magnitude):raise ValueError('Nonfinite conversion')
-    return {'status':'converted','magnitude':magnitude}
+    result={'status':'converted','magnitude':magnitude}
+    if uncertainty is not None:
+        delta={'degC':'delta_degC','degF':'delta_degF','K':'kelvin'}
+        src=delta.get(source,UNITS[source][3]);dst=delta.get(target,UNITS[target][3])
+        spread=float(registry.Quantity(float(number(uncertainty)),src).to(dst).magnitude)
+        if not math.isfinite(spread) or spread<0:raise ValueError('Invalid native uncertainty')
+        result['uncertainty_magnitude']=spread
+    return result
 
-def verified(value,source,target):
+def verified(value,source,target,uncertainty=None):
     from .intelligence_runtime import invoke
-    baseline=expected(value,source,target)
-    actual=invoke('--unit-conversion',{'value':value,'source':source,'target':target})
+    baseline=expected(value,source,target,uncertainty)
+    payload={'value':value,'source':source,'target':target}
+    if uncertainty is not None:payload['uncertainty']=uncertainty
+    actual=invoke('--unit-conversion',payload)
     if baseline['status']=='incompatible_dimensions':
         if actual!={'status':'incompatible_dimensions'}:raise ValueError('Native dimensional result disagrees')
     else:
         magnitude=actual.get('magnitude')
-        if (set(actual)!={'status','magnitude'} or actual['status']!='converted'
+        keys={'status','magnitude'}|({'uncertainty_magnitude'} if uncertainty is not None else set())
+        if (set(actual)!=keys or actual['status']!='converted'
                 or type(magnitude) not in (float,int) or not math.isfinite(magnitude)
                 or not math.isclose(magnitude,float(Fraction(baseline['exact_value'])),rel_tol=2e-12,abs_tol=1e-9)):
             raise ValueError('Native unit conversion disagrees with independent rational calculation')
+        if uncertainty is not None:
+            spread=actual['uncertainty_magnitude']
+            if (type(spread) not in (float,int) or not math.isfinite(spread) or spread<0
+                    or not math.isclose(spread,float(Fraction(baseline['exact_uncertainty'])),rel_tol=2e-12,abs_tol=0.0)):
+                raise ValueError('Native uncertainty disagrees with independent rational calculation')
     return dict(baseline,library='Pint',independent_rational_check=True,
                 physical_feasibility_verified=False)
