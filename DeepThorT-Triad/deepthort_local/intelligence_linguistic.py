@@ -62,7 +62,8 @@ def solve(text):
 def sentence_overlap(text,words,*,segment=solve):
     """Tie-break with the maximum exact query-term coverage in one sentence."""
     receipt=checked(text,segment(text))
-    return max(len(words.intersection(re.findall(r'[a-z0-9]{2,}',row['text'].casefold())))
+    from .recall_ranking import recall_tokens
+    return max(len(words.intersection(recall_tokens(row['text'])))
                for row in receipt['sentences'])
 
 def break_ties(order,keys,texts,words,*,segment=solve):
