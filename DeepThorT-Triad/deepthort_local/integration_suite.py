@@ -166,6 +166,48 @@ class LineCoverage:
                 'branch_coverage':False,'child_process_coverage':False,'other_thread_coverage':False,
                 'trace_intact':trace_intact,'complete_application_verified':False}
 
+def native_coverage(inventory):
+    """Use the installed pinned backend only; do not install or rerun tests."""
+    from importlib.metadata import version
+    try:
+        if version('coverage')!='7.16.2':return None
+        from coverage import Coverage
+        return Coverage(branch=True,config_file=False,data_file=None,
+                        include=[str(inventory.root/rel) for rel in inventory.files])
+    except (ImportError,RuntimeError,ValueError,OSError):
+        return None
+
+def native_coverage_report(cov,inventory,*,valid,trace_intact):
+    # Preserve the reviewed inventory and include eligible unexecuted files.
+    # Coverage.py and the fallback bytecode line table have different denominators.
+    rows=[];total=hit=branches=taken=0
+    for rel in inventory.files:
+        path=str(inventory.root/rel)
+        _,statements,_,missing,_=cov.analysis2(path)
+        stats=cov.branch_stats(path)
+        missing=sorted(set(missing))
+        count=len(statements);covered=count-len(missing)
+        possible=sum(v[0] for v in stats.values());observed=sum(v[1] for v in stats.values())
+        if not 0<=covered<=count or not 0<=observed<=possible:
+            raise ValueError('Inconsistent native coverage result')
+        total+=count;hit+=covered;branches+=possible;taken+=observed
+        rows.append({'path':rel,'executable_lines':count,'covered_lines':covered,
+                     'missing_lines':missing[:40],'missing_line_count':len(missing),
+                     'branches':possible,'branches_taken':observed})
+    rows.sort(key=lambda row:(-row['missing_line_count'],row['path']))
+    reliable=bool(valid and trace_intact and total)
+    return {'method':'Coverage.py 7.16.2 statement and branch observations',
+            'status':'measured' if reliable and not inventory.omitted else ('partial' if reliable else 'inconclusive'),
+            'covered_lines':hit,'executable_lines':total,
+            'percent':round(100*hit/total,2) if reliable else None,
+            'source_files':len(inventory.files),'omitted_source_files':inventory.omitted,
+            'excluded_python_files':inventory.skipped,'details':rows[:COVERAGE_MAX_DETAILS],
+            'details_truncated':len(rows)>COVERAGE_MAX_DETAILS,'branch_coverage':reliable,
+            'branches':branches,'branches_taken':taken,
+            'branch_percent':round(100*taken/branches,2) if reliable and branches else None,
+            'child_process_coverage':False,'other_thread_coverage':False,
+            'trace_intact':trace_intact,'complete_application_verified':False}
+
 PROFILE_MAX_FUNCTIONS=50
 PROFILE_MAX_FILES=4000
 
@@ -199,6 +241,8 @@ def run(root,plan):
         if fingerprint(root,observe=coverage.observe)!=plan['fingerprint']:
             raise ValueError('Reviewed source changed during coverage preparation')
         if not coverage.files:raise ValueError('No eligible application Python bytecode lines for coverage')
+    native=native_coverage(coverage) if coverage else None
+    native_trace=None;native_stopped=False
     profiler=None;profile_paths={}
     if plan['schema']=='janus-integration-profile-v1':
         def profile_source(relative,raw):
@@ -214,12 +258,23 @@ def run(root,plan):
     # Explicit trusted project execution after review; no model-authored argv.
     sys.path.insert(0,str(root))
     previous_trace=sys.gettrace()
-    trace_hook=coverage.trace if coverage else None
+    trace_hook=coverage.trace if coverage and native is None else None
     trace_intact=True;profile_intact=True
     previous_profile=sys.getprofile();elapsed=cpu=0.0
     start_wall=time.perf_counter();start_cpu=time.process_time()
     try:
         if profiler is not None:profiler.enable()
+        if native is not None:
+            try:
+                native.start()
+                native_trace=sys.gettrace()
+                if native_trace is None:raise RuntimeError('Native coverage did not install a tracer')
+            except Exception:
+                try:native.stop()
+                except Exception:pass
+                sys.settrace(previous_trace)
+                native=None
+                trace_hook=coverage.trace
         if trace_hook is not None:sys.settrace(trace_hook)
         tests=unittest.TestLoader().discover(str(suite),pattern='test_*.py')
         result=unittest.TextTestRunner(verbosity=2,resultclass=CountedResult).run(tests)
@@ -229,6 +284,12 @@ def run(root,plan):
             profiler.disable()
             sys.setprofile(previous_profile)
         elapsed=max(0.0,time.perf_counter()-start_wall);cpu=max(0.0,time.process_time()-start_cpu)
+        if native is not None:
+            trace_intact=sys.gettrace() is native_trace
+            try:
+                native.stop();native_stopped=True
+            except Exception:trace_intact=False
+            finally:sys.settrace(previous_trace)
         if trace_hook is not None:
             trace_intact=sys.gettrace() is trace_hook
             sys.settrace(previous_trace)
@@ -246,7 +307,14 @@ def run(root,plan):
             'source_stable':stable,'counts':counts,'status':status,'full_application_verified':False,
             'security_sandbox':False}
     if coverage:
-        output['coverage']=coverage.report(valid=ok,trace_intact=trace_intact)
+        if native is not None:
+            try:
+                if not native_stopped:raise ValueError('Native coverage did not stop')
+                output['coverage']=native_coverage_report(native,coverage,valid=ok,trace_intact=trace_intact)
+            except Exception:
+                output['coverage']=coverage.report(valid=False,trace_intact=False)
+                output['coverage']['method']='Native Coverage.py collection incomplete; no replay'
+        else:output['coverage']=coverage.report(valid=ok,trace_intact=trace_intact)
         if ok and output['coverage']['status']=='inconclusive':output['status']='inconclusive'
     if profiler is not None:
         output['profile']=profile_report(profiler,root,profile_paths,elapsed,cpu,valid=ok,intact=profile_intact)
