@@ -23,6 +23,8 @@ from .intelligence_mode_logic_fixtures import PROFILES as LOGIC_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in LOGIC_PROFILES.items()})
 from .intelligence_mode_planning_fixtures import PROFILES as PLANNING_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in PLANNING_PROFILES.items()})
+from .intelligence_mode_scientific_fixtures import PROFILES as SCIENTIFIC_PROFILES
+ROOTS.update({mode:roots for mode,(roots,_) in SCIENTIFIC_PROFILES.items()})
 HASH=re.compile(r'[0-9a-f]{64}')
 
 def scoped_identity(mode,source,*,distribution=None,environment=None):
@@ -60,6 +62,16 @@ def scoped_identity(mode,source,*,distribution=None,environment=None):
         if key in seen:continue
         seen.add(key)
         rows=pins.get(name,[])
+        if name=='numpy' and not rows:
+            from .intelligence_shared_runtime_identity import numpy_identity
+            observed=numpy_identity(req,distribution=distribution,environment=environment)
+            if observed['status']!='metadata_consistent':
+                issues.append({'package':name,'status':observed['status']});continue
+            # Retain every requesting specifier; repeated paths must not
+            # overwrite evidence of an earlier requirement.
+            packages.setdefault(name,{'provider':'openvino-runtime','observations':{}})
+            packages[name]['observations'][str(req)]=observed
+            continue
         if len(rows)!=1:
             issues.append({'package':name,'status':'missing_or_ambiguous_pin'});continue
         pin,hashes=rows[0]
