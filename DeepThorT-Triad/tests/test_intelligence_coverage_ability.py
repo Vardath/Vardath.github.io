@@ -107,3 +107,42 @@ class MutationPreparationTests(unittest.TestCase):
             run_fixture(run=fails,check_version=lambda name:'3.9.0')
         self.assertIn('partial output',str(caught.exception))
         self.assertIn('child stalled',str(caught.exception))
+
+
+class ProjectMutationTests(unittest.TestCase):
+    def test_reviewed_project_copy_and_outcomes(self):
+        from types import SimpleNamespace
+        from deepthort_local.integration_suite import review
+        from deepthort_local.intelligence_mutation import run_project
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            (root/'tests').mkdir()
+            (root/'sample.py').write_bytes(b'def increment(value):\n    return value + 1\n')
+            test=root/'tests'/'test_sample.py'
+            test.write_bytes(b'from sample import increment\n\ndef test_increment():\n    assert increment(2)==3\n')
+            (root/'secret.txt').write_text('not copied')
+            plan=review(root,'tests',mutation_target='sample.py')
+            copies=[]
+            def execute(args,**kw):
+                work=kw['cwd'];copies.append(work)
+                self.assertEqual(set(p.name for p in work.iterdir()),{'sample.py','test_sample.py','pyproject.toml'})
+                self.assertEqual((work/'test_sample.py').read_bytes(),test.read_bytes())
+                return SimpleNamespace(stdout='sample.x_increment__mutmut_1: survived\n' if args[-2]=='results' else '')
+            result=run_project(root,plan,run=execute,check_version=lambda _:'3.9.0')
+            self.assertEqual(result['status'],'observed')
+            self.assertEqual(result['survived'],1)
+            self.assertFalse(result['full_application_verified'])
+            self.assertTrue(result['source_stable'])
+            self.assertFalse(copies[0].exists())
+            self.assertTrue((root/'secret.txt').is_file())
+            for target in ('../sample.py','tests/test_sample.py','missing.py'):
+                with self.assertRaises(ValueError):review(root,'tests',mutation_target=target)
+            test.write_bytes(b'# changed')
+            with self.assertRaises(ValueError):run_project(root,plan,run=execute,check_version=lambda _:'3.9.0')
+
+    def test_incomplete_mutation_states(self):
+        from deepthort_local.intelligence_mutation import project_results
+        self.assertEqual(project_results('sample.x_f__mutmut_1: no tests','sample.py'),
+                         {'sample.x_f__mutmut_1':'no tests'})
+        for raw in ('','other.x_f__mutmut_1: killed','sample.x_f__mutmut_1: fake'):
+            with self.assertRaises(ValueError):project_results(raw,'sample.py')

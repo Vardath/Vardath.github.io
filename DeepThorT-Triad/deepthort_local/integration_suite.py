@@ -73,15 +73,26 @@ def fingerprint(root,*,observe=None):
     if not files:raise ValueError('No eligible project source')
     return {'sha':sha(json.dumps(files,sort_keys=True,separators=(',',':')).encode()),
             'files':len(files),'bytes':total}
-def review(root,suite,*,coverage=False,profile=False):
-    if coverage and profile:raise ValueError('Choose separate coverage or profiling runs')
+def review(root,suite,*,coverage=False,profile=False,mutation_target=None):
+    if sum((bool(coverage),bool(profile),mutation_target is not None))>1:raise ValueError('Choose separate verification runs')
     root=root_for(root);suite_path(root,suite)
     observed=fingerprint(root)
+    if mutation_target is not None:
+        from deepthort_local.intelligence_mutation import project_inputs
+        project_inputs(root,suite,mutation_target,observed)
+        return {'schema':'janus-integration-mutation-v1','project':str(root),'suite':suite,
+                'fingerprint':observed,'expires_at':int(time.time())+1800,'mutation_target':mutation_target}
     return {'schema':'janus-integration-coverage-v1' if coverage else ('janus-integration-profile-v1' if profile else 'janus-integration-suite-v1'),'project':str(root),'suite':suite,
             'fingerprint':observed,'expires_at':int(time.time())+1800}
 def validate(root,plan):
-    if not isinstance(plan,dict) or set(plan)!={'schema','project','suite','fingerprint','expires_at'} or plan['schema'] not in ('janus-integration-suite-v1','janus-integration-coverage-v1','janus-integration-profile-v1'):
+    keys={'schema','project','suite','fingerprint','expires_at'}
+    if not isinstance(plan,dict):raise ValueError('Invalid integration review')
+    mutation=plan.get('schema')=='janus-integration-mutation-v1'
+    if set(plan)!=(keys|{'mutation_target'} if mutation else keys) or plan.get('schema') not in ('janus-integration-suite-v1','janus-integration-coverage-v1','janus-integration-profile-v1','janus-integration-mutation-v1'):
         raise ValueError('Invalid integration review')
+    if mutation:
+        from deepthort_local.intelligence_mutation import project_target
+        project_target(plan['mutation_target'])
     if type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800:
         raise ValueError('Integration review expired')
     root=root_for(root)
@@ -234,6 +245,17 @@ def profile_report(profiler,root,eligible,elapsed,cpu,*,valid,intact):
             'timing_scope':'test discovery plus execution; process CPU includes other threads; profiler overhead and resource caps affect measurements'}
 
 def run(root,plan):
+    if isinstance(plan,dict) and plan.get('schema')=='janus-integration-mutation-v1':
+        # Isolated CLI imports only from the fixed application root.
+        app=Path(__file__).resolve().parent.parent
+        sys.path.insert(0,str(app))
+        try:
+            from deepthort_local.triad_job import verify_root_cap
+            from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+            from deepthort_local.intelligence_mutation import run_project
+            verify_root_cap()
+            with runtime_read_guard(app):return run_project(root,plan)
+        finally:sys.path.remove(str(app))
     root,suite=validate(root,plan)
     coverage=None
     if plan['schema']=='janus-integration-coverage-v1':
@@ -326,7 +348,7 @@ def main():
     args=parser.parse_args()
     try:
         result=run(args.root,json.loads(args.plan));print(json.dumps(result,sort_keys=True),flush=True)
-        return 0 if result['status']=='passed' else 1
+        return 0 if result['status'] in ('passed','observed') else 1
     except (OSError,ValueError,ImportError) as exc:
         print(json.dumps({'schema':'janus-integration-result-v1','status':'blocked','reason':str(exc)[:500]}),flush=True)
         return 1

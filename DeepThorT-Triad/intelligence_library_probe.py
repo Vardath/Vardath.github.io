@@ -520,6 +520,17 @@ def smoke():
     assert mutation['status']=='observed' and mutation['newly_detected']
     assert mutation['source_integrity_verified'] and mutation['fixture_only']
     assert mutation['strong_killed']>mutation['weak_killed'] and not mutation['production_changed']
+    from deepthort_local.intelligence_mutation import run_project, SOURCE, STRONG_TEST
+    from deepthort_local.integration_suite import review
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory(prefix='triad-mutation-review-') as td:
+        project=Path(td);(project/'tests').mkdir()
+        (project/'sample.py').write_bytes(SOURCE.encode('utf-8'))
+        (project/'tests'/'test_sample.py').write_bytes(STRONG_TEST.encode('utf-8'))
+        observed=run_project(project,review(project,'tests',mutation_target='sample.py'))
+        assert observed['status']=='observed' and observed['killed']>0 and observed['source_stable']
+        assert (project/'sample.py').read_bytes()==SOURCE.encode('utf-8')
     print('mutmut Windows spawn fixture passed with actual stronger-test mutation detection; source intact',flush=True)
     from deepthort_local.intelligence_api_contract import compare as api_compare,generated_check
     comparison=api_compare()
