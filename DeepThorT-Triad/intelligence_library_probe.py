@@ -312,6 +312,21 @@ def smoke():
             assert math.isclose(native['magnitude'],float(Fraction(wanted['exact_value'])),rel_tol=2e-12,abs_tol=1e-9)
     assert unit_solve('1','kg','m')=={'status':'incompatible_dimensions'}
     assert unit_solve('1','K','delta_degC')=={'status':'incompatible_dimensions'}
+    # Real existing reviewed project-suite coverage, not another application-wide test.
+    import subprocess,tempfile
+    from pathlib import Path
+    from deepthort_local.integration_suite import review as coverage_review
+    with tempfile.TemporaryDirectory() as td:
+        project=Path(td).resolve();(project/'tests').mkdir()
+        (project/'app.py').write_bytes(b'def choose(flag):\n    if flag:\n        return 1\n    return 0\n')
+        (project/'tests'/'test_app.py').write_bytes(b'import unittest\nfrom app import choose\nclass T(unittest.TestCase):\n def test_choose(self): self.assertEqual(choose(True),1)\n')
+        plan=coverage_review(project,'tests',coverage=True)
+        script=Path(__file__).resolve().parent/'deepthort_local'/'integration_suite.py'
+        result=subprocess.run([sys.executable,'-I','-B',str(script),'--root',str(project),'--plan',json.dumps(plan)],
+                              cwd=project,check=True,capture_output=True,text=True,timeout=30)
+        report=json.loads(result.stdout.splitlines()[-1])
+        assert report['counts']['run']==1 and report['status']=='passed'
+        assert report['coverage']['branch_coverage'] and report['coverage']['branch_percent']==50.0
     from deepthort_local.intelligence_coverage import baseline as coverage_baseline,collector,observation,checked_receipt
     import tempfile
     from pathlib import Path
