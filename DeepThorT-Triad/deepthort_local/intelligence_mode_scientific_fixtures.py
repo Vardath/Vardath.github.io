@@ -35,6 +35,13 @@ def change_points():
     spec={'count':1,'min_segment':4}
     require(solve(['0']*12+['10']*12,spec)=={'points':[12]})
     require(solve(['5']*24,spec)=={'points':[]})
+    from fractions import Fraction
+    from .intelligence_change_points import filter_gain
+    values=['0']*12+['10']*12
+    threshold={'count':2,'min_segment':4,'min_gain_fraction':'1/10'}
+    native=solve(values,threshold)['points']
+    kept,evidence=filter_gain(values,native,Fraction(1,10))
+    require(kept==[12] and len(evidence)==len(native))
 
 def drift():
     from .intelligence_sequential_drift import solve,checked
