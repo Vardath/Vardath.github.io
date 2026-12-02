@@ -27,11 +27,21 @@ class GraphGuiTests(unittest.TestCase):
                 app.disk_gate.gaming = lambda: False  # This fixture exercises an idle gaming PC.
                 try:
                     app._set_project(project)
-                    local=FakeLocalModel();app.client.chat=local.chat
+                    from deepthort_local.project_assignment_probe import fixture_receipt
+                    local=FakeLocalModel()
+                    app.client.chat=local.chat
+                    app.client.chat_as=lambda role,session,prompt,max_tokens=384:local.chat(session,prompt,max_tokens)
+                    app.planner_client.chat=local.chat
+                    app.planner_client.chat_as=app.client.chat_as
+                    # Test graph/source/rollback behavior, not live model or Memory availability.
+                    app._governed_memory=lambda *a,**k:''
+                    app._planning_council_client=lambda:None
+                    app._sentinel_alignment=lambda original,project,session,focus,proposal,**kw:dict(fixture_receipt(original,proposal),reason='Scripted graph fixture')
                     app.input.insert('1.0','Create a Python application and its unittest')
                     app._queue_input('plan')
                     req=app.conversations.next_pending();app._execute_conversation(req)
-                    self._poll(app,lambda:app.conversations.get(req['id'])['state']=='responded')
+                    self._poll(app,lambda:app.conversations.get(req['id'])['state'] in ('responded','failed','cancelled'))
+                    self.assertEqual(app.conversations.get(req['id'])['state'],'responded',app.conversations.get(req['id']).get('detail'))
                     app._approve_conversation_plan()
                     job=app.jobs.items(str(project))[0];ident=job['id']
                     self.assertTrue(app.graphs.exists(ident))
