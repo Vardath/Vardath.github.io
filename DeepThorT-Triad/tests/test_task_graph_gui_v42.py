@@ -39,8 +39,12 @@ class GraphGuiTests(unittest.TestCase):
                     app._sentinel_alignment=lambda original,project,session,focus,proposal,**kw:dict(fixture_receipt(original,proposal),reason='Scripted graph fixture')
                     app.input.insert('1.0','Create a Python application and its unittest')
                     app._queue_input('plan')
-                    req=app.conversations.next_pending();app._execute_conversation(req)
-                    self._poll(app,lambda:app.conversations.get(req['id'])['state'] in ('responded','failed','cancelled'))
+                    req=app.conversations.next_pending()
+                    # Deliver a scripted model reply through the actual draft validator.
+                    # The graph fixture starts at the plan-response boundary; indexed
+                    # planning and native model quality have their own regressions.
+                    self.assertTrue(app.conversations.change(req['id'],'running','Fixture plan inference',allowed=('pending',)))
+                    app._conversation_reply(req['id'],local.chat('fixture','Return ONLY valid JSON'))
                     self.assertEqual(app.conversations.get(req['id'])['state'],'responded',app.conversations.get(req['id']).get('detail'))
                     app._approve_conversation_plan()
                     job=app.jobs.items(str(project))[0];ident=job['id']
