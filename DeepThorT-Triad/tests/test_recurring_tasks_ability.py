@@ -49,7 +49,7 @@ class RecurringTests(unittest.TestCase):
             results=list(pool.map(lambda _:self.release(110),range(4)))
         self.assertEqual(sum(x is not None for x in results),1)
         self.assertEqual(len(self.s.occurrences(n,'p','c')),1)
-        for occurrences,interval in ((1,900),(1001,900),(2,899),(2,True),(2,None)):
+        for occurrences,interval in ((1,900),(2**63,900),(2,59),(2,True),(2,None),(-1,900)):
             with self.assertRaises(ValueError):self.create(occurrences,interval)
 
     def test_calendar_recurrence_verified_before_creation_and_anchored_across_restart(self):
@@ -130,3 +130,48 @@ class RecurringTests(unittest.TestCase):
                 self.s.create('p','c','Check reports',due,now=due-60,user_approved=True,
                               cron_expression='0 8 * * 1-5',occurrences=2)
         self.assertEqual(self.s.rows('p','c'),[])
+
+
+    def test_indefinite_interval_survives_restart_coalesces_and_cancels(self):
+        from deepthort_local.scheduled_tasks import INDEFINITE
+        n=self.create(None,60)
+        r=self.release(110)
+        self.assertEqual(r['remaining_runs'],INDEFINITE)
+        self.assertEqual(r['next_due_utc'],170)
+        self.assertIsNone(self.release(10000))
+        self.respond(r)
+        self.s=ScheduledTasks(ConversationStore(self.path))
+        r=self.release(10000)
+        self.assertEqual(r['remaining_runs'],INDEFINITE)
+        self.assertGreater(r['next_due_utc'],10000)
+        self.respond(r)
+        self.assertTrue(self.s.cancel(n,'p','c',now=10001))
+        self.assertIsNone(self.release(20000))
+        self.assertEqual(len(self.s.occurrences(n,'p','c')),2)
+
+    def test_indefinite_calendar_and_cron(self):
+        from unittest.mock import patch
+        from deepthort_local.scheduled_tasks import INDEFINITE
+        from deepthort_local.intelligence_calendar import parse_utc_due
+        start=parse_utc_due('2024-01-31 08:00')
+        feb=parse_utc_due('2024-02-29 08:00')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'next_due_utc':feb}):
+            self.s.create('p','c','Monthly',start,now=start-60,user_approved=True,
+                          calendar_months=1,occurrences=None)
+        r=self.release(start);self.assertEqual((r['next_due_utc'],r['remaining_runs']),(feb,INDEFINITE))
+        self.respond(r)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'next_due_utc':start}):
+            self.s.create('p','c','Daily cron',start,now=start-60,user_approved=True,
+                          cron_expression='0 8 * * *',occurrences=None)
+        r=self.release(start)
+        self.assertEqual((r['next_due_utc'],r['remaining_runs']),(start+86400,INDEFINITE))
+
+    def test_large_finite_counts_and_legacy_one_shot(self):
+        n=self.create(1500,60)
+        r=self.release(110)
+        self.assertEqual(r['remaining_runs'],1499)
+        with self.assertRaises(ValueError):
+            self.s.create('p','c','No cadence',120,now=100,user_approved=True,occurrences=None)
+        from deepthort_local.scheduled_tasks_dialog import remaining_label
+        self.assertEqual(remaining_label(-1),'Until cancelled')
+        self.assertEqual(remaining_label(1499),'1499')
