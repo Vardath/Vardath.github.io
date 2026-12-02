@@ -143,6 +143,10 @@ class IntelligenceEvaluationTests(unittest.TestCase):
         from contextlib import contextmanager
         from pathlib import Path
         from deepthort_local import browser_automation as browser
+        # Import the dispatcher before mocking the profile module's path.
+        # Its module-level imported alias must remain the real function.
+        from deepthort_local import intelligence_runtime as dispatcher,triad_profiles
+        self.assertIs(dispatcher.runtime_path,triad_profiles.runtime_path)
         rows=[{'name':'title','value':'literal'}]
         calls=[]
         @contextmanager
@@ -157,7 +161,7 @@ class IntelligenceEvaluationTests(unittest.TestCase):
              patch.object(browser.guard,'publish',return_value='digest') as publish,
              patch('deepthort_local.triad_profiles.runtime_path') as runtime,
              patch('deepthort_local.intelligence_plugins.installed',return_value=False),
-             patch('deepthort_local.intelligence_runtime.invoke',return_value=receipt) as invoke,
+             patch.object(dispatcher,'invoke',return_value=receipt) as invoke,
              patch.object(browser,'replay',return_value={'controls_filled':1,'dom_values_verified':True,'submitted':False}) as replay):
             import json
             runtime.return_value.is_file.return_value=True
@@ -175,6 +179,7 @@ class IntelligenceEvaluationTests(unittest.TestCase):
             browser.execute('.',{'output':'result.json'})
             invoke.assert_not_called()
             self.assertEqual(calls[-1],False)
+        self.assertIs(dispatcher.runtime_path,triad_profiles.runtime_path)
 
     def test_gemma_evaluation_uses_creative_revision_and_exact_amendment(self):
         import json
