@@ -21,6 +21,7 @@ SOURCES={
     '--unit-conversion':('deepthort_local/intelligence_units.py','deepthort_local/mathematics.py'),
     '--vector-search':('deepthort_local/intelligence_vector_search.py',),
     '--google-drive-list-plan':('deepthort_local/intelligence_google.py','deepthort_local/drive_storage.py'),
+    '--api-get-cases':('deepthort_local/intelligence_api_contract.py','deepthort_local/api_contract.py','deepthort_local/api_testing.py'),
     '--calendar-recurrence':('deepthort_local/intelligence_calendar.py',),
     '--cron-recurrence':('deepthort_local/intelligence_cron.py','deepthort_local/intelligence_calendar.py'),
     '--structural-source':('deepthort_local/intelligence_structural_source.py','deepthort_local/repository_formats.py'),

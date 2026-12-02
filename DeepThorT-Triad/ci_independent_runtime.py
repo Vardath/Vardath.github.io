@@ -69,7 +69,13 @@ def inner(report_path):
         leap=parse_utc_due('2024-02-29 08:00')
         cron_after=parse_utc_due('2024-02-02 08:00')
         cron_due=parse_utc_due('2024-02-05 08:00')
+        from deepthort_local.intelligence_api_contract import checked_generated_get
+        get_spec={'title':'Project GET verification','version':'1','endpoints':[
+            {'path':'/items/{item}','method':'get','id':'item','summary':'Read item','request':[],
+             'response':[],'status':200}]}
+        get_options={'endpoint':'item','parameters':{'item':['one','two']},'port':18080}
         cases=[
+            ('--api-get-cases',dict(spec=get_spec,**get_options),lambda r:checked_generated_get(get_spec,result=r,**get_options)==r['spec'] and r['domain_complete']),
             ('--vector-search',vector,lambda r:[row['id'] for row in r['rows']]==['same','other']),
             ('--unit-conversion',{'value':'2','source':'km','target':'m'},lambda r:r=={'status':'converted','magnitude':2000.0}),
             ('--verify-refactoring',refactor,lambda r:r=={'source':source.replace('    a =','    b =').replace('return a','return b'),'matched':2}),

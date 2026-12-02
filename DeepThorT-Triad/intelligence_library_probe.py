@@ -524,6 +524,14 @@ def smoke():
     assert comparison['status']=='observed' and comparison['fixture_only']
     assert comparison['evidence']['invalid']['result']=='schema_violation'
     generated=generated_check()
+    from deepthort_local.intelligence_api_contract import generate_reviewed_get_cases
+    project_contract={'title':'Project GET verification','version':'1','endpoints':[
+        {'path':'/items/{item}','method':'get','id':'item','summary':'Read item','request':[],
+         'response':[],'status':200}]}
+    project_generated=generate_reviewed_get_cases(project_contract,'item',{'item':['one','two']},18080)
+    assert project_generated['requests_executed']==0 and project_generated['domain_size']==2
+    assert project_generated['generated_cases']>=1 and project_generated['generated_cases']<=2
+    assert all(c['path'] in ('/items/one','/items/two') for c in project_generated['spec']['cases'])
     assert generated['generated_cases']>=2 and generated['distinct_inputs']>=2
     assert generated['fixture_only'] and not generated['production_changed']
     print('Schemathesis native WSGI response schema negative control and generated cases passed',flush=True)
@@ -681,6 +689,10 @@ def dispatch(args):
         from deepthort_local.intelligence_browser_replay import solve
         data=json.load(sys.stdin)
         print(json.dumps(solve(data['port'],data['path'],data['rows'])),flush=True);return
+    if args==['--api-get-cases']:
+        from deepthort_local.intelligence_api_contract import generate_reviewed_get_cases
+        data=json.load(sys.stdin)
+        print(json.dumps(generate_reviewed_get_cases(**data)),flush=True);return
     if args==['--google-drive-list-plan']:
         from deepthort_local.intelligence_google import solve
         data=json.load(sys.stdin)

@@ -6,7 +6,7 @@ A successful return is evidence of this fixed fixture only.
 import math
 
 MODES=('--verify-refactoring','--unit-conversion','--vector-search','--google-drive-list-plan',
-       '--calendar-recurrence','--cron-recurrence','--structural-source')
+       '--calendar-recurrence','--cron-recurrence','--structural-source','--api-get-cases')
 
 from .intelligence_mode_reasoning_fixtures import PROFILES as REASONING_PROFILES,run_fixture as reasoning_fixture
 MODES+=tuple(REASONING_PROFILES)
@@ -97,6 +97,16 @@ def structural():
     crlf=source.replace('\n','\r\n')
     require(solve(crlf,'.js')==result and checked(crlf,'.js',result)['parse']=='js_ast_grep')
 
+def api_get():
+    from .intelligence_api_contract import generate_reviewed_get_cases,checked_generated_get
+    spec={'title':'Project GET verification','version':'1','endpoints':[
+        {'path':'/items/{item}','method':'get','id':'item','summary':'Read item','request':[],
+         'response':[{'name':'count','type':'integer','required':True}],'status':200}]}
+    options={'endpoint':'item','parameters':{'item':['one','two']},'port':18080}
+    result=generate_reviewed_get_cases(spec,**options)
+    require(checked_generated_get(spec,result=result,**options)==result['spec'])
+    require(result['domain_complete'] and result['generated_cases']==2)
+
 def run_fixture(mode):
     if mode in REASONING_PROFILES:return reasoning_fixture(mode)
     if mode in LOGIC_PROFILES:return logic_fixture(mode)
@@ -105,7 +115,7 @@ def run_fixture(mode):
     if mode in CORE_PROFILES:return core_fixture(mode)
     if mode in PROBABILITY_PROFILES:return probability_fixture(mode)
     if mode in PLATFORM_PROFILES:return platform_fixture(mode)
-    handlers=dict(zip(MODES,(refactoring,units,vectors,google,calendar,cron,structural)))
+    handlers=dict(zip(MODES,(refactoring,units,vectors,google,calendar,cron,structural,api_get)))
     if mode not in handlers:raise ValueError('Unknown independent native fixture')
     handlers[mode]()
     return {'mode':mode,'status':'passed','fixture_only':True}

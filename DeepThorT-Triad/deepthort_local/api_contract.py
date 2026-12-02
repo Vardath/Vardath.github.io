@@ -23,6 +23,13 @@ def fields(items):
     return {'type':'object','properties':{f['name']:{'type':f['type']} for f in items},
             'required':[f['name'] for f in items if f['required']],'additionalProperties':False}
 def checked(s):
+    if isinstance(s,dict) and set(s)=={'contract','generate_get'}:
+        from deepthort_local.intelligence_api_contract import reviewed_get_domain
+        options=s['generate_get']
+        if not isinstance(options,dict) or set(options)!={'endpoint','parameters','port'} or not isinstance(s['contract'],dict) or set(s['contract'])!={'title','version','endpoints'}:
+            raise ValueError('Expected reviewed contract and exact GET generation options')
+        reviewed_get_domain(s['contract'],**options)
+        return s
     if not isinstance(s,dict) or set(s)!={'title','version','endpoints'}:raise ValueError('Expected API title, version and endpoints')
     literal(s['title'],200);literal(s['version'],80)
     endpoints=s['endpoints']
@@ -59,9 +66,27 @@ def contract(s):
 def validate(root,plan):return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json')
 def review(root,source,output,exclude=()):
     plan,s=guard.review(root,source,output,exclude,schema=SCHEMA,checked=checked,output_suffix='.json')
+    if 'generate_get' in s:
+        from deepthort_local.intelligence_api_contract import reviewed_get_domain
+        _,_,paths=reviewed_get_domain(s['contract'],**s['generate_get'])
+        return plan,dict(s,eligible_paths=sorted(paths.values()),
+            scope='Generate a new API test specification offline. No requests executed; run existing API tests separately.')
     return plan,dict(s,scope='Generate an OpenAPI contract, not an implemented or running server.')
 def execute(root,plan):
-    s,dst,_=validate(root,plan);result=contract(s)
+    s,dst,_=validate(root,plan)
+    if 'generate_get' in s:
+        from deepthort_local.intelligence_runtime import invoke
+        from deepthort_local.intelligence_api_contract import checked_generated_get
+        options=s['generate_get']
+        result=invoke('--api-get-cases',dict(spec=s['contract'],**options),timeout=30)
+        generated=checked_generated_get(s['contract'],result=result,**options)
+        payload=(json.dumps(generated,ensure_ascii=True,allow_nan=False,indent=2)+'\n').encode()
+        digest=guard.publish(payload,dst,lambda:validate(root,plan))
+        return {'status':'api_test_spec_generated','output':plan['output'],'sha256':digest,
+                'generated_cases':result['generated_cases'],'domain_size':result['domain_size'],
+                'domain_complete':result['domain_complete'],'contract_sha256':result['contract_sha256'],
+                'requests_executed':0,'response_schema_verified':False}
+    result=contract(s)
     payload=(json.dumps(result,ensure_ascii=True,allow_nan=False,indent=2)+'\n').encode()
     if json.loads(payload)!=result:raise ValueError('OpenAPI roundtrip mismatch')
     digest=guard.publish(payload,dst,lambda:validate(root,plan))

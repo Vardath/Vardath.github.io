@@ -156,10 +156,14 @@ def observed_typed_artifact(state_root, action):
                                 or len(fields)!=len(expected['json_fields'])
                                 or [f['field'] for f in fields]!=list(expected['json_fields'])
                                 or any(type(f['matched']) is not bool for f in fields)
-                                or case['passed']!=(code==expected['status'] and all(f['matched'] for f in fields))):
+                                or ('response_fields' in expected)!=('response_schema_matched' in case)
+                                or ('response_fields' in expected and type(case['response_schema_matched']) is not bool)
+                                or case['passed']!=(code==expected['status'] and all(f['matched'] for f in fields)
+                                    and case.get('response_schema_matched',True))):
                             raise ValueError('API case result mismatch')
                         row.update(status=code,expected_status=expected['status'],
                             fields_checked=len(fields),fields_failed=sum(not f['matched'] for f in fields))
+                        if 'response_fields' in expected:row['response_schema_matched']=case['response_schema_matched']
                     observations.append(row)
                 if report['all_passed']!=all(c['passed'] for c in observations):
                     raise ValueError('API aggregate result mismatch')

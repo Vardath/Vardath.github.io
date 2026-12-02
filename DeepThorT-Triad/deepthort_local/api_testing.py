@@ -32,7 +32,7 @@ def checked(s):
         raise ValueError('Expected port and 1–8 GET cases')
     ids=set()
     for c in s['cases']:
-        if not isinstance(c,dict) or set(c)!={'id','path','status','json_fields'} or not isinstance(c['id'],str) or not ID.fullmatch(c['id']) or c['id'] in ids:
+        if not isinstance(c,dict) or not {'id','path','status','json_fields'}<=set(c) or set(c)-{'id','path','status','json_fields','response_fields'} or not isinstance(c['id'],str) or not ID.fullmatch(c['id']) or c['id'] in ids:
             raise ValueError('Invalid test case')
         ids.add(c['id']);target(s['port'],c['path'])
         if type(c['status']) is not int or not 200<=c['status']<=599 or not isinstance(c['json_fields'],dict) or len(c['json_fields'])>16:
@@ -40,6 +40,10 @@ def checked(s):
         for k,v in c['json_fields'].items():
             if not isinstance(k,str) or not 1<=len(k)<=100:raise ValueError('Invalid field')
             value(v)
+        if 'response_fields' in c:
+            from deepthort_local.api_contract import fields
+            fields(c['response_fields'])
+            if c['status']==204 and c['response_fields']:raise ValueError('204 cannot contain a body')
     return s
 def fetch(port,path):
     target(port,path)
@@ -62,6 +66,21 @@ def fetch(port,path):
     finally:connection.close()
 def same(a,b):
     return type(a) is type(b) and a==b
+def response_conforms(fields,status,content_type,body):
+    """Check the existing typed contract's closed JSON object or empty 204 response."""
+    if status==204:return not body
+    if content_type!='application/json':return False
+    try:obj=strict_json(body.decode('utf-8'))
+    except (ValueError,UnicodeError,RecursionError):return False
+    if not isinstance(obj,dict):return False
+    declared={f['name']:f for f in fields}
+    if set(obj)-set(declared) or any(f['required'] and f['name'] not in obj for f in fields):return False
+    for name,v in obj.items():
+        kind=declared[name]['type']
+        if kind=='number':
+            if type(v) is not int and not (type(v) is float and math.isfinite(v)):return False
+        elif type(v) is not {'integer':int,'boolean':bool,'string':str}[kind]:return False
+    return True
 def run(s):
     checked(s);results=[]
     for c in s['cases']:
@@ -78,6 +97,10 @@ def run(s):
             results.append({'id':c['id'],'status':status,'expected_status':c['status'],
                 'response_sha256':hashlib.sha256(body).hexdigest(),'response_bytes':len(body),'elapsed_ms':elapsed,
                 'field_checks':fields,'passed':status==c['status'] and all(x['matched'] for x in fields)})
+            if 'response_fields' in c:
+                matched=status==c['status'] and response_conforms(c['response_fields'],status,content_type,body)
+                results[-1]['response_schema_matched']=matched
+                results[-1]['passed']=results[-1]['passed'] and matched
         except (OSError,http.client.HTTPException,ValueError) as exc:
             results.append({'id':c['id'],'passed':False,'error_type':type(exc).__name__})
     return {'schema':'janus-loopback-api-test-result-v1','target':'127.0.0.1:'+str(s['port']),
