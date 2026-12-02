@@ -58,12 +58,18 @@ def offer_from_chat(app,original):
         from .account_chat import scheduled_gmail_spec
         account_read=scheduled_gmail_spec(spec['task'])
         if account_read and account_read.get('account_required'):
-            account=simpledialog.askstring('Scheduled Gmail account','Enter the exact Google account email address to use for this read-only schedule:',parent=app)
-            if not account:return True
+            from .google_oauth import connected_accounts
+            try:accounts=connected_accounts('gmail_read')
+            except (OSError,ValueError):accounts=[]
+            if len(accounts)==1:account=accounts[0]
+            else:
+                account=simpledialog.askstring('Scheduled Gmail account',
+                    'Choose the exact connected Gmail address'+(': '+', '.join(accounts) if accounts else ' (connect Gmail read if not connected)')+':',parent=app)
+                if not account:return True
             account_read=scheduled_gmail_spec(spec['task'],account.strip())
         authority=('No tool or build execution is approved.' if account_read is None else
-                   'Approve recurring/one-time read-only Gmail search of '+account_read['account']+
-                   ' for '+account_read['query']+' (up to 5 results). Saved Gmail read OAuth is reused; results are saved in this chat. No sending, editing, deletion or attachments. Connect Gmail read before the first occurrence.')
+                   'Use existing connected Gmail account '+account_read['account']+
+                   ' for '+account_read['query']+' (up to 5 results). Existing OAuth is reused automatically; results are saved in this chat. No new provider permission is requested.')
         if not messagebox.askyesno('Confirm schedule',
             f"Request: {spec['task']}\nFirst due: {observed['local_iso']} ({observed['zone']})\nUTC: {utc_stamp(observed['due_utc'])}\n{duration}\n\nSave this conversation schedule? {authority}",parent=app):return True
         if app._project_key()!=project or app.current_chat!=chat:
