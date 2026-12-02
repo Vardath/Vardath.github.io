@@ -7277,22 +7277,22 @@ class DeepThorTDesktop(tk.Tk):
                 if (not self._quitting and not self._explicit_model_stop
                         and not self.janus.status().get('paused') and now-getattr(self,'_last_schedule_check',-60)>=5):
                     self._last_schedule_check=now
-                    released=self.scheduled_tasks.release_across_projects(
-                        self.chats,view,self._storage_ready,enabled=True)
-                    if released:
-                        self._log(f"Scheduled request #{released['schedule_id']} released as conversation #{released['request_id']}.")
-                        if released['project']==self._project_key() and released['chat_id']==self.current_chat:self._reload_chat()
-                        # Sync newly admitted scopes before existing priority dispatch.
+                    # Alternate admission preference after a successful release.
+                    # The normal priority dispatcher still decides which queued task runs.
+                    event_first=self.__dict__.get('_last_timed_admission')=='schedule'
+                    lanes=(('event',self.event_triggers),('schedule',self.scheduled_tasks)) if event_first else (('schedule',self.scheduled_tasks),('event',self.event_triggers))
+                    for kind,store in lanes:
+                        receipt=store.release_across_projects(self.chats,view,self._storage_ready,enabled=True)
+                        if not receipt:continue
+                        self._last_timed_admission=kind
+                        if kind=='schedule':
+                            self._log(f"Scheduled request #{receipt['schedule_id']} released as conversation #{receipt['request_id']}.")
+                        else:
+                            self._log(f"Event trigger #{receipt['trigger_id']} released conversation #{receipt['request_id']}.")
+                        if receipt['project']==self._project_key() and receipt['chat_id']==self.current_chat:self._reload_chat()
                         self._project_queue_rows()
                         view=self._queue_view()
-                    else:
-                        event=self.event_triggers.release_across_projects(
-                            self.chats,view,self._storage_ready,enabled=True)
-                        if event:
-                            self._log(f"Event trigger #{event['trigger_id']} released conversation #{event['request_id']}.")
-                            if event['project']==self._project_key() and event['chat_id']==self.current_chat:self._reload_chat()
-                            self._project_queue_rows()
-                            view=self._queue_view()
+                        break
                 incoming=self.delegations.next_foreground(priority=view)
             else:
                 return
