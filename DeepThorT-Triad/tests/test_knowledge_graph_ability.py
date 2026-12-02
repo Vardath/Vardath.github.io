@@ -25,10 +25,15 @@ class GraphTests(unittest.TestCase):
         with patch('deepthort_local.intelligence_runtime.invoke',return_value=found) as run:
             result=build(s,RAW)['relationship_analysis']
             self.assertEqual(result['path_edge_ids'],[['e1']])
+            self.assertTrue(result['independent_structure_checked'])
             self.assertFalse(result['claims_verified'])
             run.assert_called_once_with('--relationships',{'nodes':['granite','janus'],'edges':[['janus','granite']],'source':'janus','target':'granite'})
         with patch('deepthort_local.intelligence_runtime.invoke',return_value=dict(found,path=['janus','granite','janus','granite'])):
             with self.assertRaisesRegex(ValueError,'unobserved edge'):build(s,RAW)
+        for invalid in (dict(found,reachable=[]),dict(found,acyclic=False),
+                        dict(found,path=None,status='no_path')):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value=invalid):
+                with self.assertRaises(ValueError):build(s,RAW)
     def test_conditional_semantics_retains_exact_predicate_and_premises(self):
         from unittest.mock import patch
         raw=b'A contains B.\nB contains C.\nC coordinates D.\n'
@@ -63,6 +68,10 @@ class GraphTests(unittest.TestCase):
             graph=build(s,RAW)
             result=graph['constraint_analysis']
             self.assertEqual(result['violations'],wanted['violations'])
+            self.assertEqual(result['premise_receipts'],[{'rule_id':'r1','source_node_id':'janus',
+                'observed_edge_ids':['e1'],'observed_target_count':1,
+                'observed_targets':[{'node_id':'granite','kind':'worker'}],
+                'target_kind_mismatch_ids':['granite'],'violations':['target_kind']}])
             self.assertFalse(result['claims_verified']);self.assertFalse(result['authority'])
             self.assertEqual(graph['edges'][0]['status'],'reviewed_assertion_not_verified')
             self.assertEqual(run.call_args.args[0],'--graph-constraints')
@@ -92,4 +101,30 @@ class GraphTests(unittest.TestCase):
             (root/'source.txt').write_bytes(RAW+b'Changed.')
             with self.assertRaises(ValueError):execute(root,plan)
             self.assertFalse((root/'later.json').exists())
+    def test_independent_structure_handles_cycle_shortest_path_and_missing_path(self):
+        from deepthort_local.graph_reasoning import checked_relationships
+        nodes=['a','b','c','d']
+        edges=[('a','b'),('b','a'),('b','c'),('a','c')]
+        found={'status':'path_found','path':['a','c'],'reachable':['b','c'],
+               'acyclic':False,'evidence_scope':'supplied_edges_only'}
+        self.assertEqual(checked_relationships(nodes,edges,'a','c',found),found)
+        with self.assertRaisesRegex(ValueError,'shortest path'):
+            checked_relationships(nodes,edges,'a','c',dict(found,path=['a','b','c']))
+        missing=dict(found,status='no_path',path=None)
+        self.assertEqual(checked_relationships(nodes,edges,'a','d',missing),missing)
+        with self.assertRaises(ValueError):
+            checked_relationships(nodes,edges,'a','d',dict(missing,reachable=['b']))
+
+    def test_missing_assertions_preserve_empty_premise_receipt(self):
+        from unittest.mock import patch
+        s=copy.deepcopy(SPEC)
+        s['constraint_query']=[{'id':'r1','source':'granite','predicate':'coordinates',
+                                'target_kind':None,'min_count':1,'max_count':None}]
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={
+            'conforms':False,'violations':[{'rule_id':'r1','constraint':'min_count'}]}):
+            receipt=build(s,RAW)['constraint_analysis']['premise_receipts'][0]
+            self.assertEqual(receipt['observed_edge_ids'],[])
+            self.assertEqual(receipt['observed_target_count'],0)
+            self.assertEqual(receipt['violations'],['min_count'])
+
 if __name__=='__main__':unittest.main()
