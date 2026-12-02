@@ -53,4 +53,23 @@ class WorkerChoiceTests(unittest.TestCase):
         self.assertEqual(checked(p,'scope'),'advice')
         with self.assertRaises(ValueError):checked(dict(p,advice='modified'),'scope')
         with self.assertRaises(ValueError):checked(p,'other')
+    def test_verified_graph_order_reaches_existing_model_choice(self):
+        f=self.f
+        native={'plan':['stage:2','stage:3','stage:4','stage:1'],
+                'final_facts':['file:1','file:2','file:3','file:4'],
+                'minimum_steps':4,'independent_distance_checked':True,
+                'unified_planning_validation':'verified'}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value=native):
+            options=f.graph.ready_candidates(f.job,f.steps)
+        class Client:
+            def chat_as(self,role,session,prompt,max_tokens):
+                self.prompt=prompt
+                return '{"step_id":2,"reason":"Start shared engine"}'
+        client=Client()
+        chosen=choose(client,f.job,f.job['prompt'],[],options,stopped=lambda:False)
+        self.assertEqual(chosen['step_id'],2)
+        self.assertIn('Independently replayed conditional dependency plan',client.prompt)
+        self.assertIn('[2, 3, 4, 1]',client.prompt)
+        self.assertIsNone(f.graph.ready_step(f.job,f.steps,preferred=3))
+
 if __name__=='__main__':unittest.main()
