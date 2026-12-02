@@ -67,6 +67,24 @@ class RegressionTests(unittest.TestCase):
             self.assertEqual(search(FIX)['status'],'unavailable')
         self.assertEqual(fixture(None,'other',False,True),{'project':'other'})
 
+    def test_branching_source_supported_without_execution(self):
+        from deepthort_local.intelligence_counterexamples import witness
+        correct="def _cross_allowed(row):\n    if row.get('mode')!='draft_plan':\n        return False\n    if not row.get('project'):\n        return False\n    return row.get('project')!='(general)'"
+        weak="def _cross_allowed(row):\n    if row.get('mode')=='draft_plan':\n        return row.get('project')=='example'\n    else:\n        return False"
+        self.assertTrue(all(x['passed'] for x in m.outcomes(correct)))
+        self.assertTrue(all(x['passed'] for x in m.outcomes(weak)))
+        self.assertFalse(witness(weak,{'mode':'draft_plan','project':'other'})['passed'])
+        self.assertTrue(witness(correct,{'mode':'draft_plan','project':'other'})['passed'])
+        conditional="def _cross_allowed(row):\n    return True if row.get('project')=='example' else False"
+        self.assertFalse(witness(conditional,{'mode':'chat','project':'example'})['passed'])
+        for bad in (
+            "def _cross_allowed(row):\n    if False:\n        return row.clear()\n    return False",
+            "def _cross_allowed(row):\n    if row.get('project'):\n        return True",
+            "def _cross_allowed(row):\n    if True:\n        row.clear()\n        return True\n    return False",
+            "def _cross_allowed(row):\n    if True:\n        return True\n    else:\n        return False\n    return row.clear()",
+        ):
+            with self.assertRaises(ValueError):m.expression(bad)
+
     def test_never_claim_python_runtime(self):
         self.assertFalse(all(x['passed'] for x in m.outcomes("def _cross_allowed(row):\n    return True")))
 if __name__=='__main__':unittest.main()
