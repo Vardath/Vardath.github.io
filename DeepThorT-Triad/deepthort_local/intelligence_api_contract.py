@@ -125,3 +125,74 @@ def generated_check():
         checked+=1
     verify()
     return generated_evidence(trace,values,checked,digest)
+
+
+def reviewed_get_domain(spec,endpoint,parameters,port):
+    """Project contract plus explicitly supplied finite path values, no network.
+
+    Returns the only concrete paths eligible for generated GET cases.
+    """
+    import itertools
+    import re
+    from .api_contract import checked
+    from .api_testing import target,MAX_CASES
+    checked(spec)
+    found=[e for e in spec['endpoints'] if e['id']==endpoint and e['method']=='get']
+    if len(found)!=1:raise ValueError('Choose one declared GET endpoint')
+    e=found[0]
+    names=re.findall(r'\{([^}]+)\}',e['path'])
+    if not names or not isinstance(parameters,dict) or set(parameters)!=set(names):
+        raise ValueError('Supply the finite domain for every path parameter')
+    total=1
+    for name in names:
+        values=parameters[name]
+        if (not isinstance(values,list) or not 1<=len(values)<=MAX_CASES
+                or any(not isinstance(v,str) or not re.fullmatch(r'[A-Za-z0-9_~-]{1,80}',v) for v in values)
+                or len(set(values))!=len(values)):
+            raise ValueError('Invalid explicit path parameter domain')
+        total*=len(values)
+        if total>MAX_CASES:raise ValueError('Explicit GET domain exceeds existing case bound')
+    paths={}
+    for values in itertools.product(*(parameters[n] for n in names)):
+        path=e['path'].format(**dict(zip(names,values)))
+        target(port,path)
+        paths[tuple(values)]=path
+    return e,names,paths
+
+def generate_reviewed_get_cases(spec,endpoint,parameters,port):
+    """Generate concrete existing API-test specifications offline for review.
+
+    Native Schemathesis only sees a host-owned contract document. No project
+    imports, network requests, credentials, or execution of generated cases.
+    """
+    from importlib.metadata import version
+    from .api_contract import contract
+    from .api_testing import checked
+    if version('schemathesis')!=VERSION:raise RuntimeError('Unexpected Schemathesis version')
+    e,names,paths=reviewed_get_domain(spec,endpoint,parameters,port)
+    import schemathesis
+    from schemathesis.config import SchemathesisConfig
+    from hypothesis import given,settings,Phase
+    document=contract(spec)
+    operation=document['paths'][e['path']]['get']
+    for param in operation['parameters']:
+        param['schema']['enum']=parameters[param['name']]
+    schema=schemathesis.openapi.from_dict(document,config=SchemathesisConfig())
+    observed=set()
+    @settings(max_examples=32,derandomize=True,database=None,deadline=None,phases=(Phase.generate,))
+    @given(case=schema[e['path']]['GET'].as_strategy())
+    def generate(case):
+        if case.method.upper()!='GET' or case.path!=e['path'] or set(case.path_parameters or {})!=set(names):
+            raise ValueError('Unexpected generated operation')
+        values=tuple(case.path_parameters[n] for n in names)
+        if values not in paths:raise ValueError('Generated path outside explicit domain')
+        observed.add(values)
+    generate()
+    if not observed:raise ValueError('No generated GET cases')
+    # Stable ordering; no unsupported claim that sampling covers every value.
+    cases=[{'id':'generated_'+str(i+1),'path':paths[key],'status':e['status'],'json_fields':{}}
+           for i,key in enumerate(sorted(observed))]
+    return {'spec':checked({'port':port,'cases':cases}),'generated_cases':len(cases),
+            'domain_size':len(paths),'domain_complete':len(observed)==len(paths),
+            'contract_sha256':hashlib.sha256(json.dumps(document,sort_keys=True,ensure_ascii=True).encode()).hexdigest(),
+            'requests_executed':0,'response_schema_verified':False}
