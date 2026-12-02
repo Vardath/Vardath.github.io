@@ -93,5 +93,80 @@ class CreativeCoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:self.assertFalse(installed(tmp))
 
 
+
+
+class CreativeRuntimeLeaseTests(unittest.TestCase):
+    def test_installer_blocks_parent_before_readiness_or_launch(self):
+        from unittest.mock import patch
+        from deepthort_local import creative_core as core, triad_job
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with (patch.object(core,'ROOT',root),patch.object(core,'installed') as ready,
+                  patch.object(triad_job,'child_server') as launch):
+                with installation_guard(root):
+                    with self.assertRaisesRegex(RuntimeError,'busy'):
+                        core.native_generate(root,lambda:False,lambda message:None)
+                ready.assert_not_called()
+                launch.assert_not_called()
+
+    def test_parent_lease_survives_child_cleanup_and_cancellation(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from deepthort_local import creative_core as core, triad_job
+        from deepthort_local.intelligence_mode_readiness import installation_guard,runtime_read_guard
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            phases=[]
+            def check(phase):
+                with self.assertRaisesRegex(RuntimeError,'busy'):
+                    with installation_guard(root):pass
+                with runtime_read_guard(root):pass
+                phases.append(phase)
+            @contextmanager
+            def group():
+                check('group')
+                try:yield 7
+                finally:check('group cleanup')
+            @contextmanager
+            def child(*args,**kwargs):
+                check('launch')
+                try:yield 42,lambda:True
+                finally:check('child cleanup')
+            def ready():
+                check('readiness')
+                return True
+            checks=iter((False,True))
+            with (patch.object(core,'ROOT',root),patch.object(core,'installed',side_effect=ready),
+                  patch.object(core,'specialist_group',group),patch.object(triad_job,'child_server',child)):
+                with self.assertRaisesRegex(RuntimeError,'cancelled'):
+                    core.native_generate(root,lambda:next(checks),lambda message:None)
+            self.assertEqual(phases,['readiness','group','launch','child cleanup','group cleanup'])
+            with installation_guard(root):pass
+
+    def test_child_independently_blocks_mutation_and_releases_on_error(self):
+        from unittest.mock import patch
+        import creative_worker as worker
+        from deepthort_local import triad_job,win_cpu_cap,native_offline
+        from deepthort_local.intelligence_mode_readiness import installation_guard,runtime_read_guard
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def offline():
+                with self.assertRaisesRegex(RuntimeError,'busy'):
+                    with installation_guard(root):pass
+                with runtime_read_guard(root):pass
+                raise RuntimeError('synthetic child failure')
+            with (patch.object(worker,'ROOT',root),patch.object(triad_job,'verify_root_cap'),
+                  patch.object(win_cpu_cap,'suppress_native_error_dialogs'),
+                  patch.object(native_offline,'disable_openvino_telemetry',side_effect=offline) as probe):
+                with installation_guard(root):
+                    with self.assertRaisesRegex(RuntimeError,'busy'):worker.main()
+                probe.assert_not_called()
+                with runtime_read_guard(root):
+                    with self.assertRaisesRegex(RuntimeError,'synthetic child failure'):worker.main()
+                probe.assert_called_once()
+            with installation_guard(root):pass
+
+
 if __name__=='__main__':
     unittest.main()

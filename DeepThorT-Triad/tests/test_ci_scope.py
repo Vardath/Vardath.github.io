@@ -286,4 +286,16 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths),('focused',sorted({'test_memory_instance_probe.py','test_triad_native_memory.py','test_triad_resident.py'})))
 
 
+    def test_creative_lifetime_scope_requires_both_exact_boundaries(self):
+        paths=list(scope.CREATIVE_LIFETIME_PATHS)
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,creative_lifetime=paths[:1]),('full',[]))
+        self.assertEqual(scope.select(paths,creative_lifetime=paths),('focused',sorted(scope.CREATIVE_LIFETIME_TESTS)))
+        for path,names in scope.CREATIVE_LIFETIME_PATHS.items():
+            source=(Path(__file__).resolve().parents[2]/path).read_text('utf-8')
+            signature=scope.function_signature(source,names)
+            self.assertIsNotNone(signature)
+            self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',names),signature)
+
+
 if __name__=='__main__':unittest.main()
