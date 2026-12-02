@@ -129,3 +129,38 @@ class EventTests(unittest.TestCase):
             policy.hold(self.project,held=True)
             controller.tick()
         self.assertEqual(self.web.history(ident,self.project,chat),[])
+
+    def test_desktop_dispatches_hidden_project_event(self):
+        from unittest.mock import Mock
+        from deepthort_local.job_queue import ChatRegistry
+        from deepthort_local.project_queue import QueuePolicy
+        from deepthort_local.scheduled_tasks import ScheduledTasks
+        from desktop_app import DeepThorTDesktop
+        import time
+        chats=ChatRegistry(self.base/'chats.db');policy=QueuePolicy(self.base/'queue.db')
+        chat=chats.create(self.project);selected=chats.create('(general)')
+        policy.sync([(self.project,chat)])
+        n=self.web.create(self.project,chat,'https://example.org/',900,4,approved=True,now=100)
+        self.rules.create(self.project,chat,'website',n,'changed','Review the change.',1,approved=True,now=100)
+        for now,digest in ((100,'a'),(1000,'b')):
+            self.web.finish(self.web.due(self.project,[chat],now=now),
+                {'sha256':digest*64,'bytes':12,'mime':'text/html'},now=now)
+        ui=Mock();ui.chats=chats;ui.event_triggers=self.rules;ui.scheduled_tasks=ScheduledTasks(self.c)
+        ui.current_chat=selected;ui._project_key.return_value='(general)'
+        ui._reviewed_git_pending.return_value=False;ui._storage_ready.return_value=True
+        ui._queue_view.side_effect=policy.snapshot
+        ui._verification_preflight=False;ui._dispatch_memory_busy.return_value=False
+        ui.tool_workflows.busy.return_value=False;ui.tool_process=ui.install_process=ui.media_process=None
+        ui.node.poll.return_value=None;ui.node_ready=True;ui.active_job=ui.active_conversation=None
+        ui._model_transport_waiting=False;ui.queue_paused=False
+        ui._last_queue_gate='dispatch_enabled';ui._last_queue_gate_at=time.monotonic()
+        ui._latest_test_thread=None;ui._mcp_discovery_active=False
+        ui._quitting=False;ui._explicit_model_stop=False;ui.janus.status.return_value={}
+        ui._last_schedule_check=-1000000000;ui._creative_lane_thread=None;ui._project_midi_pending=None
+        ui.jobs.next_any_queued.return_value=None
+        ui.delegations.next_foreground.side_effect=lambda **kw:self.c.next_pending()
+        DeepThorTDesktop._scheduler_once(ui)
+        req=self.c.next_pending()
+        self.assertEqual((req['project'],req['chat_id']),(self.project,chat))
+        ui._execute_conversation.assert_called_once_with(req)
+        ui._reload_chat.assert_not_called()
