@@ -231,33 +231,36 @@ def write_json(path,obj):
 def native_generate(folder,cancelled,notify):
     from .triad_job import child_server
     from .triad_profiles import runtime_path
-    if not installed():raise RuntimeError('Fourth intelligent model missing; use Install AI')
-    if cancelled():raise RuntimeError('Creative task cancelled')
-    with specialist_group() as group:
-        cmd=[str(runtime_path()),'-I',str(ROOT/'creative_worker.py'),str(folder)]
-        with child_server(cmd,ROOT,folder/'worker.log',group=group) as (_,alive):
-            deadline=time.monotonic()+1200
-            admitted=None
-            while alive():
-                if cancelled():raise RuntimeError('Creative task cancelled')
-                if time.monotonic()>=deadline:raise RuntimeError('Creative worker timed out')
-                ready=folder/'worker-ready.json'
-                if admitted is None and ready.is_file():
-                    info=json.loads(ready.read_text('utf-8'))
-                    if info.get('revision')!=REVISION or not alive.member(info.get('pid')):
-                        raise RuntimeError('Fourth native worker membership not verified')
-                    admitted=info['pid']
-                    (folder/'admitted.flag').touch(exist_ok=False)
-                    notify('Gemma processing a scoped creative task under the shared cap')
-                time.sleep(.25)
-            if alive.code()!=0:raise RuntimeError('Native fourth worker failed: '+alive.failure())
-            result=folder/'native-result.json'
-            if admitted is None or not result.is_file() or result.stat().st_size>32000:
-                raise RuntimeError('Missing native fourth-core result')
-            value=json.loads(result.read_text('utf-8'))
-            if value.get('pid')!=admitted or value.get('revision')!=REVISION:
-                raise RuntimeError('Native creative result identity changed')
-            return value['answer'],admitted
+    from .intelligence_mode_readiness import runtime_read_guard
+    # Protect readiness, launch and cleanup even without a resident broker.
+    with runtime_read_guard(ROOT):
+        if not installed():raise RuntimeError('Fourth intelligent model missing; use Install AI')
+        if cancelled():raise RuntimeError('Creative task cancelled')
+        with specialist_group() as group:
+            cmd=[str(runtime_path()),'-I',str(ROOT/'creative_worker.py'),str(folder)]
+            with child_server(cmd,ROOT,folder/'worker.log',group=group) as (_,alive):
+                deadline=time.monotonic()+1200
+                admitted=None
+                while alive():
+                    if cancelled():raise RuntimeError('Creative task cancelled')
+                    if time.monotonic()>=deadline:raise RuntimeError('Creative worker timed out')
+                    ready=folder/'worker-ready.json'
+                    if admitted is None and ready.is_file():
+                        info=json.loads(ready.read_text('utf-8'))
+                        if info.get('revision')!=REVISION or not alive.member(info.get('pid')):
+                            raise RuntimeError('Fourth native worker membership not verified')
+                        admitted=info['pid']
+                        (folder/'admitted.flag').touch(exist_ok=False)
+                        notify('Gemma processing a scoped creative task under the shared cap')
+                    time.sleep(.25)
+                if alive.code()!=0:raise RuntimeError('Native fourth worker failed: '+alive.failure())
+                result=folder/'native-result.json'
+                if admitted is None or not result.is_file() or result.stat().st_size>32000:
+                    raise RuntimeError('Missing native fourth-core result')
+                value=json.loads(result.read_text('utf-8'))
+                if value.get('pid')!=admitted or value.get('revision')!=REVISION:
+                    raise RuntimeError('Native creative result identity changed')
+                return value['answer'],admitted
 
 
 def create_midi(*,requester,scope,brief,cancelled=lambda:False,notify=lambda message:None,
