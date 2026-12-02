@@ -22,6 +22,45 @@ def digest(path,algorithm):
             size+=len(block);h.update(block)
     return base64.urlsafe_b64encode(h.digest()).decode('ascii').rstrip('='),size
 
+def pyagrum_record_pairs(numbered,expected_record):
+    """Resolve only the exact 3.3.2 Windows wheel/pip alias pattern.
+
+    Evidence from the pinned wheel comparison: 121 backslash entries,
+    including RECORD, each paired with an empty forward-slash entry.
+    Preserve the hashed row and verify its canonical in-environment file.
+    No generic separator relaxation, missing-hash waiver, or disk rewrite.
+    """
+    if expected_record is None or expected_record.parent.name.lower()!='pyagrum-3.3.2.dist-info':
+        return numbered,0
+    groups={}
+    for number,row in numbered:
+        if len(row)!=3:continue
+        name=row[0]
+        canonical=name.replace('\\','/')
+        parts=canonical.split('/')
+        if (len(parts)<2 or parts[0] not in ('pyagrum','pyagrum-3.3.2.dist-info')
+                or any(part in ('','.','..') for part in parts)
+                or ':' in canonical or '\x00' in canonical
+                or name not in (canonical,canonical.replace('/','\\'))):
+            continue
+        groups.setdefault(canonical,[]).append((number,row))
+    replacements={};omitted=set()
+    for canonical,entries in groups.items():
+        if len(entries)!=2:continue
+        posix=[(n,r) for n,r in entries if r[0]==canonical]
+        win=[(n,r) for n,r in entries if r[0]==canonical.replace('/','\\')]
+        if len(posix)!=1 or len(win)!=1:continue
+        pn,pr=posix[0];wn,wr=win[0]
+        if pr[1:]!=['','']:continue
+        if canonical=='pyagrum-3.3.2.dist-info/RECORD':
+            if wr[1:]!=['','']:continue
+        elif not wr[1] or not wr[2]:
+            continue
+        replacements[wn]=[canonical,wr[1],wr[2]]
+        omitted.add(pn)
+    return [(n,replacements.get(n,row)) for n,row in numbered if n not in omitted],len(omitted)
+
+
 def verify_distribution(distribution,environment):
     """Scan one distribution only; missing/unhashed unexpected files fail.
 
@@ -31,10 +70,10 @@ def verify_distribution(distribution,environment):
     lexical_environment=Path(os.path.abspath(environment))
     environment=lexical_environment.resolve(strict=True)
     if not environment.is_dir():raise ValueError('Expected private environment directory')
-    issues=[];verified=0;bytecode=0;record_rows=0;seen=set()
+    issues=[];verified=0;bytecode=0;record_rows=0;paired_rows=0;seen=set()
     def result(status,record_sha=None):
         return {'status':status,'record_sha256':record_sha,'hashed_files_verified':verified,
-                'generated_bytecode_unverified':bytecode,'issues':issues,
+                'generated_bytecode_unverified':bytecode,'normalized_paired_record_rows':paired_rows,'issues':issues,
                 'wheel_authenticity_verified':False,'unlisted_files_checked':False}
     def checked_path(path):
         # Windows TEMP can use an 8.3 alias for an ancestor of the venv.
@@ -117,7 +156,9 @@ def verify_distribution(distribution,environment):
         if size!=expected_size or actual!=wanted:raise ValueError('installed_hash_mismatch')
         verified+=1
     try:
-        for row_number,row in enumerate(csv.reader(io.StringIO(record,newline=''),strict=True),1):
+        numbered=list(enumerate(csv.reader(io.StringIO(record,newline=''),strict=True),1))
+        numbered,paired_rows=pyagrum_record_pairs(numbered,expected_record)
+        for row_number,row in numbered:
             try:check_row(row)
             except (OSError,ValueError,RuntimeError,OverflowError) as error:
                 status=str(error) if type(error) is ValueError else 'file_read_failed'
