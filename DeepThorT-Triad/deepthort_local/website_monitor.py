@@ -13,7 +13,8 @@ MAX_BODY=512*1024
 MIN_INTERVAL=15*60
 MAX_INTERVAL=7*86400
 MAX_ACTIVE=32
-MAX_CHECKS=1000
+MAX_CHECKS=2**63-1
+INDEFINITE=-1
 
 def scope_eligible(chats,priority,storage_ready):
     """One scan of exact registered, open, unheld project/chat scopes."""
@@ -138,23 +139,21 @@ class WebsiteMonitors:
         checked_url(url);now=epoch(now)
         if approved is not True or not isinstance(project,str) or not project or not isinstance(chat,str) or not chat:
             raise ValueError('Explicit network consent and chat binding required')
-        if type(interval) is not int or not MIN_INTERVAL<=interval<=MAX_INTERVAL or type(checks) is not int or not 2<=checks<=MAX_CHECKS:
-            raise ValueError('Choose 15 minutes–7 days and 2–1000 checks')
+        if type(interval) is not int or not MIN_INTERVAL<=interval<=MAX_INTERVAL or (checks is not None and (type(checks) is not int or not 2<=checks<=MAX_CHECKS)):
+            raise ValueError('Choose 15 minutes–7 days and a finite or indefinite check count')
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
-            if db.execute("SELECT count(*) FROM website_monitors_v1 WHERE state='active'").fetchone()[0]>=MAX_ACTIVE:
-                raise ValueError('Active website monitor limit reached')
             return db.execute("""INSERT INTO website_monitors_v1(project,chat_id,url,interval_seconds,remaining,due_utc)
-                VALUES(?,?,?,?,?,?)""",(project,chat,url,interval,checks,now)).lastrowid
+                VALUES(?,?,?,?,?,?)""",(project,chat,url,interval,INDEFINITE if checks is None else checks,now)).lastrowid
     def rows(self,project,chat):
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT * FROM website_monitors_v1 WHERE project=? AND chat_id=?
-                ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END,id DESC LIMIT 100""",(project,chat))]
+                ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END,id DESC""",(project,chat))]
     def due(self,project,open_chats,*,now=None):
         now=epoch(now);allowed=set(open_chats)
         with self.conversations._db() as db:
             rows=db.execute("""SELECT * FROM website_monitors_v1 WHERE state='active' AND project=? AND due_utc<=?
-                ORDER BY due_utc,id LIMIT ?""",(project,now,MAX_ACTIVE)).fetchall()
+                ORDER BY due_utc,id""",(project,now))
             return next((dict(r) for r in rows if r['chat_id'] in allowed),None)
     def due_across_projects(self,chats,priority,storage_ready,*,now=None):
         eligible=scope_eligible(chats,priority,storage_ready)
@@ -182,7 +181,7 @@ class WebsiteMonitors:
             db.execute('BEGIN IMMEDIATE')
             row=db.execute("SELECT * FROM website_monitors_v1 WHERE id=?",(snapshot['id'],)).fetchone()
             if row is None or dict(row)!=snapshot or row['state']!='active' or now<row['due_utc']:return None
-            due=row['due_utc'];remaining=row['remaining']-1;interval=row['interval_seconds']
+            due=row['due_utc'];remaining=INDEFINITE if row['remaining']==INDEFINITE else row['remaining']-1;interval=row['interval_seconds']
             digest=result['sha256'] if result else None
             status=('error' if result is None else 'baseline' if row['last_sha256'] is None else
                     'unchanged' if row['last_sha256']==digest else 'changed')
