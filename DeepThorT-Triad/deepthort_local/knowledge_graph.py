@@ -102,8 +102,8 @@ def build(spec,raw):
         from deepthort_local.intelligence_runtime import invoke
         found=invoke('--relationships',{'nodes':list(nodes),
             'edges':[[e['from'],e['to']] for e in edges],**q})
-        if set(found)!={'status','path','reachable','acyclic','evidence_scope'} or found['evidence_scope']!='supplied_edges_only':
-            raise ValueError('Unexpected relationship result')
+        from deepthort_local.graph_reasoning import checked_relationships
+        checked_relationships(list(nodes),[(e['from'],e['to']) for e in edges],**q,result=found)
         path=found['path']
         reachable=found['reachable']
         if not isinstance(reachable,list) or any(not isinstance(v,str) or v not in nodes for v in reachable) or type(found['acyclic']) is not bool:
@@ -121,7 +121,8 @@ def build(spec,raw):
                 if not matching:raise ValueError('Relationship path contains an unobserved edge')
                 evidence.append(matching)
         result['relationship_analysis']={**found,'source':q['source'],'target':q['target'],
-            'path_edge_ids':evidence,'library':'NetworkX','claims_verified':False,'authority':False,
+            'path_edge_ids':evidence,'library':'NetworkX','independent_structure_checked':True,
+            'claims_verified':False,'authority':False,
             'interpretation':'Structural path through source-located assertions; not a proof of truth, causality, or transitive predicate.'}
     if 'semantic_query' in spec:
         q=spec['semantic_query']
@@ -147,6 +148,23 @@ def build(spec,raw):
             [{k:e[k] for k in ('id','from','to','predicate')} for e in edges],
             spec['constraint_query'])
         result['constraint_analysis']['rules']=spec['constraint_query']
+        # Bind every rule result to the complete matching asserted edge set
+        # and exact observed target kinds. A zero count is only an absence
+        # within this supplied graph, never evidence of absence in reality.
+        premises=[]
+        for rule in spec['constraint_query']:
+            matches=[edge for edge in edges if edge['from']==rule['source']
+                     and edge['predicate']==rule['predicate']]
+            targets=sorted({edge['to'] for edge in matches})
+            premises.append({'rule_id':rule['id'],'source_node_id':rule['source'],
+                'observed_edge_ids':[edge['id'] for edge in matches],
+                'observed_target_count':len(targets),
+                'observed_targets':[{'node_id':ident,'kind':nodes[ident]['kind']} for ident in targets],
+                'target_kind_mismatch_ids':[ident for ident in targets
+                     if rule['target_kind'] is not None and nodes[ident]['kind']!=rule['target_kind']],
+                'violations':[item['constraint'] for item in result['constraint_analysis']['violations']
+                              if item['rule_id']==rule['id']]})
+        result['constraint_analysis']['premise_receipts']=premises
     return result
 
 def validate(root,plan):
