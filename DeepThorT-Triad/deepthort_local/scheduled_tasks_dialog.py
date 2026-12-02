@@ -26,6 +26,15 @@ def conversation_intent(original):
         return {'task':fixed[1].strip(),'phrase':fixed[4],'interval_seconds':interval,'wall_clock':None}
     daily=re.fullmatch(r'(.+?)\s+(every\s+(?:day|morning|evening|night)|daily)(?:\s+at\s+(.+))?',task,re.I|re.S)
     if daily:return {'task':daily[1].strip(),'phrase':daily[3],'interval_seconds':None,'wall_clock':daily[2].lower()}
+    named_weekly=re.fullmatch(r'(.+?)\s+every\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\s+at\s+(.+))?',task,re.I|re.S)
+    if named_weekly:
+        day=named_weekly[2].capitalize()
+        phrase=day+' at '+named_weekly[3] if named_weekly[3] else None
+        return {'task':named_weekly[1].strip(),'phrase':phrase,'interval_seconds':None,'wall_clock':'weekly','weekday':('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday').index(day)}
+    calendar=re.fullmatch(r'(.+?)\s+(weekly|monthly|every\s+week|every\s+month)(?:\s+starting\s+(.+))?',task,re.I|re.S)
+    if calendar:
+        cadence='weekly' if calendar[2].lower() in ('weekly','every week') else 'monthly'
+        return {'task':calendar[1].strip(),'phrase':calendar[3],'interval_seconds':None,'wall_clock':cadence}
     once=re.fullmatch(r'(.+?)\s+(in\s+[1-9][0-9]*\s+(?:minutes?|hours?|days?|weeks?)|(?:today|tomorrow|tonight)(?:\s+at\s+.+)?|(?:on|for)\s+.+|at\s+.+)',task,re.I|re.S)
     if once and (lead or re.match(r'^remind\s+me\s+to\b',task,re.I)):
         return {'task':once[1].strip(),'phrase':re.sub(r'^(?:on|for)\s+','',once[2],flags=re.I),'interval_seconds':None,'wall_clock':None}
@@ -42,11 +51,13 @@ def offer_from_chat(app,original):
     project=app._project_key();chat=app.current_chat
     if not chat or chat not in {i for i,_ in app.chats.list(project)}:
         messagebox.showwarning('Schedule unavailable','Open a chat first.',parent=app);return True
-    local_daily=spec['wall_clock'] is not None
+    cadence=spec['wall_clock']
+    local_weekly=cadence=='weekly';local_monthly=cadence=='monthly'
+    local_daily=cadence is not None and not (local_weekly or local_monthly)
     base=int(time.time())
     phrase=spec['phrase']
     if not phrase:
-        phrase=simpledialog.askstring('First occurrence','When should the first request run?',parent=app)
+        phrase=simpledialog.askstring('First occurrence','When should the first request run? The first local date anchors weekly or monthly recurrence.',parent=app)
         if not phrase:return True
     zone=simpledialog.askstring('Timezone','Enter local, UTC or an IANA timezone:',initialvalue='local',parent=app)
     if not zone:return True
@@ -54,14 +65,22 @@ def offer_from_chat(app,original):
     try:
         observed=preview(phrase,base,zone.strip())
         interval=spec['interval_seconds']
-        duration=('Daily at the confirmed local wall time until cancelled. Missing or repeated daylight-saving times are skipped; missed occurrences coalesce.' if local_daily else ('Once' if interval is None else f'Every {interval//60} elapsed minutes until cancelled (not a local wall-clock rule)'))
+        from datetime import datetime
+        local=datetime.fromisoformat(observed['local_iso'])
+        if local_weekly and 'weekday' in spec and local.weekday()!=spec['weekday']:
+            raise ValueError('First occurrence must match the requested weekday')
+        if local_weekly:duration=f'Weekly on {local.strftime("%A")} at the confirmed local wall time until cancelled.'
+        elif local_monthly:duration=f'Monthly on local day {local.day}, or the last day of a shorter month, at the confirmed local wall time until cancelled.'
+        elif local_daily:duration='Daily at the confirmed local wall time until cancelled.'
+        else:duration='Once' if interval is None else f'Every {interval//60} elapsed minutes until cancelled (not a local wall-clock rule)'
+        if cadence is not None:duration+=' Missing or repeated daylight-saving times are skipped; missed occurrences coalesce.'
         if not messagebox.askyesno('Confirm schedule',
             f"Request: {spec['task']}\nFirst due: {observed['local_iso']} ({observed['zone']})\nUTC: {utc_stamp(observed['due_utc'])}\n{duration}\n\nSave this conversation schedule? No tool or build execution is approved.",parent=app):return True
         if app._project_key()!=project or app.current_chat!=chat:
             raise ValueError('Workspace changed; retry in the intended chat')
         ident=app.scheduled_tasks.create(project,chat,spec['task'],observed['due_utc'],user_approved=True,
-            interval_seconds=interval,occurrences=None if interval is not None or local_daily else 1,
-            original_request=original,time_interpretation=observed,local_daily=local_daily)
+            interval_seconds=interval,occurrences=None if interval is not None or cadence is not None else 1,
+            original_request=original,time_interpretation=observed,local_daily=local_daily,local_weekly=local_weekly,local_monthly=local_monthly)
     except (ValueError,OSError,RuntimeError) as exc:
         messagebox.showwarning('Schedule not saved',str(exc),parent=app);return True
     app.input.delete('1.0','end')
@@ -112,7 +131,11 @@ def show(app):
                 details.insert('end',f"\nOriginal confirmed time: {observed['local_iso']} ({observed['zone']}) — {observed['phrase']}")
             if row['daily_zone'] is not None:
                 seconds=row['daily_seconds']
-                details.insert('end',f"\n\nDaily at {seconds//3600:02d}:{seconds//60%60:02d}:{seconds%60:02d} ({row['daily_zone']}); missing/repeated local times skipped; remaining: {remaining_label(row['remaining_runs'])}.")
+                import calendar
+                cadence='Daily'
+                if row['local_weekday'] is not None:cadence='Weekly on '+calendar.day_name[row['local_weekday']]
+                if row['local_monthday'] is not None:cadence=f"Monthly on day {row['local_monthday']} (last day if shorter)"
+                details.insert('end',f"\n\n{cadence} at {seconds//3600:02d}:{seconds//60%60:02d}:{seconds%60:02d} ({row['daily_zone']}); missing/repeated local times skipped; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['interval_seconds']:
                 details.insert('end',f"\n\nCadence: {row['interval_seconds']//60} minutes; admitted: {row['released_count']}; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['calendar_months'] is not None:

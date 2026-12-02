@@ -291,3 +291,62 @@ class ScheduleTests(unittest.TestCase):
             DeepThorTDesktop._scheduler_once(ui)
         self.assertEqual(calls,['schedule','event','schedule','event'])
         ui._reload_chat.assert_not_called()
+
+    def test_weekly_and_monthly_local_cadences_survive_restart(self):
+        from datetime import datetime,timezone
+        def epoch(y,m,d,h=9):return int(datetime(y,m,d,h,tzinfo=timezone.utc).timestamp())
+        for first,next_due,flags in ((epoch(2026,12,7),epoch(2026,12,21),{'local_weekly':True}),
+                                    (epoch(2027,1,31),epoch(2027,3,31),{'local_monthly':True})):
+            now=first-60
+            evidence={'due_utc':first,'local_iso':datetime.fromtimestamp(first,timezone.utc).isoformat(),
+                      'zone':'UTC','base_utc':now,'phrase':'confirmed date'}
+            ident=self.s.create('p','c','Review',first,now=now,user_approved=True,
+                                occurrences=None,time_interpretation=evidence,**flags)
+            recovered=ScheduledTasks(ConversationStore(self.path))
+            receipt=recovered.release_due('p',['c'],now=next_due-60,enabled=True)
+            self.assertEqual(receipt['schedule_id'],ident)
+            self.assertEqual(receipt['next_due_utc'],next_due)
+            with self.assertRaises(ValueError):
+                recovered.edit(ident,'p','c','Review',next_due+86400,now=next_due-60,user_approved=True)
+            self.assertTrue(recovered.cancel(ident,'p','c',now=next_due-60))
+
+    def test_local_calendar_month_end_and_weekly_dst(self):
+        from datetime import datetime,timezone
+        from deepthort_local.scheduled_tasks import daily_next,daily_zone
+        def epoch(y,m,d,h=9):return int(datetime(y,m,d,h,tzinfo=timezone.utc).timestamp())
+        self.assertEqual(daily_next('UTC',9*3600,epoch(2028,1,31),monthday=31),epoch(2028,2,29))
+        self.assertEqual(daily_next('UTC',9*3600,epoch(2028,2,29),monthday=31),epoch(2028,3,31))
+        try:daily_zone('America/New_York')
+        except ValueError:self.skipTest('IANA timezone data unavailable')
+        self.assertEqual(daily_next('America/New_York',9*3600,epoch(2026,3,1,14),weekday=6),epoch(2026,3,8,13))
+        self.assertEqual(daily_next('America/New_York',2*3600+1800,epoch(2026,3,1,8),weekday=6),epoch(2026,3,15,6)+1800)
+
+    def test_conversational_weekly_monthly_intent_and_named_day(self):
+        from deepthort_local.scheduled_tasks_dialog import conversation_intent
+        self.assertEqual(conversation_intent('Review reports every Monday at 9 AM'),
+                         {'task':'Review reports','phrase':'Monday at 9 AM','interval_seconds':None,'wall_clock':'weekly','weekday':0})
+        self.assertEqual(conversation_intent('Review reports monthly starting 31 January at 9 AM')['wall_clock'],'monthly')
+        self.assertEqual(conversation_intent('Review reports every week')['wall_clock'],'weekly')
+        self.assertEqual(conversation_intent('Review reports every 2 weeks')['interval_seconds'],1209600)
+
+    def test_conversation_creates_weekly_and_monthly_schedule(self):
+        from datetime import datetime,timezone
+        from unittest.mock import Mock,patch
+        from deepthort_local.scheduled_tasks_dialog import offer_from_chat
+        app=Mock();app.attachments=[];app.imported_spec_source=None
+        app._project_key.return_value='p';app.current_chat='c';app.chats.list.return_value=[('c','Chat')]
+        app.scheduled_tasks=self.s
+        base=int(datetime(2026,12,1,tzinfo=timezone.utc).timestamp())
+        for prompt,phrase,day,weekday,monthday in (
+            ('Review reports every Monday at 9 AM','Monday at 9 AM',7,0,None),
+            ('Review reports monthly starting 31 December at 9 AM','31 December at 9 AM',31,None,31)):
+            local=datetime(2026,12,day,9,tzinfo=timezone.utc)
+            observed={'due_utc':int(local.timestamp()),'local_iso':local.isoformat(),
+                      'zone':'UTC','base_utc':base,'phrase':phrase}
+            with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=base), \
+                 patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',return_value='UTC'), \
+                 patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+                 patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=True):
+                self.assertTrue(offer_from_chat(app,prompt))
+            row=next(row for row in self.s.rows('p','c') if row['original_request']==prompt)
+            self.assertEqual((row['local_weekday'],row['local_monthday'],row['remaining_runs']),(weekday,monthday,-1))
