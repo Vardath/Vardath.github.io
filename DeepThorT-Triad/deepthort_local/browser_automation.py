@@ -121,16 +121,21 @@ def review(root,source,output,exclude=()):
 
 def execute(root,plan):
     s,dst,rows=validate(root,plan)
-    from deepthort_local.intelligence_plugins import installed
+    from deepthort_local.triad_profiles import runtime_path
     from deepthort_local.intelligence_runtime import invoke
     r=None
-    if installed():
+    # The independent dispatcher determines library readiness. Avoid a
+    # disposable launch only if the private interpreter itself is absent.
+    if runtime_path().is_file():
         try:
             with native_connection(plan,dst.parent,yield_endpoint=True) as (port,path):
                 observed=invoke('--browser-form-replay',{'port':port,'path':path,'rows':rows},timeout=45)
                 if (observed.get('backend')!='playwright' or observed.get('controls_filled')!=len(rows)
                         or observed.get('dom_values_verified') is not True or observed.get('submitted') is not False
-                        or observed.get('accessible_labels_verified') is not True):
+                        or observed.get('accessible_labels_verified') is not True
+                        or observed.get('native_browser_input_used') is not True
+                        or observed.get('live_website_filled') is not False
+                        or observed.get('external_site_tested') is not False):
                     raise ValueError('Playwright receipt mismatch')
             r=observed
         except (ValueError,RuntimeError,OSError):
