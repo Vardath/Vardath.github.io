@@ -78,6 +78,47 @@ def observed_typed_artifact(state_root, action):
             if snapshot_file(dest)['expected']==sha:
                 evidence['state']='artifact_bytes_match_receipt'
         except (OSError,ValueError):pass
+        if (module=='knowledge_graph' and evidence['state']=='artifact_bytes_match_receipt'
+                and status=='knowledge_graph_structure_verified' and schema=='janus-knowledge-graph-result-v1'):
+            # The graph is a reviewed conditional result, not model instructions.
+            # Read the exact published bytes, and never replay native reasoning.
+            from .typed_project_tool import exact, MAX_OUTPUT
+            graph_evidence={'state':'graph_evidence_unavailable','claims_verified':False,'authority':False}
+            try:
+                graph=strict_json(exact(dest,{'expected':sha},MAX_OUTPUT).decode('utf-8'))
+                if (graph['schema']!=schema or graph['claims_verified'] is not False
+                        or graph['authority'] is not False):
+                    raise ValueError('Unexpected graph artifact')
+                doc=path_for(root,graph['document'],exclusions(plan['exclude']),
+                             {'.txt','.md','.rst','.adoc'},exists=True)
+                source_guard=plan['guards'][1]
+                if (source_guard not in guards or source_guard['expected']!=graph['document_sha256']
+                        or snapshot_file(doc)!=source_guard):
+                    raise ValueError('Graph source changed')
+                # Only host-produced result fields and identifiers, never
+                # quoted document text, labels, predicates or freeform prose.
+                graph_evidence['state']='conditional_graph_results'
+                graph_evidence['document_sha256']=graph['document_sha256']
+                graph_evidence['node_count']=len(graph['nodes'])
+                graph_evidence['edge_count']=len(graph['edges'])
+                if 'relationship_analysis' in graph:
+                    a=graph['relationship_analysis']
+                    graph_evidence['relationship']={k:a[k] for k in
+                        ('status','source','target','path','reachable','acyclic','path_edge_ids','independent_structure_checked')}
+                if 'semantic_analysis' in graph:
+                    a=graph['semantic_analysis']
+                    graph_evidence['semantic']={k:a[k] for k in
+                        ('status','source','target','assumptions','premise_edge_ids')}
+                if 'constraint_analysis' in graph:
+                    a=graph['constraint_analysis']
+                    graph_evidence['constraints']={'conforms':a['conforms'],
+                        'violations':a['violations'],'premises':[
+                            {k:p[k] for k in ('rule_id','source_node_id','observed_edge_ids',
+                                'observed_target_count','target_kind_mismatch_ids','violations')}
+                            for p in a['premise_receipts']]}
+            except (OSError,ValueError,TypeError,KeyError,IndexError,UnicodeError,RecursionError):
+                graph_evidence={'state':'graph_evidence_unavailable','claims_verified':False,'authority':False}
+            evidence['graph_observation']=graph_evidence
         for key in ('visual_render_verified','formula_values_recalculated','source_unchanged',
                     'inference_verified','claims_verified','architecture_converted'):
             if type(receipt.get(key)) is bool:evidence[key]=receipt[key]

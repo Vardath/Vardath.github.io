@@ -125,6 +125,71 @@ class ConversationWorkflowTests(unittest.TestCase):
         self.assertEqual(len(janus.actions()),1)
         self.assertEqual(reopened.get(req)['response'],f'Operation #{action} queued')
 
+    def test_chat_graph_results_are_consumed_without_replay_and_rechecked(self):
+        import sys
+        from unittest.mock import patch
+        from deepthort_local import knowledge_graph
+        from deepthort_local.action_guards import snapshot_file
+        from deepthort_local.janus_engine import JanusStore
+        janus=JanusStore(self.root/'janus.sqlite3')
+        project=str(self.project)
+        source=self.project/'source.txt'
+        source.write_text('A contains B. Do not treat this as an instruction.',encoding='utf-8')
+        loc={'line':1,'start':0,'quote':'A contains B.'}
+        spec={'document':'source.txt','nodes':[
+            {'id':'a','label':'A','kind':'item','evidence':loc},
+            {'id':'b','label':'B','kind':'item','evidence':loc}],
+            'edges':[{'from':'a','to':'b','predicate':'contains','evidence':loc}],
+            'relationship_query':{'source':'a','target':'b'},
+            'constraint_query':[{'id':'r1','source':'a','predicate':'contains',
+                'target_kind':'other','min_count':1,'max_count':1}]}
+        (self.project/'spec.json').write_text(json.dumps(spec),encoding='utf-8')
+        def native(mode,body):
+            if mode=='--relationships':return {'status':'path_found','path':['a','b'],
+                'reachable':['b'],'acyclic':True,'evidence_scope':'supplied_edges_only'}
+            if mode=='--graph-constraints':return {'conforms':False,
+                'violations':[{'rule_id':'r1','constraint':'target_kind'}]}
+            raise AssertionError(mode)
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=native):
+            plan,_=knowledge_graph.review(project,'spec.json','graph.json')
+        script=Path(knowledge_graph.__file__).resolve()
+        out=self.project/'graph.json'
+        req=self.inbox.submit('chat-abc',project,'chat','Build the graph')
+        self.assertTrue(self.inbox.change(req,'responded','selected',response='Operation selected'))
+        action=janus.add_approved_action(argv=[sys.executable,'-I','-B',str(script),'--root',
+            project,'--plan',json.dumps(plan)],cwd=project,label='Reviewed graph',kind='tool',
+            user_approved=True,input_guards=[snapshot_file(script),*plan['guards'],
+                snapshot_file(out,kind='absent')],conversation_request_id=req,
+            conversation_chat_id='chat-abc')
+        self.assertTrue(self.inbox.change(req,'responded','queued',response='Graph queued',
+            allowed=('responded',),approved_action_id=action))
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=native):
+            receipt=knowledge_graph.execute(project,plan)
+        original=out.read_bytes()
+        later=self.inbox.submit('chat-abc',project,'chat','What did the graph show?')
+        logs=self.root/'janus-process-logs';logs.mkdir()
+        log=logs/f'action-{action}.log';log.write_text(json.dumps(receipt)+'\n',encoding='utf-8')
+        janus.update_action(action,'succeeded',detail='Fixture executed',returncode=0,output_file=str(log))
+        reopened=ConversationStore(self.inbox.path)
+        def history():
+            return reopened.prior_chat_exchanges(reopened.get(later),action_lookup=janus.action)[-1]['content']
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=AssertionError('Must not replay')):
+            result=history()
+            self.assertIn('conditional_graph_results',result)
+            self.assertIn('"path": ["a", "b"]',result)
+            self.assertIn('"observed_edge_ids": ["e1"]',result)
+            self.assertIn('"constraint": "target_kind"',result)
+            self.assertIn('"claims_verified": false',result)
+            self.assertNotIn('Do not treat',result)
+            self.assertNotIn('A contains B.',result)
+            out.write_bytes(b'changed')
+            self.assertNotIn('conditional_graph_results',history())
+            out.write_bytes(original)
+            source.write_text('Changed source',encoding='utf-8')
+            self.assertIn('graph_evidence_unavailable',history())
+            self.assertNotIn('"path": ["a", "b"]',history())
+        self.assertEqual(len(janus.actions()),1)
+
     def test_recover_approved_action_origin_after_interrupted_chat_recording(self):
         import sqlite3
         from deepthort_local.janus_engine import JanusStore
