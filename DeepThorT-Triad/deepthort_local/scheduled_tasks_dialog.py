@@ -4,7 +4,10 @@ import time
 import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
-from .scheduled_tasks import utc_stamp,MAX_DELAY,MIN_INTERVAL,MAX_OCCURRENCES
+from .scheduled_tasks import utc_stamp,MAX_DELAY,MIN_INTERVAL,MAX_OCCURRENCES,INDEFINITE,PAGE_SIZE
+
+def remaining_label(value):
+    return 'Until cancelled' if value==INDEFINITE else str(value)
 
 def show(app):
     project=app._project_key();chat=app.current_chat
@@ -19,23 +22,34 @@ def show(app):
         tree.heading(key,text=label);tree.column(key,width=width,stretch=key=='prompt')
     tree.pack(fill='both',expand=True,padx=8,pady=6)
     details=tk.Text(dialog,height=5,wrap='word',state='disabled');details.pack(fill='x',padx=8,pady=4)
+    page=0;visible=[]
     def refresh():
+        nonlocal page,visible
+        visible=store.rows(project,chat,offset=page*PAGE_SIZE)
+        if not visible and page:
+            page-=1;visible=store.rows(project,chat,offset=page*PAGE_SIZE)
         tree.delete(*tree.get_children())
-        for row in store.rows(project,chat):
+        for row in visible:
             tree.insert('','end',iid=str(row['id']),values=(utc_stamp(row['due_utc']),row['state'],
-                row['remaining_runs'] if row['state']=='scheduled' else '',row['request_id'] or '',row['prompt'][:100].replace('\n',' ')))
+                remaining_label(row['remaining_runs']) if row['state']=='scheduled' else '',row['request_id'] or '',row['prompt'][:100].replace('\n',' ')))
+        page_label.configure(text=f'Page {page+1}')
+        prev_button.configure(state='normal' if page else 'disabled')
+        next_button.configure(state='normal' if len(visible)==PAGE_SIZE else 'disabled')
+    def turn_page(delta):
+        nonlocal page
+        page=max(0,page+delta);refresh()
     def select(_=None):
         sel=tree.selection()
-        row=next((r for r in store.rows(project,chat) if sel and str(r['id'])==sel[0]),None)
+        row=next((r for r in visible if sel and str(r['id'])==sel[0]),None)
         details.configure(state='normal');details.delete('1.0','end')
         if row:
             details.insert('1.0',row['prompt'])
             if row['interval_seconds']:
-                details.insert('end',f"\n\nCadence: {row['interval_seconds']//60} minutes; admitted: {row['released_count']}; remaining: {row['remaining_runs']}.")
+                details.insert('end',f"\n\nCadence: {row['interval_seconds']//60} minutes; admitted: {row['released_count']}; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['calendar_months'] is not None:
-                details.insert('end',f"\n\nCalendar cadence: every {row['calendar_months']} month(s), anchored to {utc_stamp(row['calendar_anchor_utc'])}; remaining: {row['remaining_runs']}.")
+                details.insert('end',f"\n\nCalendar cadence: every {row['calendar_months']} month(s), anchored to {utc_stamp(row['calendar_anchor_utc'])}; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['cron_expression'] is not None:
-                details.insert('end',f"\n\nUTC cron: {row['cron_expression']}; remaining: {row['remaining_runs']}.")
+                details.insert('end',f"\n\nUTC cron: {row['cron_expression']}; remaining: {remaining_label(row['remaining_runs'])}.")
             for occurrence in store.occurrences(row['id'],project,chat)[:5]:
                 details.insert('end',f"\n{utc_stamp(occurrence['released_utc'])}: request #{occurrence['request_id']} [{occurrence['request_state'] or 'missing'}]")
         details.configure(state='disabled')
@@ -69,8 +83,8 @@ def show(app):
             if raw.isascii() and raw.isdecimal():
                 try:minutes=int(raw)
                 except ValueError:minutes=0
-                if not 1<=minutes<=MAX_DELAY//60:
-                    messagebox.showwarning('Invalid delay','Choose a future delay within the existing schedule horizon.',parent=dialog);return
+                if not 1<=minutes<=(MAX_DELAY-int(time.time()))//60:
+                    messagebox.showwarning('Invalid delay','Choose a representable future UTC time.',parent=dialog);return
             else:
                 from .intelligence_temporal import preview
                 zone=simpledialog.askstring('Timezone','Enter local, UTC, or an IANA timezone such as Australia/Brisbane:',initialvalue='local',parent=dialog)
@@ -80,25 +94,30 @@ def show(app):
                     messagebox.showwarning('Date interpretation unavailable',str(exc),parent=dialog);return
                 due=interpretation['due_utc']
             if recurring:
-                every=simpledialog.askinteger('Repeat interval','Minutes between scheduled requests (15–525600):',
+                every=simpledialog.askinteger('Repeat interval','Minutes between scheduled requests (at least 1):',
                     minvalue=MIN_INTERVAL//60,maxvalue=MAX_DELAY//60,parent=dialog)
                 if every is None:return
                 interval=every*60
         if recurring or monthly or cron:
-            occurrences=simpledialog.askinteger('Occurrence limit','Maximum actual requests (2–1000):',
-                minvalue=2,maxvalue=MAX_OCCURRENCES,parent=dialog)
-            if occurrences is None:return
+            forever=messagebox.askyesnocancel('Recurrence duration','Repeat until cancelled? Choose No to enter a finite count.',parent=dialog)
+            if forever is None:return
+            if forever:occurrences=None
+            else:
+                occurrences=simpledialog.askinteger('Occurrence limit','Maximum actual requests (at least 2):',
+                    minvalue=2,maxvalue=MAX_OCCURRENCES,parent=dialog)
+                if occurrences is None:return
         now=int(time.time())
         if cron:
             try:due=verified_next(expression,now)
             except (ValueError,OSError) as exc:
                 messagebox.showwarning('Cron calculation unavailable',str(exc),parent=dialog);return
         elif not monthly and interpretation is None:due=now+minutes*60
-        cadence=(f'Repeat every {interval//60} minutes, up to {occurrences} actual requests. Missed intervals are coalesced; never overlap pending requests. A failed or cancelled previous request stops recurrence.' if recurring else 'One-time request.')
+        duration='until cancelled' if occurrences is None else f'up to {occurrences} actual requests'
+        cadence=(f'Repeat every {interval//60} minutes, {duration}. Missed intervals are coalesced; never overlap pending requests. A failed or cancelled previous request stops recurrence.' if recurring else 'One-time request.')
         if monthly:
-            cadence=f'Repeat every {months} calendar month(s) in UTC, on the original day or the last day of a shorter month, for up to {occurrences} actual requests. Missed occurrences are coalesced; no overlapping requests. A failed or cancelled previous request stops recurrence.'
+            cadence=f'Repeat every {months} calendar month(s) in UTC, on the original day or the last day of a shorter month, {duration}. Missed occurrences are coalesced; no overlapping requests. A failed or cancelled previous request stops recurrence.'
         if cron:
-            cadence=f'UTC cron: {expression}; up to {occurrences} actual requests. Missed occurrences are coalesced, requests never overlap, and a failed or cancelled request stops recurrence.'
+            cadence=f'UTC cron: {expression}; {duration}. Missed occurrences are coalesced, requests never overlap, and a failed or cancelled request stops recurrence.'
         local_preview='' if interpretation is None else f"Interpreted '{interpretation['phrase']}' as {interpretation['local_iso']} ({interpretation['zone']}).\n"
         if not messagebox.askyesno('Confirm schedule',
             f'{local_preview}First due: {utc_stamp(due)}\n{cadence}\n\nSubmit this exact conversation request when dispatch is available?\n\n{prompt}\n\nNo build or tool execution is approved.',parent=dialog):return
@@ -117,4 +136,8 @@ def show(app):
     bar=ttk.Frame(dialog);bar.pack(fill='x',padx=8,pady=8)
     for label,action in (('One-time…',add),('Recurring…',lambda:add(True)),('Calendar monthly…',lambda:add(monthly=True)),('UTC cron…',lambda:add(cron=True)),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
         ttk.Button(bar,text=label,command=action).pack(side='left',padx=3)
+    paging=ttk.Frame(dialog);paging.pack(fill='x',padx=8,pady=4)
+    prev_button=ttk.Button(paging,text='Previous page',command=lambda:turn_page(-1));prev_button.pack(side='left')
+    page_label=ttk.Label(paging,text='Page 1');page_label.pack(side='left',padx=8)
+    next_button=ttk.Button(paging,text='Next page',command=lambda:turn_page(1));next_button.pack(side='left')
     refresh();dialog.grab_set();app.wait_window(dialog)

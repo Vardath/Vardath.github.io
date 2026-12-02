@@ -37,7 +37,7 @@ class ScheduleTests(unittest.TestCase):
         self.assertIsNone(self.s.release_due('p',['c','other'],now=200,enabled=True))
         self.assertIsNotNone(self.s.release_due('q',['c'],now=200,enabled=True))
     def test_validation_and_authority(self):
-        for due in (99,100,100+366*86400,True):
+        for due in (99,100,253402300800,True):
             with self.assertRaises(ValueError):self.create(due=due)
         with self.assertRaises(ValueError):self.s.create('p','c','run',110,now=100)
         with self.assertRaises(ValueError):self.create(prompt=' ')
@@ -60,3 +60,19 @@ class ScheduleTests(unittest.TestCase):
             with patch('deepthort_local.intelligence_runtime.invoke',return_value=bad):
                 with self.assertRaises(ValueError):preview(phrase,base,'Australia/Brisbane')
         self.assertEqual(self.s.rows('p','c'),[])
+
+
+    def test_schedule_count_and_future_horizon_not_arbitrarily_limited(self):
+        from deepthort_local.scheduled_tasks import PAGE_SIZE
+        for _ in range(140):self.create(due=100+400*86400)
+        first=self.s.rows('p','c')
+        second=self.s.rows('p','c',offset=PAGE_SIZE)
+        self.assertEqual(len(first)+len(second),140)
+        self.assertFalse({x['id'] for x in first}&{x['id'] for x in second})
+        self.assertIsNotNone(self.s.release_due('p',['c'],now=100+400*86400,enabled=True))
+
+    def test_old_closed_chats_do_not_hide_eligible_schedule(self):
+        for i in range(140):self.create(chat='closed',due=110+i)
+        target=self.create(chat='open',due=300)
+        receipt=self.s.release_due('p',['open'],now=400,enabled=True)
+        self.assertEqual(receipt['schedule_id'],target)
