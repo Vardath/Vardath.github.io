@@ -16,11 +16,12 @@ from deepthort_local.win_cpu_cap import run_capped,MAX_CPU_PERCENT,MAX_RAM_PERCE
 def require(condition,label):
     if not condition:raise RuntimeError(label)
 
-def inner():
+def inner(report_path):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.intelligence_runtime import invoke
     from deepthort_local.intelligence_mode_receipts import receipt_path,load
     from deepthort_local.intelligence_google import listing_path,checked
+    from deepthort_local.intelligence_calendar import parse_utc_due
     from deepthort_local.intelligence_mode_readiness import installation_guard
     verify_root_cap()
     marker=ROOT/'runtime/openvino-verified.json'
@@ -36,12 +37,20 @@ def inner():
         vector={'query':query,'records':[{'id':'same','vector':query},{'id':'other','vector':[0.,1.]}]}
         source='def f(x):\n    a = x\n    return a\n'
         refactor={'source':source,'old':'a','new':'b','locations':[{'line':2,'utf8_column':4},{'line':3,'utf8_column':11}]}
+        anchor=parse_utc_due('2024-01-31 08:00')
+        leap=parse_utc_due('2024-02-29 08:00')
+        cron_after=parse_utc_due('2024-02-02 08:00')
+        cron_due=parse_utc_due('2024-02-05 08:00')
         cases=[
             ('--vector-search',vector,lambda r:[row['id'] for row in r['rows']]==['same','other']),
             ('--unit-conversion',{'value':'2','source':'km','target':'m'},lambda r:r=={'status':'converted','magnitude':2000.0}),
             ('--verify-refactoring',refactor,lambda r:r=={'source':source.replace('    a =','    b =').replace('return a','return b'),'matched':2}),
             ('--google-drive-list-plan',{'folder_id':'root','limit':7},lambda r:checked({'folder_id':'root','limit':7},r).startswith('/files?')),
+            ('--calendar-recurrence',{'anchor':anchor,'after':anchor,'months':1},lambda r:r=={'next_due_utc':leap}),
+            ('--cron-recurrence',{'expression':'0 8 * * 1-5','after':cron_after},lambda r:r=={'next_due_utc':cron_due}),
+            ('--structural-source',{'source':'function real() { return buy(3); }','suffix':'.js'},lambda r:{'name':'buy','line':1} in r['references']),
         ]
+        timings={}
         for mode,data,check in cases:
             path=receipt_path(ROOT,mode)
             require(not path.exists(),'Unexpected pre-existing mode receipt')
@@ -55,7 +64,7 @@ def inner():
             require(check(invoke(mode,data,timeout=90)),'Reused native result mismatch: '+mode)
             reused=time.monotonic()-start
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
-            print(f'Capped independent dispatch {mode}: first={first:.3f}s reuse={reused:.3f}s',flush=True)
+            timings[mode]={'first_seconds':first,'reuse_seconds':reused}
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
         try:invoke('--rules',{})
         except ValueError as error:require('Install Dependencies' in str(error),'Unexpected unconverted-mode error')
@@ -65,7 +74,7 @@ def inner():
             except ValueError:pass
             else:raise RuntimeError('Fallback ran during exclusive installation lock')
         require(not aggregate.exists(),'Independent verification fabricated aggregate receipt')
-        print('Actual capped independent fallback and Google consumer verified without aggregate receipt',flush=True)
+        report_path.write_text(json.dumps({'status':'passed','timings':timings,'google_consumer':True,'aggregate_absent':True,'contention_verified':True}),encoding='utf-8')
     finally:
         marker.unlink(missing_ok=True)
         if receipts.exists():shutil.rmtree(receipts)
@@ -73,8 +82,25 @@ def inner():
 if __name__=='__main__':
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':
         raise SystemExit('This fixture requires disposable Windows GitHub Actions workspace')
-    if sys.argv[1:]==['--inside']:inner()
+    if len(sys.argv)==3 and sys.argv[1]=='--inside':
+        inner(Path(sys.argv[2]))
     elif sys.argv[1:]==[]:
-        raise SystemExit(run_capped([sys.executable,str(Path(__file__).resolve()),'--inside'],
-                                    cwd=str(ROOT),percent=MAX_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT))
+        import tempfile
+        import math
+        from deepthort_local.intelligence_mode_identity import ROOTS
+        with tempfile.TemporaryDirectory() as directory:
+            report=Path(directory)/'native-fallback.json'
+            code=run_capped([sys.executable,str(Path(__file__).resolve()),'--inside',str(report)],
+                            cwd=str(ROOT),percent=MAX_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT)
+            if code:raise SystemExit(code)
+            result=json.loads(report.read_text('utf-8'))
+            require(result.get('status')=='passed' and result.get('google_consumer') is True
+                    and result.get('aggregate_absent') is True and result.get('contention_verified') is True,
+                    'Missing capped native success evidence')
+            timings=result.get('timings',{})
+            require(set(timings)==set(ROOTS),'Incomplete capped native mode evidence')
+            for mode,timing in sorted(timings.items()):
+                require(set(timing)=={'first_seconds','reuse_seconds'} and all(type(v) in (int,float) and math.isfinite(v) and v>=0 for v in timing.values()),'Invalid elapsed time evidence')
+                print(f"Capped independent dispatch {mode}: first={timing['first_seconds']:.3f}s reuse={timing['reuse_seconds']:.3f}s",flush=True)
+            print('Actual capped independent fallback and Google consumer verified without aggregate receipt',flush=True)
     else:raise SystemExit('Unexpected fixture arguments')

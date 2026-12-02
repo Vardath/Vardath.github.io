@@ -25,3 +25,21 @@ class IndependentFixtureTests(unittest.TestCase):
         with patch('deepthort_local.intelligence_refactoring.solve',return_value={'source':'wrong','matched':2}):
             with self.assertRaisesRegex(RuntimeError,'disagrees'):
                 fixtures.run_fixture('--verify-refactoring')
+
+    def test_profile_registries_agree(self):
+        from deepthort_local.intelligence_mode_identity import ROOTS
+        from deepthort_local.intelligence_mode_receipts import SOURCES
+        self.assertEqual(set(fixtures.MODES),set(ROOTS))
+        self.assertEqual(set(SOURCES),set(ROOTS))
+        with patch.object(fixtures,'calendar') as calendar, patch.object(fixtures,'cron') as cron, patch.object(fixtures,'structural') as structural:
+            for mode in ('--calendar-recurrence','--cron-recurrence','--structural-source'):
+                self.assertEqual(fixtures.run_fixture(mode)['status'],'passed')
+            calendar.assert_called_once_with()
+            cron.assert_called_once_with()
+            structural.assert_called_once_with()
+
+    def test_calendar_and_cron_disagreement_rejected(self):
+        with patch('deepthort_local.intelligence_calendar.solve',return_value={'next_due_utc':0}):
+            with self.assertRaisesRegex(RuntimeError,'disagrees'):fixtures.run_fixture('--calendar-recurrence')
+        with patch('deepthort_local.intelligence_cron.solve',return_value={'next_due_utc':0}):
+            with self.assertRaisesRegex(RuntimeError,'disagrees'):fixtures.run_fixture('--cron-recurrence')

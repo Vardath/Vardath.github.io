@@ -13,6 +13,9 @@ ROOTS={
     '--unit-conversion':('pint','flexcache','flexparser','platformdirs'),
     '--vector-search':('sqlite-vec',),
     '--google-drive-list-plan':('google-api-python-client',),
+    '--calendar-recurrence':('python-dateutil',),
+    '--cron-recurrence':('croniter',),
+    '--structural-source':('ast-grep-py',),
 }
 HASH=re.compile(r'[0-9a-f]{64}')
 
