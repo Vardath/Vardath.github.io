@@ -1,6 +1,6 @@
 """Durable one-shot and recurring conversations, not preapproved executable jobs."""
 from __future__ import annotations
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta,time as wall_time
 import time
 import json
 from .flight_recorder import record
@@ -29,6 +29,59 @@ def clock(now):
     if type(now) is not int or now<0:raise ValueError('Invalid schedule clock')
     return now
 
+def daily_zone(key):
+    """Read a named IANA zone without depending on the changing OS local zone."""
+    import re
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    if not isinstance(key,str) or not re.fullmatch(r'[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*',key):
+        raise ValueError('Invalid IANA schedule timezone')
+    if key=='UTC':return timezone.utc
+    try:return ZoneInfo(key)
+    except ZoneInfoNotFoundError:
+        # Windows desktop Python may not have its own tzdata. Reuse the
+        # existing pinned tzdata in the private, leased intelligence runtime.
+        from .triad_profiles import runtime_path
+        from .intelligence_mode_readiness import runtime_read_guard
+        from .triad_profiles import ROOT
+        import os
+        runtime=runtime_path().parent.parent
+        site=(runtime/'Lib'/'site-packages' if os.name=='nt' else
+              runtime/'lib'/('python'+str(__import__('sys').version_info.major)+'.'+str(__import__('sys').version_info.minor))/'site-packages')
+        base=site/'tzdata'/'zoneinfo'
+        try:
+            with runtime_read_guard(ROOT):
+                target=base.joinpath(*key.split('/'))
+                if not target.resolve().is_relative_to(base.resolve()):
+                    raise ValueError('Invalid timezone data path')
+                with target.open('rb') as stream:return ZoneInfo.from_file(stream,key=key)
+        except (OSError,ValueError,RuntimeError) as exc:
+            raise ValueError('Timezone unavailable; check installed intelligence dependencies: '+key) from exc
+
+def daily_candidate(day,seconds,zone):
+    if type(seconds) is not int or not 0<=seconds<86400:
+        raise ValueError('Invalid local daily wall time')
+    wall=datetime.combine(day,wall_time(seconds//3600,seconds//60%60,seconds%60))
+    epochs=set()
+    for fold in (0,1):
+        epoch=int(wall.replace(tzinfo=zone,fold=fold).timestamp())
+        if datetime.fromtimestamp(epoch,timezone.utc).astimezone(zone).replace(tzinfo=None)==wall:
+            epochs.add(epoch)
+    # A missing or repeated time is not silently guessed or run twice.
+    return next(iter(epochs)) if len(epochs)==1 else None
+
+def daily_next(key,seconds,after):
+    zone=daily_zone(key)
+    day=datetime.fromtimestamp(after,timezone.utc).astimezone(zone).date()
+    while True:
+        candidate=daily_candidate(day,seconds,zone)
+        if candidate is not None and candidate>after:return candidate
+        day+=timedelta(days=1)
+
+def daily_matches(key,seconds,due):
+    zone=daily_zone(key)
+    day=datetime.fromtimestamp(due,timezone.utc).astimezone(zone).date()
+    return daily_candidate(day,seconds,zone)==due
+
 class ScheduledTasks:
     def __init__(self,conversations):
         self.conversations=conversations
@@ -45,7 +98,7 @@ class ScheduledTasks:
                                    ('released_count','INTEGER NOT NULL DEFAULT 0'),
                                    ('calendar_months','INTEGER'),('calendar_anchor_utc','INTEGER'),('cron_expression','TEXT'),
                                    ('pause_reason','TEXT'),('acknowledged_request_id','INTEGER'),
-                                   ('original_request','TEXT'),('time_interpretation','TEXT')):
+                                   ('original_request','TEXT'),('time_interpretation','TEXT'),('daily_zone','TEXT'),('daily_seconds','INTEGER')):
                 if col not in cols:db.execute('ALTER TABLE scheduled_conversations_v1 ADD COLUMN '+col+' '+definition)
             db.execute("UPDATE scheduled_conversations_v1 SET remaining_runs=0,released_count=1 WHERE state='released' AND interval_seconds IS NULL AND calendar_months IS NULL AND cron_expression IS NULL AND released_count=0")
             db.execute("""CREATE TABLE IF NOT EXISTS scheduled_occurrences_v1 (
@@ -57,7 +110,7 @@ class ScheduledTasks:
             db.execute("""CREATE INDEX IF NOT EXISTS scheduled_conversations_due_v1
                 ON scheduled_conversations_v1(project,state,due_utc,id)""")
 
-    def create(self,project,chat_id,prompt,due_utc,*,now=None,user_approved=False,interval_seconds=None,occurrences=1,calendar_months=None,cron_expression=None,original_request=None,time_interpretation=None):
+    def create(self,project,chat_id,prompt,due_utc,*,now=None,user_approved=False,interval_seconds=None,occurrences=1,calendar_months=None,cron_expression=None,original_request=None,time_interpretation=None,local_daily=False):
         now=clock(now)
         if user_approved is not True:raise ValueError('Explicit user approval is required')
         if not isinstance(project,str) or not project or not isinstance(chat_id,str) or not chat_id:
@@ -76,7 +129,17 @@ class ScheduledTasks:
                                             time_interpretation['zone'],time_interpretation)
             except (KeyError,TypeError) as exc:raise ValueError('Invalid scheduling time evidence') from exc
             if time_interpretation['due_utc']!=due_utc:raise ValueError('Confirmed time does not match schedule due')
-        if cron_expression is not None:
+        key=None;seconds=None
+        if type(local_daily) is not bool:raise ValueError('Invalid daily recurrence flag')
+        if local_daily:
+            if any(x is not None for x in (interval_seconds,calendar_months,cron_expression)) or not recurring_count(occurrences) or time_interpretation is None:
+                raise ValueError('Daily recurrence requires confirmed local time and no other cadence')
+            key=time_interpretation['zone']
+            local=datetime.fromisoformat(time_interpretation['local_iso'])
+            seconds=local.hour*3600+local.minute*60+local.second
+            if not daily_matches(key,seconds,due_utc):raise ValueError('First due must be an unambiguous time in the selected timezone')
+            daily_next(key,seconds,due_utc)
+        elif cron_expression is not None:
             if calendar_months is not None or interval_seconds is not None or not recurring_count(occurrences):
                 raise ValueError('Cron recurrence requires two or more occurrences or indefinite recurrence and no other cadence')
             from .intelligence_cron import canonical,verified_next
@@ -97,10 +160,10 @@ class ScheduledTasks:
             raise ValueError('Recurring schedules require a representable interval of at least one minute and a finite or indefinite recurrence')
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
-            n=db.execute("""INSERT INTO scheduled_conversations_v1(project,chat_id,prompt,due_utc,created_utc,updated_utc,interval_seconds,remaining_runs,calendar_months,calendar_anchor_utc,cron_expression,original_request,time_interpretation)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",(project,chat_id,prompt,due_utc,now,now,interval_seconds,INDEFINITE if occurrences is None else occurrences,calendar_months,
+            n=db.execute("""INSERT INTO scheduled_conversations_v1(project,chat_id,prompt,due_utc,created_utc,updated_utc,interval_seconds,remaining_runs,calendar_months,calendar_anchor_utc,cron_expression,original_request,time_interpretation,daily_zone,daily_seconds)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(project,chat_id,prompt,due_utc,now,now,interval_seconds,INDEFINITE if occurrences is None else occurrences,calendar_months,
                                                due_utc if calendar_months is not None else None,cron_expression,original_request,
-                                               json.dumps(time_interpretation,ensure_ascii=False) if time_interpretation else None)).lastrowid
+                                               json.dumps(time_interpretation,ensure_ascii=False) if time_interpretation else None,key,seconds)).lastrowid
         return n
 
     def rows(self,project,chat_id,*,offset=0):
@@ -163,6 +226,8 @@ class ScheduledTasks:
             latest=db.execute('SELECT max(due_utc) FROM scheduled_occurrences_v1 WHERE schedule_id=?',(ident,)).fetchone()[0]
             if latest is not None and due_utc<=latest:raise ValueError('Next due must follow the last released occurrence')
             interval=row['interval_seconds'];months=row['calendar_months'];cron=row['cron_expression']
+            if row['daily_zone'] is not None and not daily_matches(row['daily_zone'],row['daily_seconds'],due_utc):
+                raise ValueError('Next due must match the existing unambiguous local daily cadence')
             if interval is not None and not valid_time(due_utc+interval):
                 raise ValueError('Next interval outside supported UTC time')
             if months is not None:
@@ -217,12 +282,18 @@ class ScheduledTasks:
             remaining=INDEFINITE if count==INDEFINITE else count-1
             months=row['calendar_months'];anchor=row['calendar_anchor_utc']
             cron=row['cron_expression']
-            cadences=sum(x is not None for x in (interval,months,cron))
+            key=row['daily_zone'];seconds=row['daily_seconds']
+            cadences=sum(x is not None for x in (interval,months,cron,key))
             if (type(count) is not int or (count!=INDEFINITE and count<1)
                     or (cadences==0 and remaining!=0) or cadences>1):
                 raise RuntimeError('Invalid persisted recurrence state')
             # Keep the original cadence. Never enqueue a burst for missed intervals.
-            if cron is not None and remaining:
+            if key is not None and remaining:
+                try:next_due=daily_next(key,seconds,now)
+                except (ValueError,OSError,RuntimeError,OverflowError):
+                    db.execute("UPDATE scheduled_conversations_v1 SET pause_reason='daily_timezone_unavailable',updated_utc=? WHERE id=?",(now,row['id']))
+                    return None
+            elif cron is not None and remaining:
                 from .intelligence_cron import expected as next_cron
                 next_due=next_cron(cron,now)
             elif months is not None and remaining:
