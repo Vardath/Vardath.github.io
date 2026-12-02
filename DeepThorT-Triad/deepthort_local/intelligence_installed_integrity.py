@@ -39,6 +39,15 @@ def verify_distribution(distribution,environment):
     if not isinstance(record,str) or not record.strip():
         issues.append({'status':'missing_record'});return result('inconsistent')
     record_sha=hashlib.sha256(record.encode('utf-8')).hexdigest()
+    # Standard PathDistribution metadata points to the distribution's actual
+    # dist-info directory. Do not accept a different package's RECORD as self.
+    metadata_path=getattr(distribution,'_path',None)
+    expected_record=None
+    if metadata_path is not None:
+        expected_record=Path(metadata_path,'RECORD').resolve()
+        if not expected_record.is_relative_to(environment):
+            issues.append({'status':'outside_private_environment'})
+            return result('inconsistent',record_sha)
     def check_row(row):
         nonlocal verified,bytecode,record_rows
         if len(row)!=3:raise ValueError('invalid_record_row')
@@ -63,6 +72,8 @@ def verify_distribution(distribution,environment):
             if length:raise ValueError('unhashed_record_with_size')
             if logical.name=='RECORD' and len(logical.parts)>1 and logical.parts[-2].endswith('.dist-info'):
                 record_rows+=1
+                if expected_record is not None and resolved!=expected_record:
+                    raise ValueError('wrong_distribution_record')
                 if not resolved.is_file():raise ValueError('missing_record_file')
                 if resolved.read_text(encoding='utf-8')!=record:raise ValueError('record_file_changed')
                 return
@@ -84,7 +95,7 @@ def verify_distribution(distribution,environment):
         if size!=expected_size or actual!=wanted:raise ValueError('installed_hash_mismatch')
         verified+=1
     try:
-        for row in csv.reader(io.StringIO(record,newline=''),strict=True):
+        for row_number,row in enumerate(csv.reader(io.StringIO(record,newline=''),strict=True),1):
             try:check_row(row)
             except (OSError,ValueError,RuntimeError,OverflowError) as error:
                 status=str(error) if type(error) is ValueError else 'file_read_failed'
@@ -92,10 +103,10 @@ def verify_distribution(distribution,environment):
                 issues.append({'status':status if status in {
                     'invalid_record_row','invalid_record_path','outside_private_environment',
                     'redirected_record_path','duplicate_record_path','unhashed_record_with_size',
-                    'missing_record_file','record_file_changed','unexpected_unhashed_file',
+                    'missing_record_file','record_file_changed','wrong_distribution_record','unexpected_unhashed_file',
                     'invalid_record_hash','invalid_record_size','missing_installed_file',
                     'installed_size_mismatch','installed_hash_mismatch'} else 'file_read_failed',
-                    'row':len(seen)})
+                    'row':row_number})
         if record_rows!=1:issues.append({'status':'missing_or_duplicate_record_self_row'})
         if not verified:issues.append({'status':'no_verified_files'})
         if distribution.read_text('RECORD')!=record:issues.append({'status':'record_changed_during_scan'})

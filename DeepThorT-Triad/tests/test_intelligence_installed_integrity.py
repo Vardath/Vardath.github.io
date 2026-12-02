@@ -102,3 +102,17 @@ class InstalledIntegrityTests(unittest.TestCase):
         for modes in ([],['--unknown'],['--vector-search','--vector-search']):
             with self.assertRaises(ValueError):
                 audit_modes(self.root,modes,environment=self.env)
+
+
+    def test_other_distribution_record_cannot_be_self(self):
+        self.dist._path=self.dist.record.parent
+        other=self.base/'different.dist-info'/'RECORD'
+        other.parent.mkdir()
+        self.write(self.hashed,'different.dist-info/RECORD,,')
+        other.write_text(self.dist.record.read_text('utf-8'),'utf-8')
+        self.assertIn('wrong_distribution_record',self.statuses())
+
+    def test_invalid_record_reports_actual_row_number(self):
+        self.write(self.hashed,'malformed',self.self_row)
+        issues=self.scan()['issues']
+        self.assertIn({'status':'invalid_record_row','row':2},issues)
