@@ -99,25 +99,45 @@ class IntelligenceEvaluationTests(unittest.TestCase):
             proc.stdout='{"status":"inconsistent","conflicting_requirements":["unknown"]}'
             self.assertEqual(cycle_evidence(graph,run=run),'')
 
-    def test_z3_cycle_consumer_uses_independent_dispatch_without_aggregate(self):
+    def test_z3_cycle_consumer_delegates_and_checks_evidence(self):
         from pathlib import Path
         import tempfile
         graph={'A':('B',),'B':('A',)}
-        proc=Mock(stdout='{"status":"inconsistent","conflicting_requirements":["R0","R1"]}')
-        run=Mock(return_value=proc)
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            from deepthort_local.triad_profiles import runtime_path
+            response={'status':'inconsistent','conflicting_requirements':['R0','R1']}
+            with (patch('deepthort_local.intelligence_plugins.installed',return_value=False),
+                  patch('deepthort_local.intelligence_runtime.invoke',return_value=response) as invoke):
+                self.assertIn('Z3 identified',cycle_evidence(graph,root=root))
+                invoke.assert_called_once_with('--symbolic',
+                    {'tasks':['A','B'],'requirements':[('R0','B','A'),('R1','A','B')]},
+                    root=root,run=None,timeout=15)
+                invoke.return_value=dict(response,conflicting_requirements=['R0'])
+                self.assertEqual(cycle_evidence(graph,root=root),'')
+                invoke.side_effect=ValueError('native unavailable')
+                self.assertEqual(cycle_evidence(graph,root=root),'')
+
+    def test_z3_independent_dispatch_reports_validated_result(self):
+        from pathlib import Path
+        import tempfile
+        from deepthort_local.intelligence_runtime import invoke
+        from deepthort_local.triad_profiles import runtime_path
+        from deepthort_local.intelligence_mode_identity import ROOTS
+        from types import SimpleNamespace
+        import json
+        expected={'status':'inconsistent','conflicting_requirements':['R0','R1']}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
             exe=runtime_path(root)
             exe.parent.mkdir(parents=True)
             exe.touch()
+            self.assertTrue(exe.is_file())
+            self.assertIn('--symbolic',ROOTS)
+            run=Mock(return_value=SimpleNamespace(stdout=json.dumps(expected)))
             with patch('deepthort_local.intelligence_plugins.installed',return_value=False):
-                self.assertIn('Z3 identified',cycle_evidence(graph,root=root,run=run))
-                self.assertEqual(run.call_args.args[0][-2:],['--independent-mode','--symbolic'])
-                proc.stdout='{"status":"inconsistent","conflicting_requirements":["R0"]}'
-                self.assertEqual(cycle_evidence(graph,root=root,run=run),'')
-                run.side_effect=OSError('native unavailable')
-                self.assertEqual(cycle_evidence(graph,root=root,run=run),'')
+                result=invoke('--symbolic',{'tasks':['A','B'],'requirements':[['R0','B','A'],['R1','A','B']]},root=root,run=run,timeout=15)
+            self.assertEqual(result,expected)
+            self.assertEqual(run.call_args.args[0][-2:],['--independent-mode','--symbolic'])
 
     def test_browser_consumer_attempts_independent_dispatch_and_preserves_fallback(self):
         from contextlib import contextmanager
