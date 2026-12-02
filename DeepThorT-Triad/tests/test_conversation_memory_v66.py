@@ -75,4 +75,14 @@ class RecallTests(unittest.TestCase):
         self.assertIsNone(run_once(self.jobs,select))
         self.assertEqual(advice(self.jobs,self.chats.get(ident)),'')
         self.assertEqual(observations(self.jobs),[])
+    def test_unicode_historical_conversation_candidates_preserve_scope_and_source(self):
+        from deepthort_local.conversation_memory import _candidates
+        old=self.past('same','(general)','Cafe\u0301 Русский हिन्दी 保存')
+        self.past('other','(general)','CAFÉ Русский हिन्दी 保存 other chat')
+        self.past('same','project','CAFÉ Русский हिन्दी 保存 other project')
+        ident=self.chats.submit('same','(general)','chat','CAFÉ Русский हिन्दी 保存')
+        rows=_candidates(self.jobs,self.chats.get(ident))
+        self.assertEqual([r['id'] for r in rows],['C'+str(old)])
+        self.assertEqual(rows[0]['observation'],'Cafe\u0301 Русский हिन्दी 保存')
+
 if __name__=='__main__':unittest.main()
