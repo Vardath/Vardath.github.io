@@ -80,3 +80,47 @@ def google_spec(service,brief,ask,choose,number):
         ident=ask('Drive file','File ID:')
         return checked({'operation':'download','account':account,'file_id':ident}) if ident else None
     raise ValueError('Unknown Google operation')
+
+
+CHECK_MAIL=re.compile(r'check\s+(?:my\s+)?(?:email|gmail)(?:\s+account\s+('+EMAIL.pattern+r'))?',re.I)
+
+def scheduled_gmail_spec(prompt,account=None):
+    """Only explicit search/read-only check intent, never model-generated operations."""
+    from .gmail_read import checked
+    search=explicit_gmail_search(prompt)
+    check=CHECK_MAIL.fullmatch(prompt.strip())
+    if search is not None:explicit,query=search
+    elif check:explicit,query=check[1],'is:unread'
+    else:return None
+    if explicit and account and explicit.casefold()!=account.casefold():
+        raise ValueError('Scheduled Gmail account mismatch')
+    account=explicit or account
+    if not account:return {'account_required':True}
+    return checked({'operation':'search','account':account,'query':query,'limit':5})
+
+def validate_scheduled_gmail(prompt,spec):
+    from .gmail_read import checked
+    checked(spec)
+    if scheduled_gmail_spec(prompt,spec['account'])!=spec:
+        raise ValueError('Approved Gmail search does not match the exact scheduled request')
+    return dict(spec)
+
+def run_scheduled_gmail(spec,cancelled,*,refresh=None,inspect=None):
+    """Use only existing account-scoped read authorization; no UI or model token access."""
+    from .gmail_read import checked,inspect as read
+    from .google_oauth import refresh as renew
+    spec=checked(spec)
+    if spec['operation']!='search':raise ValueError('Only approved scheduled searches are supported')
+    refresh=refresh or renew;inspect=inspect or read
+    try:
+        if cancelled():raise ValueError('Cancelled')
+        token=refresh(spec['account'],'gmail_read',cancelled,approved=True)
+        if not token or cancelled():raise ValueError('Saved authorization unavailable')
+        receipt=inspect(spec,token,cancelled,approved=True)
+        if cancelled():raise ValueError('Cancelled')
+        if receipt.get('account','').casefold()!=spec['account'].casefold() or receipt.get('operation')!='search':
+            raise ValueError('Gmail receipt identity mismatch')
+        return result('gmail',receipt,approved=True)
+    except Exception:
+        # Never expose provider exception bodies, secrets or tokens in logs/Memory.
+        raise ValueError('Scheduled Gmail read unavailable or cancelled. Reconnect the exact account using Gmail read and reconcile the failed occurrence before resuming.') from None
