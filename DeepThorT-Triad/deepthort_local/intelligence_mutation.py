@@ -107,3 +107,83 @@ def run_fixture(*,run=None,check_version=None):
         report=compare(results['strong'],results['weak'])
         return dict(report,source_integrity_verified=True,backend='mutmut',
                     strong_results=results['strong'],weak_results=results['weak'])
+
+
+# The project mode retains the tested native spawn/CLI contract. Only an
+# explicitly reviewed, standalone flat Python module and its tests are copied.
+# This is trusted project test execution, NOT a security sandbox.
+MODULE=re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
+TEST=re.compile(r'test_[A-Za-z_][A-Za-z0-9_]*\.py\Z')
+MUTATION_STATES=STATES
+
+def project_inputs(source,tests):
+    if (not isinstance(source,str) or not source.endswith('.py')
+            or not MODULE.fullmatch(source[:-3]) or source.startswith('test_')
+            or source in ('conftest.py','__init__.py','sitecustomize.py','usercustomize.py')):
+        raise ValueError('Choose a standalone project Python module')
+    if (not isinstance(tests,dict) or not tests
+            or any(not isinstance(k,str) or not TEST.fullmatch(k) for k in tests)):
+        raise ValueError('Choose existing flat Python test files')
+    return source,sorted(tests)
+
+def parse_project_results(output,module):
+    if not MODULE.fullmatch(module):raise ValueError('Invalid mutation module')
+    pattern=re.compile(r'\s*('+re.escape(module)+r'(?:\.[A-Za-z_][A-Za-z0-9_]*)+):\s+([a-z][a-z_ ]*)\s*')
+    results={}
+    for line in output.splitlines():
+        if not line.strip():continue
+        match=pattern.fullmatch(line)
+        if not match:raise ValueError('Unexpected project mutant result')
+        key,state=match.groups()
+        if key in results or state not in MUTATION_STATES:
+            raise ValueError('Invalid project mutation result')
+        results[key]=state
+    if not results:raise ValueError('No project mutation results')
+    return results
+
+def run_project(source,source_text,tests,*,run=None,check_version=None):
+    import ast
+    import json
+    import os
+    import subprocess
+    import sys
+    import tempfile
+    from collections import Counter
+    from importlib.metadata import version
+    source,names=project_inputs(source,tests)
+    bodies={source:source_text,**tests}
+    if any(not isinstance(body,str) or not body.strip() for body in bodies.values()):
+        raise ValueError('Expected reviewed Python text')
+    if sum(len(body.encode('utf-8')) for body in bodies.values())>2_000_000:
+        raise ValueError('Reviewed standalone mutation inputs exceed materialization bound')
+    for name,body in bodies.items():ast.parse(body,filename=name)
+    if (check_version or version)('mutmut')!=VERSION:raise RuntimeError('Unexpected mutmut version')
+    execute=run or subprocess.run
+    env={k:v for k,v in os.environ.items() if k.upper() not in
+         ('PYTHONPATH','PYTHONHOME','PYTEST_ADDOPTS','PYTEST_PLUGINS','MUTANT_UNDER_TEST')}
+    env['PYTEST_DISABLE_PLUGIN_AUTOLOAD']='1'
+    with tempfile.TemporaryDirectory(prefix='triad-project-mutation-') as td:
+        root=Path(td)
+        for name,body in bodies.items():
+            (root/name).write_bytes(body.encode('utf-8'))
+        config=CONFIG.replace('"sample.py"',json.dumps(source))
+        (root/'pyproject.toml').write_bytes(config.encode('utf-8'))
+        hashes={name:hashlib.sha256((root/name).read_bytes()).hexdigest()
+                for name in (*bodies,'pyproject.toml')}
+        def command(*args):
+            return execute([sys.executable,'-I','-X','utf8','-c',ENTRYPOINT,*args],
+                           cwd=root,env=env,check=True,capture_output=True,text=True,
+                           encoding='utf-8',errors='replace',timeout=120)
+        command('run','--max-children','1')
+        result=command('results','--all=true')
+        if not intact(root,hashes):raise RuntimeError('Reviewed disposable inputs changed')
+        mutants=parse_project_results(result.stdout,source[:-3])
+        counts=dict(Counter(mutants.values()))
+        decided=counts.get('killed',0)+counts.get('survived',0)
+        return {'status':'observed' if decided else 'inconclusive','backend':'mutmut',
+                'source':source,'input_sha256':{name:hashes[name] for name in bodies},
+                'mutants':mutants,'counts':counts,
+                'mutation_score':counts.get('killed',0)/decided if decided else None,
+                'all_mutants_decided':decided==len(mutants),
+                'disposable_inputs_unchanged':True,'fixture_only':False,
+                'complete_project_verified':False}
