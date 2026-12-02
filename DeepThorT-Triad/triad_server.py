@@ -312,7 +312,9 @@ class Pool:
                           'last_error':self.memory_last_error.get(i)} for i,c in sorted(workers.items())]
             resident=[r for r in memory_rows if r['resident']]
             memory_count=len(resident)
+        from deepthort_local.triad_profiles import smoke_generation_status
         return {'model':MODEL_ID,'backend':'native-openvino-ir-cpu','offline':True,'ready':self.healthy(),
+            'model_smoke_generation':{r:smoke_generation_status(r,ROOT) for r in ALL_PROFILES},
             'role':'council' if council else 'implementation','pid':os.getpid(),
             'phase':'ready' if self.healthy() else 'loading','stage':self.stage,
             'inference_busy':any(self.locks[r].locked() for r in (('janus','sentinel') if council else ('implementation',))),

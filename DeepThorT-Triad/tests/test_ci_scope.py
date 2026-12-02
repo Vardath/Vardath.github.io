@@ -345,4 +345,12 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'child_server'}),signature)
 
 
+    def test_smoke_generation_scope_is_explicit(self):
+        paths=[scope.SMOKE_GENERATION_PATH,scope.BROKER_LIFETIME_PATH,scope.RUNTIME_INSTALL_PATH]
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,smoke_generation=True,broker_status=True,model_smoke=True),
+                         ('focused',sorted(scope.SMOKE_GENERATION_TESTS)))
+        self.assertTrue(scope.intelligence_required([scope.SMOKE_GENERATION_PATH]))
+
+
 if __name__=='__main__':unittest.main()
