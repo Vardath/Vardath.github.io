@@ -31,6 +31,12 @@ def choose(client,job,original,amendments,candidates,*,stopped):
             '\nAmendment history SHA: '+canonical_sha(amendments)+
             '\nReady stages in host dependency-impact order: '+json.dumps(
                 [{'step_id':s['id'],'path':s['path'],'description':s['description'][:300]} for s in options],ensure_ascii=False))
+    advice=options[0].get('graph_plan')
+    if (isinstance(advice,dict) and advice.get('authority') is False
+            and isinstance(advice.get('order'),list)
+            and all(type(i) is int for i in advice['order'])
+            and advice['order'] and advice['order'][0] in allowed):
+        prompt+='\nIndependently replayed conditional dependency plan (stage IDs, not execution or completion): '+json.dumps(advice['order'])+'. Use as advisory ordering only.'
     if amendments:prompt+='\nLatest recorded amendment (excerpt): '+json.dumps(amendments[-1],ensure_ascii=False)[:600]
     decision=None
     try:
