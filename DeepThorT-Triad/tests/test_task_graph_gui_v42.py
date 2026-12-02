@@ -14,7 +14,7 @@ class GraphGuiTests(unittest.TestCase):
     def test_graph_verified_then_manual_rollback_invalidates_previous_evidence(self):
         import desktop_app as mod
         with tempfile.TemporaryDirectory() as temp:
-            root=Path(temp);project=root/'project';project.mkdir()
+            root=Path(temp).resolve();project=root/'project';project.mkdir();project=project.resolve()
             state=root/'state'
             with patch.object(mod,'STATE',state),\
                  patch.object(mod.DeepThorTDesktop,'_refresh_inventory',lambda self:None),\
@@ -27,13 +27,29 @@ class GraphGuiTests(unittest.TestCase):
                 app.disk_gate.gaming = lambda: False  # This fixture exercises an idle gaming PC.
                 try:
                     app._set_project(project)
-                    local=FakeLocalModel();app.client.chat=local.chat
+                    from deepthort_local.project_assignment_probe import fixture_receipt
+                    local=FakeLocalModel()
+                    app.client.chat=local.chat
+                    app.client.chat_as=lambda role,session,prompt,max_tokens=384:local.chat(session,prompt,max_tokens)
+                    app.planner_client.chat=local.chat
+                    app.planner_client.chat_as=app.client.chat_as
+                    # Test graph/source/rollback behavior, not live model or Memory availability.
+                    app._governed_memory=lambda *a,**k:''
+                    app._planning_council_client=lambda:None
+                    app._sentinel_alignment=lambda original,project,session,focus,proposal,**kw:dict(fixture_receipt(original,proposal),reason='Scripted graph fixture')
                     app.input.insert('1.0','Create a Python application and its unittest')
                     app._queue_input('plan')
-                    req=app.conversations.next_pending();app._execute_conversation(req)
-                    self._poll(app,lambda:app.conversations.get(req['id'])['state']=='responded')
+                    req=app.conversations.next_pending()
+                    # Deliver a scripted model reply through the actual draft validator.
+                    # The graph fixture starts at the plan-response boundary; indexed
+                    # planning and native model quality have their own regressions.
+                    self.assertTrue(app.conversations.change(req['id'],'running','Fixture plan inference',allowed=('pending',)))
+                    app._conversation_reply(req['id'],local.chat('fixture','Return ONLY valid JSON'))
+                    self.assertEqual(app.conversations.get(req['id'])['state'],'responded',app.conversations.get(req['id']).get('detail'))
                     app._approve_conversation_plan()
-                    job=app.jobs.items(str(project))[0];ident=job['id']
+                    jobs=app.jobs.items(app._project_key())
+                    self.assertEqual(len(jobs),1,'Approved job must exist in the desktop canonical workspace')
+                    job=jobs[0];ident=job['id']
                     self.assertTrue(app.graphs.exists(ident))
                     self.assertEqual(len(app.checkpoints.list(ident)),1)
                     for _ in range(3):

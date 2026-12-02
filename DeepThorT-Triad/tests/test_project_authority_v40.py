@@ -19,6 +19,7 @@ class ProjectAuthorityTests(unittest.TestCase):
         self.base = Path(self.tmp.name)
         self.project = self.base / 'game'
         self.project.mkdir()
+        self.project = self.project.resolve()
         self.grants = self.base / 'state' / 'project-grants'
         self.backups = self.base / 'state' / 'backups'
         self.job = {'id': 42, 'mode': 'build', 'state': 'queued',
