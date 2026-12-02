@@ -57,6 +57,7 @@ INTELLIGENCE_TESTS=frozenset({
     'test_memory_governor_v21.py','test_core_deliberation_v64.py'})
 INTELLIGENCE_PATHS={ROOT+x for x in (
     'requirements-intelligence.txt','intelligence_library_probe.py',
+    'ci_installed_integrity.py','deepthort_local/intelligence_installed_integrity.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_dspy.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py','deepthort_local/intelligence_wordnet.py','deepthort_local/intelligence_word_senses.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
@@ -70,6 +71,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
     'deepthort_local/graph_reasoning.py')}
 for path in INTELLIGENCE_PATHS:
     MAPPING[path]=INTELLIGENCE_TESTS
+MAPPING[ROOT+'ci_installed_integrity.py']=frozenset({'test_intelligence_installed_integrity.py','test_ci_scope.py'})
 # Narrow direct implementations retain tests of their actual host consumers.
 for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),
@@ -97,6 +99,7 @@ for name,tests in {
     'intelligence_shared_runtime_identity':('test_intelligence_shared_runtime_identity.py',),
     'intelligence_mode_receipts':('test_intelligence_mode_receipts.py',),
     'intelligence_mode_readiness':('test_intelligence_mode_readiness.py',),
+    'intelligence_installed_integrity':('test_intelligence_installed_integrity.py',),
     'semantic_vectors':('test_semantic_vectors_ability.py','test_chat_action_router.py'),
     'intelligence_unification':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_defaults':('test_mathematics_ability.py','test_chat_action_router.py'),
