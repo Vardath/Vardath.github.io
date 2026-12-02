@@ -107,6 +107,15 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths+[scope.ROOT+'triad_openvino_worker.py'],
                          chat_discovery=True,install_plan=True),('full',[]))
 
+    def test_installed_integrity_scope_is_focused_and_native(self):
+        paths=[scope.ROOT+x for x in ('ci_installed_integrity.py',
+            'deepthort_local/intelligence_installed_integrity.py',
+            'tests/test_intelligence_installed_integrity.py')]
+        mode,tests=scope.select(paths)
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),{'test_ci_scope.py','test_intelligence_installed_integrity.py'})
+        self.assertTrue(scope.intelligence_required(paths))
+
     def test_grammar_scope_keeps_native_execution_and_host_math_checks(self):
         paths=[scope.ROOT+'deepthort_local/intelligence_grammar.py',
                scope.ROOT+'deepthort_local/mathematics.py']
