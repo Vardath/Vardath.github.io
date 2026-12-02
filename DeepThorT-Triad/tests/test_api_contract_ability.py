@@ -76,3 +76,31 @@ class ContractComparisonPreparationTests(unittest.TestCase):
             with self.assertRaises(ValueError):generated_evidence(trace,values,invalid,digest)
         with self.assertRaises(ValueError):generated_evidence(trace,[0,0],2,digest)
         with self.assertRaises(ValueError):generated_evidence(trace+[('GET','/other')],values,2,digest)
+
+class GeneratedProjectContractTests(unittest.TestCase):
+    def test_reviewed_export_binds_native_paths_and_response_schema(self):
+        import hashlib
+        from unittest.mock import patch
+        from deepthort_local.intelligence_api_contract import checked_generated_get
+        spec=copy.deepcopy(S)
+        options={'endpoint':'get_item','parameters':{'item_id':['one','two']},'port':18080}
+        request={'contract':spec,'generate_get':options}
+        document=contract(spec)
+        document['paths']['/items/{item_id}']['get']['parameters'][0]['schema']['enum']=['one','two']
+        result={'spec':{'port':18080,'cases':[{'id':'generated_1','path':'/items/one','status':200,
+                    'json_fields':{},'response_fields':spec['endpoints'][0]['response']}]},
+                'generated_cases':1,'domain_size':2,'domain_complete':False,
+                'contract_sha256':hashlib.sha256(json.dumps(document,sort_keys=True,ensure_ascii=True).encode()).hexdigest(),
+                'requests_executed':0,'response_schema_verified':False}
+        self.assertEqual(checked_generated_get(spec,result=result,**options),result['spec'])
+        bad=copy.deepcopy(result);bad['spec']['cases'][0]['path']='/unreviewed'
+        with self.assertRaises(ValueError):checked_generated_get(spec,result=bad,**options)
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);(root/'spec.json').write_text(json.dumps(request),encoding='utf-8')
+            plan,preview=review(root,'spec.json','tests.json')
+            self.assertEqual(preview['eligible_paths'],['/items/one','/items/two'])
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value=result) as native:
+                receipt=execute(root,plan)
+            native.assert_called_once_with('--api-get-cases',dict(spec=spec,**options),timeout=30)
+            self.assertEqual(json.loads((root/'tests.json').read_text()),result['spec'])
+            self.assertEqual(receipt['requests_executed'],0)
