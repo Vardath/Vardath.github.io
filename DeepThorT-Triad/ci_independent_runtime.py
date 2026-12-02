@@ -6,7 +6,9 @@ remote requests, application installation or existing owner receipts.
 import json
 import os
 import shutil
+import subprocess
 import sys
+import traceback
 import time
 from pathlib import Path
 from importlib.metadata import version
@@ -16,7 +18,13 @@ from deepthort_local.win_cpu_cap import run_capped,MAX_CPU_PERCENT,MAX_RAM_PERCE
 def require(condition,label):
     if not condition:raise RuntimeError(label)
 
+def progress(report_path,phase,**details):
+    # CI-only synthetic evidence; the capped launcher creates a no-console
+    # process. Persist the failing phase even when its stderr is invisible.
+    report_path.write_text(json.dumps({'status':'running','phase':phase,**details}),encoding='utf-8')
+
 def inner(report_path):
+    progress(report_path,'initializing')
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.intelligence_runtime import invoke
     from deepthort_local.intelligence_mode_receipts import receipt_path,load
@@ -136,24 +144,42 @@ def inner(report_path):
             ('--rank-recall',{'query':'fonetic','records':RECALL},lambda r:r['order']==['B','A']),
         ])
         timings={}
-        for mode,data,check in cases:
+        def exercise(mode,data,check):
+            progress(report_path,mode,stage='first',completed=sorted(timings))
             path=receipt_path(ROOT,mode)
             require(not path.exists(),'Unexpected pre-existing mode receipt')
             start=time.monotonic()
-            require(check(invoke(mode,data,timeout=90)),'Native fallback result mismatch: '+mode)
+            def diagnostic_run(*args,**kwargs):
+                verify_root_cap()
+                try:return subprocess.run(*args,**kwargs)
+                except subprocess.CalledProcessError as exc:
+                    raise RuntimeError('Capped fixture child failed: '+mode+'; stderr='+str(exc.stderr)[-6000:]) from exc
+                except subprocess.TimeoutExpired as exc:
+                    raise RuntimeError('Capped fixture child timed out: '+mode+'; stderr='+str(exc.stderr)[-6000:]) from exc
+            require(check(invoke(mode,data,timeout=90,run=diagnostic_run)),'Native fallback result mismatch: '+mode)
             first=time.monotonic()-start
             record=load(ROOT,mode)
             require(record is not None and record['fixture']=={'mode':mode,'status':'passed','fixture_only':True},'Missing native receipt')
             stamp=path.stat().st_mtime_ns
+            progress(report_path,mode,stage='reuse',completed=sorted(timings))
             start=time.monotonic()
-            require(check(invoke(mode,data,timeout=90)),'Reused native result mismatch: '+mode)
+            require(check(invoke(mode,data,timeout=90,run=diagnostic_run)),'Reused native result mismatch: '+mode)
             reused=time.monotonic()-start
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
             timings[mode]={'first_seconds':first,'reuse_seconds':reused}
+        for mode,data,check in cases:exercise(mode,data,check)
+        from deepthort_local.intelligence_mode_platform_fixtures import windows_target,browser_target,browser_result,ROWS
+        progress(report_path,'windows-target-start',completed=sorted(timings))
+        with windows_target() as target:
+            exercise('--windows-control-identity',target,lambda r:r=={'matches':True})
+        progress(report_path,'browser-target-start',completed=sorted(timings))
+        with browser_target(ROOT) as target:
+            exercise('--browser-form-replay',target,lambda r:browser_result(r,len(ROWS)))
+        progress(report_path,'google-consumer-and-lock',completed=sorted(timings))
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
-        try:invoke('--browser-form-replay',{})
-        except ValueError as error:require('Install Dependencies' in str(error),'Unexpected unconverted-mode error')
-        else:raise RuntimeError('Unconverted mode bypassed aggregate gate')
+        try:invoke('--unknown-mode',{})
+        except ValueError as error:require('Unknown intelligence operation' in str(error),'Unexpected unknown-mode error')
+        else:raise RuntimeError('Unknown mode was accepted')
         with installation_guard(ROOT):
             try:invoke('--vector-search',vector,timeout=30)
             except ValueError:pass
@@ -168,7 +194,13 @@ if __name__=='__main__':
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':
         raise SystemExit('This fixture requires disposable Windows GitHub Actions workspace')
     if len(sys.argv)==3 and sys.argv[1]=='--inside':
-        inner(Path(sys.argv[2]))
+        report=Path(sys.argv[2])
+        try:inner(report)
+        except Exception:
+            try:previous=json.loads(report.read_text('utf-8'))
+            except (OSError,ValueError):previous={}
+            report.write_text(json.dumps({'status':'failed','previous':previous,'traceback':traceback.format_exc()}),encoding='utf-8')
+            raise
     elif sys.argv[1:]==[]:
         import tempfile
         import math
@@ -177,7 +209,10 @@ if __name__=='__main__':
             report=Path(directory)/'native-fallback.json'
             code=run_capped([sys.executable,str(Path(__file__).resolve()),'--inside',str(report)],
                             cwd=str(ROOT),percent=MAX_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT)
-            if code:raise SystemExit(code)
+            if code:
+                if report.is_file():print('Capped independent dispatch failure: '+report.read_text('utf-8'),flush=True)
+                else:print('Capped independent dispatch exited before writing diagnostics',flush=True)
+                raise SystemExit(code)
             result=json.loads(report.read_text('utf-8'))
             require(result.get('status')=='passed' and result.get('google_consumer') is True
                     and result.get('aggregate_absent') is True and result.get('contention_verified') is True,

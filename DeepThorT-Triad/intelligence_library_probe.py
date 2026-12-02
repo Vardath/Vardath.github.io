@@ -483,7 +483,15 @@ def smoke():
         assert identity['status']=='metadata_consistent', (mode,identity)
         print('Scoped dependency metadata identity verified: '+mode,flush=True)
     from deepthort_local.intelligence_mode_fixtures import run_fixture as independent_fixture
+    # Browser readiness needs a live capped disposable browser. Aggregate
+    # package smoke may run uncapped in CI, or on an owner without Chromium.
+    # Its separate Playwright smoke ran above; mandatory capped CI dispatch
+    # verifies browser readiness and receipt reuse in ci_independent_runtime.
+    # Never fabricate a successful browser readiness receipt here.
     for mode in MODE_ROOTS:
+        if mode=='--browser-form-replay':
+            print('Browser independent readiness deferred to capped disposable dispatch',flush=True)
+            continue
         evidence=independent_fixture(mode)
         assert evidence=={'mode':mode,'status':'passed','fixture_only':True}, evidence
         print('Independent native operation fixture passed: '+mode,flush=True)
@@ -508,6 +516,7 @@ def smoke():
         (fixture_root/'runtime/openvino-verified.json').write_text(
             json.dumps({'version':RUNTIME_VERSION,'fixture_only':True}),encoding='utf-8')
         for mode in MODE_ROOTS:
+            if mode=='--browser-form-replay':continue
             assert ensure_mode(fixture_root,mode)['evidence']=='new_verified_fixture'
             assert ensure_mode(fixture_root,mode)['evidence']=='reused_verified_fixture'
             print('Independent native receipt refresh and reuse verified: '+mode,flush=True)

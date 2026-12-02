@@ -118,6 +118,30 @@ def review(root,source,output,exclude=()):
     return plan,dict(s,command=command(plan['guards'][1]['path'],'<private disposable profile>'),
         scope='Launch installed browser with a new headless disposable profile, ephemeral loopback DevTools port and fixed blank page. Fixed read-only CDP commands, no personal profile, websites, arbitrary code or remote debugging attachment. Network-reducing flags are not an OS sandbox. Requires separately installed websocket-client; no automatic install.')
 
+def cleanup_browser_directory(directory,*,clock=time.monotonic,sleep=time.sleep):
+    """Wait only for transient Windows file locks after closing the cleanup job.
+
+    Job close initiates termination of Chromium descendants; it does not
+    synchronously guarantee that every inherited log/profile handle is closed.
+    Never ignore a permanent deletion error or claim cleanup before success.
+    """
+    deadline=clock()+10
+    while True:
+        try:
+            directory.cleanup()
+            return
+        except OSError as error:
+            if getattr(error,'winerror',None) not in (32,33):raise
+            remaining=deadline-clock()
+            if remaining<=0:raise
+            sleep(min(.1,remaining))
+
+@contextmanager
+def disposable_browser_directory(*,prefix,dir=None):
+    directory=tempfile.TemporaryDirectory(prefix=prefix,dir=dir)
+    try:yield directory.name
+    finally:cleanup_browser_directory(directory)
+
 @contextmanager
 def native_connection(plan,directory,*,yield_endpoint=False):
     from deepthort_local.triad_job import verify_root_cap,child_server
@@ -129,7 +153,7 @@ def native_connection(plan,directory,*,yield_endpoint=False):
     sampler=WindowsPressureSampler();_,ram=sampler.read()
     if ram is None or ram<15:raise ValueError('Insufficient RAM reserve')
     require_storage(directory,install=True)
-    with tempfile.TemporaryDirectory(prefix='.janus-cdp-',dir=directory) as tmp:
+    with disposable_browser_directory(prefix='.janus-cdp-',dir=directory) as tmp:
         stage=Path(tmp);profile=stage/'profile';profile.mkdir();log=stage/'browser.log'
         verify_guards(plan['guards'])
         with child_server(command(plan['guards'][-1]['path'],profile),stage,log) as (pid,alive):
