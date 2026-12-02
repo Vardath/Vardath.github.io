@@ -166,6 +166,7 @@ CREATIVE_LIFETIME_PATHS={ROOT+'deepthort_local/creative_core.py':{'native_genera
 CREATIVE_LIFETIME_TESTS=frozenset({'test_creative_core_v34.py','test_creative_coordination_v49.py','test_gemma_preparation_v68.py','test_multimedia_core_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
 BROKER_LIFETIME_TESTS=frozenset({'test_triad_resident.py','test_triad_native_memory.py','test_triad_inference_recovery.py','test_triad_collaboration.py','test_memory_instance_probe.py','test_shared_cap_35.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
 RUNTIME_INSTALL_TESTS=frozenset({'test_triad_runtime_python.py','test_intelligence_mode_readiness.py','test_dependency_install.py'})
+MODEL_SMOKE_TESTS=RUNTIME_INSTALL_TESTS|frozenset({'test_triad_install_quality.py','test_triad_native_memory.py','test_triad_resident.py'})
 INSTALL_PLAN_TESTS=frozenset({'test_multimedia_install.py','test_memory_core_v35.py','test_triad_resident.py'})
 
 def function_signature(source,names):
@@ -189,7 +190,7 @@ def intelligence_required(paths):
     # Workflow changes exercise the native package route itself.
     return bool(set(paths)&(INTELLIGENCE_PATHS|{'.github/workflows/deepthort-triad.yml'}))
 
-KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS
+KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
 
@@ -457,7 +458,7 @@ def desktop_dependency_only(base,head):
         return before is not None and before==after
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,mathematics_routes=()):
+def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,mathematics_routes=()):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -481,6 +482,8 @@ def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_ope
             selected.update(INSTALL_PLAN_TESTS)
         elif path==RUNTIME_INSTALL_PATH and runtime_install:
             selected.update(RUNTIME_INSTALL_TESTS)
+        elif path==RUNTIME_INSTALL_PATH and model_smoke:
+            selected.update(MODEL_SMOKE_TESTS)
         elif path==BROKER_LIFETIME_PATH and broker_lifetime:
             selected.update(BROKER_LIFETIME_TESTS)
         elif path in CREATIVE_LIFETIME_PATHS and path in creative_lifetime:
@@ -531,6 +534,7 @@ def select_diff(base,head,*,paths=None):
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),
         runtime_install=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'install_runtime'}),
+        model_smoke=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'main'}),
         broker_lifetime=BROKER_LIFETIME_PATH in paths and functions_only(base,head,BROKER_LIFETIME_PATH,{'main'}),
         creative_lifetime={p for p,names in CREATIVE_LIFETIME_PATHS.items() if p in paths and functions_only(base,head,p,names)},
         text_lifetime=TEXT_LIFETIME_PATH in paths and functions_only(base,head,TEXT_LIFETIME_PATH,{'main'}),

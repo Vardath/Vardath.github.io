@@ -289,21 +289,29 @@ def main():
         print('Preparing',PROFILES[role][0],flush=True)
         for name,entry in sorted(m['files'].items()):
             download('https://huggingface.co/'+m['repo']+'/resolve/'+m['revision']+'/'+name,base/name,entry,gate)
-        atomic_json(base/'verified-install.json',m)
-        smoke_receipt=base/'native-smoke.json'
-        if smoke_receipt.exists():smoke_receipt.unlink()
-        # First real CPU load and one short synthetic generation before proceeding.
-        # This is only a sequential installation smoke test; normal operation
-        # requires all three independent model processes resident simultaneously.
-        from deepthort_local.triad_job import child_server
-        log=ROOT/'state/logs'/('triad-install-'+role+'.log')
-        with child_server([str(runtime_path()),'-I',str(ROOT/'triad_openvino_worker.py'),'--smoke',role],ROOT,log) as (_,alive):
-            deadline=time.monotonic()+1200
-            while alive() and time.monotonic()<deadline:time.sleep(1)
-            if alive():raise RuntimeError('Model smoke test timed out: '+role)
-            if alive.code()!=0:raise RuntimeError('Model smoke test failed: '+role+' '+alive.failure())
-        result=read_smoke_result(log,role)
-        atomic_json(smoke_receipt,dict(result,repo=m['repo'],revision=m['revision'],runtime=RUNTIME_VERSION))
+        from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+        # Downloads do not require a runtime lease. Protect smoke admission,
+        # child cleanup and receipt publication against runtime replacement.
+        with runtime_read_guard(ROOT):
+            exe=runtime_path(ROOT)
+            marker=json.loads((ROOT/'runtime/openvino-verified.json').read_text('utf-8'))
+            if not exe.is_file() or marker.get('version')!=RUNTIME_VERSION:
+                raise RuntimeError('Verified native runtime missing; use Install Dependencies')
+            smoke_receipt=base/'native-smoke.json'
+            if smoke_receipt.exists():smoke_receipt.unlink()
+            atomic_json(base/'verified-install.json',m)
+            # First real CPU load and one short synthetic generation before proceeding.
+            # This is only a sequential installation smoke test; normal operation
+            # requires all three independent model processes resident simultaneously.
+            from deepthort_local.triad_job import child_server
+            log=ROOT/'state/logs'/('triad-install-'+role+'.log')
+            with child_server([str(exe),'-I',str(ROOT/'triad_openvino_worker.py'),'--smoke',role],ROOT,log) as (_,alive):
+                deadline=time.monotonic()+1200
+                while alive() and time.monotonic()<deadline:time.sleep(1)
+                if alive():raise RuntimeError('Model smoke test timed out: '+role)
+                if alive.code()!=0:raise RuntimeError('Model smoke test failed: '+role+' '+alive.failure())
+            result=read_smoke_result(log,role)
+            atomic_json(smoke_receipt,dict(result,repo=m['repo'],revision=m['revision'],runtime=RUNTIME_VERSION))
         print('Verified native CPU generation:',role,flush=True)
         if result['exact_arithmetic_reply']=='failed':
             warnings.append(role)

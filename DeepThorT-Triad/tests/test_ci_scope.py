@@ -318,4 +318,15 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'inner'}),signature)
 
 
+    def test_model_smoke_scope_requires_exact_main_boundary(self):
+        paths=[scope.RUNTIME_INSTALL_PATH,scope.ROOT+'tests/test_triad_install_quality.py']
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,model_smoke=True),('focused',sorted(scope.MODEL_SMOKE_TESTS)))
+        self.assertTrue(scope.intelligence_required(paths))
+        source=(Path(__file__).resolve().parents[2]/scope.RUNTIME_INSTALL_PATH).read_text('utf-8')
+        signature=scope.function_signature(source,{'main'})
+        self.assertIsNotNone(signature)
+        self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'main'}),signature)
+
+
 if __name__=='__main__':unittest.main()
