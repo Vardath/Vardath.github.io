@@ -40,8 +40,8 @@ def parse(text):
     return tree
 def refactor(raw,s):
     checked(s)
-    if not raw or len(raw)>MAX_SOURCE or raw.startswith(b'\xef\xbb\xbf') or b'\r' in raw:
-        raise ValueError('Use bounded UTF-8 Python source with LF newlines and no BOM')
+    if not raw or len(raw)>MAX_SOURCE or raw.startswith(b'\xef\xbb\xbf') or b'\r' in raw.replace(b'\r\n',b'\n'):
+        raise ValueError('Use bounded UTF-8 Python source with LF or CRLF newlines and no BOM')
     text=raw.decode('utf-8');tree=parse(text);fn=target(tree,s)
     if fn.decorator_list:raise ValueError('Decorated target functions unsupported')
     old,new=s['old_name'],s['new_name']
@@ -61,6 +61,7 @@ def refactor(raw,s):
     if not changes or not any(isinstance(n.ctx,ast.Store) for n in changes):
         raise ValueError('Old identifier must be locally assigned')
     # AST byte offsets refer to UTF-8, not Python Unicode code points.
+    # Keep original LF/CRLF bytes in the offsets, not normalized text.
     lines=raw.splitlines(keepends=True);offsets=[0]
     for line in lines:offsets.append(offsets[-1]+len(line))
     spans=[]
