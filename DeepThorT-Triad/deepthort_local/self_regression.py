@@ -34,6 +34,8 @@ def evaluate(node,row):
         if type(args[0]) is str:return row.get(*args)
     if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=='bool' and len(node.args)==1 and not node.keywords:
         return bool(evaluate(node.args[0],row))
+    if isinstance(node,ast.IfExp):
+        return evaluate(node.body if evaluate(node.test,row) else node.orelse,row)
     if isinstance(node,ast.BoolOp) and isinstance(node.op,(ast.And,ast.Or)):
         for value in node.values:
             result=evaluate(value,row)
@@ -50,19 +52,37 @@ def evaluate(node,row):
         return a is not b
     raise ValueError('Unsupported expression in fixed regression interpreter')
 
+def returning_expression(body):
+    """Translate explicit, terminating if/return branches to interpreted expressions.
+
+    No compilation, assignments, implicit returns, or evaluation of arbitrary code.
+    """
+    if len(body)==1 and isinstance(body[0],ast.Return) and body[0].value is not None:
+        return body[0].value
+    if body and isinstance(body[0],ast.If):
+        node=body[0]
+        if node.orelse and len(body)==1:
+            alternative=node.orelse
+        elif not node.orelse and len(body)>1:
+            alternative=body[1:]
+        else:raise ValueError('Unsupported predicate branch layout')
+        return ast.IfExp(test=node.test,body=returning_expression(node.body),
+                         orelse=returning_expression(alternative))
+    raise ValueError('Expected explicit returning predicate branches')
+
 def expression(source):
     tree=ast.parse(source)
     nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==FUNCTION]
     if len(nodes)!=1:raise ValueError('Expected exact predicate')
     fn=nodes[0]
-    if fn.decorator_list or len(fn.body)!=1 or not isinstance(fn.body[0],ast.Return) or fn.body[0].value is None or len(list(ast.walk(fn)))>100:
-        raise ValueError('Only bounded single-return predicate is supported')
+    if fn.decorator_list or len(list(ast.walk(fn)))>100:
+        raise ValueError('Only bounded returning predicate is supported')
     if ast.dump(fn.args)!=ast.dump(ast.parse('def f(row): pass').body[0].args):
         raise ValueError('Predicate interface changed')
-    expr=fn.body[0].value
+    expr=returning_expression(fn.body)
     # Traverse every branch, including unreachable branches, before evaluating fixtures.
     allowed=(ast.Constant,ast.Name,ast.Load,ast.Subscript,ast.Call,ast.Attribute,ast.BoolOp,ast.And,ast.Or,
-             ast.UnaryOp,ast.Not,ast.Compare,ast.Eq,ast.NotEq,ast.Is,ast.IsNot)
+             ast.UnaryOp,ast.Not,ast.Compare,ast.Eq,ast.NotEq,ast.Is,ast.IsNot,ast.IfExp)
     if any(not isinstance(n,allowed) for n in ast.walk(expr)):raise ValueError('Unsupported predicate syntax')
     for n in ast.walk(expr):
         if isinstance(n,ast.Name) and n.id not in ('row','bool'):raise ValueError('Unsupported name')

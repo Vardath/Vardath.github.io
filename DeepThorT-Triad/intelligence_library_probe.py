@@ -258,6 +258,8 @@ def smoke():
     symbolic=property_check(weak,symbolic_search(weak))
     assert symbolic['status']=='counterexample_found' and symbolic['witness']['passed'] is False
     assert symbolic_search(fixed)=={'status':'no_counterexample_found','witness':None}
+    from deepthort_local.intelligence_mode_planning_fixtures import symbolic_search as branching_symbolic_fixture
+    branching_symbolic_fixture()
     from deepthort_local.intelligence_refactoring import solve as cst_solve
     original='total = 100\n# total\n def_placeholder = 0\n'.replace(' def_placeholder','def_placeholder')+'def compute(x):\n    total = x + 1\n    return len("é") + total  # total\n'
     locations=[{'line':5,'utf8_column':4},{'line':6,'utf8_column':len('    return len("é") + '.encode('utf-8'))}]
