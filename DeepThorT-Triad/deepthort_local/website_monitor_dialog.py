@@ -8,7 +8,7 @@ from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
 from .website_monitor import checked_url,fetch,MIN_INTERVAL,MAX_INTERVAL,MAX_CHECKS
 from .scheduled_tasks import utc_stamp
-from .scheduled_tasks_dialog import remaining_label
+from .scheduled_tasks_dialog import remaining_label,show_history
 
 class MonitorController:
     def __init__(self,app,store):
@@ -89,12 +89,18 @@ def show(app):
                 f'Check {url} every {interval} minutes, {duration}? The server receives the normal HTTPS request and your IP address. No cookies, credentials, redirects, page execution or model inputs.',parent=dialog):return
         try:store.create(project,chat,url,interval*60,count,approved=True);refresh()
         except ValueError as exc:messagebox.showwarning('Monitor not saved',str(exc),parent=dialog)
+    def history():
+        sel=tree.selection()
+        if not sel:return
+        ident=int(sel[0])
+        show_history(dialog,'Website check history',lambda before:store.history(ident,project,chat,before=before),
+            lambda r:f"{utc_stamp(r['due_utc'])} due | checked {utc_stamp(r['checked_utc'])} | {r['status']} | {r['bytes']} bytes | {r['sha256'] or 'no observation'}")
     def cancel():
         sel=tree.selection()
         if sel and messagebox.askyesno('Cancel monitor','Stop future checks?',parent=dialog):
             store.cancel(int(sel[0]),project,chat);refresh()
     tree.bind('<<TreeviewSelect>>',select)
     bar=ttk.Frame(dialog);bar.pack(fill='x',padx=8,pady=8)
-    for label,action in (('New monitor…',add),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
+    for label,action in (('New monitor…',add),('Cancel selected',cancel),('Full history…',history),('Refresh',refresh),('Close',dialog.destroy)):
         ttk.Button(bar,text=label,command=action).pack(side='left',padx=3)
     refresh();dialog.grab_set();app.wait_window(dialog)
