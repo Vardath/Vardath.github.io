@@ -291,6 +291,12 @@ def smoke():
     vector_result=vector_solve([1.,0.],vector_rows)
     assert vector_check([1.,0.],vector_rows,vector_result)==['same','orthogonal','opposite']
     from deepthort_local.intelligence_units import solve as unit_solve,expected as unit_expected,UNITS
+    for v,src,dst,u,want in [('32','degF','degC','9',5),('0','degC','K','1/2',0.5),
+                              ('2','km','m','1/4',250),('273.15','K','degF','1',1.8),
+                              ('1','m','cm','0',0)]:
+        import math
+        native=unit_solve(v,src,dst,u)
+        assert native['status']=='converted' and math.isclose(native['uncertainty_magnitude'],want,rel_tol=2e-12,abs_tol=0.0)
     from fractions import Fraction
     import math
     # Check every declared native unit spelling against its exact SI factor,
@@ -693,7 +699,7 @@ def dispatch(args):
     if args==['--unit-conversion']:
         from deepthort_local.intelligence_units import solve
         data=json.load(sys.stdin)
-        print(json.dumps(solve(data['value'],data['source'],data['target'])),flush=True);return
+        print(json.dumps(solve(data['value'],data['source'],data['target'],data.get('uncertainty'))),flush=True);return
     if args==['--windows-control-identity']:
         from deepthort_local.intelligence_windows_controls import solve
         data=json.load(sys.stdin)

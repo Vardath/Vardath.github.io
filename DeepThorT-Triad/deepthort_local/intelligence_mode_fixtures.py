@@ -50,6 +50,10 @@ def units():
                 and math.isclose(result['magnitude'],expected,rel_tol=2e-12,abs_tol=1e-9))
     require(solve('1','kg','m')=={'status':'incompatible_dimensions'})
     require(solve('1','K','delta_degC')=={'status':'incompatible_dimensions'})
+    for value,source,target,u,spread in [('32','degF','degC','9',5),('0','degC','K','1/2',0.5),
+                                         ('273.15','K','degF','1',1.8),('2','km','m','1/4',250)]:
+        result=solve(value,source,target,u)
+        require(result['status']=='converted' and math.isclose(result['uncertainty_magnitude'],spread,rel_tol=2e-12,abs_tol=0.0))
 
 def vectors():
     from .intelligence_vector_search import solve,verified_order
