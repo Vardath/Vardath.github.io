@@ -15,12 +15,13 @@ class ConditionController:
         self.app=app;self.store=store;self.thread=None;self.cancel=None
         self.results=queue.Queue(maxsize=1);self.snapshot=None;self.exclude=None;self.last=-60
     def tick(self):
-        app=self.app;project=app._project_key()
-        enabled=(project!='(general)' and not app._quitting and not app.queue_paused and
+        app=self.app
+        from .website_monitor import scope_eligible
+        enabled=(not app._quitting and not app.queue_paused and
                  not app._explicit_model_stop and not app.janus.status().get('paused'))
         if self.thread is not None:
-            if (not enabled or self.snapshot['project']!=project or self.snapshot['chat_id'] not in {i for i,_ in app.chats.list(project)}
-                    or self.exclude!=app.inspection_exclusions.paths(project)):
+            if (not enabled or not scope_eligible(app.chats,app._queue_view(),app._storage_ready)(self.snapshot)
+                    or self.exclude!=set(app.inspection_exclusions.paths(self.snapshot['project']))):
                 self.cancel.set()
             if self.thread.is_alive():return
             try:result=self.results.get_nowait()
@@ -35,8 +36,9 @@ class ConditionController:
         now=time.monotonic()
         if not enabled or now-self.last<5:return
         self.last=now
-        snapshot=self.store.due(project,[i for i,_ in app.chats.list(project)])
+        snapshot=self.store.due_across_projects(app.chats,app._queue_view(),app._storage_ready)
         if snapshot is None:return
+        project=snapshot['project']
         exclude=set(app.inspection_exclusions.paths(project));self.exclude=exclude
         self.snapshot=snapshot;self.cancel=threading.Event();cancel=self.cancel;results=self.results
         def work():

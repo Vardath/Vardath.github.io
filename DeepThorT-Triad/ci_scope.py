@@ -130,6 +130,11 @@ for name,tests in {
     'intelligence_structural_source':('test_repository_code_formats_v61.py','test_repository_formats_v61.py','test_repository_index_v61.py','test_repository_impact_v61.py','test_agent_repository_tools_v61.py'),
     'repository_code_formats':('test_repository_code_formats_v61.py','test_repository_formats_v61.py','test_repository_index_v61.py','test_repository_impact_v61.py','test_agent_repository_tools_v61.py'),
     'repository_index':('test_repository_code_formats_v61.py','test_repository_formats_v61.py','test_repository_index_v61.py','test_repository_impact_v61.py','test_agent_repository_tools_v61.py'),
+    'website_monitor':('test_website_monitor_ability.py','test_condition_monitor_ability.py','test_event_triggers_ability.py'),
+    'condition_monitor':('test_condition_monitor_ability.py','test_event_triggers_ability.py'),
+    'event_triggers':('test_event_triggers_ability.py','test_website_monitor_ability.py','test_condition_monitor_ability.py'),
+    'website_monitor_dialog':('test_event_triggers_ability.py','test_website_monitor_ability.py'),
+    'condition_monitor_dialog':('test_event_triggers_ability.py','test_condition_monitor_ability.py'),
     'scheduled_tasks':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'scheduled_tasks_dialog':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'memory_governor':('test_memory_governor_v21.py','test_live_memory_v22.py','test_memory_observer_v36.py','test_memory_advice_v55.py','test_latest_acceptance_v53.py'),
@@ -491,7 +496,7 @@ def desktop_dependency_only(base,head):
         return before is not None and before==after
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-SCHEDULE_DISPATCH_TESTS=frozenset({'test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py',
+SCHEDULE_DISPATCH_TESTS=frozenset({'test_event_triggers_ability.py','test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py',
     'test_queue_auto_dispatch.py','test_conversation_workflow.py'})
 
 def desktop_schedule_signature(source):

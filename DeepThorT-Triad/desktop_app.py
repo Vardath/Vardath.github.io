@@ -7286,12 +7286,13 @@ class DeepThorTDesktop(tk.Tk):
                         self._project_queue_rows()
                         view=self._queue_view()
                     else:
-                        project=self._project_key()
-                        open_chats=[i for i,_ in self.chats.list(project)]
-                        event=self.event_triggers.release(project,open_chats,enabled=True)
+                        event=self.event_triggers.release_across_projects(
+                            self.chats,view,self._storage_ready,enabled=True)
                         if event:
                             self._log(f"Event trigger #{event['trigger_id']} released conversation #{event['request_id']}.")
-                            if event['chat_id']==self.current_chat:self._reload_chat()
+                            if event['project']==self._project_key() and event['chat_id']==self.current_chat:self._reload_chat()
+                            self._project_queue_rows()
+                            view=self._queue_view()
                 incoming=self.delegations.next_foreground(priority=view)
             else:
                 return

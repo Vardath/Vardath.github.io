@@ -15,6 +15,20 @@ MAX_INTERVAL=7*86400
 MAX_ACTIVE=32
 MAX_CHECKS=1000
 
+def scope_eligible(chats,priority,storage_ready):
+    """One scan of exact registered, open, unheld project/chat scopes."""
+    open_by_project={};storage_by_project={}
+    def eligible(row):
+        project=row['project']
+        if not priority.allowed(dict(row)):return False
+        if project not in open_by_project:
+            open_by_project[project]={ident for ident,_ in chats.list(project)}
+        if row['chat_id'] not in open_by_project[project]:return False
+        if project not in storage_by_project:
+            storage_by_project[project]=storage_ready(project)
+        return storage_by_project[project] is True
+    return eligible
+
 def checked_url(url):
     if not isinstance(url,str) or not 10<=len(url)<=1000 or any(ord(c)<33 or ord(c)>126 for c in url) or '\\' in url:
         raise ValueError('Enter an exact public HTTPS page URL')
@@ -142,6 +156,11 @@ class WebsiteMonitors:
             rows=db.execute("""SELECT * FROM website_monitors_v1 WHERE state='active' AND project=? AND due_utc<=?
                 ORDER BY due_utc,id LIMIT ?""",(project,now,MAX_ACTIVE)).fetchall()
             return next((dict(r) for r in rows if r['chat_id'] in allowed),None)
+    def due_across_projects(self,chats,priority,storage_ready,*,now=None):
+        eligible=scope_eligible(chats,priority,storage_ready)
+        with self.conversations._db() as db:
+            rows=db.execute("SELECT * FROM website_monitors_v1 WHERE state='active' AND due_utc<=? ORDER BY due_utc,id",(epoch(now),))
+            return next((dict(r) for r in rows if eligible(r)),None)
     def cancel(self,ident,project,chat):
         with self.conversations._db() as db:
             return bool(db.execute("UPDATE website_monitors_v1 SET state='cancelled' WHERE id=? AND project=? AND chat_id=? AND state='active'",(ident,project,chat)).rowcount)

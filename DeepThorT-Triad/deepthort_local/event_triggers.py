@@ -1,6 +1,6 @@
 """User-approved monitor-event triggers for ordinary conversation follow-ups."""
 from __future__ import annotations
-from .website_monitor import epoch
+from .website_monitor import epoch,scope_eligible
 from .scheduled_tasks import utc_stamp,MAX_PROMPT
 from .flight_recorder import record
 
@@ -75,16 +75,28 @@ class EventTriggers:
     def release(self,project,open_chats,*,enabled=False,now=None):
         """At most one actual follow-up per call; no replay, overlap or new grant."""
         if enabled is not True:return None
-        now=epoch(now);allowed=set(open_chats);receipt=None
+        allowed=set(open_chats)
         if not allowed:return None
+        return self._release(lambda row:row['chat_id'] in allowed,project=project,now=now)
+
+    def release_across_projects(self,chats,priority,storage_ready,*,enabled=False,now=None):
+        if enabled is not True:return None
+        return self._release(scope_eligible(chats,priority,storage_ready),now=now,include_project=True)
+
+    def _release(self,eligible,*,project=None,now=None,include_project=False):
+        now=epoch(now);receipt=None
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
-            rules=db.execute("SELECT * FROM event_triggers_v1 WHERE project=? AND state='active' ORDER BY id LIMIT ?",(project,MAX_RULES)).fetchall()
+            query="SELECT * FROM event_triggers_v1 WHERE state='active'"
+            args=()
+            if project is not None:query+=' AND project=?';args=(project,)
+            rules=db.execute(query+' ORDER BY id',args)
             for r in rules:
-                if r['chat_id'] not in allowed:continue
+                if not eligible(r):continue
+                bound_project=r['project']
                 table,checks,fk,events=SOURCES[r['source_kind']]
                 if r['event'] not in events:raise ValueError('Invalid persisted event type')
-                source=db.execute(f"SELECT state FROM {table} WHERE id=? AND project=? AND chat_id=?",(r['source_id'],project,r['chat_id'])).fetchone()
+                source=db.execute(f"SELECT state FROM {table} WHERE id=? AND project=? AND chat_id=?",(r['source_id'],bound_project,r['chat_id'])).fetchone()
                 if source is None or source['state']=='cancelled':
                     db.execute("UPDATE event_triggers_v1 SET state='cancelled' WHERE id=?",(r['id'],));continue
                 if r['last_request_id'] is not None:
@@ -104,7 +116,7 @@ class EventTriggers:
                         +r['source_kind']+' #'+str(r['source_id'])+' '+r['event']
                         +' at '+utc_stamp(observed['checked_utc'])+'. No additional action authority.]')
                 n=db.execute("""INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,detail)
-                    VALUES(?,?,'chat',?,'[]',?)""",(r['chat_id'],project,prompt,'Released from approved event trigger #'+str(r['id']))).lastrowid
+                    VALUES(?,?,'chat',?,'[]',?)""",(r['chat_id'],bound_project,prompt,'Released from approved event trigger #'+str(r['id']))).lastrowid
                 db.execute("INSERT INTO event_trigger_releases_v1 VALUES(?,?,?,?,?)",
                            (r['id'],observed['due_utc'],observed['checked_utc'],now,n))
                 remaining=r['remaining']-1
@@ -112,6 +124,7 @@ class EventTriggers:
                            ('active' if remaining else 'finished',remaining,observed['due_utc'],n,r['id']))
                 receipt={'trigger_id':r['id'],'request_id':n,'chat_id':r['chat_id'],'event':r['event'],
                          'observed_utc':observed['checked_utc'],'remaining':remaining}
+                if include_project:receipt['project']=bound_project
                 break
         if receipt:record(self.conversations.path.parent,'conversation','event_trigger_released',trigger_id=receipt['trigger_id'],request_id=receipt['request_id'])
         return receipt

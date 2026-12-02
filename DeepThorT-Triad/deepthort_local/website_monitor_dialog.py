@@ -17,10 +17,9 @@ class MonitorController:
     def tick(self):
         app=self.app
         enabled=(not app._quitting and not app.queue_paused and not app._explicit_model_stop and not app.janus.status().get('paused'))
-        project=app._project_key()
+        from .website_monitor import scope_eligible
         if self.thread is not None:
-            open_chats={i for i,_ in app.chats.list(project)}
-            if not enabled or self.snapshot['project']!=project or self.snapshot['chat_id'] not in open_chats:
+            if not enabled or not scope_eligible(app.chats,app._queue_view(),app._storage_ready)(self.snapshot):
                 self.cancel.set()
             if self.thread.is_alive():return
             try:
@@ -36,7 +35,7 @@ class MonitorController:
         now=time.monotonic()
         if not enabled or now-self.last<10:return
         self.last=now
-        snapshot=self.store.due(project,[i for i,_ in app.chats.list(project)])
+        snapshot=self.store.due_across_projects(app.chats,app._queue_view(),app._storage_ready)
         if snapshot is None:return
         self.snapshot=snapshot;self.cancel=threading.Event();cancel=self.cancel;results=self.results
         def work():
