@@ -71,6 +71,26 @@ def inner(report_path):
             ('--parse-schedule-time',{'text':'in 2 hours','base':time_base,'zone':'UTC'},lambda r:r['due_utc']==time_base+7200 and r['zone']=='UTC'),
             ('--resource-simulation',{'capacity':1,'jobs':jobs},lambda r:r['finish']==6 and r['total_wait']==3),
         ])
+        logic_rules=[{'if':['A'],'then':'B'}]
+        from deepthort_local.rule_reasoning import expected_deduction
+        from deepthort_local.intelligence_grammar import expected_inference
+        from deepthort_local.intelligence_defaults import checked_result as check_default
+        from deepthort_local.intelligence_graph_constraints import expected as expect_graph
+        logic={'facts':['A'],'rules':logic_rules,'query':'B'}
+        text='fact "A"\nif "A" then "B"\nquery "B"'
+        default={'facts':['A'],'rules':[{'then':'B','if':['A'],'unless':[]}],'query':'B'}
+        ontology={'nodes':['A','B','C'],'edges':[{'id':'e1','from':'A','to':'B'},{'id':'e2','from':'B','to':'C'}],'source':'A','target':'C'}
+        graph={'nodes':[{'id':'a','kind':'worker'},{'id':'b','kind':'artifact'}],
+               'edges':[{'id':'e1','from':'a','to':'b','predicate':'produces'}],
+               'rules':[{'id':'r1','source':'a','predicate':'produces','target_kind':'artifact','min_count':1,'max_count':1}]}
+        cases.extend([
+            ('--rules',logic,lambda r:r==expected_deduction(**logic)),
+            ('--rule-text',{'text':text},lambda r:r==expected_inference(text)),
+            ('--default-logic',default,lambda r:check_default(**default,result=r)['status']=='necessary_in_solver_models'),
+            ('--ontology',ontology,lambda r:r=={'entailed':True}),
+            ('--graph-constraints',graph,lambda r:r==expect_graph(**graph)),
+            ('--fuzzy-vocabulary',{'words':['fonetic'],'vocabulary':['phonetic','document']},lambda r:r=={'suggestions':{'fonetic':'phonetic'}}),
+        ])
         timings={}
         for mode,data,check in cases:
             path=receipt_path(ROOT,mode)
@@ -87,7 +107,7 @@ def inner(report_path):
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
             timings[mode]={'first_seconds':first,'reuse_seconds':reused}
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
-        try:invoke('--rules',{})
+        try:invoke('--relationships',{})
         except ValueError as error:require('Install Dependencies' in str(error),'Unexpected unconverted-mode error')
         else:raise RuntimeError('Unconverted mode bypassed aggregate gate')
         with installation_guard(ROOT):
