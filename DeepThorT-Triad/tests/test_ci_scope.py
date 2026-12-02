@@ -130,6 +130,11 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths+[scope.ROOT+'triad_openvino_worker.py'],
                          chat_discovery=True,install_plan=True),('full',[]))
 
+    def test_project_coverage_runner_scope_is_focused(self):
+        paths=[scope.ROOT+'deepthort_local/integration_suite.py']
+        self.assertEqual(scope.select(paths),('focused',sorted({
+            'test_integration_suite_ability.py','test_test_coverage_ability.py','test_performance_profile_ability.py'})))
+
     def test_installed_integrity_scope_is_focused_and_native(self):
         paths=[scope.ROOT+x for x in ('ci_installed_integrity.py',
             'deepthort_local/intelligence_installed_integrity.py',
