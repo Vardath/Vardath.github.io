@@ -9,6 +9,8 @@ import base64
 import csv
 import hashlib
 import io
+import os
+import stat
 from pathlib import Path, PurePosixPath
 
 HASHES={'sha256':32,'sha384':48,'sha512':64}
@@ -26,28 +28,55 @@ def verify_distribution(distribution,environment):
     Paths may traverse from site-packages to Scripts within the exact private
     environment (normal pip RECORD layout). No external file is opened.
     """
-    environment=Path(environment).resolve(strict=True)
+    lexical_environment=Path(os.path.abspath(environment))
+    environment=lexical_environment.resolve(strict=True)
     if not environment.is_dir():raise ValueError('Expected private environment directory')
     issues=[];verified=0;bytecode=0;record_rows=0;seen=set()
     def result(status,record_sha=None):
         return {'status':status,'record_sha256':record_sha,'hashed_files_verified':verified,
                 'generated_bytecode_unverified':bytecode,'issues':issues,
                 'wheel_authenticity_verified':False,'unlisted_files_checked':False}
+    def checked_path(path):
+        # Windows TEMP can use an 8.3 alias for an ancestor of the venv.
+        # Compare relative identities below the trusted environment rather
+        # than treating canonicalization of that ancestor as a redirect.
+        lexical=Path(os.path.abspath(path))
+        for base in (lexical_environment,environment):
+            if lexical.is_relative_to(base):
+                relative=lexical.relative_to(base)
+                break
+        else:raise ValueError('outside_private_environment')
+        if not relative.parts:raise ValueError('outside_private_environment')
+        canonical=environment/relative
+        resolved=canonical.resolve()
+        if not resolved.is_relative_to(environment) or resolved==environment:
+            raise ValueError('outside_private_environment')
+        # Inspect each existing component below the environment; even a
+        # junction/symlink redirecting within the environment is not a
+        # normal wheel file. Missing files are classified by the caller.
+        current=environment
+        for part in relative.parts:
+            current=current/part
+            try:info=current.lstat()
+            except FileNotFoundError:break
+            if stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):
+                raise ValueError('redirected_record_path')
+        return resolved
+
+    metadata_path=getattr(distribution,'_path',None)
+    expected_record=None
+    if metadata_path is not None:
+        try:expected_record=checked_path(Path(metadata_path,'RECORD'))
+        except (OSError,ValueError,RuntimeError) as error:
+            status=str(error) if type(error) is ValueError else 'file_read_failed'
+            issues.append({'status':status})
+            return result('inconsistent')
     try:record=distribution.read_text('RECORD')
     except (OSError,ValueError,TypeError):
         record=None
     if not isinstance(record,str) or not record.strip():
         issues.append({'status':'missing_record'});return result('inconsistent')
     record_sha=hashlib.sha256(record.encode('utf-8')).hexdigest()
-    # Standard PathDistribution metadata points to the distribution's actual
-    # dist-info directory. Do not accept a different package's RECORD as self.
-    metadata_path=getattr(distribution,'_path',None)
-    expected_record=None
-    if metadata_path is not None:
-        expected_record=Path(metadata_path,'RECORD').resolve()
-        if not expected_record.is_relative_to(environment):
-            issues.append({'status':'outside_private_environment'})
-            return result('inconsistent',record_sha)
     def check_row(row):
         nonlocal verified,bytecode,record_rows
         if len(row)!=3:raise ValueError('invalid_record_row')
@@ -57,14 +86,7 @@ def verify_distribution(distribution,environment):
         logical=PurePosixPath(name)
         if logical.is_absolute() or not logical.parts:raise ValueError('invalid_record_path')
         path=Path(distribution.locate_file(name))
-        resolved=path.resolve()
-        if not resolved.is_relative_to(environment) or resolved==environment:
-            raise ValueError('outside_private_environment')
-        # Refuse redirected/symlink paths, but allow normal relative .. in
-        # wheel-installed script entries after lexical normalization.
-        import os
-        lexical=Path(os.path.abspath(path))
-        if lexical!=resolved or path.is_symlink():raise ValueError('redirected_record_path')
+        resolved=checked_path(path)
         key=os.path.normcase(str(resolved))
         if key in seen:raise ValueError('duplicate_record_path')
         seen.add(key)

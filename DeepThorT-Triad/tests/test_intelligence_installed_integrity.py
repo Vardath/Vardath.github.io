@@ -116,3 +116,23 @@ class InstalledIntegrityTests(unittest.TestCase):
         self.write(self.hashed,'malformed',self.self_row)
         issues=self.scan()['issues']
         self.assertIn({'status':'invalid_record_row','row':2},issues)
+
+
+    def test_environment_ancestor_alias_is_not_a_package_redirect(self):
+        # The trust boundary is the supplied environment root. A path alias
+        # above it (for example Windows 8.3 TEMP) is not a package redirect.
+        alias=self.root/'alias'
+        try:alias.symlink_to(self.env,target_is_directory=True)
+        except OSError:self.skipTest('Directory alias unavailable')
+        dist=Distribution(alias/'Lib'/'site-packages')
+        dist._path=dist.record.parent
+        result=verify_distribution(dist,alias)
+        self.assertEqual(result['status'],'record_consistent',result['issues'])
+
+    def test_redirect_below_environment_is_rejected(self):
+        target=self.base/'target.py'
+        target.write_bytes(b'hello')
+        self.file.unlink()
+        try:self.file.symlink_to(target)
+        except OSError:self.skipTest('File symlink unavailable')
+        self.assertIn('redirected_record_path',self.statuses())
