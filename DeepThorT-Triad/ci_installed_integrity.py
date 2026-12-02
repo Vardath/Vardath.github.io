@@ -53,6 +53,7 @@ def validate(result):
             'status':evidence['status'],'seconds':round(row['seconds'],3),
             'hashed_files_verified':evidence.get('hashed_files_verified',0),
             'generated_bytecode_unverified':evidence.get('generated_bytecode_unverified',0),
+            'normalized_paired_record_rows':evidence.get('normalized_paired_record_rows',0),
             'issues':evidence.get('issues',[])[:12]},sort_keys=True),flush=True)
     print('Installed integrity summary: '+json.dumps({
         'status':result['status'],'packages':len(packages),

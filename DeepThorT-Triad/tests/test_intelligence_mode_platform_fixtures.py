@@ -88,3 +88,60 @@ class PlatformProfileTests(unittest.TestCase):
                 (path/'browser.log').write_text('fixture')
                 raise RuntimeError('operation failed')
         self.assertFalse(path.exists())
+
+
+    def test_ci_browser_admission_retries_once_after_cleanup(self):
+        from ci_independent_runtime import ci_browser_target
+        from unittest.mock import Mock
+        events=[]
+        @contextmanager
+        def factory(root):
+            events.append('start')
+            try:
+                if events.count('start')==1:raise ValueError('Browser resource bound exceeded')
+                yield {'port':12345}
+            finally:events.append('cleanup')
+        delay=Mock(side_effect=lambda seconds:events.append('delay'))
+        retry=Mock(side_effect=lambda:events.append('retry'))
+        with ci_browser_target('.',factory,sleep=delay,report_retry=retry) as target:
+            self.assertEqual(target,{'port':12345})
+            events.append('replay')
+        self.assertEqual(events,['start','cleanup','retry','delay','start','replay','cleanup'])
+        delay.assert_called_once_with(3)
+        retry.assert_called_once_with()
+
+    def test_ci_browser_never_retries_replay_or_other_start_failure(self):
+        from ci_independent_runtime import ci_browser_target
+        from unittest.mock import Mock
+        events=[]
+        @contextmanager
+        def factory(root):
+            events.append('start')
+            yield {}
+        delay=Mock()
+        with self.assertRaisesRegex(ValueError,'resource bound'):
+            with ci_browser_target('.',factory,sleep=delay):
+                raise ValueError('Browser resource bound exceeded')
+        self.assertEqual(events,['start'])
+        @contextmanager
+        def absent(root):
+            raise ValueError('Browser DevTools did not start')
+            yield {}
+        with self.assertRaisesRegex(ValueError,'did not start'):
+            with ci_browser_target('.',absent,sleep=delay):pass
+        delay.assert_not_called()
+
+    def test_ci_browser_persistent_resource_failure_remains_failed(self):
+        from ci_independent_runtime import ci_browser_target
+        from unittest.mock import Mock
+        events=[]
+        @contextmanager
+        def blocked(root):
+            events.append('start')
+            raise ValueError('Browser resource bound exceeded')
+            yield {}
+        delay=Mock()
+        with self.assertRaisesRegex(ValueError,'resource bound'):
+            with ci_browser_target('.',blocked,sleep=delay):self.fail('Unverified browser admitted')
+        self.assertEqual(events,['start','start'])
+        delay.assert_called_once_with(3)

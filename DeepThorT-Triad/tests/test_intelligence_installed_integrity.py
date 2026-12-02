@@ -136,3 +136,56 @@ class InstalledIntegrityTests(unittest.TestCase):
         try:self.file.symlink_to(target)
         except OSError:self.skipTest('File symlink unavailable')
         self.assertIn('redirected_record_path',self.statuses())
+
+
+class PyAgrumPairedRecordTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.env=Path(tmp.name);self.base=self.env/'Lib'/'site-packages'
+        self.base.mkdir(parents=True)
+        self.dist=Distribution(self.base)
+        self.dist.record=self.base/'pyagrum-3.3.2.dist-info'/'RECORD'
+        self.dist.record.parent.mkdir()
+        self.dist._path=self.dist.record.parent
+        self.binary=self.base/'pyagrum'/'_pyagrumcpp.pyd'
+        self.binary.parent.mkdir();self.binary.write_bytes(b'fixture')
+        self.meta=self.dist.record.parent/'METADATA';self.meta.write_bytes(b'metadata')
+        def hashed(name,data):
+            encoded=base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip('=')
+            return f'{name},sha256={encoded},{len(data)}'
+        self.binary_row=hashed(r'pyagrum\_pyagrumcpp.pyd',b'fixture')
+        self.meta_row=hashed(r'pyagrum-3.3.2.dist-info\METADATA',b'metadata')
+        self.rows=['pyagrum/_pyagrumcpp.pyd,,',self.binary_row,
+                   'pyagrum-3.3.2.dist-info/METADATA,,',self.meta_row,
+                   'pyagrum-3.3.2.dist-info/RECORD,,',r'pyagrum-3.3.2.dist-info\RECORD,,']
+    def scan(self,rows=None):
+        self.dist.record.write_text('\n'.join(self.rows if rows is None else rows)+'\n','utf-8')
+        return verify_distribution(self.dist,self.env)
+    def test_actual_alias_pattern_checks_both_binary_and_metadata_hashes(self):
+        report=self.scan()
+        self.assertEqual(report['status'],'record_consistent',report['issues'])
+        self.assertEqual(report['normalized_paired_record_rows'],3)
+        self.assertEqual(report['hashed_files_verified'],2)
+        self.assertFalse(report['wheel_authenticity_verified'])
+        self.binary.write_bytes(b'FIXTURE')
+        report=self.scan()
+        self.assertEqual(report['status'],'inconsistent')
+        self.assertIn('installed_hash_mismatch',{r['status'] for r in report['issues']})
+    def test_unmatched_or_conflicting_entries_remain_invalid(self):
+        for bad in (self.rows[1:],self.rows[:1]+self.rows[2:],
+                    self.rows+[self.binary_row],
+                    [self.binary_row.replace('\\','/')]+self.rows[1:],
+                    self.rows+[r'pyagrum\..\outside.py,sha256=invalid,1'],
+                    self.rows+['pyagrum/unhashed.py,,']):
+            with self.subTest(rows=bad):
+                self.assertEqual(self.scan(bad)['status'],'inconsistent')
+    def test_missing_binary_still_fails(self):
+        self.binary.unlink()
+        report=self.scan()
+        self.assertIn('missing_installed_file',{r['status'] for r in report['issues']})
+    def test_other_distribution_does_not_receive_exception(self):
+        self.dist.record=self.base/'other.dist-info'/'RECORD'
+        self.dist.record.parent.mkdir();self.dist._path=self.dist.record.parent
+        report=self.scan(self.rows[:2]+['other.dist-info/RECORD,,'])
+        self.assertEqual(report['status'],'inconsistent')
+        self.assertEqual(report['normalized_paired_record_rows'],0)

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import traceback
 import time
+from contextlib import contextmanager,ExitStack
 from pathlib import Path
 from importlib.metadata import version
 from deepthort_local.triad_profiles import ROOT,RUNTIME_VERSION,runtime_path
@@ -22,6 +23,25 @@ def progress(report_path,phase,**details):
     # CI-only synthetic evidence; the capped launcher creates a no-console
     # process. Persist the failing phase even when its stderr is invisible.
     report_path.write_text(json.dumps({'status':'running','phase':phase,**details}),encoding='utf-8')
+
+@contextmanager
+def ci_browser_target(root, factory, *, sleep=time.sleep, report_retry=lambda:None):
+    """Retry a transient disposable target admission failure once in CI.
+
+    Each attempt must pass the original resource guard. Never retry a failure
+    in actual replay, fixture validation, or cleanup after target admission.
+    """
+    with ExitStack() as stack:
+        for attempt in range(2):
+            try:
+                target=stack.enter_context(factory(root))
+            except ValueError as error:
+                if attempt or str(error)!='Browser resource bound exceeded':raise
+                report_retry()
+                sleep(3)
+            else:
+                break
+        yield target
 
 def inner(report_path):
     progress(report_path,'initializing')
@@ -173,7 +193,8 @@ def inner(report_path):
         with windows_target() as target:
             exercise('--windows-control-identity',target,lambda r:r=={'matches':True})
         progress(report_path,'browser-target-start',completed=sorted(timings))
-        with browser_target(ROOT) as target:
+        with ci_browser_target(ROOT,browser_target,report_retry=lambda:progress(
+                report_path,'browser-target-resource-retry',completed=sorted(timings))) as target:
             exercise('--browser-form-replay',target,lambda r:browser_result(r,len(ROWS)))
         progress(report_path,'google-consumer-and-lock',completed=sorted(timings))
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
