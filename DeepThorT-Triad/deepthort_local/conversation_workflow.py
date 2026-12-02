@@ -119,6 +119,56 @@ def observed_typed_artifact(state_root, action):
             except (OSError,ValueError,TypeError,KeyError,IndexError,UnicodeError,RecursionError):
                 graph_evidence={'state':'graph_evidence_unavailable','claims_verified':False,'authority':False}
             evidence['graph_observation']=graph_evidence
+        if (module=='api_testing' and evidence['state']=='artifact_bytes_match_receipt'
+                and status=='api_tests_completed' and schema=='janus-loopback-api-test-result-v1'):
+            # Historical observations of the exact reviewed tests, not a
+            # claim about current service state. Never repeat HTTP requests.
+            from .typed_project_tool import exact, MAX_OUTPUT, MAX_SPEC
+            from .api_testing import checked
+            api_evidence={'state':'api_evidence_unavailable','current_service_verified':False,'authority':False}
+            try:
+                src=path_for(root,plan['source'],exclusions(plan['exclude']),{'.json'},exists=True)
+                spec_guard=plan['guards'][0]
+                if spec_guard not in guards or snapshot_file(src)!=spec_guard:
+                    raise ValueError('Reviewed API specification changed')
+                spec=checked(strict_json(exact(src,spec_guard,MAX_SPEC).decode('utf-8-sig')))
+                report=strict_json(exact(dest,{'expected':sha},MAX_OUTPUT).decode('utf-8'))
+                cases=report['cases']
+                if (report['schema']!=schema or report['target']!='127.0.0.1:'+str(spec['port'])
+                        or not isinstance(cases,list) or len(cases)!=len(spec['cases'])
+                        or type(receipt['cases']) is not int or receipt['cases']!=len(cases)
+                        or type(report['all_passed']) is not bool or receipt['all_passed'] is not report['all_passed']):
+                    raise ValueError('API result identity mismatch')
+                observations=[]
+                for case,expected in zip(cases,spec['cases']):
+                    if case['id']!=expected['id'] or type(case['passed']) is not bool:
+                        raise ValueError('API case identity mismatch')
+                    row={'case_id':expected['id'],'passed':case['passed']}
+                    if 'error_type' in case:
+                        if case['passed'] or set(case)!={'id','passed','error_type'}:
+                            raise ValueError('Unexpected error outcome')
+                        row['request_error']=True
+                    else:
+                        code=case['status'];fields=case['field_checks']
+                        if (type(code) is not int or not 100<=code<=599
+                                or case['expected_status']!=expected['status']
+                                or not isinstance(fields,list)
+                                or len(fields)!=len(expected['json_fields'])
+                                or [f['field'] for f in fields]!=list(expected['json_fields'])
+                                or any(type(f['matched']) is not bool for f in fields)
+                                or case['passed']!=(code==expected['status'] and all(f['matched'] for f in fields))):
+                            raise ValueError('API case result mismatch')
+                        row.update(status=code,expected_status=expected['status'],
+                            fields_checked=len(fields),fields_failed=sum(not f['matched'] for f in fields))
+                    observations.append(row)
+                if report['all_passed']!=all(c['passed'] for c in observations):
+                    raise ValueError('API aggregate result mismatch')
+                api_evidence.update(state='historical_api_test_results',
+                    specification_sha256=spec_guard['expected'],all_passed=report['all_passed'],
+                    cases=observations)
+            except (OSError,ValueError,TypeError,KeyError,IndexError,UnicodeError,RecursionError):
+                pass
+            evidence['api_observation']=api_evidence
         for key in ('visual_render_verified','formula_values_recalculated','source_unchanged',
                     'inference_verified','claims_verified','architecture_converted'):
             if type(receipt.get(key)) is bool:evidence[key]=receipt[key]
