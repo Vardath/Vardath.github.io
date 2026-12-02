@@ -229,6 +229,13 @@ def intelligence_required(paths):
     # Workflow changes exercise the native package route itself.
     return bool(set(paths)&(INTELLIGENCE_PATHS|{'.github/workflows/deepthort-triad.yml',SMOKE_GENERATION_PATH}))
 
+# Exact graph and worker-selection consumers; actual authority and assignment regressions retained.
+GRAPH_PLANNING_TESTS=frozenset({'test_task_graph_v42.py','test_task_graph_gui_v42.py',
+    'test_dependency_ready_v60.py','test_worker_selection_v62.py','test_project_authority_v40.py',
+    'test_corrective_coordination_v50.py','test_dependency_handoff_v57.py',
+    'test_evidence_coordination_v51.py','test_mathematics_ability.py'})
+for module in ('task_graph','worker_selection'):
+    MAPPING[ROOT+'deepthort_local/'+module+'.py']=GRAPH_PLANNING_TESTS
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
