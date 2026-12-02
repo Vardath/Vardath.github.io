@@ -23,6 +23,9 @@ MODES+=tuple(SCIENTIFIC_PROFILES)
 from .intelligence_mode_core_fixtures import PROFILES as CORE_PROFILES,run_fixture as core_fixture
 MODES+=tuple(CORE_PROFILES)
 
+from .intelligence_mode_probability_fixtures import PROFILES as PROBABILITY_PROFILES,run_fixture as probability_fixture
+MODES+=tuple(PROBABILITY_PROFILES)
+
 def require(condition):
     if not condition:raise RuntimeError('Independent native fixture disagrees with expected result')
 
@@ -91,6 +94,7 @@ def run_fixture(mode):
     if mode in PLANNING_PROFILES:return planning_fixture(mode)
     if mode in SCIENTIFIC_PROFILES:return scientific_fixture(mode)
     if mode in CORE_PROFILES:return core_fixture(mode)
+    if mode in PROBABILITY_PROFILES:return probability_fixture(mode)
     handlers=dict(zip(MODES,(refactoring,units,vectors,google,calendar,cron,structural)))
     if mode not in handlers:raise ValueError('Unknown independent native fixture')
     handlers[mode]()
