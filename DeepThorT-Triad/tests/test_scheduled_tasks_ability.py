@@ -328,3 +328,25 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(conversation_intent('Review reports monthly starting 31 January at 9 AM')['wall_clock'],'monthly')
         self.assertEqual(conversation_intent('Review reports every week')['wall_clock'],'weekly')
         self.assertEqual(conversation_intent('Review reports every 2 weeks')['interval_seconds'],1209600)
+
+    def test_conversation_creates_weekly_and_monthly_schedule(self):
+        from datetime import datetime,timezone
+        from unittest.mock import Mock,patch
+        from deepthort_local.scheduled_tasks_dialog import offer_from_chat
+        app=Mock();app.attachments=[];app.imported_spec_source=None
+        app._project_key.return_value='p';app.current_chat='c';app.chats.list.return_value=[('c','Chat')]
+        app.scheduled_tasks=self.s
+        base=int(datetime(2026,12,1,tzinfo=timezone.utc).timestamp())
+        for prompt,phrase,day,weekday,monthday in (
+            ('Review reports every Monday at 9 AM','Monday at 9 AM',7,0,None),
+            ('Review reports monthly starting 31 December at 9 AM','31 December at 9 AM',31,None,31)):
+            local=datetime(2026,12,day,9,tzinfo=timezone.utc)
+            observed={'due_utc':int(local.timestamp()),'local_iso':local.isoformat(),
+                      'zone':'UTC','base_utc':base,'phrase':phrase}
+            with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=base), \
+                 patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',return_value='UTC'), \
+                 patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+                 patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=True):
+                self.assertTrue(offer_from_chat(app,prompt))
+            row=next(row for row in self.s.rows('p','c') if row['original_request']==prompt)
+            self.assertEqual((row['local_weekday'],row['local_monthday'],row['remaining_runs']),(weekday,monthday,-1))
