@@ -29,6 +29,23 @@ class WindowsVault:
         self.delete.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD]
         for fn in (self.read,self.write,self.delete):fn.restype=w.BOOL
         self.free=api.CredFree;self.free.argtypes=[ctypes.c_void_p];self.free.restype=None
+    def names(self,prefix):
+        """Enumerate JANUS-owned credential target names, never return blobs."""
+        if not isinstance(prefix,str) or not prefix.startswith('JANUS/') or '*' in prefix:
+            raise ValueError('Invalid credential namespace')
+        api=ctypes.WinDLL('Advapi32.dll',use_last_error=True)
+        enum=api.CredEnumerateW
+        enum.argtypes=[w.LPCWSTR,w.DWORD,ctypes.POINTER(w.DWORD),ctypes.POINTER(ctypes.POINTER(ctypes.POINTER(Credential)))]
+        enum.restype=w.BOOL
+        count=w.DWORD();items=ctypes.POINTER(ctypes.POINTER(Credential))()
+        if not enum(prefix+'*',0,ctypes.byref(count),ctypes.byref(items)):
+            if ctypes.get_last_error()==1168:return []
+            raise OSError('Credential enumeration failed')
+        try:
+            return sorted({items[i].contents.TargetName for i in range(count.value)
+                           if items[i].contents.Type==1 and items[i].contents.TargetName.startswith(prefix)})
+        finally:self.free(items)
+
     def get(self,name):
         p=ctypes.POINTER(Credential)()
         if not self.read(name,1,0,ctypes.byref(p)):
