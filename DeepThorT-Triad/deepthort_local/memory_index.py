@@ -5,7 +5,6 @@ network dependency, or SQLite optional extension. Triggers invalidate terms
 even for writes made by older releases or direct SQL. Lazy scoped backfill is
 transactional. The index never grants relevance or execution authority.
 """
-import re
 import sqlite3
 import time
 from pathlib import Path
@@ -14,7 +13,9 @@ STOP={'the','and','for','with','from','this','that','into','your','are','was','h
 MAX_NOTE_SHORTLIST=64
 
 def terms(value):
-    return {x for x in re.findall(r'[a-z0-9]{3,}',str(value).casefold()) if x not in STOP}
+    from .recall_ranking import recall_tokens
+    return {word for word in recall_tokens(str(value))
+            if word not in STOP and (len(word)>=3 or not word.isascii())}
 
 def connect(path,*,read_only=False):
     if read_only:
@@ -59,8 +60,15 @@ def ensure(db):
         DELETE FROM memory_term_index_v23 WHERE note_id=OLD.id;
         DELETE FROM memory_term_dirty_v23 WHERE note_id=OLD.id;
         END""")
-    if not existing:
+    # Tokenizer generation belongs to derived index metadata, not the notes.
+    # Mark existing notes dirty once, atomically. Preserve old index hints
+    # until scoped background refresh; original rows are always rechecked.
+    db.execute("CREATE TABLE IF NOT EXISTS memory_term_tokenizer_v23(version INTEGER PRIMARY KEY)")
+    version=db.execute("SELECT version FROM memory_term_tokenizer_v23").fetchall()
+    if not existing or [row[0] for row in version]!=[2]:
         db.execute('INSERT OR IGNORE INTO memory_term_dirty_v23 SELECT id FROM task_memory_notes')
+        db.execute('DELETE FROM memory_term_tokenizer_v23')
+        db.execute('INSERT INTO memory_term_tokenizer_v23 VALUES(2)')
 
 def refresh(db,project,chat_id,spec_sha):
     # Process only dirty records in this exact scope. Other scopes remain
