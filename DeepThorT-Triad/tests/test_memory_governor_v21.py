@@ -140,3 +140,45 @@ class MemoryGovernorTests(unittest.TestCase):
 
     def test_indexed_operation_memory(self):
         result=exercise_indexed_operations();self.assertEqual(result['status'],'passed',result)
+
+    def test_unicode_index_migration_refresh_is_scoped_and_preserves_evidence(self):
+        import tempfile
+        from pathlib import Path
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.reasoning_council import sha
+        from deepthort_local.memory_index import connect,terms
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'project');spec='Preserve original records.'
+            jobs=JobStore(root/'jobs.sqlite3')
+            job=jobs.submit(project,'chat','plan',spec)
+            other=jobs.submit(project,'other','plan',spec)
+            original='Cafe\u0301 Русский हिन्दी 保存'
+            jobs.remember(job,'verification',original,sha(spec),sha('actual'),'Recorded '+original)
+            jobs.remember(other,'verification',original,sha(spec),sha('other'),'OTHER CHAT '+original)
+            # Simulate a populated pre-upgrade ASCII-only index.
+            db=connect(jobs.path)
+            try:
+                db.execute('DELETE FROM memory_term_tokenizer_v23')
+                db.execute('DELETE FROM memory_term_dirty_v23')
+                ids=[r[0] for r in db.execute('SELECT id FROM task_memory_notes ORDER BY id')]
+                db.executemany('INSERT OR REPLACE INTO memory_term_index_v23 VALUES(?,?,?,?)',
+                               [(ident,'cafe',1,1) for ident in ids])
+                db.commit()
+            finally:db.close()
+            args=dict(project=project,chat_id='chat',original=spec,job_id=job,focus='CAFÉ Русский हिन्दी 保存')
+            self.assertEqual(retrieve(jobs.path,**args,read_only=True),[])
+            with jobs._conn() as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM memory_term_tokenizer_v23').fetchone()[0],0)
+            found=retrieve(jobs.path,**args)
+            self.assertEqual(len(found),1)
+            self.assertEqual(found[0]['observation'],'Recorded '+original)
+            self.assertEqual(found[0]['evidence'],sha('actual'))
+            self.assertEqual(retrieve(jobs.path,**args,read_only=True),found)
+            self.assertEqual(retrieve(JobStore(jobs.path).path,**args),found)
+            self.assertEqual(terms('CAFÉ cafe\u0301 cafe Русский हिन्दी 保存'),{'café','cafe','русский','हिन्दी','保存'})
+            with jobs._conn() as db:
+                self.assertEqual(db.execute('SELECT note_id FROM memory_term_dirty_v23').fetchall(),[(ids[1],)])
+                self.assertEqual(db.execute('SELECT count(*) FROM task_memory_notes').fetchone()[0],2)
+                self.assertEqual(db.execute('SELECT version FROM memory_term_tokenizer_v23').fetchall(),[(2,)])
+                db.execute('UPDATE task_memory_notes SET focus=?,note=? WHERE id=?',('Other topic','Changed',ids[0]))
+            self.assertEqual(retrieve(jobs.path,**args),[])
