@@ -10221,15 +10221,19 @@ class DeepThorTDesktop(tk.Tk):
         choices=[name for name in SUITES if (self.project/name).is_dir()]
         if not choices:
             messagebox.showinfo('No integration suite','Create an actual unittest suite in tests/integration, integration_tests or tests first.',parent=self);return
-        suite=simpledialog.askstring('Integration suite','Select an existing suite directory:\n'+'\n'.join(choices)+'\n\nTest semantics are your choice; no guarantee of full integration coverage.',initialvalue=choices[0],parent=self)
+        suite=simpledialog.askstring('Integration suite','Select an existing suite directory:\n'+'\n'.join(choices)+'\n\nTest semantics are your choice; no guarantee of full integration coverage.'+ ('\nFor mutation testing enter suite | module.py (one top-level module and flat tests).' if not (coverage or profile) else ''),initialvalue=choices[0],parent=self)
         if not suite:return
+        mutation_target=None
+        if '|' in suite and not (coverage or profile):
+            suite,mutation_target=(part.strip() for part in suite.split('|',1))
+            if not mutation_target:return
         if suite not in choices:return
         if getattr(self,'_integration_review_active',False):return
         self._integration_review_active=True
         def work():
             try:
                 from deepthort_local.integration_suite import review
-                plan=review(project,suite,coverage=coverage,profile=profile)
+                plan=review(project,suite,coverage=coverage,profile=profile,mutation_target=mutation_target)
                 self.events.put(('integration_suite_review',project,plan,None))
             except Exception as exc:self.events.put(('integration_suite_review',project,None,str(exc)[:500]))
         threading.Thread(target=work,name='JANUS-integration-review',daemon=True).start()
@@ -10242,17 +10246,24 @@ class DeepThorTDesktop(tk.Tk):
         fp=plan['fingerprint']
         coverage=plan['schema']=='janus-integration-coverage-v1'
         profile=plan['schema']=='janus-integration-profile-v1'
+        mutation=plan['schema']=='janus-integration-mutation-v1'
         scope=('\n\nMeasure Python application statement and branch coverage with installed Coverage.py, or approximate line coverage when unavailable, during the same test run. Child-process and other-thread completeness are not verified. Coverage is not proof of correctness.' if coverage else '')
         if profile:scope='\n\nProfile actual Python project functions during test discovery and execution. Instrumented timings include overhead and resource caps; no production benchmark or other-thread/child-process function profiling.'
-        if not messagebox.askyesno('Approve performance profile' if profile else ('Approve test coverage' if coverage else 'Approve integration suite'),
+        if mutation:scope='\n\nMutation test '+plan['mutation_target']+' using copied flat tests in a disposable folder, private pinned Python and one mutation worker. Tests execute repeatedly with ordinary Windows rights; not a sandbox. Surviving mutants are evidence, not proof of correctness.'
+        if not messagebox.askyesno('Approve mutation testing' if mutation else ('Approve performance profile' if profile else ('Approve test coverage' if coverage else 'Approve integration suite')),
             f"Project: {project}\nSuite: {plan['suite']}\nFingerprinted files: {fp['files']}\nSHA-256: {fp['sha']}\n\n"
             'Run the selected existing unittest tests with your Windows permissions? Tests can access and modify local files. Not a sandbox. Empty, skipped or source-changing suites will not count as passed.'+scope,parent=self):return
         if not self._editor_idle(project,proposal=True):return
         try:
             from deepthort_local.action_guards import snapshot_file
             script=ROOT/'deepthort_local'/'integration_suite.py'
-            argv=[sys.executable,'-I','-B',str(script),'--root',project,'--plan',json.dumps(plan,ensure_ascii=True)]
-            label='Profile: reviewed Python suite' if profile else ('Coverage: reviewed Python suite' if coverage else 'Integration: reviewed Python suite')
+            python=sys.executable
+            if mutation:
+                from deepthort_local.triad_profiles import runtime_path
+                python=str(runtime_path(ROOT))
+                if not Path(python).is_file():raise ValueError('Private runtime missing; use Install Dependencies')
+            argv=[python,'-I','-B',str(script),'--root',project,'--plan',json.dumps(plan,ensure_ascii=True)]
+            label='Mutation: reviewed Python module' if mutation else ('Profile: reviewed Python suite' if profile else ('Coverage: reviewed Python suite' if coverage else 'Integration: reviewed Python suite'))
             action=self.janus.add_approved_action(argv=argv,cwd=project,label=label,kind='tool',
                 user_approved=True,input_guards=[snapshot_file(script)])
             self._log(f'JANUS {label} action #{action} queued; inspect test counts, source stability and any coverage/profile details in JANUS log.')
