@@ -136,7 +136,7 @@ def inner(report_path):
             ('--rank-recall',{'query':'fonetic','records':RECALL},lambda r:r['order']==['B','A']),
         ])
         timings={}
-        for mode,data,check in cases:
+        def exercise(mode,data,check):
             path=receipt_path(ROOT,mode)
             require(not path.exists(),'Unexpected pre-existing mode receipt')
             start=time.monotonic()
@@ -150,10 +150,16 @@ def inner(report_path):
             reused=time.monotonic()-start
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
             timings[mode]={'first_seconds':first,'reuse_seconds':reused}
+        for mode,data,check in cases:exercise(mode,data,check)
+        from deepthort_local.intelligence_mode_platform_fixtures import windows_target,browser_target,browser_result,ROWS
+        with windows_target() as target:
+            exercise('--windows-control-identity',target,lambda r:r=={'matches':True})
+        with browser_target(ROOT) as target:
+            exercise('--browser-form-replay',target,lambda r:browser_result(r,len(ROWS)))
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
-        try:invoke('--browser-form-replay',{})
-        except ValueError as error:require('Install Dependencies' in str(error),'Unexpected unconverted-mode error')
-        else:raise RuntimeError('Unconverted mode bypassed aggregate gate')
+        try:invoke('--unknown-mode',{})
+        except ValueError as error:require('Unknown intelligence operation' in str(error),'Unexpected unknown-mode error')
+        else:raise RuntimeError('Unknown mode was accepted')
         with installation_guard(ROOT):
             try:invoke('--vector-search',vector,timeout=30)
             except ValueError:pass
