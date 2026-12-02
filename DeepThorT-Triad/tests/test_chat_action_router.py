@@ -481,6 +481,38 @@ class ChatRoutingTests(unittest.TestCase):
                         prepare_typed(client,'spec',row,'Convert the project weights',folder,exclude=[src])
             self.assertEqual(sorted(x.name for x in root.iterdir()),['fixture.npz','fixture.safetensors'])
 
+    def test_anomaly_library_discovery_and_nested_preparation(self):
+        from deepthort_local.chat_action_router import operation_description
+        row=actions()['tool.anomaly_detection']
+        with patch('deepthort_local.intelligence_vocabulary.advisory_terms',return_value=set()):
+            self.assertIn(row,[*candidates('Detect change points and drift in this CSV')])
+            self.assertIn(row,[*candidates('Analyze ADWIN drift in the data')])
+            self.assertEqual(candidates('Explain how ADWIN drift works'),[])
+            self.assertEqual(candidates('Do not detect change points'),[])
+        self.assertIn('min_gain_fraction',operation_description(row))
+        self.assertIn('sequential_drift',operation_description(row))
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);source=root/'data.csv'
+            source.write_bytes(b'value\n0\n0\n0\n0\n1\n1\n1\n1\n')
+            spec={'csv':'data.csv','delimiter':',','column':'value','baseline_rows':4,
+                  'missing_tokens':['NA'],'iqr_multiplier':'1.5',
+                  'change_points':{'count':1,'min_segment':2,'min_gain_fraction':'1/10'},
+                  'sequential_drift':{'delta':'1/500'}}
+            client=Mock()
+            client.chat.return_value=json.dumps({'spec':spec,'output':'report.json'})
+            result=prepare_typed(client,'spec',row,'Detect change points and drift',folder,['data.csv'])
+            self.assertEqual(result['spec'],spec)
+            prompt=client.chat.call_args.args[1]
+            self.assertIn('REQUIRED PROJECT INPUT: csv',prompt)
+            self.assertIn('min_gain_fraction',prompt)
+            self.assertIn('Expected explicit rational ADWIN delta',prompt)
+            self.assertFalse((root/'report.json').exists())
+            with self.assertRaisesRegex(ValueError,'Protected or unsafe'):
+                prepare_typed(client,'spec',row,'Detect change points',folder,exclude=['data.csv'])
+            source.unlink()
+            with self.assertRaisesRegex(ValueError,'Input file missing'):
+                prepare_typed(client,'spec',row,'Detect change points',folder)
+
     def test_audited_specialist_input_contracts_reject_invalid_sources_before_review(self):
         from deepthort_local.typed_project_tool import MAX_INPUT
         cases=(
@@ -490,6 +522,9 @@ class ChatRoutingTests(unittest.TestCase):
              {'query':'SELECT 1','parameters':[],'max_rows':10}),
             ('tool.audio_conversion','audio','data.wav','new.flac',
              {'format':'flac','bitrate_kbps':None}),
+            ('tool.anomaly_detection','csv','data.csv','new.json',
+             {'delimiter':',','column':'value','baseline_rows':4,'missing_tokens':['NA'],
+              'iqr_multiplier':'1.5','change_points':{'count':1,'min_segment':2}}),
         )
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
