@@ -70,4 +70,44 @@ class ReadyTests(unittest.TestCase):
         self.steps[1]['description']='Engine; depends-on: ui.py'
         with self.assertRaises(ValueError):self.start()
         self.assertFalse(self.graph.exists(1))
+
+    def test_native_plan_uses_bound_graph_and_never_grants_unready_stage(self):
+        from unittest.mock import patch
+        self.start()
+        def native(mode,spec):
+            self.assertEqual(mode,'--action-plan')
+            self.assertEqual(spec['initial'],[])
+            self.assertEqual(set(spec['goal']),{'file:1','file:2','file:3','file:4'})
+            self.assertIn({'name':'stage:3','requires':['file:2'],'adds':['file:3'],'removes':[]},spec['actions'])
+            return {'plan':['stage:2','stage:3','stage:4','stage:1'],'final_facts':sorted(spec['facts']),
+                    'minimum_steps':4,'independent_distance_checked':True,'unified_planning_validation':'verified'}
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=native) as run:
+            candidates=self.graph.ready_candidates(self.job,self.steps)
+            self.assertEqual([r['id'] for r in candidates],[2,1])
+            self.assertEqual(candidates[0]['graph_plan']['order'],[2,3,4,1])
+            self.assertFalse(candidates[0]['graph_plan']['authority'])
+            self.assertIsNone(self.graph.ready_step(self.job,self.steps,preferred=3))
+            run.assert_called_once()
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('unavailable')):
+            self.assertEqual([r['id'] for r in self.graph.ready_candidates(self.job,self.steps)],[2,1])
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={
+            'plan':['stage:3','stage:2','stage:4','stage:1'],'final_facts':['file:1','file:2','file:3','file:4'],
+            'minimum_steps':4,'independent_distance_checked':True}):
+            self.assertNotIn('graph_plan',self.graph.ready_candidates(self.job,self.steps)[0])
+
+    def test_projection_does_not_claim_held_or_changed_prerequisite(self):
+        self.start()
+        with self.graph._db() as db:
+            spec=self.graph._planner_domain(db,self.job,self.steps,{2})
+        self.assertEqual(spec['goal'],['file:1'])
+        self.save(self.steps[1],'def engine(): return 1')
+        with self.graph._db() as db:
+            spec=self.graph._planner_domain(db,self.job,self.steps,())
+        self.assertEqual(spec['initial'],['file:2'])
+        (self.project/'engine.py').write_text('changed',encoding='utf-8')
+        with self.graph._db() as db:
+            spec=self.graph._planner_domain(db,self.job,self.steps,())
+        self.assertEqual(spec['initial'],[])
+        self.assertEqual(spec['goal'],['file:1'])
+
 if __name__=='__main__':unittest.main()
