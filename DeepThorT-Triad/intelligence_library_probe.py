@@ -376,6 +376,11 @@ def smoke():
     from deepthort_local.intelligence_change_points import solve as change_solve
     assert change_solve(['0']*12+['10']*12,{'count':1,'min_segment':4})=={'points':[12]}
     assert change_solve(['5']*24,{'count':1,'min_segment':4})=={'points':[]}
+    from deepthort_local.intelligence_change_points import filter_gain
+    from fractions import Fraction
+    step=['0']*12+['10']*12
+    candidates=change_solve(step,{'count':2,'min_segment':4,'min_gain_fraction':'1/10'})['points']
+    assert filter_gain(step,candidates,Fraction(1,10))[0]==[12]
     from deepthort_local.intelligence_lexical_similarity import suggest
     assert suggest(['rendering'],['render','document'])=={'rendering':'render'}
     assert suggest(['rendering'],['render','rendered'])=={}
