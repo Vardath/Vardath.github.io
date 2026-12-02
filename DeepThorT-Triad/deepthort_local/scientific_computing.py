@@ -80,7 +80,7 @@ def calculate(s):
         result['numerical_comparison']=(observe(s['matrix'],s['rhs'],[v['exact'] for v in result['solution']])
                                          if result['status']=='unique' else 'not_applicable')
     return {'schema':'janus-scientific-computation-result-v1',**result,
-            'scope':'Exact rational arithmetic on explicitly typed bounded inputs. Numerical comparison is advisory. No physical model or experimental claim.'}
+            'scope':'Exact rational arithmetic on explicitly typed bounded inputs. Numerical comparison is advisory. Ill-conditioned means the float64 matrix condition estimate reached the precision sensitivity threshold or was nonfinite, not that the exact system is singular. Numerical solver failure is distinct from missing runtime. No physical model or experimental claim.'}
 def validate(root,plan):
     return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json')
 def review(root,source,output,exclude=()):

@@ -23,6 +23,12 @@ def numerical():
                                ([['3']],['1'],['1/3'])):
         require(compare(wanted,solve(matrix,rhs))=='verified')
     require(compare(['3','1'],{'values':[3.0,2.0]})=='disagreement')
+    sensitive=solve([['1','0'],['0','1/1000000000000']],['1','1/1000000000000'])
+    require(compare(['1','1'],sensitive)=='ill_conditioned')
+    require(sensitive['condition_number_2']>=1e11)
+    # Exact nonsingular matrix whose distinct rational rows round to the same float64 row.
+    rounded=solve([['1','1'],['1','100000000000000000001/100000000000000000000']],['2','200000000000000000001/100000000000000000000'])
+    require(compare(['1','1'],rounded)=='ill_conditioned')
 
 def change_points():
     from .intelligence_change_points import solve
