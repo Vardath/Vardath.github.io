@@ -479,9 +479,12 @@ def desktop_roadmap_authority_only(base,head):
 
 DEPENDENCY_TESTS=frozenset({'test_dependency_install.py','test_interface_acceptance.py','test_multimedia_install.py'})
 MAPPING[ROOT+'deepthort_local/dependency_install.py']=DEPENDENCY_TESTS
-MAPPING[ROOT+'install_desktop_dependencies.py']=DEPENDENCY_TESTS
+MAPPING[ROOT+'install_desktop_dependencies.py']=DEPENDENCY_TESTS|frozenset({'test_test_coverage_ability.py'})
+MAPPING[ROOT+'deepthort_local/integration_suite.py']=frozenset({'test_integration_suite_ability.py','test_test_coverage_ability.py','test_performance_profile_ability.py'})
 
 def desktop_dependency_signature(source):
+    # Exact coverage approval wording only; never mask a handler change.
+    source=source.replace("Measure Python application statement and branch coverage with installed Coverage.py, or approximate line coverage when unavailable, during the same test run. Child-process and other-thread completeness are not verified. Coverage is not proof of correctness.","Measure approximate Python application line coverage during discovery and tests; no branch, child process or other-thread coverage. Coverage is not proof of correctness.",1)
     source=source.replace("            dependency_cancel=getattr(self,'_dependency_install_cancel',None)\n            if self.installing and dependency_cancel is not None:\n                dependency_cancel.set()\n",'',1)
     source=source.replace("('Install Dependencies',self._install_dependencies),",'')
     source=source.replace("        if self.installing:\n            if not automatic:messagebox.showinfo('Install running','Finish dependency or AI installation before starting AI.',parent=self)\n            return\n",'')
