@@ -4,7 +4,7 @@ import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog,source_scrollbars,scroll_text
 from .scheduled_tasks import utc_stamp
-from .scheduled_tasks_dialog import remaining_label
+from .scheduled_tasks_dialog import remaining_label,show_history
 from .event_triggers import MAX_OCCURRENCES
 
 def show(app):
@@ -60,13 +60,19 @@ def show(app):
         try:
             store.create(project,chat,r['kind'],r['id'],event,prompt,count,approved=True);refresh()
         except (ValueError,OSError) as exc:messagebox.showwarning('Rule not saved',str(exc),parent=dialog)
+    def history():
+        sel=tree.selection()
+        if not sel:return
+        ident=int(sel[0])
+        show_history(dialog,'Event release history',lambda before:store.history(ident,project,chat,before=before),
+            lambda r:f"{utc_stamp(r['event_due'])} event | observed {utc_stamp(r['observed_utc'])} | released {utc_stamp(r['released_utc'])} | request #{r['request_id']} [{r['request_state'] or 'missing'}]",key='event_due')
     def cancel():
         sel=tree.selection()
         if sel and messagebox.askyesno('Cancel event rule','Stop future admissions? Existing conversation requests are unchanged.',parent=dialog):
             store.cancel(int(sel[0]),project,chat);refresh()
     tree.bind('<<TreeviewSelect>>',select)
     bar=ttk.Frame(dialog);bar.pack(fill='x',padx=8,pady=8,before=tree_frame)
-    for label,action in (('New rule…',add),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
+    for label,action in (('New rule…',add),('Cancel selected',cancel),('Full history…',history),('Refresh',refresh),('Close',dialog.destroy)):
         ttk.Button(bar,text=label,command=action).pack(side='left',padx=3)
     refresh();dialog.grab_set();app.wait_window(dialog)
 
