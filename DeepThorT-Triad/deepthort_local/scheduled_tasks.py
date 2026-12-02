@@ -98,19 +98,21 @@ class ScheduledTasks:
                                    ('released_count','INTEGER NOT NULL DEFAULT 0'),
                                    ('calendar_months','INTEGER'),('calendar_anchor_utc','INTEGER'),('cron_expression','TEXT'),
                                    ('pause_reason','TEXT'),('acknowledged_request_id','INTEGER'),
-                                   ('original_request','TEXT'),('time_interpretation','TEXT'),('daily_zone','TEXT'),('daily_seconds','INTEGER')):
+                                   ('original_request','TEXT'),('time_interpretation','TEXT'),('daily_zone','TEXT'),('daily_seconds','INTEGER'),('account_read','TEXT')):
                 if col not in cols:db.execute('ALTER TABLE scheduled_conversations_v1 ADD COLUMN '+col+' '+definition)
             db.execute("UPDATE scheduled_conversations_v1 SET remaining_runs=0,released_count=1 WHERE state='released' AND interval_seconds IS NULL AND calendar_months IS NULL AND cron_expression IS NULL AND released_count=0")
             db.execute("""CREATE TABLE IF NOT EXISTS scheduled_occurrences_v1 (
                 schedule_id INTEGER NOT NULL, due_utc INTEGER NOT NULL, request_id INTEGER NOT NULL UNIQUE,
                 released_utc INTEGER NOT NULL, PRIMARY KEY(schedule_id,due_utc))""")
+            if 'account_read' not in {r[1] for r in db.execute('PRAGMA table_info(scheduled_occurrences_v1)')}:
+                db.execute('ALTER TABLE scheduled_occurrences_v1 ADD COLUMN account_read TEXT')
             db.execute("""INSERT OR IGNORE INTO scheduled_occurrences_v1(schedule_id,due_utc,request_id,released_utc)
                 SELECT id,due_utc,request_id,updated_utc FROM scheduled_conversations_v1
                 WHERE state='released' AND interval_seconds IS NULL AND calendar_months IS NULL AND cron_expression IS NULL AND request_id IS NOT NULL""")
             db.execute("""CREATE INDEX IF NOT EXISTS scheduled_conversations_due_v1
                 ON scheduled_conversations_v1(project,state,due_utc,id)""")
 
-    def create(self,project,chat_id,prompt,due_utc,*,now=None,user_approved=False,interval_seconds=None,occurrences=1,calendar_months=None,cron_expression=None,original_request=None,time_interpretation=None,local_daily=False):
+    def create(self,project,chat_id,prompt,due_utc,*,now=None,user_approved=False,interval_seconds=None,occurrences=1,calendar_months=None,cron_expression=None,original_request=None,time_interpretation=None,local_daily=False,account_read=None):
         now=clock(now)
         if user_approved is not True:raise ValueError('Explicit user approval is required')
         if not isinstance(project,str) or not project or not isinstance(chat_id,str) or not chat_id:
@@ -129,6 +131,9 @@ class ScheduledTasks:
                                             time_interpretation['zone'],time_interpretation)
             except (KeyError,TypeError) as exc:raise ValueError('Invalid scheduling time evidence') from exc
             if time_interpretation['due_utc']!=due_utc:raise ValueError('Confirmed time does not match schedule due')
+        if account_read is not None:
+            from .account_chat import validate_scheduled_gmail
+            account_read=json.dumps({'prompt':prompt,'spec':validate_scheduled_gmail(prompt,account_read)},ensure_ascii=False,sort_keys=True)
         key=None;seconds=None
         if type(local_daily) is not bool:raise ValueError('Invalid daily recurrence flag')
         if local_daily:
@@ -160,11 +165,26 @@ class ScheduledTasks:
             raise ValueError('Recurring schedules require a representable interval of at least one minute and a finite or indefinite recurrence')
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
-            n=db.execute("""INSERT INTO scheduled_conversations_v1(project,chat_id,prompt,due_utc,created_utc,updated_utc,interval_seconds,remaining_runs,calendar_months,calendar_anchor_utc,cron_expression,original_request,time_interpretation,daily_zone,daily_seconds)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(project,chat_id,prompt,due_utc,now,now,interval_seconds,INDEFINITE if occurrences is None else occurrences,calendar_months,
+            n=db.execute("""INSERT INTO scheduled_conversations_v1(project,chat_id,prompt,due_utc,created_utc,updated_utc,interval_seconds,remaining_runs,calendar_months,calendar_anchor_utc,cron_expression,original_request,time_interpretation,daily_zone,daily_seconds,account_read)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(project,chat_id,prompt,due_utc,now,now,interval_seconds,INDEFINITE if occurrences is None else occurrences,calendar_months,
                                                due_utc if calendar_months is not None else None,cron_expression,original_request,
-                                               json.dumps(time_interpretation,ensure_ascii=False) if time_interpretation else None,key,seconds)).lastrowid
+                                               json.dumps(time_interpretation,ensure_ascii=False) if time_interpretation else None,key,seconds,account_read)).lastrowid
         return n
+
+    def account_read_for(self,request):
+        """Recover only a grant copied into this exact admitted occurrence."""
+        with self.conversations._db() as db:
+            row=db.execute("""SELECT o.account_read,s.project,s.chat_id,c.prompt,c.mode,c.state,c.attachments
+                FROM scheduled_occurrences_v1 o JOIN scheduled_conversations_v1 s ON s.id=o.schedule_id
+                JOIN conversation_requests c ON c.id=o.request_id
+                WHERE o.request_id=? AND c.project=s.project AND c.chat_id=s.chat_id""",(request['id'],)).fetchone()
+        if row is None or row['account_read'] is None:return None
+        if any(row[k]!=request[k] for k in ('project','chat_id','prompt','mode','attachments')) or row['state']!='running' or row['mode']!='chat' or row['attachments']!='[]':
+            raise ValueError('Scheduled account read scope changed')
+        from .account_chat import validate_scheduled_gmail
+        grant=json.loads(row['account_read'])
+        if grant['prompt']!=row['prompt']:raise ValueError('Scheduled account read prompt changed')
+        return validate_scheduled_gmail(row['prompt'],grant['spec'])
 
     def rows(self,project,chat_id,*,offset=0):
         if type(offset) is not int or offset<0:raise ValueError('Invalid schedule page')
@@ -237,8 +257,8 @@ class ScheduledTasks:
                 from .intelligence_cron import expected
                 if expected(cron,due_utc-1)!=due_utc:raise ValueError('Next due must match existing cron cadence')
             return bool(db.execute("""UPDATE scheduled_conversations_v1
-                SET prompt=?,due_utc=?,calendar_anchor_utc=?,updated_utc=? WHERE id=?""",
-                (prompt,due_utc,due_utc if months is not None else None,now,ident)).rowcount)
+                SET prompt=?,due_utc=?,calendar_anchor_utc=?,updated_utc=?,account_read=CASE WHEN prompt=? THEN account_read ELSE NULL END WHERE id=?""",
+                (prompt,due_utc,due_utc if months is not None else None,now,prompt,ident)).rowcount)
 
     def cancel(self,ident,project,chat_id,*,now=None):
         now=clock(now)
@@ -331,8 +351,8 @@ class ScheduledTasks:
             n=db.execute("""INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,detail)
                 VALUES(?,?,'chat',?,'[]',?)""",
                 (row['chat_id'],row['project'],row['prompt'],'Released from user-approved schedule #'+str(row['id']))).lastrowid
-            db.execute("""INSERT INTO scheduled_occurrences_v1(schedule_id,due_utc,request_id,released_utc)
-                VALUES(?,?,?,?)""",(row['id'],due,n,now))
+            db.execute("""INSERT INTO scheduled_occurrences_v1(schedule_id,due_utc,request_id,released_utc,account_read)
+                VALUES(?,?,?,?,?)""",(row['id'],due,n,now,row['account_read']))
             changed=db.execute("""UPDATE scheduled_conversations_v1 SET state=?,request_id=?,updated_utc=?,due_utc=?,
                 remaining_runs=?,released_count=released_count+1,acknowledged_request_id=NULL WHERE id=? AND state='scheduled'""",
                 ('scheduled' if remaining else 'released',n,now,next_due,remaining,row['id'])).rowcount
