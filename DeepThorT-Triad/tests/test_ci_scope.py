@@ -10,7 +10,7 @@ class VerificationScopeTests(unittest.TestCase):
         path=scope.ROOT+'deepthort_local/conversation_workflow.py'
         self.assertEqual(scope.select([path]),('full',[]))
         self.assertEqual(scope.select([path],graph_receipt=True),('focused',sorted({
-            'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py'})))
+            'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py'})))
         raw="def observed_typed_artifact(state_root,action):\n    return {}\n\ndef unrelated():\n    return 1\n"
         signature=scope.function_signature(raw,{'observed_typed_artifact'})
         self.assertEqual(signature,scope.function_signature(raw.replace('return {}','return None'),{'observed_typed_artifact'}))

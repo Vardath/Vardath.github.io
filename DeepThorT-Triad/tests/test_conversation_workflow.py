@@ -190,6 +190,63 @@ class ConversationWorkflowTests(unittest.TestCase):
             self.assertNotIn('"path": ["a", "b"]',history())
         self.assertEqual(len(janus.actions()),1)
 
+    def test_chat_api_verification_preserves_failed_cases_without_replay(self):
+        import sys
+        from unittest.mock import patch
+        from deepthort_local import api_testing
+        from deepthort_local.action_guards import snapshot_file
+        from deepthort_local.janus_engine import JanusStore
+        janus=JanusStore(self.root/'janus.sqlite3')
+        project=str(self.project)
+        source=self.project/'spec.json';out=self.project/'api.json'
+        spec={'port':12345,'cases':[
+            {'id':'ready','path':'/health','status':200,'json_fields':{'ready':True}},
+            {'id':'wrong','path':'/health','status':200,'json_fields':{'ready':1}},
+            {'id':'error','path':'/error','status':200,'json_fields':{}}]}
+        source.write_text(json.dumps(spec),encoding='utf-8')
+        plan,_=api_testing.review(project,'spec.json','api.json')
+        req=self.inbox.submit('chat-abc',project,'chat','Test the API')
+        self.assertTrue(self.inbox.change(req,'responded','selected',response='Operation selected'))
+        script=Path(api_testing.__file__).resolve()
+        action=janus.add_approved_action(argv=[sys.executable,'-I','-B',str(script),'--root',
+            project,'--plan',json.dumps(plan)],cwd=project,label='Reviewed API test',kind='tool',
+            user_approved=True,input_guards=[snapshot_file(script),*plan['guards'],snapshot_file(out,kind='absent')],
+            conversation_request_id=req,conversation_chat_id='chat-abc')
+        self.assertTrue(self.inbox.change(req,'responded','queued',response='API tests queued',
+            allowed=('responded',),approved_action_id=action))
+        def fetch(port,path):
+            if path=='/error':raise OSError('private error detail')
+            return 200,'application/json',b'{"ready":true,"private":"private response content"}',1.0
+        with patch('deepthort_local.api_testing.fetch',side_effect=fetch):
+            receipt=api_testing.execute(project,plan)
+        self.assertFalse(receipt['all_passed'])
+        original=out.read_bytes()
+        logs=self.root/'janus-process-logs';logs.mkdir()
+        log=logs/f'action-{action}.log';log.write_text(json.dumps(receipt)+'\n',encoding='utf-8')
+        janus.update_action(action,'succeeded',detail='Fixture executed',returncode=0,output_file=str(log))
+        later=self.inbox.submit('chat-abc',project,'chat','Did the API pass?')
+        reopened=ConversationStore(self.inbox.path)
+        def history():
+            return reopened.prior_chat_exchanges(reopened.get(later),action_lookup=janus.action)[-1]['content']
+        with patch('deepthort_local.api_testing.fetch',side_effect=AssertionError('Must not replay')):
+            result=history()
+            self.assertIn('historical_api_test_results',result)
+            self.assertIn('"all_passed": false',result)
+            self.assertIn('"case_id": "ready", "passed": true',result)
+            self.assertIn('"case_id": "wrong", "passed": false',result)
+            self.assertIn('"fields_failed": 1',result)
+            self.assertIn('"case_id": "error", "passed": false, "request_error": true',result)
+            self.assertIn('"current_service_verified": false',result)
+            self.assertNotIn('private response content',result)
+            self.assertNotIn('private error detail',result)
+            out.write_bytes(b'changed')
+            self.assertNotIn('historical_api_test_results',history())
+            out.write_bytes(original)
+            source.write_text('{}',encoding='utf-8')
+            self.assertIn('api_evidence_unavailable',history())
+            self.assertNotIn('historical_api_test_results',history())
+        self.assertEqual(len(janus.actions()),1)
+
     def test_recover_approved_action_origin_after_interrupted_chat_recording(self):
         import sqlite3
         from deepthort_local.janus_engine import JanusStore

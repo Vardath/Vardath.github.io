@@ -90,7 +90,7 @@ def review(root,source,output,exclude=()):
 def execute(root,plan):
     s,dst,_=validate(root,plan);r=run(s)
     digest=guard.publish(json.dumps(r,ensure_ascii=True,allow_nan=False,indent=2).encode(),dst,lambda:validate(root,plan))
-    return {'status':'api_tests_completed','output':plan['output'],'sha256':digest,'cases':len(r['cases']),'all_passed':r['all_passed']}
+    return {'schema':r['schema'],'status':'api_tests_completed','output':plan['output'],'sha256':digest,'cases':len(r['cases']),'all_passed':r['all_passed']}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--root',required=True);p.add_argument('--plan',required=True);a=p.parse_args()
     try:
