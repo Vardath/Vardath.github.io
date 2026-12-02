@@ -427,3 +427,15 @@ class MathTests(unittest.TestCase):
             (root/'out.json').unlink();src.write_text(json.dumps({'expression':n('5')}))
             with self.assertRaises(ValueError):execute(root,plan)
             self.assertFalse((root/'out.json').exists())
+
+    def test_unique_additive_planning_handles_wide_domains_without_exponential_replay(self):
+        from deepthort_local.intelligence_planning import validate,distance,checked_result
+        facts=['f'+str(i) for i in range(100)]
+        actions=[{'name':'a'+str(i),'requires':[],'adds':[f],'removes':[]} for i,f in enumerate(facts)]
+        operators=validate(facts,[],facts,actions)
+        self.assertEqual(distance([],facts,operators),100)
+        result={'plan':['a'+str(i) for i in range(100)],'final_facts':sorted(facts),
+                'minimum_steps':100,'independent_distance_checked':True}
+        self.assertEqual(checked_result(facts,[],facts,actions,result)['status'],'goal_reached')
+        with self.assertRaises(ValueError):
+            checked_result(facts,[],facts,actions,dict(result,plan=None,final_facts=None,minimum_steps=None))
