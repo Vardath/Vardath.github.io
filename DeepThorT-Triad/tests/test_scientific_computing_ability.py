@@ -30,6 +30,29 @@ class ScientificTests(unittest.TestCase):
             with self.assertRaises(ValueError):execute(root,plan)
             self.assertFalse((root/'later.json').exists())
 
+    def test_ill_conditioned_observation_does_not_discard_exact_solution(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_numerical import compare,CONDITION_THRESHOLD
+        system=dict(SYSTEM,matrix=[['1','0'],['0','1/1000000000000']],
+                    rhs=['1','1/1000000000000'])
+        for receipt,state in (
+                ({'status':'ill_conditioned','condition_number_2':1e12},'ill_conditioned'),
+                ({'status':'ill_conditioned','condition_number_2':None},'ill_conditioned'),
+                ({'status':'numerical_solver_failed'},'numerical_solver_failed'),
+                ({'status':'ill_conditioned','condition_number_2':1.},'invalid_receipt'),
+                ({'status':'ill_conditioned','condition_number_2':True},'invalid_receipt'),
+                ({'status':'ill_conditioned','condition_number_2':float('inf')},'invalid_receipt')):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value=receipt) as invoke:
+                result=calculate(system)
+                self.assertEqual(result['numerical_comparison'],state)
+                self.assertEqual(result['status'],'unique')
+                self.assertEqual([v['exact'] for v in result['solution']],['1','1'])
+                self.assertTrue(result['substitution_verified'])
+                invoke.assert_called_once_with('--scientific-linear-check',
+                    {'matrix':system['matrix'],'rhs':system['rhs']},timeout=10)
+        self.assertEqual(compare(['1'],{'status':'ill_conditioned',
+            'condition_number_2':CONDITION_THRESHOLD}),'ill_conditioned')
+
     def test_numerical_comparison_preserves_exact_result(self):
         from unittest.mock import patch
         from deepthort_local.intelligence_numerical import compare
