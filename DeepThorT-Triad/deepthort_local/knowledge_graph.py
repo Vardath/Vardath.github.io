@@ -178,7 +178,7 @@ def execute(root,plan):
     spec,dst,doc=validate(root,plan);graph=build(spec,guard.exact(doc,plan['guards'][1],MAX_BYTES))
     payload=json.dumps(graph,ensure_ascii=True,allow_nan=False,sort_keys=True,indent=2).encode()
     digest=guard.publish(payload,dst,lambda:validate(root,plan))
-    return {'status':'knowledge_graph_structure_verified','output':plan['output'],'sha256':digest,
+    return {'schema':graph['schema'],'status':'knowledge_graph_structure_verified','output':plan['output'],'sha256':digest,
             'nodes':len(graph['nodes']),'edges':len(graph['edges']),'claims_verified':False}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--root',required=True);p.add_argument('--plan',required=True);a=p.parse_args()
