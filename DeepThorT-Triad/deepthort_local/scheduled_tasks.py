@@ -42,7 +42,8 @@ class ScheduledTasks:
             cols={r[1] for r in db.execute('PRAGMA table_info(scheduled_conversations_v1)')}
             for col,definition in (('interval_seconds','INTEGER'),('remaining_runs','INTEGER NOT NULL DEFAULT 1'),
                                    ('released_count','INTEGER NOT NULL DEFAULT 0'),
-                                   ('calendar_months','INTEGER'),('calendar_anchor_utc','INTEGER'),('cron_expression','TEXT')):
+                                   ('calendar_months','INTEGER'),('calendar_anchor_utc','INTEGER'),('cron_expression','TEXT'),
+                                   ('pause_reason','TEXT'),('acknowledged_request_id','INTEGER')):
                 if col not in cols:db.execute('ALTER TABLE scheduled_conversations_v1 ADD COLUMN '+col+' '+definition)
             db.execute("UPDATE scheduled_conversations_v1 SET remaining_runs=0,released_count=1 WHERE state='released' AND interval_seconds IS NULL AND calendar_months IS NULL AND cron_expression IS NULL AND released_count=0")
             db.execute("""CREATE TABLE IF NOT EXISTS scheduled_occurrences_v1 (
@@ -96,13 +97,70 @@ class ScheduledTasks:
                 WHERE project=? AND chat_id=? ORDER BY CASE WHEN state='scheduled' THEN 0 ELSE 1 END,
                 due_utc DESC,id DESC LIMIT ? OFFSET ?""",(project,chat_id,PAGE_SIZE,offset))]
 
-    def occurrences(self,ident,project,chat_id):
+    def occurrences(self,ident,project,chat_id,*,offset=0):
+        if type(offset) is not int or offset<0:raise ValueError('Invalid occurrence page')
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT o.*,c.state AS request_state FROM scheduled_occurrences_v1 o
                 JOIN scheduled_conversations_v1 s ON s.id=o.schedule_id
                 LEFT JOIN conversation_requests c ON c.id=o.request_id
-                WHERE s.id=? AND s.project=? AND s.chat_id=? ORDER BY o.due_utc DESC LIMIT 100""",
-                (ident,project,chat_id))]
+                WHERE s.id=? AND s.project=? AND s.chat_id=? ORDER BY o.due_utc DESC LIMIT ? OFFSET ?""",
+                (ident,project,chat_id,PAGE_SIZE,offset))]
+
+    def pause(self,ident,project,chat_id,*,now=None):
+        now=clock(now)
+        with self.conversations._db() as db:
+            return bool(db.execute("""UPDATE scheduled_conversations_v1
+                SET pause_reason='user_paused',updated_utc=?
+                WHERE id=? AND project=? AND chat_id=? AND state='scheduled' AND pause_reason IS NULL""",
+                (now,ident,project,chat_id)).rowcount)
+
+    def resume(self,ident,project,chat_id,*,now=None,acknowledge_failure=False):
+        now=clock(now)
+        with self.conversations._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute("""SELECT * FROM scheduled_conversations_v1
+                WHERE id=? AND project=? AND chat_id=? AND state='scheduled' AND pause_reason IS NOT NULL""",
+                (ident,project,chat_id)).fetchone()
+            if row is None:return False
+            prior=None
+            if row['request_id'] is not None:
+                prior=db.execute('SELECT state FROM conversation_requests WHERE id=?',(row['request_id'],)).fetchone()
+            uncertain=(row['pause_reason']!='user_paused' or
+                       (row['request_id'] is not None and (not prior or prior['state'] in ('failed','cancelled'))))
+            if uncertain and acknowledge_failure is not True:
+                raise ValueError('Review previous request and acknowledge uncertain effects before resuming future occurrences')
+            ack=row['request_id'] if uncertain else row['acknowledged_request_id']
+            return bool(db.execute("""UPDATE scheduled_conversations_v1
+                SET pause_reason=NULL,acknowledged_request_id=?,updated_utc=? WHERE id=?""",
+                (ack,now,ident)).rowcount)
+
+    def edit(self,ident,project,chat_id,prompt,due_utc,*,now=None,user_approved=False):
+        """Edit future prompt and next due; preserve cadence, count and history."""
+        now=clock(now)
+        if user_approved is not True:raise ValueError('Explicit user approval is required')
+        if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT or '\0' in prompt:
+            raise ValueError('Enter a nonempty prompt of at most 8000 characters')
+        if not valid_time(due_utc) or due_utc<=now:raise ValueError('Choose a representable future UTC time')
+        with self.conversations._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute("""SELECT * FROM scheduled_conversations_v1
+                WHERE id=? AND project=? AND chat_id=? AND state='scheduled'""",(ident,project,chat_id)).fetchone()
+            if row is None:return False
+            # Do not reuse an admitted occurrence identity, including after clock rollback.
+            latest=db.execute('SELECT max(due_utc) FROM scheduled_occurrences_v1 WHERE schedule_id=?',(ident,)).fetchone()[0]
+            if latest is not None and due_utc<=latest:raise ValueError('Next due must follow the last released occurrence')
+            interval=row['interval_seconds'];months=row['calendar_months'];cron=row['cron_expression']
+            if interval is not None and not valid_time(due_utc+interval):
+                raise ValueError('Next interval outside supported UTC time')
+            if months is not None:
+                from .intelligence_calendar import expected
+                expected(due_utc,due_utc,months)
+            if cron is not None:
+                from .intelligence_cron import expected
+                if expected(cron,due_utc-1)!=due_utc:raise ValueError('Next due must match existing cron cadence')
+            return bool(db.execute("""UPDATE scheduled_conversations_v1
+                SET prompt=?,due_utc=?,calendar_anchor_utc=?,updated_utc=? WHERE id=?""",
+                (prompt,due_utc,due_utc if months is not None else None,now,ident)).rowcount)
 
     def cancel(self,ident,project,chat_id,*,now=None):
         now=clock(now)
@@ -125,7 +183,7 @@ class ScheduledTasks:
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
             rows=db.execute("""SELECT * FROM scheduled_conversations_v1
-                WHERE project=? AND state='scheduled' AND due_utc<=?
+                WHERE project=? AND state='scheduled' AND pause_reason IS NULL AND due_utc<=?
                 ORDER BY due_utc,id""",(project,now))
             row=None
             for candidate in rows:
@@ -133,10 +191,13 @@ class ScheduledTasks:
                 if candidate['request_id'] is not None:
                     prior=db.execute('SELECT state FROM conversation_requests WHERE id=?',(candidate['request_id'],)).fetchone()
                     if not prior or prior['state'] in ('failed','cancelled'):
-                        # Stop the recurrence rather than repeat a failed or explicitly stopped request.
-                        db.execute("UPDATE scheduled_conversations_v1 SET state='cancelled',updated_utc=? WHERE id=?",(now,candidate['id']))
-                        continue
-                    if prior['state']!='responded':continue
+                        if candidate['acknowledged_request_id']!=candidate['request_id']:
+                            # Never replay the prior request. Preserve the schedule for explicit reconciliation.
+                            reason='previous_request_missing' if not prior else 'previous_request_'+prior['state']
+                            db.execute("UPDATE scheduled_conversations_v1 SET pause_reason=?,updated_utc=? WHERE id=?",
+                                       (reason,now,candidate['id']))
+                            continue
+                    elif prior['state']!='responded':continue
                 row=candidate;break
             if row is None:return None
             due=row['due_utc'];count=row['remaining_runs'];interval=row['interval_seconds']
@@ -163,7 +224,7 @@ class ScheduledTasks:
             db.execute("""INSERT INTO scheduled_occurrences_v1(schedule_id,due_utc,request_id,released_utc)
                 VALUES(?,?,?,?)""",(row['id'],due,n,now))
             changed=db.execute("""UPDATE scheduled_conversations_v1 SET state=?,request_id=?,updated_utc=?,due_utc=?,
-                remaining_runs=?,released_count=released_count+1 WHERE id=? AND state='scheduled'""",
+                remaining_runs=?,released_count=released_count+1,acknowledged_request_id=NULL WHERE id=? AND state='scheduled'""",
                 ('scheduled' if remaining else 'released',n,now,next_due,remaining,row['id'])).rowcount
             if changed!=1:raise RuntimeError('Schedule admission transaction changed')
             receipt={'schedule_id':row['id'],'request_id':n,'chat_id':row['chat_id'],'due_utc':due,

@@ -39,7 +39,7 @@ class RecurringTests(unittest.TestCase):
         self.assertEqual(len(self.c.thread('c')),2)
     def test_failure_and_explicit_cancellation_stop_recurrence(self):
         n=self.create();r=self.release(110);self.respond(r,'failed')
-        self.assertIsNone(self.release(1010));self.assertEqual(self.s.rows('p','c')[0]['state'],'cancelled')
+        self.assertIsNone(self.release(1010));self.assertEqual(self.s.rows('p','c')[0]['pause_reason'],'previous_request_failed')
         other=self.create();self.assertTrue(self.s.cancel(other,'p','c',now=105))
         self.assertIsNone(self.release(3000))
         self.assertEqual(len(self.s.occurrences(n,'p','c')),1)
@@ -175,3 +175,46 @@ class RecurringTests(unittest.TestCase):
         from deepthort_local.scheduled_tasks_dialog import remaining_label
         self.assertEqual(remaining_label(-1),'Until cancelled')
         self.assertEqual(remaining_label(1499),'1499')
+
+
+    def test_pause_edit_resume_preserves_history_and_scope(self):
+        n=self.create(None,60)
+        first=self.release(110);self.respond(first)
+        self.assertFalse(self.s.pause(n,'other','c',now=111))
+        self.assertTrue(self.s.pause(n,'p','c',now=111))
+        self.s=ScheduledTasks(ConversationStore(self.path))
+        self.assertIsNone(self.release(170))
+        self.assertFalse(self.s.edit(n,'other','c','new',230,now=180,user_approved=True))
+        with self.assertRaises(ValueError):self.s.edit(n,'p','c','new',230,now=180)
+        self.assertTrue(self.s.edit(n,'p','c','New prompt',230,now=180,user_approved=True))
+        self.assertEqual(self.c.get(first['request_id'])['prompt'],'Check the report.')
+        self.assertIsNone(self.release(230))
+        self.assertTrue(self.s.resume(n,'p','c',now=230))
+        next_run=self.release(230)
+        self.assertEqual(self.c.get(next_run['request_id'])['prompt'],'New prompt')
+        self.assertEqual(next_run['next_due_utc'],290)
+        self.assertEqual(len(self.s.occurrences(n,'p','c')),2)
+
+    def test_failure_requires_reconciliation_and_never_replays_previous(self):
+        n=self.create(None,60)
+        first=self.release(110);self.respond(first,'failed')
+        self.assertIsNone(self.release(170))
+        self.assertEqual(self.s.rows('p','c')[0]['pause_reason'],'previous_request_failed')
+        with self.assertRaisesRegex(ValueError,'acknowledge'):self.s.resume(n,'p','c',now=170)
+        self.assertTrue(self.s.resume(n,'p','c',now=170,acknowledge_failure=True))
+        second=self.release(170)
+        self.assertNotEqual(first['request_id'],second['request_id'])
+        self.assertEqual(self.c.get(first['request_id'])['state'],'failed')
+        self.assertIsNone(self.release(230))
+        self.respond(second,'cancelled')
+        self.assertIsNone(self.release(230))
+        self.assertEqual(self.s.rows('p','c')[0]['pause_reason'],'previous_request_cancelled')
+
+    def test_cancel_paused_schedule_and_edit_avoids_duplicate_due(self):
+        n=self.create(None,60)
+        first=self.release(110);self.respond(first)
+        self.assertTrue(self.s.pause(n,'p','c',now=111))
+        with self.assertRaises(ValueError):self.s.edit(n,'p','c','new',110,now=100,user_approved=True)
+        self.assertTrue(self.s.cancel(n,'p','c',now=112))
+        self.assertFalse(self.s.resume(n,'p','c',now=113))
+        self.assertIsNone(self.release(1000))

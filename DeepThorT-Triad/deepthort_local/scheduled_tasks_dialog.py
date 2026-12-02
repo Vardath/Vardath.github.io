@@ -30,7 +30,7 @@ def show(app):
             page-=1;visible=store.rows(project,chat,offset=page*PAGE_SIZE)
         tree.delete(*tree.get_children())
         for row in visible:
-            tree.insert('','end',iid=str(row['id']),values=(utc_stamp(row['due_utc']),row['state'],
+            tree.insert('','end',iid=str(row['id']),values=(utc_stamp(row['due_utc']),'paused' if row['state']=='scheduled' and row['pause_reason'] else row['state'],
                 remaining_label(row['remaining_runs']) if row['state']=='scheduled' else '',row['request_id'] or '',row['prompt'][:100].replace('\n',' ')))
         page_label.configure(text=f'Page {page+1}')
         prev_button.configure(state='normal' if page else 'disabled')
@@ -44,6 +44,7 @@ def show(app):
         details.configure(state='normal');details.delete('1.0','end')
         if row:
             details.insert('1.0',row['prompt'])
+            if row['pause_reason']:details.insert('end','\n\nPaused: '+row['pause_reason'].replace('_',' '))
             if row['interval_seconds']:
                 details.insert('end',f"\n\nCadence: {row['interval_seconds']//60} minutes; admitted: {row['released_count']}; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['calendar_months'] is not None:
@@ -113,11 +114,11 @@ def show(app):
                 messagebox.showwarning('Cron calculation unavailable',str(exc),parent=dialog);return
         elif not monthly and interpretation is None:due=now+minutes*60
         duration='until cancelled' if occurrences is None else f'up to {occurrences} actual requests'
-        cadence=(f'Repeat every {interval//60} minutes, {duration}. Missed intervals are coalesced; never overlap pending requests. A failed or cancelled previous request stops recurrence.' if recurring else 'One-time request.')
+        cadence=(f'Repeat every {interval//60} minutes, {duration}. Missed intervals are coalesced; never overlap pending requests. A failed or cancelled previous request pauses future releases for review.' if recurring else 'One-time request.')
         if monthly:
-            cadence=f'Repeat every {months} calendar month(s) in UTC, on the original day or the last day of a shorter month, {duration}. Missed occurrences are coalesced; no overlapping requests. A failed or cancelled previous request stops recurrence.'
+            cadence=f'Repeat every {months} calendar month(s) in UTC, on the original day or the last day of a shorter month, {duration}. Missed occurrences are coalesced; no overlapping requests. A failed or cancelled previous request pauses future releases for review.'
         if cron:
-            cadence=f'UTC cron: {expression}; {duration}. Missed occurrences are coalesced, requests never overlap, and a failed or cancelled request stops recurrence.'
+            cadence=f'UTC cron: {expression}; {duration}. Missed occurrences are coalesced, requests never overlap, and a failed or cancelled request pauses future releases for review.'
         local_preview='' if interpretation is None else f"Interpreted '{interpretation['phrase']}' as {interpretation['local_iso']} ({interpretation['zone']}).\n"
         if not messagebox.askyesno('Confirm schedule',
             f'{local_preview}First due: {utc_stamp(due)}\n{cadence}\n\nSubmit this exact conversation request when dispatch is available?\n\n{prompt}\n\nNo build or tool execution is approved.',parent=dialog):return
@@ -132,10 +133,41 @@ def show(app):
             if not store.cancel(int(sel[0]),project,chat):
                 messagebox.showinfo('Already released or cancelled','Use normal chat controls for a released request.',parent=dialog)
             refresh()
+    def selected():
+        sel=tree.selection()
+        return next((r for r in visible if sel and str(r['id'])==sel[0]),None)
+    def pause():
+        row=selected()
+        if row:store.pause(row['id'],project,chat);refresh()
+    def resume():
+        row=selected()
+        if not row:return
+        try:
+            store.resume(row['id'],project,chat)
+        except ValueError as exc:
+            if not messagebox.askyesno('Review prior request',str(exc)+'\n\nResume future occurrences only after reviewing the previous request? It will not be replayed.',parent=dialog):return
+            store.resume(row['id'],project,chat,acknowledge_failure=True)
+        refresh()
+    def edit():
+        row=selected()
+        if not row or row['state']!='scheduled':return
+        prompt=simpledialog.askstring('Edit future request','Exact prompt for future occurrences:',initialvalue=row['prompt'],parent=dialog)
+        if prompt is None:return
+        from .intelligence_calendar import parse_utc_due
+        raw=simpledialog.askstring('Next occurrence','Enter future UTC date/time (YYYY-MM-DD HH:MM). Existing cadence and remaining count are preserved.',initialvalue=utc_stamp(row['due_utc'])[:16],parent=dialog)
+        if raw is None:return
+        try:
+            due=parse_utc_due(raw)
+            if messagebox.askyesno('Confirm edit',f'Future request: {prompt}\nNext due: {utc_stamp(due)}\nAlready released requests remain unchanged.',parent=dialog):
+                store.edit(row['id'],project,chat,prompt,due,user_approved=True);refresh()
+        except (ValueError,OSError) as exc:messagebox.showwarning('Edit not saved',str(exc),parent=dialog)
     tree.bind('<<TreeviewSelect>>',select)
     bar=ttk.Frame(dialog);bar.pack(fill='x',padx=8,pady=8)
     for label,action in (('One-time…',add),('Recurring…',lambda:add(True)),('Calendar monthly…',lambda:add(monthly=True)),('UTC cron…',lambda:add(cron=True)),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
         ttk.Button(bar,text=label,command=action).pack(side='left',padx=3)
+    controls=ttk.Frame(dialog);controls.pack(fill='x',padx=8,pady=4)
+    for label,action in (('Pause selected',pause),('Resume selected',resume),('Edit future request',edit)):
+        ttk.Button(controls,text=label,command=action).pack(side='left',padx=3)
     paging=ttk.Frame(dialog);paging.pack(fill='x',padx=8,pady=4)
     prev_button=ttk.Button(paging,text='Previous page',command=lambda:turn_page(-1));prev_button.pack(side='left')
     page_label=ttk.Label(paging,text='Page 1');page_label.pack(side='left',padx=8)
