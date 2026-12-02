@@ -55,13 +55,22 @@ def offer_from_chat(app,original):
         observed=preview(phrase,base,zone.strip())
         interval=spec['interval_seconds']
         duration=('Daily at the confirmed local wall time until cancelled. Missing or repeated daylight-saving times are skipped; missed occurrences coalesce.' if local_daily else ('Once' if interval is None else f'Every {interval//60} elapsed minutes until cancelled (not a local wall-clock rule)'))
+        from .account_chat import scheduled_gmail_spec
+        account_read=scheduled_gmail_spec(spec['task'])
+        if account_read and account_read.get('account_required'):
+            account=simpledialog.askstring('Scheduled Gmail account','Enter the exact Google account email address to use for this read-only schedule:',parent=app)
+            if not account:return True
+            account_read=scheduled_gmail_spec(spec['task'],account.strip())
+        authority=('No tool or build execution is approved.' if account_read is None else
+                   'Approve recurring/one-time read-only Gmail search of '+account_read['account']+
+                   ' for '+account_read['query']+' (up to 5 results). Saved Gmail read OAuth is reused; results are saved in this chat. No sending, editing, deletion or attachments. Connect Gmail read before the first occurrence.')
         if not messagebox.askyesno('Confirm schedule',
-            f"Request: {spec['task']}\nFirst due: {observed['local_iso']} ({observed['zone']})\nUTC: {utc_stamp(observed['due_utc'])}\n{duration}\n\nSave this conversation schedule? No tool or build execution is approved.",parent=app):return True
+            f"Request: {spec['task']}\nFirst due: {observed['local_iso']} ({observed['zone']})\nUTC: {utc_stamp(observed['due_utc'])}\n{duration}\n\nSave this conversation schedule? {authority}",parent=app):return True
         if app._project_key()!=project or app.current_chat!=chat:
             raise ValueError('Workspace changed; retry in the intended chat')
         ident=app.scheduled_tasks.create(project,chat,spec['task'],observed['due_utc'],user_approved=True,
             interval_seconds=interval,occurrences=None if interval is not None or local_daily else 1,
-            original_request=original,time_interpretation=observed,local_daily=local_daily)
+            original_request=original,time_interpretation=observed,local_daily=local_daily,account_read=account_read)
     except (ValueError,OSError,RuntimeError) as exc:
         messagebox.showwarning('Schedule not saved',str(exc),parent=app);return True
     app.input.delete('1.0','end')
@@ -110,6 +119,9 @@ def show(app):
             if row['time_interpretation']:
                 observed=json.loads(row['time_interpretation'])
                 details.insert('end',f"\nOriginal confirmed time: {observed['local_iso']} ({observed['zone']}) — {observed['phrase']}")
+            if row['account_read']:
+                grant=json.loads(row['account_read'])['spec']
+                details.insert('end',f"\n\nApproved Gmail read: {grant['account']} — {grant['query']}. A changed prompt removes this approval.")
             if row['daily_zone'] is not None:
                 seconds=row['daily_seconds']
                 details.insert('end',f"\n\nDaily at {seconds//3600:02d}:{seconds//60%60:02d}:{seconds%60:02d} ({row['daily_zone']}); missing/repeated local times skipped; remaining: {remaining_label(row['remaining_runs'])}.")
