@@ -50,6 +50,27 @@ def inner(report_path):
             ('--cron-recurrence',{'expression':'0 8 * * 1-5','after':cron_after},lambda r:r=={'next_due_utc':cron_due}),
             ('--structural-source',{'source':'function real() { return buy(3); }','suffix':'.js'},lambda r:{'name':'buy','line':1} in r['references']),
         ]
+        from deepthort_local.intelligence_sat import checked_result as check_boolean
+        def atom(relation,*terms):return {'relation':relation,'terms':list(terms)}
+        x,y,z=({'var':name} for name in ('x','y','z'))
+        sat={'variables':['A'],'clauses':[[{'atom':'A','negated':False}]],'query':'A'}
+        relation={'relations':{'pair':[['A','A'],['A','B']]},
+                  'goals':[atom('pair',x,x)],'select':['x']}
+        datalog={'relations':{'edge':{'arity':2,'facts':[['A','B'],['B','C']]},
+                             'reach':{'arity':2,'facts':[]}},
+                 'rules':[{'head':atom('reach',x,y),'body':[atom('edge',x,y)]},
+                          {'head':atom('reach',x,z),'body':[atom('reach',x,y),atom('edge',y,z)]}],
+                 'query':'reach'}
+        time_base=parse_utc_due('2026-12-01 00:00')
+        jobs=[{'name':'A','arrival':0,'duration':4},{'name':'B','arrival':1,'duration':2}]
+        cases.extend([
+            ('--unification',{'pattern':[x,x],'ground':['A','A']},lambda r:r=={'status':'matched','bindings':{'x':'A'}}),
+            ('--boolean-constraints',sat,lambda r:check_boolean(**sat,result=r)['status']=='entailed'),
+            ('--relational-query',relation,lambda r:r=={'columns':['x'],'rows':[['A']]}),
+            ('--datalog-query',datalog,lambda r:r=={'rows':[['A','B'],['A','C'],['B','C']],'independent_closure_checked':True}),
+            ('--parse-schedule-time',{'text':'in 2 hours','base':time_base,'zone':'UTC'},lambda r:r['due_utc']==time_base+7200 and r['zone']=='UTC'),
+            ('--resource-simulation',{'capacity':1,'jobs':jobs},lambda r:r['finish']==6 and r['total_wait']==3),
+        ])
         timings={}
         for mode,data,check in cases:
             path=receipt_path(ROOT,mode)

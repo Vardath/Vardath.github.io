@@ -14,7 +14,7 @@ from .triad_profiles import RUNTIME_VERSION,runtime_path
 
 COMMON=('intelligence_library_probe.py','deepthort_local/intelligence_mode_identity.py',
         'deepthort_local/intelligence_mode_fixtures.py','deepthort_local/intelligence_mode_receipts.py',
-        'deepthort_local/intelligence_mode_readiness.py',
+        'deepthort_local/intelligence_mode_readiness.py','deepthort_local/intelligence_mode_reasoning_fixtures.py',
         'deepthort_local/intelligence_runtime.py','deepthort_local/triad_profiles.py')
 SOURCES={
     '--verify-refactoring':('deepthort_local/intelligence_refactoring.py',),
@@ -25,6 +25,8 @@ SOURCES={
     '--cron-recurrence':('deepthort_local/intelligence_cron.py','deepthort_local/intelligence_calendar.py'),
     '--structural-source':('deepthort_local/intelligence_structural_source.py','deepthort_local/repository_formats.py'),
 }
+from .intelligence_mode_reasoning_fixtures import PROFILES as REASONING_PROFILES
+SOURCES.update({mode:sources for mode,(_,sources) in REASONING_PROFILES.items()})
 SCHEMA='triad-mode-fixture-v1'
 DIGEST=re.compile(r'[0-9a-f]{64}')
 
