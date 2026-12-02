@@ -136,3 +136,31 @@ class ProjectMutationPreparationTests(unittest.TestCase):
         for output in ('other.x_f__mutmut_1: killed','sample.x_f__mutmut_1: fabricated',
                        'sample.x_f__mutmut_1: killed\nsample.x_f__mutmut_1: survived'):
             with self.assertRaises(ValueError):parse_project_results(output,'sample')
+
+
+    def test_reviewed_project_rechecks_original_inputs_and_native_receipt(self):
+        import tempfile
+        import hashlib
+        from pathlib import Path
+        from deepthort_local.intelligence_mutation import review_project,execute_project
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            source='def increment(value): return value+1\n'
+            test='from sample import increment\ndef test_increment(): assert increment(2)==3\n'
+            (root/'sample.py').write_bytes(source.encode())
+            (root/'test_sample.py').write_bytes(test.encode())
+            plan=review_project(root,'sample.py',['test_sample.py'])
+            def native(mode,data,**kw):
+                self.assertEqual(mode,'--project-mutation')
+                self.assertEqual(data,{'source':'sample.py','source_text':source,'tests':{'test_sample.py':test}})
+                return {'backend':'mutmut','source':'sample.py','input_sha256':{
+                    'sample.py':hashlib.sha256(source.encode()).hexdigest(),
+                    'test_sample.py':hashlib.sha256(test.encode()).hexdigest()},
+                    'disposable_inputs_unchanged':True,'fixture_only':False,'complete_project_verified':False,
+                    'mutants':{'sample.x_increment__mutmut_1':'killed'},'counts':{'killed':1},
+                    'mutation_score':1.0,'all_mutants_decided':True,'status':'observed'}
+            self.assertTrue(execute_project(root,plan,invoke=native)['original_inputs_unchanged'])
+            self.assertEqual((root/'sample.py').read_bytes(),source.encode())
+            (root/'test_sample.py').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'input changed'):
+                execute_project(root,plan,invoke=lambda *args,**kwargs:self.fail('Stale input ran'))
