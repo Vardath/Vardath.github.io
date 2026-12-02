@@ -105,3 +105,59 @@ class VerificationScopeTests(unittest.TestCase):
             self.assertEqual(classify([root+path,root+'README.md']),'full')
         self.assertEqual(classify(['.github/workflows/deepthort-triad.yml']),'focused')
         self.assertEqual(classify([]),'full')
+
+
+class BrokerRuntimeLeaseTests(unittest.TestCase):
+    def test_runtime_mutation_blocks_before_readiness_and_socket_launch(self):
+        import tempfile
+        from unittest.mock import patch
+        import triad_server as server
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        with tempfile.TemporaryDirectory() as root:
+            with (patch.object(server,'ROOT',Path(root)),
+                  patch.object(server,'verify_root_cap'),
+                  patch.object(server,'ready') as ready,
+                  patch.object(server,'ThreadingHTTPServer') as http):
+                with installation_guard(root):
+                    with self.assertRaisesRegex(RuntimeError,'busy'):
+                        server.main()
+                ready.assert_not_called()
+                http.assert_not_called()
+
+    def test_shared_lease_survives_startup_and_failure_cleanup(self):
+        import tempfile
+        from unittest.mock import patch, MagicMock
+        import triad_server as server
+        from deepthort_local.intelligence_mode_readiness import installation_guard,runtime_read_guard
+        with tempfile.TemporaryDirectory() as root:
+            observed=[]
+            def check_lease(phase):
+                with self.assertRaisesRegex(RuntimeError,'busy'):
+                    with installation_guard(root):pass
+                with runtime_read_guard(root):pass
+                observed.append(phase)
+            def ready():
+                check_lease('readiness')
+                return True
+            def start(stack):
+                check_lease('startup')
+                stack.callback(check_lease,'child_cleanup')
+                raise RuntimeError('synthetic startup failure')
+            pool=MagicMock()
+            pool.start.side_effect=start
+            http=MagicMock()
+            http.__enter__.return_value=http
+            http.shutdown.side_effect=lambda:check_lease('shutdown')
+            http.__exit__.side_effect=lambda *args:check_lease('socket_cleanup')
+            with (patch.object(server,'ROOT',Path(root)),
+                  patch.object(server,'verify_root_cap'),
+                  patch.object(server,'ready',side_effect=ready),
+                  patch.dict(server.os.environ,{'DEEPTHORT_TRIAD_TOKEN':'a'*32}),
+                  patch.object(server,'Pool',return_value=pool),
+                  patch.object(server,'ThreadingHTTPServer',return_value=http),
+                  patch.object(server.threading,'Thread')):
+                with self.assertRaisesRegex(RuntimeError,'synthetic startup failure'):
+                    server.main()
+            self.assertEqual(observed,['readiness','startup','shutdown','shutdown',
+                                      'child_cleanup','socket_cleanup','socket_cleanup'])
+            with installation_guard(root):pass

@@ -41,5 +41,12 @@ class MemoryInstanceProbeTests(unittest.TestCase):
             self.assertEqual(len(result['requests']),4)
             residents=[{'pid':i,'alive':lambda:True} for i in range(1,n+4)]
             self.assertEqual(len(probe.team_identity(residents,n)),n+3)
+            with self.assertRaisesRegex(RuntimeError,'Distinct protected'):
+                probe.team_identity(residents[:-1]+[residents[0]],n)
+            with self.assertRaisesRegex(RuntimeError,'Distinct protected'):
+                probe.team_identity(residents[:-1],n)
+            residents[-1]['alive']=lambda:False
+            with self.assertRaisesRegex(RuntimeError,'resident worker exited'):
+                probe.team_identity(residents,n)
 
 if __name__=='__main__':unittest.main()
