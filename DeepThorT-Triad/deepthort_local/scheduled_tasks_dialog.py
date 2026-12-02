@@ -42,9 +42,7 @@ def offer_from_chat(app,original):
     project=app._project_key();chat=app.current_chat
     if not chat or chat not in {i for i,_ in app.chats.list(project)}:
         messagebox.showwarning('Schedule unavailable','Open a chat first.',parent=app);return True
-    if spec['wall_clock']:
-        messagebox.showinfo('Local-time recurrence','Daily wall-clock recurrence is not yet available. Use an explicit elapsed interval (e.g. every 24 hours) or the existing UTC cron scheduler. Your request is unchanged.',parent=app)
-        return True
+    local_daily=spec['wall_clock'] is not None
     base=int(time.time())
     phrase=spec['phrase']
     if not phrase:
@@ -56,14 +54,14 @@ def offer_from_chat(app,original):
     try:
         observed=preview(phrase,base,zone.strip())
         interval=spec['interval_seconds']
-        duration='Once' if interval is None else f'Every {interval//60} elapsed minutes until cancelled (not a local wall-clock rule)'
+        duration=('Daily at the confirmed local wall time until cancelled. Missing or repeated daylight-saving times are skipped; missed occurrences coalesce.' if local_daily else ('Once' if interval is None else f'Every {interval//60} elapsed minutes until cancelled (not a local wall-clock rule)'))
         if not messagebox.askyesno('Confirm schedule',
             f"Request: {spec['task']}\nFirst due: {observed['local_iso']} ({observed['zone']})\nUTC: {utc_stamp(observed['due_utc'])}\n{duration}\n\nSave this conversation schedule? No tool or build execution is approved.",parent=app):return True
         if app._project_key()!=project or app.current_chat!=chat:
             raise ValueError('Workspace changed; retry in the intended chat')
         ident=app.scheduled_tasks.create(project,chat,spec['task'],observed['due_utc'],user_approved=True,
-            interval_seconds=interval,occurrences=None if interval is not None else 1,
-            original_request=original,time_interpretation=observed)
+            interval_seconds=interval,occurrences=None if interval is not None or local_daily else 1,
+            original_request=original,time_interpretation=observed,local_daily=local_daily)
     except (ValueError,OSError,RuntimeError) as exc:
         messagebox.showwarning('Schedule not saved',str(exc),parent=app);return True
     app.input.delete('1.0','end')
@@ -112,6 +110,9 @@ def show(app):
             if row['time_interpretation']:
                 observed=json.loads(row['time_interpretation'])
                 details.insert('end',f"\nOriginal confirmed time: {observed['local_iso']} ({observed['zone']}) — {observed['phrase']}")
+            if row['daily_zone'] is not None:
+                seconds=row['daily_seconds']
+                details.insert('end',f"\n\nDaily at {seconds//3600:02d}:{seconds//60%60:02d}:{seconds%60:02d} ({row['daily_zone']}); missing/repeated local times skipped; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['interval_seconds']:
                 details.insert('end',f"\n\nCadence: {row['interval_seconds']//60} minutes; admitted: {row['released_count']}; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['calendar_months'] is not None:
