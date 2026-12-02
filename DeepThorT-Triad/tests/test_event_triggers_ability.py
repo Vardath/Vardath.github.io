@@ -60,3 +60,72 @@ class EventTests(unittest.TestCase):
         self.assertFalse(self.rules.cancel(t,self.project,'other'))
         self.assertTrue(self.web.cancel(n,self.project,'c'));self.assertIsNone(self.release(200))
         self.assertEqual(self.rules.rows(self.project,'c')[0]['state'],'cancelled')
+
+    def test_cross_project_monitor_and_event_scope(self):
+        from deepthort_local.job_queue import ChatRegistry
+        from deepthort_local.project_queue import QueuePolicy
+        chats=ChatRegistry(self.base/'chats.db');policy=QueuePolicy(self.base/'queue.db')
+        other=str(self.base/'other');Path(other).mkdir()
+        first=chats.create(self.project);second=chats.create(other)
+        policy.sync([(self.project,first),(other,second)])
+        for project,chat in ((self.project,first),(other,second)):
+            ident=self.web.create(project,chat,'https://example.org/',900,4,approved=True,now=100)
+            self.rules.create(project,chat,'website',ident,'changed','Review '+project,2,approved=True,now=100)
+            self.web.finish(self.web.due(project,[chat],now=100),
+                {'sha256':'a'*64,'bytes':12,'mime':'text/html'},now=100)
+        policy.hold(self.project,held=True)
+        snap=self.web.due_across_projects(chats,policy.snapshot(),lambda p:True,now=1000)
+        self.assertEqual(snap['project'],other)
+        self.web.finish(snap,{'sha256':'b'*64,'bytes':12,'mime':'text/html'},now=1000)
+        self.assertIsNone(self.rules.release_across_projects(chats,policy.snapshot(),lambda p:False,enabled=True,now=1000))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results=list(pool.map(lambda _:self.rules.release_across_projects(chats,policy.snapshot(),lambda p:True,enabled=True,now=1000),range(4)))
+        receipt=next(r for r in results if r)
+        self.assertEqual(sum(r is not None for r in results),1)
+        req=self.c.get(receipt['request_id'])
+        self.assertEqual((receipt['project'],req['project'],req['chat_id']),(other,other,second))
+        self.assertTrue(req['prompt'].startswith('Review '+other))
+        self.assertIsNone(self.rules.release_across_projects(chats,policy.snapshot(),lambda p:True,enabled=True,now=1000))
+        chats.close(second,other)
+        self.assertIsNone(self.web.due_across_projects(chats,policy.snapshot(),lambda p:True,now=2000))
+
+    def test_condition_controller_uses_bound_project_not_visible_project(self):
+        from unittest.mock import Mock,patch
+        from deepthort_local.job_queue import ChatRegistry
+        from deepthort_local.project_queue import View
+        from deepthort_local.condition_monitor_dialog import ConditionController
+        chats=ChatRegistry(self.base/'chats.db');chat=chats.create(self.project)
+        self.cond.create(self.project,chat,self.s,60,4,approved=True,now=100)
+        app=Mock();app.chats=chats;app._queue_view.return_value=View({},{});app._storage_ready.return_value=True
+        app._project_key.return_value='(general)'
+        app._quitting=app.queue_paused=app._explicit_model_stop=False;app.janus.status.return_value={}
+        app.inspection_exclusions.paths.return_value=[]
+        controller=ConditionController(app,self.cond)
+        with patch('deepthort_local.condition_monitor_dialog.observe',wraps=observe) as observed:
+            controller.tick()
+            self.assertIsNotNone(controller.thread)
+            controller.thread.join(5);self.assertFalse(controller.thread.is_alive())
+            app._project_key.return_value='some other project'
+            controller.tick()
+            self.assertEqual(observed.call_args.args[0],self.project)
+        self.assertEqual(len(self.cond.history(1,self.project,chat)),1)
+
+    def test_website_controller_survives_view_change_but_respects_hold(self):
+        from unittest.mock import Mock,patch
+        from deepthort_local.job_queue import ChatRegistry
+        from deepthort_local.project_queue import QueuePolicy
+        from deepthort_local.website_monitor_dialog import MonitorController
+        chats=ChatRegistry(self.base/'chats.db');chat=chats.create(self.project)
+        policy=QueuePolicy(self.base/'queue.db');policy.sync([(self.project,chat)])
+        ident=self.web.create(self.project,chat,'https://example.org/',900,4,approved=True,now=100)
+        app=Mock();app.chats=chats;app._queue_view.side_effect=policy.snapshot;app._storage_ready.return_value=True
+        app._project_key.return_value='another'
+        app._quitting=app.queue_paused=app._explicit_model_stop=False;app.janus.status.return_value={}
+        controller=MonitorController(app,self.web)
+        with patch('deepthort_local.website_monitor_dialog.fetch',return_value={'sha256':'a'*64,'bytes':12,'mime':'text/html'}):
+            controller.tick()
+            self.assertIsNotNone(controller.thread);controller.thread.join(5)
+            app._project_key.return_value='changed'
+            policy.hold(self.project,held=True)
+            controller.tick()
+        self.assertEqual(self.web.history(ident,self.project,chat),[])
