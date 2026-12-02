@@ -502,6 +502,23 @@ def desktop_dependency_signature(source):
     cls.body=[x for x in cls.body if not (isinstance(x,ast.FunctionDef) and x.name=='_install_dependencies')]
     return ast.dump(tree,include_attributes=False)
 
+def desktop_project_suite_signature(source):
+    tree=ast.parse(source)
+    cls=next((x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='DeepThorTDesktop'),None)
+    if cls is None:return None
+    names={'_review_integration_suite','_finish_integration_suite_review'}
+    nodes=[x for x in cls.body if isinstance(x,ast.FunctionDef) and x.name in names]
+    if len(nodes)!=2:return None
+    for node in nodes:node.body=[ast.Pass()]
+    return ast.dump(tree,include_attributes=False)
+
+def desktop_project_suite_only(base,head):
+    try:
+        def read(ref):return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_project_suite_signature(read(base))
+        return old is not None and old==desktop_project_suite_signature(read(head))
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 def desktop_dependency_only(base,head):
     try:
         def read(ref):
@@ -615,7 +632,7 @@ def changed_paths(base,head):
 def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and desktop_dependency_only(base,head),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+    return select(paths,graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
         mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),
