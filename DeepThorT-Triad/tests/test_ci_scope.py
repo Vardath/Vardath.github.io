@@ -298,4 +298,14 @@ class VerificationScopeTests(unittest.TestCase):
             self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',names),signature)
 
 
+    def test_text_runtime_lease_scope_requires_exact_main_boundary(self):
+        paths=[scope.TEXT_LIFETIME_PATH,scope.ROOT+'tests/test_triad_native_memory.py']
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,text_lifetime=True),('focused',sorted(scope.TEXT_LIFETIME_TESTS)))
+        source=(Path(__file__).resolve().parents[2]/scope.TEXT_LIFETIME_PATH).read_text('utf-8')
+        signature=scope.function_signature(source,{'main'})
+        self.assertIsNotNone(signature)
+        self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'main'}),signature)
+
+
 if __name__=='__main__':unittest.main()
