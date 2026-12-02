@@ -16,6 +16,7 @@ ROOTS={
     '--calendar-recurrence':('python-dateutil',),
     '--cron-recurrence':('croniter',),
     '--structural-source':('ast-grep-py',),
+    '--api-get-cases':('schemathesis','hypothesis'),
 }
 from .intelligence_mode_reasoning_fixtures import PROFILES as REASONING_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in REASONING_PROFILES.items()})
