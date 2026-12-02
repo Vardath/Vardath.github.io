@@ -176,7 +176,7 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
     exit_code=fn(k,'GetExitCodeProcess',[H,ctypes.POINTER(D)],wintypes.BOOL)
     close=fn(k,'CloseHandle',[H],wintypes.BOOL)
     job=create_job(None,None);check(job,'Create nested cleanup job')
-    proc=ProcessInfo();launched=False
+    proc=ProcessInfo();launched=False;assigned=False
     try:
         limits=ExtendedLimitInfo()
         limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
@@ -227,6 +227,7 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
             check(assign(group,proc.hProcess),'Assign model to shared model-memory job')
             if not in_job(k,proc.hProcess,group):raise RuntimeError('Model-memory group membership missing')
         check(assign(job,proc.hProcess),'Assign model to nested cleanup job')
+        assigned=True
         if not in_job(k,proc.hProcess,job):raise RuntimeError('Nested cleanup membership missing')
         # Auxiliary and model children must actually inherit the original
         # root job, not simply have a valid cap in the launching process.
@@ -275,7 +276,40 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
         alive.member=member
         yield int(proc.dwProcessId),alive
     finally:
-        if launched:
-            kill(proc.hProcess,1);wait(proc.hProcess,15000)
-            close(proc.hThread);close(proc.hProcess)
-        close(job)
+        # Retain the supervising caller's runtime lease until every process
+        # in the nested job has exited, not just a venv redirector.
+        try:
+            if launched:
+                if assigned:
+                    import time
+                    class Accounting(ctypes.Structure):
+                        _fields_=[('TotalUserTime',ctypes.c_int64),('TotalKernelTime',ctypes.c_int64),
+                                  ('ThisPeriodTotalUserTime',ctypes.c_int64),('ThisPeriodTotalKernelTime',ctypes.c_int64),
+                                  ('TotalPageFaultCount',D),('TotalProcesses',D),
+                                  ('ActiveProcesses',D),('TotalTerminatedProcesses',D)]
+                    terminate=fn(k,'TerminateJobObject',[H,wintypes.UINT],wintypes.BOOL)
+                    query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
+                    # No further process can be admitted by this context.
+                    # Check even if the launcher has already exited.
+                    accounting=Accounting()
+                    def active():
+                        check(query(job,1,ctypes.byref(accounting),ctypes.sizeof(accounting),None),
+                              'Read nested job active processes')
+                        return accounting.ActiveProcesses
+                    if active():
+                        check(terminate(job,1),'Terminate nested cleanup job')
+                    deadline=time.monotonic()+15
+                    while active():
+                        remaining=deadline-time.monotonic()
+                        if remaining<=0:raise RuntimeError('Nested child cleanup not confirmed')
+                        time.sleep(min(.05,remaining))
+                elif wait(proc.hProcess,0)!=0:
+                    # Launch failed before nested assignment; suspended child
+                    # still needs explicit termination.
+                    check(kill(proc.hProcess,1),'Terminate unassigned suspended child')
+                if wait(proc.hProcess,15000)!=0:
+                    raise RuntimeError('Child process exit not confirmed')
+        finally:
+            if launched:
+                close(proc.hThread);close(proc.hProcess)
+            close(job)
