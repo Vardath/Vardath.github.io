@@ -61,7 +61,7 @@ class IndependentReadinessTests(unittest.TestCase):
                 invoke('--unknown-mode',{},root=self.root,run=run)
         with patch('deepthort_local.intelligence_plugins.installed',return_value=True):
             invoke(self.mode,{},root=self.root,run=run)
-            self.assertEqual(run.call_args.args[0][-1:], [self.mode])
+            self.assertEqual(run.call_args.args[0][-2:], ['--aggregate-mode',self.mode])
     def test_installation_guard_released_on_error(self):
         from deepthort_local.intelligence_mode_readiness import installation_guard
         with self.assertRaisesRegex(RuntimeError,'probe failed'):
@@ -99,3 +99,44 @@ class IndependentReadinessTests(unittest.TestCase):
         with patch('deepthort_local.triad_job.verify_root_cap'):
             with self.assertRaisesRegex(OSError,'pip failed'):install(self.root,run=fail)
         self.assertIsNone(load(self.root,self.mode))
+
+
+    def test_shared_readers_exclude_installer_without_serializing(self):
+        from deepthort_local.intelligence_mode_readiness import runtime_read_guard,installation_guard,mode_refresh_guard
+        with runtime_read_guard(self.root):
+            with runtime_read_guard(self.root):
+                with self.assertRaisesRegex(RuntimeError,'busy'):
+                    with installation_guard(self.root):pass
+                with mode_refresh_guard(self.root,self.mode):
+                    with mode_refresh_guard(self.root,'--unit-conversion'):pass
+        with installation_guard(self.root):
+            with self.assertRaisesRegex(RuntimeError,'busy'):
+                with runtime_read_guard(self.root):pass
+        with runtime_read_guard(self.root):pass
+
+    def test_real_host_route_blocks_before_launch_when_installing(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_runtime import invoke
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        with patch('deepthort_local.triad_job.verify_root_cap'),patch('deepthort_local.intelligence_runtime.subprocess.run') as run:
+            with installation_guard(self.root):
+                with self.assertRaisesRegex(ValueError,'busy'):
+                    invoke(self.mode,{},root=self.root)
+            run.assert_not_called()
+
+    def test_aggregate_child_rechecks_readiness_and_allows_shared_lease(self):
+        from unittest.mock import patch
+        import sys
+        import intelligence_library_probe as probe
+        from deepthort_local.intelligence_mode_readiness import runtime_read_guard,installation_guard
+        for ready in (True,False):
+            with (patch.object(probe,'ROOT',self.root),
+                  patch.object(sys,'argv',['probe','--aggregate-mode',self.mode]),
+                  patch('deepthort_local.triad_job.verify_root_cap'),
+                  patch('deepthort_local.intelligence_plugins.installed',return_value=ready),
+                  patch('deepthort_local.intelligence_mode_readiness.ensure') as ensure,
+                  patch.object(probe,'dispatch') as dispatch):
+                with runtime_read_guard(self.root):probe.main()
+                dispatch.assert_called_once_with([self.mode])
+                if ready:ensure.assert_not_called()
+                else:ensure.assert_called_once_with(self.root,self.mode)

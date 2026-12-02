@@ -542,13 +542,19 @@ def dspy_smoke(*,formatter=None):
 def main():
     import json
     args=sys.argv[1:]
-    if len(args)==2 and args[0]=='--independent-mode':
-        from deepthort_local.intelligence_mode_readiness import ensure,installation_guard
+    if len(args)==2 and args[0] in ('--independent-mode','--aggregate-mode'):
+        from deepthort_local.intelligence_mode_readiness import ensure,runtime_read_guard,mode_refresh_guard
+        from deepthort_local.intelligence_runtime import MODES
+        from deepthort_local.intelligence_plugins import installed
         from deepthort_local.triad_job import verify_root_cap
+        mode=args[1]
+        if mode not in MODES:raise ValueError('Unknown intelligence operation')
         verify_root_cap()
-        with installation_guard(ROOT):
-            ensure(ROOT,args[1])
-            dispatch([args[1]])
+        with runtime_read_guard(ROOT):
+            if args[0]=='--independent-mode' or not installed(ROOT):
+                with mode_refresh_guard(ROOT,mode):
+                    ensure(ROOT,mode)
+            dispatch([mode])
         return
     dispatch(args)
 

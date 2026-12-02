@@ -190,6 +190,29 @@ def inner(report_path):
             try:invoke('--vector-search',vector,timeout=30)
             except ValueError:pass
             else:raise RuntimeError('Fallback ran during exclusive installation lock')
+        from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+        from concurrent.futures import ThreadPoolExecutor
+        from deepthort_local.intelligence_plugins import RECEIPT
+        # Actual concurrent children with a shared lease held by the parent.
+        # The old exclusive child guard would reject both.
+        with runtime_read_guard(ROOT):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                a=pool.submit(invoke,'--vector-search',vector)
+                b=pool.submit(invoke,'--unit-conversion',{'value':'2','source':'km','target':'m'})
+                require([row['id'] for row in a.result()['rows']]==['same','other'],'Concurrent vector dispatch failed')
+                require(b.result()=={'status':'converted','magnitude':2000.0},'Concurrent unit dispatch failed')
+            try:
+                with installation_guard(ROOT):pass
+            except RuntimeError:pass
+            else:raise RuntimeError('Installer entered during shared lease')
+        # Synthetic aggregate receipt in disposable CI only. Verify actual
+        # aggregate-ready children also coexist with a parent read lease.
+        try:
+            aggregate.write_text(json.dumps(RECEIPT,sort_keys=True),encoding='utf-8')
+            with runtime_read_guard(ROOT):
+                require(invoke('--unit-conversion',{'value':'2','source':'km','target':'m'})==
+                    {'status':'converted','magnitude':2000.0},'Aggregate shared dispatch failed')
+        finally:aggregate.unlink(missing_ok=True)
         require(not aggregate.exists(),'Independent verification fabricated aggregate receipt')
         report_path.write_text(json.dumps({'status':'passed','timings':timings,'google_consumer':True,'aggregate_absent':True,'contention_verified':True}),encoding='utf-8')
     finally:

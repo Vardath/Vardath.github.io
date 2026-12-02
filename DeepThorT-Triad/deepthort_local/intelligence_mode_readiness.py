@@ -46,30 +46,57 @@ def ensure(root,mode,*,force=False,observe_identity=None,fixture=None):
 from contextlib import contextmanager
 
 @contextmanager
-def installation_guard(root):
-    """Serialize a fallback native operation against dependency installation.
-
-    OS-owned lock releases on process exit, including cancellation/crash.
-    The lock file is never removed, avoiding split lock identities.
-    """
+def _file_guard(path,*,shared=False,wait=False):
+    """Stable OS-owned byte lock; no marker contents or PID guessing."""
     import os
-    path=Path(root)/'runtime'/'intelligence-operation.lock'
     path.parent.mkdir(parents=True,exist_ok=True)
     with path.open('a+b') as handle:
-        # Windows byte-range locks may cover bytes beyond EOF. No data
-        # needs to be read or written: a competing handle would otherwise
-        # hit PermissionError before the nonblocking lock attempt.
-        handle.seek(0)
         if os.name=='nt':
+            import ctypes
             import msvcrt
-            try:msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
-            except OSError as error:raise RuntimeError('Native dependency operation busy; retry after installation or verification') from error
+            from ctypes import wintypes
+            class Overlapped(ctypes.Structure):
+                _fields_=[('Internal',ctypes.c_size_t),('InternalHigh',ctypes.c_size_t),
+                          ('Offset',wintypes.DWORD),('OffsetHigh',wintypes.DWORD),
+                          ('hEvent',wintypes.HANDLE)]
+            kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+            lock=kernel.LockFileEx
+            unlock=kernel.UnlockFileEx
+            lock.argtypes=[wintypes.HANDLE,wintypes.DWORD,wintypes.DWORD,wintypes.DWORD,wintypes.DWORD,ctypes.POINTER(Overlapped)]
+            unlock.argtypes=[wintypes.HANDLE,wintypes.DWORD,wintypes.DWORD,wintypes.DWORD,ctypes.POINTER(Overlapped)]
+            lock.restype=unlock.restype=wintypes.BOOL
+            native=msvcrt.get_osfhandle(handle.fileno())
+            offset=Overlapped()
+            flags=(0 if shared else 2)|(0 if wait else 1)
+            if not lock(native,flags,0,1,0,ctypes.byref(offset)):
+                code=ctypes.get_last_error()
+                if code in (32,33):raise RuntimeError('Native dependency operation busy; retry after installation or verification')
+                raise ctypes.WinError(code)
             try:yield
             finally:
-                handle.seek(0);msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
+                if not unlock(native,0,1,0,ctypes.byref(offset)):
+                    raise ctypes.WinError(ctypes.get_last_error())
         else:
             import fcntl
-            try:fcntl.flock(handle.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
-            except OSError as error:raise RuntimeError('Native dependency operation busy; retry after installation or verification') from error
+            flags=(fcntl.LOCK_SH if shared else fcntl.LOCK_EX)|(0 if wait else fcntl.LOCK_NB)
+            try:fcntl.flock(handle.fileno(),flags)
+            except BlockingIOError as error:raise RuntimeError('Native dependency operation busy; retry after installation or verification') from error
             try:yield
             finally:fcntl.flock(handle.fileno(),fcntl.LOCK_UN)
+
+def installation_guard(root):
+    """Exclusive runtime mutation; readers and other installers cannot enter."""
+    return _file_guard(Path(root)/'runtime'/'intelligence-operation.lock')
+
+def runtime_read_guard(root):
+    """Allow concurrent readers but exclude private runtime mutation."""
+    return _file_guard(Path(root)/'runtime'/'intelligence-operation.lock',shared=True)
+
+def mode_refresh_guard(root,mode):
+    """Serialize readiness refresh for only one mode, within a runtime read lease.
+
+    Waiting is bounded by the existing supervised child execution timeout.
+    Stable lock files are separate from readiness records.
+    """
+    if mode not in ROOTS:raise ValueError('Unknown independent operation')
+    return _file_guard(Path(root)/'runtime'/'intelligence-mode-locks'/(mode[2:]+'.lock'),wait=True)
