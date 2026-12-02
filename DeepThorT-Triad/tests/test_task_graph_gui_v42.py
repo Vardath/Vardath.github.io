@@ -14,7 +14,7 @@ class GraphGuiTests(unittest.TestCase):
     def test_graph_verified_then_manual_rollback_invalidates_previous_evidence(self):
         import desktop_app as mod
         with tempfile.TemporaryDirectory() as temp:
-            root=Path(temp);project=root/'project';project.mkdir()
+            root=Path(temp).resolve();project=root/'project';project.mkdir();project=project.resolve()
             state=root/'state'
             with patch.object(mod,'STATE',state),\
                  patch.object(mod.DeepThorTDesktop,'_refresh_inventory',lambda self:None),\
@@ -47,7 +47,9 @@ class GraphGuiTests(unittest.TestCase):
                     app._conversation_reply(req['id'],local.chat('fixture','Return ONLY valid JSON'))
                     self.assertEqual(app.conversations.get(req['id'])['state'],'responded',app.conversations.get(req['id']).get('detail'))
                     app._approve_conversation_plan()
-                    job=app.jobs.items(str(project))[0];ident=job['id']
+                    jobs=app.jobs.items(app._project_key())
+                    self.assertEqual(len(jobs),1,'Approved job must exist in the desktop canonical workspace')
+                    job=jobs[0];ident=job['id']
                     self.assertTrue(app.graphs.exists(ident))
                     self.assertEqual(len(app.checkpoints.list(ident)),1)
                     for _ in range(3):
