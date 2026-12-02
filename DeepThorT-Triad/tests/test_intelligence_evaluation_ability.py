@@ -132,13 +132,13 @@ class IntelligenceEvaluationTests(unittest.TestCase):
         receipt={'backend':'playwright','controls_filled':1,'dom_values_verified':True,
                  'submitted':False,'accessible_labels_verified':True,'native_browser_input_used':True,
                  'live_website_filled':False,'external_site_tested':False}
-        with patch.object(browser,'validate',return_value=({'browser':'edge'},Path('result.json'),rows)), \\
-             patch.object(browser,'native_connection',connection), \\
-             patch.object(browser.guard,'publish',return_value='digest') as publish, \\
-             patch('deepthort_local.triad_profiles.runtime_path') as runtime, \\
-             patch('deepthort_local.intelligence_plugins.installed',return_value=False), \\
-             patch('deepthort_local.intelligence_runtime.invoke',return_value=receipt) as invoke, \\
-             patch.object(browser,'replay',return_value={'controls_filled':1,'dom_values_verified':True,'submitted':False}) as replay:
+        with (patch.object(browser,'validate',return_value=({'browser':'edge'},Path('result.json'),rows)),
+             patch.object(browser,'native_connection',connection),
+             patch.object(browser.guard,'publish',return_value='digest') as publish,
+             patch('deepthort_local.triad_profiles.runtime_path') as runtime,
+             patch('deepthort_local.intelligence_plugins.installed',return_value=False),
+             patch('deepthort_local.intelligence_runtime.invoke',return_value=receipt) as invoke,
+             patch.object(browser,'replay',return_value={'controls_filled':1,'dom_values_verified':True,'submitted':False}) as replay):
             import json
             runtime.return_value.is_file.return_value=True
             self.assertEqual(browser.execute('.',{'output':'result.json'})['controls_filled'],1)
