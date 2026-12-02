@@ -5,7 +5,8 @@ from .scheduled_tasks import utc_stamp,MAX_PROMPT
 from .flight_recorder import record
 
 MAX_RULES=64
-MAX_OCCURRENCES=1000
+MAX_OCCURRENCES=2**63-1
+INDEFINITE=-1
 SOURCES={
     'website':('website_monitors_v1','website_checks_v1','monitor_id',frozenset({'changed'})),
     'condition':('condition_watches_v1','condition_checks_v1','watch_id',frozenset({'became_true','became_false'})),
@@ -42,25 +43,23 @@ class EventTriggers:
             raise ValueError('Explicit approval and exact eligible monitor event required')
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT or '\0' in prompt:
             raise ValueError('Enter exact follow-up prompt up to 8000 characters')
-        if type(occurrences) is not int or not 1<=occurrences<=MAX_OCCURRENCES:
-            raise ValueError('Choose 1–1000 future follow-ups')
+        if occurrences is not None and (type(occurrences) is not int or not 1<=occurrences<=MAX_OCCURRENCES):
+            raise ValueError('Choose a finite or indefinite follow-up count')
         table,checks,fk,_=SOURCES[kind]
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
             if not db.execute(f"SELECT 1 FROM {table} WHERE id=? AND project=? AND chat_id=? AND state='active'",(source_id,project,chat)).fetchone():
                 raise ValueError('Monitor is not active in this exact project and chat')
-            if db.execute("SELECT count(*) FROM event_triggers_v1 WHERE state='active'").fetchone()[0]>=MAX_RULES:
-                raise ValueError('Active trigger limit reached')
             if db.execute("""SELECT 1 FROM event_triggers_v1 WHERE state='active' AND project=? AND chat_id=?
                 AND source_kind=? AND source_id=? AND event=? AND prompt=?""",(project,chat,kind,source_id,event,prompt)).fetchone():
                 raise ValueError('An identical active event rule already exists')
             cursor=db.execute(f"SELECT COALESCE(MAX(due_utc),-1) FROM {checks} WHERE {fk}=?",(source_id,)).fetchone()[0]
             return db.execute("""INSERT INTO event_triggers_v1(project,chat_id,source_kind,source_id,event,prompt,remaining,cursor_due,created_utc)
-                VALUES(?,?,?,?,?,?,?,?,?)""",(project,chat,kind,source_id,event,prompt,occurrences,cursor,now)).lastrowid
+                VALUES(?,?,?,?,?,?,?,?,?)""",(project,chat,kind,source_id,event,prompt,INDEFINITE if occurrences is None else occurrences,cursor,now)).lastrowid
     def rows(self,project,chat):
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT * FROM event_triggers_v1 WHERE project=? AND chat_id=?
-                ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END,id DESC LIMIT 100""",(project,chat))]
+                ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END,id DESC""",(project,chat))]
     def history(self,ident,project,chat):
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT h.*,c.state AS request_state FROM event_trigger_releases_v1 h
@@ -119,7 +118,7 @@ class EventTriggers:
                     VALUES(?,?,'chat',?,'[]',?)""",(r['chat_id'],bound_project,prompt,'Released from approved event trigger #'+str(r['id']))).lastrowid
                 db.execute("INSERT INTO event_trigger_releases_v1 VALUES(?,?,?,?,?)",
                            (r['id'],observed['due_utc'],observed['checked_utc'],now,n))
-                remaining=r['remaining']-1
+                remaining=INDEFINITE if r['remaining']==INDEFINITE else r['remaining']-1
                 db.execute("""UPDATE event_triggers_v1 SET state=?,remaining=?,cursor_due=?,last_request_id=? WHERE id=?""",
                            ('active' if remaining else 'finished',remaining,observed['due_utc'],n,r['id']))
                 receipt={'trigger_id':r['id'],'request_id':n,'chat_id':r['chat_id'],'event':r['event'],
