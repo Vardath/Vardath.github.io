@@ -311,7 +311,12 @@ def main():
                 if alive():raise RuntimeError('Model smoke test timed out: '+role)
                 if alive.code()!=0:raise RuntimeError('Model smoke test failed: '+role+' '+alive.failure())
             result=read_smoke_result(log,role)
-            atomic_json(smoke_receipt,dict(result,repo=m['repo'],revision=m['revision'],runtime=RUNTIME_VERSION))
+            # Capture the exact verified marker under the same runtime lease.
+            generation=marker.get('installation_generation')
+            evidence=dict(result,repo=m['repo'],revision=m['revision'],runtime=RUNTIME_VERSION)
+            if isinstance(generation,str) and __import__('re').fullmatch(r'[0-9a-f]{32}',generation):
+                evidence['runtime_installation_generation']=generation
+            atomic_json(smoke_receipt,evidence)
         print('Verified native CPU generation:',role,flush=True)
         if result['exact_arithmetic_reply']=='failed':
             warnings.append(role)
