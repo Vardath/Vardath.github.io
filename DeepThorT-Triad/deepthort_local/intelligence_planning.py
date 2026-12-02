@@ -22,8 +22,40 @@ def validate(facts,initial,goal,actions):
         operators[a['name']]=(pre,add,delete)
     return operators
 
+def unique_additive_plan(initial,goal,operators):
+    """Exact linear-style closure for one producer per fact, no deletions.
+
+    Every missing prerequisite has exactly one mandatory producer. Replaying
+    that backward closure in dependency order proves minimum action count;
+    cycles or missing producers prove infeasibility within this domain.
+    """
+    producers={}
+    for name,(pre,add,delete) in operators.items():
+        if delete or len(add)!=1:return False,None
+        fact=next(iter(add))
+        if fact in producers:return False,None
+        producers[fact]=name
+    known=set(initial);required=set();pending=list(set(goal)-known)
+    while pending:
+        fact=pending.pop()
+        if fact in known:continue
+        name=producers.get(fact)
+        if name is None:return True,None
+        if name in required:continue
+        required.add(name)
+        pending.extend(operators[name][0]-known)
+    plan=[]
+    while required:
+        ready=sorted(name for name in required if operators[name][0]<=known)
+        if not ready:return True,None
+        for name in ready:
+            known.update(operators[name][1]);required.remove(name);plan.append(name)
+    return True,plan
+
 def distance(initial,goal,operators):
     """Independent shortest distance, including finite exhaustion."""
+    supported,plan=unique_additive_plan(initial,goal,operators)
+    if supported:return None if plan is None else len(plan)
     first=frozenset(initial); target=set(goal)
     queue=deque([(first,0)]); seen={first}
     while queue:
@@ -54,7 +86,12 @@ def solve(facts,initial,goal,actions):
     from pyperplan.search import breadth_first_search
     task=Task('reviewed',set(facts),frozenset(initial),frozenset(goal),
               [Operator(name,pre,add,delete) for name,(pre,add,delete) in operators.items()])
-    candidate=breadth_first_search(task)
+    supported,reference=unique_additive_plan(initial,goal,operators)
+    if supported:
+        from pyperplan.search import greedy_best_first_search
+        from pyperplan.heuristics.relaxation import hFFHeuristic
+        candidate=greedy_best_first_search(task,hFFHeuristic(task))
+    else:candidate=breadth_first_search(task)
     plan=None if candidate is None else [op.name for op in candidate]
     expected=distance(initial,goal,operators)
     if (plan is None and expected is not None) or (plan is not None and len(plan)!=expected):
@@ -74,6 +111,10 @@ def checked_result(facts,initial,goal,actions,result):
         raise ValueError('Missing independent planning evidence')
     plan=result['plan']
     validation=result.get('unified_planning_validation','not_reported')
+    supported,reference=unique_additive_plan(initial,goal,operators)
+    if supported and ((reference is None)!=(plan is None) or
+                      (reference is not None and result['minimum_steps']!=len(reference))):
+        raise ValueError('Planner disagrees with exact prerequisite closure')
     allowed=('not_applicable','not_reported') if plan is None else ('verified','unavailable','not_reported')
     if validation not in allowed:raise ValueError('Invalid or disagreeing plan validation evidence')
     if plan is None:
