@@ -130,6 +130,21 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths+[scope.ROOT+'triad_openvino_worker.py'],
                          chat_discovery=True,install_plan=True),('full',[]))
 
+    def test_generated_api_scope_is_focused(self):
+        paths=[scope.ROOT+x for x in ('deepthort_local/api_contract.py',
+            'deepthort_local/api_testing.py','deepthort_local/intelligence_api_contract.py',
+            'deepthort_local/intelligence_runtime.py','deepthort_local/intelligence_mode_identity.py',
+            'deepthort_local/intelligence_mode_receipts.py','deepthort_local/intelligence_mode_fixtures.py',
+            'deepthort_local/conversation_workflow.py','deepthort_local/chat_action_router.py',
+            'tests/test_api_contract_ability.py','tests/test_api_testing_ability.py',
+            'intelligence_library_probe.py','ci_independent_runtime.py','ci_scope.py','tests/test_ci_scope.py')]
+        mode,tests=scope.select(paths,graph_receipt=True)
+        self.assertEqual(mode,'focused')
+        self.assertTrue({'test_api_contract_ability.py','test_api_testing_ability.py',
+                         'test_intelligence_mode_fixtures.py'}<=set(tests))
+        self.assertTrue(scope.intelligence_required(paths))
+        self.assertNotIn('test_git_commit_ability.py',tests)
+
     def test_project_property_test_scope_is_focused(self):
         paths=[scope.ROOT+x for x in ('deepthort_local/behavior_tests.py',
             'tests/test_behavior_tests_v61.py','install_desktop_dependencies.py',
