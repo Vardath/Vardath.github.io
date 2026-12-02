@@ -64,6 +64,21 @@ def _vault(backend):
 def saved(account,purpose,*,backend=None):
     return _vault(backend).get(target(account,purpose)) is not None
 
+def connected_accounts(purpose,*,backend=None):
+    """Discover account identities from previously authorized purpose-bound grants."""
+    if purpose not in SCOPES:raise ValueError('Invalid Google operation')
+    store=_vault(backend);out=set()
+    for name in store.names('JANUS/Google/v1/'):
+        if not name.endswith('/'+purpose):continue
+        try:
+            row=strict_json(store.get(name) or '')
+            account=row['account']
+            if (set(row)=={'account','purpose','client','refresh_token'} and row['purpose']==purpose
+                    and target(account,purpose)==name):
+                _config(row['client']);_secret(row['refresh_token']);out.add(account.casefold())
+        except (ValueError,TypeError,KeyError,AttributeError):continue
+    return sorted(out)
+
 def forget(account,purpose,*,approved=False,backend=None):
     if approved is not True:raise PermissionError('Authorization removal requires owner approval')
     return _vault(backend).remove(target(account,purpose))
