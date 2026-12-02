@@ -166,10 +166,11 @@ class WebsiteMonitors:
     def cancel_chat(self,project,chat):
         with self.conversations._db() as db:
             return db.execute("UPDATE website_monitors_v1 SET state='cancelled' WHERE project=? AND chat_id=? AND state='active'",(project,chat)).rowcount
-    def history(self,ident,project,chat):
+    def history(self,ident,project,chat,*,before=None):
+        if before is not None and (type(before) is not int or before<0):raise ValueError('Invalid history cursor')
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT c.* FROM website_checks_v1 c JOIN website_monitors_v1 m ON m.id=c.monitor_id
-                WHERE m.id=? AND m.project=? AND m.chat_id=? ORDER BY c.due_utc DESC LIMIT 30""",(ident,project,chat))]
+                WHERE m.id=? AND m.project=? AND m.chat_id=? AND (? IS NULL OR c.due_utc<?) ORDER BY c.due_utc DESC LIMIT 30""",(ident,project,chat,before,before))]
     def finish(self,snapshot,result=None,*,now=None):
         now=epoch(now)
         if result is not None:

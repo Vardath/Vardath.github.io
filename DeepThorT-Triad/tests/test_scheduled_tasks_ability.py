@@ -350,3 +350,19 @@ class ScheduleTests(unittest.TestCase):
                 self.assertTrue(offer_from_chat(app,prompt))
             row=next(row for row in self.s.rows('p','c') if row['original_request']==prompt)
             self.assertEqual((row['local_weekday'],row['local_monthday'],row['remaining_runs']),(weekday,monthday,-1))
+
+    def test_full_occurrence_history_cursor_stable(self):
+        ident=self.s.create('p','c','Review',200,now=100,user_approved=True,interval_seconds=60,occurrences=None)
+        for i in range(105):
+            r=self.s.release_due('p',['c'],now=200+i*60,enabled=True)
+            self.c.change(r['request_id'],'responded','done','OK')
+        first=self.s.occurrences(ident,'p','c')
+        self.assertEqual(len(first),100)
+        before=first[-1]['due_utc']
+        older=self.s.occurrences(ident,'p','c',before=before)
+        self.assertEqual(len(older),5)
+        r=self.s.release_due('p',['c'],now=200+105*60,enabled=True)
+        self.assertIsNotNone(r)
+        self.assertEqual(self.s.occurrences(ident,'p','c',before=before),older)
+        self.assertEqual(self.s.occurrences(ident,'p','other',before=before),[])
+        with self.assertRaises(ValueError):self.s.occurrences(ident,'p','c',before=-1)

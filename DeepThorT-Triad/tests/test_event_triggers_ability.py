@@ -195,3 +195,28 @@ class EventTests(unittest.TestCase):
         for index in range(105):
             self.rules.create(self.project,'c','website',n,'changed','Review '+str(index),None,approved=True,now=100)
         self.assertEqual(len(self.rules.rows(self.project,'c')),105)
+
+    def test_full_history_cursor_scope_and_new_observation_stability(self):
+        web=self.web.create(self.project,'c','https://example.org/',900,None,approved=True,now=100)
+        rule=self.rules.create(self.project,'c','website',web,'changed','Review.',None,approved=True,now=100)
+        cond=self.cond.create(self.project,'c',self.s,60,None,approved=True,now=100)
+        for i in range(66):
+            now=100+i*900
+            self.web_check(now,'a' if i%2 else 'b')
+            self.condition_check(now)
+            r=self.release(now)
+            if r:self.c.change(r['request_id'],'responded','done','OK')
+        for store,ident,key in ((self.web,web,'due_utc'),(self.cond,cond,'due_utc'),(self.rules,rule,'event_due')):
+            page=store.history(ident,self.project,'c')
+            self.assertEqual(len(page),30)
+            cursor=page[-1][key]
+            old=store.history(ident,self.project,'c',before=cursor)
+            self.assertEqual(len(old),30)
+            self.assertEqual(len({r[key] for r in page+old}),60)
+            tail=store.history(ident,self.project,'c',before=old[-1][key])
+            self.assertGreater(len(tail),0)
+            self.assertEqual(store.history(ident,self.project,'other',before=cursor),[])
+            with self.assertRaises(ValueError):store.history(ident,self.project,'c',before=-1)
+            if store is self.web:
+                self.web_check(100+66*900,'b')
+                self.assertEqual(store.history(ident,self.project,'c',before=cursor),old)

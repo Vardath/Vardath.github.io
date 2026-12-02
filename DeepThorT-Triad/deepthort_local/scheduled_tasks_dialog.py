@@ -11,6 +11,39 @@ from .scheduled_tasks import utc_stamp,MAX_DELAY,MIN_INTERVAL,MAX_OCCURRENCES,IN
 def remaining_label(value):
     return 'Until cancelled' if value==INDEFINITE else str(value)
 
+def show_history(parent,title,load,format_row,*,key='due_utc',page_size=30):
+    """Browse immutable occurrence identities without OFFSET drift on new arrivals."""
+    dialog=tk.Toplevel(parent);dialog.title(title);fit_dialog(dialog,800,480);dialog.transient(parent)
+    panel=ttk.Frame(dialog);panel.pack(fill='both',expand=True,padx=8,pady=8)
+    from .lattice_ui import scroll_text
+    view=tk.Text(panel,wrap='word',state='disabled');scroll_text(panel,view)
+    cursors=[None];rows=[]
+    bar=ttk.Frame(dialog);bar.pack(fill='x',padx=8,pady=6)
+    def refresh():
+        nonlocal rows
+        rows=load(cursors[-1])
+        view.configure(state='normal');view.delete('1.0','end')
+        view.insert('1.0','\n\n'.join(format_row(row) for row in rows) or 'No records on this page.')
+        view.configure(state='disabled')
+        previous.configure(state='normal' if len(cursors)>1 else 'disabled')
+        following.configure(state='normal' if len(rows)==page_size else 'disabled')
+        status.configure(text=f'Page {len(cursors)} — {len(rows)} records')
+    def older():
+        if len(rows)==page_size:cursors.append(rows[-1][key]);refresh()
+    def newer():
+        if len(cursors)>1:cursors.pop();refresh()
+    def latest():
+        cursors[:]=[None];refresh()
+    previous=ttk.Button(bar,text='Newer',command=newer);previous.pack(side='left')
+    status=ttk.Label(bar);status.pack(side='left',padx=8)
+    following=ttk.Button(bar,text='Older',command=older);following.pack(side='left')
+    ttk.Button(bar,text='Latest / refresh',command=latest).pack(side='left',padx=8)
+    ttk.Button(bar,text='Close',command=dialog.destroy).pack(side='right')
+    refresh();dialog.grab_set()
+    try:parent.wait_window(dialog)
+    finally:
+        if parent.winfo_exists():parent.grab_set()
+
 def conversation_intent(original):
     """Recognize explicit scheduling requests, not capability questions."""
     if not isinstance(original,str):return None
@@ -227,6 +260,14 @@ def show(app):
     def selected():
         sel=tree.selection()
         return next((r for r in visible if sel and str(r['id'])==sel[0]),None)
+    def history():
+        row=selected()
+        if not row:return
+        ident=row['id']
+        show_history(dialog,'Scheduled occurrence history',
+            lambda before:store.occurrences(ident,project,chat,before=before),
+            lambda r:f"{utc_stamp(r['due_utc'])} due | released {utc_stamp(r['released_utc'])} | request #{r['request_id']} [{r['request_state'] or 'missing'}]",
+            page_size=PAGE_SIZE)
     def pause():
         row=selected()
         if row:store.pause(row['id'],project,chat);refresh()
@@ -257,7 +298,7 @@ def show(app):
     for label,action in (('One-time…',add),('Recurring…',lambda:add(True)),('Calendar monthly…',lambda:add(monthly=True)),('UTC cron…',lambda:add(cron=True)),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
         ttk.Button(bar,text=label,command=action).pack(side='left',padx=3)
     controls=ttk.Frame(dialog);controls.pack(fill='x',padx=8,pady=4)
-    for label,action in (('Pause selected',pause),('Resume selected',resume),('Edit future request',edit)):
+    for label,action in (('Pause selected',pause),('Resume selected',resume),('Edit future request',edit),('Full history…',history)):
         ttk.Button(controls,text=label,command=action).pack(side='left',padx=3)
     paging=ttk.Frame(dialog);paging.pack(fill='x',padx=8,pady=4)
     prev_button=ttk.Button(paging,text='Previous page',command=lambda:turn_page(-1));prev_button.pack(side='left')

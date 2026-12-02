@@ -9,7 +9,7 @@ from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
 from .condition_monitor import checked,observe,MIN_INTERVAL,MAX_INTERVAL,MAX_CHECKS
 from .scheduled_tasks import utc_stamp
-from .scheduled_tasks_dialog import remaining_label
+from .scheduled_tasks_dialog import remaining_label,show_history
 
 class ConditionController:
     def __init__(self,app,store):
@@ -104,12 +104,18 @@ def show(app):
             f'Check {json.dumps(s,ensure_ascii=True)} every {interval} minutes {duration}? Only metadata and optional bounded file hash are recorded.',parent=dialog):return
         try:store.create(project,chat,s,interval*60,count,approved=True,exclude=app.inspection_exclusions.paths(project));refresh()
         except (OSError,ValueError) as exc:messagebox.showwarning('Watch not saved',str(exc),parent=dialog)
+    def history():
+        sel=tree.selection()
+        if not sel:return
+        ident=int(sel[0])
+        show_history(dialog,'Condition observation history',lambda before:store.history(ident,project,chat,before=before),
+            lambda r:f"{utc_stamp(r['due_utc'])} due | checked {utc_stamp(r['checked_utc'])} | {r['status']} | {r['observation'] or 'no observation'}")
     def cancel():
         sel=tree.selection()
         if sel and messagebox.askyesno('Cancel condition watch','Stop future checks?',parent=dialog):
             store.cancel(int(sel[0]),project,chat);refresh()
     tree.bind('<<TreeviewSelect>>',select)
     bar=ttk.Frame(dialog);bar.pack(fill='x',padx=8,pady=8)
-    for label,action in (('New condition…',add),('Cancel selected',cancel),('Refresh',refresh),('Close',dialog.destroy)):
+    for label,action in (('New condition…',add),('Cancel selected',cancel),('Full history…',history),('Refresh',refresh),('Close',dialog.destroy)):
         ttk.Button(bar,text=label,command=action).pack(side='left',padx=3)
     refresh();dialog.grab_set();app.wait_window(dialog)
