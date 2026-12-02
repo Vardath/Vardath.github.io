@@ -129,3 +129,52 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(row['interval_seconds'],7200)
         self.assertEqual(row['remaining_runs'],-1)
         app.input.delete.assert_called_once_with('1.0','end')
+
+    def test_local_daily_recurrence_restart_coalescing_and_edit(self):
+        from datetime import datetime,timezone
+        def epoch(day):return int(datetime(2026,12,day,9,tzinfo=timezone.utc).timestamp())
+        now=epoch(1)-60
+        evidence={'due_utc':epoch(1),'local_iso':'2026-12-01T09:00:00+00:00',
+                  'zone':'UTC','base_utc':now,'phrase':'9 AM'}
+        ident=self.s.create('p','c','Check email',epoch(1),now=now,user_approved=True,
+                            local_daily=True,occurrences=None,time_interpretation=evidence)
+        recovered=ScheduledTasks(ConversationStore(self.path))
+        self.assertEqual(recovered.rows('p','c')[0]['daily_zone'],'UTC')
+        receipt=recovered.release_due('p',['c'],now=epoch(3)+60,enabled=True)
+        self.assertEqual(receipt['next_due_utc'],epoch(4))
+        self.assertEqual(receipt['remaining_runs'],-1)
+        self.assertEqual(len(recovered.occurrences(ident,'p','c')),1)
+        with self.assertRaises(ValueError):
+            recovered.edit(ident,'p','c','Changed',epoch(5)+60,now=epoch(3),user_approved=True)
+        self.assertTrue(recovered.edit(ident,'p','c','Changed',epoch(5),now=epoch(3),user_approved=True))
+        self.assertIsNone(recovered.release_due('p',['c'],now=epoch(5),enabled=True))
+        self.assertTrue(recovered.cancel(ident,'p','c',now=epoch(3)))
+
+    def test_local_daily_dst(self):
+        from datetime import datetime,timezone
+        from deepthort_local.scheduled_tasks import daily_zone,daily_next,daily_candidate
+        try:zone=daily_zone('America/New_York')
+        except ValueError:self.skipTest('IANA timezone data not present in this source-test environment')
+        def epoch(y,m,d,h):return int(datetime(y,m,d,h,tzinfo=timezone.utc).timestamp())
+        self.assertEqual(daily_next('America/New_York',9*3600,epoch(2026,3,7,14)),epoch(2026,3,8,13))
+        self.assertEqual(daily_next('America/New_York',9*3600,epoch(2026,10,31,13)),epoch(2026,11,1,14))
+        self.assertIsNone(daily_candidate(datetime(2026,3,8).date(),2*3600+1800,zone))
+        self.assertIsNone(daily_candidate(datetime(2026,11,1).date(),3600+1800,zone))
+        self.assertEqual(daily_next('America/New_York',2*3600+1800,epoch(2026,3,7,8)),
+                         epoch(2026,3,9,6)+1800)
+
+    def test_daily_conversation_saves_named_wall_clock_cadence(self):
+        from unittest.mock import Mock,patch
+        from deepthort_local.scheduled_tasks_dialog import offer_from_chat
+        app=Mock();app.attachments=[];app.imported_spec_source=None
+        app._project_key.return_value='p';app.current_chat='c';app.chats.list.return_value=[('c','Chat')]
+        app.scheduled_tasks=self.s
+        observed={'due_utc':32400,'local_iso':'1970-01-01T09:00:00+00:00','zone':'UTC','base_utc':100,'phrase':'9 AM'}
+        with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=100), \
+             patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',return_value='UTC'), \
+             patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+             patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=True):
+            self.assertTrue(offer_from_chat(app,'Check my email every day at 9 AM'))
+        row=self.s.rows('p','c')[0]
+        self.assertEqual((row['daily_zone'],row['daily_seconds'],row['remaining_runs']),('UTC',32400,-1))
+        self.assertIsNone(row['interval_seconds'])
