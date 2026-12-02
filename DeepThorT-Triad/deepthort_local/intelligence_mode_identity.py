@@ -21,6 +21,8 @@ from .intelligence_mode_reasoning_fixtures import PROFILES as REASONING_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in REASONING_PROFILES.items()})
 from .intelligence_mode_logic_fixtures import PROFILES as LOGIC_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in LOGIC_PROFILES.items()})
+from .intelligence_mode_planning_fixtures import PROFILES as PLANNING_PROFILES
+ROOTS.update({mode:roots for mode,(roots,_) in PLANNING_PROFILES.items()})
 HASH=re.compile(r'[0-9a-f]{64}')
 
 def scoped_identity(mode,source,*,distribution=None,environment=None):

@@ -91,6 +91,20 @@ def inner(report_path):
             ('--graph-constraints',graph,lambda r:r==expect_graph(**graph)),
             ('--fuzzy-vocabulary',{'words':['fonetic'],'vocabulary':['phonetic','document']},lambda r:r=={'suggestions':{'fonetic':'phonetic'}}),
         ])
+        from deepthort_local.intelligence_mode_planning_fixtures import WEAK
+        from deepthort_local.intelligence_counterexamples import checked as check_counterexample
+        from deepthort_local.intelligence_planning import checked_result as check_plan
+        plan={'facts':['raw','built','tested'],'initial':['raw'],'goal':['tested'],
+              'actions':[{'name':'build','requires':['raw'],'adds':['built'],'removes':['raw']},
+                         {'name':'test','requires':['built'],'adds':['tested'],'removes':[]}]}
+        def counterexample_result(result):
+            observed=check_counterexample(WEAK,result)
+            return observed['status']=='counterexample_found' and observed['witness']['passed'] is False and observed['exhaustive'] is False
+        cases.extend([
+            ('--action-plan',plan,lambda r:check_plan(**plan,result=r)['status']=='goal_reached' and r['plan']==['build','test'] and r['minimum_steps']==2),
+            ('--predicate-counterexample',{'source':WEAK},counterexample_result),
+            ('--symbolic-counterexample',{'source':WEAK},counterexample_result),
+        ])
         timings={}
         for mode,data,check in cases:
             path=receipt_path(ROOT,mode)
