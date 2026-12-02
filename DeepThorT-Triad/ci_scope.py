@@ -540,7 +540,7 @@ def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependenci
         if path in CI:
             selected.update(CI_TESTS)
         elif path==ROOT+'deepthort_local/conversation_workflow.py' and graph_receipt:
-            selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py'})
+            selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
         elif path in GUI:
             gui=True
         elif path in ROADMAP_AUTHORITY_PATHS or (path==ROOT+'desktop_app.py' and desktop_roadmap_authority):

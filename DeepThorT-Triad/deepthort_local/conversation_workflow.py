@@ -169,6 +169,46 @@ def observed_typed_artifact(state_root, action):
             except (OSError,ValueError,TypeError,KeyError,IndexError,UnicodeError,RecursionError):
                 pass
             evidence['api_observation']=api_evidence
+        if (module=='scientific_computing' and evidence['state']=='artifact_bytes_match_receipt'
+                and status=='scientific_calculation_completed' and schema=='janus-scientific-computation-result-v1'):
+            # Recheck the exact rational result with the existing host reference.
+            # Native numerical observations are historical; never call SciPy again.
+            from .typed_project_tool import exact, MAX_OUTPUT, MAX_SPEC
+            from .scientific_computing import checked,solve,polynomial_integral
+            scientific={'state':'scientific_evidence_unavailable','physical_claim_verified':False,'authority':False}
+            try:
+                src=path_for(root,plan['source'],exclusions(plan['exclude']),{'.json'},exists=True)
+                spec_guard=plan['guards'][0]
+                if spec_guard not in guards or snapshot_file(src)!=spec_guard:
+                    raise ValueError('Reviewed scientific specification changed')
+                spec=checked(strict_json(exact(src,spec_guard,MAX_SPEC).decode('utf-8-sig')))
+                report=strict_json(exact(dest,{'expected':sha},MAX_OUTPUT).decode('utf-8'))
+                operation=spec['operation']
+                reference=solve(spec) if operation=='solve_linear_system' else polynomial_integral(spec)
+                if (report['schema']!=schema or receipt['operation']!=operation
+                        or receipt['result_status']!=reference['status']
+                        or any(report.get(k)!=v for k,v in reference.items())):
+                    raise ValueError('Scientific result disagrees with exact reference')
+                observation={'operation':operation,'result_status':reference['status']}
+                if operation=='solve_linear_system':
+                    comparison=report['numerical_comparison']
+                    allowed=('verified','disagreement','invalid_receipt','unavailable',
+                             'ill_conditioned','numerical_solver_failed')
+                    if (reference['status']=='unique' and comparison not in allowed
+                            or reference['status']!='unique' and comparison!='not_applicable'):
+                        raise ValueError('Invalid numerical observation')
+                    observation.update(rank=reference['rank'],exact_solution=(
+                        [v['exact'] for v in reference['solution']] if reference['solution'] is not None else None),
+                        substitution_verified=reference['substitution_verified'],
+                        historical_numerical_comparison=comparison)
+                else:
+                    observation.update(exact_integral=reference['integral']['exact'],
+                        independent_evaluation_verified=reference['independent_evaluation_verified'])
+                scientific.update(state='verified_exact_scientific_result',
+                    specification_sha256=spec_guard['expected'],result=observation)
+            except (OSError,ValueError,TypeError,KeyError,IndexError,UnicodeError,RecursionError,ArithmeticError):
+                pass
+            evidence['scientific_observation']=scientific
         for key in ('visual_render_verified','formula_values_recalculated','source_unchanged',
                     'inference_verified','claims_verified','architecture_converted'):
             if type(receipt.get(key)) is bool:evidence[key]=receipt[key]

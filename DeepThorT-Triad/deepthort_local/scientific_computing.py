@@ -89,7 +89,7 @@ def execute(root,plan):
     s,dst,_=validate(root,plan);r=calculate(s)
     payload=json.dumps(r,ensure_ascii=True,allow_nan=False,sort_keys=True,indent=2).encode()
     digest=guard.publish(payload,dst,lambda:validate(root,plan))
-    return {'status':'scientific_calculation_completed','output':plan['output'],'sha256':digest,
+    return {'schema':r['schema'],'status':'scientific_calculation_completed','output':plan['output'],'sha256':digest,
             'operation':r['operation'],'result_status':r['status']}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--root',required=True);p.add_argument('--plan',required=True);a=p.parse_args()
