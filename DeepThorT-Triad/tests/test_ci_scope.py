@@ -335,4 +335,14 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertTrue(scope.intelligence_required(paths))
 
 
+    def test_child_cleanup_scope_requires_exact_child_server_boundary(self):
+        paths=[scope.CHILD_CLEANUP_PATH,scope.ROOT+'tests/test_shared_cap_35.py']
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,child_cleanup=True),('focused',sorted(scope.CHILD_CLEANUP_TESTS)))
+        source=(Path(__file__).resolve().parents[2]/scope.CHILD_CLEANUP_PATH).read_text('utf-8')
+        signature=scope.function_signature(source,{'child_server'})
+        self.assertIsNotNone(signature)
+        self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'child_server'}),signature)
+
+
 if __name__=='__main__':unittest.main()
