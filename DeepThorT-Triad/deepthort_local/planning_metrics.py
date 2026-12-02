@@ -29,6 +29,47 @@ def _records(folder: Path, filename: str):
                     continue
 
 
+def observed_capacity_scenarios(roles):
+    """Replay one simultaneous hypothetical batch of measured role requests.
+
+    Each role contributes its measured successful mean and p95 native wall
+    time, rounded upwards to integer milliseconds. The scenario is NOT a
+    measurement of concurrent execution, hardware capacity, task-level
+    throughput or a change to the live resource policy.
+    """
+    from .intelligence_simulation import expected
+    jobs_by_stat={'mean_seconds':[],'p95_seconds':[]}
+    sources=[]
+    for role in ROLES:
+        native=roles.get(role,{}).get('native',{})
+        samples=native.get('succeeded')
+        mean=number(native.get('mean_seconds'));p95=number(native.get('p95_seconds'))
+        if type(samples) is not int or samples<1 or mean is None or p95 is None:continue
+        source={'role':role,'successful_native_samples':samples,
+                'mean_seconds':mean,'p95_seconds':p95,
+                'process_cpu_samples':native.get('process_cpu_samples',0),
+                'process_cpu_seconds':native.get('process_cpu_seconds')}
+        sources.append(source)
+        for statistic in jobs_by_stat:
+            jobs_by_stat[statistic].append({'name':role,'arrival':0,
+                'duration':max(1,math.ceil(source[statistic]*1000))})
+    scenarios=[]
+    for statistic,jobs in jobs_by_stat.items():
+        if not jobs:continue
+        trials=[]
+        for capacity in range(1,len(jobs)+1):
+            result=expected(capacity,jobs)
+            trials.append({'capacity':capacity,'finish_ms':result['finish'],
+                           'total_wait_ms':result['total_wait']})
+        scenarios.append({'duration_statistic':statistic,'jobs':jobs,'trials':trials})
+    return {'status':'observed_input_scenarios' if sources else 'insufficient_observations',
+            'sources':sources,'scenarios':scenarios,'duration_unit':'milliseconds',
+            'scope':'One hypothetical simultaneous request per role with retained successful native timings; FIFO, equal abstract slots, role order fixed.',
+            'excluded':'Admission waits, failed requests, model loading, dependency ordering, memory demand, real concurrency interference and unobserved roles.',
+            'backend':'independent_fifo_reference','assumptions_only':True,
+            'live_capacity_verified':False,'authority':False}
+
+
 def inference_report(folder):
     groups={(role,kind):[] for role in ROLES for kind in KINDS}
     for component in ('broker',*ROLES):
@@ -62,7 +103,7 @@ def inference_report(folder):
                        'generated_tokens_per_second':round(sum(d['generated_tokens'] for d in timed)/total_time,3) if total_time else None,
                        'process_cpu_samples':len(cpu),'process_cpu_seconds':round(sum(cpu),4) if cpu else None}
         result[role]=per
-    return {'roles':result,'scope':'Retained local log window; native generation, broker requests including retry/role queue, admission attempts, and Gemma loading are distinct; do not sum across stages.',
+    return {'roles':result,'observed_capacity_scenarios':observed_capacity_scenarios(result),'scope':'Retained local log window; native generation, broker requests including retry/role queue, admission attempts, and Gemma loading are distinct; do not sum across stages.',
             'token_rate_scope':'Native runtime counters only; generation wall time includes prefill; unavailable counters remain null.',
             'first_token_latency_available':False,'quality_verified':False}
 
