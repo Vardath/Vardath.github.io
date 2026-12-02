@@ -5,7 +5,8 @@ A successful return is evidence of this fixed fixture only.
 """
 import math
 
-MODES=('--verify-refactoring','--unit-conversion','--vector-search','--google-drive-list-plan')
+MODES=('--verify-refactoring','--unit-conversion','--vector-search','--google-drive-list-plan',
+       '--calendar-recurrence','--cron-recurrence','--structural-source')
 
 def require(condition):
     if not condition:raise RuntimeError('Independent native fixture disagrees with expected result')
@@ -42,8 +43,35 @@ def google():
     result=checked(spec,solve(spec))
     require(result.startswith('/files?') and 'pageSize=7' in result)
 
+def calendar():
+    from .intelligence_calendar import solve,expected,parse_utc_due
+    anchor=parse_utc_due('2024-01-31 08:00')
+    leap=parse_utc_due('2024-02-29 08:00')
+    march=parse_utc_due('2024-03-31 08:00')
+    for after,due in ((anchor,leap),(leap,march)):
+        require(solve(anchor,after,1)=={'next_due_utc':due} and expected(anchor,after,1)==due)
+
+def cron():
+    from .intelligence_calendar import parse_utc_due
+    from .intelligence_cron import solve,expected
+    for expr,after,wanted in (
+        ('0 8 * * 1-5','2024-02-02 08:00','2024-02-05 08:00'),
+        ('*/15 * * * *','2024-02-01 08:00','2024-02-01 08:15')):
+        epoch=parse_utc_due(after);due=parse_utc_due(wanted)
+        require(solve(expr,epoch)=={'next_due_utc':due} and expected(expr,epoch)==due)
+
+def structural():
+    from .intelligence_structural_source import solve,checked
+    source='const text = `function fake() {}`;\nfunction real() { return buy(3); }\n'
+    result=solve(source,'.js')
+    require({'name':'real','kind':'js_function','line':2,'signature':'js_function real'} in result['symbols'])
+    require({'name':'buy','line':2} in result['references'])
+    require(not any(row['name']=='fake' for row in result['symbols']))
+    crlf=source.replace('\n','\r\n')
+    require(solve(crlf,'.js')==result and checked(crlf,'.js',result)['parse']=='js_ast_grep')
+
 def run_fixture(mode):
-    handlers=dict(zip(MODES,(refactoring,units,vectors,google)))
+    handlers=dict(zip(MODES,(refactoring,units,vectors,google,calendar,cron,structural)))
     if mode not in handlers:raise ValueError('Unknown independent native fixture')
     handlers[mode]()
     return {'mode':mode,'status':'passed','fixture_only':True}
