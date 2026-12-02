@@ -263,6 +263,8 @@ def smoke():
     locations=[{'line':5,'utf8_column':4},{'line':6,'utf8_column':len('    return len("é") + '.encode('utf-8'))}]
     wanted=original.replace('    total = x','    result = x').replace('+ total  # total','+ result  # total')
     assert cst_solve(original,'total','result',locations)=={'source':wanted,'matched':2}
+    assert cst_solve(original.replace('\n','\r\n'),'total','result',locations)=={
+        'source':wanted.replace('\n','\r\n'),'matched':2}
     from deepthort_local.intelligence_structural_source import solve as structural_solve,checked as structural_check
     source='const text = `function fake() {}`;\nfunction real() { return buy(3); }\n'
     parsed=structural_solve(source,'.js')
