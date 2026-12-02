@@ -123,3 +123,69 @@ class AutomaticResourceTests(unittest.TestCase):
                 "(stage/'verified').write_text('passed')\n",encoding='utf-8')
             self.assertEqual(run_capped([sys.executable,str(script)],cwd=str(root)),0)
             self.assertEqual((stage/'verified').read_text(),'passed')
+
+
+    @unittest.skipUnless(__import__('os').name=='nt','Native Windows Job Object')
+    def test_creation_time_job_membership_survives_launcher_death(self):
+        import tempfile,sys
+        from pathlib import Path
+        from deepthort_local.win_cpu_cap import run_capped
+        root=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            stage=Path(tmp)
+            script=stage/'verify_creation.py'
+            script.write_text(
+                "import sys, time, os, ctypes, subprocess\n"
+                "from pathlib import Path\n"
+                "from ctypes import wintypes\n"
+                "sys.path.insert(0,"+repr(str(root))+")\n"
+                "from deepthort_local import triad_job as tj\n"
+                "stage=Path(__file__).parent\n"
+                "if sys.argv[1:]==['launcher']:\n"
+                "    original=tj.fn\n"
+                "    def hooked(k,name,args,result):\n"
+                "        native=original(k,name,args,result)\n"
+                "        if name!='CreateProcessW':return native\n"
+                "        def create(*a):\n"
+                "            ok=native(*a)\n"
+                "            if ok:\n"
+                "                proc=ctypes.cast(a[-1],ctypes.POINTER(tj.ProcessInfo)).contents\n"
+                "                (stage/'child-pid').write_text(str(proc.dwProcessId))\n"
+                "                deadline=time.monotonic()+15\n"
+                "                while not (stage/'ack').exists():\n"
+                "                    if time.monotonic()>=deadline:os._exit(74)\n"
+                "                    time.sleep(.05)\n"
+                "                os._exit(73)\n"
+                "            return ok\n"
+                "        return create\n"
+                "    tj.fn=hooked\n"
+                "    with tj.child_server([sys.executable,'-c','import time;time.sleep(120)'],stage,stage/'child.log'):\n"
+                "        raise RuntimeError('Unexpected resume')\n"
+                "    raise RuntimeError('Unexpected return')\n"
+                "k=tj.kernel(); H=wintypes.HANDLE; D=wintypes.DWORD\n"
+                "op=tj.fn(k,'OpenProcess',[D,wintypes.BOOL,D],H)\n"
+                "wait=tj.fn(k,'WaitForSingleObject',[H,D],D)\n"
+                "close=tj.fn(k,'CloseHandle',[H],wintypes.BOOL)\n"
+                "p=subprocess.Popen([sys.executable,__file__,'launcher'])\n"
+                "handle=None\n"
+                "try:\n"
+                "    deadline=time.monotonic()+15\n"
+                "    while time.monotonic()<deadline:\n"
+                "        if (stage/'child-pid').is_file():\n"
+                "            value=(stage/'child-pid').read_text()\n"
+                "            if value.isdigit():\n"
+                "                handle=op(0x00100000,False,int(value))\n"
+                "                if handle:break\n"
+                "        if p.poll() is not None:raise RuntimeError('Launcher exited before handshake')\n"
+                "        time.sleep(.05)\n"
+                "    else:raise RuntimeError('No suspended child handle')\n"
+                "    assert wait(handle,0)==258\n"
+                "    (stage/'ack').touch()\n"
+                "    assert p.wait(timeout=15)==73\n"
+                "    assert wait(handle,15000)==0, 'Suspended child survived abrupt launcher death'\n"
+                "finally:\n"
+                "    if p.poll() is None:p.kill();p.wait(timeout=15)\n"
+                "    if handle:close(handle)\n"
+                "(stage/'verified-creation').write_text('passed')\n",encoding='utf-8')
+            self.assertEqual(run_capped([sys.executable,str(script)],cwd=str(root)),0)
+            self.assertEqual((stage/'verified-creation').read_text(),'passed')
