@@ -138,3 +138,63 @@ class IndependentCacheProfilesTests(unittest.TestCase):
         self.assertEqual(cfg.num_kv_blocks,2048)
         self.assertFalse(cfg.enable_prefix_caching)
         with self.assertRaises(ValueError):profile('sentinel',32768)
+
+
+class TextRuntimeLeaseTests(unittest.TestCase):
+    def test_serving_and_model_smoke_block_before_native_load(self):
+        import tempfile
+        from pathlib import Path
+        import triad_openvino_worker as worker
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        from deepthort_local import win_cpu_cap
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with (patch.object(worker,'ROOT',root),patch.object(worker,'verify_root_cap'),
+                  patch.object(win_cpu_cap,'suppress_native_error_dialogs'),
+                  patch.object(worker,'serve') as serve,patch.object(worker,'Engine') as engine):
+                with installation_guard(root):
+                    for args in (['janus','8767','a'*64],['--smoke','memory']):
+                        with patch.object(worker.sys,'argv',['worker']+args):
+                            with self.assertRaisesRegex(RuntimeError,'busy'):worker.main()
+                serve.assert_not_called()
+                engine.assert_not_called()
+
+    def test_serving_and_smoke_hold_independent_lease_and_release_on_failure(self):
+        import tempfile
+        from pathlib import Path
+        import triad_openvino_worker as worker
+        from deepthort_local.intelligence_mode_readiness import installation_guard,runtime_read_guard
+        from deepthort_local import win_cpu_cap
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def native(*args):
+                with self.assertRaisesRegex(RuntimeError,'busy'):
+                    with installation_guard(root):pass
+                with runtime_read_guard(root):pass
+                raise RuntimeError('synthetic native failure')
+            with (patch.object(worker,'ROOT',root),patch.object(worker,'verify_root_cap'),
+                  patch.object(win_cpu_cap,'suppress_native_error_dialogs'),
+                  patch.object(worker,'serve',side_effect=native) as serve,
+                  patch.object(worker,'Engine',side_effect=native) as engine):
+                with runtime_read_guard(root):
+                    for args in (['janus','8767','a'*64],['--smoke','memory']):
+                        with patch.object(worker.sys,'argv',['worker']+args):
+                            with self.assertRaisesRegex(RuntimeError,'synthetic native failure'):worker.main()
+                serve.assert_called_once()
+                engine.assert_called_once_with('memory')
+            with installation_guard(root):pass
+
+    def test_installer_owned_probe_remains_callable_under_exclusive_lease(self):
+        import tempfile
+        from pathlib import Path
+        import triad_openvino_worker as worker
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        from deepthort_local import win_cpu_cap
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with (patch.object(worker,'ROOT',root),patch.object(worker,'verify_root_cap'),
+                  patch.object(win_cpu_cap,'suppress_native_error_dialogs'),
+                  patch.object(worker.sys,'argv',['worker','--probe']),
+                  patch.object(worker,'probe') as probe):
+                with installation_guard(root):worker.main()
+                probe.assert_called_once_with()

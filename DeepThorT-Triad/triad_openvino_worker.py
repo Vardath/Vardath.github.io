@@ -236,24 +236,30 @@ def main():
     faulthandler.enable()
     args=sys.argv[1:]
     if args==['--probe']:probe();return
-    if len(args)==2 and args[0]=='--smoke' and args[1] in PROFILES:
-        engine=Engine(args[1])
-        # A nonempty real generation proves the runtime executes, not that
-        # the checkpoint follows instructions. Never fabricate the expected 4.
-        raw=engine.generate_raw([{'role':'user','content':'What is 2 + 2? Answer only with the number.'}],16)
-        result=smoke_result(args[1],raw)
-        print('Synthetic reply:',raw[:500],flush=True)
-        print('TRIAD_SMOKE_RESULT '+json.dumps(result,sort_keys=True),flush=True)
-        if result['exact_arithmetic_reply']!='passed':
-            print('QUALITY WARNING: exact arithmetic reply failed; native generation passed. Continue installation, then run strict role acceptance.',flush=True)
-        return
-    if len(args) not in (3,4) or args[0] not in PROFILES or not args[1].isdigit() or len(args[2])!=64:
-        raise SystemExit('Use supervised Triad broker')
-    context=MAX_CONTEXT_TOKENS
-    if len(args)==4:
-        from deepthort_local.kv_cache_policy import valid_context
-        if not args[3].isdigit() or not valid_context(args[0],int(args[3])):
-            raise SystemExit('Invalid supervised cache profile')
-        context=int(args[3])
-    serve(args[0],int(args[1]),args[2],context)
+    # The fixed numerical --probe above is also used under the installer's
+    # exclusive lease. Its standalone launch coordination is separate.
+    # Serving and model smoke hold their own read lease even if the broker
+    # or diagnostic parent terminates while this process is still alive.
+    from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+    with runtime_read_guard(ROOT):
+        if len(args)==2 and args[0]=='--smoke' and args[1] in PROFILES:
+            engine=Engine(args[1])
+            # A nonempty real generation proves the runtime executes, not that
+            # the checkpoint follows instructions. Never fabricate the expected 4.
+            raw=engine.generate_raw([{'role':'user','content':'What is 2 + 2? Answer only with the number.'}],16)
+            result=smoke_result(args[1],raw)
+            print('Synthetic reply:',raw[:500],flush=True)
+            print('TRIAD_SMOKE_RESULT '+json.dumps(result,sort_keys=True),flush=True)
+            if result['exact_arithmetic_reply']!='passed':
+                print('QUALITY WARNING: exact arithmetic reply failed; native generation passed. Continue installation, then run strict role acceptance.',flush=True)
+            return
+        if len(args) not in (3,4) or args[0] not in PROFILES or not args[1].isdigit() or len(args[2])!=64:
+            raise SystemExit('Use supervised Triad broker')
+        context=MAX_CONTEXT_TOKENS
+        if len(args)==4:
+            from deepthort_local.kv_cache_policy import valid_context
+            if not args[3].isdigit() or not valid_context(args[0],int(args[3])):
+                raise SystemExit('Invalid supervised cache profile')
+            context=int(args[3])
+        serve(args[0],int(args[1]),args[2],context)
 if __name__=='__main__':main()
