@@ -125,6 +125,16 @@ def inner(report_path):
             ('--symbolic',{'tasks':['A','B'],'requirements':[['R1','A','B'],['R2','B','A']]},lambda r:r=={'status':'inconsistent','conflicting_requirements':['R1','R2']}),
             ('--memory-contract-feedback',{'role':'MEMORY_SELECT','answer':'{"keep":["unknown"],"reason":"Relevant"}','offered':['N1']},lambda r:r=={'codes':['enum']}),
         ])
+        from deepthort_local.intelligence_mode_probability_fixtures import BAYES,JOBS,CAPACITY,RECALL,causal_case,causal_result
+        from deepthort_local.intelligence_bayesian import checked_backends
+        from deepthort_local.intelligence_capacity_study import checked as check_capacity
+        causal_spec=causal_case()
+        cases.extend([
+            ('--bayesian-query',BAYES,lambda r:checked_backends(BAYES,r)['posterior']=='4/13'),
+            ('--causal-discovery',causal_spec,lambda r:causal_result(causal_spec,r)),
+            ('--capacity-study',{'capacity':3,'jobs':JOBS,'spec':CAPACITY},lambda r:check_capacity(3,JOBS,CAPACITY,r)['selected']['capacity']==2),
+            ('--rank-recall',{'query':'fonetic','records':RECALL},lambda r:r['order']==['B','A']),
+        ])
         timings={}
         for mode,data,check in cases:
             path=receipt_path(ROOT,mode)
@@ -141,7 +151,7 @@ def inner(report_path):
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
             timings[mode]={'first_seconds':first,'reuse_seconds':reused}
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
-        try:invoke('--rank-recall',{})
+        try:invoke('--browser-form-replay',{})
         except ValueError as error:require('Install Dependencies' in str(error),'Unexpected unconverted-mode error')
         else:raise RuntimeError('Unconverted mode bypassed aggregate gate')
         with installation_guard(ROOT):

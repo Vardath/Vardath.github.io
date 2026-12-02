@@ -27,6 +27,8 @@ from .intelligence_mode_scientific_fixtures import PROFILES as SCIENTIFIC_PROFIL
 ROOTS.update({mode:roots for mode,(roots,_) in SCIENTIFIC_PROFILES.items()})
 from .intelligence_mode_core_fixtures import PROFILES as CORE_PROFILES
 ROOTS.update({mode:roots for mode,(roots,_) in CORE_PROFILES.items()})
+from .intelligence_mode_probability_fixtures import PROFILES as PROBABILITY_PROFILES
+ROOTS.update({mode:roots for mode,(roots,_) in PROBABILITY_PROFILES.items()})
 # diagnose explicitly verifies typing-extensions on Python <3.13, even if
 # dependency metadata does not expose it via an applicable edge.
 HASH=re.compile(r'[0-9a-f]{64}')
