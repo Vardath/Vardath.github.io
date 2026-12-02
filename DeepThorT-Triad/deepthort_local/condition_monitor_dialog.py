@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
 from .condition_monitor import checked,observe,MIN_INTERVAL,MAX_INTERVAL,MAX_CHECKS
-from .scheduled_tasks import utc_stamp
+from .scheduled_tasks import utc_stamp,remaining_label
 
 class ConditionController:
     def __init__(self,app,store):
@@ -64,7 +64,7 @@ def show(app):
         for r in store.rows(project,chat):
             s=json.loads(r['spec'])
             tree.insert('','end',iid=str(r['id']),values=(r['state'],utc_stamp(r['due_utc']) if r['state']=='active' else '',
-                r['last_status'],r['remaining'],s['kind']+' | '+s['path']))
+                r['last_status'],remaining_label(r['remaining']),s['kind']+' | '+s['path']))
     def select(_=None):
         sel=tree.selection();detail.configure(state='normal');detail.delete('1.0','end')
         if sel:
@@ -92,10 +92,15 @@ def show(app):
         except ValueError as exc:messagebox.showwarning('Invalid predicate',str(exc),parent=dialog);return
         interval=simpledialog.askinteger('Check interval','Minutes between checks (1–10080):',minvalue=MIN_INTERVAL//60,maxvalue=MAX_INTERVAL//60,parent=dialog)
         if interval is None:return
-        count=simpledialog.askinteger('Attempt limit','Maximum checks, including errors (2–1000):',minvalue=2,maxvalue=MAX_CHECKS,parent=dialog)
-        if count is None:return
-        if not messagebox.askyesno('Approve finite condition watch',
-            f'Check {json.dumps(s,ensure_ascii=True)} every {interval} minutes for up to {count} attempts? Only metadata and optional bounded file hash are recorded.',parent=dialog):return
+        forever=messagebox.askyesnocancel('Monitoring duration','Continue until cancelled? Choose No for a finite attempt count.',parent=dialog)
+        if forever is None:return
+        count=None
+        if not forever:
+            count=simpledialog.askinteger('Attempt limit','Maximum attempts (at least 2):',minvalue=2,maxvalue=MAX_CHECKS,parent=dialog)
+            if count is None:return
+        duration='until cancelled' if count is None else f'for up to {count} attempts'
+        if not messagebox.askyesno('Approve condition watch',
+            f'Check {json.dumps(s,ensure_ascii=True)} every {interval} minutes {duration}? Only metadata and optional bounded file hash are recorded.',parent=dialog):return
         try:store.create(project,chat,s,interval*60,count,approved=True,exclude=app.inspection_exclusions.paths(project));refresh()
         except (OSError,ValueError) as exc:messagebox.showwarning('Watch not saved',str(exc),parent=dialog)
     def cancel():
