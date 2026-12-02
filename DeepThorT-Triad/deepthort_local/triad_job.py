@@ -169,7 +169,6 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
     create_job=fn(k,'CreateJobObjectW',[P,wintypes.LPCWSTR],H)
     set_job=fn(k,'SetInformationJobObject',[H,ctypes.c_int,P,D],wintypes.BOOL)
     create=fn(k,'CreateProcessW',[wintypes.LPCWSTR,wintypes.LPWSTR,P,P,wintypes.BOOL,D,P,wintypes.LPCWSTR,ctypes.POINTER(StartupInfo),ctypes.POINTER(ProcessInfo)],wintypes.BOOL)
-    assign=fn(k,'AssignProcessToJobObject',[H,H],wintypes.BOOL)
     resume=fn(k,'ResumeThread',[H],D)
     wait=fn(k,'WaitForSingleObject',[H,D],D)
     kill=fn(k,'TerminateProcess',[H,wintypes.UINT],wintypes.BOOL)
@@ -197,10 +196,12 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
                 (process_limit is not None and observed.BasicLimitInformation.ActiveProcessLimit!=process_limit) or
                 observed.BasicLimitInformation.LimitFlags&limits.BasicLimitInformation.LimitFlags!=limits.BasicLimitInformation.LimitFlags):
                 raise RuntimeError('Auxiliary job limits did not match')
-        si=StartupInfo();si.cb=ctypes.sizeof(si)
+        class StartupInfoEx(ctypes.Structure):
+            _fields_=[('StartupInfo',StartupInfo),('lpAttributeList',P)]
+        extended=StartupInfoEx();si=extended.StartupInfo;si.cb=ctypes.sizeof(extended)
         cmd=ctypes.create_unicode_buffer(subprocess.list2cmdline(command))
         env_buffer=None
-        flags=CREATE_SUSPENDED|CREATE_NO_WINDOW|IDLE_PRIORITY_CLASS
+        flags=CREATE_SUSPENDED|CREATE_NO_WINDOW|IDLE_PRIORITY_CLASS|0x00080000  # EXTENDED_STARTUPINFO_PRESENT
         if clean_environment:
             env=isolated_env(cwd)
             env_buffer=ctypes.create_unicode_buffer('\0'.join(k+'='+v for k,v in sorted(env.items(),key=lambda x:x[0].upper()))+'\0\0')
@@ -214,20 +215,36 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
             inp=msvcrt.get_osfhandle(input_file.fileno())
             si.dwFlags=0x100  # STARTF_USESTDHANDLES
             si.hStdInput=inp;si.hStdOutput=out;si.hStdError=out
+            # Windows 10+ creation-time job assignment eliminates the
+            # separate CreateProcess/AssignProcessToJobObject gap. The
+            # inherited root remains in place; group precedes cleanup job.
+            initialize=fn(k,'InitializeProcThreadAttributeList',[P,D,D,ctypes.POINTER(ctypes.c_size_t)],wintypes.BOOL)
+            update=fn(k,'UpdateProcThreadAttribute',[P,D,ctypes.c_size_t,P,ctypes.c_size_t,P,P],wintypes.BOOL)
+            delete=fn(k,'DeleteProcThreadAttributeList',[P],None)
+            size=ctypes.c_size_t()
+            initialize(None,2,0,ctypes.byref(size))
+            if not size.value:raise OSError(ctypes.get_last_error(),'Size startup attributes')
+            storage=ctypes.create_string_buffer(size.value)
+            attributes=ctypes.cast(storage,P)
+            check(initialize(attributes,2,0,ctypes.byref(size)),'Initialize startup attributes')
+            extended.lpAttributeList=attributes
+            jobs=(H*(2 if group is not None else 1))(*([group,job] if group is not None else [job]))
+            handles=(H*2)(out,inp)
             try:
                 os.set_handle_inheritable(out,True)
                 os.set_handle_inheritable(inp,True)
+                check(update(attributes,0,0x0002000D,ctypes.cast(jobs,P),ctypes.sizeof(jobs),None,None),'Set creation-time job list')
+                check(update(attributes,0,0x00020002,ctypes.cast(handles,P),ctypes.sizeof(handles),None,None),'Set inherited standard handle list')
                 check(create(command[0],cmd,None,None,True,flags,
-                             ctypes.cast(env_buffer,P) if env_buffer is not None else None,str(cwd),ctypes.byref(si),ctypes.byref(proc)),'Create suspended model')
-                launched=True
+                             ctypes.cast(env_buffer,P) if env_buffer is not None else None,str(cwd),ctypes.cast(ctypes.byref(extended),ctypes.POINTER(StartupInfo)),ctypes.byref(proc)),'Create suspended model in cleanup jobs')
+                launched=True;assigned=True
             finally:
-                os.set_handle_inheritable(out,False)
-                os.set_handle_inheritable(inp,False)
+                try:
+                    os.set_handle_inheritable(out,False)
+                    os.set_handle_inheritable(inp,False)
+                finally:delete(attributes)
         if group is not None:
-            check(assign(group,proc.hProcess),'Assign model to shared model-memory job')
             if not in_job(k,proc.hProcess,group):raise RuntimeError('Model-memory group membership missing')
-        check(assign(job,proc.hProcess),'Assign model to nested cleanup job')
-        assigned=True
         if not in_job(k,proc.hProcess,job):raise RuntimeError('Nested cleanup membership missing')
         # Auxiliary and model children must actually inherit the original
         # root job, not simply have a valid cap in the launching process.
