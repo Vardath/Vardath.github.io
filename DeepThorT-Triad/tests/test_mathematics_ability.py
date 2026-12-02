@@ -419,6 +419,37 @@ class MathTests(unittest.TestCase):
             self.assertEqual(calculate({'unit_conversion':dict(spec,source='kg')})['result']['status'],'incompatible_dimensions')
         with self.assertRaises(ValueError):expected('1','arbitrary expression','m')
 
+    def test_unit_uncertainty_is_exact_scale_not_temperature_offset(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_units import expected
+        for v,src,dst,u,want,unit in (
+                ('32','degF','degC','9','5','delta_degC'),
+                ('0','degC','K','1/2','1/2','K'),
+                ('273.15','K','degF','1','9/5','delta_degF'),
+                ('2','km','m','1/4','250','m'),
+                ('1','m','cm','0','0','cm')):
+            result=expected(v,src,dst,u)
+            self.assertEqual(result['exact_uncertainty'],want)
+            self.assertEqual(result['uncertainty_unit'],unit)
+        spec={'value':'32','source':'degF','target':'degC','uncertainty':'9'}
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={
+                'status':'converted','magnitude':0.,'uncertainty_magnitude':5.}) as run:
+            result=calculate({'unit_conversion':spec})['result']
+            self.assertEqual(result['exact_uncertainty'],'5')
+            run.assert_called_once_with('--unit-conversion',spec)
+        for wrong in (False,-5.,0.,float('nan'),273.15):
+            with patch('deepthort_local.intelligence_runtime.invoke',return_value={
+                    'status':'converted','magnitude':0.,'uncertainty_magnitude':wrong}):
+                with self.assertRaisesRegex(ValueError,'uncertainty'):
+                    calculate({'unit_conversion':spec})
+        with patch('deepthort_local.intelligence_runtime.invoke') as run:
+            for bad in ('-1',None,True,'NaN'):
+                with self.assertRaises(ValueError):
+                    calculate({'unit_conversion':dict(spec,uncertainty=bad)})
+            run.assert_not_called()
+        self.assertEqual(expected('1','kg','m','1')['status'],'incompatible_dimensions')
+        self.assertEqual(expected('1','K','delta_degC','1')['status'],'incompatible_dimensions')
+
     def test_review_publish_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();src=root/'math.json';src.write_text(json.dumps({'expression':n('2/3')}))
