@@ -372,25 +372,30 @@ def handler(pool,token,council):
 
 def main():
     verify_root_cap()
-    if not ready():raise SystemExit('Triad weights or runtime missing; install first')
-    token=os.environ.get('DEEPTHORT_TRIAD_TOKEN')
-    if not token or len(token)<32:raise SystemExit('Use capped desktop launcher')
-    from deepthort_local.resource_policy import managed_slots
-    pool=Pool(resource_sample=lambda:verify_root_cap(include_cpu=True),resource_capacity=managed_slots)
-    # Both compatibility ports must be ours before launching any model.
-    with ExitStack() as stack:
-        servers=[stack.enter_context(ThreadingHTTPServer(('127.0.0.1',p),handler(pool,token,p==8766))) for p in (8765,8766)]
-        for server in servers:
-            threading.Thread(target=server.serve_forever,daemon=True).start()
-        try:
-            pool.start(stack)
-            while pool.healthy():time.sleep(1)
-            for name,c in pool.children.items():
-                if not c[3]():raise RuntimeError(f'Resident model {name} exited: '+c[3].failure())
-            raise RuntimeError('Resident model exited; shutting down all three, no fallback')
-        finally:
-            # Stop serving before closing Windows sockets, avoiding misleading
-            # serve_forever exceptions during a failed startup.
-            pool.ready=False
-            for server in servers:server.shutdown()
+    from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+    # Hold the private-runtime lease before checking readiness or launching
+    # workers and release only after the resident child stack has unwound.
+    # Concurrent intelligence readers remain eligible; mutation must wait.
+    with runtime_read_guard(ROOT):
+        if not ready():raise SystemExit('Triad weights or runtime missing; install first')
+        token=os.environ.get('DEEPTHORT_TRIAD_TOKEN')
+        if not token or len(token)<32:raise SystemExit('Use capped desktop launcher')
+        from deepthort_local.resource_policy import managed_slots
+        pool=Pool(resource_sample=lambda:verify_root_cap(include_cpu=True),resource_capacity=managed_slots)
+        # Both compatibility ports must be ours before launching any model.
+        with ExitStack() as stack:
+            servers=[stack.enter_context(ThreadingHTTPServer(('127.0.0.1',p),handler(pool,token,p==8766))) for p in (8765,8766)]
+            for server in servers:
+                threading.Thread(target=server.serve_forever,daemon=True).start()
+            try:
+                pool.start(stack)
+                while pool.healthy():time.sleep(1)
+                for name,c in pool.children.items():
+                    if not c[3]():raise RuntimeError(f'Resident model {name} exited: '+c[3].failure())
+                raise RuntimeError('Resident model exited; shutting down all three, no fallback')
+            finally:
+                # Stop serving before closing Windows sockets, avoiding misleading
+                # serve_forever exceptions during a failed startup.
+                pool.ready=False
+                for server in servers:server.shutdown()
 if __name__=='__main__':main()

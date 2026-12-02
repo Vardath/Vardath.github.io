@@ -270,4 +270,15 @@ class VerificationScopeTests(unittest.TestCase):
             with self.assertRaises(ValueError):scope.run_focused(tests)
 
 
+    def test_broker_lifetime_scope_requires_exact_main_boundary(self):
+        paths=[scope.BROKER_LIFETIME_PATH,scope.ROOT+'tests/test_triad_resident.py']
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,broker_lifetime=True),
+                         ('focused',sorted(scope.BROKER_LIFETIME_TESTS)))
+        source=(Path(__file__).resolve().parents[2]/scope.BROKER_LIFETIME_PATH).read_text('utf-8')
+        signature=scope.function_signature(source,{'main'})
+        self.assertIsNotNone(signature)
+        self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'main'}),signature)
+
+
 if __name__=='__main__':unittest.main()
