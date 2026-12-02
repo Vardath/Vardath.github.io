@@ -255,17 +255,43 @@ class ScheduledTasks:
 
     def release_due(self,project,open_chat_ids,*,now=None,enabled=False):
         """Atomically admit at most one due request. No duplicate after restart."""
+        allowed=set(open_chat_ids)
+        if enabled is not True or not allowed:return None
+        return self._release_due(lambda row:row['chat_id'] in allowed,now=now,project=project)
+
+    def release_across_projects(self,chats,priority,storage_ready,*,now=None,enabled=False):
+        """Admit the oldest eligible owner-approved schedule across existing projects.
+
+        The exact chat registry, project/task holds and storage policy remain
+        authoritative. A hidden project is not a closed chat or a new grant.
+        """
         if enabled is not True:return None
-        now=clock(now);allowed=set(open_chat_ids)
-        if not allowed:return None
+        open_by_project={}
+        storage_by_project={}
+        def eligible(row):
+            project=row['project']
+            if not priority.allowed(dict(row)):return False
+            if project not in open_by_project:
+                open_by_project[project]={ident for ident,_ in chats.list(project)}
+            if row['chat_id'] not in open_by_project[project]:return False
+            if project not in storage_by_project:
+                storage_by_project[project]=storage_ready(project)
+            return storage_by_project[project] is True
+        return self._release_due(eligible,now=now,include_project=True)
+
+    def _release_due(self,eligible,*,now=None,project=None,include_project=False):
+        now=clock(now)
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
-            rows=db.execute("""SELECT * FROM scheduled_conversations_v1
-                WHERE project=? AND state='scheduled' AND pause_reason IS NULL AND due_utc<=?
-                ORDER BY due_utc,id""",(project,now))
+            query="""SELECT * FROM scheduled_conversations_v1
+                WHERE state='scheduled' AND pause_reason IS NULL AND due_utc<=?"""
+            args=(now,)
+            if project is not None:
+                query+=' AND project=?';args+=(project,)
+            rows=db.execute(query+' ORDER BY due_utc,id',args)
             row=None
             for candidate in rows:
-                if candidate['chat_id'] not in allowed:continue
+                if not eligible(candidate):continue
                 if candidate['request_id'] is not None:
                     prior=db.execute('SELECT state FROM conversation_requests WHERE id=?',(candidate['request_id'],)).fetchone()
                     if not prior or prior['state'] in ('failed','cancelled'):
@@ -304,7 +330,7 @@ class ScheduledTasks:
             if remaining and not valid_time(next_due):raise ValueError('Next recurrence outside representable UTC time')
             n=db.execute("""INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,detail)
                 VALUES(?,?,'chat',?,'[]',?)""",
-                (row['chat_id'],project,row['prompt'],'Released from user-approved schedule #'+str(row['id']))).lastrowid
+                (row['chat_id'],row['project'],row['prompt'],'Released from user-approved schedule #'+str(row['id']))).lastrowid
             db.execute("""INSERT INTO scheduled_occurrences_v1(schedule_id,due_utc,request_id,released_utc)
                 VALUES(?,?,?,?)""",(row['id'],due,n,now))
             changed=db.execute("""UPDATE scheduled_conversations_v1 SET state=?,request_id=?,updated_utc=?,due_utc=?,
@@ -313,6 +339,7 @@ class ScheduledTasks:
             if changed!=1:raise RuntimeError('Schedule admission transaction changed')
             receipt={'schedule_id':row['id'],'request_id':n,'chat_id':row['chat_id'],'due_utc':due,
                      'remaining_runs':remaining,'next_due_utc':next_due if remaining else None}
+            if include_project:receipt['project']=row['project']
         record(self.conversations.path.parent,'conversation','scheduled_conversation_released',
                schedule_id=receipt['schedule_id'],request_id=n)
         return receipt
