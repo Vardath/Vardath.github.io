@@ -8,7 +8,7 @@ import re
 import stat
 from .source_security import excluded,exclusions,linked,identity
 from .reference_learning import BLOCKED_NAMES
-from .website_monitor import epoch
+from .website_monitor import epoch,scope_eligible
 
 MAX_BYTES=16*1024*1024
 MIN_INTERVAL=60
@@ -136,6 +136,11 @@ class ConditionWatches:
             rows=db.execute("""SELECT * FROM condition_watches_v1 WHERE state='active' AND project=? AND due_utc<=?
                 ORDER BY due_utc,id LIMIT ?""",(project,now,MAX_ACTIVE)).fetchall()
             return next((dict(r) for r in rows if r['chat_id'] in allowed),None)
+    def due_across_projects(self,chats,priority,storage_ready,*,now=None):
+        eligible=scope_eligible(chats,priority,storage_ready)
+        with self.conversations._db() as db:
+            rows=db.execute("SELECT * FROM condition_watches_v1 WHERE state='active' AND due_utc<=? ORDER BY due_utc,id",(epoch(now),))
+            return next((dict(r) for r in rows if eligible(r)),None)
     def cancel(self,ident,project,chat):
         with self.conversations._db() as db:
             return bool(db.execute("UPDATE condition_watches_v1 SET state='cancelled' WHERE id=? AND project=? AND chat_id=? AND state='active'",(ident,project,chat)).rowcount)
