@@ -122,6 +122,12 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths,runtime_install=True),
                          ('focused',sorted(scope.RUNTIME_INSTALL_TESTS)))
         self.assertTrue(scope.intelligence_required(paths))
+        # Include actual changed test files as well as the implementation.
+        # Otherwise an unregistered runtime test silently triggers full CI.
+        changed=paths+[scope.ROOT+'tests/'+name for name in scope.RUNTIME_INSTALL_TESTS]
+        self.assertEqual(scope.select(changed,runtime_install=True),
+                         ('focused',sorted(scope.RUNTIME_INSTALL_TESTS)))
+        self.assertEqual(scope.select(changed),('full',[]))
         source=(Path(__file__).resolve().parents[2]/scope.RUNTIME_INSTALL_PATH).read_text('utf-8')
         signature=scope.function_signature(source,{'install_runtime'})
         self.assertIsNotNone(signature)
