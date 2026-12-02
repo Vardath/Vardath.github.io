@@ -146,10 +146,11 @@ class ConditionWatches:
     def cancel_chat(self,project,chat):
         with self.conversations._db() as db:
             return db.execute("UPDATE condition_watches_v1 SET state='cancelled' WHERE project=? AND chat_id=? AND state='active'",(project,chat)).rowcount
-    def history(self,ident,project,chat):
+    def history(self,ident,project,chat,*,before=None):
+        if before is not None and (type(before) is not int or before<0):raise ValueError('Invalid history cursor')
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT c.* FROM condition_checks_v1 c JOIN condition_watches_v1 w ON w.id=c.watch_id
-                WHERE w.id=? AND w.project=? AND w.chat_id=? ORDER BY c.due_utc DESC LIMIT 30""",(ident,project,chat))]
+                WHERE w.id=? AND w.project=? AND w.chat_id=? AND (? IS NULL OR c.due_utc<?) ORDER BY c.due_utc DESC LIMIT 30""",(ident,project,chat,before,before))]
     def finish(self,snapshot,result=None,*,now=None):
         now=epoch(now)
         spec=checked(json.loads(snapshot['spec']))
