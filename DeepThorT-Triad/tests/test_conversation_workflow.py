@@ -247,6 +247,53 @@ class ConversationWorkflowTests(unittest.TestCase):
             self.assertNotIn('historical_api_test_results',history())
         self.assertEqual(len(janus.actions()),1)
 
+    def test_chat_scientific_result_preserves_exact_answer_and_numerical_warning(self):
+        import sys
+        from unittest.mock import patch
+        from deepthort_local import scientific_computing
+        from deepthort_local.action_guards import snapshot_file
+        from deepthort_local.janus_engine import JanusStore
+        janus=JanusStore(self.root/'janus.sqlite3')
+        project=str(self.project)
+        source=self.project/'spec.json';out=self.project/'science.json'
+        spec={'operation':'solve_linear_system','matrix':[['1','0'],['0','1/1000000000000']],
+              'rhs':['1','1/1000000000000']}
+        source.write_text(json.dumps(spec),encoding='utf-8')
+        plan,_=scientific_computing.review(project,'spec.json','science.json')
+        req=self.inbox.submit('chat-abc',project,'chat','Solve the system')
+        self.assertTrue(self.inbox.change(req,'responded','selected',response='Operation selected'))
+        script=Path(scientific_computing.__file__).resolve()
+        action=janus.add_approved_action(argv=[sys.executable,'-I','-B',str(script),'--root',
+            project,'--plan',json.dumps(plan)],cwd=project,label='Reviewed science',kind='tool',
+            user_approved=True,input_guards=[snapshot_file(script),*plan['guards'],snapshot_file(out,kind='absent')],
+            conversation_request_id=req,conversation_chat_id='chat-abc')
+        self.assertTrue(self.inbox.change(req,'responded','queued',response='Calculation queued',
+            allowed=('responded',),approved_action_id=action))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={
+                'status':'ill_conditioned','condition_number_2':1e12}):
+            receipt=scientific_computing.execute(project,plan)
+        original=out.read_bytes()
+        logs=self.root/'janus-process-logs';logs.mkdir()
+        log=logs/f'action-{action}.log';log.write_text(json.dumps(receipt)+'\n',encoding='utf-8')
+        janus.update_action(action,'succeeded',detail='Fixture executed',returncode=0,output_file=str(log))
+        later=self.inbox.submit('chat-abc',project,'chat','What did the calculation show?')
+        reopened=ConversationStore(self.inbox.path)
+        def history():
+            return reopened.prior_chat_exchanges(reopened.get(later),action_lookup=janus.action)[-1]['content']
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=AssertionError('Must not replay')):
+            result=history()
+            self.assertIn('verified_exact_scientific_result',result)
+            self.assertIn('"exact_solution": ["1", "1"]',result)
+            self.assertIn('"historical_numerical_comparison": "ill_conditioned"',result)
+            self.assertIn('"physical_claim_verified": false',result)
+            out.write_bytes(b'changed')
+            self.assertNotIn('verified_exact_scientific_result',history())
+            out.write_bytes(original)
+            source.write_text('{}',encoding='utf-8')
+            self.assertIn('scientific_evidence_unavailable',history())
+            self.assertNotIn('verified_exact_scientific_result',history())
+        self.assertEqual(len(janus.actions()),1)
+
     def test_recover_approved_action_origin_after_interrupted_chat_recording(self):
         import sqlite3
         from deepthort_local.janus_engine import JanusStore
