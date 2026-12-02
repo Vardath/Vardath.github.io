@@ -19,7 +19,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
     'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
-CI={ROOT+'ci_scope.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'ci_dspy_candidates.json',ROOT+'ci_mutmut_candidates.json',ROOT+'ci_schemathesis_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
+CI={ROOT+'ci_scope.py',ROOT+'ci_independent_runtime.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'ci_dspy_candidates.json',ROOT+'ci_mutmut_candidates.json',ROOT+'ci_schemathesis_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer
 # that desktop_app, native worker, transport or shared authority changes
 # are isolated merely because a filename contains a familiar keyword.
@@ -104,7 +104,7 @@ for name,tests in {
     'intelligence_capacity_study':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_bayesian':('test_mathematics_ability.py','test_chat_action_router.py'),
     'intelligence_causal':('test_mathematics_ability.py','test_chat_action_router.py'),
-    'intelligence_google':('test_drive_storage_ability.py','test_google_oauth_ability.py'),
+    'intelligence_google':('test_drive_storage_ability.py','test_google_oauth_ability.py','test_independent_google_consumer.py'),
     'intelligence_linguistic':('test_recall_ranking_ability.py','test_chat_action_router.py'),
     'drive_storage':('test_drive_storage_ability.py','test_google_oauth_ability.py','test_chat_action_router.py'),
     'intelligence_calendar':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),

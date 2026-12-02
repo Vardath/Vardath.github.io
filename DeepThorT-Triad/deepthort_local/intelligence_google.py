@@ -48,12 +48,10 @@ def solve(spec):
 
 def listing_path(spec,*,root=None):
     """Use verified SDK when ready, preserve the original reviewed fallback."""
-    from .intelligence_plugins import installed
     from .intelligence_runtime import invoke
     from .triad_profiles import ROOT
     root=ROOT if root is None else root
     fallback='/files?'+urlencode({k:v[0] for k,v in expected_query(spec).items()})
-    if not installed(root):return fallback,'reviewed_reference'
     try:
         return checked(spec,invoke('--google-drive-list-plan',spec,root=root)),'google_discovery_verified'
     except ValueError:
