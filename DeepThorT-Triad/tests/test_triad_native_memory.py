@@ -198,3 +198,30 @@ class TextRuntimeLeaseTests(unittest.TestCase):
                   patch.object(worker,'probe') as probe):
                 with installation_guard(root):worker.main()
                 probe.assert_called_once_with()
+
+
+class StandalonePreflightLeaseTests(unittest.TestCase):
+    def test_preflight_locks_before_native_import_and_releases_on_failure(self):
+        import tempfile
+        from pathlib import Path
+        import triad_runtime_preflight as preflight
+        from deepthort_local import native_offline
+        from deepthort_local.intelligence_mode_readiness import installation_guard,runtime_read_guard
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def native():
+                with self.assertRaisesRegex(RuntimeError,'busy'):
+                    with installation_guard(root):pass
+                with runtime_read_guard(root):pass
+                raise RuntimeError('synthetic preflight failure')
+            with (patch.object(preflight,'ROOT',root),patch.object(preflight,'verify_root_cap',return_value=(1,2,100)),
+                  patch.object(native_offline,'disable_openvino_telemetry',side_effect=native) as run,
+                  patch.object(preflight,'child_server') as child):
+                with installation_guard(root):
+                    with self.assertRaisesRegex(RuntimeError,'busy'):preflight.inner()
+                run.assert_not_called()
+                with runtime_read_guard(root):
+                    with self.assertRaisesRegex(RuntimeError,'synthetic preflight failure'):preflight.inner()
+                run.assert_called_once()
+                child.assert_not_called()
+            with installation_guard(root):pass

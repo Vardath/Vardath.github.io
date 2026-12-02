@@ -49,4 +49,37 @@ class MemoryInstanceProbeTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'resident worker exited'):
                 probe.team_identity(residents,n)
 
+    def test_diagnostic_lease_blocks_before_readiness_and_releases_on_failure(self):
+        import tempfile
+        from pathlib import Path
+        from deepthort_local.intelligence_mode_readiness import installation_guard,runtime_read_guard
+        from deepthort_local import triad_profiles
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def ready(*args):
+                with self.assertRaisesRegex(RuntimeError,'busy'):
+                    with installation_guard(root):pass
+                with runtime_read_guard(root):pass
+                raise RuntimeError('synthetic readiness failure')
+            with (patch.object(probe,'ROOT',root),patch.object(probe,'verify_root_cap',return_value=(1,2,3)),
+                  patch.object(probe,'memory_installed',side_effect=ready) as memory,
+                  patch.object(triad_profiles,'ready',side_effect=ready) as team,
+                  patch.object(probe,'model_group') as launch):
+                with installation_guard(root):
+                    for fn in (probe.exercise,probe.exercise_full_team):
+                        result=fn(None)
+                        self.assertEqual(result['status'],'blocked')
+                        self.assertIn('busy',result['detail'])
+                memory.assert_not_called()
+                team.assert_not_called()
+                with runtime_read_guard(root):
+                    for fn in (probe.exercise,probe.exercise_full_team):
+                        result=fn(None)
+                        self.assertEqual(result['status'],'blocked')
+                        self.assertIn('synthetic readiness failure',result['detail'])
+                memory.assert_called_once()
+                team.assert_called_once()
+                launch.assert_not_called()
+            with installation_guard(root):pass
+
 if __name__=='__main__':unittest.main()
