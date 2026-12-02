@@ -136,6 +136,7 @@ def operation_description(row):
         module,suffix,contract=row['args']
         if module=='mathematics':contract+='; typed arithmetic/equations, SymPy linear_system, ProbLog rule_query with facts/rules/query, Lark rule_text with quoted facts, if/and/then rules and one query on separate lines, unification_query with pattern and ground lists, explicit variable objects and repeated-variable consistency, Clingo default_logic with facts, rules (then, if, unless), query, PySAT boolean_constraints with variables, clauses (lists of atom/negated literals), query, miniKanren relational_query with relations, goals (relation/terms), select, pyDatalog datalog_query with declared relation arity/facts, head/body positive rules and query relation, pyperplan action_plan with facts, initial, goal, and actions (name, requires, adds, removes), pyAgrum bayesian_query with nodes (name, ordered parents, p_true rational strings for binary parent assignments from 00 to 11), evidence (known names mapped to 0/1), query (node name), supplied probability assumptions only; causal-learn causal_discovery with variables (unique names), rows (complete numerical observations), alpha (significance level), observational hypotheses only, no intervention estimate; causal_adjustment with supplied DAG nodes, edges (directed pairs), observed, treatment, outcome, adjust (covariate names), standard backdoor validation of graph assumptions; SimPy resource_simulation with capacity and jobs (name, arrival, duration), or Pint unit_conversion with value (rational string), source, target (unit IDs e.g. km, m, km/h, m/s, degC, degF, K), optional uncertainty (nonnegative rational string in source units, absolute spread not percentage); no execution authority'
         if module=='knowledge_graph':contract+='; source-located graph, optional relationship_query with exact source and target IDs (NetworkX), optional semantic_query with source, target, exact predicate and assume_transitive:true for explicitly conditional OWL inference; optional constraint_query list of explicit id, source, predicate, target_kind (or null), min_count, max_count (or null) for SHACL validation of supplied assertions'
+        if module=='anomaly_detection':contract+='; reviewed CSV numeric column, baseline rows, missing tokens and IQR multiplier; optional ruptures change_points (count, min_segment, optional rational min_gain_fraction) and River sequential_drift (rational delta, normalized values in [0,1]); candidate observations only'
         return (contract+'; default output '+suffix+
                 '; needs project, validated JSON specification and existing review; queued execution receipt')
     if row['method'] in COMPOSER_HANDLERS:
@@ -154,7 +155,7 @@ def candidates(text,*,history=()):
     # Temporal connectives are ordinary speech, not additional actions.
     norm=re.sub(r'^(?:(?:now|then|next)\s+)+','',norm)
     if not norm or norm.startswith(('do not ','dont ','don t ','never ','avoid ')):return []
-    if not re.match(r'^(?:access|connect|run|start|stop|pause|resume|create|make|generate|build|develop|install|update|export|import|find|search|retrieve|read|write|edit|modify|inspect|check|test|verify|review|open|close|show|convert|analyse|analyze|calculate|research|fix|repair|prepare|publish|send|queue|approve|cancel|retry|restore|remove|extract|scan|render|design|produce|compile|compare|transcribe|record|summarize|organise|organize|clean|transform|translate|draw|compose|separate|isolate|improve|upgrade|change|redesign)\b',norm):return []
+    if not re.match(r'^(?:access|connect|run|start|stop|pause|resume|create|make|generate|build|develop|install|update|export|import|find|search|retrieve|read|write|edit|modify|inspect|check|test|verify|review|open|close|show|convert|analyse|analyze|calculate|detect|research|fix|repair|prepare|publish|send|queue|approve|cancel|retry|restore|remove|extract|scan|render|design|produce|compile|compare|transcribe|record|summarize|organise|organize|clean|transform|translate|draw|compose|separate|isolate|improve|upgrade|change|redesign)\b',norm):return []
     words=set(norm.split())-{'a','an','the','this','my','your','to','for','and','of','in','on','from','with','me','please','run','create','make','generate','show','check'}
     _,expanded=search_terms(' '.join(words))
     # Only an explicit action with a referential subject may borrow context.
@@ -176,6 +177,8 @@ def candidates(text,*,history=()):
         terms=set(normalized(' '.join(labels(row))).split())
         if row['method']=='_review_typed_tool':
             terms.update(normalized(' '.join(row['args'])).split())
+            if row['args'][0]=='anomaly_detection':
+                terms.update(('detect','change','points','breakpoints','drift','ruptures','adwin','outliers','anomalies'))
         row_terms[row['id']]=terms
     vocabulary=set().union(*row_terms.values())
     from .intelligence_vocabulary import advisory_terms
@@ -304,6 +307,13 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
         if not callable(validator) or len(inspect.signature(validator).parameters)!=1:
             raise ValueError('This operation needs its existing typed specification')
         schema=inspect.getsource(validator)
+        if module=='anomaly_detection':
+            # checked() delegates nested validation; expose the actual installed
+            # contracts, otherwise the model only sees function names.
+            from .intelligence_change_points import parameters as change_parameters
+            from .intelligence_sequential_drift import parameters as drift_parameters
+            schema+='\nCHANGE POINT CONTRACT (optional):\n'+inspect.getsource(change_parameters)
+            schema+='\nSEQUENTIAL DRIFT CONTRACT (optional, normalized values in [0,1]):\n'+inspect.getsource(drift_parameters)
         # These audited modules pass their own EXTRA contract into the common
         # reviewed project-tool guard. Other specialist input conventions are
         # deliberately not inferred from arbitrary module constants.
@@ -311,7 +321,8 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                       'image_upscaling','audio_to_midi','ocr','code_refactoring',
                       'mesh_conversion','video_interpretation','model_quantisation',
                       'audio_source_isolation','pdf_layout','pdf_diagrams','pdf_visual_quality',
-                      'database_migration','presentation_template','reference_music','image_motion'):
+                      'database_migration','presentation_template','reference_music','image_motion',
+                      'anomaly_detection'):
             input_contract=tool.EXTRA
         elif module in ('spreadsheet_edit','spreadsheet_formula','csv_processing','data_cleaning'):
             # Existing review/validate functions declare these inline.
