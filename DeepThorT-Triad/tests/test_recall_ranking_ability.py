@@ -98,3 +98,28 @@ class LinguisticSourceTests(unittest.TestCase):
         def fail(text):raise ImportError('not installed')
         self.assertEqual(break_ties(['A','B','C'],{'A':(0,-2.),'B':(0,-2.),'C':(0,-1.)},texts,{'keep','source'},segment=fail),
                          (['A','B','C'],'unavailable'))
+
+
+class UnicodeRecallTests(unittest.TestCase):
+    def test_canonical_unicode_tokens_preserve_distinct_accents_and_scripts(self):
+        from deepthort_local.recall_ranking import recall_tokens
+        self.assertEqual(recall_tokens('CAFÉ cafe\u0301 cafe Русский हिन्दी'),['café','café','cafe','русский','हिन्दी'])
+        self.assertEqual(recall_tokens('a_b file_12'),['file','12'])
+
+    def test_short_wordnet_context_is_advisory_and_exact_terms_never_expand(self):
+        from deepthort_local.recall_ranking import expanded_terms
+        with patch('deepthort_local.intelligence_vocabulary.expand',return_value={'suggestions':{'fonetic':'phonetic'}}), \
+             patch('deepthort_local.intelligence_wordnet.suggest',return_value={'bank':'shore'}) as wn:
+            self.assertEqual(expanded_terms(['bank','river','fonetic','café'],{'shore','river','phonetic','café'}),['phonetic','shore'])
+            wn.assert_called_once_with(['bank'],{'shore','river','phonetic','café'},context=['bank','river','fonetic','café'])
+        with patch('deepthort_local.intelligence_vocabulary.expand',return_value={'suggestions':{}}), \
+             patch('deepthort_local.intelligence_wordnet.suggest',return_value={'bank':'outside'}):
+            self.assertEqual(expanded_terms(['bank'],{'shore'}),[])
+
+    def test_native_order_cannot_override_unicode_exact_match(self):
+        from deepthort_local.recall_ranking import ranked_candidates
+        rows=[{'id':'A','observation':'cafe menu'},{'id':'B','observation':'cafe\u0301 menu'}]
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'order':['A','B']}):
+            self.assertEqual(ranked_candidates('CAFÉ',rows),(rows,'invalid_receipt'))
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'order':['B','A']}):
+            self.assertEqual(ranked_candidates('CAFÉ',rows),([rows[1],rows[0]],'not_reported'))
