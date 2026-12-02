@@ -164,3 +164,34 @@ class EventTests(unittest.TestCase):
         self.assertEqual((req['project'],req['chat_id']),(self.project,chat))
         ui._execute_conversation.assert_called_once_with(req)
         ui._reload_chat.assert_not_called()
+
+    def test_indefinite_monitors_and_event_rules_keep_running_after_recovery(self):
+        n=self.web.create(self.project,'c','https://example.org/',900,None,approved=True,now=100)
+        rule=self.rules.create(self.project,'c','website',n,'changed','Review.',None,approved=True,now=100)
+        self.web_check(100,'a');self.web_check(1000,'b')
+        first=self.release(1000)
+        self.assertEqual(first['remaining'],-1)
+        self.c.change(first['request_id'],'responded','done','OK')
+        self.web=WebsiteMonitors(ConversationStore(self.c.path))
+        self.rules=EventTriggers(ConversationStore(self.c.path))
+        self.web_check(1900,'c')
+        second=self.release(1900)
+        self.assertEqual(second['remaining'],-1)
+        self.assertEqual(self.web.rows(self.project,'c')[0]['remaining'],-1)
+        self.assertEqual(len(self.rules.history(rule,self.project,'c')),2)
+        self.assertTrue(self.rules.cancel(rule,self.project,'c'))
+        self.assertTrue(self.web.cancel(n,self.project,'c'))
+        watch=self.cond.create(self.project,'c',self.s,60,None,approved=True,now=100)
+        self.condition_check(100);self.condition_check(160)
+        self.assertEqual(self.cond.rows(self.project,'c')[0]['remaining'],-1)
+        self.assertTrue(self.cond.cancel(watch,self.project,'c'))
+
+    def test_monitor_and_rule_counts_do_not_hide_eligible_work(self):
+        for index in range(105):
+            self.web.create(self.project,'closed','https://example.org/',900,None,approved=True,now=100)
+        n=self.web.create(self.project,'c','https://example.org/',900,2000,approved=True,now=100)
+        self.assertEqual(len(self.web.rows(self.project,'closed')),105)
+        self.assertEqual(self.web.due(self.project,['c'],now=100)['id'],n)
+        for index in range(105):
+            self.rules.create(self.project,'c','website',n,'changed','Review '+str(index),None,approved=True,now=100)
+        self.assertEqual(len(self.rules.rows(self.project,'c')),105)

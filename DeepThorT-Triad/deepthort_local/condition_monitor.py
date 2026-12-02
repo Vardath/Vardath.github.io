@@ -14,7 +14,8 @@ MAX_BYTES=16*1024*1024
 MIN_INTERVAL=60
 MAX_INTERVAL=7*86400
 MAX_ACTIVE=32
-MAX_CHECKS=1000
+MAX_CHECKS=2**63-1
+INDEFINITE=-1
 
 def checked(s):
     if not isinstance(s,dict) or not isinstance(s.get('path'),str) or not isinstance(s.get('kind'),str):
@@ -118,23 +119,21 @@ class ConditionWatches:
         if approved is not True or not isinstance(project,str) or not project or project=='(general)' or not isinstance(chat,str) or not chat:
             raise ValueError('Explicit approval, workspace and chat required')
         inspect_path(project,spec['path'],exclude)
-        if type(interval) is not int or not MIN_INTERVAL<=interval<=MAX_INTERVAL or type(checks) is not int or not 2<=checks<=MAX_CHECKS:
-            raise ValueError('Choose 1 minute–7 days and 2–1000 attempts')
+        if type(interval) is not int or not MIN_INTERVAL<=interval<=MAX_INTERVAL or (checks is not None and (type(checks) is not int or not 2<=checks<=MAX_CHECKS)):
+            raise ValueError('Choose 1 minute–7 days and a finite or indefinite attempt count')
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
-            if db.execute("SELECT count(*) FROM condition_watches_v1 WHERE state='active'").fetchone()[0]>=MAX_ACTIVE:
-                raise ValueError('Active condition watch limit reached')
             return db.execute("""INSERT INTO condition_watches_v1(project,chat_id,spec,interval_seconds,remaining,due_utc)
-                VALUES(?,?,?,?,?,?)""",(project,chat,json.dumps(spec,sort_keys=True),interval,checks,now)).lastrowid
+                VALUES(?,?,?,?,?,?)""",(project,chat,json.dumps(spec,sort_keys=True),interval,INDEFINITE if checks is None else checks,now)).lastrowid
     def rows(self,project,chat):
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT * FROM condition_watches_v1 WHERE project=? AND chat_id=?
-                ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END,id DESC LIMIT 100""",(project,chat))]
+                ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END,id DESC""",(project,chat))]
     def due(self,project,open_chats,*,now=None):
         now=epoch(now);allowed=set(open_chats)
         with self.conversations._db() as db:
             rows=db.execute("""SELECT * FROM condition_watches_v1 WHERE state='active' AND project=? AND due_utc<=?
-                ORDER BY due_utc,id LIMIT ?""",(project,now,MAX_ACTIVE)).fetchall()
+                ORDER BY due_utc,id""",(project,now))
             return next((dict(r) for r in rows if r['chat_id'] in allowed),None)
     def due_across_projects(self,chats,priority,storage_ready,*,now=None):
         eligible=scope_eligible(chats,priority,storage_ready)
@@ -159,7 +158,7 @@ class ConditionWatches:
             db.execute('BEGIN IMMEDIATE')
             row=db.execute("SELECT * FROM condition_watches_v1 WHERE id=?",(snapshot['id'],)).fetchone()
             if row is None or dict(row)!=snapshot or row['state']!='active' or now<row['due_utc']:return None
-            due=row['due_utc'];remaining=row['remaining']-1;interval=row['interval_seconds']
+            due=row['due_utc'];remaining=INDEFINITE if row['remaining']==INDEFINITE else row['remaining']-1;interval=row['interval_seconds']
             prior=row['last_matched'];current=int(result['matched']) if result is not None else None
             status=('error' if current is None else
                     ('baseline_true' if current else 'baseline_false') if prior is None else

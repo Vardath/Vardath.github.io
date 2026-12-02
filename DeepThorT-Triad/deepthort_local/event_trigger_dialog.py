@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog,source_scrollbars,scroll_text
 from .scheduled_tasks import utc_stamp
+from .scheduled_tasks_dialog import remaining_label
 from .event_triggers import MAX_OCCURRENCES
 
 def show(app):
@@ -24,7 +25,7 @@ def show(app):
         tree.delete(*tree.get_children())
         for r in store.rows(project,chat):
             tree.insert('','end',iid=str(r['id']),values=(r['state'],r['source_kind']+' #'+str(r['source_id']),
-                r['event'],r['remaining'],r['last_request_id'] or '',r['prompt'][:100].replace('\n',' ')))
+                r['event'],remaining_label(r['remaining']),r['last_request_id'] or '',r['prompt'][:100].replace('\n',' ')))
     def select(_=None):
         sel=tree.selection();detail.configure(state='normal');detail.delete('1.0','end')
         if sel:
@@ -47,10 +48,15 @@ def show(app):
         r,event=options[chosen]
         prompt=simpledialog.askstring('Follow-up prompt','Exact request to submit when the event occurs:',parent=dialog)
         if not prompt:return
-        count=simpledialog.askinteger('Follow-up limit','Maximum future admissions (1–1000):',minvalue=1,maxvalue=MAX_OCCURRENCES,parent=dialog)
-        if count is None:return
+        forever=messagebox.askyesnocancel('Follow-up duration','Continue until cancelled? Choose No for a finite count.',parent=dialog)
+        if forever is None:return
+        count=None
+        if not forever:
+            count=simpledialog.askinteger('Follow-up limit','Maximum future admissions (at least 1):',minvalue=1,maxvalue=MAX_OCCURRENCES,parent=dialog)
+            if count is None:return
+        duration='Until cancelled or the source monitor ends' if count is None else f'Up to {count} admissions'
         if not messagebox.askyesno('Confirm future event rule',
-            f"Monitor {r['kind']} #{r['id']}: {r['label']}\nEvent: {event}\nUp to {count} admissions.\n\nExact prompt:\n{prompt}\n\nNo build or tool execution is approved.",parent=dialog):return
+            f"Monitor {r['kind']} #{r['id']}: {r['label']}\nEvent: {event}\n{duration}.\n\nExact prompt:\n{prompt}\n\nNo build or tool execution is approved.",parent=dialog):return
         try:
             store.create(project,chat,r['kind'],r['id'],event,prompt,count,approved=True);refresh()
         except (ValueError,OSError) as exc:messagebox.showwarning('Rule not saved',str(exc),parent=dialog)
