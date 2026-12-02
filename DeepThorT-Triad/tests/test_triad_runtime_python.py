@@ -74,3 +74,54 @@ class TriadRuntimePythonTests(unittest.TestCase):
             self.assertTrue((dest/'python.exe').is_file())
             self.assertTrue((dest/'Lib/site.py').is_file())
             self.assertFalse((dest/'package').exists())
+
+    def test_runtime_replacement_invalidates_receipts_under_one_lock(self):
+        from deepthort_local.intelligence_mode_receipts import ROOTS,receipt_path
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            runtime=root/'runtime'
+            runtime.mkdir()
+            marker=runtime/'openvino-verified.json'
+            aggregate=runtime/'intelligence-verified.json'
+            mode=next(iter(ROOTS))
+            receipt=receipt_path(root,mode)
+            receipt.parent.mkdir()
+            unrelated=receipt.parent/'unrelated.txt'
+            unrelated.write_text('preserve')
+            for path in (marker,aggregate,receipt):path.write_text('old')
+            def mutation(exe):
+                self.assertFalse(marker.exists())
+                self.assertFalse(aggregate.exists())
+                self.assertFalse(receipt.exists())
+                with self.assertRaises(RuntimeError):
+                    with installation_guard(root):pass
+            def provision(where):
+                self.assertEqual(where,root)
+                self.assertEqual(json.loads(marker.read_text())['version'],installer.RUNTIME_VERSION)
+                with self.assertRaises(RuntimeError):
+                    with installation_guard(root):pass
+            with patch.object(installer,'ROOT',root),patch.object(installer,'ensure_runtime_environment',side_effect=mutation),patch.object(installer.subprocess,'run'),patch('deepthort_local.intelligence_plugins._install_locked',side_effect=provision) as install:
+                installer.install_runtime()
+                generation=json.loads(marker.read_text())['installation_generation']
+                installer.install_runtime()
+                self.assertNotEqual(json.loads(marker.read_text())['installation_generation'],generation)
+                self.assertEqual(install.call_count,2)
+            self.assertEqual(unrelated.read_text(),'preserve')
+            with installation_guard(root):pass
+
+    def test_runtime_install_failure_leaves_old_readiness_invalid(self):
+        from deepthort_local.intelligence_mode_receipts import ROOTS,receipt_path
+        from deepthort_local.intelligence_mode_readiness import installation_guard
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);runtime=root/'runtime';runtime.mkdir()
+            marker=runtime/'openvino-verified.json'
+            aggregate=runtime/'intelligence-verified.json'
+            receipt=receipt_path(root,next(iter(ROOTS)));receipt.parent.mkdir()
+            for path in (marker,aggregate,receipt):path.write_text('old')
+            with patch.object(installer,'ROOT',root),patch.object(installer,'ensure_runtime_environment',side_effect=RuntimeError('failed')),patch('deepthort_local.intelligence_plugins._install_locked') as install:
+                with self.assertRaisesRegex(RuntimeError,'failed'):installer.install_runtime()
+                install.assert_not_called()
+            self.assertFalse(any(p.exists() for p in (marker,aggregate,receipt)))
+            with installation_guard(root):pass

@@ -223,17 +223,28 @@ def ensure_runtime_environment(exe):
         raise RuntimeError('New virtual environment did not use a supported x64 Python')
 
 def install_runtime():
-    exe=runtime_path()
-    marker=ROOT/'runtime/openvino-verified.json'
-    if marker.exists():marker.unlink()
-    ensure_runtime_environment(exe)
-    # Use isolated venv, never alter original DeepThorT or global Python.
-    subprocess.run([str(exe),'-I','-m','pip','--isolated','install','--only-binary=:all:',
-        '--index-url','https://pypi.org/simple','openvino-genai=='+RUNTIME_VERSION],check=True)
-    subprocess.run([str(exe),'-I',str(ROOT/'triad_openvino_worker.py'),'--probe'],cwd=ROOT,check=True)
-    atomic_json(marker,{'version':RUNTIME_VERSION,'backend':'native-openvino-ir-cpu'})
-    from deepthort_local.intelligence_plugins import install
-    install()
+    from deepthort_local.intelligence_mode_readiness import installation_guard
+    from deepthort_local.intelligence_mode_receipts import receipt_path,ROOTS
+    from deepthort_local.intelligence_plugins import _install_locked
+    from uuid import uuid4
+    # Own the same installation lock across runtime mutation AND intelligence
+    # provisioning. Do not reacquire the non-reentrant lock via install().
+    with installation_guard(ROOT):
+        exe=runtime_path(ROOT)
+        marker=ROOT/'runtime/openvino-verified.json'
+        marker.unlink(missing_ok=True)
+        (ROOT/'runtime/intelligence-verified.json').unlink(missing_ok=True)
+        for mode in ROOTS:
+            receipt_path(ROOT,mode).unlink(missing_ok=True)
+        ensure_runtime_environment(exe)
+        # Use isolated venv, never alter original DeepThorT or global Python.
+        subprocess.run([str(exe),'-I','-m','pip','--isolated','install','--only-binary=:all:',
+            '--index-url','https://pypi.org/simple','openvino-genai=='+RUNTIME_VERSION],check=True)
+        subprocess.run([str(exe),'-I',str(ROOT/'triad_openvino_worker.py'),'--probe'],cwd=ROOT,check=True)
+        # A same-version reinstall is still a different verification generation.
+        atomic_json(marker,{'version':RUNTIME_VERSION,'backend':'native-openvino-ir-cpu',
+                            'installation_generation':uuid4().hex})
+        _install_locked(ROOT)
 
 def read_smoke_result(log,role):
     # The log is produced by the supervised, fixed synthetic probe, not by
