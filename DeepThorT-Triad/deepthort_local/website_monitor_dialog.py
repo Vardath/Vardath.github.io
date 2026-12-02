@@ -7,7 +7,8 @@ import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
 from .website_monitor import checked_url,fetch,MIN_INTERVAL,MAX_INTERVAL,MAX_CHECKS
-from .scheduled_tasks import utc_stamp,remaining_label
+from .scheduled_tasks import utc_stamp
+from .scheduled_tasks_dialog import remaining_label
 
 class MonitorController:
     def __init__(self,app,store):
