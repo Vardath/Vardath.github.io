@@ -178,3 +178,45 @@ class ScheduleTests(unittest.TestCase):
         row=self.s.rows('p','c')[0]
         self.assertEqual((row['daily_zone'],row['daily_seconds'],row['remaining_runs']),('UTC',32400,-1))
         self.assertIsNone(row['interval_seconds'])
+
+    def test_cross_project_schedules_respect_registry_holds_storage_and_scope(self):
+        from deepthort_local.job_queue import ChatRegistry
+        from deepthort_local.project_queue import QueuePolicy
+        chats=ChatRegistry(self.path.parent/'chats.sqlite3')
+        policy=QueuePolicy(self.path.parent/'queue.sqlite3')
+        scopes={p:chats.create(p) for p in ('held','closed','missing','blocked','other','active')}
+        policy.sync(scopes.items())
+        policy.hold('held',held=True)
+        chats.close(scopes['closed'],'closed')
+        chats.delete(scopes['missing'],'missing')
+        for index,(project,chat) in enumerate(scopes.items()):
+            self.create(project,chat,prompt='Exact '+project,due=110+index)
+        recovered=ScheduledTasks(ConversationStore(self.path))
+        storage=lambda project:project!='blocked'
+        self.assertIsNone(recovered.release_across_projects(chats,policy.snapshot(),storage,now=120))
+        receipt=recovered.release_across_projects(chats,policy.snapshot(),storage,now=120,enabled=True)
+        self.assertEqual(receipt['project'],'other')
+        request=self.c.get(receipt['request_id'])
+        self.assertEqual((request['project'],request['chat_id'],request['prompt']),
+                         ('other',scopes['other'],'Exact other'))
+        self.assertEqual(request['state'],'pending')
+        self.assertEqual(len(recovered.occurrences(receipt['schedule_id'],'other',scopes['other'])),1)
+        receipt=recovered.release_across_projects(chats,policy.snapshot(),storage,now=120,enabled=True)
+        self.assertEqual(receipt['project'],'active')
+        self.assertIsNone(recovered.release_across_projects(chats,policy.snapshot(),storage,now=120,enabled=True))
+        policy.hold('held',held=False)
+        policy.hold('held',scopes['held'],held=True)
+        self.assertIsNone(recovered.release_across_projects(chats,policy.snapshot(),storage,now=120,enabled=True))
+        policy.hold('held',scopes['held'],held=False)
+        self.assertEqual(recovered.release_across_projects(chats,policy.snapshot(),storage,now=120,enabled=True)['project'],'held')
+
+    def test_cross_project_admission_concurrent_exactly_once(self):
+        from deepthort_local.job_queue import ChatRegistry
+        from deepthort_local.project_queue import View
+        chats=ChatRegistry(self.path.parent/'chats.sqlite3')
+        chat=chats.create('other');ident=self.create('other',chat)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results=list(pool.map(lambda _:self.s.release_across_projects(chats,View({},{}),
+                             lambda p:True,now=120,enabled=True),range(4)))
+        self.assertEqual(sum(x is not None for x in results),1)
+        self.assertEqual(len(self.s.occurrences(ident,'other',chat)),1)
