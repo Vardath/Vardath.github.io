@@ -45,7 +45,13 @@ def property_search():
 
 def symbolic_search():
     from .intelligence_symbolic_counterexamples import solve
+    from .intelligence_counterexamples import checked
     counterexamples(solve)
+    weak="def _cross_allowed(row):\n    if row.get('mode')=='draft_plan':\n        return row.get('project')=='example'\n    return False"
+    fixed="def _cross_allowed(row):\n    if row.get('mode')!='draft_plan':\n        return False\n    if not row.get('project'):\n        return False\n    return row.get('project')!='(general)'"
+    result=checked(weak,solve(weak))
+    require(result['status']=='counterexample_found' and not result['witness']['passed'])
+    require(checked(fixed,solve(fixed))=={'status':'no_counterexample_found','witness':None,'exhaustive':False})
 
 def run_fixture(mode):
     handlers=dict(zip(PROFILES,(planning,property_search,symbolic_search)))
