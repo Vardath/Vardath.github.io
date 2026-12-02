@@ -308,4 +308,14 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'main'}),signature)
 
 
+    def test_standalone_preflight_scope_requires_exact_inner_boundary(self):
+        paths=[scope.PREFLIGHT_LIFETIME_PATH,scope.ROOT+'tests/test_triad_native_memory.py']
+        self.assertEqual(scope.select(paths),('full',[]))
+        self.assertEqual(scope.select(paths,preflight_lifetime=True),('focused',sorted(scope.PREFLIGHT_LIFETIME_TESTS)))
+        source=(Path(__file__).resolve().parents[2]/scope.PREFLIGHT_LIFETIME_PATH).read_text('utf-8')
+        signature=scope.function_signature(source,{'inner'})
+        self.assertIsNotNone(signature)
+        self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'inner'}),signature)
+
+
 if __name__=='__main__':unittest.main()
