@@ -187,3 +187,71 @@ def run_project(source,source_text,tests,*,run=None,check_version=None):
                 'all_mutants_decided':decided==len(mutants),
                 'disposable_inputs_unchanged':True,'fixture_only':False,
                 'complete_project_verified':False}
+
+
+PROJECT_SCHEMA='janus-project-mutation-v1'
+
+def reviewed_inputs(root,source,tests,exclude=()):
+    """Bind only explicitly selected existing files, retaining their exact bytes."""
+    from .typed_project_tool import path_for,exclusions,exact
+    from .action_guards import snapshot_file
+    if not isinstance(tests,list) or not tests or any(not isinstance(t,str) for t in tests):
+        raise ValueError('Choose existing standalone test files')
+    if len(set(tests))!=len(tests):raise ValueError('Duplicate test files')
+    project_inputs(source,{t:None for t in tests})
+    root=Path(root).resolve(strict=True);exclude=exclusions(exclude)
+    records={};bodies={};total=0
+    for name in (source,*sorted(tests)):
+        p=path_for(root,name,exclude,{'.py'},exists=True)
+        record=snapshot_file(p)
+        raw=exact(p,record,2_000_000)
+        total+=len(raw)
+        if total>2_000_000:raise ValueError('Reviewed mutation input bytes exceed materialization bound')
+        bodies[name]=raw.decode('utf-8')
+        records[name]=record
+    return records,bodies
+
+def review_project(root,source,tests,exclude=()):
+    import time
+    from .typed_project_tool import exclusions
+    root=Path(root).resolve(strict=True);exclude=exclusions(exclude)
+    records,_=reviewed_inputs(root,source,tests,exclude)
+    return {'schema':PROJECT_SCHEMA,'root':str(root),'source':source,'tests':sorted(tests),
+            'exclude':exclude,'guards':records,'expires_at':int(time.time())+1800}
+
+def execute_project(root,plan,*,invoke=None):
+    """Use the capped private runtime; never run mutated code in the source folder."""
+    import time
+    from .typed_project_tool import exclusions
+    from collections import Counter
+    root=Path(root).resolve(strict=True)
+    if (not isinstance(plan,dict) or set(plan)!={'schema','root','source','tests','exclude','guards','expires_at'}
+            or plan['schema']!=PROJECT_SCHEMA or plan['root']!=str(root)
+            or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800
+            or exclusions(plan['exclude'])!=plan['exclude']):
+        raise ValueError('Invalid or expired project mutation review')
+    records,bodies=reviewed_inputs(root,plan['source'],plan['tests'],plan['exclude'])
+    if records!=plan['guards']:raise ValueError('Reviewed project mutation input changed')
+    if invoke is None:
+        from .intelligence_runtime import invoke
+    source=plan['source']
+    result=invoke('--project-mutation',{'source':source,'source_text':bodies[source],
+                 'tests':{name:bodies[name] for name in plan['tests']}},timeout=270)
+    current,_=reviewed_inputs(root,source,plan['tests'],plan['exclude'])
+    if current!=records:raise ValueError('Original project input changed during mutation run')
+    if (not isinstance(result,dict) or result.get('backend')!='mutmut' or result.get('source')!=source
+            or result.get('input_sha256')!={name:hashlib.sha256(body.encode('utf-8')).hexdigest() for name,body in bodies.items()}
+            or result.get('disposable_inputs_unchanged') is not True or result.get('fixture_only') is not False
+            or result.get('complete_project_verified') is not False):
+        raise ValueError('Invalid project mutation receipt')
+    mutants=result.get('mutants')
+    if not isinstance(mutants,dict) or not mutants or any(not isinstance(k,str) or not isinstance(v,str) for k,v in mutants.items()):
+        raise ValueError('Missing mutation identities')
+    checked=parse_project_results('\n'.join(k+': '+v for k,v in mutants.items()),source[:-3])
+    counts=dict(Counter(checked.values()))
+    decided=counts.get('killed',0)+counts.get('survived',0)
+    score=counts.get('killed',0)/decided if decided else None
+    if (result.get('counts')!=counts or result.get('status')!=('observed' if decided else 'inconclusive')
+            or result.get('mutation_score')!=score or result.get('all_mutants_decided') is not (decided==len(mutants))):
+        raise ValueError('Inconsistent mutation outcomes')
+    return dict(result,schema='janus-project-mutation-result-v1',original_inputs_unchanged=True)
