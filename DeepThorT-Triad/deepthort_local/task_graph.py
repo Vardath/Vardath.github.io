@@ -176,7 +176,8 @@ class TaskGraphStore:
             return bool(db.execute("SELECT 1 FROM explicit_graph_v60 WHERE job_id=?",(jobid,)).fetchone())
 
     def ready_step(self,job,steps,*,preferred=None,exclude=()):
-        candidates=self.ready_candidates(job,steps,preferred=preferred,exclude=exclude)
+        with self._db() as db:
+            candidates=self._ready_candidates(db,job,steps,preferred=preferred,exclude=exclude)
         return candidates[0] if candidates else None
 
     def ready_candidates(self,job,steps,*,preferred=None,exclude=()):
@@ -188,7 +189,78 @@ class TaskGraphStore:
         again by the production contract before publication.
         """
         with self._db() as db:
-            return self._ready_candidates(db,job,steps,preferred=preferred,exclude=exclude)
+            db.execute('BEGIN')
+            candidates=self._ready_candidates(db,job,steps,preferred=preferred,exclude=exclude)
+            if preferred is not None or len(candidates)<2:return candidates
+            spec=self._planner_domain(db,job,steps,exclude)
+        # Never hold a graph transaction during optional capped native inference.
+        if spec is None:return candidates
+        try:
+            from .intelligence_runtime import invoke
+            from .intelligence_planning import checked_result
+            result=checked_result(**spec,result=invoke('--action-plan',spec))
+            plan=result['plan']
+            if not plan:return candidates
+            by_name={f"stage:{step['id']}":step['id'] for step in steps}
+            if plan[0] not in {f"stage:{step['id']}" for step in candidates}:return candidates
+            order=[by_name[name] for name in plan]
+        except (ValueError,OSError,RuntimeError,TypeError,KeyError,OverflowError):
+            return candidates
+        # Re-read evidence and ready set after native execution. Never accept a
+        # native preference that survives only in a stale graph snapshot.
+        with self._db() as db:
+            db.execute('BEGIN')
+            current=self._ready_candidates(db,job,steps,preferred=preferred,exclude=exclude)
+            if spec!=self._planner_domain(db,job,steps,exclude):return current
+            if [s['id'] for s in current]!=[s['id'] for s in candidates]:return current
+        # This is an advisory projected order, not a grant or evidence of work.
+        # Keep established host ready rank and exact independent dispatch check.
+        return [dict(step,graph_plan={'order':order,
+                    'unified_planning_validation':result.get('unified_planning_validation','not_reported'),
+                    'authority':False}) for step in current]
+
+    def _planner_domain(self,db,job,steps,exclude):
+        """Translate the exact approved, observed graph into a positive STRIPS domain."""
+        self._assert_bound(db,job,steps)
+        if not db.execute("SELECT 1 FROM explicit_graph_v60 WHERE job_id=?",(job['id'],)).fetchone():return None
+        project=Path(job['project']).resolve(strict=True)
+        nodes={row[0]:row[1:] for row in db.execute(
+            "SELECT node,kind,title,state,evidence_sha256 FROM nodes WHERE job_id=?",(job['id'],))}
+        edges={}
+        for node,dependency in db.execute("SELECT node,depends_on FROM edges WHERE job_id=?",(job['id'],)):
+            edges.setdefault(node,[]).append(dependency)
+        facts=[f"file:{s['id']}" for s in steps]
+        initial=[];actions=[]
+        for step,fact in zip(steps,facts):
+            kind,title,state,evidence=nodes.get(fact,('','','',''))
+            if kind!='artifact' or title!=step['path']:continue
+            if state=='saved' and step['state']=='saved' and evidence:
+                try:
+                    if _sha(_safe_auto_path(project,title)[1])==evidence:initial.append(fact)
+                except (OSError,ValueError):pass
+            elif state=='waiting' and step['state']=='planned' and step['id'] not in exclude:
+                deps=edges.get(fact,[])
+                if not deps:continue
+                requires=[];eligible=True
+                for dep in deps:
+                    row=nodes.get(dep)
+                    if row is None:eligible=False;break
+                    if row[0]=='artifact':
+                        if dep not in facts:eligible=False;break
+                        requires.append(dep)
+                    elif row[2] not in ('approved','available','passed','linked'):
+                        eligible=False;break
+                if eligible:actions.append({'name':f"stage:{step['id']}",'requires':sorted(requires),'adds':[fact],'removes':[]})
+        # Held, failed or externally changed prerequisites cannot be presumed
+        # complete. Only reachable goals enter this conditional projection.
+        reachable=set(initial)
+        while True:
+            expanded=reachable|{a['adds'][0] for a in actions if set(a['requires'])<=reachable}
+            if expanded==reachable:break
+            reachable=expanded
+        goal=sorted(reachable-set(initial))
+        if not goal:return None
+        return {'facts':facts,'initial':sorted(initial),'goal':goal,'actions':actions}
 
     def _ready_candidates(self,db,job,steps,*,preferred=None,exclude=()):
         """Shared read-only ranking; does not create or modify graph records."""
