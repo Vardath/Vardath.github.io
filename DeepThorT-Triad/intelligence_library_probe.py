@@ -329,6 +329,27 @@ def smoke():
         report=json.loads(result.stdout.splitlines()[-1])
         assert report['counts']['run']==1 and report['status']=='passed'
         assert report['coverage']['branch_coverage'] and report['coverage']['branch_percent']==50.0
+    # Exercise generated properties against actual approved disposable project
+    # code using the existing suite runner and named pass/failure evidence.
+    from deepthort_local.integration_suite import review as property_review
+    from deepthort_local.test_execution_trace import named_results
+    with tempfile.TemporaryDirectory() as td:
+        project=Path(td).resolve();(project/'tests').mkdir()
+        source=project/'arithmetic.py'
+        test=project/'tests'/'test_property.py'
+        test.write_bytes(b'import unittest\nfrom hypothesis import given,settings,strategies as st\nfrom arithmetic import doubled\nclass T(unittest.TestCase):\n @settings(max_examples=20,derandomize=True,database=None)\n @given(st.integers(min_value=-20,max_value=20))\n def test_double(self,value): self.assertEqual(doubled(value),value+value)\n')
+        script=Path(__file__).resolve().parent/'deepthort_local'/'integration_suite.py'
+        for correct in (True,False):
+            source.write_bytes(b'def doubled(value): return value*2\n' if correct else b'def doubled(value): return value\n')
+            plan=property_review(project,'tests')
+            completed=subprocess.run([sys.executable,'-I','-B',str(script),'--root',str(project),'--plan',json.dumps(plan)],
+                                     cwd=project,capture_output=True,text=True,timeout=30)
+            report=json.loads(completed.stdout.splitlines()[-1])
+            assert report['counts']['run']==1 and report['source_stable']
+            assert (completed.returncode==0)==correct
+            assert report['status']==('passed' if correct else 'failed')
+            assert named_results(completed.stderr.splitlines())=={'test_property.T.test_double':'passed' if correct else 'failed'}
+            if not correct:assert 'Falsifying example' in completed.stderr
     from deepthort_local.intelligence_coverage import baseline as coverage_baseline,collector,observation,checked_receipt
     import tempfile
     from pathlib import Path

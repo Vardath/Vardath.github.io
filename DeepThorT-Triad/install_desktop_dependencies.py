@@ -83,6 +83,38 @@ def install_coverage(root,*,run,python):
                  '--require-hashes','--no-deps','-r',str(lock)],cwd=root,check=True)
         run(probe,cwd=root,check=True)
 
+def install_property_tests(root,*,run,python):
+    """Install the existing Hypothesis pin and applicable exact dependencies in desktop Python."""
+    import json
+    import re
+    import tempfile
+    root=Path(root)
+    pins={'hypothesis':'6.151.2','sortedcontainers':'2.4.0',
+          'exceptiongroup':'1.3.1','typing-extensions':'4.15.0'}
+    manifest=(root/'requirements-intelligence.txt').read_text('utf-8').splitlines()
+    rows=[]
+    for name,pin in pins.items():
+        matches=[line.strip() for line in manifest if line.strip().startswith(name+'==')]
+        marker=r'\s*;\s*python_version\s*<\s*"3\.11"' if name=='exceptiongroup' else ''
+        if len(matches)!=1 or not re.fullmatch(re.escape(name+'=='+pin)+marker+
+                r'(?:\s+--hash=sha256:[0-9a-f]{64})+',matches[0]):
+            raise ValueError('Invalid desktop property-test lock row: '+name)
+        row=matches[0]
+        if name=='typing-extensions':
+            # Needed for the conditional exceptiongroup dependency on Python 3.10.
+            # Do not alter desktop typing-extensions on newer interpreters.
+            row=re.sub(r'\s+--hash=', ' ; python_version < "3.11" --hash=',row,count=1)
+        rows.append(row)
+    probe=[python,'-I','-c',PROBE,json.dumps([
+        {'hypothesis':pins['hypothesis'],'sortedcontainers':pins['sortedcontainers']},
+        {'hypothesis':'hypothesis','sortedcontainers':'sortedcontainers'}],sort_keys=True)]
+    if run(probe,cwd=root,check=False,capture_output=True,text=True).returncode:
+        with tempfile.TemporaryDirectory(prefix='triad-desktop-property-') as td:
+            lock=Path(td)/'property.txt';lock.write_text('\n'.join(rows)+'\n',encoding='utf-8')
+            run([python,'-m','pip','--isolated','install','--no-input','--only-binary=:all:',
+                 '--require-hashes','--no-deps','-r',str(lock)],cwd=root,check=True)
+        run(probe,cwd=root,check=True)
+
 def install_groups(root=ROOT,*,run=subprocess.run,python=sys.executable):
     import json
     root=Path(root)
@@ -110,6 +142,13 @@ def install_groups(root=ROOT,*,run=subprocess.run,python=sys.executable):
     except (OSError,ValueError,subprocess.SubprocessError) as exc:
         failures.append('Coverage.py')
         print('Project test Coverage.py unavailable: '+str(exc),flush=True)
+    print('Checking project property tests in desktop Python...',flush=True)
+    try:
+        install_property_tests(root,run=run,python=python)
+        print('Project property-test dependencies verified.',flush=True)
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:
+        failures.append('Hypothesis')
+        print('Project property tests unavailable: '+str(exc),flush=True)
     if failures:
         raise RuntimeError('Desktop dependency groups failed: '+', '.join(failures))
 
