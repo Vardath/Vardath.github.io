@@ -17,6 +17,8 @@ ROOTS={
     '--cron-recurrence':('croniter',),
     '--structural-source':('ast-grep-py',),
 }
+from .intelligence_mode_reasoning_fixtures import PROFILES as REASONING_PROFILES
+ROOTS.update({mode:roots for mode,(roots,_) in REASONING_PROFILES.items()})
 HASH=re.compile(r'[0-9a-f]{64}')
 
 def scoped_identity(mode,source,*,distribution=None,environment=None):

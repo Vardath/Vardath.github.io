@@ -8,6 +8,9 @@ import math
 MODES=('--verify-refactoring','--unit-conversion','--vector-search','--google-drive-list-plan',
        '--calendar-recurrence','--cron-recurrence','--structural-source')
 
+from .intelligence_mode_reasoning_fixtures import PROFILES as REASONING_PROFILES,run_fixture as reasoning_fixture
+MODES+=tuple(REASONING_PROFILES)
+
 def require(condition):
     if not condition:raise RuntimeError('Independent native fixture disagrees with expected result')
 
@@ -71,6 +74,7 @@ def structural():
     require(solve(crlf,'.js')==result and checked(crlf,'.js',result)['parse']=='js_ast_grep')
 
 def run_fixture(mode):
+    if mode in REASONING_PROFILES:return reasoning_fixture(mode)
     handlers=dict(zip(MODES,(refactoring,units,vectors,google,calendar,cron,structural)))
     if mode not in handlers:raise ValueError('Unknown independent native fixture')
     handlers[mode]()
