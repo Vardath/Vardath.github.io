@@ -53,8 +53,7 @@ def controls():
 
 @contextmanager
 def browser_target(root):
-    import tempfile
-    from .browser_devtools import runtime,native_connection
+    from .browser_devtools import runtime,native_connection,disposable_browser_directory
     guard=None
     for name in ('edge','chrome'):
         try:
@@ -64,7 +63,7 @@ def browser_target(root):
     if guard is None:raise RuntimeError('Installed Chrome or Edge required for browser readiness')
     # Reuse the existing capped child lifecycle, reviewed executable identity,
     # isolated profile, ephemeral loopback endpoint and network-reducing flags.
-    with tempfile.TemporaryDirectory(prefix='triad-readiness-browser-') as directory:
+    with disposable_browser_directory(prefix='triad-readiness-browser-') as directory:
         with native_connection({'guards':[guard]},Path(directory),yield_endpoint=True) as (port,path):
             yield {'port':port,'path':path,'rows':[dict(row) for row in ROWS]}
 

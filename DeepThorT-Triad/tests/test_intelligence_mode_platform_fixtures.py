@@ -40,3 +40,51 @@ class PlatformProfileTests(unittest.TestCase):
         with patch('deepthort_local.browser_devtools.runtime',side_effect=ValueError('missing')):
             with self.assertRaisesRegex(RuntimeError,'Installed Chrome or Edge'):
                 with fixtures.browser_target('.'):pass
+
+    def test_browser_cleanup_retries_only_transient_sharing_locks(self):
+        from unittest.mock import Mock
+        from deepthort_local.browser_devtools import cleanup_browser_directory
+        error=PermissionError('browser log still open')
+        error.winerror=32
+        directory=Mock()
+        directory.cleanup.side_effect=[error,None]
+        sleep=Mock()
+        cleanup_browser_directory(directory,clock=Mock(side_effect=[0,0.1]),sleep=sleep)
+        self.assertEqual(directory.cleanup.call_count,2)
+        sleep.assert_called_once_with(.1)
+
+    def test_browser_cleanup_never_suppresses_persistent_locks(self):
+        from unittest.mock import Mock
+        from deepthort_local.browser_devtools import cleanup_browser_directory
+        error=PermissionError('browser profile still open')
+        error.winerror=33
+        directory=Mock()
+        directory.cleanup.side_effect=error
+        sleep=Mock()
+        with self.assertRaises(PermissionError):
+            cleanup_browser_directory(directory,clock=Mock(side_effect=[0,9.95,10]),sleep=sleep)
+        self.assertEqual(directory.cleanup.call_count,2)
+        self.assertEqual(sleep.call_count,1)
+
+    def test_browser_cleanup_does_not_retry_unrelated_failures(self):
+        from unittest.mock import Mock
+        from deepthort_local.browser_devtools import cleanup_browser_directory
+        error=PermissionError('access denied')
+        error.winerror=5
+        directory=Mock()
+        directory.cleanup.side_effect=error
+        sleep=Mock()
+        with self.assertRaises(PermissionError):
+            cleanup_browser_directory(directory,clock=lambda:0,sleep=sleep)
+        directory.cleanup.assert_called_once_with()
+        sleep.assert_not_called()
+
+    def test_browser_directory_context_does_not_hide_failed_operation(self):
+        from pathlib import Path
+        from deepthort_local.browser_devtools import disposable_browser_directory
+        with self.assertRaisesRegex(RuntimeError,'operation failed'):
+            with disposable_browser_directory(prefix='triad-test-browser-') as directory:
+                path=Path(directory)
+                (path/'browser.log').write_text('fixture')
+                raise RuntimeError('operation failed')
+        self.assertFalse(path.exists())
