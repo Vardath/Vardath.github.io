@@ -52,6 +52,30 @@ class AnomalyTests(unittest.TestCase):
             self.assertEqual(analyze(raw,dict(SPEC,change_points={'count':5,'min_segment':2}))['change_points']['status'],'insufficient_rows')
             call.assert_not_called()
 
+    def test_change_point_gain_filter_removes_forced_weak_boundary(self):
+        from unittest.mock import patch
+        raw=b'value\n'+b'0\n'*4+b'10\n'*8
+        spec=dict(SPEC,change_points={'count':2,'min_segment':2,'min_gain_fraction':'1/10'})
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'points':[4,8]}) as call:
+            result=analyze(raw,spec)
+            cp=result.pop('change_points')
+            self.assertEqual(cp['points'],[{'after_data_row':4,'next_data_row':5}])
+            self.assertEqual(cp['native_candidate_count'],2)
+            self.assertEqual(cp['gain_checks'],[
+                {'after_data_row':4,'left_start_data_row':1,'right_end_data_row':8,'meets_min_gain':True},
+                {'after_data_row':8,'left_start_data_row':5,'right_end_data_row':12,'meets_min_gain':False}])
+            self.assertEqual(result,analyze(raw,SPEC))
+            call.assert_called_once_with('--change-points',
+                {'values':['0']*4+['10']*8,'spec':spec['change_points']},timeout=30)
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'points':[4,8]}):
+            strict=dict(SPEC,change_points=dict(spec['change_points'],min_gain_fraction='1'))
+            self.assertEqual(analyze(raw,strict)['change_points']['status'],'no_candidate_meets_gain')
+        with patch('deepthort_local.intelligence_runtime.invoke') as call:
+            for invalid in ('0','-1','2',True,None):
+                with self.assertRaises(ValueError):
+                    analyze(raw,dict(SPEC,change_points=dict(spec['change_points'],min_gain_fraction=invalid)))
+            call.assert_not_called()
+
     def test_optional_sequential_drift_preserves_iqr_and_detection_rows(self):
         from unittest.mock import patch
         raw=b'value\n0\n0\n0\n0\n1\n1\n1\n1\n'
