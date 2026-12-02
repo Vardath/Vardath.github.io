@@ -61,3 +61,44 @@ class InstalledIntegrityTests(unittest.TestCase):
     def test_no_record(self):
         self.dist.record.unlink()
         self.assertIn('missing_record',self.statuses())
+
+
+    def test_mode_audit_deduplicates_shared_packages_and_isolates_failure(self):
+        from unittest.mock import Mock
+        from deepthort_local.intelligence_installed_integrity import audit_modes
+        (self.root/'requirements-intelligence.txt').write_text('fixture')
+        modes=['--vector-search','--unit-conversion','--calendar-recurrence']
+        identities={
+            modes[0]:{'status':'metadata_consistent','packages':{'shared':{},'broken':{}}},
+            modes[1]:{'status':'metadata_consistent','packages':{'shared':{}}},
+            modes[2]:{'status':'inconsistent','issues':[{'status':'missing'}]},
+        }
+        identity=Mock(side_effect=lambda mode,*a,**kw:identities[mode])
+        scanner=Mock(side_effect=lambda name,env:{'status':'inconsistent' if name=='broken' else 'record_consistent'})
+        result=audit_modes(self.root,modes,environment=self.env,distribution=lambda name:name,
+                           identity_reader=identity,scanner=scanner)
+        self.assertEqual(scanner.call_count,2)
+        self.assertEqual(result['modes'][modes[0]]['status'],'inconsistent')
+        self.assertEqual(result['modes'][modes[1]]['status'],'record_consistent')
+        self.assertEqual(result['modes'][modes[2]]['status'],'metadata_inconsistent')
+        self.assertFalse(result['production_receipts_written'])
+        self.assertFalse(result['wheel_authenticity_verified'])
+
+    def test_mode_audit_includes_shared_runtime_provider_chain(self):
+        from unittest.mock import Mock
+        from deepthort_local.intelligence_installed_integrity import audit_modes
+        (self.root/'requirements-intelligence.txt').write_text('fixture')
+        identity=Mock(return_value={'status':'metadata_consistent','packages':{
+            'numpy':{'provider':'openvino-runtime','observations':{'numpy':{'packages':{'numpy':{},'openvino':{},'openvino-genai':{}}}}},
+            'scipy':{}}})
+        scanner=Mock(return_value={'status':'record_consistent'})
+        result=audit_modes(self.root,['--scientific-linear-check'],environment=self.env,
+                           distribution=lambda name:name,identity_reader=identity,scanner=scanner)
+        self.assertEqual(set(result['packages']),{'numpy','scipy','openvino','openvino-genai'})
+        self.assertEqual(scanner.call_count,4)
+
+    def test_mode_audit_rejects_duplicate_or_unknown_modes(self):
+        from deepthort_local.intelligence_installed_integrity import audit_modes
+        for modes in ([],['--unknown'],['--vector-search','--vector-search']):
+            with self.assertRaises(ValueError):
+                audit_modes(self.root,modes,environment=self.env)

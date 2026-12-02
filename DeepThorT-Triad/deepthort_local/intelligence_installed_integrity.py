@@ -102,3 +102,58 @@ def verify_distribution(distribution,environment):
     except (OSError,ValueError,TypeError,csv.Error):
         issues.append({'status':'record_read_failed'})
     return result('record_consistent' if not issues else 'inconsistent',record_sha)
+
+
+def audit_modes(root,modes=None,*,distribution=None,environment=None,identity_reader=None,scanner=None):
+    """Read-only scoped integrity measurement, deduplicated across modes.
+
+    Intended for explicit diagnostics, not the conversational hot path.
+    The caller must hold the operation lock in the actual private runtime.
+    No production receipt is written and no library code is imported by this audit.
+    """
+    import sys
+    import time
+    from importlib import metadata
+    from .intelligence_mode_identity import ROOTS,scoped_identity
+    from .triad_profiles import runtime_path
+    root=Path(root).resolve()
+    if environment is None:
+        if not runtime_path(root).samefile(sys.executable):
+            raise ValueError('Run integrity measurement inside the private interpreter')
+        environment=Path(sys.prefix).resolve()
+        if environment!=runtime_path(root).parent.parent.resolve():
+            raise ValueError('Unexpected private environment identity')
+    selected=sorted(ROOTS) if modes is None else list(modes)
+    if not selected or len(set(selected))!=len(selected) or any(mode not in ROOTS for mode in selected):
+        raise ValueError('Select unique registered operation modes')
+    distribution=distribution or metadata.distribution
+    identity_reader=identity_reader or scoped_identity
+    scanner=scanner or verify_distribution
+    manifest=(root/'requirements-intelligence.txt').read_text('utf-8')
+    packages={};results={}
+    start=time.monotonic()
+    for mode in selected:
+        identity=identity_reader(mode,manifest,distribution=distribution)
+        if identity.get('status')!='metadata_consistent':
+            results[mode]={'status':'metadata_inconsistent','issues':identity.get('issues',[])}
+            continue
+        names=set(identity['packages'])
+        # NumPy is supplied through the verified OpenVINO dependency path.
+        # Include the observed provider chain, not arbitrary unrelated packages.
+        numpy=identity['packages'].get('numpy',{})
+        if numpy.get('provider')=='openvino-runtime':
+            for observation in numpy['observations'].values():
+                names.update(observation['packages'])
+        for name in sorted(names):
+            if name in packages:continue
+            before=time.monotonic()
+            try:report=scanner(distribution(name),environment)
+            except (metadata.PackageNotFoundError,OSError,ValueError,RuntimeError):
+                report={'status':'inconsistent','issues':[{'status':'distribution_scan_failed'}]}
+            packages[name]={'report':report,'seconds':time.monotonic()-before}
+        results[mode]={'status':'record_consistent' if all(packages[n]['report']['status']=='record_consistent' for n in names)
+                       else 'inconsistent','packages':sorted(names)}
+    return {'status':'record_consistent' if all(r['status']=='record_consistent' for r in results.values())
+            else 'inconsistent','modes':results,'packages':packages,
+            'elapsed_seconds':time.monotonic()-start,'wheel_authenticity_verified':False,
+            'production_receipts_written':False}
