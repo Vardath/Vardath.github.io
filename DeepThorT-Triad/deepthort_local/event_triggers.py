@@ -60,11 +60,12 @@ class EventTriggers:
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT * FROM event_triggers_v1 WHERE project=? AND chat_id=?
                 ORDER BY CASE WHEN state='active' THEN 0 ELSE 1 END,id DESC""",(project,chat))]
-    def history(self,ident,project,chat):
+    def history(self,ident,project,chat,*,before=None):
+        if before is not None and (type(before) is not int or before<0):raise ValueError('Invalid history cursor')
         with self.conversations._db() as db:
             return [dict(r) for r in db.execute("""SELECT h.*,c.state AS request_state FROM event_trigger_releases_v1 h
                 JOIN event_triggers_v1 t ON t.id=h.trigger_id LEFT JOIN conversation_requests c ON c.id=h.request_id
-                WHERE t.id=? AND t.project=? AND t.chat_id=? ORDER BY h.event_due DESC LIMIT 30""",(ident,project,chat))]
+                WHERE t.id=? AND t.project=? AND t.chat_id=? AND (? IS NULL OR h.event_due<?) ORDER BY h.event_due DESC LIMIT 30""",(ident,project,chat,before,before))]
     def cancel(self,ident,project,chat):
         with self.conversations._db() as db:
             return bool(db.execute("UPDATE event_triggers_v1 SET state='cancelled' WHERE id=? AND project=? AND chat_id=? AND state='active'",(ident,project,chat)).rowcount)
