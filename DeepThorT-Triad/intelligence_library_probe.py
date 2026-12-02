@@ -315,7 +315,7 @@ def smoke():
     assert unit_solve('1','kg','m')=={'status':'incompatible_dimensions'}
     assert unit_solve('1','K','delta_degC')=={'status':'incompatible_dimensions'}
     # Real existing reviewed project-suite coverage, not another application-wide test.
-    import subprocess,tempfile
+    import json,subprocess,tempfile
     from pathlib import Path
     from deepthort_local.integration_suite import review as coverage_review
     with tempfile.TemporaryDirectory() as td:
