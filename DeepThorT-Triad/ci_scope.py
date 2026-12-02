@@ -151,6 +151,7 @@ for name,tests in {
     MAPPING[ROOT+'deepthort_local/'+name+'.py']=frozenset(tests)
 
 MAPPING[ROOT+'regression_cli.py']=frozenset({'test_intelligence_coverage_ability.py'})
+MAPPING[ROOT+'deepthort_local/memory_instance_probe.py']=frozenset({'test_memory_instance_probe.py','test_triad_native_memory.py','test_triad_resident.py'})
 
 # The installer module also selects model downloads. Restrict its focused
 # scope to changes confined to the existing install_plan function.

@@ -162,7 +162,7 @@ def team_identity(workers,memory_count=2):
     if type(memory_count) is not int or memory_count not in (2,3,4):
         raise ValueError('Unsupported diagnostic Memory count')
     ids=[w['pid'] for w in workers]
-    if len(ids)!=3+memory_count or any(type(pid) is not int or pid<=0 for pid in ids) or len(set(ids))!=5:
+    if len(ids)!=3+memory_count or any(type(pid) is not int or pid<=0 for pid in ids) or len(set(ids))!=len(ids):
         raise RuntimeError('Distinct protected text worker processes required')
     if not all(w['alive']() for w in workers):
         raise RuntimeError('A resident worker exited')

@@ -281,4 +281,9 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'main'}),signature)
 
 
+    def test_memory_scaling_diagnostic_scope(self):
+        paths=[scope.ROOT+'deepthort_local/memory_instance_probe.py',scope.ROOT+'tests/test_memory_instance_probe.py']
+        self.assertEqual(scope.select(paths),('focused',sorted({'test_memory_instance_probe.py','test_triad_native_memory.py','test_triad_resident.py'})))
+
+
 if __name__=='__main__':unittest.main()
