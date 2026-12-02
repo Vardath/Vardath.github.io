@@ -2,6 +2,7 @@
 from __future__ import annotations
 from datetime import datetime,timezone
 import time
+import json
 from .flight_recorder import record
 
 MAX_PROMPT=8000
@@ -43,7 +44,8 @@ class ScheduledTasks:
             for col,definition in (('interval_seconds','INTEGER'),('remaining_runs','INTEGER NOT NULL DEFAULT 1'),
                                    ('released_count','INTEGER NOT NULL DEFAULT 0'),
                                    ('calendar_months','INTEGER'),('calendar_anchor_utc','INTEGER'),('cron_expression','TEXT'),
-                                   ('pause_reason','TEXT'),('acknowledged_request_id','INTEGER')):
+                                   ('pause_reason','TEXT'),('acknowledged_request_id','INTEGER'),
+                                   ('original_request','TEXT'),('time_interpretation','TEXT')):
                 if col not in cols:db.execute('ALTER TABLE scheduled_conversations_v1 ADD COLUMN '+col+' '+definition)
             db.execute("UPDATE scheduled_conversations_v1 SET remaining_runs=0,released_count=1 WHERE state='released' AND interval_seconds IS NULL AND calendar_months IS NULL AND cron_expression IS NULL AND released_count=0")
             db.execute("""CREATE TABLE IF NOT EXISTS scheduled_occurrences_v1 (
@@ -55,7 +57,7 @@ class ScheduledTasks:
             db.execute("""CREATE INDEX IF NOT EXISTS scheduled_conversations_due_v1
                 ON scheduled_conversations_v1(project,state,due_utc,id)""")
 
-    def create(self,project,chat_id,prompt,due_utc,*,now=None,user_approved=False,interval_seconds=None,occurrences=1,calendar_months=None,cron_expression=None):
+    def create(self,project,chat_id,prompt,due_utc,*,now=None,user_approved=False,interval_seconds=None,occurrences=1,calendar_months=None,cron_expression=None,original_request=None,time_interpretation=None):
         now=clock(now)
         if user_approved is not True:raise ValueError('Explicit user approval is required')
         if not isinstance(project,str) or not project or not isinstance(chat_id,str) or not chat_id:
@@ -64,6 +66,16 @@ class ScheduledTasks:
             raise ValueError('Enter a nonempty prompt of at most 8000 characters')
         if not valid_time(due_utc) or due_utc<=now:
             raise ValueError('Choose a representable future UTC time')
+        if original_request is not None and (not isinstance(original_request,str) or not original_request.strip() or '\0' in original_request):
+            raise ValueError('Invalid original scheduling request')
+        if time_interpretation is not None:
+            from .intelligence_temporal import checked
+            if not isinstance(time_interpretation,dict):raise ValueError('Invalid scheduling time evidence')
+            try:
+                time_interpretation=checked(time_interpretation['phrase'],time_interpretation['base_utc'],
+                                            time_interpretation['zone'],time_interpretation)
+            except (KeyError,TypeError) as exc:raise ValueError('Invalid scheduling time evidence') from exc
+            if time_interpretation['due_utc']!=due_utc:raise ValueError('Confirmed time does not match schedule due')
         if cron_expression is not None:
             if calendar_months is not None or interval_seconds is not None or not recurring_count(occurrences):
                 raise ValueError('Cron recurrence requires two or more occurrences or indefinite recurrence and no other cadence')
@@ -85,9 +97,10 @@ class ScheduledTasks:
             raise ValueError('Recurring schedules require a representable interval of at least one minute and a finite or indefinite recurrence')
         with self.conversations._db() as db:
             db.execute('BEGIN IMMEDIATE')
-            n=db.execute("""INSERT INTO scheduled_conversations_v1(project,chat_id,prompt,due_utc,created_utc,updated_utc,interval_seconds,remaining_runs,calendar_months,calendar_anchor_utc,cron_expression)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(project,chat_id,prompt,due_utc,now,now,interval_seconds,INDEFINITE if occurrences is None else occurrences,calendar_months,
-                                               due_utc if calendar_months is not None else None,cron_expression)).lastrowid
+            n=db.execute("""INSERT INTO scheduled_conversations_v1(project,chat_id,prompt,due_utc,created_utc,updated_utc,interval_seconds,remaining_runs,calendar_months,calendar_anchor_utc,cron_expression,original_request,time_interpretation)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",(project,chat_id,prompt,due_utc,now,now,interval_seconds,INDEFINITE if occurrences is None else occurrences,calendar_months,
+                                               due_utc if calendar_months is not None else None,cron_expression,original_request,
+                                               json.dumps(time_interpretation,ensure_ascii=False) if time_interpretation else None)).lastrowid
         return n
 
     def rows(self,project,chat_id,*,offset=0):

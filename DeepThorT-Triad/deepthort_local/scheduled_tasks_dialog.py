@@ -1,6 +1,8 @@
 """Explicit user interface for one-time scheduled conversation requests."""
 from __future__ import annotations
 import time
+import re
+import json
 import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
@@ -8,6 +10,67 @@ from .scheduled_tasks import utc_stamp,MAX_DELAY,MIN_INTERVAL,MAX_OCCURRENCES,IN
 
 def remaining_label(value):
     return 'Until cancelled' if value==INDEFINITE else str(value)
+
+def conversation_intent(original):
+    """Recognize explicit scheduling requests, not capability questions."""
+    if not isinstance(original,str):return None
+    text=re.sub(r'^please\s+','',original.strip(),flags=re.I)
+    if not text or text.endswith('?'):return None
+    lead=re.match(r'^(?:schedule(?:\s+a\s+task\s+to)?|set\s+(?:a\s+)?reminder\s+to)\s+(.+)$',text,re.I|re.S)
+    task=lead.group(1) if lead else text
+    if not lead and not re.match(r'^(?:remind\s+me\s+to|check|read|review|send|publish|post|upload|download|fetch|monitor|run|generate|create|update|back\s+up|summari[sz]e|research|email)\b',task,re.I):return None
+    fixed=re.fullmatch(r'(.+?)\s+every\s+([1-9][0-9]*)\s+(minute|hour|day|week)s?(?:\s+starting\s+(.+))?',task,re.I|re.S)
+    if fixed:
+        try:interval=int(fixed[2])*{'minute':60,'hour':3600,'day':86400,'week':604800}[fixed[3].lower()]
+        except ValueError:return None
+        return {'task':fixed[1].strip(),'phrase':fixed[4],'interval_seconds':interval,'wall_clock':None}
+    daily=re.fullmatch(r'(.+?)\s+(every\s+(?:day|morning|evening|night)|daily)(?:\s+at\s+(.+))?',task,re.I|re.S)
+    if daily:return {'task':daily[1].strip(),'phrase':daily[3],'interval_seconds':None,'wall_clock':daily[2].lower()}
+    once=re.fullmatch(r'(.+?)\s+(in\s+[1-9][0-9]*\s+(?:minutes?|hours?|days?|weeks?)|(?:today|tomorrow|tonight)(?:\s+at\s+.+)?|(?:on|for)\s+.+|at\s+.+)',task,re.I|re.S)
+    if once and (lead or re.match(r'^remind\s+me\s+to\b',task,re.I)):
+        return {'task':once[1].strip(),'phrase':re.sub(r'^(?:on|for)\s+','',once[2],flags=re.I),'interval_seconds':None,'wall_clock':None}
+    if lead:return {'task':task,'phrase':None,'interval_seconds':None,'wall_clock':None}
+    return None
+
+def offer_from_chat(app,original):
+    """Save through the existing scheduler, never run the task immediately."""
+    spec=conversation_intent(original)
+    if spec is None:return False
+    if app.attachments or app.imported_spec_source:
+        messagebox.showwarning('Schedule not saved','Scheduling attached/imported files is not supported yet. The composer is unchanged.',parent=app)
+        return True
+    project=app._project_key();chat=app.current_chat
+    if not chat or chat not in {i for i,_ in app.chats.list(project)}:
+        messagebox.showwarning('Schedule unavailable','Open a chat first.',parent=app);return True
+    if spec['wall_clock']:
+        messagebox.showinfo('Local-time recurrence','Daily wall-clock recurrence is not yet available. Use an explicit elapsed interval (e.g. every 24 hours) or the existing UTC cron scheduler. Your request is unchanged.',parent=app)
+        return True
+    base=int(time.time())
+    phrase=spec['phrase']
+    if not phrase:
+        phrase=simpledialog.askstring('First occurrence','When should the first request run?',parent=app)
+        if not phrase:return True
+    zone=simpledialog.askstring('Timezone','Enter local, UTC or an IANA timezone:',initialvalue='local',parent=app)
+    if not zone:return True
+    from .intelligence_temporal import preview
+    try:
+        observed=preview(phrase,base,zone.strip())
+        interval=spec['interval_seconds']
+        duration='Once' if interval is None else f'Every {interval//60} elapsed minutes until cancelled (not a local wall-clock rule)'
+        if not messagebox.askyesno('Confirm schedule',
+            f"Request: {spec['task']}\nFirst due: {observed['local_iso']} ({observed['zone']})\nUTC: {utc_stamp(observed['due_utc'])}\n{duration}\n\nSave this conversation schedule? No tool or build execution is approved.",parent=app):return True
+        if app._project_key()!=project or app.current_chat!=chat:
+            raise ValueError('Workspace changed; retry in the intended chat')
+        ident=app.scheduled_tasks.create(project,chat,spec['task'],observed['due_utc'],user_approved=True,
+            interval_seconds=interval,occurrences=None if interval is not None else 1,
+            original_request=original,time_interpretation=observed)
+    except (ValueError,OSError,RuntimeError) as exc:
+        messagebox.showwarning('Schedule not saved',str(exc),parent=app);return True
+    app.input.delete('1.0','end')
+    app._clear_imported_specification()
+    app._log(f'Scheduled conversation #{ident} saved; no executable job queued.')
+    app.status.set(f'Schedule #{ident} saved. First due: {utc_stamp(observed["due_utc"])}')
+    return True
 
 def show(app):
     project=app._project_key();chat=app.current_chat
@@ -45,6 +108,10 @@ def show(app):
         if row:
             details.insert('1.0',row['prompt'])
             if row['pause_reason']:details.insert('end','\n\nPaused: '+row['pause_reason'].replace('_',' '))
+            if row['original_request']:details.insert('end','\n\nOriginal scheduling request: '+row['original_request'])
+            if row['time_interpretation']:
+                observed=json.loads(row['time_interpretation'])
+                details.insert('end',f"\nOriginal confirmed time: {observed['local_iso']} ({observed['zone']}) — {observed['phrase']}")
             if row['interval_seconds']:
                 details.insert('end',f"\n\nCadence: {row['interval_seconds']//60} minutes; admitted: {row['released_count']}; remaining: {remaining_label(row['remaining_runs'])}.")
             if row['calendar_months'] is not None:
@@ -123,7 +190,7 @@ def show(app):
         if not messagebox.askyesno('Confirm schedule',
             f'{local_preview}First due: {utc_stamp(due)}\n{cadence}\n\nSubmit this exact conversation request when dispatch is available?\n\n{prompt}\n\nNo build or tool execution is approved.',parent=dialog):return
         try:
-            store.create(project,chat,prompt,due,user_approved=True,interval_seconds=interval,occurrences=occurrences,calendar_months=months,cron_expression=expression)
+            store.create(project,chat,prompt,due,user_approved=True,interval_seconds=interval,occurrences=occurrences,calendar_months=months,cron_expression=expression,time_interpretation=interpretation)
             refresh()
         except (ValueError,OSError) as exc:messagebox.showwarning('Schedule not saved',str(exc),parent=dialog)
     def cancel():

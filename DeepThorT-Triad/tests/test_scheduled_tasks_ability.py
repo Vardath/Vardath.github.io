@@ -76,3 +76,56 @@ class ScheduleTests(unittest.TestCase):
         target=self.create(chat='open',due=300)
         receipt=self.s.release_due('p',['open'],now=400,enabled=True)
         self.assertEqual(receipt['schedule_id'],target)
+
+
+    def test_conversational_intent_keeps_task_and_timing_separate(self):
+        from deepthort_local.scheduled_tasks_dialog import conversation_intent
+        self.assertEqual(conversation_intent('Check my email every 2 hours starting tomorrow at 9 AM'),
+            {'task':'Check my email','phrase':'tomorrow at 9 AM','interval_seconds':7200,'wall_clock':None})
+        self.assertEqual(conversation_intent('Schedule review the report for tomorrow at 9 AM')['phrase'],'tomorrow at 9 AM')
+        self.assertEqual(conversation_intent('Check my email every morning')['wall_clock'],'every morning')
+        self.assertIsNone(conversation_intent('Can you check my email every morning?'))
+        self.assertIsNone(conversation_intent('Explain how to check email every day'))
+        self.assertIsNone(conversation_intent('Check my email'))
+
+    def test_original_request_and_time_evidence_persist_and_match(self):
+        import json
+        from deepthort_local.intelligence_calendar import parse_utc_due
+        now=parse_utc_due('2026-12-01 00:00');due=parse_utc_due('2026-12-01 23:00')
+        observed={'due_utc':due,'local_iso':'2026-12-02T09:00:00+10:00',
+                  'zone':'Australia/Brisbane','base_utc':now,'phrase':'tomorrow at 9 AM'}
+        original='Schedule check email for tomorrow at 9 AM'
+        ident=self.s.create('p','c','check email',due,now=now,user_approved=True,
+                            original_request=original,time_interpretation=observed)
+        recovered=ScheduledTasks(ConversationStore(self.path))
+        row=recovered.rows('p','c')[0]
+        self.assertEqual(row['id'],ident)
+        self.assertEqual(row['original_request'],original)
+        self.assertEqual(json.loads(row['time_interpretation']),observed)
+        with self.assertRaises(ValueError):
+            self.s.create('p','c','wrong',due+60,now=now,user_approved=True,time_interpretation=observed)
+
+    def test_conversational_schedule_confirmed_and_cancelled(self):
+        from unittest.mock import Mock,patch
+        from deepthort_local.scheduled_tasks_dialog import offer_from_chat
+        app=Mock();app.attachments=[];app.imported_spec_source=None
+        app._project_key.return_value='p';app.current_chat='c';app.chats.list.return_value=[('c','Chat')]
+        app.scheduled_tasks=self.s
+        observed={'due_utc':200,'local_iso':'1970-01-01T00:03:20+00:00','zone':'UTC','base_utc':100,'phrase':'in 100 seconds'}
+        with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=100), \
+             patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',side_effect=['in 100 seconds','UTC']), \
+             patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+             patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=False):
+            self.assertTrue(offer_from_chat(app,'Schedule check my report'))
+        self.assertEqual(self.s.rows('p','c'),[]);app.input.delete.assert_not_called()
+        with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=100), \
+             patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',return_value='UTC'), \
+             patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+             patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=100), \
+             patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=True):
+            self.assertTrue(offer_from_chat(app,'Check my report every 2 hours starting in 100 seconds'))
+        row=self.s.rows('p','c')[0]
+        self.assertEqual(row['prompt'],'Check my report')
+        self.assertEqual(row['interval_seconds'],7200)
+        self.assertEqual(row['remaining_runs'],-1)
+        app.input.delete.assert_called_once_with('1.0','end')
