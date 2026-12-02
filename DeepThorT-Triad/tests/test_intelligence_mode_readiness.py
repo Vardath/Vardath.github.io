@@ -80,3 +80,22 @@ class IndependentReadinessTests(unittest.TestCase):
         with installation_guard(self.root):
             self.assertEqual(path.stat().st_size,len(b'existing lock contents'))
         self.assertEqual(path.read_bytes(),b'existing lock contents')
+
+
+    def test_intelligence_reinstall_invalidates_scoped_receipts_before_pip(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_plugins import install
+        from deepthort_local.triad_profiles import runtime_path
+        exe=runtime_path(self.root)
+        exe.parent.mkdir(parents=True,exist_ok=True)
+        exe.touch()
+        self.ensure()
+        marker=self.root/'runtime/intelligence-verified.json'
+        marker.write_text('old')
+        def fail(*args,**kwargs):
+            self.assertFalse(marker.exists())
+            self.assertIsNone(load(self.root,self.mode))
+            raise OSError('pip failed')
+        with patch('deepthort_local.triad_job.verify_root_cap'):
+            with self.assertRaisesRegex(OSError,'pip failed'):install(self.root,run=fail)
+        self.assertIsNone(load(self.root,self.mode))
