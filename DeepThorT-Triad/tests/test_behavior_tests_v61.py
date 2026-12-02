@@ -51,9 +51,18 @@ class BehaviorTests(unittest.TestCase):
             self.assertEqual(validate('test_market.py',property_source),['T.test_cost'])
 
     def test_sentinel_behavior_review_has_distinct_prompt(self):
-        c=Mock();c._run.return_value='REJECT\nTest does not check balance'
+        c=Mock();c._run.return_value='{"verdict":"REJECT","reason":"Test does not check balance"}'
         result=inspect_proposal(c,None,original='Purchasing deducts the cost from balance.',project='.',
              session='test',focus='market behavior',proposal=GOOD,kind='behavior_test')
         self.assertFalse(result['accepted'])
-        self.assertIn('assertions distinguish required outcomes',c._run.call_args.kwargs['prompt'])
+        self.assertEqual(result['verdict'],'REJECT')
+        self.assertEqual(result['response_format'],'json')
+        self.assertIn('Test does not check balance',result['reason'])
+        prompt=c._run.call_args.kwargs['prompt']
+        self.assertIn('skip the real implementation',prompt)
+        self.assertIn('self-fulfilling expected values',prompt)
+        self.assertIn('distinguish correct behaviour from incorrect behaviour',prompt)
+        self.assertIn('Purchasing deducts the cost from balance.',prompt)
+        self.assertIn(GOOD,prompt)
+        self.assertFalse(result['verified'])
 if __name__=='__main__':unittest.main()
