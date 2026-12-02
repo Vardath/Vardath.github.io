@@ -177,6 +177,12 @@ def inner(report_path):
             exercise('--browser-form-replay',target,lambda r:browser_result(r,len(ROWS)))
         progress(report_path,'google-consumer-and-lock',completed=sorted(timings))
         require(listing_path({'folder_id':'root','limit':7})[1]=='google_discovery_verified','Google consumer skipped independent route')
+        from deepthort_local.symbolic_reasoning import cycle_evidence
+        conflict=cycle_evidence({'A':('B',),'B':('A',)},root=ROOT)
+        require('Z3 identified contradictory declared precedence:' in conflict,
+                'Z3 consumer skipped independent route')
+        require(cycle_evidence({'A':(), 'B':('A',)},root=ROOT)=='',
+                'Z3 consumer reported a conflict for an acyclic graph')
         try:invoke('--unknown-mode',{})
         except ValueError as error:require('Unknown intelligence operation' in str(error),'Unexpected unknown-mode error')
         else:raise RuntimeError('Unknown mode was accepted')

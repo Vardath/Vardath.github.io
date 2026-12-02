@@ -99,6 +99,63 @@ class IntelligenceEvaluationTests(unittest.TestCase):
             proc.stdout='{"status":"inconsistent","conflicting_requirements":["unknown"]}'
             self.assertEqual(cycle_evidence(graph,run=run),'')
 
+    def test_z3_cycle_consumer_uses_independent_dispatch_without_aggregate(self):
+        from pathlib import Path
+        import tempfile
+        graph={'A':('B',),'B':('A',)}
+        proc=Mock(stdout='{"status":"inconsistent","conflicting_requirements":["R0","R1"]}')
+        run=Mock(return_value=proc)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            from deepthort_local.triad_profiles import runtime_path
+            exe=runtime_path(root)
+            exe.parent.mkdir(parents=True)
+            exe.touch()
+            with patch('deepthort_local.intelligence_plugins.installed',return_value=False):
+                self.assertIn('Z3 identified',cycle_evidence(graph,root=root,run=run))
+                self.assertEqual(run.call_args.args[0][-2:],['--independent-mode','--symbolic'])
+                proc.stdout='{"status":"inconsistent","conflicting_requirements":["R0"]}'
+                self.assertEqual(cycle_evidence(graph,root=root,run=run),'')
+                run.side_effect=OSError('native unavailable')
+                self.assertEqual(cycle_evidence(graph,root=root,run=run),'')
+
+    def test_browser_consumer_attempts_independent_dispatch_and_preserves_fallback(self):
+        from contextlib import contextmanager
+        from pathlib import Path
+        from deepthort_local import browser_automation as browser
+        rows=[{'name':'title','value':'literal'}]
+        calls=[]
+        @contextmanager
+        def connection(plan,directory,*,yield_endpoint=False):
+            calls.append(yield_endpoint)
+            yield (12345,'/fixture') if yield_endpoint else object()
+        receipt={'backend':'playwright','controls_filled':1,'dom_values_verified':True,
+                 'submitted':False,'accessible_labels_verified':True,'native_browser_input_used':True,
+                 'live_website_filled':False,'external_site_tested':False}
+        with patch.object(browser,'validate',return_value=({'browser':'edge'},Path('result.json'),rows)), \\
+             patch.object(browser,'native_connection',connection), \\
+             patch.object(browser.guard,'publish',return_value='digest') as publish, \\
+             patch('deepthort_local.triad_profiles.runtime_path') as runtime, \\
+             patch('deepthort_local.intelligence_plugins.installed',return_value=False), \\
+             patch('deepthort_local.intelligence_runtime.invoke',return_value=receipt) as invoke, \\
+             patch.object(browser,'replay',return_value={'controls_filled':1,'dom_values_verified':True,'submitted':False}) as replay:
+            import json
+            runtime.return_value.is_file.return_value=True
+            self.assertEqual(browser.execute('.',{'output':'result.json'})['controls_filled'],1)
+            self.assertEqual(invoke.call_args.args[0],'--browser-form-replay')
+            self.assertEqual(calls,[True])
+            replay.assert_not_called()
+            self.assertEqual(json.loads(publish.call_args.args[0])['backend'],'playwright')
+            invoke.return_value=dict(receipt,submitted=True)
+            browser.execute('.',{'output':'result.json'})
+            self.assertEqual(calls,[True,True,False])
+            self.assertEqual(json.loads(publish.call_args.args[0])['backend'],'cdp')
+            runtime.return_value.is_file.return_value=False
+            invoke.reset_mock()
+            browser.execute('.',{'output':'result.json'})
+            invoke.assert_not_called()
+            self.assertEqual(calls[-1],False)
+
     def test_gemma_evaluation_uses_creative_revision_and_exact_amendment(self):
         import json
         from deepthort_local.creative_profile import REVISION

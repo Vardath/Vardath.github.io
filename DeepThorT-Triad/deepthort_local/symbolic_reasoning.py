@@ -38,25 +38,19 @@ def cycle_evidence(graph,*,root=None,run=None):
     """Ask the installed private-runtime Z3 solver only after a detected cycle."""
     import json
     import subprocess
-    from .triad_profiles import ROOT,runtime_path
-    from .intelligence_plugins import installed
+    from .triad_profiles import ROOT
+    from .intelligence_runtime import invoke
     from pathlib import Path
     root=Path(root or ROOT)
-    if not installed(root) or len(graph)>1000:return ''
+    if len(graph)>1000:return ''
     edges=[(f'R{i}',before,after) for i,(before,after) in enumerate(
         (before,after) for after,dependencies in graph.items() for before in dependencies)]
     if not edges or len(edges)>10000:return ''
     try:
-        # The desktop is already running under the shared root cap. Verify it
-        # before starting the private interpreter; no global Python dependency.
-        if run is None:
-            from .triad_job import verify_root_cap
-            verify_root_cap()
-            run=subprocess.run
-        result=run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),'--symbolic'],
-            input=json.dumps({'tasks':list(graph),'requirements':edges}),text=True,
-            capture_output=True,cwd=root,timeout=15,check=True)
-        value=json.loads(result.stdout)
+        # Use the common capped dispatch, including independent readiness
+        # when the unrelated aggregate installation receipt is absent.
+        value=invoke('--symbolic',{'tasks':list(graph),'requirements':edges},
+                     root=root,run=run,timeout=15)
         labels=value.get('conflicting_requirements')
         mapping={r:(before,after) for r,before,after in edges}
         if value.get('status')!='inconsistent' or not isinstance(labels,list) or not labels or any(x not in mapping for x in labels):return ''
