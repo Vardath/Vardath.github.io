@@ -57,7 +57,7 @@ INTELLIGENCE_TESTS=frozenset({
     'test_memory_governor_v21.py','test_core_deliberation_v64.py'})
 INTELLIGENCE_PATHS={ROOT+x for x in (
     'requirements-intelligence.txt','intelligence_library_probe.py','download_model.py',
-    'ci_installed_integrity.py','deepthort_local/intelligence_installed_integrity.py',
+    'ci_installed_integrity.py','ci_pyagrum_record.py','deepthort_local/intelligence_installed_integrity.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_dspy.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py','deepthort_local/intelligence_wordnet.py','deepthort_local/intelligence_word_senses.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
@@ -72,6 +72,7 @@ INTELLIGENCE_PATHS={ROOT+x for x in (
 for path in INTELLIGENCE_PATHS:
     if path!=ROOT+'download_model.py':MAPPING[path]=INTELLIGENCE_TESTS
 MAPPING[ROOT+'ci_installed_integrity.py']=frozenset({'test_intelligence_installed_integrity.py','test_ci_scope.py'})
+MAPPING[ROOT+'ci_pyagrum_record.py']=frozenset({'test_ci_pyagrum_record.py','test_intelligence_installed_integrity.py'})
 # Narrow direct implementations retain tests of their actual host consumers.
 for name,tests in {
     'intelligence_evaluation':('test_intelligence_evaluation_ability.py',),

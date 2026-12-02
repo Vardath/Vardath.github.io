@@ -329,4 +329,10 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'main'}),signature)
 
 
+    def test_pyagrum_record_comparison_scope(self):
+        paths=[scope.ROOT+'ci_pyagrum_record.py',scope.ROOT+'tests/test_ci_pyagrum_record.py']
+        self.assertEqual(scope.select(paths),('focused',['test_ci_pyagrum_record.py','test_intelligence_installed_integrity.py']))
+        self.assertTrue(scope.intelligence_required(paths))
+
+
 if __name__=='__main__':unittest.main()
