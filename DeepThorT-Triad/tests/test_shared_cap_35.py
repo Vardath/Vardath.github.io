@@ -77,3 +77,48 @@ class AutomaticResourceTests(unittest.TestCase):
             percent=85,ram_percent=65,observe=observe,cpu_policy=policy),0)
         self.assertEqual(seen[0],8500)
         self.assertIn(5000,seen)
+
+
+    @unittest.skipUnless(__import__('os').name=='nt','Native Windows Job Object')
+    def test_nested_cleanup_terminates_grandchild_before_return(self):
+        import tempfile,sys
+        from pathlib import Path
+        from deepthort_local.win_cpu_cap import run_capped
+        root=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            stage=Path(tmp)
+            # Real child and descendant; no model weights or remote access.
+            script=stage/'verify_cleanup.py'
+            script.write_text(
+                "import sys, time, ctypes, subprocess\n"
+                "from pathlib import Path\n"
+                "from ctypes import wintypes\n"
+                "sys.path.insert(0,"+repr(str(root))+")\n"
+                "from deepthort_local.triad_job import child_server, kernel, fn\n"
+                "stage=Path(__file__).parent\n"
+                "launch='import subprocess,sys,time; p=subprocess.Popen([sys.executable,\\\"-c\\\",\\\"import time;time.sleep(120)\\\"]); print(p.pid,flush=True); time.sleep(120)'\n"
+                "log=stage/'nested.log'\n"
+                "k=kernel(); H=wintypes.HANDLE; D=wintypes.DWORD\n"
+                "op=fn(k,'OpenProcess',[D,wintypes.BOOL,D],H)\n"
+                "wait=fn(k,'WaitForSingleObject',[H,D],D)\n"
+                "close=fn(k,'CloseHandle',[H],wintypes.BOOL)\n"
+                "handle=None\n"
+                "try:\n"
+                "    with child_server([sys.executable,'-c',launch],stage,log) as (pid,alive):\n"
+                "        deadline=time.monotonic()+20\n"
+                "        while time.monotonic()<deadline:\n"
+                "            rows=log.read_text('utf-8',errors='replace').splitlines()\n"
+                "            if rows and rows[0].isdigit():break\n"
+                "            if not alive():raise RuntimeError('Child exited before descendant launch')\n"
+                "            time.sleep(.05)\n"
+                "        else:raise RuntimeError('Missing descendant PID')\n"
+                "        grandchild=int(rows[0])\n"
+                "        assert alive.member(grandchild)\n"
+                "        handle=op(0x00100000,False,grandchild)\n"
+                "        assert handle and wait(handle,0)==258\n"
+                "    assert wait(handle,0)==0, 'Descendant remained active after context exit'\n"
+                "finally:\n"
+                "    if handle:close(handle)\n"
+                "(stage/'verified').write_text('passed')\n",encoding='utf-8')
+            self.assertEqual(run_capped([sys.executable,str(script)],cwd=str(root)),0)
+            self.assertEqual((stage/'verified').read_text(),'passed')
