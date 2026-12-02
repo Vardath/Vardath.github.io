@@ -262,8 +262,10 @@ def resource_simulation(spec):
     return {'kind':'resource_simulation','library':'SimPy','result':result}
 
 def unit_conversion(spec):
-    if not isinstance(spec,dict) or set(spec)!={'value','source','target'}:
-        raise ValueError('Expected rational value and source/target units')
+    if (not isinstance(spec,dict) or not {'value','source','target'}<=set(spec)
+            or set(spec)-{'value','source','target','uncertainty'}
+            or ('uncertainty' in spec and not isinstance(spec['uncertainty'],str))):
+        raise ValueError('Expected rational value, source/target units and optional rational absolute uncertainty')
     from deepthort_local.intelligence_units import verified
     return {'kind':'unit_conversion','result':verified(**spec)}
 
@@ -295,7 +297,8 @@ def checked(spec):
     resource_simulation: capacity (positive integer), jobs with unique name,
     arrival (nonnegative integer), duration (positive integer), FIFO model.
     unit_conversion: value (exact rational string), source and target unit IDs;
-    SI, common imperial, compound speed/area/volume and absolute/delta temperature.
+    SI, common imperial, compound speed/area/volume and absolute/delta temperature;
+    optional uncertainty is a nonnegative exact absolute uncertainty in the source unit.
     No arbitrary code or assumed truth.
     """
     calculate(spec);return spec
