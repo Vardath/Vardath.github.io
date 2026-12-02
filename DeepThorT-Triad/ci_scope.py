@@ -491,7 +491,31 @@ def desktop_dependency_only(base,head):
         return before is not None and before==after
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=()):
+SCHEDULE_DISPATCH_TESTS=frozenset({'test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py',
+    'test_queue_auto_dispatch.py','test_conversation_workflow.py'})
+
+def desktop_schedule_signature(source):
+    # Only the existing due-admission block may differ, not the dispatcher,
+    # resource gate, execution handlers or surrounding queue policy.
+    start='                    self._last_schedule_check=now\n'
+    end='                incoming=self.delegations.next_foreground(priority=view)\n'
+    if source.count(start)!=1 or source.count(end)!=1:return None
+    i=source.index(start)+len(start);j=source.index(end)
+    if j<i:return None
+    ast.parse(source)
+    return source[:i]+'<exact-due-admission-region>\n'+source[j:]
+
+def desktop_schedule_only(base,head):
+    try:
+        def read(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_schedule_signature(read(base))
+        new=desktop_schedule_signature(read(head))
+        return old is not None and old==new
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
+def select(paths,*,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=()):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -507,6 +531,8 @@ def select(paths,*,desktop_dependencies=False,desktop_planning=False,desktop_ope
             selected.update(ROADMAP_AUTHORITY_TESTS)
         elif path in PRODUCTION_PATHS or (path==ROOT+'desktop_app.py' and desktop_production):
             selected.update(PRODUCTION_TESTS)
+        elif path==ROOT+'desktop_app.py' and desktop_schedule:
+            selected.update(SCHEDULE_DISPATCH_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_dependencies:
             selected.update(DEPENDENCY_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_chat:
@@ -568,7 +594,7 @@ def changed_paths(base,head):
 def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,desktop_dependencies=desktop and desktop_dependency_only(base,head),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+    return select(paths,desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and desktop_dependency_only(base,head),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
         mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),

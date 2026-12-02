@@ -7277,13 +7277,17 @@ class DeepThorTDesktop(tk.Tk):
                 if (not self._quitting and not self._explicit_model_stop
                         and not self.janus.status().get('paused') and now-getattr(self,'_last_schedule_check',-60)>=5):
                     self._last_schedule_check=now
-                    project=self._project_key()
-                    open_chats=[i for i,_ in self.chats.list(project)]
-                    released=self.scheduled_tasks.release_due(project,open_chats,enabled=True)
+                    released=self.scheduled_tasks.release_across_projects(
+                        self.chats,view,self._storage_ready,enabled=True)
                     if released:
                         self._log(f"Scheduled request #{released['schedule_id']} released as conversation #{released['request_id']}.")
-                        if released['chat_id']==self.current_chat:self._reload_chat()
+                        if released['project']==self._project_key() and released['chat_id']==self.current_chat:self._reload_chat()
+                        # Sync newly admitted scopes before existing priority dispatch.
+                        self._project_queue_rows()
+                        view=self._queue_view()
                     else:
+                        project=self._project_key()
+                        open_chats=[i for i,_ in self.chats.list(project)]
                         event=self.event_triggers.release(project,open_chats,enabled=True)
                         if event:
                             self._log(f"Event trigger #{event['trigger_id']} released conversation #{event['request_id']}.")

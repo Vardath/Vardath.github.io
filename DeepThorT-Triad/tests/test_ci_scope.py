@@ -6,6 +6,19 @@ import ci_scope as scope
 
 
 class VerificationScopeTests(unittest.TestCase):
+    def test_due_admission_only_is_focused(self):
+        path=scope.ROOT+'desktop_app.py'
+        source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text('utf-8')
+        original=scope.desktop_schedule_signature(source)
+        self.assertIsNotNone(original)
+        changed=source.replace('self._last_schedule_check=now\n','self._last_schedule_check=now\n                    pass\n',1)
+        self.assertNotEqual(source,changed)
+        self.assertEqual(original,scope.desktop_schedule_signature(changed))
+        self.assertNotEqual(original,scope.desktop_schedule_signature(changed+'\nUNRELATED=1\n'))
+        self.assertEqual(scope.select([path],desktop_schedule=True),
+                         ('focused',sorted(scope.SCHEDULE_DISPATCH_TESTS)))
+        self.assertEqual(scope.select([path]),('full',[]))
+
     def test_documentation_only_needs_no_runtime_tests(self):
         self.assertEqual(scope.select([scope.ROOT+'RESTRICTION_REMOVAL_PROGRESS.md']),('docs',[]))
         self.assertEqual(scope.select([scope.ROOT+'NECESSARY_REGISTER.md',
