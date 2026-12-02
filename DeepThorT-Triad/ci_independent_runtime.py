@@ -105,6 +105,20 @@ def inner(report_path):
             ('--predicate-counterexample',{'source':WEAK},counterexample_result),
             ('--symbolic-counterexample',{'source':WEAK},counterexample_result),
         ])
+        from deepthort_local.intelligence_numerical import compare as compare_numerical
+        from deepthort_local.intelligence_sequential_drift import checked as check_drift
+        from deepthort_local.intelligence_resource_optimization import checked as check_optimization
+        optimization_jobs=[{'name':'A','arrival':0,'duration':2},{'name':'B','arrival':0,'duration':2},
+                           {'name':'C','arrival':0,'duration':8}]
+        def optimization_result(result):
+            observed=check_optimization(2,optimization_jobs,result)
+            return observed['status']=='optimal' and observed['schedule']['finish']==8 and observed['fifo_finish']==10
+        cases.extend([
+            ('--scientific-linear-check',{'matrix':[['2','1'],['1','-1']],'rhs':['7','2']},lambda r:compare_numerical(['3','1'],r)=='verified'),
+            ('--change-points',{'values':['0']*12+['10']*12,'spec':{'count':1,'min_segment':4}},lambda r:r=={'points':[12]}),
+            ('--sequential-drift',{'values':['0']*256+['1']*256,'spec':{'delta':'1/500'}},lambda r:bool(check_drift(r,512)) and all(256<i<=512 for i in r['signals'])),
+            ('--resource-optimization',{'capacity':2,'jobs':optimization_jobs},optimization_result),
+        ])
         timings={}
         for mode,data,check in cases:
             path=receipt_path(ROOT,mode)
