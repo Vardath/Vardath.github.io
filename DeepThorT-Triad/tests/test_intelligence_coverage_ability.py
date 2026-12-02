@@ -107,3 +107,32 @@ class MutationPreparationTests(unittest.TestCase):
             run_fixture(run=fails,check_version=lambda name:'3.9.0')
         self.assertIn('partial output',str(caught.exception))
         self.assertIn('child stalled',str(caught.exception))
+
+
+class ProjectMutationPreparationTests(unittest.TestCase):
+    def test_reviewed_standalone_project_mutation_preserves_inputs_and_counts(self):
+        from types import SimpleNamespace
+        from deepthort_local.intelligence_mutation import run_project
+        calls=[]
+        def run(args,**kw):
+            root=kw['cwd'];calls.append(root)
+            self.assertEqual((root/'arithmetic.py').read_bytes(),b'def add(a,b): return a+b\n')
+            self.assertIn('arithmetic.py',(root/'pyproject.toml').read_text('utf-8'))
+            self.assertEqual(kw['env']['PYTEST_DISABLE_PLUGIN_AUTOLOAD'],'1')
+            self.assertEqual(args[-2:],['results','--all=true'] if len(calls)==2 else ['--max-children','1'])
+            return SimpleNamespace(stdout='arithmetic.x_add__mutmut_1: killed\narithmetic.x_add__mutmut_2: survived\n' if len(calls)==2 else '')
+        report=run_project('arithmetic.py','def add(a,b): return a+b\n',
+                           {'test_arithmetic.py':'from arithmetic import add\ndef test_add(): assert add(1,2)==3\n'},
+                           run=run,check_version=lambda name:'3.9.0')
+        self.assertEqual(report['mutation_score'],0.5)
+        self.assertTrue(report['all_mutants_decided'])
+        self.assertFalse(report['complete_project_verified'])
+        self.assertFalse(calls[0].exists())
+
+    def test_project_mutation_rejects_unreviewed_module_and_invalid_results(self):
+        from deepthort_local.intelligence_mutation import project_inputs,parse_project_results
+        for source in ('../sample.py','pkg/sample.py','conftest.py','test_sample.py'):
+            with self.assertRaises(ValueError):project_inputs(source,{'test_sample.py':'pass'})
+        for output in ('other.x_f__mutmut_1: killed','sample.x_f__mutmut_1: fabricated',
+                       'sample.x_f__mutmut_1: killed\nsample.x_f__mutmut_1: survived'):
+            with self.assertRaises(ValueError):parse_project_results(output,'sample')
