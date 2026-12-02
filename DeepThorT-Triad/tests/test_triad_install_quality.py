@@ -41,7 +41,7 @@ class ModelSmokeLeaseTests(unittest.TestCase):
             exe=triad_profiles.runtime_path(root)
             exe.parent.mkdir(parents=True)
             exe.touch()
-            (root/'runtime/openvino-verified.json').write_text(json.dumps({'version':RUNTIME_VERSION}))
+            (root/'runtime/openvino-verified.json').write_text(json.dumps({'version':RUNTIME_VERSION,'installation_generation':'a'*32}))
             base=triad_profiles.model_path('memory',root)
             receipt=base/'native-smoke.json'
             manifest={'repo':triad_profiles.MEMORY_PROFILE[1],'revision':triad_profiles.MEMORY_PROFILE[2],'files':{}}
@@ -78,6 +78,8 @@ class ModelSmokeLeaseTests(unittest.TestCase):
                 installer.main()
             self.assertEqual(events,['manifest','launch','cleanup','read','publish'])
             self.assertEqual(json.loads(receipt.read_text())['runtime'],RUNTIME_VERSION)
+            self.assertEqual(json.loads(receipt.read_text())['runtime_installation_generation'],'a'*32)
+            self.assertEqual(triad_profiles.smoke_generation_status('memory',root),'current')
             with installation_guard(root):pass
 
     def test_smoke_contention_prevents_receipt_publication_and_launch(self):
@@ -101,3 +103,33 @@ class ModelSmokeLeaseTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError,'busy'):installer.main()
                 child.assert_not_called()
                 publish.assert_not_called()
+
+
+    def test_runtime_generation_classifies_historical_without_blocking_checkpoint(self):
+        from deepthort_local import triad_profiles as profiles
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            exe=profiles.runtime_path(root)
+            exe.parent.mkdir(parents=True);exe.touch()
+            marker=root/'runtime/openvino-verified.json'
+            marker.write_text(json.dumps({'version':RUNTIME_VERSION,'installation_generation':'a'*32}))
+            base=model_path('janus',root);base.mkdir(parents=True)
+            receipt=base/'native-smoke.json'
+            record={'role':'janus','repo':PROFILES['janus'][1],'revision':PROFILES['janus'][2],
+                    'runtime':RUNTIME_VERSION,'native_generation':'passed','exact_arithmetic_reply':'failed'}
+            def write():receipt.write_text(json.dumps(record))
+            write()
+            self.assertEqual(profiles.smoke_generation_status('janus',root),'legacy_unbound')
+            self.assertTrue(smoke_verified('janus',root))
+            record['runtime_installation_generation']='a'*32;write()
+            self.assertEqual(profiles.smoke_generation_status('janus',root),'current')
+            marker.write_text(json.dumps({'version':RUNTIME_VERSION,'installation_generation':'b'*32}))
+            self.assertEqual(profiles.smoke_generation_status('janus',root),'historical')
+            self.assertTrue(smoke_verified('janus',root))
+            record['runtime_installation_generation']='invalid';write()
+            self.assertEqual(profiles.smoke_generation_status('janus',root),'unverified')
+            record['runtime_installation_generation']='a'*32;write()
+            marker.write_text(json.dumps({'version':RUNTIME_VERSION}))
+            self.assertEqual(profiles.smoke_generation_status('janus',root),'runtime_unbound')
+            exe.unlink()
+            self.assertEqual(profiles.smoke_generation_status('janus',root),'runtime_unverified')

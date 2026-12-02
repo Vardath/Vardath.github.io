@@ -58,6 +58,26 @@ def smoke_verified(role,root=ROOT):
             and record.get('native_generation')=='passed'
             and record.get('exact_arithmetic_reply') in ('passed','failed'))
 
+def smoke_generation_status(role,root=ROOT):
+    """Distinguish historical installation evidence from current runtime evidence.
+
+    This is diagnostic provenance, not a replacement for actual worker startup
+    and not an extra admission requirement for existing checkpoint receipts.
+    """
+    try:
+        if not smoke_verified(role,root):return 'unverified'
+        marker=json.loads((Path(root)/'runtime/openvino-verified.json').read_text('utf-8'))
+        if marker.get('version')!=RUNTIME_VERSION or not runtime_path(root).is_file():
+            return 'runtime_unverified'
+        record=json.loads((model_path(role,root)/'native-smoke.json').read_text('utf-8'))
+        observed=record.get('runtime_installation_generation')
+        current=marker.get('installation_generation')
+        if observed is None:return 'legacy_unbound'
+        if not isinstance(observed,str) or not re.fullmatch(r'[0-9a-f]{32}',observed):return 'unverified'
+        if not isinstance(current,str) or not re.fullmatch(r'[0-9a-f]{32}',current):return 'runtime_unbound'
+        return 'current' if observed==current else 'historical'
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):return 'unverified'
+
 def ready(root=ROOT):
     try:
         marker=json.loads((Path(root)/'runtime/openvino-verified.json').read_text(encoding='utf-8'))
