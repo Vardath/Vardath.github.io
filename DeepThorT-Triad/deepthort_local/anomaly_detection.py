@@ -74,7 +74,7 @@ def analyze(raw,s):
         from deepthort_local.intelligence_change_points import observe
         result['change_points']={**observe(values,s['change_points']),
             'requested':dict(s['change_points']),'method':'ruptures Binseg L2',
-            'scope':'Offline fixed-count candidate segmentation of ordered complete CSV rows; not proof of change or causation.'}
+            'scope':'Offline candidate segmentation of ordered complete CSV rows; optional minimum gain fraction filters original fixed-count candidates against whole-series exact L2 error. Not proof of change or causation.'}
     if 'sequential_drift' in s:
         from deepthort_local.intelligence_sequential_drift import observe
         result['sequential_drift']={**observe(values,s['sequential_drift']),
