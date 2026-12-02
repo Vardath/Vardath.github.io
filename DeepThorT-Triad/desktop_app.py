@@ -3946,6 +3946,8 @@ class DeepThorTDesktop(tk.Tk):
             self._amend_project_specification()
             return
         if mode=='chat':
+            from deepthort_local.scheduled_tasks_dialog import offer_from_chat
+            if offer_from_chat(self,prompt):return
             from deepthort_local.chat_action_router import resolve,actions,needs_typed_preparation,is_video_production_request
             if prompt.strip().casefold() in ('/actions','what functions can you invoke','list available actions'):
                 ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt)
