@@ -371,6 +371,8 @@ def smoke():
             ([['0','1'],['1','0']],['5','2'],['2','5']),
             ([['3']],['1'],['1/3'])):
         assert numerical_compare(expected,numerical_solve(matrix,rhs))=='verified'
+    sensitive=numerical_solve([['1','0'],['0','1/1000000000000']],['1','1/1000000000000'])
+    assert numerical_compare(['1','1'],sensitive)=='ill_conditioned' and sensitive['condition_number_2']>=1e11
     from deepthort_local.intelligence_change_points import solve as change_solve
     assert change_solve(['0']*12+['10']*12,{'count':1,'min_segment':4})=={'points':[12]}
     assert change_solve(['5']*24,{'count':1,'min_segment':4})=={'points':[]}
