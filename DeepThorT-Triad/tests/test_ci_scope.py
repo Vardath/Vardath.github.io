@@ -130,6 +130,20 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select(paths+[scope.ROOT+'triad_openvino_worker.py'],
                          chat_discovery=True,install_plan=True),('full',[]))
 
+    def test_project_coverage_runner_scope_is_focused(self):
+        paths=[scope.ROOT+'deepthort_local/integration_suite.py']
+        self.assertEqual(scope.select(paths),('focused',sorted({
+            'test_integration_suite_ability.py','test_test_coverage_ability.py','test_performance_profile_ability.py'})))
+        paths += [scope.ROOT+'tests/test_test_coverage_ability.py',scope.ROOT+'desktop_app.py',
+                  scope.ROOT+'install_desktop_dependencies.py',scope.ROOT+'intelligence_library_probe.py',
+                  scope.ROOT+'tests/test_dependency_install.py',scope.ROOT+'tests/test_ci_scope.py',scope.ROOT+'ci_scope.py']
+        mode,tests=scope.select(paths,desktop_dependencies=True)
+        self.assertEqual(mode,'focused')
+        self.assertTrue({'test_test_coverage_ability.py','test_integration_suite_ability.py',
+                         'test_performance_profile_ability.py','test_dependency_install.py'}<=set(tests))
+        self.assertNotIn('test_git_commit_ability.py',tests)
+        self.assertTrue(scope.intelligence_required(paths))
+
     def test_installed_integrity_scope_is_focused_and_native(self):
         paths=[scope.ROOT+x for x in ('ci_installed_integrity.py',
             'deepthort_local/intelligence_installed_integrity.py',

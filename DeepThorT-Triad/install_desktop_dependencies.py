@@ -65,6 +65,24 @@ def group_pins(root, manifests, modules):
         raise ValueError('Incomplete desktop dependency manifest')
     return pins
 
+def install_coverage(root,*,run,python):
+    """Reuse the exact shared intelligence pin/hashes in desktop Python."""
+    import json
+    import re
+    import tempfile
+    root=Path(root)
+    rows=[line.strip() for line in (root/'requirements-intelligence.txt').read_text('utf-8').splitlines()
+          if line.strip().startswith('coverage==')]
+    if len(rows)!=1 or not re.fullmatch(r'coverage==7\.16\.2(?:\s+--hash=sha256:[0-9a-f]{64})+',rows[0]):
+        raise ValueError('Missing or invalid desktop coverage lock row')
+    probe=[python,'-I','-c',PROBE,json.dumps([{'coverage':'7.16.2'},{'coverage':'coverage'}],sort_keys=True)]
+    if run(probe,cwd=root,check=False,capture_output=True,text=True).returncode:
+        with tempfile.TemporaryDirectory(prefix='triad-desktop-coverage-') as td:
+            lock=Path(td)/'coverage.txt';lock.write_text(rows[0]+'\n',encoding='utf-8')
+            run([python,'-m','pip','--isolated','install','--no-input','--only-binary=:all:',
+                 '--require-hashes','--no-deps','-r',str(lock)],cwd=root,check=True)
+        run(probe,cwd=root,check=True)
+
 def install_groups(root=ROOT,*,run=subprocess.run,python=sys.executable):
     import json
     root=Path(root)
@@ -85,6 +103,13 @@ def install_groups(root=ROOT,*,run=subprocess.run,python=sys.executable):
         except (OSError,ValueError,subprocess.SubprocessError) as exc:
             failures.append(label)
             print(label+' dependency installation or verification failed: '+str(exc),flush=True)
+    print('Checking project test Coverage.py in desktop Python...',flush=True)
+    try:
+        install_coverage(root,run=run,python=python)
+        print('Project test Coverage.py verified.',flush=True)
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:
+        failures.append('Coverage.py')
+        print('Project test Coverage.py unavailable: '+str(exc),flush=True)
     if failures:
         raise RuntimeError('Desktop dependency groups failed: '+', '.join(failures))
 

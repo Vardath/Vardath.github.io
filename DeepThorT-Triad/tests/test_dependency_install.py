@@ -43,7 +43,7 @@ class DependencyInstallTests(unittest.TestCase):
             calls.append(command)
             return SimpleNamespace(returncode=1 if len(calls)==1 else 0)
         install_groups(root,run=run,python='desktop-python')
-        self.assertEqual(len(calls),5)
+        self.assertEqual(len(calls),6)
         self.assertEqual(calls[1],['desktop-python','-m','pip','--isolated','install','--no-input','--only-binary=:all:',
                                    '-r',str(root/'requirements-pdf-production.txt')])
         self.assertTrue(all(c[0]=='desktop-python' for c in calls))
@@ -58,7 +58,25 @@ class DependencyInstallTests(unittest.TestCase):
             return SimpleNamespace(returncode=0)
         with self.assertRaisesRegex(RuntimeError,'PDF'):
             install_groups(root,run=run,python='desktop-python')
-        self.assertEqual(len(calls),4)
+        self.assertEqual(len(calls),5)
+
+    def test_desktop_coverage_reuses_exact_pinned_hash_row(self):
+        from install_desktop_dependencies import install_coverage
+        root=Path(__file__).resolve().parents[1];calls=[]
+        expected=next(line.strip() for line in (root/'requirements-intelligence.txt').read_text('utf-8').splitlines()
+                      if line.startswith('coverage=='))
+        def run(command,**kwargs):
+            calls.append(command)
+            if len(calls)==2:
+                self.assertIn('--require-hashes',command)
+                self.assertIn('--no-deps',command)
+                self.assertEqual(Path(command[-1]).read_text('utf-8').strip(),expected)
+            return SimpleNamespace(returncode=1 if len(calls)==1 else 0)
+        install_coverage(root,run=run,python='desktop-python')
+        self.assertEqual(len(calls),3)
+        self.assertEqual(calls[0],calls[2])
+        self.assertTrue(all(c[0]=='desktop-python' for c in calls))
+        self.assertFalse(Path(calls[1][-1]).exists())
 
     def test_independent_native_failure_does_not_skip_desktop_dependencies(self):
         commands=[('native','Native'),('desktop','Desktop')]

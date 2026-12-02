@@ -10242,7 +10242,7 @@ class DeepThorTDesktop(tk.Tk):
         fp=plan['fingerprint']
         coverage=plan['schema']=='janus-integration-coverage-v1'
         profile=plan['schema']=='janus-integration-profile-v1'
-        scope=('\n\nMeasure approximate Python application line coverage during discovery and tests; no branch, child process or other-thread coverage. Coverage is not proof of correctness.' if coverage else '')
+        scope=('\n\nMeasure Python application statement and branch coverage with installed Coverage.py, or approximate line coverage when unavailable, during the same test run. Child-process and other-thread completeness are not verified. Coverage is not proof of correctness.' if coverage else '')
         if profile:scope='\n\nProfile actual Python project functions during test discovery and execution. Instrumented timings include overhead and resource caps; no production benchmark or other-thread/child-process function profiling.'
         if not messagebox.askyesno('Approve performance profile' if profile else ('Approve test coverage' if coverage else 'Approve integration suite'),
             f"Project: {project}\nSuite: {plan['suite']}\nFingerprinted files: {fp['files']}\nSHA-256: {fp['sha']}\n\n"

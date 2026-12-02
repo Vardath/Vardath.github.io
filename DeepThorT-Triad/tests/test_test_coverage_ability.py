@@ -33,7 +33,11 @@ class TestCoverageAbility(unittest.TestCase):
         self.assertIn(4,rows['app.py']['missing_lines'])
         self.assertEqual(rows['unused.py']['covered_lines'],0)
         self.assertNotIn('tests/test_app.py',rows)
-        self.assertFalse(cov['branch_coverage']);self.assertFalse(cov['complete_application_verified'])
+        if cov['branch_coverage']:
+            self.assertEqual((rows['app.py']['branches'],rows['app.py']['branches_taken']),(2,1))
+            self.assertEqual(cov['branch_percent'],50.0)
+        else:self.assertNotIn('branch_percent',cov)
+        self.assertFalse(cov['complete_application_verified'])
     def test_failing_and_mutating_suites_are_inconclusive(self):
         code,result=self.execute('import unittest\nfrom app import choice\nclass T(unittest.TestCase):\n def test_choice(self): self.assertEqual(choice(True),2)\n')
         self.assertNotEqual(code,0);self.assertIsNone(result['coverage']['percent'])
