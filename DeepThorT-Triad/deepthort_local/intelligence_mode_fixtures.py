@@ -39,6 +39,8 @@ def refactoring():
                {'line':3,'utf8_column':len('    return len("é") + '.encode('utf-8'))}]
     expected=source.replace('    total =','    result =').replace('+ total  # total','+ result  # total')
     require(solve(source,'total','result',locations)=={'source':expected,'matched':2})
+    crlf=source.replace('\n','\r\n');wanted=expected.replace('\n','\r\n')
+    require(solve(crlf,'total','result',locations)=={'source':wanted,'matched':2})
 
 def units():
     from .intelligence_units import solve
