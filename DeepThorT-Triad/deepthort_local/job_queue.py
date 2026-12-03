@@ -267,16 +267,17 @@ class JobStore:
         detail='Recovery: approved source, grant and task graph agree; resume inference'
         with self._conn() as db:
             db.execute('BEGIN IMMEDIATE')
+            # Every automatic requeue must compare the exact validated queue
+            # snapshot, even when there are no missing receipts to project.
+            db.row_factory=sqlite3.Row
+            row=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
+            steps=[dict(s) for s in db.execute('SELECT * FROM job_steps WHERE job_id=? ORDER BY sequence',(ident,))]
+            if (row is None or dict(row)!=expected_job or steps!=expected_steps
+                    or row['mode']!='build' or row['state']!='paused'
+                    or row['detail'] not in (INTERRUPTED,CLOSED,RESOURCE_WAIT)):
+                return False
             if reconciled:
-                # Compare exact durable queue snapshot under the same transaction
-                # as receipt projection and requeue. A pause/cancel/amendment or
-                # concurrent step update cannot be overwritten.
-                db.row_factory=sqlite3.Row
-                row=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
-                steps=[dict(s) for s in db.execute('SELECT * FROM job_steps WHERE job_id=? ORDER BY sequence',(ident,))]
-                if (row is None or dict(row)!=expected_job or steps!=expected_steps
-                        or row['state']!='paused' or row['detail'] not in (INTERRUPTED,CLOSED)):
-                    return False
+                if row['detail'] not in (INTERRUPTED,CLOSED):return False
                 planned={s['id']:s for s in steps if s['state']=='planned'}
                 if not set(reconciled)<=set(planned):return False
                 import re

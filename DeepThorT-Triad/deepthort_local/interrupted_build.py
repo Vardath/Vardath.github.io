@@ -275,7 +275,12 @@ def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
 
 
 def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_complete=None):
-    """Resume one confirmed inference; leave uncertain states untouched."""
+    """Resume one confirmed inference; leave uncertain or held work untouched.
+
+    The existing desktop admission predicate also covers amendments and
+    project/task holds. Check it for every recovery projection, not just
+    already accepted verification.
+    """
     if not enabled:return None
     # Scan bounded pages, rather than letting the first 40 unresolved
     # jobs permanently starve later recoverable work. Fence this scan at the
@@ -287,6 +292,7 @@ def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_compl
         if not page:break
         for job in page:
             try:
+                if can_complete is not None and not can_complete(job):continue
                 steps=jobs.steps(job['id'])
                 cycle=cycles.get(job['id'])
                 if cycle and cycle['phase']=='verified':
@@ -300,7 +306,8 @@ def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_compl
                 if cycle and cycle['phase']=='repair_saved':
                     cycle,lease=validate_saved_repair(job,steps,grants=grants,graphs=graphs,
                         checkpoints=checkpoints,cycles=cycles,enabled=True)
-                    if lease[3]=='saved' and cycles.get(job['id'])==cycle:
+                    if (lease[3]=='saved' and cycles.get(job['id'])==cycle
+                            and (can_complete is None or can_complete(job))):
                         if jobs.restore_retest_after_shutdown(job,steps):
                             return {'job_id':job['id'],'saved':len(steps),'planned':0,'retest':True}
                     continue
@@ -308,11 +315,9 @@ def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_compl
                     graphs=graphs,checkpoints=checkpoints,cycles=cycles,enabled=True)
             except (ValueError,OSError,KeyError,TypeError):
                 continue
-            if receipt.get('reconciled'):
-                changed=jobs.requeue_interrupted_build(job['id'],reconciled=receipt['reconciled'],
-                                                       expected_job=job,expected_steps=steps)
-            else:
-                changed=jobs.requeue_interrupted_build(job['id'])
+            if can_complete is not None and not can_complete(job):continue
+            changed=jobs.requeue_interrupted_build(job['id'],reconciled=receipt.get('reconciled'),
+                                                   expected_job=job,expected_steps=steps)
             if changed:return receipt
         after=page[-1]['id']
     return None
