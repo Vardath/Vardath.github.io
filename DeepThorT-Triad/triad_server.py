@@ -83,6 +83,7 @@ class Pool:
         self.memory_attempted={};self.memory_failed={};self.memory_last_error={}
         self.memory_stacks={};self.memory_restart_count={};self.memory_retry_at={}
         self.memory_restart_state={};self.memory_restart_enabled=False
+        self.creative_lease=None;self.creative_lease_until=0
         self.role_stacks={};self.role_restart_count={};self.role_retry_at={}
         self.role_restart_state={};self.role_restart_enabled=False
         self.admission_lock=threading.Condition()
@@ -228,6 +229,62 @@ class Pool:
         with ExitStack() as cleanup:
             for child_stack in stacks:cleanup.callback(child_stack.close)
 
+    def creative_reservation(self,action,lease,now=None):
+        # Only the authenticated local broker can change residency. The owner
+        # loop performs cleanup; inference threads never close worker handles.
+        import re
+        if action not in ('acquire','release') or not isinstance(lease,str) or not re.fullmatch(r'[0-9a-f]{32}',lease):
+            raise ValueError('Invalid creative reservation')
+        now=time.monotonic() if now is None else now
+        with self.admission_lock:
+            if self.creative_lease and now>=self.creative_lease_until:
+                self.creative_lease=None
+            if action=='acquire':
+                if self.creative_lease not in (None,lease):return False
+                if not self.ready or not self.memory_restart_enabled:return False
+                self.creative_lease=lease
+                self.creative_lease_until=now+1500
+            elif self.creative_lease==lease:
+                self.creative_lease=None
+                self.creative_lease_until=0
+            self.admission_lock.notify_all()
+            return True
+
+    def creative_reservation_active(self,now=None):
+        now=time.monotonic() if now is None else now
+        with self.admission_lock:
+            if self.creative_lease and now>=self.creative_lease_until:
+                self.creative_lease=None
+                self.creative_lease_until=0
+            return self.creative_lease is not None
+
+    def yield_extra_memory(self,now=None):
+        # Called only in the owner loop. Preserve the two primary recall
+        # instances; wait for any claimed extra instance to finish naturally.
+        with self.admission_lock:
+            if not self.creative_reservation_active(now):return
+            if not all(i in self.memory_children and self.memory_children[i][3]() for i in (0,1)):return
+            pending=[]
+            for index in (3,2):
+                child=self.memory_children.get(index)
+                if (index in self.memory_busy or f'memory:{index}' in self.generating
+                        or child is None or index not in self.memory_stacks):continue
+                old=self.memory_stacks.pop(index)
+                self.memory_children.pop(index,None)
+                self.memory_restart_state[index]='yielding_to_gemma'
+                pending.append((index,old))
+            self.admission_lock.notify_all()
+        for index,old in pending:
+            try:old.close()
+            except (OSError,RuntimeError):
+                with self.admission_lock:self.memory_restart_state[index]='cleanup_unconfirmed'
+                print(f'Memory instance {index+1} creative yield cleanup unconfirmed',flush=True)
+            else:
+                with self.admission_lock:
+                    self.memory_restart_state[index]='yielded_to_gemma'
+                    self.memory_retry_at.pop(index,None)
+                print(f'Memory instance {index+1} temporarily released for Gemma',flush=True)
+
     def supervise_memory(self,now=None):
         """Restore missing slots independently, with measured admission and backoff.
 
@@ -238,8 +295,10 @@ class Pool:
         from deepthort_local.triad_job import memory_specialist_admission
         if not self.memory_restart_enabled or not self.ready:return
         now=time.monotonic() if now is None else now
+        self.yield_extra_memory(now)
         for index in range(MEMORY_INSTANCES):
             with self.admission_lock:
+                if index>=2 and self.creative_reservation_active(now):continue
                 child=self.memory_children.get(index)
                 if (index in self.memory_busy or (child is not None and child[3]())
                         or self.memory_restart_state.get(index)=='cleanup_unconfirmed'
@@ -321,6 +380,7 @@ class Pool:
             for offset in range(MEMORY_INSTANCES):
                 index=(self.memory_cursor+offset)%MEMORY_INSTANCES
                 child=workers.get(index)
+                if index>=2 and self.creative_reservation_active():continue
                 if child is not None and child[3]() and index not in self.memory_busy:
                     self.memory_busy.add(index)
                     self.memory_attempted[index]=self.memory_attempted.get(index,0)+1
@@ -488,6 +548,7 @@ class Pool:
             'loading_seconds':int((self.ready_at if self.ready_at is not None else time.monotonic())-self.started),'stalled':False,'error':None,
             'serial_memory_mode':serial,'memory_retries':retries,
             'admission_slots':slots,'admission_waiting':waiting,
+            'creative_reservation_active':self.creative_reservation_active(),
             'doctrine_version':DOCTRINE_VERSION,'role_queue_depths':{r:box.waiting() for r,box in self.locks.items()},
             'worker_commit_limit_bytes':self.worker_commit_limit,'control_reserve_bytes':CONTROL_RESERVE_BYTES,
             'cache_profiles':cache,
@@ -521,6 +582,16 @@ def handler(pool,token,council):
             self.reply(200,pool.status(council))
         def do_POST(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
+            if self.path=='/creative-reservation':
+                try:
+                    size=int(self.headers.get('Content-Length','0'))
+                    if not 1<=size<=256:raise ValueError('Invalid reservation size')
+                    value=json.loads(self.rfile.read(size))
+                    if not isinstance(value,dict) or set(value)!={'action','lease'}:raise ValueError('Invalid reservation')
+                    accepted=pool.creative_reservation(value['action'],value['lease'])
+                    return self.reply(200 if accepted else 409,{'accepted':accepted})
+                except (ValueError,TypeError,KeyError):
+                    return self.reply(400,{'error':'Invalid creative reservation'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})
             if not pool.serving():return self.reply(503,{'error':'All three models not ready'})
             try:

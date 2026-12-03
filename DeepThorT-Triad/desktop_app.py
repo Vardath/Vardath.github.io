@@ -6825,7 +6825,7 @@ class DeepThorTDesktop(tk.Tk):
                 or self._quitting or self.queue_paused or self._explicit_model_stop or not self.node_ready
                 or not self.node or self.node.poll() is not None
                 or self.janus.status().get('paused') or not self._project_work_is_enabled()):return False
-        from deepthort_local.creative_core import creative_headroom,create_midi,GIB
+        from deepthort_local.creative_core import creative_headroom,creative_schedulable,create_midi,GIB
         from deepthort_local.creative_profile import installed
         if not installed():raise PlanError('Gemma is not installed; use Install AI before native artifact production')
         try:
@@ -6849,7 +6849,7 @@ class DeepThorTDesktop(tk.Tk):
                     lambda:creative_headroom(extra=GIB))
             else:
                 if self.active_job is not None:return False
-                admitted=creative_headroom()
+                admitted=creative_schedulable()
         except (ValueError,OSError,RuntimeError,KeyError):admitted=False
         if not admitted:
             note=(req['id'],task['id'])

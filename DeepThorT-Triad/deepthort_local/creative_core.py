@@ -216,8 +216,58 @@ def creative_admission_sample(*,extra=0):
     finally:close(root)
 
 
+def _broker_control(path,body=None):
+    import os
+    from urllib.request import Request,build_opener,ProxyHandler
+    token=os.environ.get('DEEPTHORT_TRIAD_TOKEN','')
+    if len(token)<32:raise RuntimeError('Local broker authentication unavailable')
+    req=Request('http://127.0.0.1:8765'+path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+    with build_opener(ProxyHandler({})).open(req,timeout=3) as response:
+        return json.loads(response.read(2000000))
+
+
+def _yield_possible():
+    try:
+        health=_broker_control('/health')
+        rows=health.get('memory_model',{}).get('instances',[])
+        resident={r['instance'] for r in rows if r.get('resident') is True}
+        return health.get('ready') is True and {1,2}<=resident and bool(resident&{3,4})
+    except (OSError,RuntimeError,ValueError,TypeError,KeyError,AttributeError):
+        return False
+
+
 def creative_headroom(*,extra=0):
     return creative_admission_sample(extra=extra)['admitted']
+
+
+def creative_schedulable(*,extra=0):
+    # Scheduling permission is not proof of native admission. The worker
+    # still measures headroom after optional release of idle extra Memory.
+    return creative_headroom(extra=extra) or _yield_possible()
+
+
+@contextmanager
+def creative_memory_reservation(cancelled,notify):
+    import uuid
+    lease=uuid.uuid4().hex
+    requested=False
+    try:
+        if cancelled():raise RuntimeError('Creative task cancelled')
+        if not creative_admission_sample()['admitted'] and _yield_possible():
+            requested=True
+            try:
+                accepted=_broker_control('/creative-reservation',{'action':'acquire','lease':lease}).get('accepted')
+                if accepted:notify('Gemma requesting temporary release of idle Memory instances 3 and 4')
+            except (OSError,RuntimeError,ValueError,TypeError,AttributeError):
+                pass
+        yield
+    finally:
+        if requested:
+            try:_broker_control('/creative-reservation',{'action':'release','lease':lease})
+            except (OSError,RuntimeError,ValueError,TypeError):pass
+
 
 
 def await_creative_headroom(cancelled,notify,*,clock=time.monotonic,sleep=time.sleep):
@@ -243,24 +293,25 @@ def specialist_group(*,cancelled=lambda:False,notify=lambda message:None):
     from .triad_job import kernel,fn,check
     from .win_cpu_cap import (ExtendedLimitInfo,JobObjectExtendedLimitInformation,
                              JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,JOB_OBJECT_LIMIT_JOB_MEMORY)
-    await_creative_headroom(cancelled,notify)
-    k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
-    close=fn(k,'CloseHandle',[H],wintypes.BOOL)
-    query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
-    group=fn(k,'CreateJobObjectW',[P,wintypes.LPCWSTR],H)(None,None)
-    check(group,'Create creative memory group')
-    try:
-        limits=ExtendedLimitInfo()
-        limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_JOB_MEMORY
-        limits.JobMemoryLimit=BUDGET
-        check(fn(k,'SetInformationJobObject',[H,ctypes.c_int,P,D],wintypes.BOOL)(
-            group,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits)),'Set creative memory group')
-        observed=ExtendedLimitInfo()
-        check(query(group,JobObjectExtendedLimitInformation,ctypes.byref(observed),ctypes.sizeof(observed),None),'Verify creative memory group')
-        if observed.JobMemoryLimit!=BUDGET or observed.BasicLimitInformation.LimitFlags&limits.BasicLimitInformation.LimitFlags!=limits.BasicLimitInformation.LimitFlags:
-            raise RuntimeError('Creative memory cap not verified')
-        yield group
-    finally:close(group)
+    with creative_memory_reservation(cancelled,notify):
+        await_creative_headroom(cancelled,notify)
+        k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
+        close=fn(k,'CloseHandle',[H],wintypes.BOOL)
+        query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
+        group=fn(k,'CreateJobObjectW',[P,wintypes.LPCWSTR],H)(None,None)
+        check(group,'Create creative memory group')
+        try:
+            limits=ExtendedLimitInfo()
+            limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_JOB_MEMORY
+            limits.JobMemoryLimit=BUDGET
+            check(fn(k,'SetInformationJobObject',[H,ctypes.c_int,P,D],wintypes.BOOL)(
+                group,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits)),'Set creative memory group')
+            observed=ExtendedLimitInfo()
+            check(query(group,JobObjectExtendedLimitInformation,ctypes.byref(observed),ctypes.sizeof(observed),None),'Verify creative memory group')
+            if observed.JobMemoryLimit!=BUDGET or observed.BasicLimitInformation.LimitFlags&limits.BasicLimitInformation.LimitFlags!=limits.BasicLimitInformation.LimitFlags:
+                raise RuntimeError('Creative memory cap not verified')
+            yield group
+        finally:close(group)
 
 
 def write_json(path,obj):

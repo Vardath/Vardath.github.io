@@ -92,6 +92,19 @@ class CreativeCoreTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'cancelled'):
                 core.await_creative_headroom(lambda:True,notes.append,clock=lambda:times[0],sleep=sleep)
 
+    def test_creative_memory_yield_released_after_failure(self):
+        from unittest.mock import patch
+        from deepthort_local import creative_core as core
+        calls=[]
+        def broker(path,body=None):
+            calls.append((path,body));return {'accepted':True}
+        with patch.object(core,'creative_admission_sample',return_value={'admitted':False}),patch.object(core,'_yield_possible',return_value=True),patch.object(core,'_broker_control',side_effect=broker):
+            with self.assertRaisesRegex(RuntimeError,'simulated'):
+                with core.creative_memory_reservation(lambda:False,lambda msg:None):
+                    raise RuntimeError('simulated')
+        self.assertEqual([row[1]['action'] for row in calls],['acquire','release'])
+        self.assertEqual(calls[0][1]['lease'],calls[1][1]['lease'])
+
     def test_current_commit_not_historical_peak_for_creative_admission(self):
         import ctypes
         from deepthort_local.triad_job import JobMemoryUsage,admission_commit

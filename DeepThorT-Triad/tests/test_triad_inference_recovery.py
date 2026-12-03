@@ -108,6 +108,43 @@ class TriadInferenceRecovery(unittest.TestCase):
                 with self.assertRaises(WorkerFailure):p.infer('janus',[],2)
                 self.assertEqual(req.call_count,n)
             self.assertEqual(p.generating,set())
+    def test_creative_yield_preserves_two_primary_and_busy_workers(self):
+        from contextlib import ExitStack
+        p=make_pool();p.memory_restart_enabled=True;p.memory_group=None;p.memory_logs=None
+        closed=[];alive=[True]*4
+        for i in range(4):
+            p.memory_children[i]=(i,'key',i+100,lambda i=i:alive[i])
+            stack=ExitStack()
+            def cleanup(i=i):closed.append(i);alive[i]=False
+            stack.callback(cleanup);p.memory_stacks[i]=stack
+        p.memory_busy.add(2)
+        lease='a'*32
+        self.assertTrue(p.creative_reservation('acquire',lease))
+        self.assertFalse(p.creative_reservation('acquire','b'*32))
+        with patch('deepthort_local.triad_job.memory_specialist_admission') as admit:
+            p.supervise_memory()
+            self.assertEqual(closed,[3]);admit.assert_not_called()
+            p.memory_busy.clear()
+            p.supervise_memory()
+            self.assertEqual(closed,[3,2]);admit.assert_not_called()
+            self.assertEqual(set(p.memory_children),{0,1})
+            self.assertTrue(p.healthy())
+            self.assertEqual(p.memory_restart_state[2],'yielded_to_gemma')
+            self.assertTrue(p.creative_reservation('release','b'*32))
+            self.assertTrue(p.creative_reservation_active())
+            self.assertTrue(p.creative_reservation('release',lease))
+            with patch.object(p,'launch_memory_instance') as launch:
+                p.supervise_memory();launch.assert_called_once_with(2,None,None)
+        p.close_memory_workers()
+
+    def test_creative_reservation_expires_and_never_yields_without_two_primaries(self):
+        p=make_pool();p.memory_restart_enabled=True
+        p.memory_children={i:(i,'key',i+100,lambda:True) for i in (0,2,3)}
+        self.assertTrue(p.creative_reservation('acquire','a'*32,now=0))
+        p.yield_extra_memory(now=1)
+        self.assertEqual(set(p.memory_children),{0,2,3})
+        self.assertFalse(p.creative_reservation_active(now=1500))
+
     def test_memory_exit_retries_only_once_on_survivor(self):
         from triad_server import Pool
         from deepthort_local.triad_errors import WorkerFailure
