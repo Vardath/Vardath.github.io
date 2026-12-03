@@ -54,6 +54,46 @@ class ReadyQueueDispatch(unittest.TestCase):
                 finally:ui._quit()
 
     @unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'), 'Requires graphical desktop')
+    def test_active_video_continues_under_cooperative_queue_pause(self):
+        import threading
+        import desktop_app as mod
+        from deepthort_local import video_production
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);project=root/'project';project.mkdir()
+            entered=threading.Event();release=threading.Event();observed=[]
+            def produce(state,request,client,council,*,review,select,cancelled,stage):
+                observed.append(cancelled())
+                entered.set()
+                if not release.wait(5):raise RuntimeError('Test did not release video stage')
+                observed.append(cancelled())
+                if observed[-1]:raise ValueError('Video cancelled')
+                return 'Fixture verified video output'
+            with patch.object(mod,'STATE',root/'state'),patch.object(mod.DeepThorTDesktop,'_refresh_inventory',lambda self:None),patch.object(mod.messagebox,'showerror'),patch.object(mod.messagebox,'showinfo'),patch.object(video_production,'produce',side_effect=produce) as run:
+                ui=mod.DeepThorTDesktop()
+                try:
+                    chat=ui.current_chat
+                    ident=ui.conversations.submit(chat,str(project),'chat','Make me a video about stars')
+                    later=ui.conversations.submit(chat,str(project),'chat','Another request')
+                    ui._execute_conversation(ui.conversations.get(ident))
+                    self.assertTrue(entered.wait(5))
+                    ui._toggle_queue()
+                    self.assertTrue(ui.queue_paused)
+                    release.set()
+                    until=time.monotonic()+5
+                    while time.monotonic()<until:
+                        ui._handle_events()
+                        if ui.conversations.get(ident)['state']!='running':break
+                        time.sleep(.03)
+                    self.assertEqual(observed,[False,False])
+                    self.assertEqual(ui.conversations.get(ident)['state'],'responded',ui.conversations.get(ident)['detail'])
+                    self.assertIn('Fixture verified video output',ui.conversations.get(ident)['response'])
+                    self.assertEqual(ui.conversations.get(later)['state'],'pending')
+                    run.assert_called_once()
+                finally:
+                    release.set()
+                    ui._quit()
+
+    @unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'), 'Requires graphical desktop')
     def test_old_unapproved_chat_moves_to_conversation_not_work_queue(self):
         import desktop_app as mod
         with tempfile.TemporaryDirectory() as d:

@@ -377,7 +377,7 @@ def desktop_operational_only(base,head):
 CHAT_ROUTING_TESTS=frozenset({
     'test_chat_action_router.py','test_chat_capabilities.py','test_chat_agent.py','test_conversation_workflow.py',
     'test_desktop_planning_handoff.py','test_janus_interface_planning_v20.py',
-    'test_janus_handoff_v55.py','test_latest_acceptance_v53.py',
+    'test_janus_handoff_v55.py','test_latest_acceptance_v53.py','test_queue_auto_dispatch.py',
     'test_application_workflow_v27.py','test_local_speech_v28.py','test_video_visuals_v29.py','test_video_render_v30.py'})
 CHAT_ROUTING_PATHS={ROOT+x for x in ('deepthort_local/chat_action_router.py','deepthort_local/chat_actions.json','deepthort_local/video_planning.py','deepthort_local/video_production.py')}
 TYPED_PREPARATION_PATH=ROOT+'deepthort_local/chat_action_router.py'
