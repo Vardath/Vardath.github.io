@@ -361,7 +361,7 @@ class VerificationScopeTests(unittest.TestCase):
         source=(Path(__file__).resolve().parents[2]/scope.BROKER_LIFETIME_PATH).read_text('utf-8')
         signature=scope.broker_waiter_signature(source)
         self.assertIsNotNone(signature)
-        self.assertNotEqual(scope.broker_waiter_signature(source+'\\nUNRELATED=1\\n'),signature)
+        self.assertNotEqual(scope.broker_waiter_signature(source+'\nUNRELATED=1\n'),signature)
         altered=source.replace('    def _infer(self,role,messages,tokens,*,memory_lane=None):',
                                '    def _infer(self,role,messages,tokens,*,memory_lane=None,extra=None):')
         self.assertNotEqual(scope.broker_waiter_signature(altered),signature)

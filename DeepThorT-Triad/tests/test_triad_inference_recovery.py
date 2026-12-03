@@ -152,7 +152,7 @@ class TriadInferenceRecovery(unittest.TestCase):
             self.assertTrue(predicate())
         body=json.dumps({'model':MODEL_ID,'triad_role':'janus',
             'messages':[{'role':'user','content':'fixture'}],'max_tokens':2}).encode()
-        wire=(f'POST /v1/chat/completions HTTP/1.0\\r\\nAuthorization: Bearer secret\\r\\nContent-Length: {len(body)}\\r\\n\\r\\n').encode()+body
+        wire=(f'POST /v1/chat/completions HTTP/1.0\r\nAuthorization: Bearer secret\r\nContent-Length: {len(body)}\r\n\r\n').encode()+body
         answer={'model':'janus','choices':[{'message':{'content':'ok'}}]}
         with ThreadingHTTPServer(('127.0.0.1',0),handler(p,'secret',False)) as http:
             thread=threading.Thread(target=http.serve_forever,daemon=True)
