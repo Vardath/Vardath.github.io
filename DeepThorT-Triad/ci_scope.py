@@ -17,7 +17,7 @@ DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
     'INTERFACE_REDESIGN_REGISTER.md','INTERFACE_REDESIGN_PROGRESS.md',
     'DIAGNOSTIC_REPAIR_PROGRESS.md','FIXES_REGISTER.md','FIXES_PROGRESS.md',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
-    'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md')}
+    'CI_VERIFICATION_POLICY.md','NECESSARY_REGISTER.md','NECESSARY_PROGRESS.md','WORKFLOW_DOCTRINE.md','UNATTENDED_OPERATION.md')}
 GUI={ROOT+x for x in ('deepthort_local/ui_help.py','deepthort_local/interface_preferences.py')}
 CI={ROOT+'ci_scope.py',ROOT+'ci_independent_runtime.py',ROOT+'tests/test_ci_scope.py',ROOT+'ci_wheel_audit.py',ROOT+'ci_pymoo_candidates.json',ROOT+'ci_pgmpy_candidates.json',ROOT+'ci_dowhy_candidates.json',ROOT+'ci_google_candidates.json',ROOT+'ci_spacy_candidates.json',ROOT+'ci_dspy_candidates.json',ROOT+'ci_mutmut_candidates.json',ROOT+'ci_schemathesis_candidates.json',ROOT+'tests/test_ci_wheel_audit.py','.github/workflows/deepthort-triad.yml'}
 # Explicit contracts for independently testable components. Do not infer

@@ -88,6 +88,9 @@ PR #604 exact head 71cc41f1da81124dbad252504636d0c5a05e93cd run 47206908232 scop
 ### N10-U03 persistent model stop merged; capped relaunch ownership candidate
 PR #605 exact head 8f6976df55aa48797f68ac558003e4a1ab8c141b run 47209213414 scope/source/native Windows green; squash merged dc2d61362592b60105566163e660d25df053ab3a exact tree 35c3a51dd6a6838b3fbffe8a291a070616923a5e. Next U03 relaunch: existing capped desktop_launcher lacked installation ownership. Hold OS-owned Windows exclusive byte-range lock for same resolved state directory across supervised job lifetime; duplicate launch exits normally without desktop or second cap; stale file safe after crash, lock failure fails closed. Preserve existing run_capped arguments and cleanup. Native subprocess regression demonstrates contention, abrupt owner exit and reacquisition; focused launcher, resource and startup regressions. Document owner-opt-in Startup folder shortcut to existing capped launcher after sign-in; no registry/service/login changes or automatic installation. Actual reboot test remains owner-PC acceptance. Candidate pending CI; unresolved media/interrupted-operation recovery remains U03.
 
+### N10-U03 relaunch scope correction
+PR #606 initial head 3d08f9e8e5707f0fc9de46b7d295bd2158f0e24d run 47211356637 selected full matrix unexpectedly because UNATTENDED_OPERATION.md was not in the explicit documentation-only set. Both platform jobs were still running at observation, no failed checks observed. Classify this specific prose guide as documentation; add exact combined launcher/guide/CI selector regression requiring native lock, shared cap, startup and queue suites, plus unrelated shared broker full-gate assertion. No production code changes or skipped affected regressions. Corrected exact head must pass before merge.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |

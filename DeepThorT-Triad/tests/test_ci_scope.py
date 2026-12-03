@@ -76,6 +76,17 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select([scope.ROOT+'NECESSARY_REGISTER.md',
                                       scope.ROOT+'WORKFLOW_DOCTRINE.md']),('docs',[]))
 
+    def test_launcher_and_unattended_guide_use_focused_native_checks(self):
+        launcher=scope.ROOT+'desktop_launcher.py'
+        guide=scope.ROOT+'UNATTENDED_OPERATION.md'
+        self.assertEqual(scope.select([guide]),('docs',[]))
+        mode,tests=scope.select([launcher,guide,scope.ROOT+'ci_scope.py',
+                                 scope.ROOT+'tests/test_no_console.py'])
+        self.assertEqual(mode,'focused')
+        self.assertTrue({'test_no_console.py','test_shared_cap_35.py','test_chat_startup.py',
+                         'test_queue_auto_dispatch.py','test_ci_scope.py'}<=set(tests))
+        self.assertEqual(scope.select([launcher,guide,scope.ROOT+'triad_server.py']),('full',[]))
+
     def test_source_generation_runs_only_its_regressions(self):
         mode,tests=scope.select([scope.ROOT+'deepthort_local/staged_source.py',
                                  scope.ROOT+'RESTRICTION_REMOVAL_PROGRESS.md'])
