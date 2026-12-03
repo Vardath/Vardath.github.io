@@ -19,7 +19,7 @@ from .workspace import MAX_READ_BYTES, safe_target
 
 POLICY_SCHEMA = 'deepthort-project-work-policy-v1'
 GRANT_SCHEMA = 'deepthort-project-job-grant-v1'
-GRANT_DAYS = 30
+LEGACY_GRANT_DAYS = 30
 DENIED_PARTS = frozenset({
     '.git', '.github', '.venv', '.vs', '.idea', '.cache', 'state', 'models',
     'node_modules', 'cache', 'dist', 'build', '__pycache__', 'backups'
@@ -135,7 +135,7 @@ def issue_grant(folder: Path, job: dict, steps: list[dict]) -> dict:
     row = {
         'schema': GRANT_SCHEMA, 'job_id': job['id'], 'project': str(project),
         'approval_key': job.get('approval_key'), 'plan_sha256': _plan_digest(job, steps),
-        'issued_at': now.isoformat(), 'expires_at': (now + timedelta(days=GRANT_DAYS)).isoformat(),
+        'issued_at': now.isoformat(), 'expires_at': None,
         'active': True, 'revoked_at': None, 'files': paths,
         'events': [{'kind': 'approved_plan', 'at': now.isoformat(), 'count': len(paths)}],
         'assurance': 'approved bounded paths; source hash checks; backups; fixed test profiles',
@@ -150,18 +150,31 @@ def _active(folder: Path, job: dict, steps: list[dict], enabled: bool) -> dict:
     if job.get('mode') != 'build':
         raise GrantError('Not an approved build')
     row = _read_grant(folder, job.get('id', 0))
-    if not row or row.get('active') is not True:
+    if not row or row.get('active') is not True or row.get('revoked_at') is not None:
         raise GrantError('No active durable authority for this job')
     if row.get('plan_sha256') != _plan_digest(job, steps):
         raise GrantError('Approved plan or job identity changed')
     if row.get('project') != str(Path(job['project']).resolve(strict=True)):
         raise GrantError('Project folder changed')
+    # A build approval is scoped to the exact approved job, not a calendar
+    # lease. Legacy records used a mandatory 30-day default, never a user
+    # chosen duration. Recognize only that exact legacy shape; respect
+    # any other finite expiry and reject malformed records.
+    expiry = row.get('expires_at')
+    if 'expires_at' not in row:
+        raise GrantError('Grant has no valid expiry field')
     try:
-        expires = datetime.fromisoformat(row['expires_at'])
-        if expires.tzinfo is None or datetime.now(timezone.utc) >= expires:
-            raise GrantError('Job grant expired')
+        issued = datetime.fromisoformat(row['issued_at'])
+        if issued.tzinfo is None:
+            raise ValueError('Naive issue time')
+        expires = None if expiry is None else datetime.fromisoformat(expiry)
+        if expires is not None and expires.tzinfo is None:
+            raise ValueError('Naive expiry time')
     except (KeyError, TypeError, ValueError) as exc:
-        raise GrantError('Grant has no valid expiry') from exc
+        raise GrantError('Grant has invalid time metadata') from exc
+    if (expires is not None and expires != issued + timedelta(days=LEGACY_GRANT_DAYS)
+            and datetime.now(timezone.utc) >= expires):
+        raise GrantError('Job grant expired')
     if len(row.get('files') or []) != len(steps):
         raise GrantError('Granted file count does not match current plan')
     return row
@@ -186,7 +199,12 @@ def inspect_grant(folder: Path, job: dict, steps: list[dict], *, enabled: bool):
     except (GrantError,OSError,ValueError) as exc:
         status='Not currently eligible'
         detail=str(exc)
-    return {'status':status,'files':row.get('files',[]),'expires_at':row.get('expires_at',''),
+    expiry=row.get('expires_at','')
+    try:
+        if expiry is None or datetime.fromisoformat(expiry)==datetime.fromisoformat(row['issued_at'])+timedelta(days=LEGACY_GRANT_DAYS):
+            expiry='Until revoked or superseded'
+    except (KeyError,TypeError,ValueError):pass
+    return {'status':status,'files':row.get('files',[]),'expires_at':expiry,
             'issued_at':row.get('issued_at',''),'plan_sha256':row['plan_sha256'],
             'revoked_at':row.get('revoked_at'),'detail':detail}
 
