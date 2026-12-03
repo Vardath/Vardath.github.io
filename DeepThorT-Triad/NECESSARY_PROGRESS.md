@@ -64,13 +64,16 @@ PR #598 exact head f8bf01c84ff6d2c2a060bc02340521b1b576dc68 run 47202603842 scop
 ### N10-U03 saved repair retest verification correction
 PR #599 initial head c5b4502ed6ff688966217203e0e15013223abfb3 run 47203200366: scope green; source 144600379043 and native Windows 144600378878 failed solely at the existing queue pagination fixture, which passed None for cycles while the new retest branch reads the required store before the mocked ordinary validator. The new saved-repair recovery regression passed on both platforms. Supply a real empty DevelopmentCycleStore to the existing pagination fixture; retain every ordering, pause, original-request and no-duplicate assertion. No production validation, CI selection or resource policy change. Corrected exact head requires green before merge.
 
+### N10-U03 saved repair verified; durable accepted verification receipt candidate
+PR #599 corrected exact head 9826355cc726e59655acf51886ac52e68b99fbd6 run 47203862052 scope/source/native Windows green; squash merged 20cc7c9baf0775a421066452fd1ecd296412652a exact verified tree fea72ddc72543b70f16ba6e7e1033b74a1177ef2. Next N10-U03 pass: store the full accepted verification snapshot plus protected regression baseline and command in the existing graph database transaction, linked to the exact historical observation, completed lease and evidence-node digest. Read-only retrieval rejects stale sources, changed protected dependencies, missing/altered receipts, invalid graph or uncertain leases; no inferred pass, no queue projection yet. Actual small Python unittest subprocess and reopened database regression; existing mapped graph tests only. Next reconcile exact verified cycle/grant/checkpoint and queue plus downstream handoffs, without repeating an evidenced successful test. No model, account, resource or installer changes. Candidate pending verification.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
 |---|---|---|---|
 | 1 | N10-U01 | Green, merged | PR #587 run 47103455770, all three checks passed; merged 7d79ba22823be80287306a2e7920445f0d976927. |
 | 2 | N10-U02 | Green, merged | PR #592 run 47126079220 all green; merged 9f90ab8c6989eaa71c090dc86bbec1eafb4b2e89. Remaining general timeout audit N10-U08. |
-| 3 | N10-U03 | Shutdown, pause, grant lifetime, source and assignment recovery merged; saved repair retest candidate | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
+| 3 | N10-U03 | Shutdown, pause, grant lifetime, source, assignment and repair retest recovery merged; durable verification receipt candidate | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
 | 4 | N10-U04 | Partial, queued | Long-form planning/narration/asset stage continuation, actual requested versus measured duration, durable resume and bounded repair. |
 | 5 | N10-U05 | Partial, queued | Long render assembly and necessary streaming long-video editing paths, exact A/V boundaries, disk pressure, interruption fixtures. |
 | 6 | N10-U06 | Queued | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |

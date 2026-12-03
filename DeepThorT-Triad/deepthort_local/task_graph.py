@@ -102,6 +102,9 @@ class TaskGraphStore:
                     receipt TEXT NOT NULL,receipt_sha TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS graph_test_observations_job_v63
                     ON graph_test_observations_v63(job_id);
+                CREATE TABLE IF NOT EXISTS graph_accepted_verification_v1(
+                    lease_id TEXT PRIMARY KEY,job_id INTEGER NOT NULL,
+                    receipt TEXT NOT NULL,receipt_sha TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS graph_events(
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     job_id INTEGER NOT NULL, event TEXT NOT NULL,
@@ -553,6 +556,20 @@ class TaskGraphStore:
                     record['named_trace_sha']=fingerprint(named_trace)
             db.execute("INSERT INTO graph_test_observations_v63 VALUES(?,?,?,?)",
                        (lease,job['id'],json.dumps(record,sort_keys=True),canonical_sha(record)))
+            if successful:
+                from .semantic_reconciliation import verified_sources_current
+                verification=source_evidence.get('verification')
+                argv_sha=hashlib.sha256(json.dumps(argv,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+                if (isinstance(verification,dict) and verification.get('argv_sha256')==argv_sha
+                        and verification.get('assurance')==assurance
+                        and verified_sources_current(job['project'],steps,source_evidence)):
+                    # Keep the full accepted snapshot and its stable regression
+                    # baseline in the same transaction as graph completion.
+                    # Historical observation hashes alone cannot reconstruct it.
+                    receipt={'observation_sha':canonical_sha(record),'snapshot':source_evidence,
+                             'protected':before,'argv':argv}
+                    db.execute("INSERT INTO graph_accepted_verification_v1 VALUES(?,?,?,?)",
+                               (lease,job['id'],json.dumps(receipt,sort_keys=True),canonical_sha(receipt)))
         except (OSError,ValueError,KeyError,TypeError):
             # A missing/changed baseline is not evidence of a corrective outcome.
             return
@@ -573,6 +590,46 @@ class TaskGraphStore:
             else:
                 self._update_node(db,job['id'],'verify','failed','Actual verification failed or lacked accepted evidence')
                 self._update_node(db,job['id'],'evidence','waiting','No passing acceptance receipt')
+
+    def accepted_test_receipt(self,job,steps):
+        """Read a current exact host receipt; do not project queue completion."""
+        from .agent_contract import canonical_sha
+        from .regression_guard import stable
+        from .semantic_reconciliation import verified_sources_current
+        try:
+            with self._db() as db:
+                self._assert_bound(db,job,steps)
+                lease=db.execute("SELECT lease_id,kind,node,status FROM leases WHERE job_id=? ORDER BY rowid DESC LIMIT 1",
+                                 (job['id'],)).fetchone()
+                if not lease or lease[1:]!=('test','verify','passed'):return None
+                if db.execute("SELECT 1 FROM leases WHERE job_id=? AND status IN ('running','interrupted')",(job['id'],)).fetchone():return None
+                row=db.execute("SELECT receipt,receipt_sha FROM graph_accepted_verification_v1 WHERE lease_id=? AND job_id=?",
+                               (lease[0],job['id'])).fetchone()
+                observation=db.execute("SELECT receipt,receipt_sha FROM graph_test_observations_v63 WHERE lease_id=? AND job_id=?",
+                                       (lease[0],job['id'])).fetchone()
+                if not row or not observation:return None
+                receipt=json.loads(row[0]);observed=json.loads(observation[0])
+                if (canonical_sha(receipt)!=row[1] or canonical_sha(observed)!=observation[1]
+                        or receipt['observation_sha']!=observation[1]
+                        or observed['lease']!=lease[0] or observed['job_id']!=job['id']
+                        or observed['status']!='accepted' or observed['exit_code']!=0):return None
+                snapshot=receipt['snapshot'];baseline=receipt['protected'];argv=receipt['argv']
+                if (not recognized_test_command(argv,Path(job['project']))
+                        or observed['argv_sha']!=canonical_sha(argv)
+                        or observed['baseline_sha']!=canonical_sha(baseline)
+                        or observed['approved_files']!=snapshot['files']
+                        or observed['acceptance_sha']!=_hash(snapshot)
+                        or not verified_sources_current(job['project'],steps,snapshot)):return None
+                if not stable({'project':job['project'],'protected':list(baseline)},baseline,baseline):return None
+                for key,state in (('verify','passed'),('evidence','recorded')):
+                    if db.execute("SELECT state,evidence_sha256 FROM nodes WHERE job_id=? AND node=?",
+                                  (job['id'],key)).fetchone()!=(state,_hash(snapshot)):return None
+                for step in steps:
+                    if db.execute("SELECT state,evidence_sha256 FROM nodes WHERE job_id=? AND node=?",
+                                  (job['id'],f"file:{step['id']}")).fetchone()!=('saved',snapshot['files'][step['path']]):return None
+                return {'lease':lease[0],'snapshot':snapshot,'argv':argv,'protected':baseline}
+        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+            return None
 
     def invalidate(self,jobid,reason):
         with self._db() as db:

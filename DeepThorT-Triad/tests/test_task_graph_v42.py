@@ -72,6 +72,41 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(assert_states['verify'],'passed')
         self.assertEqual(assert_states['evidence'],'recorded')
 
+    def test_accepted_snapshot_survives_reopen_and_rejects_changed_inputs(self):
+        import subprocess
+        from deepthort_local.regression_guard import capture
+        from deepthort_local.semantic_reconciliation import capture_verified_sources
+        from deepthort_local.verification_evidence import assess_verification,attach_verification
+        self.save(0,'def add(a,b):return a+b\n')
+        self.save(1,'import unittest\nfrom main import add\nclass Addition(unittest.TestCase):\n    def test_add(self):self.assertEqual(add(2,3),5)\n')
+        extra=self.project/'dependency.py';extra.write_text('value=1\n')
+        self.job['state']='waiting_verification'
+        self.store.ready_to_test(self.job,self.steps,self.cmd)
+        lease=self.store.begin_action(self.job,self.steps,'test','verify')
+        scope={'job_id':13,'project':str(self.project),'protected':['main.py','test_main.py','dependency.py']}
+        before=capture(scope)
+        result=subprocess.run(self.cmd,cwd=self.project,capture_output=True,text=True,timeout=30)
+        lines=(result.stdout+result.stderr).splitlines()
+        check=assess_verification(self.cmd,result.returncode,lines)
+        self.assertTrue(check['accepted'])
+        snapshot=attach_verification(capture_verified_sources(self.project,self.steps),check,self.cmd)
+        execution={'regression_scope':scope,'regression_before':before,'regression_after':capture(scope),
+                   'argv':self.cmd,'lines':lines}
+        self.store.finish_action(lease,13,'passed')
+        self.store.test_finished(self.job,self.steps,True,snapshot,check['assurance'],
+                                 lease=lease,execution=execution,exit_code=result.returncode)
+        reopened=TaskGraphStore(self.store.path)
+        receipt=reopened.accepted_test_receipt(self.job,self.steps)
+        self.assertEqual(receipt['snapshot'],snapshot)
+        self.assertEqual(receipt['lease'],lease)
+        extra.write_text('value=2\n')
+        self.assertIsNone(reopened.accepted_test_receipt(self.job,self.steps))
+        extra.write_text('value=1\n')
+        self.assertEqual(reopened.accepted_test_receipt(self.job,self.steps),receipt)
+        with reopened._db() as db:
+            db.execute("UPDATE graph_accepted_verification_v1 SET receipt_sha='invalid' WHERE lease_id=?",(lease,))
+        self.assertIsNone(reopened.accepted_test_receipt(self.job,self.steps))
+
     def test_missing_or_edited_tool_blocks(self):
         self.save(0,'print(1)\n');self.save(1,'print(2)\n')
         self.job['state']='waiting_verification'
