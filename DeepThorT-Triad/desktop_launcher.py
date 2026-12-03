@@ -8,9 +8,36 @@ import os
 import sys
 import traceback
 from pathlib import Path
+from contextlib import contextmanager
+import errno
 from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
 from deepthort_local.flight_recorder import record, install_crash_hooks
 from deepthort_local.resource_policy import HIGH_RESERVE,DESKTOP_CPU_PERCENT
+
+@contextmanager
+def installation_owner(base):
+    """Exclusive OS-owned lock for this state directory, including across sessions.
+
+    Do not delete the lock file: kernel ownership, not file existence or a
+    saved PID, determines whether the installation is available.
+    """
+    if os.name!='nt':raise RuntimeError('Windows launcher required')
+    import msvcrt
+    folder=Path(base).resolve()/'state'
+    folder.mkdir(parents=True,exist_ok=True)
+    with (folder/'desktop-owner.lock').open('a+b') as handle:
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+        except OSError as error:
+            if error.errno not in (errno.EACCES,errno.EAGAIN):raise
+            yield False
+            return
+        try:yield True
+        finally:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
+
 
 if __name__ == '__main__':
     base = Path(__file__).resolve().parent
@@ -19,10 +46,15 @@ if __name__ == '__main__':
     def event(message):
         record(base/'state','launcher','resource_profile',detail=message)
     try:
-        result = run_capped([sys.executable, str(base / 'desktop_app.py')],
-                            cwd=str(base), percent=DESKTOP_CPU_PERCENT, ram_percent=MAX_RAM_PERCENT,
-                            free_reserve_percent=HIGH_RESERVE,policy_event=event,
-                            fixed_ram_ceiling=True)
+        with installation_owner(base) as owned:
+            if not owned:
+                record(base/'state','launcher','duplicate_launch_declined')
+                result=0
+            else:
+                result = run_capped([sys.executable, str(base / 'desktop_app.py')],
+                                    cwd=str(base), percent=DESKTOP_CPU_PERCENT, ram_percent=MAX_RAM_PERCENT,
+                                    free_reserve_percent=HIGH_RESERVE,policy_event=event,
+                                    fixed_ram_ceiling=True)
     except BaseException:
         details = traceback.format_exc()
         record(base/'state','launcher','launcher_exception',level='ERROR',stack=details[-12000:])

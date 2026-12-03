@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from deepthort_local.diagnostics import inspect_local_setup, format_diagnostic, MIN_MODEL_BYTES
+from deepthort_local.diagnostics import inspect_local_setup, format_diagnostic
 
 
 class SetupDiagnostics(unittest.TestCase):
@@ -18,19 +18,39 @@ class SetupDiagnostics(unittest.TestCase):
             self.assertIn('NOT RUNNING',report)
             self.assertIn('Waiting chat/jobs: 3',report)
             self.assertIn('Click Install AI',report)
+            self.assertIn('fixed aggregate 40% CPU hard cap and 80%',report)
+            self.assertNotIn('automatic Medium',report)
             self.assertIn('not a generated AI response',report)
 
     def test_complete_install_passes_preflight(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
-            (root/'inference_server.mjs').write_text('')
-            (root/'node_modules/@huggingface/transformers').mkdir(parents=True)
-            weights=root/'models/onnx-community/Qwen2.5-Coder-1.5B-Instruct/onnx/model_q4.onnx'
-            weights.parent.mkdir(parents=True)
-            with weights.open('wb') as f:f.truncate(MIN_MODEL_BYTES)
-            info=inspect_local_setup(root,node_path='C:/Program Files/nodejs/node.exe')
-            self.assertTrue(info['ready_to_launch'])
-            self.assertFalse(info['issues'])
+            import json
+            from deepthort_local import triad_profiles as profiles
+            # Scaled synthetic installation; real readiness validators, not
+            # multi-gigabyte model files or a mocked ready() result.
+            small={role:(p[0],p[1],p[2],16) for role,p in profiles.PROFILES.items()}
+            runtime=profiles.runtime_path(root)
+            runtime.parent.mkdir(parents=True)
+            runtime.write_bytes(b'fixture')
+            (root/'runtime/openvino-verified.json').write_text(json.dumps({'version':profiles.RUNTIME_VERSION}))
+            (root/'triad_server.py').write_text('')
+            with patch.dict(profiles.PROFILES,small),patch.dict(profiles.ALL_PROFILES,small):
+                for role,p in small.items():
+                    folder=profiles.model_path(role,root);folder.mkdir(parents=True)
+                    entries={}
+                    for name in profiles.REQUIRED:
+                        data=b'fixture model bytes'
+                        (folder/name).write_bytes(data)
+                        entries[name]={'size':len(data),'digest':__import__('hashlib').sha256(data).hexdigest()}
+                    (folder/'verified-install.json').write_text(json.dumps({'repo':p[1],'revision':p[2],'files':entries}))
+                    (folder/'native-smoke.json').write_text(json.dumps({'role':role,'repo':p[1],'revision':p[2],
+                        'runtime':profiles.RUNTIME_VERSION,'native_generation':'passed','exact_arithmetic_reply':'passed'}))
+                info=inspect_local_setup(root)
+                self.assertTrue(info['ready_to_launch'])
+                self.assertFalse(info['issues'])
+                (profiles.model_path('janus',root)/'native-smoke.json').unlink()
+                self.assertFalse(inspect_local_setup(root)['ready_to_launch'])
 
 
 @unittest.skipUnless(os.name == 'nt' or os.environ.get('DISPLAY'),'Needs desktop environment')
@@ -77,7 +97,7 @@ class ActualChatUiTests(unittest.TestCase):
         self.assertEqual(messages[0]['role'],'user')
         self.assertIn('self diagnosis',messages[0]['content'])
         self.assertIn('LOCAL COMPUTER DIAGNOSTIC',messages[1]['content'])
-        self.assertIn('DeepThorT:',self.app.chat_history.get('1.0','end'))
+        self.assertIn('DeepThorTriad:',self.app.chat_history.get('1.0','end'))
 
     def test_normal_chat_response_has_no_executable_job(self):
         self.app.input.insert('1.0','Say hello from the coding assistant')
