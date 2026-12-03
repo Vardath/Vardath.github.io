@@ -125,6 +125,44 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual(jobs.get(stopped)['state'],'paused')
         self.assertTrue(all(jobs.get(ident)['state']=='paused' for ident in old))
 
+    def test_ordinary_recovery_respects_admission_and_exact_step_snapshot(self):
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.interrupted_build import CLOSED,resume_interrupted
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        jobs=JobStore(self.root/'jobs.sqlite3')
+        cycles=DevelopmentCycleStore(self.root/'cycles.sqlite3')
+        ident=jobs._record_approved_build(str(self.root),'chat','Preserve original approved task',
+            [{'path':'a.py','description':'Create module'}],'draft:1')
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        jobs.change(ident,'paused',CLOSED,allowed=('running',))
+        jobs=JobStore(jobs.path)
+        job=jobs.get(ident);steps=jobs.steps(ident)
+        receipt={'job_id':ident,'saved':0,'planned':1}
+        self.assertFalse(jobs.requeue_interrupted_build(ident))
+        with patch('deepthort_local.interrupted_build.validate_interrupted',return_value=receipt) as validate:
+            self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,
+                enabled=True,can_complete=lambda job:False))
+            validate.assert_not_called()
+            allowed=iter([True,False])
+            self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,
+                enabled=True,can_complete=lambda job:next(allowed)))
+            self.assertEqual(jobs.get(ident)['state'],'paused')
+        def changed_during_validation(*args,**kwargs):
+            jobs.set_step(steps[0]['id'],'failed','Concurrent uncertain outcome')
+            return receipt
+        with patch('deepthort_local.interrupted_build.validate_interrupted',side_effect=changed_during_validation):
+            self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,
+                enabled=True,can_complete=lambda job:True))
+        self.assertEqual(jobs.get(ident)['state'],'paused')
+        self.assertEqual(jobs.steps(ident)[0]['state'],'failed')
+        self.assertFalse(jobs.requeue_interrupted_build(ident,expected_job=job,expected_steps=steps))
+        jobs.set_step(steps[0]['id'],'planned')
+        with patch('deepthort_local.interrupted_build.validate_interrupted',return_value=receipt):
+            self.assertEqual(resume_interrupted(jobs,None,None,cycles,self.root,
+                enabled=True,can_complete=lambda job:True),receipt)
+        self.assertEqual(jobs.get(ident)['state'],'queued')
+        self.assertEqual(jobs.get(ident)['prompt'],'Preserve original approved task')
+
     def test_completed_source_lease_reconciles_missing_queue_update_after_reopen(self):
         from deepthort_local.job_queue import JobStore
         from deepthort_local.task_graph import TaskGraphStore
