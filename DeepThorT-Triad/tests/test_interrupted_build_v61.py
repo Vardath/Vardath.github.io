@@ -174,6 +174,46 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertFalse((project/'b.py').exists())
         self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
 
+    def test_startup_closes_proven_retained_source_lease_only(self):
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.project_assignments import ProjectAssignments
+        from deepthort_local.source_checkpoints import SourceCheckpoints
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        from deepthort_local.project_authority import issue_grant,record_retained_file,_sha
+        from deepthort_local.interrupted_build import reconcile_startup_leases,resume_interrupted
+        root=self.root;project=root/'retained';project.mkdir()
+        target=project/'a.py';target.write_bytes(b'answer = 42')
+        jobs=JobStore(root/'jobs.sqlite3');graphs=TaskGraphStore(root/'graphs.sqlite3')
+        assignments=ProjectAssignments(graphs)
+        checkpoints=SourceCheckpoints(root/'checkpoints')
+        cycles=DevelopmentCycleStore(root/'cycles.sqlite3');grants=root/'grants'
+        ident=jobs._record_approved_build(str(project),'chat','Retain approved module',
+            [{'path':'a.py','description':'Retain source'}],'draft:1')
+        job=jobs.get(ident);steps=jobs.steps(ident);step=steps[0]
+        issue_grant(grants,job,steps);graphs.create(job,steps)
+        checkpoints.capture(job,steps,'approval_baseline',baseline=True)
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        job=jobs.get(ident)
+        lease=graphs.begin_action(job,steps,'retain',f"file:{step['id']}")
+        digest=_sha(target)
+        record_retained_file(grants,job,steps,step,digest,ident+1,'b'*64,enabled=True)
+        graphs.record_artifact(job,steps,step,digest)
+        jobs=JobStore(jobs.path)
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
+        checkpoints.capture(job,steps,'artifact_saved')
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=False),[])
+        target.write_bytes(b'changed')
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
+        target.write_bytes(b'answer = 42')
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[ident])
+        self.assertEqual(graphs.interrupted()+assignments.recover(),[])
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
+        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        self.assertEqual(receipt['reconciled'],{step['id']:digest})
+        self.assertEqual(jobs.steps(ident)[0]['state'],'saved')
+        self.assertEqual(target.read_bytes(),b'answer = 42')
+
     def test_stage_projection_refuses_stale_queue_snapshot(self):
         from deepthort_local.job_queue import JobStore
         jobs=JobStore(self.root/'jobs.sqlite3')

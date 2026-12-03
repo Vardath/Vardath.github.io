@@ -593,6 +593,28 @@ SCHEDULE_DISPATCH_TESTS=frozenset({'test_event_triggers_ability.py','test_schedu
 
 QUEUE_PAUSE_TESTS=frozenset({'test_project_queue.py','test_job_queue.py','test_queue_auto_dispatch.py','test_janus_sentinel.py','test_workflow_attention_v59.py','test_queued_prompt_preparation.py','test_chat_action_router.py','test_reviewed_install_v38.py','test_self_installation_ability.py'})
 
+STARTUP_RECONCILIATION_TESTS=frozenset({'test_interrupted_build_v61.py','test_project_assignments_v43.py','test_task_graph_v42.py','test_source_checkpoints_v42.py','test_job_queue.py','test_queue_auto_dispatch.py'})
+
+def desktop_startup_reconciliation_signature(source):
+    anchor="        self.checkpoints = SourceCheckpoints(STATE/'source-checkpoints')"
+    insertion=chr(10).join((anchor,
+        '        from deepthort_local.interrupted_build import reconcile_startup_leases',
+        '        reconcile_startup_leases(self.jobs,self.graphs,self.checkpoints,self.cycles,',
+        "            STATE/'project-grants',enabled=self._project_policy['enabled'])"))
+    if source.count(insertion)==1:source=source.replace(insertion,anchor,1)
+    elif source.count(anchor)!=1:return None
+    ast.parse(source)
+    return source
+
+def desktop_startup_reconciliation_only(base,head):
+    try:
+        def read(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_startup_reconciliation_signature(read(base))
+        return old is not None and old==desktop_startup_reconciliation_signature(read(head))
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 def desktop_queue_pause_signature(source):
     # Normalize only the exact persistence wiring; unrelated desktop
     # scheduler, lifecycle, button and action changes must fail closed.
@@ -640,7 +662,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False):
+def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -658,6 +680,8 @@ def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependenci
             selected.update(ROADMAP_AUTHORITY_TESTS)
         elif path in PRODUCTION_PATHS or (path==ROOT+'desktop_app.py' and desktop_production):
             selected.update(PRODUCTION_TESTS)
+        elif path==ROOT+'desktop_app.py' and desktop_startup_reconciliation:
+            selected.update(STARTUP_RECONCILIATION_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_queue_pause:
             selected.update(QUEUE_PAUSE_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_schedule:
@@ -732,6 +756,7 @@ def select_diff(base,head,*,paths=None):
         runtime_install=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'install_runtime'}),
         model_smoke=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'main'}),
         smoke_generation=SMOKE_GENERATION_PATH in paths and smoke_generation_only(base,head,SMOKE_GENERATION_PATH),
+        desktop_startup_reconciliation=desktop and desktop_startup_reconciliation_only(base,head),
         desktop_queue_pause=desktop and desktop_queue_pause_only(base,head),
         client_retry=CLIENT_RETRY_PATH in paths and client_retry_only(base,head),
         broker_status=BROKER_LIFETIME_PATH in paths and broker_status_only(base,head,BROKER_LIFETIME_PATH),
