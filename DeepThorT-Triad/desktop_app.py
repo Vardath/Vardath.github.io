@@ -2801,7 +2801,7 @@ class DeepThorTDesktop(tk.Tk):
         if not messagebox.askyesno('Install offline image generator',
             'Install CPU PyTorch, Diffusers and Stable Diffusion 1.5 model weights?\n\n'
             'This downloads several GB and can use substantial temporary disk space and memory. '
-            'Inference will run offline and CPU-only under the automatic 50–85% CPU / up to 80% RAM-sized commit limits.\n\n'
+            'Inference will run offline and CPU-only under the High-only 85% CPU / 80% RAM-sized commit limits.\n\n'
             'It can be extremely slow and can fail if physical RAM usage exceeds the allowed budget.\n'
             'Approve this one-time installation?',parent=self):return
         self.tabs.select(4)
@@ -3561,12 +3561,12 @@ class DeepThorTDesktop(tk.Tk):
             effective,_,_=admission_budget(cap,available,total,cpu)
             profile='Medium' if cpu<=MEDIUM_CPU*100 else 'High'
             rows.extend([
-                ('live-resource',('Observed automatic profile',profile+f' ({cpu/100:g}% CPU)','Confirmed Windows root Job Object limit')),
+                ('live-resource',('Observed resource profile',profile+f' ({cpu/100:g}% CPU)','Confirmed Windows root Job Object limit')),
                 ('live-memory',('Root / cooperative commit budget',f'{cap/2**30:.1f} / {effective/2**30:.1f} GiB','Not current RAM use; no forced live eviction')),
                 ('game-resource',('Detected game', 'Yes' if self.disk_gate.gaming() else 'No','Configured executable names or known game-library paths')),
             ])
         except (OSError,ValueError,RuntimeError,AttributeError):
-            rows.append(('live-resource',('Observed automatic profile','Unavailable','No verified Windows root Job Object')))
+            rows.append(('live-resource',('Observed resource profile','Unavailable','No verified Windows root Job Object')))
         self.settings_centre.render(rows,self.model_status.get(),self._project_key())
         from deepthort_local.readiness_inspection import model_records,integration_records
         pid=self.node.pid if self.node and self.node.poll() is None else None
@@ -5898,7 +5898,7 @@ class DeepThorTDesktop(tk.Tk):
         try:
             if not is_capped_windows_process():
                 raise QuietPlaytestError('Only available under the capped Windows DeepThorT.exe launcher. '
-                    'A Python development launch cannot guarantee the automatic 50–85% CPU / up to 80% RAM-sized commit limit.')
+                    'A Python development launch cannot guarantee the High-only 85% CPU / 80% RAM-sized commit limit.')
             project=Path(self.project or '')
             exe=godot_executable(tools=getattr(self,'inventory',None))
             if not exe:
@@ -11168,7 +11168,7 @@ class DeepThorTDesktop(tk.Tk):
             self.last_ai_error=''
             self.model_status.set('AI: loading…')
             self._set_connection_status('AI loading under automatic CPU cap. Conversations stay separate from approved jobs.')
-            self._log('Starting three resident OpenVINO IR models, CPU-only, shared automatic 50–85% CPU and up to 80% RAM-sized commit cap.')
+            self._log('Starting three resident OpenVINO IR models, CPU-only, shared High-only 85% CPU and 80% RAM-sized commit cap.')
             process=self.node
             def output():
                 try:
@@ -11355,7 +11355,7 @@ class DeepThorTDesktop(tk.Tk):
               f"Current approved job: {('#'+str(active['id'])+' '+active['mode']+' ('+str(elapsed)+'s elapsed)') if active else 'none'}\n"
               f"Local tool PID: {tool.pid if tool else 'none'} | Installer PID: {install.pid if install else 'none'} | Media PID: {media.pid if media and media.poll() is None else 'none'}\n"
               f"Queue: {'paused' if self.queue_paused else 'running if model ready'}; pending: {counts.get('queued',0) if counts is not None else 'unavailable'}\n"
-              f"Supervision: automatic 50–85% aggregate CPU cap, up to 80% RAM-sized commit limit under DeepThorT.exe\n"
+              f"Supervision: High-only 85% aggregate CPU cap, 80% RAM-sized commit limit under DeepThorT.exe\n"
               f"Reported resident model workers: {len(roles)} | "+', '.join(r+' PID '+str(pid) for r,pid in roles.items())+'\n'
               f'Council detail: {self._council_status()}\n'
               f"JANUS instructions: {len(self.instruction_inbox.list(str(self.project) if self.project else None,limit=100))} recent saved\n"

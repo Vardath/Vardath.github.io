@@ -66,6 +66,32 @@ class CreativeCoreTests(unittest.TestCase):
         self.assertFalse(budget_ok(20*GIB,20*GIB,40*GIB,13*GIB))
         self.assertFalse(budget_ok(20*GIB,8*GIB,40*GIB,10*GIB))
 
+    def test_commit_headroom_is_not_physical_preallocation(self):
+        # 7 GiB isolated cap plus 1 GiB root headroom, 4 GiB physical reserve.
+        self.assertTrue(budget_ok(32*GIB,6*GIB,40*GIB,23*GIB,available_commit=12*GIB))
+        self.assertFalse(budget_ok(32*GIB,6*GIB,40*GIB,23*GIB))
+        self.assertFalse(budget_ok(32*GIB,6*GIB,40*GIB,25*GIB,available_commit=12*GIB))
+        self.assertFalse(budget_ok(32*GIB,3*GIB,40*GIB,23*GIB,available_commit=12*GIB))
+        self.assertFalse(budget_ok(32*GIB,6*GIB,40*GIB,23*GIB,available_commit=7*GIB))
+        self.assertFalse(budget_ok(32*GIB,6*GIB,40*GIB,23*GIB,extra=2*GIB,available_commit=12*GIB))
+    def test_admission_retry_cancel_and_exhaustion(self):
+        from unittest.mock import patch
+        from deepthort_local import creative_core as core
+        denied={'admitted':False,'commit_source':'current','job_commit_bytes':25*GIB,
+            'job_cap_bytes':32*GIB,'available_physical_bytes':6*GIB,'available_commit_bytes':12*GIB}
+        allowed=dict(denied,admitted=True)
+        notes=[];times=[0]
+        def sleep(seconds):times[0]+=seconds
+        with patch.object(core,'creative_admission_sample',side_effect=[denied,allowed]) as probe:
+            core.await_creative_headroom(lambda:False,notes.append,clock=lambda:times[0],sleep=sleep)
+            self.assertEqual(probe.call_count,2)
+            self.assertEqual(len(notes),1)
+        with patch.object(core,'creative_admission_sample',return_value=denied),patch.object(core,'ADMISSION_WAIT_SECONDS',2):
+            with self.assertRaisesRegex(RuntimeError,'free commit 12.00 GiB'):
+                core.await_creative_headroom(lambda:False,notes.append,clock=lambda:times[0],sleep=sleep)
+            with self.assertRaisesRegex(RuntimeError,'cancelled'):
+                core.await_creative_headroom(lambda:True,notes.append,clock=lambda:times[0],sleep=sleep)
+
     def test_current_commit_not_historical_peak_for_creative_admission(self):
         import ctypes
         from deepthort_local.triad_job import JobMemoryUsage,admission_commit
@@ -124,7 +150,7 @@ class CreativeRuntimeLeaseTests(unittest.TestCase):
                 with runtime_read_guard(root):pass
                 phases.append(phase)
             @contextmanager
-            def group():
+            def group(**kwargs):
                 check('group')
                 try:yield 7
                 finally:check('group cleanup')

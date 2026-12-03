@@ -18,6 +18,7 @@ from .creative_profile import ROOT, MODEL_NAME, REVISION, installed
 
 GIB=1024**3
 BUDGET=7*GIB
+ADMISSION_WAIT_SECONDS=60
 LOCK=threading.Lock()
 CREATORS=frozenset({'user','implementation','janus','sentinel','acceptance'})
 MIDI_REQUEST=re.compile(r'^\s*(?:please\s+)?(?:compose|create|generate|make|write|produce)\b[^\n]{0,600}\bMIDI\b',re.I)
@@ -162,21 +163,30 @@ def inspect_midi(raw):
     if midi(score)!=raw:raise ValueError('Noncanonical or malformed MIDI bytes')
     return score
 
-def budget_ok(cap,available,total,peak,*,extra=0):
-    # Commit is measured current usage where supported, otherwise historical
-    # peak. Extra overlap reserve is additional headroom, never an increase
-    # in the shared root Job Object cap.
-    return (type(extra) is int and extra>=0 and 0<peak<=cap
-            and cap>=peak+BUDGET+GIB+extra
-            and available>=BUDGET+total//10+extra)
+def budget_ok(cap,available,total,peak,*,extra=0,available_commit=None):
+    """Separate committed bytes from physical residency; never exceed the hard cap.
+
+    Without a valid OS commit reading retain the old full-physical-headroom
+    requirement. With it, allow normal Windows paging, retaining the physical
+    reserve and the full 7 GiB isolated worker cap.
+    """
+    if (any(type(v) is not int for v in (cap,available,total,peak,extra))
+            or not 0<peak<=cap<=total or not 0<=available<=total or extra<0
+            or cap-peak<BUDGET+GIB+extra):
+        return False
+    if available_commit is None:
+        return available>=BUDGET+total//10+extra
+    return (type(available_commit) is int
+            and available_commit>=BUDGET+GIB+extra
+            and available>=total//10+extra)
 
 
-def creative_headroom(*,extra=0):
-    """Read real shared job/physical memory limits and current commit where supported."""
+def creative_admission_sample(*,extra=0):
+    """Read real shared job, physical and Windows commit headroom."""
     import ctypes, os
     from ctypes import wintypes
     from .triad_job import kernel,fn,check,effective_admission_sample,admission_commit
-    from .win_cpu_cap import ExtendedLimitInfo,JobObjectExtendedLimitInformation
+    from .win_cpu_cap import ExtendedLimitInfo,JobObjectExtendedLimitInformation,MemoryStatus
     cap,available,total=effective_admission_sample()
     k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
     close=fn(k,'CloseHandle',[H],wintypes.BOOL)
@@ -188,22 +198,52 @@ def creative_headroom(*,extra=0):
         limits=ExtendedLimitInfo()
         check(query(root,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None),'Read root peak commit')
         commit,source=admission_commit(query,root,int(limits.PeakJobMemoryUsed))
-        allowed=budget_ok(cap,available,total,commit,extra=extra)
-        # Numeric evidence for a genuine resource blocker; never expose prompts.
-        print('Gemma admission:',source,'commit',commit,'cap',cap,'available',available,'total',total,'extra',extra,'admitted',allowed,flush=True)
-        return allowed
+        mem=MemoryStatus();mem.dwLength=ctypes.sizeof(mem)
+        available_commit=None
+        if fn(k,'GlobalMemoryStatusEx',[ctypes.POINTER(MemoryStatus)],wintypes.BOOL)(ctypes.byref(mem)):
+            # ullAvailPageFile reports additional commit available to this
+            # process (which can be lower than system-wide commit availability).
+            if 0<=mem.ullAvailPageFile<=mem.ullTotalPageFile and mem.ullTotalPageFile>0:
+                available_commit=int(mem.ullAvailPageFile)
+            available=min(available,int(mem.ullAvailPhys))
+        allowed=budget_ok(cap,available,total,commit,extra=extra,available_commit=available_commit)
+        sample={'commit_source':source,'job_commit_bytes':commit,'job_cap_bytes':cap,
+                'available_physical_bytes':available,'total_physical_bytes':total,
+                'available_commit_bytes':available_commit,'extra_bytes':extra,'admitted':allowed}
+        from .flight_recorder import record
+        record(ROOT/'state','desktop','gemma_admission',**sample)
+        return sample
     finally:close(root)
 
 
+def creative_headroom(*,extra=0):
+    return creative_admission_sample(extra=extra)['admitted']
+
+
+def await_creative_headroom(cancelled,notify,*,clock=time.monotonic,sleep=time.sleep):
+    deadline=clock()+ADMISSION_WAIT_SECONDS
+    while True:
+        if cancelled():raise RuntimeError('Creative task cancelled')
+        sample=creative_admission_sample()
+        if sample['admitted']:return
+        if clock()>=deadline:
+            def gib(value):return 'unknown' if value is None else f'{value/GIB:.2f} GiB'
+            raise RuntimeError('Insufficient measured headroom for fourth core; existing workers preserved. '
+                +sample['commit_source']+' job commit '+gib(sample['job_commit_bytes'])+' / '+gib(sample['job_cap_bytes'])
+                +'; free physical '+gib(sample['available_physical_bytes'])
+                +'; free commit '+gib(sample['available_commit_bytes']))
+        notify('Gemma waiting for measured memory headroom; existing workers retained')
+        sleep(min(2,max(0,deadline-clock())))
+
+
 @contextmanager
-def specialist_group():
+def specialist_group(*,cancelled=lambda:False,notify=lambda message:None):
     import ctypes
     from ctypes import wintypes
     from .triad_job import kernel,fn,check
     from .win_cpu_cap import (ExtendedLimitInfo,JobObjectExtendedLimitInformation,
                              JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,JOB_OBJECT_LIMIT_JOB_MEMORY)
-    if not creative_headroom():
-        raise RuntimeError('Insufficient measured headroom for fourth core; existing workers preserved')
+    await_creative_headroom(cancelled,notify)
     k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
     close=fn(k,'CloseHandle',[H],wintypes.BOOL)
     query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
@@ -236,7 +276,7 @@ def native_generate(folder,cancelled,notify):
     with runtime_read_guard(ROOT):
         if not installed():raise RuntimeError('Fourth intelligent model missing; use Install AI')
         if cancelled():raise RuntimeError('Creative task cancelled')
-        with specialist_group() as group:
+        with specialist_group(cancelled=cancelled,notify=notify) as group:
             cmd=[str(runtime_path()),'-I',str(ROOT/'creative_worker.py'),str(folder)]
             with child_server(cmd,ROOT,folder/'worker.log',group=group) as (_,alive):
                 deadline=time.monotonic()+1200
