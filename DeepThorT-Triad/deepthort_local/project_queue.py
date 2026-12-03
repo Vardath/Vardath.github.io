@@ -29,6 +29,8 @@ class QueuePolicy:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS project_priority(project TEXT PRIMARY KEY,position INTEGER NOT NULL,held INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS task_priority(project TEXT NOT NULL,chat_id TEXT NOT NULL,position INTEGER NOT NULL,held INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(project,chat_id));
+                CREATE TABLE IF NOT EXISTS queue_admission(singleton INTEGER PRIMARY KEY CHECK(singleton=1),paused INTEGER NOT NULL CHECK(paused IN (0,1)));
+                INSERT OR IGNORE INTO queue_admission(singleton,paused) VALUES(1,0);
             """)
             if "removed" not in {r[1] for r in db.execute("PRAGMA table_info(project_priority)")}:
                 db.execute("ALTER TABLE project_priority ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
@@ -46,11 +48,20 @@ class QueuePolicy:
                 project=known.setdefault(key,project)
                 db.execute('INSERT OR IGNORE INTO project_priority(project,position) SELECT ?,COALESCE(MAX(position),0)+1 FROM project_priority',(project,))
                 db.execute('INSERT OR IGNORE INTO task_priority(project,chat_id,position) SELECT ?,?,COALESCE(MAX(position),0)+1 FROM task_priority WHERE project=?',(project,chat,project))
+    def paused(self):
+        with closing(self.connect()) as db:
+            return read_admission_pause(db)
+    def set_paused(self,value):
+        if type(value) is not bool:raise ValueError('Queue pause must be boolean')
+        with closing(self.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('UPDATE queue_admission SET paused=? WHERE singleton=1',(int(value),))
     def snapshot(self):
         with closing(self.connect()) as db:
             return View({r['project']:(r['position'],bool(r['held'])) for r in db.execute('SELECT * FROM project_priority')},
                         {(r['project'],r['chat_id']):(r['position'],bool(r['held'])) for r in db.execute('SELECT * FROM task_priority')},
-                        {r['project'] for r in db.execute('SELECT project FROM project_priority WHERE removed=1')})
+                        {r['project'] for r in db.execute('SELECT project FROM project_priority WHERE removed=1')},
+                        paused=read_admission_pause(db))
     def remove(self,project):
         """Remove from scheduling and the visible queue, not from disk or history."""
         if not project or project==GENERAL:raise ValueError('Choose a named project')
@@ -98,9 +109,18 @@ class QueuePolicy:
                 db.execute(sql,params)
             return True
 
+def read_admission_pause(db):
+    # Workers may see a pre-upgrade database before the desktop migrates it.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='queue_admission'").fetchone():
+        return False
+    row=db.execute('SELECT paused FROM queue_admission WHERE singleton=1').fetchone()
+    if row is None:raise ValueError('Missing global queue admission state')
+    return bool(row[0])
+
 class View:
-    def __init__(self,projects,tasks,removed=()):
+    def __init__(self,projects,tasks,removed=(),*,paused=False):
         self.projects=projects;self.tasks=tasks;self.removed=frozenset(removed)
+        self.paused=paused
         self._aliases={}
         self._project_policy={};self._task_policy={};self._removed_keys={project_identity(p) for p in removed}
         for p,(pos,held) in sorted(projects.items(),key=lambda x:x[1][0]):
@@ -114,7 +134,7 @@ class View:
     def is_removed(self,p):return project_identity(p) in self._removed_keys
     def allowed(self,row):
         p=project_identity(row['project']);c=row.get('chat_id') or ''
-        return p not in self._removed_keys and not (self._project_policy.get(p,(0,False))[1] or self._task_policy.get((p,c),(0,False))[1])
+        return not self.paused and p not in self._removed_keys and not (self._project_policy.get(p,(0,False))[1] or self._task_policy.get((p,c),(0,False))[1])
     def key(self,row):
         p=project_identity(row['project']);c=row.get('chat_id') or ''
         if p==GENERAL:return (-1,0,row.get('id',row.get('request_id',0)))
@@ -164,7 +184,8 @@ def existing_view(state):
         columns={r[1] for r in db.execute('PRAGMA table_info(project_priority)')}
         return View({r['project']:(r['position'],bool(r['held'])) for r in db.execute('SELECT * FROM project_priority')},
                     {(r['project'],r['chat_id']):(r['position'],bool(r['held'])) for r in db.execute('SELECT * FROM task_priority')},
-                    {r['project'] for r in db.execute('SELECT project FROM project_priority WHERE removed=1')} if 'removed' in columns else ())
+                    {r['project'] for r in db.execute('SELECT project FROM project_priority WHERE removed=1')} if 'removed' in columns else (),
+                    paused=read_admission_pause(db))
 
 def action_scope(row,state,db):
     """Recover the strongest existing scope without inventing authority."""

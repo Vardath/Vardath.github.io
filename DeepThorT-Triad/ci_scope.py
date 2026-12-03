@@ -590,6 +590,34 @@ def desktop_dependency_only(base,head):
 SCHEDULE_DISPATCH_TESTS=frozenset({'test_event_triggers_ability.py','test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py',
     'test_queue_auto_dispatch.py','test_conversation_workflow.py'})
 
+QUEUE_PAUSE_TESTS=frozenset({'test_project_queue.py','test_job_queue.py','test_queue_auto_dispatch.py','test_interface_acceptance.py','test_janus_sentinel.py','test_workflow_attention_v59.py','test_queued_prompt_preparation.py','test_chat_action_router.py','test_reviewed_install_v38.py','test_self_installation_ability.py'})
+
+def desktop_queue_pause_signature(source):
+    # Normalize only the exact persistence wiring; unrelated desktop
+    # scheduler, lifecycle, button and action changes must fail closed.
+    pairs=(
+        ("        self.project_queue=QueuePolicy(STATE/'project-task-priority.sqlite3')"+chr(10)+"        self.queue_paused=self.project_queue.paused()",
+         "        self.project_queue=QueuePolicy(STATE/'project-task-priority.sqlite3')"),
+        ("        self.pause_queue=ttk.Button(qhead,text='Resume queue' if self.queue_paused else 'Pause queue',command=self._toggle_queue)",
+         "        self.pause_queue=ttk.Button(qhead,text='Pause queue',command=self._toggle_queue)"),
+        ("        paused=not self.queue_paused"+chr(10)+"        try:self.project_queue.set_paused(paused)"+chr(10)+"        except (OSError,sqlite3.Error,ValueError) as exc:"+chr(10)+"            self._log('Queue admission change not saved: '+type(exc).__name__)"+chr(10)+"            return"+chr(10)+"        self.queue_paused=paused",
+         "        self.queue_paused=not self.queue_paused"),
+    )
+    for new,old in pairs:
+        if source.count(new)==1:source=source.replace(new,old,1)
+        elif source.count(old)!=1:return None
+    ast.parse(source)
+    return source
+
+def desktop_queue_pause_only(base,head):
+    try:
+        def read(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_queue_pause_signature(read(base))
+        return old is not None and old==desktop_queue_pause_signature(read(head))
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 def desktop_schedule_signature(source):
     # Only the existing due-admission block may differ, not the dispatcher,
     # resource gate, execution handlers or surrounding queue policy.
@@ -611,7 +639,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False):
+def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -629,6 +657,8 @@ def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependenci
             selected.update(ROADMAP_AUTHORITY_TESTS)
         elif path in PRODUCTION_PATHS or (path==ROOT+'desktop_app.py' and desktop_production):
             selected.update(PRODUCTION_TESTS)
+        elif path==ROOT+'desktop_app.py' and desktop_queue_pause:
+            selected.update(QUEUE_PAUSE_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_schedule:
             selected.update(SCHEDULE_DISPATCH_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_dependencies:
@@ -701,6 +731,7 @@ def select_diff(base,head,*,paths=None):
         runtime_install=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'install_runtime'}),
         model_smoke=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'main'}),
         smoke_generation=SMOKE_GENERATION_PATH in paths and smoke_generation_only(base,head,SMOKE_GENERATION_PATH),
+        desktop_queue_pause=desktop and desktop_queue_pause_only(base,head),
         client_retry=CLIENT_RETRY_PATH in paths and client_retry_only(base,head),
         broker_status=BROKER_LIFETIME_PATH in paths and broker_status_only(base,head,BROKER_LIFETIME_PATH),
         broker_lifetime=BROKER_LIFETIME_PATH in paths and (functions_only(base,head,BROKER_LIFETIME_PATH,{'main'}) or broker_waiter_only(base,head,BROKER_LIFETIME_PATH)),
