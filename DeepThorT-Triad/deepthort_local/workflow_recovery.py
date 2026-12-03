@@ -83,14 +83,12 @@ def verify_recovery(workflows,binding,project):
 def next_recovery(workflows,conversations,drafts,project):
     """Find one unattempted blocked spec-bound workflow with valid evidence."""
     from .workflow_design import current_source
-    runs=workflows.list(project)
-    used={json.loads(r['manifest']).get('recovery',{}).get('workflow_id') for r in runs}
-    for run in runs:
-        if run['state']!='blocked' or run['id'] in used:continue
+    for run in workflows.blocked_recovery_candidates(project):
         try:
+            if drafts.recovery_seen(run['id']):continue
             snapshot=recovery_snapshot(workflows,run['id'])
             binding=snapshot['specification']
             if not binding or not current_source(binding,conversations):continue
-            if not drafts.recovery_seen(run['id']):return snapshot
+            return snapshot
         except (ValueError,OSError,KeyError,TypeError):continue
     return None
