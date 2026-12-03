@@ -39,6 +39,33 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(len(j.actions()),2)
             w.stop(ident)
             self.assertEqual(w.list()[0]['state'],'cancelled')
+    def test_old_active_workflow_survives_history_window_and_restart(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t);j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j)
+            manifest=freeze(Recipes(root),root,[{'recipe_id':1,'input':''},{'recipe_id':2,'input':'out1.json'}])
+            old=w.approve(manifest,user_approved=True)
+            self.assertIn('queued',w.tick())
+            a=j.claim_next_action()
+            (root/'out1.json').write_text('{"x":1}')
+            log=root/'first.log';log.write_text('ok')
+            j.update_action(a['id'],'succeeded',detail='fixture',returncode=0,output_file=str(log))
+            # Populate the existing bounded history with terminal records.
+            # A previously dispatched action must remain reconcilable.
+            with j.connect() as db:
+                row=db.execute('SELECT project,manifest,manifest_sha,created_at FROM tool_workflows WHERE id=?',(old,)).fetchone()
+                db.executemany("INSERT INTO tool_workflows(project,manifest,manifest_sha,created_at,state) VALUES(?,?,?,?,'complete')",[row]*110)
+            j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j)
+            self.assertNotIn(old,[r['id'] for r in w.list()])
+            self.assertEqual([r['id'] for r in w.active_runs()],[old])
+            self.assertIn('checked',w.tick())
+            self.assertIn('queued',w.tick())
+            second=j.claim_next_action()
+            self.assertNotEqual(second['id'],a['id'])
+            self.assertEqual(json.loads(second['argv_json'])[-1],str(root/'out2.json'))
+            self.assertEqual(len(j.actions()),2)
+            w.stop(old)
+            self.assertEqual(w.active_runs(),[])
+
     def test_bad_output_and_approval(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t);j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j)

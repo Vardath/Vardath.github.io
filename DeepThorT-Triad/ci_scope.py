@@ -516,10 +516,10 @@ def desktop_production_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,subprocess.SubprocessError):return False
 
-ROADMAP_AUTHORITY_PATHS={ROOT+'deepthort_local/roadmap_recipe_authority.py',ROOT+'deepthort_local/roadmap_runs.py'}
+ROADMAP_AUTHORITY_PATHS={ROOT+'deepthort_local/roadmap_recipe_authority.py',ROOT+'deepthort_local/roadmap_runs.py',ROOT+'deepthort_local/tool_workflows.py'}
 ROADMAP_AUTHORITY_TESTS=frozenset({
     'test_roadmap_recipe_authority.py','test_roadmap_runs_v61.py','test_roadmap_tool_bridge_v61.py',
-    'test_roadmap_import_gate_v61.py','test_mixed_roadmap_v61.py','test_tool_workflows_v61.py',
+    'test_roadmap_import_gate_v61.py','test_mixed_roadmap_v61.py','test_tool_workflows_v61.py','test_workflow_recovery_v61.py',
     'test_conversation_workflow.py','test_production_intent.py'})
 
 def desktop_roadmap_authority_signature(source):
