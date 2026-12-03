@@ -301,6 +301,7 @@ MAPPING[ROOT+'deepthort_local/role_inbox.py']=BROKER_LIFETIME_TESTS
 MAPPING[ROOT+'deepthort_local/project_authority.py']=frozenset({'test_project_authority_v40.py','test_interrupted_build_v61.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py','test_task_graph_v42.py','test_roadmap_recipe_authority.py'})
 MAPPING[ROOT+'deepthort_local/interrupted_build.py']=frozenset({'test_interrupted_build_v61.py','test_job_queue.py','test_task_graph_v42.py','test_project_authority_v40.py','test_project_queue.py','test_supervision_v63.py'})
 MAPPING[ROOT+'deepthort_local/job_queue.py']=MAPPING[ROOT+'deepthort_local/job_queue.py']|MAPPING[ROOT+'deepthort_local/interrupted_build.py']
+MAPPING[ROOT+'deepthort_local/diagnostics.py']=frozenset({'test_chat_startup.py','test_diagnostics_v31.py','test_diagnostics_council_v52.py'})
 MAPPING[ROOT+'desktop_launcher.py']=frozenset({'test_no_console.py','test_shared_cap_35.py','test_chat_startup.py','test_queue_auto_dispatch.py'})
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS|CLIENT_RETRY_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})

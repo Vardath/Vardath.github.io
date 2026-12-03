@@ -91,6 +91,9 @@ PR #605 exact head 8f6976df55aa48797f68ac558003e4a1ab8c141b run 47209213414 scop
 ### N10-U03 relaunch scope correction
 PR #606 initial head 3d08f9e8e5707f0fc9de46b7d295bd2158f0e24d run 47211356637 selected full matrix unexpectedly because UNATTENDED_OPERATION.md was not in the explicit documentation-only set. Both platform jobs were still running at observation, no failed checks observed. Classify this specific prose guide as documentation; add exact combined launcher/guide/CI selector regression requiring native lock, shared cap, startup and queue suites, plus unrelated shared broker full-gate assertion. No production code changes or skipped affected regressions. Corrected exact head must pass before merge.
 
+### N10-U03 relaunch startup regression correction
+PR #606 corrected scope head 1f2dc66ae44fd4e154be136f35f54ed446fba02d run 47211717289 source failed three legacy startup tests: obsolete ONNX fixture, obsolete DeepThorT chat label, missing actionable Install AI wording. Update fixture with scaled real OpenVINO profile file receipts/runtime/smoke evidence (no mock readiness or actual native generation claim), verify missing smoke rejects, match current DeepThorTriad label. Correct actual diagnostics to describe fixed aggregate 40/80 and actionable Install AI, explicitly separate Memory/creative readiness. Include existing diagnostic regressions. No launcher, native configuration, authority or readiness validator changes. Exact new head pending.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |

@@ -8,14 +8,14 @@ def inspect_local_setup(root:Path,*,node_path=None):
     size=sum((model_path(r,root)/'openvino_model.bin').stat().st_size for r in PROFILES if (model_path(r,root)/'openvino_model.bin').is_file())
     components={'node':True,'transformers':runtime_path(root).is_file(),'model':ready(root),'server':(root/'triad_server.py').is_file()}
     return {'ready_to_launch':all(components.values()),'components':components,
-            'issues':[] if all(components.values()) else ['Install all three verified OpenVINO IR files and the pinned CPU runtime.'],
+            'issues':[] if all(components.values()) else ['Click Install AI to install the three required native OpenVINO model profiles and pinned CPU runtime; check Memory and creative readiness separately.'],
             'model_size_bytes':size,'model_path':str(root/'models'/MODEL_SET_DIR),'node_path':'Python broker'}
 def format_diagnostic(info: dict, *, model_running: bool, model_ready: bool,
                       model_loading: bool, queued: int, recent_logs: list[str] | None = None, loading_seconds: int = 0) -> str:
     if model_ready and model_running:
         condition = 'AI is responding on the supervised local server.'
     elif model_loading and model_running:
-        condition = 'AI process started; local OpenVINO IR weights are loading. This can be slow under automatic resource limits.'
+        condition = 'AI process started; local OpenVINO IR weights are loading. This can be slow under the fixed aggregate resource limits.'
     elif model_running:
         condition = 'AI process is running but has not passed its local health check.'
     else:
@@ -42,6 +42,6 @@ def format_diagnostic(info: dict, *, model_running: bool, model_ready: bool,
     if recent_logs and not model_ready:
         lines += ['', 'RECENT MODEL OUTPUT:']
         lines += [line[:300] for line in recent_logs[-8:]]
-    lines += ['', 'System resource protection: automatic Medium 50% / High 85% CPU hard cap, up to 80% RAM-sized root commit; Medium uses a 65% cooperative admission budget, not forced eviction.',
+    lines += ['', 'System resource protection: fixed aggregate 40% CPU hard cap and 80% RAM-sized root commit ceiling; measured resource admission remains active.',
               'Actual Windows enforcement and gaming performance still require testing on this PC.']
     return '\n'.join(lines)
