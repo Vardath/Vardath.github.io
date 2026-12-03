@@ -262,15 +262,37 @@ class JobStore:
                 "(detail IN (?,?) OR (detail=? AND updated_at<=datetime('now','-60 seconds'))) ORDER BY id LIMIT ?",
                 (after_id,through_id,INTERRUPTED,CLOSED,RESOURCE_WAIT,limit))]
 
-    def requeue_interrupted_build(self,ident):
+    def requeue_interrupted_build(self,ident,*,reconciled=None,expected_job=None,expected_steps=None):
         from .interrupted_build import INTERRUPTED,CLOSED,RESOURCE_WAIT
         detail='Recovery: approved source, grant and task graph agree; resume inference'
         with self._conn() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if reconciled:
+                # Compare exact durable queue snapshot under the same transaction
+                # as receipt projection and requeue. A pause/cancel/amendment or
+                # concurrent step update cannot be overwritten.
+                db.row_factory=sqlite3.Row
+                row=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
+                steps=[dict(s) for s in db.execute('SELECT * FROM job_steps WHERE job_id=? ORDER BY sequence',(ident,))]
+                if (row is None or dict(row)!=expected_job or steps!=expected_steps
+                        or row['state']!='paused' or row['detail'] not in (INTERRUPTED,CLOSED)):
+                    return False
+                planned={s['id']:s for s in steps if s['state']=='planned'}
+                if not set(reconciled)<=set(planned):return False
+                import re
+                if any(not isinstance(sha,str) or not re.fullmatch(r'[0-9a-f]{64}',sha)
+                       for sha in reconciled.values()):return False
+                detail='Recovery: completed source receipts reconciled; resume approved build'
             changed=db.execute("UPDATE jobs SET state='queued',detail=?,updated_at=CURRENT_TIMESTAMP "
                 "WHERE id=? AND mode='build' AND state='paused' AND "
                 "(detail IN (?,?) OR (detail=? AND updated_at<=datetime('now','-60 seconds')))",
                 (detail,ident,INTERRUPTED,CLOSED,RESOURCE_WAIT)).rowcount
             if changed:
+                for step_id,sha in (reconciled or {}).items():
+                    outcome='Recovered completed host source receipt '+sha+'; not tested'
+                    db.execute("UPDATE job_steps SET state='saved',outcome=? WHERE job_id=? AND id=? AND state='planned'",
+                               (outcome,ident,step_id))
+                    db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,f'File stage {step_id}: {outcome}'))
                 db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,detail))
         if changed:self._journal(ident)
         return bool(changed)

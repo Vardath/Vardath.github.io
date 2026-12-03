@@ -19,6 +19,17 @@ class RecoveryError(ValueError):
     pass
 
 
+def completed_stage_lease(graphs,job,steps,step):
+    """A closed host lease is evidence; a running or uncertain lease is not."""
+    with graphs._db() as db:
+        graphs._assert_bound(db,job,steps)
+        if db.execute("SELECT 1 FROM leases WHERE job_id=? AND status IN ('running','interrupted')",
+                      (job['id'],)).fetchone():
+            return False
+        row=db.execute("SELECT kind,status FROM leases WHERE job_id=? AND node=? ORDER BY rowid DESC LIMIT 1",
+                       (job['id'],f"file:{step['id']}")).fetchone()
+        return row in (('write','saved'),('retain','saved'))
+
 def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
     if job.get('state')!='paused' or job.get('detail') not in (INTERRUPTED,CLOSED,RESOURCE_WAIT):
         raise RecoveryError('Not a shutdown-interrupted inference candidate')
@@ -45,6 +56,7 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
     if len(entries)!=len(steps):
         raise RecoveryError('Grant file-stage identity is incomplete')
     planned_seen=False
+    reconciled={}
     for step in steps:
         entry=entries.get(step['id'])
         node=nodes.get(f"file:{step['id']}")
@@ -52,8 +64,18 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
         if not entry or not node or entry['path']!=rel:
             raise RecoveryError('File-stage identity differs across evidence stores')
         if step['state']=='planned':
+            written=entry.get('written_sha256')
+            if (written is not None and not planned_seen and latest['reason']=='artifact_saved'
+                    and current[rel]==written and node['state']=='saved'
+                    and node['evidence_sha256']==written
+                    and job['detail'] in (INTERRUPTED,CLOSED)
+                    and completed_stage_lease(graphs,job,steps,step)):
+                # All durable host receipts preceded the final queue update.
+                # Reconcile metadata only; never rewrite the completed file.
+                reconciled[step['id']]=written
+                continue
             planned_seen=True
-            if (entry.get('written_sha256') is not None or node['state']!='waiting'
+            if (written is not None or node['state']!='waiting'
                     or current[rel]!=entry.get('before_sha256')):
                 raise RecoveryError('A planned file has uncertain mutation evidence')
         elif step['state']=='saved':
@@ -65,8 +87,10 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
                 raise RecoveryError('Saved file evidence is incomplete or inconsistent')
         else:
             raise RecoveryError('File stage needs individual reconciliation')
-    return {'job_id':job['id'],'saved':sum(s['state']=='saved' for s in steps),
-            'planned':sum(s['state']=='planned' for s in steps)}
+    result={'job_id':job['id'],'saved':sum(s['state']=='saved' for s in steps)+len(reconciled),
+            'planned':sum(s['state']=='planned' for s in steps)-len(reconciled)}
+    if reconciled:result['reconciled']=reconciled
+    return result
 
 
 def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled):
@@ -82,11 +106,16 @@ def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled):
         if not page:break
         for job in page:
             try:
-                receipt=validate_interrupted(job,jobs.steps(job['id']),grants=grants,
+                steps=jobs.steps(job['id'])
+                receipt=validate_interrupted(job,steps,grants=grants,
                     graphs=graphs,checkpoints=checkpoints,cycles=cycles,enabled=True)
             except (ValueError,OSError,KeyError,TypeError):
                 continue
-            if jobs.requeue_interrupted_build(job['id']):
-                return receipt
+            if receipt.get('reconciled'):
+                changed=jobs.requeue_interrupted_build(job['id'],reconciled=receipt['reconciled'],
+                                                       expected_job=job,expected_steps=steps)
+            else:
+                changed=jobs.requeue_interrupted_build(job['id'])
+            if changed:return receipt
         after=page[-1]['id']
     return None

@@ -123,6 +123,71 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual(jobs.get(stopped)['state'],'paused')
         self.assertTrue(all(jobs.get(ident)['state']=='paused' for ident in old))
 
+    def test_completed_source_lease_reconciles_missing_queue_update_after_reopen(self):
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.source_checkpoints import SourceCheckpoints
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        from deepthort_local.project_authority import issue_grant,authorize_file,record_file
+        from deepthort_local.workspace import apply_approved_file
+        from deepthort_local.interrupted_build import resume_interrupted
+        root=self.root;project=root/'workspace';project.mkdir()
+        jobs=JobStore(root/'jobs.sqlite3')
+        graphs=TaskGraphStore(root/'graphs.sqlite3')
+        checkpoints=SourceCheckpoints(root/'checkpoints')
+        cycles=DevelopmentCycleStore(root/'cycles.sqlite3')
+        grants=root/'grants'
+        ident=jobs._record_approved_build(str(project),'chat','Exact original approved task',
+            [{'path':'a.py','description':'Create first module'},{'path':'b.py','description':'Create second module'}],'draft:1')
+        job=jobs.get(ident);steps=jobs.steps(ident);step=steps[0]
+        issue_grant(grants,job,steps)
+        graphs.create(job,steps)
+        checkpoints.capture(job,steps,'approval_baseline',baseline=True)
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        job=jobs.get(ident)
+        authority=authorize_file(grants,job,steps,step,enabled=True)
+        lease=graphs.begin_action(job,steps,'write',f"file:{step['id']}")
+        apply_approved_file(project,'a.py','answer = 42'+chr(10),root/'backups',
+                           expected_existing_sha=authority['before_sha256'])
+        evidence=record_file(grants,job,steps,step,enabled=True)
+        graphs.record_artifact(job,steps,step,evidence['sha256'])
+        checkpoints.capture(job,steps,'artifact_saved')
+        # Simulate the exact crash window after durable lease close, before
+        # job_steps and jobs are updated. Before closing, do not infer success.
+        jobs=JobStore(jobs.path)
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        graphs.finish_action(lease,ident,'saved')
+        target=project/'a.py';original=target.read_bytes()
+        target.write_bytes(b'external change')
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        target.write_bytes(original)
+        jobs=JobStore(jobs.path)
+        graphs=TaskGraphStore(graphs.path)
+        checkpoints=SourceCheckpoints(root/'checkpoints')
+        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        self.assertEqual(receipt['reconciled'],{step['id']:evidence['sha256']})
+        self.assertEqual((receipt['saved'],receipt['planned']),(1,1))
+        self.assertEqual(jobs.get(ident)['state'],'queued')
+        self.assertEqual(jobs.get(ident)['prompt'],'Exact original approved task')
+        self.assertEqual([s['state'] for s in jobs.steps(ident)],['saved','planned'])
+        self.assertEqual(target.read_bytes(),original)
+        self.assertFalse((project/'b.py').exists())
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+
+    def test_stage_projection_refuses_stale_queue_snapshot(self):
+        from deepthort_local.job_queue import JobStore
+        jobs=JobStore(self.root/'jobs.sqlite3')
+        ident=jobs._record_approved_build(str(self.root),'chat','Original task',
+            [{'path':'a.py','description':'Create module'}],'draft:2')
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        jobs=JobStore(jobs.path)
+        job=jobs.get(ident);steps=jobs.steps(ident)
+        self.assertTrue(jobs.cancel(ident))
+        self.assertFalse(jobs.requeue_interrupted_build(ident,reconciled={steps[0]['id']:'a'*64},
+            expected_job=job,expected_steps=steps))
+        self.assertEqual(jobs.get(ident)['state'],'cancelled')
+        self.assertEqual(jobs.steps(ident)[0]['state'],'planned')
+
     def test_user_paused_is_not_automatic_recovery(self):
         self.job['detail']='Paused by user'
         with self.assertRaisesRegex(RecoveryError,'shutdown-interrupted'):self.validate()
