@@ -7334,7 +7334,8 @@ class DeepThorTDesktop(tk.Tk):
                 self._last_planning_recovery=now
                 from deepthort_local.interrupted_build import resume_interrupted
                 recovered_build=resume_interrupted(self.jobs,self.graphs,self.checkpoints,self.cycles,
-                    STATE/'project-grants',enabled=True)
+                    STATE/'project-grants',enabled=True,can_complete=lambda job:
+                    self._queue_view().allowed(job) and not self._superseded_build(job))
                 if recovered_build:
                     record(STATE,'desktop','interrupted_build_reconciled',**recovered_build)
                     self._log(f"JANUS resumed approved build #{recovered_build['job_id']}; "

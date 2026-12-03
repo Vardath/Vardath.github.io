@@ -593,7 +593,7 @@ SCHEDULE_DISPATCH_TESTS=frozenset({'test_event_triggers_ability.py','test_schedu
 
 QUEUE_PAUSE_TESTS=frozenset({'test_project_queue.py','test_job_queue.py','test_queue_auto_dispatch.py','test_janus_sentinel.py','test_workflow_attention_v59.py','test_queued_prompt_preparation.py','test_chat_action_router.py','test_reviewed_install_v38.py','test_self_installation_ability.py'})
 
-STARTUP_RECONCILIATION_TESTS=frozenset({'test_interrupted_build_v61.py','test_project_assignments_v43.py','test_task_graph_v42.py','test_source_checkpoints_v42.py','test_job_queue.py','test_queue_auto_dispatch.py'})
+STARTUP_RECONCILIATION_TESTS=frozenset({'test_interrupted_build_v61.py','test_project_assignments_v43.py','test_task_graph_v42.py','test_source_checkpoints_v42.py','test_job_queue.py','test_queue_auto_dispatch.py','test_roadmap_runs_v61.py'})
 
 def desktop_startup_reconciliation_signature(source):
     anchor="        self.checkpoints = SourceCheckpoints(STATE/'source-checkpoints')"
@@ -603,6 +603,10 @@ def desktop_startup_reconciliation_signature(source):
         "            STATE/'project-grants',enabled=self._project_policy['enabled'])"))
     if source.count(insertion)==1:source=source.replace(insertion,anchor,1)
     elif source.count(anchor)!=1:return None
+    old="                recovered_build=resume_interrupted(self.jobs,self.graphs,self.checkpoints,self.cycles,\n                    STATE/'project-grants',enabled=True)"
+    new="                recovered_build=resume_interrupted(self.jobs,self.graphs,self.checkpoints,self.cycles,\n                    STATE/'project-grants',enabled=True,can_complete=lambda job:\n                    self._queue_view().allowed(job) and not self._superseded_build(job))"
+    if source.count(new)==1:source=source.replace(new,old,1)
+    elif source.count(old)!=1:return None
     ast.parse(source)
     return source
 
