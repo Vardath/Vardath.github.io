@@ -7,6 +7,29 @@ from unittest.mock import patch, Mock
 
 class ReadyQueueDispatch(unittest.TestCase):
     @unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'), 'Requires graphical desktop')
+    def test_global_pause_button_restored_on_desktop_reopen(self):
+        import desktop_app as mod
+        from deepthort_local.project_queue import QueuePolicy
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/'state'
+            with patch.object(mod,'STATE',root),patch.object(mod.DeepThorTDesktop,'_refresh_inventory',lambda self:None),patch.object(mod.messagebox,'showerror'),patch.object(mod.messagebox,'showinfo'):
+                ui=mod.DeepThorTDesktop()
+                try:
+                    self.assertFalse(ui.queue_paused)
+                    ui._toggle_queue()
+                    self.assertTrue(ui.queue_paused)
+                    self.assertTrue(QueuePolicy(root/'project-task-priority.sqlite3').paused())
+                finally:ui._quit()
+                ui=mod.DeepThorTDesktop()
+                try:
+                    self.assertTrue(ui.queue_paused)
+                    self.assertEqual(ui.pause_queue.cget('text'),'Resume queue')
+                    ui._toggle_queue()
+                    self.assertFalse(ui.queue_paused)
+                    self.assertFalse(QueuePolicy(root/'project-task-priority.sqlite3').paused())
+                finally:ui._quit()
+
+    @unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'), 'Requires graphical desktop')
     def test_old_unapproved_chat_moves_to_conversation_not_work_queue(self):
         import desktop_app as mod
         with tempfile.TemporaryDirectory() as d:

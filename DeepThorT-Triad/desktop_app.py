@@ -312,6 +312,7 @@ class DeepThorTDesktop(tk.Tk):
         self.conversations = ConversationStore(STATE/'conversations.sqlite3')
         from deepthort_local.project_queue import QueuePolicy
         self.project_queue=QueuePolicy(STATE/'project-task-priority.sqlite3')
+        self.queue_paused=self.project_queue.paused()
         from deepthort_local.scheduled_tasks import ScheduledTasks
         self.scheduled_tasks=ScheduledTasks(self.conversations)
         self._last_schedule_check=-60
@@ -679,7 +680,7 @@ class DeepThorTDesktop(tk.Tk):
         qhead=ttk.Frame(queue_tab);qhead.pack(fill='x',pady=8)
         self.queue_summary=tk.StringVar(value='No queued work')
         ttk.Label(queue_tab,textvariable=self.queue_summary,style='Muted.TLabel',wraplength=620).pack(anchor='w',padx=4,pady=(0,3))
-        self.pause_queue=ttk.Button(qhead,text='Pause queue',command=self._toggle_queue)
+        self.pause_queue=ttk.Button(qhead,text='Resume queue' if self.queue_paused else 'Pause queue',command=self._toggle_queue)
         self.pause_queue.pack(side='right',padx=4)
         ttk.Button(qhead,text='Refresh',command=self._refresh_jobs).pack(side='right',padx=4)
         ttk.Button(qhead,text='Project queues…',command=self._show_queued_prompts).pack(side='right',padx=4)
@@ -6764,7 +6765,12 @@ class DeepThorTDesktop(tk.Tk):
         show(self)
 
     def _toggle_queue(self):
-        self.queue_paused=not self.queue_paused
+        paused=not self.queue_paused
+        try:self.project_queue.set_paused(paused)
+        except (OSError,sqlite3.Error,ValueError) as exc:
+            self._log('Queue admission change not saved: '+type(exc).__name__)
+            return
+        self.queue_paused=paused
         self.pause_queue.config(text='Resume queue' if self.queue_paused else 'Pause queue')
         self._log('Queue '+('paused (running work continues until stopped)' if self.queue_paused else 'resumed'))
         self._refresh_jobs()

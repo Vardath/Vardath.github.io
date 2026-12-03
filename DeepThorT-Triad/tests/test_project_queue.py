@@ -16,6 +16,41 @@ class ProjectQueueTests(unittest.TestCase):
             self.assertLess(v.key({'project':'B','chat_id':'z','id':20}),v.key({'project':'A','chat_id':'x','id':1}))
             q.hold('B',held=False);q.hold('A','y',held=False);v=q.snapshot()
             self.assertLess(v.key({'project':'A','chat_id':'y','id':20}),v.key({'project':'A','chat_id':'x','id':1}))
+    def test_global_pause_survives_restart_and_blocks_native_admission(self):
+        import sys
+        from deepthort_local.project_queue import existing_view
+        from deepthort_local.janus_engine import JanusStore
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);path=root/'project-task-priority.sqlite3'
+            q=QueuePolicy(path)
+            project=str(root.resolve())
+            q.sync([(project,'task'),(project,'held')])
+            q.hold(project,'held',held=True)
+            jobs=JobStore(root/'jobs.sqlite3')
+            job=jobs.submit(project,'task','image','Preserve queued project')
+            s=JanusStore(root/'janus.sqlite3')
+            action=s.add_approved_action(argv=[sys.executable,'-V'],cwd=root,label='Git: reviewed test',kind='tool',user_approved=True)
+            self.assertFalse(q.paused())
+            q.set_paused(True)
+            q=QueuePolicy(path)
+            s=JanusStore(root/'janus.sqlite3')
+            self.assertTrue(q.paused())
+            self.assertTrue(existing_view(root).paused)
+            self.assertFalse(existing_view(root).allowed({'project':'(general)','chat_id':'chat'}))
+            self.assertIsNone(jobs.next_any_queued(priority=q.snapshot()))
+            self.assertIsNone(s.claim_next_action())
+            self.assertFalse(s.pending_git_action())
+            self.assertEqual(s.action(action)['status'],'approved')
+            self.assertEqual(jobs.get(job)['state'],'queued')
+            q.set_paused(False)
+            self.assertFalse(QueuePolicy(path).paused())
+            self.assertFalse(q.snapshot().allowed({'project':project,'chat_id':'held'}))
+            self.assertEqual(jobs.next_any_queued(priority=q.snapshot())['id'],job)
+            self.assertEqual(s.claim_next_action()['id'],action)
+            q.set_paused(True)
+            # A cooperative pause does not cancel an already claimed process.
+            self.assertEqual(s.action(action)['status'],'running')
+
     def test_real_job_dispatch_and_cooperative_hold(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);j=JobStore(root/'jobs.sqlite3');c=ConversationStore(root/'conversations.sqlite3');q=QueuePolicy(root/'priority.sqlite3')
