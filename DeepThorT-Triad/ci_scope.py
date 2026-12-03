@@ -227,13 +227,13 @@ def client_retry_only(base,head):
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
 def broker_waiter_signature(source):
-    # Only the existing handler and admission/inference method bodies.
+    # Only the existing handler and startup/admission/inference method bodies.
     # Keep class/module structure, signatures and all other code exact.
     tree=ast.parse(source)
     pools=[n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='Pool']
     handlers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='handler']
     if len(pools)!=1 or len(handlers)!=1:return None
-    names={'_generate','_infer'}
+    names={'_generate','_infer','start_cached_worker'}
     methods=[n for n in pools[0].body if isinstance(n,ast.FunctionDef) and n.name in names]
     if len(methods)!=len(names) or {n.name for n in methods}!=names:return None
     for node in methods+handlers:node.body=[ast.Pass()]
