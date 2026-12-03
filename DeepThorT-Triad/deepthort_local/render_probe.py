@@ -10,7 +10,7 @@ from pathlib import Path
 from .visual_probe import scenario,fixture_png
 from .video_visuals import assign,inspect,normalize
 from .local_speech import narrate,inspect_audio,WindowsSpeech,NoVoice
-from .video_render import render,tools,MissingTools,captions,RATE
+from .video_render import render,tools,MissingTools,captions,RATE,RenderStoragePressure
 
 def fixture_runner(argv,folder,cancelled=None,seconds=120):
     # Only CI/test on non-Windows. Production never uses this runner.
@@ -58,11 +58,28 @@ def exercise(native=False,cancelled=None):
                 if str(error)!='fixture interruption':raise
             else:raise ValueError('Render interruption fixture did not interrupt')
             if calls!=['clip-01.mp4']:raise ValueError('First scene was not completed before interruption')
+            # Exercise automatic storage recovery as well: only the
+            # unpublished second scene is discarded and retried.
+            pressure=[]
             def resumed(argv,folder,cancelled=None,seconds=120):
                 if argv[-1]=='clip-01.mp4':raise ValueError('Completed scene was unnecessarily re-encoded')
+                if argv[-1]=='clip-02.mp4' and not pressure:
+                    partial=Path(folder)/argv[-1]
+                    partial.write_bytes(b'unpublished partial')
+                    pressure.append(Path(folder))
+                    raise RenderStoragePressure('fixture measured storage pressure')
+                if argv[-1]=='clip-02.mp4' and pressure[0].exists():
+                    raise ValueError('Interrupted scene scratch survived retry')
                 return fixture_runner(argv,folder,cancelled,seconds)
             kw['runner']=resumed
-        result,folder=render(root/'renders',request,plan,audio_manifest.parent,root/'visuals',**kw)
+            kw['wait_for_resources']=True
+            from unittest.mock import patch
+            with patch('deepthort_local.video_render._storage_retry_delay') as retry:
+                result,folder=render(root/'renders',request,plan,audio_manifest.parent,root/'visuals',**kw)
+            if len(pressure)!=1 or retry.call_count!=1:
+                raise ValueError('Storage interruption did not retry exactly once')
+        else:
+            result,folder=render(root/'renders',request,plan,audio_manifest.parent,root/'visuals',**kw)
         v=result['verification']
         if (not v['full_decode'] or v['width']!=1920 or v['height']!=1080 or v['fps']!=24
                 or v['audio_active_fraction']<=0 or result['publication_rights_verified']

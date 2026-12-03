@@ -28,6 +28,7 @@ MAX_FILE=512*1024**2
 MEMORY=512*1024**2
 
 class MissingTools(ValueError):pass
+class RenderStoragePressure(RuntimeError):pass
 
 def stop(cancelled):
     if cancelled and cancelled():raise ValueError('Video rendering cancelled or deferred')
@@ -111,7 +112,7 @@ def native_runner(command,folder,cancelled=None,seconds=120,*,wait_for_resources
             stop(cancelled)
             watch.check('Video render or verification')
             if time.monotonic()>=next_storage:
-                if shutil.disk_usage(folder).free<STATE_RESERVE_BYTES:raise RuntimeError('Video storage reserve exhausted; completed scenes retained')
+                if shutil.disk_usage(folder).free<STATE_RESERVE_BYTES:raise RenderStoragePressure('Video storage reserve exhausted; completed scenes retained')
                 next_storage=time.monotonic()+5
             if log.exists() and log.stat().st_size>1024*1024:raise ValueError('Video process log exceeded bound')
             time.sleep(.15)
@@ -235,8 +236,39 @@ def probe_video(exes,folder,width,height,samples,frames,runner,cancelled):
             'audio_seconds':ad,'video_seconds':vd,'audio_active_fraction':round(active/seen,6),'full_decode':True,
             'sha256':file_hash(folder/'video.mp4',None)}
 
+def _storage_retry_delay(cancelled,seconds,*,sleep=time.sleep):
+    for _ in range(seconds):
+        stop(cancelled)
+        sleep(1)
+    stop(cancelled)
+
+
 def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,cancelled=None,stage=None,
            wait_for_resources=False):
+    """Retry only observed storage interruption, after the attempt unwinds.
+
+    Native cleanup, temporary-directory cleanup and the render lock must
+    all exit normally before this handler can re-enter the same plan.
+    Other errors, including unconfirmed cleanup, are not replayed.
+    """
+    delay=5
+    while True:
+        try:
+            return _render_once(folder,request,plan,audio_root,visual_root,exes=exes,runner=runner,
+                                cancelled=cancelled,stage=stage,wait_for_resources=wait_for_resources)
+        except RenderStoragePressure:
+            if not wait_for_resources:raise
+            stop(cancelled)
+            if stage:stage('Video interrupted by measured storage pressure; verified scenes retained, retrying after storage recovery')
+            # Scratch cleanup may itself restore the reserve. Back off even
+            # then, rather than immediately cycling the same failed stage.
+            _storage_retry_delay(cancelled,delay)
+            await_render_storage(Path(folder),cancelled,wait=True,notify=stage)
+            delay=min(60,delay*2)
+
+
+def _render_once(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,cancelled=None,stage=None,
+                 wait_for_resources=False):
     from functools import partial
     stop(cancelled)
     exes=exes or tools()
@@ -318,7 +350,7 @@ def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,ca
                         while block:=part.readframes(8192):
                             stop(cancelled)
                             joined.write(block)
-                    if shutil.disk_usage(assembly).free<STATE_RESERVE_BYTES:raise RuntimeError('Insufficient disk for video audio; completed scenes retained')
+                    if shutil.disk_usage(assembly).free<STATE_RESERVE_BYTES:raise RenderStoragePressure('Insufficient disk for video audio; completed scenes retained')
             # The concat list lives next to its relative safe scene paths.
             clip_list=work/'clips.txt'
             if clip_list.is_symlink():raise ValueError('Linked render concat list')
