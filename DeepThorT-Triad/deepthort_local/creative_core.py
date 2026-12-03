@@ -18,7 +18,7 @@ from .creative_profile import ROOT, MODEL_NAME, REVISION, installed
 
 GIB=1024**3
 BUDGET=7*GIB
-ADMISSION_WAIT_SECONDS=300
+ADMISSION_WAIT_SECONDS=None
 LOCK=threading.Lock()
 CREATORS=frozenset({'user','implementation','janus','sentinel','acceptance'})
 MIDI_REQUEST=re.compile(r'^\s*(?:please\s+)?(?:compose|create|generate|make|write|produce)\b[^\n]{0,600}\bMIDI\b',re.I)
@@ -221,19 +221,19 @@ def creative_headroom(*,extra=0):
 
 
 def await_creative_headroom(cancelled,notify,*,clock=time.monotonic,sleep=time.sleep):
-    deadline=clock()+ADMISSION_WAIT_SECONDS
+    deadline=None if ADMISSION_WAIT_SECONDS is None else clock()+ADMISSION_WAIT_SECONDS
     while True:
         if cancelled():raise RuntimeError('Creative task cancelled')
         sample=creative_admission_sample()
         if sample['admitted']:return
-        if clock()>=deadline:
+        if deadline is not None and clock()>=deadline:
             def gib(value):return 'unknown' if value is None else f'{value/GIB:.2f} GiB'
             raise RuntimeError('Insufficient measured headroom for fourth core; existing workers preserved. '
                 +sample['commit_source']+' job commit '+gib(sample['job_commit_bytes'])+' / '+gib(sample['job_cap_bytes'])
                 +'; free physical '+gib(sample['available_physical_bytes'])
                 +'; free commit '+gib(sample['available_commit_bytes']))
         notify('Gemma waiting for measured memory headroom; existing workers retained')
-        sleep(min(2,max(0,deadline-clock())))
+        sleep(2 if deadline is None else min(2,max(0,deadline-clock())))
 
 
 @contextmanager

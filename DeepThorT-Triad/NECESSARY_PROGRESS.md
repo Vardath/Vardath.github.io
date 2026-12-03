@@ -16,12 +16,15 @@ Read the new **CURRENT OWNER DIRECTIVE — unattended operation and next install
 
 Run 47100883041 on head 588eb74e4ad4d05a7e84508d8e638f5459a74b94: scope green; both source (144234170535) and native Windows (144234170639) failed solely at the observed obsolete test_reject_unbounded_outline assertion. Replace this assertion with a positive 36,000-second/800-scene outline and negative duration/type/empty scene/invalid scene/aspect checks. Register test_unattended_long_video.py in focused policy selection and the full source/native Windows matrix; add selector regression. Retain established full integration gate for the existing shared broker/desktop diff, not a speculative scope bypass. This correction changes test/CI/documentation only. Exact-head verification pending; N10-U02 remains queued until green merge.
 
+### N10-U01 verified; N10-U02 resource-wait continuation
+PR #587 exact head 158440545f36b1aa147087ba4720074ee4ef994f run 47103455770 scope/source/native Windows all green; squash merged 7d79ba22823be80287306a2e7920445f0d976927. Next candidate removes production client resource-rejection retry exhaustion (explicit authenticated worker_busy/memory_pressure only, exact payload, capped 30-second retry interval, cancellation checks; explicit finite diagnostic clients retain previous retry count). Close handled HTTP errors. Remove Gemma measured admission five-minute expiry; retain physical/commit sampling, cancellation, existing group cap and optional finite test override. Regressions simulate repeated rejection, successful exact request, cancellation and Gemma admission after six minutes. Remaining N10-U02: disconnected waiter, cleanup before slot reuse, explicit long client caller audit and durable original request recovery. No caps, model, account, permission or installer changes. Candidate pending source/native verification.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
 |---|---|---|---|
-| 1 | N10-U01 | Active, candidate red | Repair exact PR #587 verification, preserve valid long-form duration and real validation. Merge only exact green. |
-| 2 | N10-U02 | Partial, queued | Verify/remove residual production expiry, ensure indefinite queued requests do not leak or vanish, safe native cleanup and recoverable resource deferral. |
+| 1 | N10-U01 | Green, merged | PR #587 run 47103455770, all three checks passed; merged 7d79ba22823be80287306a2e7920445f0d976927. |
+| 2 | N10-U02 | Resource wait candidate; verification pending | Verify/remove residual production expiry, ensure indefinite queued requests do not leak or vanish, safe native cleanup and recoverable resource deferral. |
 | 3 | N10-U03 | Queued | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
 | 4 | N10-U04 | Partial, queued | Long-form planning/narration/asset stage continuation, actual requested versus measured duration, durable resume and bounded repair. |
 | 5 | N10-U05 | Partial, queued | Long render assembly and necessary streaming long-video editing paths, exact A/V boundaries, disk pressure, interruption fixtures. |

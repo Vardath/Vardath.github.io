@@ -25,6 +25,39 @@ class LongWorkTests(unittest.TestCase):
         from deepthort_local.role_inbox import RoleInbox
         self.assertIsNone(RoleInbox('janus').wait_seconds)
 
+    def test_resource_rejection_retries_identical_packet_beyond_old_ceiling(self):
+        import io,json
+        from urllib.error import HTTPError
+        from unittest.mock import patch
+        from deepthort_local.client import LocalModelClient,MODEL_ID
+        from deepthort_local.triad_errors import WorkerFailure
+        class Reply(io.BytesIO):
+            pass
+        class Opener:
+            def __init__(self):
+                self.packets=[]
+            def open(self,req,timeout=None):
+                self.packets.append(req.data)
+                if len(self.packets)<=6:
+                    raise HTTPError(req.full_url,500,'resource',{},io.BytesIO(b'{"code":"memory_pressure"}'))
+                return Reply(json.dumps({'model':MODEL_ID,'triad_role':'implementation',
+                    'choices':[{'message':{'content':'done'},'finish_reason':'stop'}]}).encode())
+        with tempfile.TemporaryDirectory() as tmp:
+            model=LocalModelClient(Path(tmp)/'chat.sqlite3')
+            opener=Opener()
+            with patch('deepthort_local.client.local_opener',return_value=opener),patch('deepthort_local.client.time.sleep') as sleep:
+                self.assertEqual(model.chat('scope','exact original prompt'),'done')
+            self.assertEqual(len(opener.packets),7)
+            self.assertEqual(len(set(opener.packets)),1)
+            self.assertGreater(sleep.call_count,50)
+            self.assertEqual(model.history('scope'),[{'role':'user','content':'exact original prompt'},{'role':'assistant','content':'done'}])
+            opener=Opener()
+            with patch('deepthort_local.client.local_opener',return_value=opener),patch('deepthort_local.client.time.sleep') as sleep:
+                with self.assertRaises(WorkerFailure):
+                    model.chat('cancel','cancel me',cancelled=lambda:sleep.call_count>=60)
+            self.assertEqual(model.history('cancel'),[])
+            self.assertGreater(len(opener.packets),3)
+
     def test_native_response_watchdog_aborts_stalled_worker(self):
         import threading
         from deepthort_local.unattended_work import supervised_response

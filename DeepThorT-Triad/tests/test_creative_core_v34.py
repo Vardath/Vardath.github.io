@@ -86,6 +86,15 @@ class CreativeCoreTests(unittest.TestCase):
             core.await_creative_headroom(lambda:False,notes.append,clock=lambda:times[0],sleep=sleep)
             self.assertEqual(probe.call_count,2)
             self.assertEqual(len(notes),1)
+        self.assertIsNone(core.ADMISSION_WAIT_SECONDS)
+        times[0]=0
+        with patch.object(core,'creative_admission_sample',side_effect=[denied]*180+[allowed]):
+            core.await_creative_headroom(lambda:False,notes.append,clock=lambda:times[0],sleep=sleep)
+            self.assertEqual(times[0],360)
+        times[0]=0
+        with patch.object(core,'creative_admission_sample',return_value=denied):
+            with self.assertRaisesRegex(RuntimeError,'cancelled'):
+                core.await_creative_headroom(lambda:times[0]>=360,notes.append,clock=lambda:times[0],sleep=sleep)
         with patch.object(core,'creative_admission_sample',return_value=denied),patch.object(core,'ADMISSION_WAIT_SECONDS',2):
             with self.assertRaisesRegex(RuntimeError,'free commit 12.00 GiB'):
                 core.await_creative_headroom(lambda:False,notes.append,clock=lambda:times[0],sleep=sleep)
