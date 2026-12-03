@@ -69,16 +69,35 @@ def supervised_response(call,alive,*,poll=1,watch_factory=ActivityWatch):
     watch=watch_factory(alive)
     thread=threading.Thread(target=receive,name='native-response',daemon=True)
     thread.start()
+    def recover(detail):
+        # A failed transport or a dead launcher is not proof that the native
+        # request stopped. Keep this caller's existing slot/role lease while
+        # retrying cleanup of the same private job, never reissuing inference.
+        while True:
+            try:
+                alive.abort()
+                break
+            except (OSError,RuntimeError):
+                print('Native cleanup not confirmed; inference slot retained, retrying cleanup',flush=True)
+                time.sleep(30)
+        # Drain the exact receiver before permitting another request or worker
+        # on the slot. Its loopback peer is now gone; connect remains bounded.
+        while not completed.wait(30):
+            print('Native job stopped; waiting for original receiver to drain',flush=True)
+        raise WorkerFailure('worker_exit',detail)
     while not completed.wait(poll):
-        if not alive():
-            raise WorkerFailure('worker_exit','Native process exited while awaiting its reply')
-        try:watch.check('Native inference')
+        try:
+            if not alive():recover('Native worker job terminated after process exit')
+            watch.check('Native inference')
         except TimeoutError:
-            # Closing the HTTP request alone would leave an in-flight model
-            # request running. Terminate its private job, then allow the
-            # existing broker recovery supervisor to restore the role.
-            alive.abort()
-            raise WorkerFailure('worker_exit','Inactive native worker terminated for supervised recovery') from None
+            recover('Inactive native worker job terminated for supervised recovery')
+        except OSError:
+            recover('Native worker job terminated after health query failure')
     ok,value=outcome[0]
-    if not ok:raise value
+    if not ok:
+        # Explicit classified model failures are complete replies. A transport
+        # failure or malformed response may instead conceal live inference.
+        if not isinstance(value,WorkerFailure) or value.code in ('transport_error','worker_exit'):
+            recover('Native worker job terminated after ambiguous response')
+        raise value
     return value

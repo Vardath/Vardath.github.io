@@ -78,6 +78,51 @@ class LongWorkTests(unittest.TestCase):
         self.assertTrue(released.is_set())
         self.assertEqual(supervised_response(lambda:'completed',lambda:True),'completed')
 
+    def test_ambiguous_native_response_waits_for_confirmed_cleanup(self):
+        from unittest.mock import patch
+        from deepthort_local.unattended_work import supervised_response
+        from deepthort_local.triad_errors import WorkerFailure
+        events=[]
+        class Child:
+            def __call__(self):return True
+            def activity(self):return (0,0,0)
+            def abort(self):
+                events.append('abort')
+                if events.count('abort')==1:raise RuntimeError('cleanup unconfirmed')
+                events.append('confirmed')
+        def ambiguous():
+            events.append('call')
+            raise ConnectionResetError('fixture')
+        with patch('deepthort_local.unattended_work.time.sleep',side_effect=lambda seconds:events.append(seconds)):
+            with self.assertRaisesRegex(WorkerFailure,'worker_exit'):
+                supervised_response(ambiguous,Child(),poll=.01)
+        self.assertEqual(events,['call','abort',30,'abort','confirmed'])
+        events.clear()
+        def explicit():raise WorkerFailure('memory_pressure')
+        with self.assertRaisesRegex(WorkerFailure,'memory_pressure'):
+            supervised_response(explicit,Child(),poll=.01)
+        self.assertEqual(events,[])
+
+    def test_native_receiver_drained_before_recovery_returns(self):
+        import threading
+        from deepthort_local.unattended_work import supervised_response
+        from deepthort_local.triad_errors import WorkerFailure
+        stopped=threading.Event();drained=threading.Event()
+        class Child:
+            def __call__(self):return not stopped.is_set()
+            def activity(self):return (0,0,0)
+            def abort(self):stopped.set()
+        class Stalled:
+            def __init__(self,alive):pass
+            def check(self,label):raise TimeoutError('fixture')
+        def call():
+            stopped.wait(2)
+            drained.set()
+            raise ConnectionResetError()
+        with self.assertRaisesRegex(WorkerFailure,'worker_exit'):
+            supervised_response(call,Child(),poll=.01,watch_factory=Stalled)
+        self.assertTrue(drained.is_set())
+
     def test_ten_hour_plan_and_large_manifest_roundtrip(self):
         request,plan=scenario()
         request['prompt']='/video Produce a 10-hour narrated documentary'
