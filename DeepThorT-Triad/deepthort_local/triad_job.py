@@ -308,8 +308,28 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
             return (info.BasicInfo.TotalUserTime+info.BasicInfo.TotalKernelTime,
                     info.IoInfo.ReadTransferCount,info.IoInfo.WriteTransferCount)
         def abort():
-            terminate=fn(k,'TerminateJobObject',[H,wintypes.UINT],wintypes.BOOL)
-            check(terminate(job,1),'Terminate inactive native worker job')
+            import time
+            # The launcher may be a venv redirector, so launcher exit alone
+            # cannot certify that its actual serving interpreter has stopped.
+            class Accounting(ctypes.Structure):
+                _fields_=[('TotalUserTime',ctypes.c_int64),('TotalKernelTime',ctypes.c_int64),
+                          ('ThisPeriodTotalUserTime',ctypes.c_int64),('ThisPeriodTotalKernelTime',ctypes.c_int64),
+                          ('TotalPageFaultCount',D),('TotalProcesses',D),
+                          ('ActiveProcesses',D),('TotalTerminatedProcesses',D)]
+            query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
+            accounting=Accounting()
+            def active():
+                check(query(job,1,ctypes.byref(accounting),ctypes.sizeof(accounting),None),
+                      'Read native cleanup job active processes')
+                return accounting.ActiveProcesses
+            if active():
+                terminate=fn(k,'TerminateJobObject',[H,wintypes.UINT],wintypes.BOOL)
+                check(terminate(job,1),'Terminate inactive native worker job')
+            deadline=time.monotonic()+15
+            while active():
+                remaining=deadline-time.monotonic()
+                if remaining<=0:raise RuntimeError('Inactive native worker job exit not confirmed')
+                time.sleep(min(.05,remaining))
             if wait(proc.hProcess,15000)!=0:raise RuntimeError('Inactive native worker exit not confirmed')
         alive.abort=abort
         alive.activity=activity
