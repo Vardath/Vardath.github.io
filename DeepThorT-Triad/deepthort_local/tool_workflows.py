@@ -129,6 +129,9 @@ class ToolWorkflows:
                     state TEXT NOT NULL DEFAULT 'active', detail TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS tool_workflows_active_idx ON tool_workflows(state,id);
+                CREATE INDEX IF NOT EXISTS tool_workflows_project_state_idx ON tool_workflows(project,state,id);
+                CREATE INDEX IF NOT EXISTS tool_workflows_recovery_parent_idx ON tool_workflows(
+                    project,CASE WHEN json_valid(manifest) THEN json_extract(manifest,'$.recovery.workflow_id') END);
                 CREATE TABLE IF NOT EXISTS tool_workflow_stages(
                     workflow_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
                     action_id INTEGER UNIQUE, state TEXT NOT NULL DEFAULT 'planned',
@@ -177,6 +180,22 @@ class ToolWorkflows:
             db.row_factory=sqlite3.Row
             return [dict(row) for row in db.execute(
                 "SELECT * FROM tool_workflows WHERE state='active' ORDER BY id")]
+
+    def blocked_recovery_candidates(self,project):
+        """All blocked parents without an approved successor, not UI history."""
+        project=str(Path(project).resolve())
+        with self.janus.connect() as db:
+            db.row_factory=sqlite3.Row
+            return [dict(row) for row in db.execute("""
+                SELECT parent.* FROM tool_workflows parent
+                WHERE parent.project=? AND parent.state='blocked'
+                AND NOT EXISTS (
+                    SELECT 1 FROM tool_workflows child WHERE child.project=parent.project
+                    AND CASE WHEN json_valid(child.manifest)
+                        THEN json_extract(child.manifest,'$.recovery.workflow_id') END=parent.id
+                )
+                ORDER BY parent.id DESC
+                """,(project,))]
 
     def stages(self,ident):
         with self.janus.connect() as db:
