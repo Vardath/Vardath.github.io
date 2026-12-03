@@ -206,7 +206,7 @@ class ChatRoutingTests(unittest.TestCase):
         from deepthort_local.video_planning import binding
         req={'id':10,'project':'project','chat_id':'chat','prompt':'Make a video about stars'}
         self.assertEqual(binding(req)['request_id'],10)
-        plan={'scripts':[{'scene':1,'asset_source':'either','research_needed':[]}]}
+        plan={'outline':{'target_seconds':60},'scripts':[{'scene':1,'asset_source':'either','research_needed':[]}]}
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             with patch.object(vp.video_render,'tools'), \

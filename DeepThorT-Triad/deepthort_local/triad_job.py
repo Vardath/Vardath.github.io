@@ -307,6 +307,11 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
             if not query(job,8,ctypes.byref(info),ctypes.sizeof(info),None):return None
             return (info.BasicInfo.TotalUserTime+info.BasicInfo.TotalKernelTime,
                     info.IoInfo.ReadTransferCount,info.IoInfo.WriteTransferCount)
+        def abort():
+            terminate=fn(k,'TerminateJobObject',[H,wintypes.UINT],wintypes.BOOL)
+            check(terminate(job,1),'Terminate inactive native worker job')
+            if wait(proc.hProcess,15000)!=0:raise RuntimeError('Inactive native worker exit not confirmed')
+        alive.abort=abort
         alive.activity=activity
         alive.code=code
         alive.failure=failure

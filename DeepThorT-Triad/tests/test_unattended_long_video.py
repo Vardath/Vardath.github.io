@@ -18,8 +18,32 @@ class LongWorkTests(unittest.TestCase):
         clock[0]+=31
         with self.assertRaisesRegex(TimeoutError,'no observed'):watch.check('render')
 
-    def test_lease_order(self):
-        self.assertGreater(CLIENT_SECONDS,INFERENCE_SECONDS+2*QUEUE_SECONDS)
+    def test_production_has_no_wall_clock_leases(self):
+        self.assertIsNone(CLIENT_SECONDS)
+        self.assertIsNone(INFERENCE_SECONDS)
+        self.assertIsNone(QUEUE_SECONDS)
+        from deepthort_local.role_inbox import RoleInbox
+        self.assertIsNone(RoleInbox('janus').wait_seconds)
+
+    def test_native_response_watchdog_aborts_stalled_worker(self):
+        import threading
+        from deepthort_local.unattended_work import supervised_response
+        from deepthort_local.triad_errors import WorkerFailure
+        released=threading.Event()
+        class Child:
+            def __call__(self):return not released.is_set()
+            def activity(self):return (0,0,0)
+            def abort(self):released.set()
+        class Stalled:
+            def __init__(self,alive):pass
+            def check(self,label):raise TimeoutError('fixture stall')
+        def call():
+            released.wait(2)
+            return 'late response'
+        with self.assertRaisesRegex(WorkerFailure,'worker_exit'):
+            supervised_response(call,Child(),poll=.01,watch_factory=Stalled)
+        self.assertTrue(released.is_set())
+        self.assertEqual(supervised_response(lambda:'completed',lambda:True),'completed')
 
     def test_ten_hour_plan_and_large_manifest_roundtrip(self):
         request,plan=scenario()
