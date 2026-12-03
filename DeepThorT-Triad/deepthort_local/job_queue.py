@@ -297,6 +297,24 @@ class JobStore:
         if changed:self._journal(ident)
         return bool(changed)
 
+    def restore_retest_after_shutdown(self,expected_job,expected_steps):
+        from .interrupted_build import INTERRUPTED,CLOSED
+        ident=expected_job['id']
+        detail='Recovery: completed repair receipts agree; fresh verification required'
+        with self._conn() as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.row_factory=sqlite3.Row
+            row=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
+            steps=[dict(s) for s in db.execute('SELECT * FROM job_steps WHERE job_id=? ORDER BY sequence',(ident,))]
+            if (row is None or dict(row)!=expected_job or steps!=expected_steps or
+                    row['mode']!='build' or row['state']!='paused' or row['detail'] not in (INTERRUPTED,CLOSED) or
+                    not steps or any(s['state']!='saved' for s in steps)):
+                return False
+            db.execute("UPDATE jobs SET state='waiting_verification',detail=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",(detail,ident))
+            db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,detail))
+        self._journal(ident)
+        return True
+
     def freeze_unapproved_legacy_builds(self):
         """Prevent pre-approval v10.3 builds from auto-executing after upgrade."""
         with self._conn() as db:

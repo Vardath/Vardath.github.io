@@ -97,6 +97,48 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled,st
     return result
 
 
+def validate_saved_repair(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
+    """Only a completed repair and its exact receipts permit a new retest."""
+    from .project_authority import _plan_digest,authorize_verification_sources
+    if job.get('state')!='paused' or job.get('detail') not in (INTERRUPTED,CLOSED):
+        raise RecoveryError('Not a shutdown-interrupted repair')
+    cycle=cycles.get(job['id'])
+    project=Path(job['project']).resolve(strict=True)
+    if (not cycle or cycle['phase']!='repair_saved' or
+            cycle['plan_sha256']!=_plan_digest(job,steps) or cycle['project']!=str(project)):
+        raise RecoveryError('No completed repair cycle bound to this plan')
+    grant=_active(Path(grants),job,steps,enabled)
+    authorize_verification_sources(Path(grants),dict(job,state='waiting_verification'),steps,enabled=enabled)
+    records=checkpoints.list(job['id'])
+    _,paths=checkpoints._verify_binding(job,steps,records)
+    current={rel:_sha(target) for rel,target in paths}
+    latest=records[-1]
+    path=cycle['last_changed_path'];digest=cycle['last_source_sha256']
+    if (latest['reason']!='repair_saved' or current!=latest['files'] or
+            not digest or current.get(path)!=digest or
+            not any(e.get('kind')=='source_repair_saved_unverified' and
+                    e.get('path')==path and e.get('sha256')==digest for e in grant.get('events',[]))):
+        raise RecoveryError('Repair checkpoint and current source disagree')
+    graph=graphs.status(job['id'])
+    if not graph or graph['state']!='active':raise RecoveryError('No active approved graph')
+    nodes={n['node']:n for n in graph['nodes']}
+    for step in steps:
+        n=nodes.get(f"file:{step['id']}")
+        if not n or n['state']!='saved' or n['evidence_sha256']!=current.get(step['path']):
+            raise RecoveryError('Repair graph source evidence differs')
+    if any(nodes.get(key,{}).get('state')!='waiting' for key in ('verify','evidence')):
+        raise RecoveryError('Repair must await fresh verification')
+    with graphs._db() as db:
+        graphs._assert_bound(db,job,steps)
+        lease=db.execute("SELECT lease_id,kind,node,status FROM leases WHERE job_id=? ORDER BY rowid DESC LIMIT 1",(job['id'],)).fetchone()
+        if not lease or lease[1:3]!=('repair','verify') or lease[3] not in ('running','saved'):
+            raise RecoveryError('No matching completed repair lease')
+        unfinished=db.execute("SELECT lease_id,kind,node,status FROM leases WHERE job_id=? AND status IN ('running','interrupted')",(job['id'],)).fetchall()
+        if unfinished!=( [lease] if lease[3]=='running' else []):
+            raise RecoveryError('Another operation is uncertain')
+    return cycle,lease
+
+
 def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
     """Before ordinary startup interruption, close only proven source writes.
 
@@ -163,6 +205,21 @@ def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
             closed.append(ident)
         except (ValueError,OSError,KeyError,TypeError,StopIteration,sqlite3.Error):
             continue
+    # Repair_saved is recorded only after the grant, graph and checkpoint
+    # receipts. Close a still-open repair lease before generic interruption.
+    with graphs._db() as db:
+        repair_ids=[r[0] for r in db.execute("SELECT DISTINCT job_id FROM leases WHERE status='running' AND kind='repair'")]
+    for ident in repair_ids:
+        try:
+            job=jobs.get(ident)
+            if not job:continue
+            steps=jobs.steps(ident)
+            cycle,lease=validate_saved_repair(job,steps,grants=grants,graphs=graphs,
+                checkpoints=checkpoints,cycles=cycles,enabled=True)
+            if lease[3]!='running' or jobs.get(ident)!=job or jobs.steps(ident)!=steps or cycles.get(ident)!=cycle:continue
+            graphs.finish_action(lease[0],ident,'saved')
+            closed.append(ident)
+        except (ValueError,OSError,KeyError,TypeError,sqlite3.Error):continue
     return closed
 
 
@@ -180,6 +237,14 @@ def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled):
         for job in page:
             try:
                 steps=jobs.steps(job['id'])
+                cycle=cycles.get(job['id'])
+                if cycle and cycle['phase']=='repair_saved':
+                    cycle,lease=validate_saved_repair(job,steps,grants=grants,graphs=graphs,
+                        checkpoints=checkpoints,cycles=cycles,enabled=True)
+                    if lease[3]=='saved' and cycles.get(job['id'])==cycle:
+                        if jobs.restore_retest_after_shutdown(job,steps):
+                            return {'job_id':job['id'],'saved':len(steps),'planned':0,'retest':True}
+                    continue
                 receipt=validate_interrupted(job,steps,grants=grants,
                     graphs=graphs,checkpoints=checkpoints,cycles=cycles,enabled=True)
             except (ValueError,OSError,KeyError,TypeError):
