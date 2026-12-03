@@ -64,10 +64,10 @@ def produce(state,request,client,council,*,review,select,cancelled,stage):
         note(f'Video: acquire {mode} visual for scene {n}')
         video_visuals.assign(visual_root,request,plan,n,mode,
             review=lambda proposal,focus:review(proposal,focus).get('accepted') is True,
-            select=select,cancelled=cancelled)
+            select=select,cancelled=cancelled,wait_for_resources=True,notify=stage)
     note('Video: rendering and checking playable MP4')
     result,folder=video_render.render(state/'video-renders',request,plan,audio_path.parent,visual_root,
-        cancelled=cancelled,stage=stage)
+        cancelled=cancelled,stage=stage,wait_for_resources=True)
     stop()
     v=result['verification']
     research=sum(len(row['research_needed']) for row in plan['scripts'])

@@ -28,6 +28,16 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(len(notes),1)
         self.assertIn('completed scenes retained',notes[0])
 
+    def test_shared_media_admission_keeps_operation_specific_reserve(self):
+        from deepthort_local.local_speech import await_media_headroom
+        total=40*1024**3; reserve=2*1024**3
+        available=iter([total//10+reserve-1,total//10+reserve])
+        delays=[];notes=[]
+        await_media_headroom(None,reserve=reserve,operation='image operation',wait=True,
+            sample=lambda:(total*80//100,next(available),total),sleep=delays.append,notify=notes.append)
+        self.assertEqual(delays,[1]*5)
+        self.assertIn('image operation waiting',notes[0])
+
     def test_speech_wait_respects_cancellation_and_finite_diagnostic(self):
         from deepthort_local.local_speech import await_speech_headroom
         from unittest.mock import Mock

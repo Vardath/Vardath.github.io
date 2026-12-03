@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from .video_planning import canonical,validate_plan
 from .video_visuals import root_for,read_scene,inspect
-from .local_speech import inspect_audio,json_read,BACKEND,voice_record
+from .local_speech import inspect_audio,json_read,BACKEND,voice_record,await_media_headroom
 from .reasoning_council import sha
 
 FPS=24
@@ -53,10 +53,10 @@ def tools():
     if not found:raise MissingTools('FFmpeg and FFprobe not found in PATH or known WinGet package folders. Install the reviewed FFmpeg package, then retry.')
     return found
 
-def native_runner(command,folder,cancelled=None,seconds=120):
-    from .triad_job import verify_root_cap,child_server
-    _,available,total=verify_root_cap()
-    if available<total//10+MEMORY:raise RuntimeError('Insufficient foreground memory reserve for rendering')
+def native_runner(command,folder,cancelled=None,seconds=120,*,wait_for_resources=False,notify=None):
+    from .triad_job import child_server
+    await_media_headroom(cancelled,reserve=MEMORY,operation='rendering',
+                         wait=wait_for_resources,notify=notify,cancel_check=stop)
     stop(cancelled)
     log=Path(folder)/'ffmpeg.log'
     with child_server(command,folder,log,memory_limit=MEMORY) as (_,alive):
@@ -192,9 +192,12 @@ def probe_video(exes,folder,width,height,samples,frames,runner,cancelled):
             'audio_seconds':ad,'video_seconds':vd,'audio_active_fraction':round(active/seen,6),'full_decode':True,
             'sha256':file_hash(folder/'video.mp4',None)}
 
-def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,cancelled=None,stage=None):
+def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,cancelled=None,stage=None,
+           wait_for_resources=False):
+    from functools import partial
     stop(cancelled)
-    exes=exes or tools();runner=runner or native_runner
+    exes=exes or tools()
+    if runner is None:runner=partial(native_runner,wait_for_resources=wait_for_resources,notify=stage)
     rows,voice=load_inputs(audio_root,visual_root,request,plan)
     width,height=DIMENSIONS[plan['outline']['aspect']]
     timeline=[{k:v for k,v in r.items() if k not in ('audio_path','image_path')} for r in rows]

@@ -10,6 +10,25 @@ class VisualTests(unittest.TestCase):
         with self.assertRaises(ValueError):NoRedirect().redirect_request(None,None,302,'',{},'https://evil.test')
 
 
+    def test_image_supervisor_checks_admission_before_child_launch(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        from deepthort_local import video_visuals as vv
+        stop=lambda:False
+        with patch.object(vv,'await_media_headroom',side_effect=ValueError('fixture cancelled')) as admit, \
+             patch('deepthort_local.triad_job.child_server') as child:
+            with self.assertRaisesRegex(ValueError,'fixture cancelled'):
+                vv.supervised(['fixture'],Path('.'),cancelled=stop,memory_limit=None,
+                              seconds=None,wait_for_resources=True)
+            self.assertEqual(admit.call_args.kwargs['reserve'],2*1024**3)
+            self.assertTrue(admit.call_args.kwargs['wait'])
+            self.assertIs(admit.call_args.args[0],stop)
+            child.assert_not_called()
+            with self.assertRaises(ValueError):
+                vv.supervised(['fixture'],Path('.'))
+            self.assertFalse(admit.call_args.kwargs['wait'])
+            self.assertEqual(admit.call_args.kwargs['reserve'],vv.MEMORY_LIMIT)
+
     def test_interrupted_visual_resume_and_exclusive_manifest_publication(self):
         import tempfile
         from pathlib import Path
