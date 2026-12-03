@@ -254,13 +254,15 @@ class LocalModelClient:
             # A connection timeout/reset is ambiguous and must NOT be replayed here.
             from .triad_errors import WorkerFailure
             delays=(5,15,30)
-            for attempt in range(len(delays)+1):
+            attempt=0
+            while True:
                 if cancelled():
                     raise WorkerFailure('worker_busy','Local inference cancelled before resource retry')
                 try:return ask_once(packet)
                 except HTTPError as error:
                     if error.code!=500:raise
-                    raw=error.read(4097)
+                    try:raw=error.read(4097)
+                    finally:error.close()
                     try:value=json.loads(raw) if len(raw)<=4096 else None
                     except (ValueError,TypeError):value=None
                     code=value.get('code') if isinstance(value,dict) else None
@@ -268,16 +270,17 @@ class LocalModelClient:
                         # Preserve the typed response for existing callers that
                         # classify non-resource errors; do not retry them.
                         raise HTTPError(error.url,error.code,error.reason,error.headers,io.BytesIO(raw)) from error
-                    if attempt==len(delays):
+                    if self.timeout is not None and attempt>=len(delays):
                         raise WorkerFailure(code,'Resource recovery exhausted; original request and completed work retained') from error
+                    delay=delays[min(attempt,len(delays)-1)]
                     record(self.db.parent,'model_client','request_resource_deferred',
                            session_id=session_id[:36],role=role,code=code,attempt=attempt+1,
-                           retry_delay_seconds=delays[attempt])
-                    for _ in range(delays[attempt]):
+                           retry_delay_seconds=delay)
+                    for _ in range(delay):
                         if cancelled():
                             raise WorkerFailure(code,'Local inference cancelled while waiting for resources') from error
                         time.sleep(1)
-            raise AssertionError('Unreachable resource retry state')
+                    attempt+=1
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
         first=ask(messages)
