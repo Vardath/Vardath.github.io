@@ -1,7 +1,26 @@
 """Execute the existing reviewed video stages from one saved user request."""
+import math
 from pathlib import Path
 from .chat_action_router import is_video_production_request,allows_video_stock
 from . import video_planning,local_speech,video_visuals,video_render
+
+
+def duration_report(target, measured, *, label):
+    """Report the measured discrepancy, not an assertion of target completion."""
+    if type(target) is not int or target <= 0:
+        raise ValueError('Invalid video duration target')
+    if (type(measured) not in (int,float) or not math.isfinite(measured)
+            or measured <= 0):
+        raise ValueError('Invalid measured video duration')
+    delta=measured-target
+    if delta == 0:
+        comparison='matches target at reported measurement precision'
+    elif abs(delta)<.001:
+        comparison='Less than 0.001s '+('short of' if delta < 0 else 'over')+' target'
+    else:
+        comparison=f'{abs(delta):.3f}s '+('short of' if delta < 0 else 'over')+' target'
+    return (f'{label}: {measured:.3f}s measured / {target}s target; '
+            f'{comparison} ({100*measured/target:.2f}% of target).')
 
 
 def produce(state,request,client,council,*,review,select,cancelled,stage):
@@ -30,7 +49,10 @@ def produce(state,request,client,council,*,review,select,cancelled,stage):
         if row['asset_source']=='stock' and not stock:
             raise ValueError(f"Video scene {row['scene']} requires stock images; explicitly request stock images or revise for local generation")
     note('Video: producing local narration')
-    _,audio_path=local_speech.narrate(state/'video-audio',request,plan,cancelled=cancelled,stage=stage)
+    narration,audio_path=local_speech.narrate(state/'video-audio',request,plan,cancelled=cancelled,stage=stage)
+    target=plan['outline']['target_seconds']
+    narration_report=duration_report(target,narration['total_seconds'],label='Narration duration')
+    note(narration_report)
     note('Video: acquiring scene images')
     visual_root=state/'video-visuals'
     manifest,_=video_visuals.status(visual_root,request,plan)
@@ -50,7 +72,9 @@ def produce(state,request,client,council,*,review,select,cancelled,stage):
     v=result['verification']
     research=sum(len(row['research_needed']) for row in plan['scripts'])
     return (f"Rendered local MP4: {v['width']}x{v['height']}, {v['fps']} fps, {v['duration_seconds']:.2f}s.\n"
-            f"Requested storyboard target: {plan['outline']['target_seconds']}s; actual duration follows synthesized narration.\n"
+            f"{narration_report}\n"
+            f"{duration_report(target,v['duration_seconds'],label='Rendered duration')}\n"
+            "Actual duration follows synthesized narration; no duration was added as filler.\n"
             f"Video: {folder/'video.mp4'}\nScript/storyboard: {path}\n"
             f"Subtitles: {folder/'captions.srt'}\nCredits: {folder/'credits.json'}\n"
             f"Verified full decode, stream format, measured audio and non-silence. "
