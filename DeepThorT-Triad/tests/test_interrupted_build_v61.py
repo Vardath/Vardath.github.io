@@ -84,6 +84,8 @@ class InterruptedBuildTests(unittest.TestCase):
     def test_reopened_queue_recovers_clean_shutdown_after_older_blockers(self):
         from deepthort_local.interrupted_build import CLOSED,resume_interrupted
         from deepthort_local.job_queue import JobStore
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        cycles=DevelopmentCycleStore(self.root/'cycles.sqlite3')
         path=self.root/'jobs.sqlite3'
         jobs=JobStore(path)
         # Over one page of earlier crash candidates with uncertain evidence.
@@ -112,9 +114,9 @@ class InterruptedBuildTests(unittest.TestCase):
             if job['id']!=current:raise RecoveryError('Uncertain evidence')
             return {'job_id':current,'saved':1,'planned':1}
         with patch('deepthort_local.interrupted_build.validate_interrupted',side_effect=validate):
-            self.assertIsNone(resume_interrupted(jobs,None,None,None,self.root,enabled=False))
+            self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,enabled=False))
             self.assertEqual(checked,[])
-            result=resume_interrupted(jobs,None,None,None,self.root,enabled=True)
+            result=resume_interrupted(jobs,None,None,cycles,self.root,enabled=True)
             self.assertEqual(result['job_id'],current)
             self.assertEqual(checked,old+[current])
         self.assertEqual(jobs.get(current)['state'],'queued')
@@ -173,6 +175,73 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(),original)
         self.assertFalse((project/'b.py').exists())
         self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+
+    def test_completed_repair_recovers_to_fresh_retest_after_restart(self):
+        import sys
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.project_assignments import ProjectAssignments
+        from deepthort_local.source_checkpoints import SourceCheckpoints
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        from deepthort_local.project_authority import issue_grant,authorize_file,record_file,authorize_repair,record_repair
+        from deepthort_local.workspace import apply_approved_file
+        from deepthort_local.interrupted_build import reconcile_startup_leases,resume_interrupted
+        root=self.root;project=root/'repair';project.mkdir()
+        jobs=JobStore(root/'jobs.sqlite3');graphs=TaskGraphStore(root/'graphs.sqlite3')
+        assignments=ProjectAssignments(graphs)
+        checkpoints=SourceCheckpoints(root/'checkpoints')
+        cycles=DevelopmentCycleStore(root/'cycles.sqlite3');grants=root/'grants'
+        ident=jobs._record_approved_build(str(project),'chat','Create approved addition module',
+            [{'path':'a.py','description':'Implement addition'}],'draft:1')
+        job=jobs.get(ident);steps=jobs.steps(ident);step=steps[0]
+        issue_grant(grants,job,steps);graphs.create(job,steps)
+        checkpoints.capture(job,steps,'approval_baseline',baseline=True)
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        job=jobs.get(ident)
+        auth=authorize_file(grants,job,steps,step,enabled=True)
+        apply_approved_file(project,'a.py','def add(a,b):return a-b'+chr(10),root/'backups',expected_existing_sha=auth['before_sha256'])
+        saved=record_file(grants,job,steps,step,enabled=True)
+        graphs.record_artifact(job,steps,step,saved['sha256'])
+        checkpoints.capture(job,steps,'artifact_saved')
+        jobs.set_step(step['id'],'saved')
+        jobs.change(ident,'waiting_verification','Ready',allowed=('running',))
+        job=jobs.get(ident);steps=jobs.steps(ident);step=steps[0]
+        cmd=[sys.executable,'-m','unittest','discover']
+        graphs.ready_to_test(job,steps,cmd)
+        lease=graphs.begin_action(job,steps,'test','verify')
+        cycles.begin_test(job,steps,cmd)
+        graphs.finish_action(lease,ident,'failed')
+        graphs.test_finished(job,steps,False)
+        self.assertEqual(cycles.finish_test(ident,1,False,['FAILED (failures=1)','AssertionError: wrong result'])['phase'],'repair_ready')
+        jobs.change(ident,'waiting_repair','Test failure',allowed=('waiting_verification',))
+        job=jobs.get(ident)
+        lease=graphs.begin_action(job,steps,'repair','verify')
+        cycles.claim_repair(ident)
+        jobs.change(ident,'running','Repair',allowed=('waiting_repair',))
+        job=jobs.get(ident)
+        auth=authorize_repair(grants,job,steps,step,enabled=True)
+        source='def add(a,b):return a+b'+chr(10)
+        apply_approved_file(project,'a.py',source,root/'backups',expected_existing_sha=auth['before_sha256'])
+        receipt=record_repair(grants,job,steps,step,enabled=True)
+        graphs.record_repaired_artifact(job,steps,step,receipt['sha256'])
+        checkpoints.capture(job,steps,'repair_saved')
+        cycles.finish_repair(ident,'a.py',receipt['sha256'])
+        jobs=JobStore(jobs.path)
+        target=project/'a.py';target.write_bytes(b'external change')
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
+        target.write_bytes(source.encode())
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[ident])
+        self.assertEqual(graphs.interrupted()+assignments.recover()+cycles.interrupted(),[])
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=False))
+        result=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        self.assertTrue(result['retest'])
+        self.assertEqual(jobs.get(ident)['state'],'waiting_verification')
+        self.assertEqual(cycles.get(ident)['phase'],'repair_saved')
+        self.assertEqual(cycles.get(ident)['tests'],1)
+        self.assertEqual(cycles.get(ident)['repairs'],1)
+        self.assertEqual(target.read_bytes(),source.encode())
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        self.assertEqual(cycles.begin_test(jobs.get(ident),steps,cmd)['tests'],2)
 
     def test_startup_recovers_completed_committing_assignment_without_rewrite(self):
         import json
