@@ -32,6 +32,11 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select([path],desktop_startup_reconciliation=True),
                          ('focused',sorted(scope.STARTUP_RECONCILIATION_TESTS)))
         self.assertNotEqual(signature,scope.desktop_startup_reconciliation_signature(source+chr(10)+'UNRELATED=1'+chr(10)))
+        current="                recovered_build=resume_interrupted(self.jobs,self.graphs,self.checkpoints,self.cycles,\n                    STATE/'project-grants',enabled=True,can_complete=lambda job:\n                    self._queue_view().allowed(job) and not self._superseded_build(job))"
+        prior="                recovered_build=resume_interrupted(self.jobs,self.graphs,self.checkpoints,self.cycles,\n                    STATE/'project-grants',enabled=True)"
+        if current in source:
+            self.assertEqual(signature,scope.desktop_startup_reconciliation_signature(source.replace(current,prior,1)))
+            self.assertIsNone(scope.desktop_startup_reconciliation_signature(source.replace(current,current.replace('not self._superseded_build(job)','True'),1)))
 
     def test_project_grant_lifetime_verification_is_component_scoped(self):
         path=scope.ROOT+'deepthort_local/project_authority.py'

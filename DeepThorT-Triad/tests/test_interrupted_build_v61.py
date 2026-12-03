@@ -176,6 +176,82 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertFalse((project/'b.py').exists())
         self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
 
+    def test_accepted_verification_completes_queue_after_restart_without_test_replay(self):
+        import json
+        import sys
+        import subprocess
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.project_assignments import ProjectAssignments
+        from deepthort_local.source_checkpoints import SourceCheckpoints
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        from deepthort_local.project_authority import issue_grant,authorize_file,record_file
+        from deepthort_local.workspace import apply_approved_file
+        from deepthort_local.interrupted_build import reconcile_startup_leases,resume_interrupted
+        from deepthort_local.regression_guard import capture
+        from deepthort_local.semantic_reconciliation import capture_verified_sources
+        from deepthort_local.verification_evidence import assess_verification,attach_verification
+        root=self.root;project=root/'verified';project.mkdir()
+        jobs=JobStore(root/'jobs.sqlite3');graphs=TaskGraphStore(root/'graphs.sqlite3')
+        assignments=ProjectAssignments(graphs)
+        checkpoints=SourceCheckpoints(root/'checkpoints')
+        cycles=DevelopmentCycleStore(root/'cycles.sqlite3');grants=root/'grants'
+        source='import unittest\nclass TestValue(unittest.TestCase):\n    def test_value(self):self.assertEqual(2+3,5)\n'
+        ident=jobs._record_approved_build(str(project),'chat','Create a verified test',
+            [{'path':'test_value.py','description':'Implement test'}],'draft:1')
+        job=jobs.get(ident);steps=jobs.steps(ident);step=steps[0]
+        issue_grant(grants,job,steps);graphs.create(job,steps)
+        checkpoints.capture(job,steps,'approval_baseline',baseline=True)
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        job=jobs.get(ident)
+        auth=authorize_file(grants,job,steps,step,enabled=True)
+        apply_approved_file(project,step['path'],source,root/'backups',expected_existing_sha=auth['before_sha256'])
+        saved=record_file(grants,job,steps,step,enabled=True)
+        graphs.record_artifact(job,steps,step,saved['sha256'])
+        checkpoints.capture(job,steps,'artifact_saved')
+        jobs.set_step(step['id'],'saved')
+        jobs.change(ident,'waiting_verification','Ready',allowed=('running',))
+        job=jobs.get(ident);steps=jobs.steps(ident)
+        cmd=[sys.executable,'-m','unittest','discover']
+        graphs.ready_to_test(job,steps,cmd);lease=graphs.begin_action(job,steps,'test','verify')
+        cycles.begin_test(job,steps,cmd)
+        jobs.change(ident,'running','Testing',allowed=('waiting_verification',))
+        job=jobs.get(ident)
+        dependency=project/'dependency.py';dependency.write_text('value=1\n')
+        scope={'job_id':ident,'project':str(project),'protected':['test_value.py','dependency.py']}
+        before=capture(scope)
+        result=subprocess.run(cmd,cwd=project,capture_output=True,text=True,timeout=30)
+        lines=(result.stdout+result.stderr).splitlines()
+        check=assess_verification(cmd,result.returncode,lines)
+        self.assertTrue(check['accepted'])
+        snapshot=attach_verification(capture_verified_sources(project,steps),check,cmd)
+        graphs.finish_action(lease,ident,'passed')
+        graphs.test_finished(job,steps,True,snapshot,check['assurance'],lease=lease,
+            execution={'argv':cmd,'lines':lines,'regression_scope':scope,
+                       'regression_before':before,'regression_after':capture(scope)},exit_code=result.returncode)
+        # Interrupt after accepted graph receipt but before cycle and queue completion.
+        jobs=JobStore(jobs.path);graphs=TaskGraphStore(graphs.path);cycles=DevelopmentCycleStore(cycles.path)
+        dependency.write_text('value=2\n')
+        reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        self.assertEqual(cycles.get(ident)['phase'],'testing')
+        dependency.write_text('value=1\n')
+        reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        self.assertEqual(cycles.get(ident)['phase'],'verified')
+        self.assertEqual(graphs.interrupted()+assignments.recover()+cycles.interrupted(),[])
+        self.assertEqual(jobs.get(ident)['state'],'paused')
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=False,can_complete=lambda job:True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:False))
+        dependency.write_text('value=3\n')
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:True))
+        dependency.write_text('value=1\n')
+        recovered=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:True)
+        self.assertTrue(recovered['verified'])
+        self.assertEqual(jobs.get(ident)['state'],'complete')
+        self.assertEqual(json.loads(jobs.get(ident)['result']),snapshot)
+        self.assertEqual(cycles.get(ident)['tests'],1)
+        self.assertEqual(cycles.get(ident)['last_exit'],0)
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:True))
+
     def test_completed_repair_recovers_to_fresh_retest_after_restart(self):
         import sys
         from deepthort_local.job_queue import JobStore

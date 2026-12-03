@@ -139,8 +139,40 @@ def validate_saved_repair(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
     return cycle,lease
 
 
+def validate_completed_test(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
+    """Require the exact completed host test, not a mere passing status."""
+    import hashlib
+    import json
+    from .project_authority import _plan_digest,authorize_verification_sources
+    if job.get('mode')!='build' or job.get('state')!='paused' or job.get('detail') not in (INTERRUPTED,CLOSED):
+        raise RecoveryError('Not a shutdown-interrupted verification')
+    cycle=cycles.get(job['id'])
+    project=Path(job['project']).resolve(strict=True)
+    if (not cycle or cycle['phase'] not in ('testing','verified') or
+            cycle['plan_sha256']!=_plan_digest(job,steps) or cycle['project']!=str(project) or
+            (cycle['phase']=='verified' and cycle['last_exit']!=0)):
+        raise RecoveryError('No matching completed or interrupted test cycle')
+    authorize_verification_sources(Path(grants),dict(job,state='waiting_verification'),steps,enabled=enabled)
+    receipt=graphs.accepted_test_receipt(job,steps)
+    if not receipt:raise RecoveryError('No current accepted test receipt')
+    records=checkpoints.list(job['id'])
+    _,paths=checkpoints._verify_binding(job,steps,records)
+    current={rel:_sha(target) for rel,target in paths}
+    if (records[-1]['reason'] not in ('artifact_saved','repair_saved','manual_review_save') or
+            current!=records[-1]['files'] or current!=receipt['snapshot']['files']):
+        raise RecoveryError('Test and source checkpoint disagree')
+    command_sha=hashlib.sha256(json.dumps(receipt['argv']).encode()).hexdigest()
+    source_sha=hashlib.sha256(json.dumps(
+        [(s['path'],current[s['path']]) for s in steps],sort_keys=True).encode()).hexdigest()
+    with cycles._db() as db:
+        source=db.execute('SELECT source_sha FROM cycle_test_sources WHERE job_id=?',(job['id'],)).fetchone()
+    if cycle['command_sha256']!=command_sha or source!=(source_sha,):
+        raise RecoveryError('Test attempt source or command identity changed')
+    return cycle,receipt
+
+
 def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
-    """Before ordinary startup interruption, close only proven source writes.
+    """Before ordinary startup interruption, reconcile proven source and test receipts.
 
     Do not execute, regenerate, publish or verify anything here. The existing
     queue recovery will project the saved stage after startup.
@@ -220,10 +252,29 @@ def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
             graphs.finish_action(lease[0],ident,'saved')
             closed.append(ident)
         except (ValueError,OSError,KeyError,TypeError,sqlite3.Error):continue
+    # A successful graph receipt can precede the cycle outcome on disk.
+    # Restore only historical test evidence before generic cycle interruption;
+    # leave queue completion to ordinary admission and amendment checks.
+    last=jobs.interrupted_build_ceiling()
+    after=0
+    while after<last:
+        page=jobs.interrupted_builds(after_id=after,through_id=last)
+        if not page:break
+        for job in page:
+            try:
+                cycle=cycles.get(job['id'])
+                if not cycle or cycle['phase']!='testing':continue
+                steps=jobs.steps(job['id'])
+                cycle,receipt=validate_completed_test(job,steps,grants=grants,graphs=graphs,
+                    checkpoints=checkpoints,cycles=cycles,enabled=True)
+                if jobs.get(job['id'])!=job or jobs.steps(job['id'])!=steps or cycles.get(job['id'])!=cycle:continue
+                cycles.finish_test(job['id'],0,True,[],reason='Recovered exact accepted host verification receipt '+receipt['lease'])
+            except (ValueError,OSError,KeyError,TypeError,sqlite3.Error):continue
+        after=page[-1]['id']
     return closed
 
 
-def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled):
+def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_complete=None):
     """Resume one confirmed inference; leave uncertain states untouched."""
     if not enabled:return None
     # Scan bounded pages, rather than letting the first 40 unresolved
@@ -238,6 +289,14 @@ def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled):
             try:
                 steps=jobs.steps(job['id'])
                 cycle=cycles.get(job['id'])
+                if cycle and cycle['phase']=='verified':
+                    if can_complete is None or not can_complete(job):continue
+                    cycle,accepted=validate_completed_test(job,steps,grants=grants,graphs=graphs,
+                        checkpoints=checkpoints,cycles=cycles,enabled=True)
+                    if cycles.get(job['id'])==cycle and can_complete(job):
+                        if jobs.restore_verified_after_shutdown(job,steps,accepted['snapshot']):
+                            return {'job_id':job['id'],'saved':len(steps),'planned':0,'verified':True}
+                    continue
                 if cycle and cycle['phase']=='repair_saved':
                     cycle,lease=validate_saved_repair(job,steps,grants=grants,graphs=graphs,
                         checkpoints=checkpoints,cycles=cycles,enabled=True)
