@@ -30,6 +30,30 @@ class ReadyQueueDispatch(unittest.TestCase):
                 finally:ui._quit()
 
     @unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'), 'Requires graphical desktop')
+    def test_explicit_model_stop_survives_desktop_reopen(self):
+        import desktop_app as mod
+        from deepthort_local.project_queue import QueuePolicy
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)/'state'
+            with patch.object(mod,'STATE',root),patch.object(mod.DeepThorTDesktop,'_refresh_inventory',lambda self:None),patch.object(mod.messagebox,'showerror'),patch.object(mod.messagebox,'showinfo'):
+                ui=mod.DeepThorTDesktop()
+                try:
+                    self.assertFalse(ui._explicit_model_stop)
+                    ui._stop_ai()
+                    self.assertTrue(QueuePolicy(root/'project-task-priority.sqlite3').model_stopped())
+                finally:ui._quit()
+                ui=mod.DeepThorTDesktop()
+                try:
+                    self.assertTrue(ui._explicit_model_stop)
+                    self.assertFalse(ui.queue_paused)
+                    with patch.object(mod,'inspect_local_setup',side_effect=AssertionError('Automatic startup must remain stopped')),patch.object(mod.subprocess,'Popen',side_effect=AssertionError('No automatic broker launch')):
+                        ui._auto_start_if_installed()
+                        ui._start_ai(automatic=True)
+                    self.assertIsNone(ui.node)
+                    self.assertEqual(ui.model_status.get(),'AI: stopped')
+                finally:ui._quit()
+
+    @unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'), 'Requires graphical desktop')
     def test_old_unapproved_chat_moves_to_conversation_not_work_queue(self):
         import desktop_app as mod
         with tempfile.TemporaryDirectory() as d:

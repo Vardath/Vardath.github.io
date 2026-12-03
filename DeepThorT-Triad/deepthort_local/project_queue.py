@@ -31,6 +31,8 @@ class QueuePolicy:
                 CREATE TABLE IF NOT EXISTS task_priority(project TEXT NOT NULL,chat_id TEXT NOT NULL,position INTEGER NOT NULL,held INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(project,chat_id));
                 CREATE TABLE IF NOT EXISTS queue_admission(singleton INTEGER PRIMARY KEY CHECK(singleton=1),paused INTEGER NOT NULL CHECK(paused IN (0,1)));
                 INSERT OR IGNORE INTO queue_admission(singleton,paused) VALUES(1,0);
+                CREATE TABLE IF NOT EXISTS model_startup(singleton INTEGER PRIMARY KEY CHECK(singleton=1),stopped INTEGER NOT NULL CHECK(stopped IN (0,1)));
+                INSERT OR IGNORE INTO model_startup(singleton,stopped) VALUES(1,0);
             """)
             if "removed" not in {r[1] for r in db.execute("PRAGMA table_info(project_priority)")}:
                 db.execute("ALTER TABLE project_priority ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
@@ -56,6 +58,16 @@ class QueuePolicy:
         with closing(self.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
             db.execute('UPDATE queue_admission SET paused=? WHERE singleton=1',(int(value),))
+    def model_stopped(self):
+        with closing(self.connect()) as db:
+            row=db.execute('SELECT stopped FROM model_startup WHERE singleton=1').fetchone()
+            if row is None:raise ValueError('Missing model startup preference')
+            return bool(row[0])
+    def set_model_stopped(self,value):
+        if type(value) is not bool:raise ValueError('Model stop must be boolean')
+        with closing(self.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('UPDATE model_startup SET stopped=? WHERE singleton=1',(int(value),))
     def snapshot(self):
         with closing(self.connect()) as db:
             return View({r['project']:(r['position'],bool(r['held'])) for r in db.execute('SELECT * FROM project_priority')},

@@ -316,6 +316,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.project_queue import QueuePolicy
         self.project_queue=QueuePolicy(STATE/'project-task-priority.sqlite3')
         self.queue_paused=self.project_queue.paused()
+        self._explicit_model_stop=self.project_queue.model_stopped()
         from deepthort_local.scheduled_tasks import ScheduledTasks
         self.scheduled_tasks=ScheduledTasks(self.conversations)
         self._last_schedule_check=-60
@@ -11074,6 +11075,9 @@ class DeepThorTDesktop(tk.Tk):
         return report
 
     def _auto_start_if_installed(self):
+        if self._explicit_model_stop:
+            self.model_status.set('AI: stopped')
+            return
         if self.node_ready or self.node_loading or self.installing or (self.node and self.node.poll() is None):
             return
         info = inspect_local_setup(ROOT)
@@ -11144,6 +11148,7 @@ class DeepThorTDesktop(tk.Tk):
             finally:self.install_process=None
         threading.Thread(target=worker,daemon=True).start()
     def _start_ai(self, automatic=False):
+        if automatic and (self._explicit_model_stop or self._quitting):return
         if self.installing:
             if not automatic:messagebox.showinfo('Install running','Finish dependency or AI installation before starting AI.',parent=self)
             return
@@ -11166,6 +11171,7 @@ class DeepThorTDesktop(tk.Tk):
             return
         try:
             if not automatic:
+                self.project_queue.set_model_stopped(False)
                 self._unexpected_model_exits = 0
             self._explicit_model_stop = False
             kwargs={'creationflags':getattr(subprocess,'CREATE_NO_WINDOW',0)} if os.name=='nt' else {}
@@ -11195,6 +11201,9 @@ class DeepThorTDesktop(tk.Tk):
     def _stop_ai(self):
         self._creative_lane_stop.set()
         self._explicit_model_stop = True
+        try:self.project_queue.set_model_stopped(True)
+        except (OSError,sqlite3.Error,ValueError) as exc:
+            self._log('AI stopped in this session; persistent stop preference not saved: '+type(exc).__name__)
         self._restart_cancelled_node_pid=None  # Explicit global stop overrides automatic reload.
         if self.active_conversation is not None:
             self.conversations.change(self.active_conversation,'pending',

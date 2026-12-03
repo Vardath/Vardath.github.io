@@ -622,6 +622,16 @@ def desktop_startup_reconciliation_only(base,head):
 def desktop_queue_pause_signature(source):
     # Normalize only the exact persistence wiring; unrelated desktop
     # scheduler, lifecycle, button and action changes must fail closed.
+    model_pairs=(
+        ("        self.queue_paused=self.project_queue.paused()\n        self._explicit_model_stop=self.project_queue.model_stopped()","        self.queue_paused=self.project_queue.paused()"),
+        ("    def _auto_start_if_installed(self):\n        if self._explicit_model_stop:\n            self.model_status.set('AI: stopped')\n            return\n        if self.node_ready","    def _auto_start_if_installed(self):\n        if self.node_ready"),
+        ("    def _start_ai(self, automatic=False):\n        if automatic and (self._explicit_model_stop or self._quitting):return\n        if self.installing:","    def _start_ai(self, automatic=False):\n        if self.installing:"),
+        ("            if not automatic:\n                self.project_queue.set_model_stopped(False)\n                self._unexpected_model_exits = 0\n            self._explicit_model_stop = False","            if not automatic:\n                self._unexpected_model_exits = 0\n            self._explicit_model_stop = False"),
+        ("        self._explicit_model_stop = True\n        try:self.project_queue.set_model_stopped(True)\n        except (OSError,sqlite3.Error,ValueError) as exc:\n            self._log('AI stopped in this session; persistent stop preference not saved: '+type(exc).__name__)\n        self._restart_cancelled_node_pid=None","        self._explicit_model_stop = True\n        self._restart_cancelled_node_pid=None"),
+    )
+    for new,old in model_pairs:
+        if source.count(new)==1:source=source.replace(new,old,1)
+        elif source.count(old)!=1 and not (old=="        self.queue_paused=self.project_queue.paused()" and old not in source):return None
     pairs=(
         ("        self.project_queue=QueuePolicy(STATE/'project-task-priority.sqlite3')"+chr(10)+"        self.queue_paused=self.project_queue.paused()",
          "        self.project_queue=QueuePolicy(STATE/'project-task-priority.sqlite3')"),
