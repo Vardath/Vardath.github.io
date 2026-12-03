@@ -10,6 +10,8 @@ from .project_authority import _active, _safe_auto_path, _sha
 from .workspace import WorkspaceError
 
 INTERRUPTED='Interrupted by previous shutdown; resume or cancel'
+# Existing desktop graceful-close detail; distinguish from an explicit Stop AI.
+CLOSED='Application closed before reply; resume to retry'
 RESOURCE_WAIT='Waiting for approved build inference resources'
 
 
@@ -18,7 +20,7 @@ class RecoveryError(ValueError):
 
 
 def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
-    if job.get('state')!='paused' or job.get('detail') not in (INTERRUPTED,RESOURCE_WAIT):
+    if job.get('state')!='paused' or job.get('detail') not in (INTERRUPTED,CLOSED,RESOURCE_WAIT):
         raise RecoveryError('Not a shutdown-interrupted inference candidate')
     if job.get('mode')!='build' or not steps:
         raise RecoveryError('No approved bounded build')
@@ -70,12 +72,21 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
 def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled):
     """Resume one confirmed inference; leave uncertain states untouched."""
     if not enabled:return None
-    for job in jobs.interrupted_builds():
-        try:
-            receipt=validate_interrupted(job,jobs.steps(job['id']),grants=grants,
-                graphs=graphs,checkpoints=checkpoints,cycles=cycles,enabled=True)
-        except (ValueError,OSError,KeyError,TypeError):
-            continue
-        if jobs.requeue_interrupted_build(job['id']):
-            return receipt
+    # Scan bounded pages, rather than letting the first 40 unresolved
+    # jobs permanently starve later recoverable work. Fence this scan at the
+    # initial maximum job identity so concurrent arrivals cannot extend it.
+    last=jobs.interrupted_build_ceiling()
+    after=0
+    while after<last:
+        page=jobs.interrupted_builds(after_id=after,through_id=last)
+        if not page:break
+        for job in page:
+            try:
+                receipt=validate_interrupted(job,jobs.steps(job['id']),grants=grants,
+                    graphs=graphs,checkpoints=checkpoints,cycles=cycles,enabled=True)
+            except (ValueError,OSError,KeyError,TypeError):
+                continue
+            if jobs.requeue_interrupted_build(job['id']):
+                return receipt
+        after=page[-1]['id']
     return None

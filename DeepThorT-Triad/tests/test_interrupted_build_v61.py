@@ -74,6 +74,55 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertTrue(jobs.cancel(ident))
         self.assertFalse(jobs.requeue_interrupted_build(ident))
 
+    def test_graceful_shutdown_uses_same_saved_prefix_validation(self):
+        from deepthort_local.interrupted_build import CLOSED
+        self.job['detail']=CLOSED
+        self.assertEqual(self.validate(),{'job_id':1,'saved':1,'planned':1})
+        self.hashes['a.py']='changed after closure'
+        with self.assertRaises(RecoveryError):self.validate()
+
+    def test_reopened_queue_recovers_clean_shutdown_after_older_blockers(self):
+        from deepthort_local.interrupted_build import CLOSED,resume_interrupted
+        from deepthort_local.job_queue import JobStore
+        path=self.root/'jobs.sqlite3'
+        jobs=JobStore(path)
+        # Over one page of earlier crash candidates with uncertain evidence.
+        old=[]
+        for i in range(41):
+            ident=jobs.submit(str(self.root),'old-'+str(i),'build','Uncertain earlier work')
+            jobs.change(ident,'running','inference',allowed=('queued',))
+            old.append(ident)
+        held=jobs.submit(str(self.root),'held','build','Explicit pause')
+        jobs.change(held,'running','inference',allowed=('queued',))
+        jobs.change(held,'paused','Paused by user',allowed=('running',))
+        stopped=jobs.submit(str(self.root),'stopped','build','Explicit stop')
+        jobs.change(stopped,'running','inference',allowed=('queued',))
+        jobs.change(stopped,'paused','Model stopped by user before result; resume this job when ready',allowed=('running',))
+        current=jobs.submit(str(self.root),'current','build','Exact original request')
+        jobs.change(current,'running','inference',allowed=('queued',))
+        jobs.change(current,'paused',CLOSED,allowed=('running',))
+        jobs=JobStore(path)
+        self.assertEqual(jobs.get(current)['prompt'],'Exact original request')
+        self.assertEqual(jobs.get(current)['chat_id'],'current')
+        self.assertNotIn(held,[j['id'] for j in jobs.interrupted_builds(limit=100)])
+        self.assertNotIn(stopped,[j['id'] for j in jobs.interrupted_builds(limit=100)])
+        checked=[]
+        def validate(job,steps,**kwargs):
+            checked.append(job['id'])
+            if job['id']!=current:raise RecoveryError('Uncertain evidence')
+            return {'job_id':current,'saved':1,'planned':1}
+        with patch('deepthort_local.interrupted_build.validate_interrupted',side_effect=validate):
+            self.assertIsNone(resume_interrupted(jobs,None,None,None,self.root,enabled=False))
+            self.assertEqual(checked,[])
+            result=resume_interrupted(jobs,None,None,None,self.root,enabled=True)
+            self.assertEqual(result['job_id'],current)
+            self.assertEqual(checked,old+[current])
+        self.assertEqual(jobs.get(current)['state'],'queued')
+        self.assertFalse(jobs.requeue_interrupted_build(current))
+        self.assertEqual(jobs.get(held)['state'],'paused')
+        self.assertEqual(jobs.get(stopped)['state'],'paused')
+        self.assertTrue(all(jobs.get(ident)['state']=='paused' for ident in old))
+
     def test_user_paused_is_not_automatic_recovery(self):
         self.job['detail']='Paused by user'
         with self.assertRaisesRegex(RecoveryError,'shutdown-interrupted'):self.validate()

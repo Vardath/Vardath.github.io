@@ -247,23 +247,29 @@ class JobStore:
         from .interrupted_build import RESOURCE_WAIT
         return self.change(ident,'paused',RESOURCE_WAIT,allowed=('running',))
 
-    def interrupted_builds(self,limit=40):
-        from .interrupted_build import INTERRUPTED,RESOURCE_WAIT
+    def interrupted_build_ceiling(self):
+        with self._conn() as db:
+            return db.execute('SELECT COALESCE(MAX(id),0) FROM jobs').fetchone()[0]
+
+    def interrupted_builds(self,limit=40,*,after_id=0,through_id=None):
+        from .interrupted_build import INTERRUPTED,CLOSED,RESOURCE_WAIT
         with self._conn() as db:
             db.row_factory=sqlite3.Row
+            if through_id is None:
+                through_id=db.execute('SELECT COALESCE(MAX(id),0) FROM jobs').fetchone()[0]
             return [dict(r) for r in db.execute(
-                "SELECT * FROM jobs WHERE mode='build' AND state='paused' AND "
-                "(detail=? OR (detail=? AND updated_at<=datetime('now','-60 seconds'))) ORDER BY id LIMIT ?",
-                (INTERRUPTED,RESOURCE_WAIT,limit))]
+                "SELECT * FROM jobs WHERE mode='build' AND state='paused' AND id>? AND id<=? AND "
+                "(detail IN (?,?) OR (detail=? AND updated_at<=datetime('now','-60 seconds'))) ORDER BY id LIMIT ?",
+                (after_id,through_id,INTERRUPTED,CLOSED,RESOURCE_WAIT,limit))]
 
     def requeue_interrupted_build(self,ident):
-        from .interrupted_build import INTERRUPTED,RESOURCE_WAIT
+        from .interrupted_build import INTERRUPTED,CLOSED,RESOURCE_WAIT
         detail='Recovery: approved source, grant and task graph agree; resume inference'
         with self._conn() as db:
             changed=db.execute("UPDATE jobs SET state='queued',detail=?,updated_at=CURRENT_TIMESTAMP "
                 "WHERE id=? AND mode='build' AND state='paused' AND "
-                "(detail=? OR (detail=? AND updated_at<=datetime('now','-60 seconds')))",
-                (detail,ident,INTERRUPTED,RESOURCE_WAIT)).rowcount
+                "(detail IN (?,?) OR (detail=? AND updated_at<=datetime('now','-60 seconds')))",
+                (detail,ident,INTERRUPTED,CLOSED,RESOURCE_WAIT)).rowcount
             if changed:
                 db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,detail))
         if changed:self._journal(ident)
