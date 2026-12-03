@@ -14,6 +14,10 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select([scope.ROOT+'tests/test_unattended_long_video.py']),
                          ('focused',['test_unattended_long_video.py']))
 
+    def test_render_probe_scope_is_focused(self):
+        self.assertEqual(scope.select([scope.ROOT+'deepthort_local/render_probe.py']),
+                         ('focused',sorted(scope.MAPPING[scope.ROOT+'deepthort_local/video_render.py'])))
+
     def test_media_admission_scope_is_focused(self):
         paths=[scope.ROOT+'deepthort_local/'+name+'.py' for name in
                ('video_render','video_visuals','local_speech','video_production')]

@@ -82,6 +82,47 @@ class VideoRenderTests(unittest.TestCase):
         for invalid in (0,-1,True):
             with self.assertRaises(ValueError):assembly_storage_bytes(invalid,clips)
 
+    def test_storage_interruption_retries_only_after_cleanup(self):
+        from unittest.mock import patch,Mock
+        from deepthort_local import video_render as vr
+        from pathlib import Path
+        events=[]
+        class Attempt:
+            def __init__(self):self.count=0
+            def __call__(self,*args,**kwargs):
+                self.count+=1
+                events.append('start')
+                try:
+                    if self.count<3:raise vr.RenderStoragePressure('measured shortage')
+                    return 'verified'
+                finally:events.append('cleanup')
+        attempt=Attempt();notes=[]
+        def delay(cancelled,seconds):events.append(('delay',seconds))
+        def storage(folder,cancelled,**kwargs):
+            self.assertEqual(folder,Path('.'))
+            self.assertTrue(kwargs['wait'])
+            events.append('admit')
+        with patch.object(vr,'_render_once',side_effect=attempt), \
+             patch.object(vr,'_storage_retry_delay',side_effect=delay), \
+             patch.object(vr,'await_render_storage',side_effect=storage):
+            self.assertEqual(vr.render('.',{}, {},'.','.',wait_for_resources=True,stage=notes.append),'verified')
+        self.assertEqual(events,['start','cleanup',('delay',5),'admit',
+                                 'start','cleanup',('delay',10),'admit','start','cleanup'])
+        self.assertEqual(len(notes),2)
+        for error,wait in ((vr.RenderStoragePressure('shortage'),False),
+                           (RuntimeError('Nested child cleanup not confirmed'),True),
+                           (ValueError('codec error'),True)):
+            with patch.object(vr,'_render_once',side_effect=error) as once, \
+                 patch.object(vr,'_storage_retry_delay') as pause:
+                with self.assertRaises(type(error)):
+                    vr.render('.',{}, {},'.','.',wait_for_resources=wait)
+                once.assert_called_once();pause.assert_not_called()
+        with patch.object(vr,'_render_once',side_effect=vr.RenderStoragePressure('shortage')), \
+             patch.object(vr,'await_render_storage') as admit:
+            with self.assertRaisesRegex(ValueError,'cancelled'):
+                vr.render('.',{}, {},'.','.',wait_for_resources=True,cancelled=lambda:True)
+            admit.assert_not_called()
+
     def test_dependency_pair_discovery(self):
         import tempfile
         from pathlib import Path
