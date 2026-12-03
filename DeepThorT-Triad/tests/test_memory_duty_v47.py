@@ -37,6 +37,39 @@ class MemoryDutyTests(unittest.TestCase):
     def records(self,packet):
         return [x for x in retrieve(self.jobs.path,project=packet['project'],chat_id=packet['chat_id'],
                 original=packet['original'],focus=packet['focus'],job_id=packet['job_id']) if x['observation']==self.note]
+    def test_old_advisory_receipt_remains_reachable_across_many_pages(self):
+        import sqlite3
+        from contextlib import closing
+        from unittest.mock import patch
+        from deepthort_local.memory_duty import _report_pages,REPORT_PAGE
+        packet=self.duty.scan()[0]
+        records=self.records(packet)
+        self.assertTrue(records)
+        self.duty.complete(packet,records)
+        with closing(sqlite3.connect(self.duty.path)) as db,db:
+            valid=db.execute("SELECT * FROM memory_duties_v47 WHERE outcome='findings'").fetchone()
+            self.assertIsNotNone(valid)
+            # Hundreds of newer invalid receipt identities, all with the
+            # same timestamp, must not hide the older valid observation.
+            count=REPORT_PAGE*5+3
+            db.executemany("INSERT INTO memory_duties_v47 VALUES(?,?,?,?,?,?,?,?,?,?)",
+                           [(f"stale-{i:06d}",*valid[1:8],"invalid",valid[9]+1)
+                            for i in range(count)])
+        pages=list(_report_pages(self.duty.path,"job_id=? AND outcome='findings'",(self.job,)))
+        self.assertEqual(len(pages),count+1)
+        self.assertEqual(len({r['work_id'] for r in pages}),count+1)
+        self.assertEqual(pages[-1]['work_id'],valid[0])
+        current={r['id']:r for r in records}
+        self.assertEqual(self.duty.advice_records(project=self.project,chat_id=self.chat,
+            original=self.original,job_id=self.job,current=current),records)
+        result=observe_memory_duties(self.jobs.path,job_id=self.job,request_id=self.request)
+        self.assertEqual(len(result['reports']),1)
+        self.assertEqual(result['reports'][0]['receipt_sha'],valid[8])
+        # Reopen the same store and prove that no historical rows were evicted.
+        reopened=MemoryDuty(self.jobs.path,self.resolve)
+        with closing(sqlite3.connect(reopened.path)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM memory_duties_v47").fetchone()[0],count+1)
+
     def test_discovers_two_upcoming_steps_and_reconstructs_unfinished_work(self):
         packets=self.duty.scan()
         self.assertEqual(len(packets),2)

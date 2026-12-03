@@ -28,6 +28,31 @@ def reader(path,*,timeout=.4):
     db.row_factory=sqlite3.Row
     return db
 
+REPORT_PAGE=64
+
+def _report_pages(path,where,params=(),*,timeout=.05):
+    """Keyset page immutable duty receipts, newest first, with no history cutoff.
+
+    Release each read connection before revalidating other databases. Newer
+    concurrent receipts are considered on the next advisory checkpoint.
+    The caller still verifies live scope and each exact receipt.
+    """
+    last=None
+    while True:
+        clause=where
+        args=tuple(params)
+        if last is not None:
+            clause+=' AND (completed<? OR (completed=? AND work_id>?))'
+            args+= (last[0],last[0],last[1])
+        with closing(reader(path,timeout=timeout)) as db:
+            rows=db.execute('SELECT * FROM memory_duties_v47 WHERE '+clause+
+                            ' ORDER BY completed DESC,work_id ASC LIMIT ?',(*args,REPORT_PAGE)).fetchall()
+        if not rows:return
+        last=(rows[-1]['completed'],rows[-1]['work_id'])
+        yield from rows
+        if len(rows)<REPORT_PAGE:return
+
+
 def live_scope(job_db,job_id,request_id,*,states=STATES,timeout=.4):
     """Check the exact approved job/request pair independently of GUI selection."""
     with closing(reader(job_db,timeout=timeout)) as db:
@@ -73,6 +98,8 @@ class MemoryDuty:
               outcome TEXT NOT NULL,findings TEXT NOT NULL,receipt_sha TEXT NOT NULL,
               completed REAL NOT NULL);
               CREATE INDEX IF NOT EXISTS memory_duty_job_v47 ON memory_duties_v47(job_id,completed);
+              CREATE INDEX IF NOT EXISTS memory_duty_findings_order_u06 ON memory_duties_v47(outcome,completed DESC,work_id);
+              CREATE INDEX IF NOT EXISTS memory_duty_job_findings_order_u06 ON memory_duties_v47(job_id,outcome,completed DESC,work_id);
               CREATE TABLE IF NOT EXISTS memory_pending_v54(
                 work_id TEXT PRIMARY KEY,job_id INTEGER NOT NULL,request_id INTEGER NOT NULL,
                 scope TEXT NOT NULL,step TEXT NOT NULL,watermark INTEGER NOT NULL,
@@ -298,12 +325,8 @@ class MemoryDuty:
 
     def advice_records(self,*,project,chat_id,original,job_id,current):
         if not job_id or not current:return []
-        with closing(reader(self.path,timeout=.05)) as db:
-            rows=[dict(r) for r in db.execute("""SELECT * FROM memory_duties_v47
-                WHERE job_id=? AND outcome='findings'
-                ORDER BY completed DESC,work_id""",(job_id,))]
         result=[];seen=set();scopes={}
-        for row in rows:
+        for row in _report_pages(self.path,"job_id=? AND outcome='findings'",(job_id,)):
             req=row['request_id']
             if req not in scopes:
                 scopes[req]=live_scope(self.job_db,job_id,req,states=DUTY_STATES,timeout=.05)
@@ -366,11 +389,8 @@ def observe_memory_duties(job_db,*,clock=time.time,job_id=None,request_id=None):
         where="outcome='findings'";params=[]
         if job_id is not None:where+=' AND job_id=?';params.append(job_id)
         if request_id is not None:where+=' AND request_id=?';params.append(request_id)
-        with closing(reader(path,timeout=.05)) as db:
-            rows=[dict(r) for r in db.execute("SELECT * FROM memory_duties_v47 WHERE "+where+
-                " ORDER BY completed DESC,work_id",params)]
         result=[]
-        for row in rows:
+        for row in _report_pages(path,where,params):
             try:
                 bound=live_scope(job_db,row['job_id'],row['request_id'],states=DUTY_STATES,timeout=.05)
                 if not bound or signature(bound)!=json.loads(row['scope']):continue
