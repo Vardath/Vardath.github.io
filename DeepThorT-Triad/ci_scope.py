@@ -197,6 +197,35 @@ def functions_only(base,head,path,names):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
+CLIENT_RETRY_PATH=ROOT+'deepthort_local/client.py'
+CLIENT_RETRY_TESTS=frozenset({'test_unattended_long_video.py','test_game_resource_progress.py',
+    'test_inference_recovery_v16.py','test_response_continuation.py','test_triad_inference_recovery.py',
+    'test_triad_resident.py','test_triad_collaboration.py','test_chat_agent.py','test_chat_capabilities.py',
+    'test_memory_governor_v21.py','test_memory_core_v35.py','test_memory_observer_v36.py',
+    'test_conversation_memory_v66.py','test_model_planning_v13.py','test_headless_client_ability.py'})
+
+def client_retry_signature(source):
+    # Permit only changes to the nested retry body; the payload construction,
+    # response parsing, history, continuation and all other callers stay exact.
+    tree=ast.parse(source)
+    classes=[n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='LocalModelClient']
+    if len(classes)!=1:return None
+    chats=[n for n in classes[0].body if isinstance(n,ast.FunctionDef) and n.name=='chat']
+    if len(chats)!=1:return None
+    retry=[n for n in chats[0].body if isinstance(n,ast.FunctionDef) and n.name=='ask']
+    if len(retry)!=1:return None
+    retry[0].body=[ast.Pass()]
+    return ast.dump(tree,include_attributes=False)
+
+def client_retry_only(base,head):
+    try:
+        def signature(ref):
+            return client_retry_signature(subprocess.check_output(['git','show',ref+':'+CLIENT_RETRY_PATH],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8'))
+        old=signature(base)
+        return old is not None and old==signature(head)
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 def broker_waiter_signature(source):
     # Only the existing handler and admission/inference method bodies.
     # Keep class/module structure, signatures and all other code exact.
@@ -269,7 +298,7 @@ UNATTENDED_TESTS=frozenset({'test_unattended_long_video.py','test_video_render_v
     'test_workflow_doctrine_v38.py','test_creative_core_v34.py','test_local_speech_v28.py'})
 MAPPING[ROOT+'deepthort_local/unattended_work.py']=UNATTENDED_TESTS
 MAPPING[ROOT+'deepthort_local/role_inbox.py']=BROKER_LIFETIME_TESTS
-KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS
+KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS|CLIENT_RETRY_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
 
@@ -580,7 +609,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=()):
+def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -612,6 +641,8 @@ def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependenci
             selected.update(MODEL_SMOKE_TESTS)
         elif path==SMOKE_GENERATION_PATH and smoke_generation:
             selected.update(SMOKE_GENERATION_TESTS)
+        elif path==CLIENT_RETRY_PATH and client_retry:
+            selected.update(CLIENT_RETRY_TESTS)
         elif path==BROKER_LIFETIME_PATH and broker_status:
             selected.update(SMOKE_GENERATION_TESTS)
         elif path==BROKER_LIFETIME_PATH and broker_lifetime:
@@ -668,6 +699,7 @@ def select_diff(base,head,*,paths=None):
         runtime_install=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'install_runtime'}),
         model_smoke=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'main'}),
         smoke_generation=SMOKE_GENERATION_PATH in paths and smoke_generation_only(base,head,SMOKE_GENERATION_PATH),
+        client_retry=CLIENT_RETRY_PATH in paths and client_retry_only(base,head),
         broker_status=BROKER_LIFETIME_PATH in paths and broker_status_only(base,head,BROKER_LIFETIME_PATH),
         broker_lifetime=BROKER_LIFETIME_PATH in paths and (functions_only(base,head,BROKER_LIFETIME_PATH,{'main'}) or broker_waiter_only(base,head,BROKER_LIFETIME_PATH)),
         creative_lifetime={p for p,names in CREATIVE_LIFETIME_PATHS.items() if p in paths and functions_only(base,head,p,names)},
