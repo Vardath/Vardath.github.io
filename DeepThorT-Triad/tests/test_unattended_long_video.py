@@ -1,0 +1,104 @@
+import tempfile
+import unittest
+from pathlib import Path
+from deepthort_local.unattended_work import ActivityWatch,INFERENCE_SECONDS,QUEUE_SECONDS,CLIENT_SECONDS
+from deepthort_local.video_planning import requested_seconds,outline,save_plan,load_plan,binding,create_plan
+from deepthort_local.video_render import file_hash,stamp,concat_manifest
+from deepthort_local.visual_probe import scenario
+
+class LongWorkTests(unittest.TestCase):
+    def test_watchdog_renews_on_activity_not_wall_time(self):
+        class Child:
+            def activity(self):return (counter[0],0,0)
+        counter=[0];clock=[0]
+        watch=ActivityWatch(Child(),idle=30,clock=lambda:clock[0],interval=0)
+        for minute in range(100):
+            clock[0]+=60;counter[0]+=1
+            watch.check('render')
+        clock[0]+=31
+        with self.assertRaisesRegex(TimeoutError,'no observed'):watch.check('render')
+
+    def test_production_has_no_wall_clock_leases(self):
+        self.assertIsNone(CLIENT_SECONDS)
+        self.assertIsNone(INFERENCE_SECONDS)
+        self.assertIsNone(QUEUE_SECONDS)
+        from deepthort_local.role_inbox import RoleInbox
+        self.assertIsNone(RoleInbox('janus').wait_seconds)
+
+    def test_native_response_watchdog_aborts_stalled_worker(self):
+        import threading
+        from deepthort_local.unattended_work import supervised_response
+        from deepthort_local.triad_errors import WorkerFailure
+        released=threading.Event()
+        class Child:
+            def __call__(self):return not released.is_set()
+            def activity(self):return (0,0,0)
+            def abort(self):released.set()
+        class Stalled:
+            def __init__(self,alive):pass
+            def check(self,label):raise TimeoutError('fixture stall')
+        def call():
+            released.wait(2)
+            return 'late response'
+        with self.assertRaisesRegex(WorkerFailure,'worker_exit'):
+            supervised_response(call,Child(),poll=.01,watch_factory=Stalled)
+        self.assertTrue(released.is_set())
+        self.assertEqual(supervised_response(lambda:'completed',lambda:True),'completed')
+
+    def test_ten_hour_plan_and_large_manifest_roundtrip(self):
+        request,plan=scenario()
+        request['prompt']='/video Produce a 10-hour narrated documentary'
+        self.assertEqual(requested_seconds(request['prompt']),36000)
+        self.assertEqual(requested_seconds('Create a ten hour video'),36000)
+        plan['binding']=binding(request)
+        plan['outline']['target_seconds']=36000
+        row=plan['scripts'][0]
+        plan['outline']['scenes']=[{'title':str(i),'intent':'Continue documentary'} for i in range(800)]
+        plan['scripts']=[{**row,'scene':i+1,'narration':'A continuing narrated section. '*20} for i in range(800)]
+        outline(plan['outline'])
+        with tempfile.TemporaryDirectory() as tmp:
+            path=save_plan(tmp,request,plan)
+            self.assertGreater(path.stat().st_size,65536)
+            self.assertEqual(load_plan(path,request),plan)
+        self.assertEqual(stamp(36000000),'10:00:00,000')
+
+    def test_actual_paged_planning_keeps_target_and_context(self):
+        import json
+        request,template=scenario()
+        request['prompt']='/video Produce a 6-minute narrated documentary'
+        calls=[];reviews=[]
+        class Council:
+            def _run(self,client,**kw):
+                calls.append(kw['prompt'])
+                if kw['role']=='JANUS_VIDEO_OUTLINE':
+                    if 'Continue the same long-form' in kw['prompt']:
+                        return json.dumps({'scenes':[{'title':'Page two '+str(i),'intent':'Continue'} for i in range(2)]})
+                    return json.dumps({**template['outline'],'target_seconds':360,'scenes':[{'title':'Page one '+str(i),'intent':'Start'} for i in range(6)]})
+                return json.dumps({k:v for k,v in template['scripts'][0].items() if k!='scene'})
+        def review(value,focus):
+            reviews.append(focus);return {'accepted':True}
+        result=create_plan(None,Council(),request,review=review)
+        self.assertEqual(result['outline']['target_seconds'],360)
+        self.assertEqual(len(result['scripts']),8)
+        self.assertEqual(len(calls),10)
+        self.assertEqual(len(reviews),10)
+        self.assertTrue(all(len(p)<=7500 for p in calls))
+
+    def test_concat_absolute_boundaries_do_not_accumulate_rounding(self):
+        from decimal import Decimal
+        rows=[{'scene':i+1,'start_frame':i,'end_frame':i+1} for i in range(864)]
+        manifest=concat_manifest(rows)
+        durations=[Decimal(line.split()[1]) for line in manifest.splitlines() if line.startswith('duration ')]
+        self.assertEqual(len(durations),864)
+        self.assertEqual(sum(durations),Decimal(36))
+        self.assertEqual(manifest.splitlines()[0],"file 'scene-01/clip.mp4'")
+        with self.assertRaises(ValueError):
+            concat_manifest([{'scene':1,'start_frame':1,'end_frame':2}])
+
+    def test_streamed_media_hash_not_small_file_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'clip.mp4';path.write_bytes(b'fixture')
+            with self.assertRaises(ValueError):file_hash(path,1)
+            self.assertEqual(file_hash(path,None),file_hash(path))
+
+if __name__=='__main__':unittest.main()

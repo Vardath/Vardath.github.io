@@ -124,6 +124,8 @@ jobs:
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_workflow_design_v61.py -v
         if: needs.scope.outputs.mode == 'full'
+      - run: python -m unittest discover -s tests -p test_unattended_long_video.py -v
+        if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_application_workflow_v27.py -v
         if: needs.scope.outputs.mode == 'full'
       - run: python -m unittest discover -s tests -p test_local_speech_v28.py -v
@@ -766,6 +768,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_live_memory_v22.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Unattended inference and long-video regression
+        if: needs.scope.outputs.mode == 'full'
+        run: python -m unittest discover -s tests -p test_unattended_long_video.py -v
       - name: Application planning and acquisition
         if: needs.scope.outputs.mode == 'full'
         run: |

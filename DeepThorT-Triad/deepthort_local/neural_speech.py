@@ -65,9 +65,10 @@ def review(root,exe,model,output,text,length,noise,variation,exclude=()):
     return {'schema':'janus-piper-neural-speech-v1','root':str(root),'output':output,'exclude':exclude,'files':files,'sample_rate':rate,
             'controls':controls,'expires_at':int(time.time())+1800}
 
-def validate(root,plan):
+def validate(root,plan,*,admitted_at=None):
+    now=time.time() if admitted_at is None else admitted_at
     root=Path(root).resolve(strict=True)
-    if not isinstance(plan,dict) or set(plan)!={'schema','root','output','exclude','files','sample_rate','controls','expires_at'} or plan['schema']!='janus-piper-neural-speech-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800:
+    if not isinstance(plan,dict) or set(plan)!={'schema','root','output','exclude','files','sample_rate','controls','expires_at'} or plan['schema']!='janus-piper-neural-speech-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not now<plan['expires_at']<=now+1800:
         raise ValueError('Invalid or expired neural speech review')
     controls=plan['controls']
     if not isinstance(controls,dict) or set(controls)!={'text','length_scale','noise_scale','noise_w_scale'}:raise ValueError('Invalid synthesis settings')
@@ -111,10 +112,11 @@ class Piper:
             # Explicitly owner-selected installed engine; Job Objects constrain resources,
             # not network access or file permissions of a malicious executable.
             with child_server(command,Path(exe).parent,log,memory_limit=MEMORY_LIMIT) as (_,alive):
-                end=time.monotonic()+150
+                from .unattended_work import ActivityWatch
+                watch=ActivityWatch(alive)
                 while alive():
                     stopped(cancelled)
-                    if time.monotonic()>=end:raise TimeoutError('Piper timed out')
+                    watch.check('Piper speech synthesis')
                     if any(p.exists() and p.stat().st_size>limit for p,limit in ((out,MAX_WAV),(log,1024*1024))):raise ValueError('Piper output exceeds bound')
                     time.sleep(.1)
                 if alive.code()!=0:raise RuntimeError('Installed Piper failed under resource cap')
@@ -124,11 +126,11 @@ class Piper:
 
 def render(root,plan,cancelled=None,*,approved=False,backend=None):
     if approved is not True:raise PermissionError('Explicit neural speech render approval required')
-    stopped(cancelled);dst=validate(root,plan)
+    stopped(cancelled);admitted_at=time.time();dst=validate(root,plan,admitted_at=admitted_at)
     raw=(backend or Piper()).render(plan,cancelled)
     stopped(cancelled);info=inspect(raw,plan['sample_rate'])
     def revalidate():
-        stopped(cancelled);validate(root,plan)
+        stopped(cancelled);validate(root,plan,admitted_at=admitted_at)
     digest=guard.publish(raw,dst,revalidate)
     return {'status':'speech_wav_published','output':plan['output'],'sha256':digest,**info,
             'backend':'owner-installed Piper CLI','expressive_quality_verified':False,'intelligibility_verified':False,'voice_cloning':False}

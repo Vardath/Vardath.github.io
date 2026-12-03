@@ -1,5 +1,37 @@
 # Necessary Progress — DeepThorTriad
 
+## CURRENT RESUME QUEUE — unattended operation before next installed test (3 December 2026 AEST)
+
+Read the new **CURRENT OWNER DIRECTIVE — unattended operation and next installed test** in Necessary Register before any continuation. It supersedes earlier packaging/four-Memory/automatic-profile instructions. The goal is productive, recoverable autonomous work for days, weeks and months, including ten-hour videos. Fixed 40% CPU and 80% RAM-sized commit cap; exactly two Memory workers (Active and Long-term), same shared stores and Sentinel routing. No arbitrary project expiry, no unnecessary installation, no new models or unrelated library acquisition. Owner will ask for updater after remaining implementation; do not deliver earlier.
+
+### Verified baseline and current blocker
+
+- PR #584 High-only Gemma admission improvement merged at 465cdce4dbb1fa018c86511992cdbd7a25780a6d. Installed diagnostics 20261203-205917 showed seven text workers resident; Gemma root 22.89/31.90 GiB, free physical 4.08 GiB, additional Windows commit 5.55 GiB below required 8 GiB. Previous assertion AI stopped was incorrect for that run. No actual native Gemma load observed. Do not raise resource ceilings or misidentify installation receipt as native success.
+- PR #585 temporary extra-Memory yield closed unmerged at owner direction; superseded by permanent two-Memory arrangement.
+- PR #586 head 6efb8785ef5093678eb64a726c7daba7f2d01cc9, run 47093267437 all green, squash merged dcef6669437c22d149493b70be41af6e5a9a8071; merged tree matched verified head. Fixed desktop 40% CPU/80% commit; two configured Memory instances; preferred Active/Long-term roles with fallback; no Medium misclassification. Actual installed Gemma admission/native generation still needs testing. Removing extra workers is expected to free about 4.5 GiB, not measured on new installed build.
+- PR #587 branch triad-unattended-long-video-20261203 from verified dcef6669, commits b9c3da7b, 76cb69dd, 55e1d12e and 41eb9dbc. Implemented paged long-form storyboard, larger memory-admitted manifests, streamed raw PCM and hash, removed 600-second render and 512 MiB output caps, durable scene render checkpoints, accumulated frame timestamp rounding, activity-monitored video/Gemma/image/speech, unlimited production inference/admission/client wait, bounded connection establishment, and inactive native worker recovery attempt. Still unverified and not merged.
+- Run 47098403030 on 55e1d12e failed source/Windows at test_chat_action_router fixture missing outline target; corrected in 41eb9dbc. Latest observed run 47099112417 on 41eb9dbc: scope green; source red at test_application_workflow_v27.test_reject_unbounded_outline (obsolete assertion that target 301 seconds must be rejected); Windows in progress at observation. First action: inspect exact head and all job logs; fix stale duration fixture and any real failures, ensure focused long-video tests selected. Do not mark candidate green or package it until actual checks pass. Documentation changes recorded alongside candidate; this is not a new verified source release.
+
+### N10-U01 verification repair — 3 December 2026 AEST
+
+Run 47100883041 on head 588eb74e4ad4d05a7e84508d8e638f5459a74b94: scope green; both source (144234170535) and native Windows (144234170639) failed solely at the observed obsolete test_reject_unbounded_outline assertion. Replace this assertion with a positive 36,000-second/800-scene outline and negative duration/type/empty scene/invalid scene/aspect checks. Register test_unattended_long_video.py in focused policy selection and the full source/native Windows matrix; add selector regression. Retain established full integration gate for the existing shared broker/desktop diff, not a speculative scope bypass. This correction changes test/CI/documentation only. Exact-head verification pending; N10-U02 remains queued until green merge.
+
+### Ordered implementation queue
+
+| Order | Register ID | State | Next action / reason |
+|---|---|---|---|
+| 1 | N10-U01 | Active, candidate red | Repair exact PR #587 verification, preserve valid long-form duration and real validation. Merge only exact green. |
+| 2 | N10-U02 | Partial, queued | Verify/remove residual production expiry, ensure indefinite queued requests do not leak or vanish, safe native cleanup and recoverable resource deferral. |
+| 3 | N10-U03 | Queued | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
+| 4 | N10-U04 | Partial, queued | Long-form planning/narration/asset stage continuation, actual requested versus measured duration, durable resume and bounded repair. |
+| 5 | N10-U05 | Partial, queued | Long render assembly and necessary streaming long-video editing paths, exact A/V boundaries, disk pressure, interruption fixtures. |
+| 6 | N10-U06 | Queued | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |
+| 7 | N10-U07 | Queued | Existing account refresh and scheduled dispatch recovery, idempotent external work, provider authorization blockers; no unnecessary account rewiring. |
+| 8 | N10-U08 | Queued | Targeted remaining production deadline audit and repairs; retain legitimate technical and health/cleanup limits. |
+| 9 | N10-U09 | Queued | Reconcile exact green main, prepare existing Latest Test and diagnostics for two Memory/Gemma and long-run continuity. Owner requests updater separately. |
+
+**Status convention:** queued → implemented / verification pending → exact source/native CI verified → merged → installed acceptance. For each pass append precise paths, head/PR, run IDs and outcome, actual retained protections, evidence, blocker and next item. Do not confuse fixture/CI evidence with owner-PC native generation or a real multi-month soak. The pre-test queue is finite; finish practical work, record genuine residual limitations, and stop. The previous F-list handover and historical evidence remain intact below.
+
 ## Continuation handover — 29 November 2026 (user-approved)
 
 **Read first when continuing in a new chat or with a different assistant.** The user's objective, non-negotiable architectural invariants, role-specific responsibilities and detailed acceptance contracts are now in `NECESSARY_REGISTER.md` under Binding continuation brief and Approved advanced reasoning work. Follow those requirements; do not ask the user to repeat them. Repository: `Vardath/Vardath.github.io`, path `DeepThorT-Triad`. Read the current register and the entries below, inspect source, workflow doctrine and CI policy, and verify actual GitHub status rather than assuming this snapshot is still current.

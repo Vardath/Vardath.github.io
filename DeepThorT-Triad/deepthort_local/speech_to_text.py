@@ -71,7 +71,7 @@ class WindowsRecognizer:
             (folder/'request.json').write_text(json.dumps({'culture':culture}),encoding='utf-8')
             command=[str(exe),'-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',str(adapter),'-Folder',str(folder)]
             with child_server(command,folder,folder/'recognizer.log',memory_limit=MEMORY_LIMIT) as (_,alive):
-                deadline=time.monotonic()+90
+                deadline=time.monotonic()+1800
                 while alive():
                     stopped(cancelled)
                     if time.monotonic()>=deadline:raise TimeoutError('Local dictation timed out')

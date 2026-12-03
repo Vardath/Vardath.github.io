@@ -7,8 +7,15 @@ class ApplicationWorkflowTests(unittest.TestCase):
         self.assertEqual(result['status'],'passed',result)
     def test_reject_incomplete_scene(self):
         with self.assertRaises(ValueError):scene_script({'narration':'Missing visual'})
-    def test_reject_unbounded_outline(self):
-        with self.assertRaises(ValueError):outline({'title':'x','audience':'x','language':'x','style':'x','aspect':'16:9','target_seconds':301,'scenes':[{'title':'x','intent':'x'}]})
+    def test_long_outline_accepted_without_weakening_validation(self):
+        draft={'title':'x','audience':'x','language':'x','style':'x','aspect':'16:9',
+               'target_seconds':36000,'scenes':[{'title':'x','intent':'x'} for _ in range(800)]}
+        self.assertEqual(outline(draft),draft)
+        for invalid in ({'target_seconds':14},{'target_seconds':'36000'},
+                        {'target_seconds':True},{'scenes':[]},
+                        {'scenes':[{'title':'x'}]},{'aspect':'invalid'}):
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                outline({**draft,**invalid})
 
 
     def test_android_emulator_exact_runtime_and_fixed_arguments(self):

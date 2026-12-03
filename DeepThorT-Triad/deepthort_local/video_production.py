@@ -50,6 +50,7 @@ def produce(state,request,client,council,*,review,select,cancelled,stage):
     v=result['verification']
     research=sum(len(row['research_needed']) for row in plan['scripts'])
     return (f"Rendered local MP4: {v['width']}x{v['height']}, {v['fps']} fps, {v['duration_seconds']:.2f}s.\n"
+            f"Requested storyboard target: {plan['outline']['target_seconds']}s; actual duration follows synthesized narration.\n"
             f"Video: {folder/'video.mp4'}\nScript/storyboard: {path}\n"
             f"Subtitles: {folder/'captions.srt'}\nCredits: {folder/'credits.json'}\n"
             f"Verified full decode, stream format, measured audio and non-silence. "

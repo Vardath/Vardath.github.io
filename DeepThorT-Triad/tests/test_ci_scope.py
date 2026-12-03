@@ -6,6 +6,14 @@ import ci_scope as scope
 
 
 class VerificationScopeTests(unittest.TestCase):
+    def test_unattended_policy_and_regression_are_selected(self):
+        module=scope.ROOT+'deepthort_local/unattended_work.py'
+        mode,tests=scope.select([module])
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),scope.UNATTENDED_TESTS)
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_unattended_long_video.py']),
+                         ('focused',['test_unattended_long_video.py']))
+
     def test_graph_receipt_only_scope(self):
         path=scope.ROOT+'deepthort_local/conversation_workflow.py'
         self.assertEqual(scope.select([path]),('full',[]))

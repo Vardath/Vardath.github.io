@@ -289,6 +289,30 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
             if not handle:return False
             try:return in_job(k,handle,job) and (group is None or in_job(k,handle,group))
             finally:close(handle)
+        def activity():
+            # Entire cleanup job, including the real interpreter behind a
+            # Windows venv redirector; counters are cumulative, not wall time.
+            class Accounting(ctypes.Structure):
+                _fields_=[('TotalUserTime',ctypes.c_int64),('TotalKernelTime',ctypes.c_int64),
+                          ('ThisPeriodTotalUserTime',ctypes.c_int64),('ThisPeriodTotalKernelTime',ctypes.c_int64),
+                          ('TotalPageFaultCount',D),('TotalProcesses',D),
+                          ('ActiveProcesses',D),('TotalTerminatedProcesses',D)]
+            class IO(ctypes.Structure):
+                _fields_=[(n,ctypes.c_uint64) for n in ('ReadOperationCount','WriteOperationCount','OtherOperationCount',
+                     'ReadTransferCount','WriteTransferCount','OtherTransferCount')]
+            class Combined(ctypes.Structure):
+                _fields_=[('BasicInfo',Accounting),('IoInfo',IO)]
+            info=Combined()
+            query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
+            if not query(job,8,ctypes.byref(info),ctypes.sizeof(info),None):return None
+            return (info.BasicInfo.TotalUserTime+info.BasicInfo.TotalKernelTime,
+                    info.IoInfo.ReadTransferCount,info.IoInfo.WriteTransferCount)
+        def abort():
+            terminate=fn(k,'TerminateJobObject',[H,wintypes.UINT],wintypes.BOOL)
+            check(terminate(job,1),'Terminate inactive native worker job')
+            if wait(proc.hProcess,15000)!=0:raise RuntimeError('Inactive native worker exit not confirmed')
+        alive.abort=abort
+        alive.activity=activity
         alive.code=code
         alive.failure=failure
         alive.member=member

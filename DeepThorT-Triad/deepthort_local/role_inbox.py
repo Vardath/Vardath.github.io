@@ -7,9 +7,10 @@ from collections import deque
 from threading import Condition
 from time import monotonic
 from .triad_errors import WorkerFailure
+from .unattended_work import QUEUE_SECONDS
 
 MAX_WAITING=4
-WAIT_SECONDS=600
+WAIT_SECONDS=QUEUE_SECONDS
 SERIAL_PRIORITY={'sentinel':0,'janus':1,'implementation':2,'memory':3}
 AGING_SECONDS=30
 
@@ -48,13 +49,15 @@ class RoleInbox:
                 raise WorkerFailure('worker_busy','Role inference inbox full; reschedule the task')
             ticket=object()
             self.queue.append(ticket)
-            deadline=self.clock()+self.wait_seconds
+            deadline=None if self.wait_seconds is None else self.clock()+self.wait_seconds
             try:
                 while self.active or self.queue[0] is not ticket:
-                    remaining=deadline-self.clock()
-                    if remaining<=0:
-                        raise WorkerFailure('worker_busy','Role inbox wait expired; reschedule the task')
-                    self.cv.wait(min(remaining,.5))
+                    if deadline is None:self.cv.wait(.5)
+                    else:
+                        remaining=deadline-self.clock()
+                        if remaining<=0:
+                            raise WorkerFailure('worker_busy','Role inbox wait expired; reschedule the task')
+                        self.cv.wait(min(remaining,.5))
                 self.queue.popleft()
                 self.active=True
                 return self
