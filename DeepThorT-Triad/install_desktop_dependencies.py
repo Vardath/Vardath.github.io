@@ -18,10 +18,14 @@ GROUPS=(
      {'python-pptx':'pptx','lxml':'lxml.etree'}),
 )
 
-# Run in a fresh isolated interpreter: importability and declared dependency
-# closure are checked in the same environment as the document workers.
+# Verify in a fresh interpreter with the same user site as desktop production.
+# Ignore PYTHON* environment overrides and remove the command's cwd import entry;
+# -I would hide legitimate per-user pip installations on non-admin Windows.
 PROBE = r"""
-import importlib, importlib.metadata as md, json, sys
+import sys
+if sys.path and sys.path[0] == '':
+    del sys.path[0]
+import importlib, importlib.metadata as md, json
 try:
     from packaging.requirements import Requirement
     from packaging.utils import canonicalize_name
@@ -75,7 +79,7 @@ def install_coverage(root,*,run,python):
           if line.strip().startswith('coverage==')]
     if len(rows)!=1 or not re.fullmatch(r'coverage==7\.16\.2(?:\s+--hash=sha256:[0-9a-f]{64})+',rows[0]):
         raise ValueError('Missing or invalid desktop coverage lock row')
-    probe=[python,'-I','-c',PROBE,json.dumps([{'coverage':'7.16.2'},{'coverage':'coverage'}],sort_keys=True)]
+    probe=[python,'-E','-c',PROBE,json.dumps([{'coverage':'7.16.2'},{'coverage':'coverage'}],sort_keys=True)]
     if run(probe,cwd=root,check=False,capture_output=True,text=True).returncode:
         with tempfile.TemporaryDirectory(prefix='triad-desktop-coverage-') as td:
             lock=Path(td)/'coverage.txt';lock.write_text(rows[0]+'\n',encoding='utf-8')
@@ -105,7 +109,7 @@ def install_property_tests(root,*,run,python):
             # Do not alter desktop typing-extensions on newer interpreters.
             row=re.sub(r'\s+--hash=', ' ; python_version < "3.11" --hash=',row,count=1)
         rows.append(row)
-    probe=[python,'-I','-c',PROBE,json.dumps([
+    probe=[python,'-E','-c',PROBE,json.dumps([
         {'hypothesis':pins['hypothesis'],'sortedcontainers':pins['sortedcontainers']},
         {'hypothesis':'hypothesis','sortedcontainers':'sortedcontainers'}],sort_keys=True)]
     if run(probe,cwd=root,check=False,capture_output=True,text=True).returncode:
@@ -123,7 +127,7 @@ def install_groups(root=ROOT,*,run=subprocess.run,python=sys.executable):
         print('Checking '+label+' dependencies in desktop Python...',flush=True)
         try:
             pins=group_pins(root,manifests,modules)
-            probe=[python,'-I','-c',PROBE,json.dumps([pins,modules],sort_keys=True)]
+            probe=[python,'-E','-c',PROBE,json.dumps([pins,modules],sort_keys=True)]
             first=run(probe,cwd=root,check=False,capture_output=True,text=True)
             if first.returncode:
                 # Same fixed manifests as the pre-existing dedicated controls.

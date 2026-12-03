@@ -275,22 +275,29 @@ class Pool:
     def _infer(self,role,messages,tokens):
         if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
         if role=='memory':
-            index,child=self.claim_memory()
-            try:
-                result=self._generate(role,messages,tokens,index,child)
-                with self.admission_lock:self.memory_last_error.pop(index,None)
-                return result
-            except Exception as error:
-                from deepthort_local.triad_errors import error_record
-                code=error_record(error)['code']
-                with self.admission_lock:
-                    self.memory_failed[index]=self.memory_failed.get(index,0)+1
-                    self.memory_last_error[index]=code
-                raise
-            finally:
-                with self.admission_lock:
-                    self.memory_busy.discard(index)
-                    self.admission_lock.notify_all()
+            # Pure inference has no external side effect. Retry once on a distinct
+            # surviving worker only when the first process is confirmed exited.
+            # Preserve the failed instance's counter; never replay a live request.
+            for attempt in range(2):
+                index,child=self.claim_memory()
+                try:
+                    result=self._generate(role,messages,tokens,index,child)
+                    with self.admission_lock:self.memory_last_error.pop(index,None)
+                    return result
+                except Exception as error:
+                    from deepthort_local.triad_errors import error_record
+                    exited=not child[3]()
+                    code='worker_exit' if exited else error_record(error)['code']
+                    with self.admission_lock:
+                        self.memory_failed[index]=self.memory_failed.get(index,0)+1
+                        self.memory_last_error[index]=code
+                    if attempt or not exited or not self.memory_ready() or not self.healthy():
+                        raise
+                    print(f'Memory instance {index+1} exited during inference; retrying once on a surviving instance',flush=True)
+                finally:
+                    with self.admission_lock:
+                        self.memory_busy.discard(index)
+                        self.admission_lock.notify_all()
         with self.locks[role]:
             try:return self._generate(role,messages,tokens)
             except WorkerFailure as error:
@@ -328,7 +335,7 @@ class Pool:
             'memory_model':{'name':MEMORY_PROFILE[0],'revision':MEMORY_PROFILE[2],
                 'resident':bool(resident),'pid':resident[0]['pid'] if resident else None,
                 'busy':bool(resident) and all(r['busy'] for r in resident),
-                'generating':any(r['generating'] for r in resident),'stage':self.memory_stage,
+                'generating':any(r['generating'] for r in resident),'stage':(f'{memory_count}/{MEMORY_INSTANCES} resident' if self.ready else self.memory_stage),
                 'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows},
             'models':{r:{'name':PROFILES[r][0],'pid':c[2],'resident':c[3](),'busy':self.locks[r].locked(),'generating':r in active} for r,c in self.children.items()}}
 
