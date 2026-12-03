@@ -48,19 +48,21 @@ class RecoveryTests(unittest.TestCase):
         from deepthort_local.workflow_recovery import next_recovery
         with tempfile.TemporaryDirectory() as t:
             root=Path(t).resolve();j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j);r=Recipes(root)
-            conversations=ConversationStore(root/'conversations.sqlite')
+            conversations=ConversationStore(root/'conversations.sqlite3')
             request=conversations.submit('chat',str(root),'draft_plan','Produce the two checked outputs')
             binding=source_binding(conversations.get(request))
             drafts=WorkflowDrafts(root/'drafts.sqlite')
             manifest=freeze(r,root,[{'recipe_id':1,'input':''},{'recipe_id':2,'input':'out1.json'}])
             manifest['specification']=binding
             parent=w.approve(manifest,user_approved=True)
-            w.tick(conversations=conversations);a=j.claim_next_action()
+            self.assertIn('queued',w.tick(conversations=conversations))
+            a=j.claim_next_action();self.assertIsNotNone(a)
             (root/'out1.json').write_text('{"x":1}')
             log=root/'first.log';log.write_text('ok')
             j.update_action(a['id'],'succeeded',detail='ok',returncode=0,output_file=str(log))
             self.assertIn('checked',w.tick(conversations=conversations))
-            w.tick(conversations=conversations);b=j.claim_next_action()
+            self.assertIn('queued',w.tick(conversations=conversations))
+            b=j.claim_next_action();self.assertIsNotNone(b)
             j.update_action(b['id'],'failed',detail='conversion failed',returncode=1)
             self.assertIn('blocked',w.tick(conversations=conversations))
             def add_history():

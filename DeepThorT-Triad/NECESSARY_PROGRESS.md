@@ -76,6 +76,9 @@ PR #601 exact head f64e7d941419ff9b09bad8b2c5b4a054c70aa4a1 run 47205259534 scop
 ### N10-U03 active workflow continuity merged; blocked recovery history candidate
 PR #602 exact head 54376ad7f3c2bed07c5c51c28a73a82bf09ecedc run 47205759945 scope/source/native Windows green; squash merged 449a246ff618f102f9f617ebcaf447d9379fea1e exact verified tree 927ff547c20013b17d5bf76c1edf06151dfc7ac1. Next U03: blocked workflow recovery previously searched only the latest 100 project history records for both parents and successors. Indexed project/state and recovery-parent query selects all blocked parents with no existing approved continuation; preserve current source binding, prior checked output and log receipts, no duplicate drafts or approvals, no replay or partial overwrite. Regression reopens SQLite with parent and successor separately buried behind 110 terminal records, checks old parent discovery, draft deduplication and durable successor exclusion. Existing focused workflow/roadmap regressions only. Recovery ancestry limit and actual media/relaunch continuity remain separate outstanding work. Candidate pending CI.
 
+### N10-U03 blocked recovery history verification correction
+PR #603 initial head 03699cae0312a16811a9cbfe27b033594b8f91b7 run 47206155277 source failed in new old-blocked-workflow regression: fixture used conversations.sqlite instead of the actual claim-time conversations.sqlite3, so JANUS correctly cancelled the unbound action. Use production filename and explicitly assert both successful action claims. No production guard, recovery query, or CI selection change. Corrected exact head must go green before merge.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
