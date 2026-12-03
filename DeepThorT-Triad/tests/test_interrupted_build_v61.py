@@ -84,6 +84,8 @@ class InterruptedBuildTests(unittest.TestCase):
     def test_reopened_queue_recovers_clean_shutdown_after_older_blockers(self):
         from deepthort_local.interrupted_build import CLOSED,resume_interrupted
         from deepthort_local.job_queue import JobStore
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        cycles=DevelopmentCycleStore(self.root/'cycles.sqlite3')
         path=self.root/'jobs.sqlite3'
         jobs=JobStore(path)
         # Over one page of earlier crash candidates with uncertain evidence.
@@ -112,9 +114,9 @@ class InterruptedBuildTests(unittest.TestCase):
             if job['id']!=current:raise RecoveryError('Uncertain evidence')
             return {'job_id':current,'saved':1,'planned':1}
         with patch('deepthort_local.interrupted_build.validate_interrupted',side_effect=validate):
-            self.assertIsNone(resume_interrupted(jobs,None,None,None,self.root,enabled=False))
+            self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,enabled=False))
             self.assertEqual(checked,[])
-            result=resume_interrupted(jobs,None,None,None,self.root,enabled=True)
+            result=resume_interrupted(jobs,None,None,cycles,self.root,enabled=True)
             self.assertEqual(result['job_id'],current)
             self.assertEqual(checked,old+[current])
         self.assertEqual(jobs.get(current)['state'],'queued')
