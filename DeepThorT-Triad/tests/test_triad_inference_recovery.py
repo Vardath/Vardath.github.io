@@ -139,6 +139,65 @@ class TriadInferenceRecovery(unittest.TestCase):
             self.assertEqual(run.call_count,1)
         self.assertFalse(pool.memory_busy)
 
+    def test_disconnected_http_waiters_release_both_queues(self):
+        import socket,time
+        from http.server import ThreadingHTTPServer
+        from triad_server import handler
+        from deepthort_local.triad_profiles import MODEL_ID
+        p=make_pool()
+        p.serial_memory_mode=True
+        def wait_for(predicate):
+            deadline=time.monotonic()+5
+            while not predicate() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue(predicate())
+        body=json.dumps({'model':MODEL_ID,'triad_role':'janus',
+            'messages':[{'role':'user','content':'fixture'}],'max_tokens':2}).encode()
+        wire=(f'POST /v1/chat/completions HTTP/1.0\r\nAuthorization: Bearer secret\r\nContent-Length: {len(body)}\r\n\r\n').encode()+body
+        answer={'model':'janus','choices':[{'message':{'content':'ok'}}]}
+        with ThreadingHTTPServer(('127.0.0.1',0),handler(p,'secret',False)) as http:
+            thread=threading.Thread(target=http.serve_forever,daemon=True)
+            thread.start()
+            try:
+                with patch('triad_server.request',return_value=answer) as native:
+                    # Role queue: the original holder must remain active.
+                    with p.locks['janus']:
+                        with socket.create_connection(http.server_address,timeout=2) as peer:
+                            peer.sendall(wire)
+                            wait_for(lambda:p.locks['janus'].waiting()==1)
+                        wait_for(lambda:p.locks['janus'].waiting()==0)
+                        self.assertTrue(p.locks['janus'].locked())
+                    # Shared queue: a different active role must stay untouched.
+                    with p.admission_lock:p.generating.add('implementation')
+                    with socket.create_connection(http.server_address,timeout=2) as peer:
+                        peer.sendall(wire)
+                        wait_for(lambda:len(p.serial_waiters)==1)
+                    wait_for(lambda:not p.serial_waiters and not p.locks['janus'].locked())
+                    self.assertEqual(p.generating,{'implementation'})
+                    native.assert_not_called()
+                    with p.admission_lock:
+                        p.generating.clear()
+                        p.admission_lock.notify_all()
+                    # A fresh authorized call still dispatches normally.
+                    self.assertEqual(p.infer('janus',[],2),'ok')
+                    native.assert_called_once()
+            finally:
+                http.shutdown()
+                thread.join(2)
+
+    def test_peer_probe_does_not_consume_pending_bytes(self):
+        import socket,time
+        from deepthort_local.role_inbox import peer_disconnected
+        a,b=socket.socketpair()
+        with a,b:
+            self.assertFalse(peer_disconnected(a))
+            b.sendall(b'pending')
+            self.assertFalse(peer_disconnected(a))
+            self.assertEqual(a.recv(7),b'pending')
+            b.close()
+            deadline=time.monotonic()+2
+            while not peer_disconnected(a) and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue(peer_disconnected(a))
+
     def test_serial_mode_waits_for_native_generation(self):
         p=make_pool();p.serial_memory_mode=True
         entered=threading.Event();release=threading.Event();second=threading.Event()

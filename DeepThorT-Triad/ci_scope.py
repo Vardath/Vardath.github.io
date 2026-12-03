@@ -174,7 +174,7 @@ PREFLIGHT_LIFETIME_TESTS=frozenset({'test_triad_native_memory.py','test_shared_c
 TEXT_LIFETIME_TESTS=frozenset({'test_triad_native_memory.py','test_triad_resident.py','test_triad_inference_recovery.py','test_triad_install_quality.py','test_memory_instance_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py','test_shared_cap_35.py'})
 CREATIVE_LIFETIME_PATHS={ROOT+'deepthort_local/creative_core.py':{'native_generate'},ROOT+'creative_worker.py':{'main'}}
 CREATIVE_LIFETIME_TESTS=frozenset({'test_creative_core_v34.py','test_creative_coordination_v49.py','test_gemma_preparation_v68.py','test_multimedia_core_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
-BROKER_LIFETIME_TESTS=frozenset({'test_triad_resident.py','test_triad_native_memory.py','test_triad_inference_recovery.py','test_triad_collaboration.py','test_memory_instance_probe.py','test_shared_cap_35.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
+BROKER_LIFETIME_TESTS=frozenset({'test_triad_resident.py','test_triad_native_memory.py','test_triad_inference_recovery.py','test_triad_collaboration.py','test_memory_instance_probe.py','test_shared_cap_35.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py','test_workflow_doctrine_v38.py','test_adaptive_dispatch_v46.py','test_unattended_long_video.py'})
 RUNTIME_INSTALL_TESTS=frozenset({'test_triad_runtime_python.py','test_intelligence_mode_readiness.py','test_dependency_install.py'})
 MODEL_SMOKE_TESTS=RUNTIME_INSTALL_TESTS|frozenset({'test_triad_install_quality.py','test_triad_native_memory.py','test_triad_resident.py'})
 SMOKE_GENERATION_PATH=ROOT+'deepthort_local/triad_profiles.py'
@@ -195,6 +195,28 @@ def functions_only(base,head,path,names):
         old=function_signature(read(base),names)
         new=function_signature(read(head),names)
         return old is not None and old==new
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
+def broker_waiter_signature(source):
+    # Only the existing handler and admission/inference method bodies.
+    # Keep class/module structure, signatures and all other code exact.
+    tree=ast.parse(source)
+    pools=[n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='Pool']
+    handlers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='handler']
+    if len(pools)!=1 or len(handlers)!=1:return None
+    names={'_generate','_infer'}
+    methods=[n for n in pools[0].body if isinstance(n,ast.FunctionDef) and n.name in names]
+    if len(methods)!=len(names) or {n.name for n in methods}!=names:return None
+    for node in methods+handlers:node.body=[ast.Pass()]
+    return ast.dump(tree,include_attributes=False)
+
+def broker_waiter_only(base,head,path):
+    try:
+        def signature(ref):
+            return broker_waiter_signature(subprocess.check_output(['git','show',ref+':'+path],
+                stderr=subprocess.DEVNULL,timeout=30).decode('utf-8'))
+        before=signature(base)
+        return before is not None and before==signature(head)
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
 def broker_status_only(base,head,path):
@@ -246,6 +268,7 @@ UNATTENDED_TESTS=frozenset({'test_unattended_long_video.py','test_video_render_v
     'test_application_workflow_v27.py','test_triad_inference_recovery.py',
     'test_workflow_doctrine_v38.py','test_creative_core_v34.py','test_local_speech_v28.py'})
 MAPPING[ROOT+'deepthort_local/unattended_work.py']=UNATTENDED_TESTS
+MAPPING[ROOT+'deepthort_local/role_inbox.py']=BROKER_LIFETIME_TESTS
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
@@ -646,7 +669,7 @@ def select_diff(base,head,*,paths=None):
         model_smoke=RUNTIME_INSTALL_PATH in paths and functions_only(base,head,RUNTIME_INSTALL_PATH,{'main'}),
         smoke_generation=SMOKE_GENERATION_PATH in paths and smoke_generation_only(base,head,SMOKE_GENERATION_PATH),
         broker_status=BROKER_LIFETIME_PATH in paths and broker_status_only(base,head,BROKER_LIFETIME_PATH),
-        broker_lifetime=BROKER_LIFETIME_PATH in paths and functions_only(base,head,BROKER_LIFETIME_PATH,{'main'}),
+        broker_lifetime=BROKER_LIFETIME_PATH in paths and (functions_only(base,head,BROKER_LIFETIME_PATH,{'main'}) or broker_waiter_only(base,head,BROKER_LIFETIME_PATH)),
         creative_lifetime={p for p,names in CREATIVE_LIFETIME_PATHS.items() if p in paths and functions_only(base,head,p,names)},
         text_lifetime=TEXT_LIFETIME_PATH in paths and functions_only(base,head,TEXT_LIFETIME_PATH,{'main'}),
         child_cleanup=CHILD_CLEANUP_PATH in paths and functions_only(base,head,CHILD_CLEANUP_PATH,{'child_server'}),

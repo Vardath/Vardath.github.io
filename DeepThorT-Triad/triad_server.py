@@ -372,25 +372,30 @@ class Pool:
         # All four text roles are required workers. Recall runs independently,
         # with a lower initial rank but the same bounded aging as other calls.
         # Admission waits occur in the caller's own thread, never the GUI.
+        from deepthort_local.role_inbox import check_waiter
         slot=role if memory_index is None else f'memory:{memory_index}'
         def rank(ticket,now):
             stamp,seq,key=ticket
             return serial_rank((stamp,seq,'memory' if key.startswith('memory:') else key),now)
         with measured(ROOT/'state',role,'admission',budget_tokens=tokens), self.admission_lock:
+            check_waiter()
             if not self.role_ready(role):raise WorkerFailure('worker_exit')
             self.serial_sequence+=1
             ticket=(time.monotonic(),self.serial_sequence,slot)
             self.serial_waiters.append(ticket)
             try:
                 while not admission_ready(self.generating,self.serial_waiters,ticket,self._slots_locked(),rank,time.monotonic()):
+                    check_waiter()
                     if not self.role_ready(role):raise WorkerFailure('worker_exit')
                     self.admission_lock.wait(.5)
+                check_waiter()
                 if not self.role_ready(role):raise WorkerFailure('worker_exit')
                 self.generating.add(slot)
             finally:
                 self.serial_waiters.remove(ticket)
                 self.admission_lock.notify_all()
         try:
+            check_waiter()
             child=memory_child if role=='memory' else self.children[role]
             if child is None or not child[3]():raise WorkerFailure('worker_exit')
             port,key,pid,alive=child
@@ -419,12 +424,15 @@ class Pool:
         with measured(ROOT/'state',role,'broker',budget_tokens=tokens):
             return self._infer(role,messages,tokens,memory_lane=memory_lane)
     def _infer(self,role,messages,tokens,*,memory_lane=None):
+        from deepthort_local.role_inbox import check_waiter
+        check_waiter()
         if not self.role_ready(role):raise WorkerFailure('worker_exit')
         if role=='memory':
             # Pure inference has no external side effect. Retry once on a distinct
             # surviving worker only when the first process is confirmed exited.
             # Preserve the failed instance's counter; never replay a live request.
             for attempt in range(2):
+                check_waiter()
                 index,child=self.claim_memory(memory_lane if attempt==0 else None)
                 try:
                     result=self._generate(role,messages,tokens,index,child)
@@ -533,7 +541,9 @@ def handler(pool,token,council):
                 role,messages,tokens=validate(body,'janus' if council else 'implementation')
                 lane=body.get('memory_lane')
                 if lane is not None and (role!='memory' or lane not in MEMORY_DUTIES):raise ValueError('Invalid Memory duty')
-                answer=pool.infer(role,messages,tokens,memory_lane=lane) if lane is not None else pool.infer(role,messages,tokens)
+                from deepthort_local.role_inbox import request_waiter,peer_disconnected
+                with request_waiter(lambda:peer_disconnected(self.connection)):
+                    answer=pool.infer(role,messages,tokens,memory_lane=lane) if lane is not None else pool.infer(role,messages,tokens)
                 generation=getattr(answer,'generation',{})
                 reason='length' if generation.get('budget_observed') is True and generation.get('finish_reason')=='length' else 'stop'
                 self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':str(answer)},'finish_reason':reason}],'generation':generation})

@@ -4,6 +4,10 @@ Role inboxes schedule actual in-flight inference calls, not project authority.
 Durable projects remain in the existing JobStore and TaskGraphStore.
 """
 from collections import deque
+from contextlib import contextmanager
+from contextvars import ContextVar
+import select
+import socket
 from threading import Condition
 from time import monotonic
 from .triad_errors import WorkerFailure
@@ -19,6 +23,32 @@ def serial_rank(ticket,now):
     priority=SERIAL_PRIORITY[role]
     # Older work eventually ties highest priority, then FIFO wins.
     return (max(0,priority-int(max(0,now-stamp)//AGING_SECONDS)),sequence)
+
+# Only the authenticated loopback handler binds a connection probe. Direct
+# internal/test callers keep the ordinary no-cancellation queue semantics.
+_waiter_probe=ContextVar('triad_waiter_probe',default=None)
+
+def peer_disconnected(connection):
+    """Non-consuming check after the complete HTTP request body was read.
+    The local client keeps its write side open while awaiting the reply.
+    An EOF/reset means this request no longer has a waiting client.
+    """
+    try:
+        readable,_,_=select.select([connection],[],[],0)
+        return bool(readable) and connection.recv(1,socket.MSG_PEEK)==b''
+    except (ConnectionError,OSError,ValueError):
+        return True
+
+@contextmanager
+def request_waiter(probe):
+    token=_waiter_probe.set(probe)
+    try:yield
+    finally:_waiter_probe.reset(token)
+
+def check_waiter():
+    probe=_waiter_probe.get()
+    if probe is not None and probe():
+        raise WorkerFailure('transport_error','Request client disconnected before native dispatch')
 
 class RoleInbox:
     def __init__(self,role,*,max_waiting=MAX_WAITING,wait_seconds=WAIT_SECONDS,clock=monotonic):
@@ -39,6 +69,7 @@ class RoleInbox:
 
     def __enter__(self):
         with self.cv:
+            check_waiter()
             # The dedicated observer owns its backlog; only one recall may enter the broker.
             if self.role=='memory' and (self.active or self.queue):
                 raise WorkerFailure('worker_busy','Memory observer already has an active recall')
@@ -52,12 +83,14 @@ class RoleInbox:
             deadline=None if self.wait_seconds is None else self.clock()+self.wait_seconds
             try:
                 while self.active or self.queue[0] is not ticket:
+                    check_waiter()
                     if deadline is None:self.cv.wait(.5)
                     else:
                         remaining=deadline-self.clock()
                         if remaining<=0:
                             raise WorkerFailure('worker_busy','Role inbox wait expired; reschedule the task')
                         self.cv.wait(min(remaining,.5))
+                check_waiter()
                 self.queue.popleft()
                 self.active=True
                 return self
