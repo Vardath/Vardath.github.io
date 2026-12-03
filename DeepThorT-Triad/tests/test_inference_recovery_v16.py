@@ -52,12 +52,16 @@ class InferenceRecoveryV16(unittest.TestCase):
             first_prompt or build_plan_prompt(spec),
             max_rounds=max_rounds, stage=stage)
 
-    def test_local_inference_timeout_exceeds_old_fifteen_minute_limit(self):
+    def test_production_inference_has_no_elapsed_deadline_and_diagnostics_are_bounded(self):
+        from deepthort_local.unattended_work import MAX_DIAGNOSTIC_TIMEOUT
         client = LocalModelClient(self.db)
-        self.assertGreater(client.timeout, 900)
-        self.assertLessEqual(client.timeout, 7200)
-        with self.assertRaises(ValueError):
-            LocalModelClient(self.db, timeout=7201)
+        self.assertIsNone(client.timeout)
+        self.assertIsNone(LocalModelClient(self.db, timeout=None).timeout)
+        for timeout in (1, 900, 7200, 7201, MAX_DIAGNOSTIC_TIMEOUT):
+            self.assertEqual(LocalModelClient(self.db, timeout=timeout).timeout, timeout)
+        for timeout in (0, -1, MAX_DIAGNOSTIC_TIMEOUT+1):
+            with self.assertRaises(ValueError):
+                LocalModelClient(self.db, timeout=timeout)
 
     def test_interrupted_plan_reuses_completed_passes_on_restart(self):
         client = RecordingModel(self.db, [files(VALID[:2]), files(VALID[2:4])])
