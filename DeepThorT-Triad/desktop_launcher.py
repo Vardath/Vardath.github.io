@@ -26,7 +26,8 @@ if __name__ == '__main__':
     try:
         result = run_capped([sys.executable, str(base / 'desktop_app.py')],
                             cwd=str(base), percent=MAX_CPU_PERCENT, ram_percent=MAX_RAM_PERCENT,
-                            free_reserve_percent=HIGH_RESERVE,cpu_policy=choose,policy_event=event)
+                            free_reserve_percent=HIGH_RESERVE,cpu_policy=choose,policy_event=event,
+                            fixed_ram_ceiling=True)
     except BaseException:
         details = traceback.format_exc()
         record(base/'state','launcher','launcher_exception',level='ERROR',stack=details[-12000:])

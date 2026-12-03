@@ -265,7 +265,8 @@ class Pool:
                 print(f'Memory instance {index+1} restored (restart attempt {attempt})',flush=True)
             except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
                 with self.admission_lock:self.memory_restart_state[index]='restart_blocked'
-                print(f'Memory instance {index+1} restart deferred: {type(exc).__name__}',flush=True)
+                detail=str(exc) if isinstance(exc,RuntimeError) and str(exc).startswith('Insufficient measured headroom for independent memory model:') else type(exc).__name__
+                print(f'Memory instance {index+1} restart deferred: {detail}',flush=True)
             finally:
                 self.memory_retry_at[index]=time.monotonic()+min(120,5*2**min(attempt,5))
             # One admission at a time; do not monopolize the owner loop.

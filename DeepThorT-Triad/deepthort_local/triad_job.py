@@ -129,7 +129,7 @@ def memory_specialist_admission():
             'Read root commit peak')
         commit,source=admission_commit(query,root,int(limits.PeakJobMemoryUsed))
         if not memory_specialist_fits(cap,available,total,commit):
-            raise RuntimeError('Insufficient measured headroom for independent memory model')
+            raise RuntimeError(f'Insufficient measured headroom for independent memory model: cap {cap/2**30:.2f} GiB; {source} commit {commit/2**30:.2f} GiB; effective free {available/2**30:.2f} GiB; required increment {(MEMORY_SPECIALIST_LIMIT+512*1024**2)/2**30:.2f} GiB; required free {(MEMORY_SPECIALIST_LIMIT+total//10)/2**30:.2f} GiB')
     finally:close(root)
 
 def isolated_env(cwd,environ=None):
