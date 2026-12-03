@@ -63,7 +63,8 @@ class MemoryStatus(ctypes.Structure):
 
 
 def calculate_ram_limit(total_physical: int, available_physical: int,
-                        ram_percent: int = MEDIUM_RAM, free_reserve_percent: int = 10) -> int:
+                        ram_percent: int = MEDIUM_RAM, free_reserve_percent: int = 10,
+                        *, fixed_ceiling: bool = False) -> int:
     """Reject launching if model would jeopardise RAM reserved for foreground games.
 
     JobObjectMemoryLimit caps committed private bytes (not physical working set).
@@ -90,7 +91,10 @@ def calculate_ram_limit(total_physical: int, available_physical: int,
             f"only {available_physical / 2**30:.2f} GiB available. "
             "DeepThorT will not force Windows to page out game memory."
         )
-    return limit
+    # Desktop owner policy: keep the configured ceiling across the session.
+    # The startup reserve/minimum preflight above still applies; live native
+    # admission checks physical headroom rather than reserving the entire cap.
+    return ceiling if fixed_ceiling else limit
 
 
 class CpuRate(ctypes.Structure):
@@ -144,7 +148,8 @@ def run_capped(command: Sequence[str], cwd: str | None = None,
                percent: int = MEDIUM_CPU, ram_percent: int = MEDIUM_RAM, free_reserve_percent: int = 10,
                observe: Callable[[int, int, bool], None] | None = None,
                cpu_policy: Callable[[int, int], int] | None = None,
-               policy_event: Callable[[str], None] | None = None) -> int:
+               policy_event: Callable[[str], None] | None = None,
+               *, fixed_ram_ceiling: bool = False) -> int:
     if os.name != "nt":
         raise RuntimeError("The hard-cap supervisor requires Windows; refusing uncapped launch")
     if not 1 <= percent <= MAX_CPU_PERCENT:
@@ -169,7 +174,9 @@ def run_capped(command: Sequence[str], cwd: str | None = None,
     mem.dwLength = ctypes.sizeof(mem)
     if not global_mem_status(ctypes.byref(mem)):
         raise OSError(ctypes.get_last_error(), "GlobalMemoryStatusEx failed; refusing uncapped launch")
-    ram_cap_bytes = calculate_ram_limit(mem.ullTotalPhys, mem.ullAvailPhys, ram_percent, free_reserve_percent)
+    ram_cap_bytes = calculate_ram_limit(mem.ullTotalPhys, mem.ullAvailPhys, ram_percent, free_reserve_percent,
+                                        fixed_ceiling=fixed_ram_ceiling)
+    if policy_event:policy_event(f'Root RAM-sized commit ceiling: {ram_cap_bytes/2**30:.2f} GiB (not preallocated)')
     query_job = fn("QueryInformationJobObject", [HANDLE, ctypes.c_int, LPVOID, DWORD, LPVOID], wintypes.BOOL)
     create_job = fn("CreateJobObjectW", [LPVOID, wintypes.LPCWSTR], HANDLE)
     set_job = fn("SetInformationJobObject", [HANDLE, ctypes.c_int, LPVOID, DWORD], wintypes.BOOL)

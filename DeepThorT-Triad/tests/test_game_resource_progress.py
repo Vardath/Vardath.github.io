@@ -16,7 +16,7 @@ class GameResourceProgress(unittest.TestCase):
         self.assertEqual(policy.choose(True,16*GIB,40*GIB),MEDIUM_CPU)
         medium=admission_budget(32*GIB,16*GIB,40*GIB,MEDIUM_CPU*100)
         high=admission_budget(32*GIB,16*GIB,40*GIB,HIGH_CPU*100)
-        self.assertLess(medium[0],high[0])
+        self.assertEqual(medium[0],high[0])
         self.assertLess(medium[1],high[1])
         self.assertEqual(managed_slots((32*GIB,16*GIB,40*GIB,MEDIUM_CPU*100)),1)
         self.assertEqual(managed_slots((32*GIB,1*GIB,40*GIB,MEDIUM_CPU*100)),1)

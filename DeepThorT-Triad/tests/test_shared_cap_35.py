@@ -9,6 +9,15 @@ class SharedCap50Tests(unittest.TestCase):
     def test_reserve_under_pressure(self):
         total=40*1024**3
         self.assertEqual(calculate_ram_limit(total,12*1024**3),8*1024**3)
+    def test_fixed_desktop_ceiling_does_not_freeze_startup_headroom(self):
+        total=40*1024**3
+        self.assertEqual(calculate_ram_limit(total,25*1024**3,80,fixed_ceiling=True),32*1024**3)
+        self.assertEqual(calculate_ram_limit(total,25*1024**3,80),21*1024**3)
+        self.assertEqual(calculate_ram_limit(total,25*1024**3,30,fixed_ceiling=True),12*1024**3)
+        with self.assertRaises(RuntimeError):
+            calculate_ram_limit(total,5*1024**3,80,fixed_ceiling=True)
+        with self.assertRaises(ValueError):
+            calculate_ram_limit(total,total,81,fixed_ceiling=True)
     def test_no_raise_above_ceiling(self):
         with self.assertRaises(ValueError):
             calculate_ram_limit(40*1024**3,40*1024**3,81)
@@ -43,7 +52,7 @@ class AutomaticResourceTests(unittest.TestCase):
     def test_medium_budget_is_cooperative_and_slots_are_bounded(self):
         from deepthort_local.resource_policy import admission_budget,managed_slots,GIB
         total=40*GIB;cap=32*GIB
-        self.assertEqual(admission_budget(cap,20*GIB,total,5000),(26*GIB,18*GIB,total))
+        self.assertEqual(admission_budget(cap,20*GIB,total,5000),(32*GIB,18*GIB,total))
         self.assertEqual(admission_budget(16*GIB,20*GIB,total,8500),(16*GIB,20*GIB,total))
         self.assertEqual(managed_slots((cap,20*GIB,total,5000)),1)
         self.assertEqual(managed_slots((cap,5*GIB,total,5000)),1)

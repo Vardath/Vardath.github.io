@@ -33,13 +33,15 @@ class AutomaticResources:
 def admission_budget(cap,available,total,cpu_rate):
     """Translate observed hard limits into the effective cooperative budget.
     The returned available figure accounts for Medium's additional 5% reserve;
-    existing consumers already retain 10%. Never advertise more than the OS cap.
+    existing consumers already retain 10%. The owner-selected 80% ceiling is
+    identical in both profiles; only physical reserve and concurrency differ.
+    Never advertise more than the OS cap.
     """
     if any(type(v) is not int for v in (cap,available,total,cpu_rate)) or not (
             0<cap<=total and 0<=available<=total and 0<cpu_rate<=HIGH_CPU*100):
         raise ValueError('Invalid supervised resource sample')
     if cpu_rate<=MEDIUM_CPU*100:
-        return min(cap,total*MEDIUM_RAM//100),max(0,available-total*(MEDIUM_RESERVE-HIGH_RESERVE)//100),total
+        return min(cap,total*HIGH_RAM//100),max(0,available-total*(MEDIUM_RESERVE-HIGH_RESERVE)//100),total
     return cap,available,total
 
 def managed_slots(sample):
