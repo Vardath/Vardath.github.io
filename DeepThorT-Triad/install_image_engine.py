@@ -17,6 +17,22 @@ except ImportError:
     subprocess.run([sys.executable,'-m','pip','install','--disable-pip-version-check','--no-input',
                     'torch','--index-url','https://download.pytorch.org/whl/cpu'],check=True,
                    creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0)
+# Xet is optional: install into this exact interpreter without changing the
+# existing dependency set. HTTP remains a supported fallback.
+try:
+    import hf_xet
+except (ImportError,OSError):
+    print('Installing optional HF Xet download accelerator...',flush=True)
+    try:
+        subprocess.run([sys.executable,'-m','pip','install','--disable-pip-version-check',
+                        '--no-input','--no-deps','hf-xet==1.2.0'],check=True,
+                       creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0)
+        import importlib
+        importlib.invalidate_caches()
+        import hf_xet
+        print('HF Xet available in image installer Python.',flush=True)
+    except (ImportError,OSError,subprocess.SubprocessError) as exc:
+        print('HF Xet unavailable; retaining HTTP download fallback:',type(exc).__name__,flush=True)
 from huggingface_hub import snapshot_download
 print('Downloading the Stable Diffusion 1.5 image model (several GB)...',flush=True)
 snapshot_download('stable-diffusion-v1-5/stable-diffusion-v1-5',local_dir=str(MODEL),

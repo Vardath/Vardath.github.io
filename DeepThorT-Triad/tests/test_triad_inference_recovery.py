@@ -34,6 +34,64 @@ class TriadInferenceRecovery(unittest.TestCase):
             self.assertNotIn('private prompt',text)
         self.assertEqual(native_error(RuntimeError('Native inference produced no text')),'empty_answer')
 
+    def test_baseline_recovery_keeps_live_peers_and_strict_readiness(self):
+        from contextlib import ExitStack
+        p=make_pool()
+        p.role_restart_enabled=True;p.role_group=None;p.role_logs=None
+        live={'sentinel':True};closed=[]
+        p.children['sentinel']=(20,'key',44,lambda:live['sentinel'])
+        old=ExitStack();old.callback(lambda:closed.append('sentinel'))
+        p.role_stacks['sentinel']=old
+        original={r:c for r,c in p.children.items() if r!='sentinel'}
+        live['sentinel']=False
+        self.assertFalse(p.healthy())
+        self.assertTrue(p.role_ready('janus'))
+        self.assertFalse(p.role_ready('sentinel'))
+        self.assertFalse(p.status(False)['ready'])
+        with patch('triad_server.request',return_value={'model':'janus','choices':[{'message':{'content':'ok'}}]}):
+            self.assertEqual(p.infer('janus',[],2),'ok')
+        with self.assertRaises(WorkerFailure):p.infer('sentinel',[],2)
+        replacement=(21,'key',45,lambda:True)
+        with patch('deepthort_local.triad_job.memory_specialist_admission') as admit, patch.object(p,'start_cached_worker',return_value=replacement) as launch:
+            p.generating.add('sentinel')
+            p.supervise_roles()
+            admit.assert_not_called()
+            p.generating.clear()
+            p.supervise_roles()
+            self.assertEqual(launch.call_count,1)
+            self.assertEqual(closed,['sentinel'])
+            self.assertEqual(p.children['sentinel'],replacement)
+            self.assertTrue(p.healthy())
+            self.assertEqual(p.status(False)['models']['sentinel']['restart_attempts'],1)
+            self.assertEqual({r:p.children[r] for r in original},original)
+            p.supervise_roles()
+            self.assertEqual(launch.call_count,1)
+        p.close_role_workers()
+
+    def test_baseline_restart_blocked_and_cleanup_unconfirmed(self):
+        from contextlib import ExitStack
+        p=make_pool();p.role_restart_enabled=True;p.role_group=None;p.role_logs=None
+        p.children['sentinel']=(20,'key',44,lambda:False)
+        p.role_stacks['sentinel']=ExitStack()
+        with patch('deepthort_local.triad_job.memory_specialist_admission',side_effect=RuntimeError('headroom')) as admit, patch.object(p,'start_cached_worker') as launch:
+            p.supervise_roles(now=0)
+            self.assertEqual(p.role_restart_state['sentinel'],'restart_blocked')
+            self.assertFalse(p.healthy())
+            self.assertTrue(p.role_ready('janus'))
+            p.supervise_roles(now=0)
+            self.assertEqual(admit.call_count,1)
+            launch.assert_not_called()
+        p.role_retry_at.clear()
+        p.children['sentinel']=(20,'key',44,lambda:False)
+        old=ExitStack()
+        def cleanup():raise RuntimeError('unconfirmed')
+        old.callback(cleanup);p.role_stacks['sentinel']=old
+        with patch('deepthort_local.triad_job.memory_specialist_admission') as admit:
+            p.supervise_roles();p.supervise_roles()
+            admit.assert_not_called()
+            self.assertEqual(p.role_restart_state['sentinel'],'cleanup_unconfirmed')
+        p.close_role_workers()
+
     def test_memory_retry_exclusive_and_resident(self):
         p=make_pool();answer={'model':'implementation','choices':[{'message':{'content':'ok'}}]}
         with patch('triad_server.request',side_effect=[WorkerFailure('memory_pressure'),answer]) as req:

@@ -70,6 +70,14 @@ def acceptance_probe(root=ROOT,*,run=None,cancelled=lambda:False):
             cwd=root,check=True,capture_output=True,text=True,timeout=900)
     except subprocess.TimeoutExpired:
         return {'status':'cancelled' if cancelled() else 'failed','detail':'Intelligence library smoke exceeded the 900-second diagnostic deadline; no pass inferred'}
+    except subprocess.CalledProcessError as exc:
+        # Fixed synthetic smoke only. Record structural evidence, not raw logs.
+        import re
+        tail=(exc.stderr or '')[-12000:]
+        labels=re.findall(r'(?m)^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning))(?=[:\s]|$)',tail)
+        detail='Intelligence library smoke failed: exit '+str(exc.returncode)
+        if labels:detail+='; exception '+labels[-1][:100]
+        return {'status':'failed','detail':detail}
     except (OSError,subprocess.SubprocessError) as exc:
         return {'status':'failed','detail':'Intelligence library smoke failed: '+type(exc).__name__}
     if cancelled():return {'status':'cancelled','detail':'User stopped the intelligence check'}
