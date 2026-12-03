@@ -79,13 +79,16 @@ PR #602 exact head 54376ad7f3c2bed07c5c51c28a73a82bf09ecedc run 47205759945 scop
 ### N10-U03 blocked recovery history verification correction
 PR #603 initial head 03699cae0312a16811a9cbfe27b033594b8f91b7 run 47206155277 source failed in new old-blocked-workflow regression: fixture used conversations.sqlite instead of the actual claim-time conversations.sqlite3, so JANUS correctly cancelled the unbound action. Use production filename and explicitly assert both successful action claims. No production guard, recovery query, or CI selection change. Corrected exact head must go green before merge.
 
+### N10-U03 blocked history merged; renewable recovery ancestry candidate
+PR #603 corrected exact head 6200c6787b24518fe565e308f29b9f0f9226986c run 47206442907 scope/source/native Windows green; squash merged 9f296e8b44e0b6a37d7dc828bbd43c70f66ebf42 exact tree 1c4851326ca5ad48c28a0e2d91d1e2d04781450c. Next U03: remove hard three-generation recovery depth quota. Walk immutable ancestor IDs iteratively, require strictly earlier parent IDs, exact depth progression, manifest digest, source receipts and failure snapshots for every ancestor; preserve historic binding shape. Detect repeated exact failed operation/guards, observed return code/log and unchanged progress since last checked stage, not arbitrary retry count; block new automatic recovery/approval on this evidence rather than blindly repeat. Distinct operations remain eligible beyond three. Historical verification remains read-only and does not retroactively invalidate approvals on stagnation alone. Regression seven failed distinct generations across repeated DB reopen, exact failure repetition, old source tamper. Existing focused workflow/roadmap tests. Actual media/relaunch continuity and unresolved interrupted operations remain separate. Candidate pending CI.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
 |---|---|---|---|
 | 1 | N10-U01 | Green, merged | PR #587 run 47103455770, all three checks passed; merged 7d79ba22823be80287306a2e7920445f0d976927. |
 | 2 | N10-U02 | Green, merged | PR #592 run 47126079220 all green; merged 9f90ab8c6989eaa71c090dc86bbec1eafb4b2e89. Remaining general timeout audit N10-U08. |
-| 3 | N10-U03 | Shutdown, pause, grant lifetime, source, assignment and repair retest recovery merged; durable verification receipt merged; verified queue completion merged; active workflow backlog merged; blocked recovery history candidate | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
+| 3 | N10-U03 | Shutdown, pause, grant lifetime, source, assignment and repair retest recovery merged; durable verification receipt merged; verified queue completion merged; active workflow backlog merged; blocked recovery history merged; renewable recovery ancestry candidate | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
 | 4 | N10-U04 | Partial, queued | Long-form planning/narration/asset stage continuation, actual requested versus measured duration, durable resume and bounded repair. |
 | 5 | N10-U05 | Partial, queued | Long render assembly and necessary streaming long-video editing paths, exact A/V boundaries, disk pressure, interruption fixtures. |
 | 6 | N10-U06 | Queued | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |
