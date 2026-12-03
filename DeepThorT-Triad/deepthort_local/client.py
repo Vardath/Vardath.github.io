@@ -212,8 +212,15 @@ class LocalModelClient:
         if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:
             raise ValueError('Active prompt exceeds transport envelope; use indexed planning')
         def ask_once(packet):
-            payload=json.dumps({'model':MODEL_ID,'triad_role':role,'messages':packet,
-                                'max_tokens':max_tokens,'stream':False}).encode('utf8')
+            body={'model':MODEL_ID,'triad_role':role,'messages':packet,
+                  'max_tokens':max_tokens,'stream':False}
+            # Existing asynchronous observer owns long-term research; direct
+            # governed recall prefers Active Memory. Both use shared stores
+            # and remain eligible for fallback to the other available worker.
+            if role=='memory':
+                if session_id.startswith('observer-'):body['memory_lane']='long_term'
+                elif session_id.startswith('memory-'):body['memory_lane']='active'
+            payload=json.dumps(body).encode('utf8')
             if len(payload)>MAX_TRANSPORT_BYTES:
                 raise ValueError('Encoded request exceeds transport envelope; use indexed planning')
             req=urllib.request.Request(self.base_url+'/v1/chat/completions',data=payload,method='POST',

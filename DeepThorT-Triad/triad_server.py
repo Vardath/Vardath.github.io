@@ -70,7 +70,8 @@ class GenerationText(str):
         result.generation=dict(generation) if isinstance(generation,dict) else {}
         return result
 
-MEMORY_INSTANCES=4
+MEMORY_INSTANCES=2
+MEMORY_DUTIES=('active','long_term')
 
 class Pool:
     def __init__(self,*,resource_sample=None,resource_capacity=capacity):
@@ -315,11 +316,12 @@ class Pool:
     def memory_ready(self):
         with self.admission_lock:return any(c[3]() for c in self.memory_workers().values())
 
-    def claim_memory(self):
+    def claim_memory(self,lane=None):
         with self.admission_lock:
             workers=self.memory_workers()
+            first=MEMORY_DUTIES.index(lane) if lane in MEMORY_DUTIES else self.memory_cursor
             for offset in range(MEMORY_INSTANCES):
-                index=(self.memory_cursor+offset)%MEMORY_INSTANCES
+                index=(first+offset)%MEMORY_INSTANCES
                 child=workers.get(index)
                 if child is not None and child[3]() and index not in self.memory_busy:
                     self.memory_busy.add(index)
@@ -413,17 +415,17 @@ class Pool:
             with self.admission_lock:
                 self.generating.discard(slot)
                 self.admission_lock.notify_all()
-    def infer(self,role,messages,tokens):
+    def infer(self,role,messages,tokens,*,memory_lane=None):
         with measured(ROOT/'state',role,'broker',budget_tokens=tokens):
-            return self._infer(role,messages,tokens)
-    def _infer(self,role,messages,tokens):
+            return self._infer(role,messages,tokens,memory_lane=memory_lane)
+    def _infer(self,role,messages,tokens,*,memory_lane=None):
         if not self.role_ready(role):raise WorkerFailure('worker_exit')
         if role=='memory':
             # Pure inference has no external side effect. Retry once on a distinct
             # surviving worker only when the first process is confirmed exited.
             # Preserve the failed instance's counter; never replay a live request.
             for attempt in range(2):
-                index,child=self.claim_memory()
+                index,child=self.claim_memory(memory_lane if attempt==0 else None)
                 try:
                     result=self._generate(role,messages,tokens,index,child)
                     with self.admission_lock:self.memory_last_error.pop(index,None)
@@ -455,7 +457,7 @@ class Pool:
             active=set(self.generating);serial=self.serial_memory_mode;retries=self.memory_retries
             slots=self._slots_locked();waiting=len(self.serial_waiters)
             workers=self.memory_workers()
-            memory_rows=[{'instance':i+1,'pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
+            memory_rows=[{'instance':i+1,'duty':MEMORY_DUTIES[i] if i<len(MEMORY_DUTIES) else 'diagnostic','pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
                           'busy':i in self.memory_busy,'generating':f'memory:{i}' in active,
                           'attempted':self.memory_attempted.get(i,0),
                           'completed':self.memory_completed.get(i,0),
@@ -527,8 +529,11 @@ def handler(pool,token,council):
                 size=int(self.headers.get('Content-Length','0'))
                 from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
                 if not 1<=size<=MAX_TRANSPORT_BYTES:raise ValueError('Invalid request length')
-                role,messages,tokens=validate(json.loads(self.rfile.read(size)),'janus' if council else 'implementation')
-                answer=pool.infer(role,messages,tokens)
+                body=json.loads(self.rfile.read(size))
+                role,messages,tokens=validate(body,'janus' if council else 'implementation')
+                lane=body.get('memory_lane')
+                if lane is not None and (role!='memory' or lane not in MEMORY_DUTIES):raise ValueError('Invalid Memory duty')
+                answer=pool.infer(role,messages,tokens,memory_lane=lane) if lane is not None else pool.infer(role,messages,tokens)
                 generation=getattr(answer,'generation',{})
                 reason='length' if generation.get('budget_observed') is True and generation.get('finish_reason')=='length' else 'stop'
                 self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':str(answer)},'finish_reason':reason}],'generation':generation})
