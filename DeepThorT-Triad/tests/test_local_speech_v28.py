@@ -13,6 +13,38 @@ class SpeechTests(unittest.TestCase):
         with self.assertRaises(NoVoice):choose_voice(voices,'en-AU','US')
 
 
+    def test_production_speech_waits_for_resource_recovery_without_lifetime_limit(self):
+        from deepthort_local.local_speech import await_speech_headroom,MEMORY_LIMIT
+        total=40*1024**3
+        cap=total*80//100
+        samples=[0];delays=[];notes=[]
+        def sample():
+            samples[0]+=1
+            return (cap,total//10+MEMORY_LIMIT if samples[0]>800 else 0,total)
+        await_speech_headroom(lambda:False,wait=True,notify=notes.append,
+                              sample=sample,sleep=delays.append)
+        self.assertEqual(samples[0],801)
+        self.assertEqual(sum(delays),4000)
+        self.assertEqual(len(notes),1)
+        self.assertIn('completed scenes retained',notes[0])
+
+    def test_speech_wait_respects_cancellation_and_finite_diagnostic(self):
+        from deepthort_local.local_speech import await_speech_headroom
+        from unittest.mock import Mock
+        sample=Mock(return_value=(32*1024**3,0,40*1024**3))
+        delay=Mock()
+        with self.assertRaisesRegex(RuntimeError,'Insufficient foreground'):
+            await_speech_headroom(None,sample=sample,sleep=delay)
+        sample.assert_called_once();delay.assert_not_called()
+        with self.assertRaisesRegex(ValueError,'cancelled'):
+            await_speech_headroom(lambda:delay.call_count>=2,wait=True,
+                                  sample=sample,sleep=delay)
+        self.assertEqual(delay.call_count,2)
+        bad=Mock(side_effect=RuntimeError('Missing shared job'))
+        with self.assertRaisesRegex(RuntimeError,'Missing shared job'):
+            await_speech_headroom(lambda:False,wait=True,sample=bad,sleep=delay)
+        bad.assert_called_once()
+
     def test_interrupted_scene_resume_and_private_scratch_cleanup(self):
         import array,math,sys,tempfile,wave
         from pathlib import Path

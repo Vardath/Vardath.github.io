@@ -80,16 +80,43 @@ def choose_voice(voices,language,requested=''):
     if requested and len(matches)!=1:raise NoVoice('Installed voice name is ambiguous')
     return sorted(matches,key=lambda v:(v['culture'].casefold(),v['name'].casefold(),v['id']))[0]
 
+def await_speech_headroom(cancelled, *, wait=False, notify=None, sample=None, sleep=time.sleep):
+    """Temporary physical pressure defers production; diagnostics stay finite."""
+    if sample is None:
+        from .triad_job import verify_root_cap
+        sample=verify_root_cap
+    notified=False
+    while True:
+        check_cancel(cancelled)
+        _,available,total=sample()
+        if available>=total//10+MEMORY_LIMIT:
+            check_cancel(cancelled)
+            return
+        if not wait:
+            raise RuntimeError('Insufficient foreground memory reserve for speech')
+        if not notified:
+            if notify:notify('Local narration waiting for measured memory headroom; completed scenes retained')
+            notified=True
+        # No elapsed-time limit for existing production. Keep cancellation
+        # responsive and resample the real cap/reserve, never bypass either.
+        for _ in range(5):
+            check_cancel(cancelled)
+            sleep(1)
+
+
 class WindowsSpeech:
+    def __init__(self, *, wait_for_resources=False, notify=None):
+        self.wait_for_resources=wait_for_resources
+        self.notify=notify
+
     def _run(self,mode,folder,cancelled):
         check_cancel(cancelled)
         if os.name!='nt':raise NoVoice('Windows desktop speech backend requires Windows')
-        from .triad_job import verify_root_cap,child_server
-        _,available,total=verify_root_cap()
-        if available<total//10+MEMORY_LIMIT:raise RuntimeError('Insufficient foreground memory reserve for speech')
+        from .triad_job import child_server
         powershell=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
         script=Path(__file__).resolve().parents[1]/'triad_speech.ps1'
         if not powershell.is_file() or not script.is_file():raise NoVoice('Windows speech adapter is unavailable')
+        await_speech_headroom(cancelled,wait=self.wait_for_resources,notify=self.notify)
         command=[str(powershell),'-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned',
                  '-File',str(script),'-Mode',mode,'-Folder',str(folder)]
         with child_server(command,folder,folder/'speech.log',memory_limit=MEMORY_LIMIT) as (_,alive):
@@ -138,7 +165,7 @@ def json_read(path,limit=65536):
 
 def narrate(folder,request,plan,*,voice_name='',backend=None,cancelled=None,stage=None):
     validate_plan(request,plan)
-    backend=backend or WindowsSpeech()
+    backend=backend or WindowsSpeech(wait_for_resources=True,notify=stage)
     check_cancel(cancelled)
     voice=choose_voice(backend.voices(cancelled),plan['outline']['language'],voice_name)
     identity={'backend':BACKEND,'plan_sha256':sha(canonical(plan)),'binding':plan['binding'],'voice':voice}
