@@ -13,7 +13,7 @@ from .video_planning import canonical,validate_plan
 from .reasoning_council import sha
 from .artifact_media_checks import png
 from .stock_images import MAX_IMAGE
-from .local_speech import json_read
+from .local_speech import json_read,await_media_headroom
 
 ROOT=Path(__file__).resolve().parents[1]
 MEMORY_LIMIT=512*1024**2
@@ -37,11 +37,12 @@ def inspect(path):
     if not 1<=w<=1920 or not 1<=h<=1920:raise ValueError('Normalized image dimensions exceed bounds')
     return {'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'width':w,'height':h}
 
-def supervised(command,folder,*,cancelled=None,memory_limit=MEMORY_LIMIT,seconds=600):
-    from .triad_job import verify_root_cap,child_server
-    _,available,total=verify_root_cap()
+def supervised(command,folder,*,cancelled=None,memory_limit=MEMORY_LIMIT,seconds=600,
+               wait_for_resources=False,notify=None):
+    from .triad_job import child_server
     reserve=memory_limit if memory_limit else 2*1024**3
-    if available<total//10+reserve:raise RuntimeError('Insufficient foreground memory reserve for image operation')
+    await_media_headroom(cancelled,reserve=reserve,operation='image operation',
+                         wait=wait_for_resources,notify=notify,cancel_check=stop)
     with child_server(command,folder,folder/'worker.log',memory_limit=memory_limit) as (_,alive):
         from .unattended_work import ActivityWatch
         watch=ActivityWatch(alive)
@@ -54,20 +55,21 @@ def supervised(command,folder,*,cancelled=None,memory_limit=MEMORY_LIMIT,seconds
         if alive.code()!=0:raise RuntimeError('Local image operation failed (exit '+str(alive.code())+')')
     stop(cancelled)
 
-def normalize(data,dest,cancelled=None):
+def normalize(data,dest,cancelled=None,*,wait_for_resources=False,notify=None):
     if os.name!='nt':raise RuntimeError('Native Windows image decoder required')
     ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
     with tempfile.TemporaryDirectory(prefix='triad-image-decode-') as temp:
         folder=Path(temp)
         (folder/'input.image').write_bytes(data)
         supervised([str(ps),'-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned',
-            '-File',str(ROOT/'triad_visual.ps1'),'-Folder',str(folder)],folder,cancelled=cancelled)
+            '-File',str(ROOT/'triad_visual.ps1'),'-Folder',str(folder)],folder,cancelled=cancelled,
+            wait_for_resources=wait_for_resources,notify=notify)
         result=inspect(folder/'image.png')
         with Path(dest).open('xb') as f:f.write((folder/'image.png').read_bytes())
         if inspect(dest)!=result:raise ValueError('Normalized image changed')
         return result
 
-def generate(description,cancelled=None):
+def generate(description,cancelled=None,*,wait_for_resources=False,notify=None):
     from .media_tools import cli_image_args
     model=ROOT/'models'/'stable-diffusion-v1-5'
     index=model/'model_index.json'
@@ -78,7 +80,8 @@ def generate(description,cancelled=None):
         command=cli_image_args(sys.executable,ROOT/'run_image.py',model,description,output,384,384,15)
         # Diffusion cannot fit the small auxiliary cap. It remains in the
         # inherited shared hard cap and a nested kill-on-close job.
-        supervised(command,folder,cancelled=cancelled,memory_limit=None,seconds=None)
+        supervised(command,folder,cancelled=cancelled,memory_limit=None,seconds=None,
+                   wait_for_resources=wait_for_resources,notify=notify)
         data=bounded_bytes(output)
     if hashlib.sha256(index.read_bytes()).hexdigest()!=before:raise ValueError('Image model metadata changed')
     return data,{'engine':'local SD1.5 CPU Diffusers','model_index_sha256':before,'prompt_sha256':sha(description),
@@ -124,7 +127,11 @@ def _visual_owner(root):
 
 
 def assign(folder,request,plan,scene,mode,*,review=None,select=None,provided=None,cancelled=None,
-           searcher=None,downloader=None,generator=None,normalizer=None):
+           searcher=None,downloader=None,generator=None,normalizer=None,
+           wait_for_resources=False,notify=None):
+    from functools import partial
+    if generator is None:generator=partial(generate,wait_for_resources=wait_for_resources,notify=notify)
+    if normalizer is None:normalizer=partial(normalize,wait_for_resources=wait_for_resources,notify=notify)
     root,digest=root_for(folder,request,plan)
     if type(scene) is not int or not 1<=scene<=len(plan['scripts']):raise ValueError('Invalid scene number')
     if mode not in ('stock','generate','provided'):raise ValueError('Invalid image source')

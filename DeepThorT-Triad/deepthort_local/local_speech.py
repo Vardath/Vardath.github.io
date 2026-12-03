@@ -80,28 +80,34 @@ def choose_voice(voices,language,requested=''):
     if requested and len(matches)!=1:raise NoVoice('Installed voice name is ambiguous')
     return sorted(matches,key=lambda v:(v['culture'].casefold(),v['name'].casefold(),v['id']))[0]
 
-def await_speech_headroom(cancelled, *, wait=False, notify=None, sample=None, sleep=time.sleep):
+def await_media_headroom(cancelled, *, reserve, operation, wait=False, notify=None,
+                         sample=None, sleep=time.sleep, cancel_check=check_cancel):
     """Temporary physical pressure defers production; diagnostics stay finite."""
     if sample is None:
         from .triad_job import verify_root_cap
         sample=verify_root_cap
     notified=False
     while True:
-        check_cancel(cancelled)
+        cancel_check(cancelled)
         _,available,total=sample()
-        if available>=total//10+MEMORY_LIMIT:
-            check_cancel(cancelled)
+        if available>=total//10+reserve:
+            cancel_check(cancelled)
             return
         if not wait:
-            raise RuntimeError('Insufficient foreground memory reserve for speech')
+            raise RuntimeError('Insufficient foreground memory reserve for '+operation)
         if not notified:
-            if notify:notify('Local narration waiting for measured memory headroom; completed scenes retained')
+            if notify:notify(operation+' waiting for measured memory headroom; completed scenes retained')
             notified=True
         # No elapsed-time limit for existing production. Keep cancellation
         # responsive and resample the real cap/reserve, never bypass either.
         for _ in range(5):
-            check_cancel(cancelled)
+            cancel_check(cancelled)
             sleep(1)
+
+
+def await_speech_headroom(cancelled, *, wait=False, notify=None, sample=None, sleep=time.sleep):
+    return await_media_headroom(cancelled,reserve=MEMORY_LIMIT,operation='speech',
+                                wait=wait,notify=notify,sample=sample,sleep=sleep)
 
 
 class WindowsSpeech:

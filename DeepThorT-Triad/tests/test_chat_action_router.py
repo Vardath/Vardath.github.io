@@ -228,6 +228,9 @@ class ChatRoutingTests(unittest.TestCase):
                 speech.assert_called_once()
                 self.assertEqual(assign.call_args.args[4],'generate')
                 self.assertEqual(render.call_args.args[3],root/'audio')
+                self.assertTrue(assign.call_args.kwargs['wait_for_resources'])
+                self.assertIs(assign.call_args.kwargs['notify'],stages)
+                self.assertTrue(render.call_args.kwargs['wait_for_resources'])
                 render.side_effect=ValueError('failed verification')
                 with self.assertRaisesRegex(ValueError,'failed verification'):
                     vp.produce(root,req,Mock(),Mock(),review=Mock(),select=Mock(),cancelled=lambda:False,stage=Mock())

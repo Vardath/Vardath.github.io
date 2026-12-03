@@ -18,6 +18,23 @@ class VideoRenderTests(unittest.TestCase):
     def test_real_ffmpeg_fixture(self):
         self.assertEqual(exercise()['status'],'passed')
 
+    def test_renderer_checks_admission_before_child_launch(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        from deepthort_local import video_render as vr
+        stop=lambda:False
+        with patch.object(vr,'await_media_headroom',side_effect=ValueError('fixture cancelled')) as admit, \
+             patch('deepthort_local.triad_job.child_server') as child:
+            with self.assertRaisesRegex(ValueError,'fixture cancelled'):
+                vr.native_runner(['fixture'],Path('.'),stop,wait_for_resources=True)
+            self.assertEqual(admit.call_args.kwargs['reserve'],vr.MEMORY)
+            self.assertTrue(admit.call_args.kwargs['wait'])
+            self.assertIs(admit.call_args.args[0],stop)
+            child.assert_not_called()
+            with self.assertRaises(ValueError):
+                vr.native_runner(['fixture'],Path('.'))
+            self.assertFalse(admit.call_args.kwargs['wait'])
+
     def test_dependency_pair_discovery(self):
         import tempfile
         from pathlib import Path
