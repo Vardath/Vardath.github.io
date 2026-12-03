@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from .reasoning_council import sha
 from .structured_source import strict_json
@@ -80,26 +82,95 @@ def scene_script(value):
     for item in value['research_needed']:text_field(item,180)
     return value
 
+class _AcceptedPlanning:
+    """Durable, exact accepted-stage evidence; no executable authority."""
+    def __init__(self,path):
+        self.path=Path(path)
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("""CREATE TABLE IF NOT EXISTS accepted_video_stage_v1(
+                identity_sha TEXT PRIMARY KEY, body TEXT NOT NULL, body_sha TEXT NOT NULL)""")
+
+    def load(self,identity):
+        key=sha(canonical(identity))
+        with closing(sqlite3.connect(self.path)) as db:
+            row=db.execute('SELECT body,body_sha FROM accepted_video_stage_v1 WHERE identity_sha=?',(key,)).fetchone()
+        if row is None:return None
+        body=strict_json(row[0])
+        if (sha(canonical(body))!=row[1] or not isinstance(body,dict)
+                or body.get('identity')!=identity or not isinstance(body.get('candidate'),dict)
+                or not isinstance(body.get('review'),dict) or body['review'].get('accepted') is not True
+                or not isinstance(body.get('proposal'),dict) or not isinstance(body.get('focus'),str)):
+            raise ValueError('Saved accepted video stage evidence changed')
+        return body
+
+    def save(self,identity,candidate,proposal,focus,review):
+        body={'identity':identity,'candidate':candidate,'proposal':proposal,'focus':focus,'review':review}
+        payload=canonical(body);key=sha(canonical(identity))
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute('INSERT INTO accepted_video_stage_v1 VALUES(?,?,?)',(key,payload,sha(payload)))
+
+
 def create_plan(client,council,request,*,review,cancelled=None,stage=None):
+    source=binding(request)
+    # Both existing production entry points supply the real persisted council.
+    # A lightweight injected test council without a database remains supported.
+    db_path=getattr(council,'db_path',None)
+    if not isinstance(db_path,(str,Path)):
+        return _create_plan(client,council,request,review=review,cancelled=cancelled,stage=stage,journal=None)
+    root=Path(db_path).parent/'video-planning-progress'
+    root.mkdir(parents=True,exist_ok=True)
+    from .source_security import linked
+    from .intelligence_mode_readiness import _file_guard
+    lock=root/f"request-{source['request_id']}.lock"
+    journal_path=root/f"request-{source['request_id']}.sqlite3"
+    if linked(root) or any(os.path.lexists(path) and linked(path) for path in (lock,journal_path)):
+        raise ValueError('Linked video planning progress path')
+    with _file_guard(lock):
+        journal=_AcceptedPlanning(journal_path)
+        return _create_plan(client,council,request,review=review,cancelled=cancelled,stage=stage,journal=journal)
+
+
+def _create_plan(client,council,request,*,review,cancelled,stage,journal):
     source=binding(request); original=request['prompt']
+    pending=None
     from .chat_action_router import is_video_production_request,allows_video_stock
     source_policy=('Use generate for local images; do not select stock or either without an explicit request for online images. '
         if is_video_production_request(original) and not allows_video_stock(original) else '')
     def check():
         if cancelled and cancelled():raise ValueError('Video planning cancelled')
     def approve(value,focus):
+        nonlocal pending
         check()
-        result=review(value,focus)
-        if not isinstance(result,dict) or result.get('accepted') is not True:
-            raise ValueError('Sentinel did not accept video draft against the brief')
+        identity,candidate,saved=pending
+        if saved is not None:
+            if saved['proposal']!=value or saved['focus']!=focus:
+                raise ValueError('Saved video review no longer matches the validated proposal')
+            if stage:stage('Reuse accepted '+focus)
+        else:
+            result=review(value,focus)
+            if not isinstance(result,dict) or result.get('accepted') is not True:
+                raise ValueError('Sentinel did not accept video draft against the brief')
+            # Persist the actual accepted verdict before any following stage.
+            if journal:journal.save(identity,candidate,value,focus,result)
+        pending=None
         check()
     def ask(role,prompt,key,tokens):
+        nonlocal pending
         check()
         if len(prompt)>7500:raise ValueError('Video planning input exceeds local context budget')
-        reply=council._run(client,role=role,session='video-'+str(source['request_id']),
-                            evidence_sha=sha(canonical([source,key,prompt])),prompt=prompt,stage=stage,max_tokens=tokens)
-        check()
-        return obj(reply)
+        identity={'schema':'video-accepted-stage-v1','source':source,'role':role,
+                  'key':key,'prompt_sha':sha(prompt),'tokens':tokens}
+        saved=journal.load(identity) if journal else None
+        if saved is not None:
+            candidate=saved['candidate']
+        else:
+            reply=council._run(client,role=role,session='video-'+str(source['request_id']),
+                                evidence_sha=sha(canonical([source,key,prompt])),prompt=prompt,stage=stage,max_tokens=tokens)
+            check()
+            candidate=obj(reply)
+        pending=(identity,candidate,saved)
+        return candidate
     long_target=requested_seconds(original)
     import math
     count=math.ceil(long_target/SCENE_SECONDS) if long_target else None
@@ -129,6 +200,8 @@ def create_plan(client,council,request,*,review,cancelled=None,stage=None):
             approve({'outline':header,'first_scene':offset+1,'scenes':page['scenes']},f'Video storyboard page beginning at scene {offset+1}')
             draft['scenes'].extend(page['scenes'])
     scripts=[]
+    outline_sha=sha(canonical(draft))
+    prefix_sha=outline_sha
     for number,entry in enumerate(draft['scenes'],1):
         previous=scripts[-1]['narration'][-300:] if scripts else ''
         context=draft if not long_target else {**{k:v for k,v in draft.items() if k!='scenes'},
@@ -141,9 +214,10 @@ def create_plan(client,council,request,*,review,cancelled=None,stage=None):
                 'research_needed (list of unresolved claims or empty list). No markdown.\n'
                 'EXACT USER BRIEF:\n'+original+'\nSTORYBOARD:\n'+canonical(context)
                 +'\nSCENE '+str(number)+': '+canonical(entry)+'\nPREVIOUS NARRATION END:\n'+previous)
-        script=scene_script(ask('JANUS_VIDEO_SCENE',prompt,['scene',number,sha(canonical(draft))],640))
+        script=scene_script(ask('JANUS_VIDEO_SCENE',prompt,['scene',number,outline_sha,prefix_sha],640))
         approve({'scene':number,'outline':entry,'script':script},f'Video scene {number} narration and imagery')
         scripts.append({'scene':number,**script})
+        prefix_sha=sha(canonical([prefix_sha,scripts[-1]]))
     check()
     return {'schema':SCHEMA,'binding':source,'outline':draft,'scripts':scripts,
             'status':'reviewed_draft','rendered':False,'assets_acquired':False,'audio_generated':False}
