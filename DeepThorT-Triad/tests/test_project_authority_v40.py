@@ -67,6 +67,47 @@ class ProjectAuthorityTests(unittest.TestCase):
         with self.assertRaises(GrantError):
             self.issue()
 
+    def test_unchanged_approval_survives_months_without_reapproval(self):
+        from datetime import datetime, timedelta, timezone
+        from deepthort_local.project_authority import _write_grant, inspect_grant
+        row=self.issue()
+        self.assertIsNone(row['expires_at'])
+        row['issued_at']=(datetime.now(timezone.utc)-timedelta(days=210)).isoformat()
+        _write_grant(self.grants,row)
+        self.save_step()
+        self.assertTrue(authorize_test(self.grants,self.job,self.steps,
+            [sys.executable,'-m','unittest','discover'],enabled=True))
+        self.assertEqual(inspect_grant(self.grants,self.job,self.steps,enabled=True)['expires_at'],
+                         'Until revoked or superseded')
+        self.assertTrue(revoke_grant(self.grants,42))
+        with self.assertRaises(GrantError):
+            authorize_test(self.grants,self.job,self.steps,
+                [sys.executable,'-m','unittest','discover'],enabled=True)
+
+    def test_legacy_default_only_is_delimited_not_other_expiry(self):
+        from datetime import datetime, timedelta, timezone
+        from deepthort_local.project_authority import _write_grant
+        row=self.issue()
+        issued=datetime.now(timezone.utc)-timedelta(days=210)
+        row['issued_at']=issued.isoformat()
+        row['expires_at']=(issued+timedelta(days=30)).isoformat()
+        _write_grant(self.grants,row)
+        self.job['state']='running'
+        self.assertIsNone(authorize_file(self.grants,self.job,self.steps,self.steps[0],enabled=True)['before_sha256'])
+        row['expires_at']=(issued+timedelta(days=1)).isoformat()
+        _write_grant(self.grants,row)
+        with self.assertRaisesRegex(GrantError,'expired'):
+            authorize_file(self.grants,self.job,self.steps,self.steps[0],enabled=True)
+        row['expires_at']='malformed'
+        _write_grant(self.grants,row)
+        with self.assertRaisesRegex(GrantError,'invalid time'):
+            authorize_file(self.grants,self.job,self.steps,self.steps[0],enabled=True)
+        row['expires_at']=(issued+timedelta(days=30)).isoformat()
+        _write_grant(self.grants,row)
+        self.steps[0]['description']='Superseded plan'
+        with self.assertRaisesRegex(GrantError,'changed'):
+            authorize_file(self.grants,self.job,self.steps,self.steps[0],enabled=True)
+
     def test_write_and_fixed_verification_resume_after_restart(self):
         self.issue()
         self.save_step()

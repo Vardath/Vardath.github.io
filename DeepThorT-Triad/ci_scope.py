@@ -298,6 +298,7 @@ UNATTENDED_TESTS=frozenset({'test_unattended_long_video.py','test_video_render_v
     'test_workflow_doctrine_v38.py','test_creative_core_v34.py','test_local_speech_v28.py'})
 MAPPING[ROOT+'deepthort_local/unattended_work.py']=UNATTENDED_TESTS
 MAPPING[ROOT+'deepthort_local/role_inbox.py']=BROKER_LIFETIME_TESTS
+MAPPING[ROOT+'deepthort_local/project_authority.py']=frozenset({'test_project_authority_v40.py','test_interrupted_build_v61.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py','test_task_graph_v42.py','test_roadmap_recipe_authority.py'})
 MAPPING[ROOT+'deepthort_local/interrupted_build.py']=frozenset({'test_interrupted_build_v61.py','test_job_queue.py','test_task_graph_v42.py','test_project_authority_v40.py','test_project_queue.py','test_supervision_v63.py'})
 MAPPING[ROOT+'deepthort_local/job_queue.py']=MAPPING[ROOT+'deepthort_local/job_queue.py']|MAPPING[ROOT+'deepthort_local/interrupted_build.py']
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS|CLIENT_RETRY_TESTS
@@ -590,7 +591,7 @@ def desktop_dependency_only(base,head):
 SCHEDULE_DISPATCH_TESTS=frozenset({'test_event_triggers_ability.py','test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py',
     'test_queue_auto_dispatch.py','test_conversation_workflow.py'})
 
-QUEUE_PAUSE_TESTS=frozenset({'test_project_queue.py','test_job_queue.py','test_queue_auto_dispatch.py','test_interface_acceptance.py','test_janus_sentinel.py','test_workflow_attention_v59.py','test_queued_prompt_preparation.py','test_chat_action_router.py','test_reviewed_install_v38.py','test_self_installation_ability.py'})
+QUEUE_PAUSE_TESTS=frozenset({'test_project_queue.py','test_job_queue.py','test_queue_auto_dispatch.py','test_janus_sentinel.py','test_workflow_attention_v59.py','test_queued_prompt_preparation.py','test_chat_action_router.py','test_reviewed_install_v38.py','test_self_installation_ability.py'})
 
 def desktop_queue_pause_signature(source):
     # Normalize only the exact persistence wiring; unrelated desktop

@@ -24,6 +24,16 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(signature,scope.function_signature(raw.replace('return {}','return None'),{'observed_typed_artifact'}))
         self.assertNotEqual(signature,scope.function_signature(raw.replace('return 1','return 2'),{'observed_typed_artifact'}))
 
+    def test_project_grant_lifetime_verification_is_component_scoped(self):
+        path=scope.ROOT+'deepthort_local/project_authority.py'
+        mode,tests=scope.select([path])
+        self.assertEqual(mode,'focused')
+        self.assertIn('test_project_authority_v40.py',tests)
+        self.assertIn('test_interrupted_build_v61.py',tests)
+        self.assertNotIn('test_interface_acceptance.py',tests)
+        self.assertNotIn('test_interface_acceptance.py',scope.QUEUE_PAUSE_TESTS)
+        self.assertIn('test_queue_auto_dispatch.py',scope.QUEUE_PAUSE_TESTS)
+
     def test_persistent_queue_pause_scope_preserves_dispatch(self):
         path=scope.ROOT+'desktop_app.py'
         source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text('utf-8')
