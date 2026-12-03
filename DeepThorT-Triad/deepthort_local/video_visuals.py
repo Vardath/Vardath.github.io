@@ -1,5 +1,6 @@
 """Scene assets bound to a reviewed storyboard. No publication authorization."""
 import hashlib
+from contextlib import contextmanager
 import json
 import os
 import sys
@@ -99,9 +100,31 @@ def read_scene(root,digest,scene):
         raise ValueError('Scene asset receipt or image changed')
     return receipt
 
+@contextmanager
+def _visual_owner(root):
+    """Serialize acquisition and manifest publication for one exact plan."""
+    import re,shutil
+    from .source_security import linked
+    from .intelligence_mode_readiness import _file_guard
+    if linked(root):raise ValueError('Linked visual output folder')
+    lock=root/'.visual-owner.lock'
+    if os.path.lexists(lock) and linked(lock):raise ValueError('Linked visual lock')
+    with _file_guard(lock):
+        for partial in root.iterdir():
+            if linked(partial):continue
+            if re.fullmatch(r'\.visual-manifest-[a-z0-9_]{8}',partial.name) and partial.is_file():
+                partial.unlink()
+            elif re.fullmatch(r'\.visual-[a-z0-9_]{8}',partial.name) and partial.is_dir():
+                safe=True
+                for directory,dirs,files in os.walk(partial,followlinks=False):
+                    if any(linked(Path(directory)/name) for name in dirs+files):
+                        safe=False;break
+                if safe:shutil.rmtree(partial)
+        yield
+
+
 def assign(folder,request,plan,scene,mode,*,review=None,select=None,provided=None,cancelled=None,
            searcher=None,downloader=None,generator=None,normalizer=None):
-    from . import stock_images
     root,digest=root_for(folder,request,plan)
     if type(scene) is not int or not 1<=scene<=len(plan['scripts']):raise ValueError('Invalid scene number')
     if mode not in ('stock','generate','provided'):raise ValueError('Invalid image source')
@@ -111,7 +134,14 @@ def assign(folder,request,plan,scene,mode,*,review=None,select=None,provided=Non
         raise ValueError('Scene requires a different source type')
     stop(cancelled)
     root.mkdir(parents=True,exist_ok=True)
-    if root.is_symlink():raise ValueError('Asset folder is a symlink')
+    with _visual_owner(root):
+        stop(cancelled)
+        return _assign_scene(root,digest,row,scene,mode,review=review,select=select,provided=provided,
+            cancelled=cancelled,searcher=searcher,downloader=downloader,generator=generator,normalizer=normalizer)
+
+
+def _assign_scene(root,digest,row,scene,mode,*,review,select,provided,cancelled,searcher,downloader,generator,normalizer):
+    from . import stock_images
     old=read_scene(root,digest,scene)
     if old:
         if old['source']['type']!=mode:raise ValueError('Scene already has another asset; use a new reviewed draft')
@@ -163,12 +193,18 @@ def assign(folder,request,plan,scene,mode,*,review=None,select=None,provided=Non
 
 def status(folder,request,plan):
     root,digest=root_for(folder,request,plan)
+    if os.path.lexists(root):
+        with _visual_owner(root):
+            return _status(root,digest,plan,publish=True)
+    return _status(root,digest,plan,publish=False)
+
+
+def _status(root,digest,plan,*,publish):
     rows=[read_scene(root,digest,n) for n in range(1,len(plan['scripts'])+1)]
     manifest={'schema':'deepthort-video-visuals-v1','binding':plan['binding'],'plan_sha256':digest,
               'scenes':[x for x in rows if x],'missing':[n for n,x in enumerate(rows,1) if not x],
               'rendered':False,'publication_rights_verified':False}
-    if root.exists():
-        if root.is_symlink():raise ValueError('Asset folder is a symlink')
+    if publish:
         fd,tmp=tempfile.mkstemp(prefix='.visual-manifest-',dir=root)
         try:
             with os.fdopen(fd,'w',encoding='utf-8') as f:f.write(canonical(manifest));f.flush();os.fsync(f.fileno())
