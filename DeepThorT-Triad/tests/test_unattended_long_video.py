@@ -316,6 +316,20 @@ class LongWorkTests(unittest.TestCase):
             self.assertEqual(reviews.count('Video production outline'),1)
             self.assertTrue('CORRECT THE PREVIOUS' in calls[CORRECTIONS_PER_STAGE+2][2])
 
+    def test_duration_report_does_not_certify_short_long_form_output(self):
+        from deepthort_local.video_production import duration_report
+        result=duration_report(36000,28800,label='Narration duration')
+        self.assertIn('7200.000s short of target',result)
+        self.assertIn('80.00% of target',result)
+        self.assertIn('30.000s over target',duration_report(36000,36030,label='Rendered duration'))
+        self.assertIn('matches target at reported measurement precision',duration_report(36000,36000,label='Rendered duration'))
+        self.assertIn('Less than 0.001s short',duration_report(36000,35999.9999,label='Rendered duration'))
+        for invalid in (0,-1,float('nan'),float('inf'),True):
+            with self.assertRaises(ValueError):
+                duration_report(36000,invalid,label='Rendered duration')
+        with self.assertRaises(ValueError):
+            duration_report(True,36000,label='Rendered duration')
+
     def test_concat_absolute_boundaries_do_not_accumulate_rounding(self):
         from decimal import Decimal
         rows=[{'scene':i+1,'start_frame':i,'end_frame':i+1} for i in range(864)]

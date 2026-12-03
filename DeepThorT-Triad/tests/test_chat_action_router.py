@@ -212,12 +212,16 @@ class ChatRoutingTests(unittest.TestCase):
             with patch.object(vp.video_render,'tools'), \
                  patch.object(vp.video_planning,'create_plan',return_value=plan) as create, \
                  patch.object(vp.video_planning,'save_plan') as save, \
-                 patch.object(vp.local_speech,'narrate',return_value=({},root/'audio'/'narration.json')) as speech, \
+                 patch.object(vp.local_speech,'narrate',return_value=({'total_seconds':5},root/'audio'/'narration.json')) as speech, \
                  patch.object(vp.video_visuals,'status',return_value=({'missing':[1]},root/'visuals')), \
                  patch.object(vp.video_visuals,'assign') as assign, \
                  patch.object(vp.video_render,'render',return_value=({'verification':{'width':1920,'height':1080,'fps':24,'duration_seconds':5}},root/'render')) as render:
-                result=vp.produce(root,req,Mock(),Mock(),review=Mock(),select=Mock(),cancelled=lambda:False,stage=Mock())
+                stages=Mock()
+                result=vp.produce(root,req,Mock(),Mock(),review=Mock(),select=Mock(),cancelled=lambda:False,stage=stages)
                 self.assertIn('video.mp4',result)
+                self.assertIn('Narration duration: 5.000s measured / 60s target; 55.000s short of target',result)
+                self.assertIn('Rendered duration: 5.000s measured / 60s target; 55.000s short of target',result)
+                self.assertTrue(any('Narration duration: 5.000s' in call.args[0] for call in stages.call_args_list))
                 self.assertIn('Nothing uploaded',result)
                 self.assertEqual(create.call_args.args[2],req)
                 save.assert_called_once()
