@@ -66,6 +66,36 @@ class RecallTests(unittest.TestCase):
         with closing(sqlite3.connect(dbpath)) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM conversation_memory_rejections').fetchone()[0],0)
 
+    def test_observation_paging_keeps_old_valid_receipts_and_deduplicates(self):
+        import sqlite3
+        from contextlib import closing
+        from unittest.mock import patch
+        from deepthort_local.conversation_memory import _observation_requests,OBSERVATION_PAGE,_ensure
+        old=self.past('same','(general)','Use triangle oscillator.')
+        ident=self.chats.submit('same','(general)','chat','Choose oscillator.')
+        selected=lambda *args:json.dumps({'keep':['C'+str(old)],'reason':'Prior choice'})
+        self.assertIsNotNone(run_once(self.jobs,selected))
+        dbpath=self.root/'memory-duty.sqlite3'
+        count=OBSERVATION_PAGE*4+5
+        with closing(sqlite3.connect(dbpath)) as db,db:
+            original=db.execute('SELECT completed FROM conversation_memory_v66 WHERE request_id=?',(ident,)).fetchone()[0]
+            # Two revisions per historical request, with tied timestamps.
+            # None represents a current valid request in the source store.
+            db.executemany('INSERT INTO conversation_memory_v66 VALUES(?,?,?,?,?)',
+                [(f'fixture-{i:06d}-{revision}',10000+i,'{}','invalid',original+1)
+                 for i in range(count) for revision in range(2)])
+        ids=list(_observation_requests(self.jobs))
+        self.assertEqual(len(ids),count+1)
+        self.assertEqual(len(set(ids)),count+1)
+        self.assertEqual(ids[-1],ident)
+        result=observations(self.jobs)
+        self.assertEqual([r['request_id'] for r in result],[ident])
+        # Reopening/upgrading the existing index must not delete receipts.
+        with closing(sqlite3.connect(dbpath)) as db,db:
+            _ensure(db)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM conversation_memory_v66').fetchone()[0],2*count+1)
+        self.assertEqual(observations(self.jobs),result)
+
     def test_superseded_during_recall(self):
         old=self.past('same','(general)','Use triangle oscillator.')
         ident=self.chats.submit('same','(general)','chat','Choose oscillator.')
