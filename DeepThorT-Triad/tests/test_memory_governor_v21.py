@@ -141,6 +141,53 @@ class MemoryGovernorTests(unittest.TestCase):
     def test_indexed_operation_memory(self):
         result=exercise_indexed_operations();self.assertEqual(result['status'],'passed',result)
 
+    def test_index_batch_commit_survives_interruption_and_allows_other_writer(self):
+        import tempfile,sqlite3
+        from contextlib import closing
+        from pathlib import Path
+        from unittest.mock import patch
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.reasoning_council import sha
+        from deepthort_local import memory_index as mi
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'game');original='Preserve ship ownership.'
+            jobs=JobStore(root/'jobs.sqlite3')
+            job=jobs.submit(project,'chat','plan',original)
+            other=jobs.submit(project,'other','plan',original)
+            digest=sha(original)
+            with jobs._conn() as db:
+                db.executemany('INSERT INTO task_memory_notes(job_id,role,focus,spec_sha,evidence_sha,note) VALUES(?,?,?,?,?,?)',
+                    [(job,'verification','ownership',digest,sha(str(i)),
+                      'Ownership verified '+str(i)) for i in range(mi.INDEX_BATCH+5)])
+                db.execute('INSERT INTO task_memory_notes(job_id,role,focus,spec_sha,evidence_sha,note) VALUES(?,?,?,?,?,?)',
+                    (other,'verification','foreign',digest,sha('foreign'),'Foreign note'))
+            db=mi.connect(jobs.path)
+            def interrupted(_):
+                # A separate writer must acquire the database between pages.
+                with closing(sqlite3.connect(jobs.path,timeout=0)) as writer,writer:
+                    writer.execute('BEGIN IMMEDIATE')
+                    writer.execute('UPDATE task_memory_notes SET note=? WHERE id=1',('Changed ownership record',))
+                    self.assertEqual(writer.execute('SELECT COUNT(DISTINCT note_id) FROM memory_term_index_v23').fetchone()[0],mi.INDEX_BATCH-1)
+                raise RuntimeError('fixture interrupted after durable batch')
+            try:
+                with patch.object(mi.time,'sleep',side_effect=interrupted):
+                    with self.assertRaisesRegex(RuntimeError,'fixture interrupted'):
+                        mi.refresh(db,project,'chat',digest)
+            finally:db.close()
+            with jobs._conn() as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_term_dirty_v23').fetchone()[0],7)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM task_memory_notes').fetchone()[0],mi.INDEX_BATCH+6)
+            db=mi.connect(jobs.path)
+            try:mi.refresh(db,project,'chat',digest)
+            finally:db.close()
+            with jobs._conn() as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_term_dirty_v23').fetchone()[0],1)
+                self.assertEqual(db.execute('SELECT COUNT(DISTINCT note_id) FROM memory_term_index_v23').fetchone()[0],mi.INDEX_BATCH+5)
+                self.assertTrue(db.execute("SELECT 1 FROM memory_term_index_v23 WHERE note_id=1 AND term='changed'").fetchone())
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM task_memory_notes').fetchone()[0],mi.INDEX_BATCH+6)
+            found=retrieve(jobs.path,project=project,chat_id='chat',original=original,focus='changed ownership record',job_id=job)
+            self.assertTrue(any(r['observation']=='Changed ownership record' for r in found))
+
     def test_unicode_index_migration_refresh_is_scoped_and_preserves_evidence(self):
         import tempfile
         from pathlib import Path
