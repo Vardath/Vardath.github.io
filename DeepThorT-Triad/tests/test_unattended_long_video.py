@@ -211,6 +211,7 @@ class LongWorkTests(unittest.TestCase):
 
     def test_paged_plan_resumes_accepted_pages_and_scripts_after_reopen(self):
         import json,sqlite3
+        from contextlib import closing
         from unittest.mock import Mock
         request,template=scenario()
         request['prompt']='/video Produce a 6-minute narrated documentary'
@@ -250,7 +251,7 @@ class LongWorkTests(unittest.TestCase):
             self.assertEqual(create_plan(None,Council(),request,review=no_review),result)
             no_review.assert_not_called();self.assertEqual(len(calls),10)
             progress=root/'video-planning-progress'/f"request-{request['id']}.sqlite3"
-            with sqlite3.connect(progress) as db:
+            with closing(sqlite3.connect(progress)) as db,db:
                 db.execute("UPDATE accepted_video_stage_v1 SET body_sha='invalid'")
             with self.assertRaisesRegex(ValueError,'evidence changed'):
                 create_plan(None,Council(),request,review=no_review)
