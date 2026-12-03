@@ -51,6 +51,21 @@ class ProjectQueueTests(unittest.TestCase):
             # A cooperative pause does not cancel an already claimed process.
             self.assertEqual(s.action(action)['status'],'running')
 
+    def test_explicit_model_stop_persists_independently_of_queue_pause(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'project-task-priority.sqlite3';q=QueuePolicy(path)
+            self.assertFalse(q.model_stopped())
+            q.set_model_stopped(True)
+            q=QueuePolicy(path)
+            self.assertTrue(q.model_stopped())
+            self.assertFalse(q.paused())
+            q.set_paused(True)
+            q.set_model_stopped(False)
+            q=QueuePolicy(path)
+            self.assertFalse(q.model_stopped())
+            self.assertTrue(q.paused())
+            with self.assertRaises(ValueError):q.set_model_stopped(1)
+
     def test_real_job_dispatch_and_cooperative_hold(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);j=JobStore(root/'jobs.sqlite3');c=ConversationStore(root/'conversations.sqlite3');q=QueuePolicy(root/'priority.sqlite3')
