@@ -352,6 +352,20 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotEqual(scope.function_signature(source+'\nUNRELATED=1\n',{'main'}),signature)
 
 
+    def test_client_retry_scope_preserves_payload_and_other_code(self):
+        path=scope.CLIENT_RETRY_PATH
+        self.assertEqual(scope.select([path]),('full',[]))
+        self.assertEqual(scope.select([path],client_retry=True),
+                         ('focused',sorted(scope.CLIENT_RETRY_TESTS)))
+        source=(Path(__file__).resolve().parents[2]/path).read_text('utf-8')
+        signature=scope.client_retry_signature(source)
+        self.assertIsNotNone(signature)
+        self.assertEqual(signature,scope.client_retry_signature(source.replace(
+            '            delays=(5,15,30)','            delays=(10,20,30)')))
+        self.assertNotEqual(signature,scope.client_retry_signature(source.replace(
+            '            payload=json.dumps(body).encode','            payload=json.dumps(dict(body)).encode')))
+        self.assertNotEqual(signature,scope.client_retry_signature(source+chr(10)+'UNRELATED=1'+chr(10)))
+
     def test_disconnected_waiter_scope_has_exact_boundary(self):
         paths=[scope.BROKER_LIFETIME_PATH,scope.ROOT+'deepthort_local/role_inbox.py',
                scope.ROOT+'tests/test_triad_inference_recovery.py']

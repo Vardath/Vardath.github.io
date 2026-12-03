@@ -248,27 +248,32 @@ class LocalModelClient:
                    finish_reason=choice.get('finish_reason','unknown'))
             return content,choice.get('finish_reason','unknown'),reply.get('generation',{})
         def ask(packet):
-            # Retry only an explicit resource rejection from the authenticated
-            # local broker. This is the inference boundary, not a retry of a
-            # project job or external command; the exact packet is unchanged.
-            # A connection timeout/reset is ambiguous and must NOT be replayed here.
+            # Retry only a classified refusal or confirmed worker exit from
+            # the authenticated local broker. Native cleanup and original
+            # receiver drain are complete before it returns worker_exit.
+            # The exact inference packet is unchanged; never replay a project
+            # operation or an ambiguous client-side connection timeout/reset.
             from .triad_errors import WorkerFailure
             delays=(5,15,30)
             attempt=0
             while True:
                 if cancelled():
-                    raise WorkerFailure('worker_busy','Local inference cancelled before resource retry')
+                    raise WorkerFailure('worker_busy','Local inference cancelled before retry')
                 try:return ask_once(packet)
                 except HTTPError as error:
-                    if error.code!=500:raise
+                    if error.code!=500 and not (self.timeout is None and error.code==503):raise
                     try:raw=error.read(4097)
                     finally:error.close()
                     try:value=json.loads(raw) if len(raw)<=4096 else None
                     except (ValueError,TypeError):value=None
                     code=value.get('code') if isinstance(value,dict) else None
-                    if code not in ('worker_busy','memory_pressure'):
-                        # Preserve the typed response for existing callers that
-                        # classify non-resource errors; do not retry them.
+                    retryable=(error.code==500 and (code in ('worker_busy','memory_pressure')
+                               or (self.timeout is None and code=='worker_exit')))
+                    # A 503 with this exact classification is emitted only
+                    # before dispatch. An old/untyped 503 is not sufficient.
+                    retryable=retryable or (self.timeout is None and error.code==503 and code=='worker_busy')
+                    if not retryable:
+                        # Preserve other typed failures; do not replay them.
                         raise HTTPError(error.url,error.code,error.reason,error.headers,io.BytesIO(raw)) from error
                     if self.timeout is not None and attempt>=len(delays):
                         raise WorkerFailure(code,'Resource recovery exhausted; original request and completed work retained') from error
@@ -278,7 +283,7 @@ class LocalModelClient:
                            retry_delay_seconds=delay)
                     for _ in range(delay):
                         if cancelled():
-                            raise WorkerFailure(code,'Local inference cancelled while waiting for resources') from error
+                            raise WorkerFailure(code,'Local inference cancelled while awaiting worker recovery or resources') from error
                         time.sleep(1)
                     attempt+=1
         if continue_output and triad_role is not None:

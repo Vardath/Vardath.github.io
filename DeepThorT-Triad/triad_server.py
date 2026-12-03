@@ -532,7 +532,7 @@ def handler(pool,token,council):
         def do_POST(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})
-            if not pool.serving():return self.reply(503,{'error':'All three models not ready'})
+            if not pool.serving():return self.reply(503,{'error':'All three models not ready','code':'worker_busy','detail':'Broker not serving; request not dispatched'})
             try:
                 size=int(self.headers.get('Content-Length','0'))
                 from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES

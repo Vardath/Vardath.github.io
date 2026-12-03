@@ -139,6 +139,39 @@ class TriadInferenceRecovery(unittest.TestCase):
             self.assertEqual(run.call_count,1)
         self.assertFalse(pool.memory_busy)
 
+    def test_real_loopback_client_recovers_after_worker_reappears(self):
+        import tempfile
+        from pathlib import Path
+        from http.server import ThreadingHTTPServer
+        from triad_server import handler
+        from deepthort_local.client import LocalModelClient
+        p=make_pool();p.ready=False;p.role_restart_enabled=True
+        live=threading.Event()
+        p.children['janus']=(20,'key',44,live.is_set)
+        delays=[]
+        def tick(seconds):
+            delays.append(seconds)
+            if len(delays)==1:p.ready=True
+            if len(delays)==6:live.set()
+        response={'model':'janus','choices':[{'message':{'content':'recovered'}}]}
+        with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),handler(p,'secret',True)) as http:
+            thread=threading.Thread(target=http.serve_forever,daemon=True)
+            thread.start()
+            try:
+                client=LocalModelClient(Path(tmp)/'sessions.sqlite3',
+                    base_url='http://127.0.0.1:'+str(http.server_port),role='janus')
+                with patch.dict('os.environ',{'DEEPTHORT_TRIAD_TOKEN':'secret'}),patch('triad_server.request',return_value=response) as native,patch('deepthort_local.client.time.sleep',side_effect=tick):
+                    self.assertEqual(client.chat('recovery','exact original'),'recovered')
+                    native.assert_called_once()
+                    self.assertEqual(native.call_args.args[3]['messages'][-1]['content'],'exact original')
+                self.assertEqual(len(delays),20)
+                self.assertEqual([row['content'] for row in client.history('recovery')],['exact original','recovered'])
+                self.assertFalse(p.serial_waiters)
+                self.assertFalse(p.generating)
+            finally:
+                http.shutdown()
+                thread.join(2)
+
     def test_disconnected_http_waiters_release_both_queues(self):
         import socket,time
         from http.server import ThreadingHTTPServer

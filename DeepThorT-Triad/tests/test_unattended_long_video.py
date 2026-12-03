@@ -58,6 +58,53 @@ class LongWorkTests(unittest.TestCase):
             self.assertEqual(model.history('cancel'),[])
             self.assertGreater(len(opener.packets),3)
 
+    def test_exact_inference_after_confirmed_worker_exit_and_pre_dispatch_refusal(self):
+        import io,json
+        from urllib.error import HTTPError
+        from unittest.mock import Mock,patch
+        from deepthort_local.client import LocalModelClient,MODEL_ID
+        failures=[(503,'worker_busy'),(500,'worker_exit'),(500,'worker_exit')]
+        payloads=[]
+        def open_packet(req,timeout):
+            payloads.append(req.data)
+            if failures:
+                status,code=failures.pop(0)
+                raise HTTPError(req.full_url,status,'fixture',{},io.BytesIO(json.dumps({'code':code}).encode()))
+            return io.BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'implementation',
+                'choices':[{'message':{'content':'recovered'},'finish_reason':'stop'}]}).encode())
+        with tempfile.TemporaryDirectory() as tmp:
+            model=LocalModelClient(Path(tmp)/'chat.sqlite3')
+            opener=Mock();opener.open.side_effect=open_packet
+            with patch('deepthort_local.client.local_opener',return_value=opener),patch('deepthort_local.client.time.sleep') as delay:
+                self.assertEqual(model.chat('recovery','exact request'),'recovered')
+            self.assertEqual(len(payloads),4)
+            self.assertEqual(len(set(payloads)),1)
+            self.assertEqual(delay.call_count,50)
+            self.assertEqual([row['content'] for row in model.history('recovery')],['exact request','recovered'])
+            for status,code in ((503,'native_error'),(500,'transport_error'),(500,'context_limit')):
+                opener.open.reset_mock()
+                opener.open.side_effect=lambda req,timeout: (_ for _ in ()).throw(
+                    HTTPError(req.full_url,status,'fixture',{},io.BytesIO(json.dumps({'code':code}).encode())))
+                with patch('deepthort_local.client.local_opener',return_value=opener),patch('deepthort_local.client.time.sleep') as delay:
+                    with self.assertRaises(HTTPError):model.chat('refused','no replay')
+                opener.open.assert_called_once()
+                delay.assert_not_called()
+            opener.open.reset_mock()
+            opener.open.side_effect=ConnectionResetError('ambiguous client connection')
+            with patch('deepthort_local.client.local_opener',return_value=opener),patch('deepthort_local.client.time.sleep') as delay:
+                with self.assertRaises(ConnectionResetError):model.chat('refused','no replay')
+            opener.open.assert_called_once()
+            delay.assert_not_called()
+            self.assertEqual(model.history('refused'),[])
+            diagnostic=LocalModelClient(Path(tmp)/'diagnostic.sqlite3',timeout=10)
+            opener.open.reset_mock()
+            opener.open.side_effect=lambda req,timeout: (_ for _ in ()).throw(
+                HTTPError(req.full_url,500,'fixture',{},io.BytesIO(b'{"code":"worker_exit"}')))
+            with patch('urllib.request.build_opener',return_value=opener),patch('deepthort_local.client.time.sleep') as delay:
+                with self.assertRaises(HTTPError):diagnostic.chat('diagnostic','bounded probe')
+            opener.open.assert_called_once()
+            delay.assert_not_called()
+
     def test_native_response_watchdog_aborts_stalled_worker(self):
         import threading
         from deepthort_local.unattended_work import supervised_response
