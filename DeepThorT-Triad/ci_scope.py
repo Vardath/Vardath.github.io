@@ -240,6 +240,12 @@ for module in ('task_graph','worker_selection'):
 MAPPING[ROOT+'deepthort_local/integration_suite.py']=frozenset({'test_integration_suite_ability.py','test_test_coverage_ability.py','test_performance_profile_ability.py'})
 MAPPING[ROOT+'deepthort_local/behavior_tests.py']=frozenset({'test_behavior_tests_v61.py','test_test_execution_trace_v61.py','test_specification_guard_v61.py','test_reviewed_generation_v61.py'})
 MAPPING[ROOT+'deepthort_local/api_contract.py']=frozenset({'test_api_contract_ability.py','test_api_testing_ability.py','test_chat_action_router.py'})
+# Unattended execution is shared across broker and native production. Preserve
+# the full gate for unrelated shared edits; explicitly select its new tests.
+UNATTENDED_TESTS=frozenset({'test_unattended_long_video.py','test_video_render_v30.py',
+    'test_application_workflow_v27.py','test_triad_inference_recovery.py',
+    'test_workflow_doctrine_v38.py','test_creative_core_v34.py','test_local_speech_v28.py'})
+MAPPING[ROOT+'deepthort_local/unattended_work.py']=UNATTENDED_TESTS
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
