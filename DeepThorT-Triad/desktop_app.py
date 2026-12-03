@@ -5165,7 +5165,9 @@ class DeepThorTDesktop(tk.Tk):
                         if json.loads(request.get('attachments') or '[]'):
                             raise ValueError('Video attachment ingestion needs explicit scene assignment; no attachment was ignored')
                         def video_stopped():
-                            return cancelled() or self._quitting or self.queue_paused
+                            # Queue pause is an admission hold, not cancellation
+                            # of an already admitted video production request.
+                            return cancelled() or self._quitting or self._explicit_model_stop
                         def video_stage(message):
                             self.events.put(('conversation_stage',ident,message))
                         def video_review(proposal,focus):
