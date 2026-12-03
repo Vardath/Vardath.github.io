@@ -48,6 +48,20 @@ class DependencyInstallTests(unittest.TestCase):
                                    '-r',str(root/'requirements-pdf-production.txt')])
         self.assertTrue(all(c[0]=='desktop-python' for c in calls))
 
+    def test_desktop_launch_uses_supported_versions_and_probe_sees_user_site(self):
+        root=Path(__file__).resolve().parents[1]
+        launch=(root/'START TRIAD.cmd').read_text('utf-8')
+        self.assertIn('for %%V in (3.13 3.12 3.11 3.10)',launch)
+        self.assertNotIn('py -3 desktop_launcher.py',launch)
+        calls=[]
+        def run(command,**kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=0)
+        install_groups(root,run=run,python='desktop-python')
+        self.assertEqual(len(calls),5)
+        self.assertTrue(all(c[1:3]==['-E','-c'] for c in calls))
+        self.assertTrue(all("del sys.path[0]" in c[3] for c in calls))
+
     def test_one_failed_desktop_group_does_not_hide_other_checks(self):
         root=Path(__file__).resolve().parents[1]
         calls=[]

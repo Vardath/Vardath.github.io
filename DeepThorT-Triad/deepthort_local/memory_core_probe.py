@@ -172,3 +172,79 @@ def exercise_four(health,pid,ask,cancelled=lambda:False):
     return {'status':'passed' if passed else 'failed',
             'detail':'All four distinct Memory workers were exercised through the ordinary broker; '+str(sum(c['status']=='passed' for c in calls))+'/4 exact recall replies passed.',
             'evidence':evidence()}
+
+
+def exercise_parallel_four(health,pid,ask,cancelled=lambda:False):
+    """Four real ordinary broker requests; require measured four-way overlap.
+
+    Distinct exact recall oracles, one completion per original PID, no changes
+    to admission limits and no success when execution was only serial.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    import time
+    from .memory_governor import parse_selection
+    def snapshot():
+        h=health();models=resident_roles(h,pid)
+        row=h.get('memory_model',{});rs=row.get('instances',[])
+        if row.get('configured_instances')!=4 or row.get('resident_instances')!=4 or len(rs)!=4:
+            raise ValueError('Four Memory instances not resident')
+        if {r.get('instance') for r in rs}!={1,2,3,4}:
+            raise ValueError('Invalid Memory identities')
+        ids={r.get('pid') for r in rs}
+        if len(ids)!=4 or any(type(i) is not int or i<=0 for i in ids) or ids&{pid,*[v['pid'] for v in models.values()]}:
+            raise ValueError('Invalid Memory PIDs')
+        if any(not r.get('resident') or any(type(r.get(k)) is not int or r[k]<0 for k in ('attempted','completed','failed')) for r in rs):
+            raise ValueError('Invalid Memory counters')
+        return h,{r['pid']:r for r in rs}
+    evidence={'maximum_observed_simultaneous':0,'calls':[]}
+    def done(status,detail):return {'status':status,'detail':detail,'evidence':evidence}
+    if cancelled():return done('cancelled','Four-way Memory test cancelled')
+    try:
+        initial,before=snapshot()
+        if any(r.get('busy') for r in before.values()):
+            return done('inconclusive','Memory pool busy before concurrent test')
+    except (ValueError,TypeError,KeyError,OSError) as exc:return done('blocked',str(exc)[:200])
+    gate=threading.Barrier(4)
+    cases=[('ship ownership','saved player ship becomes NPC','blue menu text'),
+           ('trade prices','saved price differs from approved price','background music'),
+           ('docking permission','denied unauthorized docking','icon color'),
+           ('save integrity','save checksum mismatch','menu font')]
+    def task(i):
+        subject,relevant,distractor=cases[i]
+        correct='N1' if i%2==0 else 'N2'
+        other='N2' if correct=='N1' else 'N1'
+        prompt=(f'Select only direct functional evidence about {subject}. {correct}: Regression: {relevant}. '
+                f'{other}: Visual/audio observation: {distractor}. Return only JSON '
+                '{"keep":["record ID"],"reason":"short explanation"}.')
+        gate.wait(timeout=10)
+        try:return {'case':subject,'status':'passed' if set(parse_selection(ask('memory',prompt,96),{'N1','N2'}))=={correct} else 'failed'}
+        except Exception as exc:return {'case':subject,'status':'failed','error':type(exc).__name__}
+    identity_changed=False
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures=[executor.submit(task,i) for i in range(4)]
+        while not all(f.done() for f in futures):
+            try:
+                h,rows=snapshot()
+                if set(rows)!=set(before) or any(rows[k]['instance']!=before[k]['instance'] for k in before):
+                    identity_changed=True
+                else:
+                    overlap=sum(r.get('generating') is True for r in rows.values())
+                    evidence['maximum_observed_simultaneous']=max(evidence['maximum_observed_simultaneous'],overlap)
+            except (ValueError,TypeError,KeyError,OSError):identity_changed=True
+            time.sleep(.2)
+        evidence['calls']=[f.result() for f in futures]
+    if cancelled():return done('cancelled','Stopped after in-flight Memory requests completed')
+    try:final,after=snapshot()
+    except (ValueError,TypeError,KeyError,OSError):return done('inconclusive','Memory residency changed during concurrent test')
+    if identity_changed or set(after)!=set(before) or any(after[k]['instance']!=before[k]['instance'] for k in before):
+        return done('inconclusive','Memory process identities changed during concurrent test')
+    deltas={str(before[k]['instance']):[after[k][f]-before[k][f] for f in ('attempted','completed','failed')] for k in before}
+    evidence['per_instance_counter_deltas']=deltas
+    if any(c['status']!='passed' for c in evidence['calls']):
+        return done('failed','One or more concurrent recall outputs failed the exact oracle')
+    if any(d!=[1,1,0] for d in deltas.values()):
+        return done('inconclusive','Could not attribute exactly one successful call to every original worker')
+    if evidence['maximum_observed_simultaneous']!=4:
+        return done('inconclusive','Four correct replies, but four-way simultaneous generation was not observed under current resource admission')
+    return done('passed','Four distinct native Memory processes generated simultaneously and all four exact recall oracles passed')

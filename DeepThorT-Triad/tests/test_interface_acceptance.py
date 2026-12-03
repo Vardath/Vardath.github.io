@@ -700,3 +700,20 @@ class IntegratedInterfaceTests(unittest.TestCase):
         app=self.app
         app._render_operations(None)
         self.assertIn('unavailable',app.operation_notice.get())
+
+
+class MemoryInstanceDisplayTests(__import__('unittest').TestCase):
+    def test_individual_memory_status_and_stale_broker_rejection(self):
+        from deepthort_local.lattice_ui import operative_rows,memory_instance_rows
+        health={'pid':99,'memory_model':{'configured_instances':4,'resident':True,'pid':101,'instances':[
+            {'instance':1,'resident':True,'pid':101,'generating':True},
+            {'instance':2,'resident':False,'restart_state':'restarting','restart_attempts':1},
+            {'instance':3,'resident':True,'pid':103},
+            {'instance':4,'resident':False,'last_error':'worker_exit'}]}}
+        rows=memory_instance_rows(health,99)
+        self.assertEqual([v[0] for _,v in rows],['Memory 1','Memory 2','Memory 3','Memory 4'])
+        self.assertEqual([v[3] for _,v in rows],[101,'—',103,'—'])
+        self.assertIn('Restarting',rows[1][1][2])
+        self.assertEqual(rows[3][1][2],'Exited')
+        self.assertEqual(dict(operative_rows(health,99))['memory'][2],'2/4 resident')
+        self.assertEqual(memory_instance_rows(health,98),[])

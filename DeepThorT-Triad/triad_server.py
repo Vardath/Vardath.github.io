@@ -81,6 +81,8 @@ class Pool:
         self.children={};self.memory_child=None;self.memory_children={};self.memory_stage='not installed';self.locks={r:RoleInbox(r) for r in ALL_PROFILES}
         self.memory_cursor=0;self.memory_busy=set();self.memory_completed={}
         self.memory_attempted={};self.memory_failed={};self.memory_last_error={}
+        self.memory_stacks={};self.memory_restart_count={};self.memory_retry_at={}
+        self.memory_restart_state={};self.memory_restart_enabled=False
         self.admission_lock=threading.Condition()
         self.generating=set()
         self.serial_waiters=[]
@@ -130,25 +132,91 @@ class Pool:
         # Keep the same inherited hard cap and original worker group. A
         # separate child cleanup/commit cap prevents a runaway memory worker.
         from deepthort_local.triad_job import memory_specialist_admission
+        self.memory_restart_enabled=True
+        self.memory_group=group;self.memory_logs=logs
+        if stack is not None:stack.callback(self.close_memory_workers)
         failures=[]
         for index in range(MEMORY_INSTANCES):
             try:
                 memory_specialist_admission()
                 self.memory_stage=f'loading memory instance {index+1}/{MEMORY_INSTANCES}'
-                self.memory_children[index]=self.start_cached_worker(stack,group,logs,'memory',instance=index)
-                if index==0:self.memory_child=self.memory_children[index]
+                self.launch_memory_instance(index,group,logs)
             except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
+                self.memory_restart_state[index]='startup_blocked'
+                self.memory_retry_at[index]=time.monotonic()+15
                 failures.append(f'{index+1}: {type(exc).__name__}')
                 print(f'Memory instance {index+1} blocked: {str(exc)[:400]}',flush=True)
         count=len(self.memory_children)
         self.memory_stage=f'{count}/{MEMORY_INSTANCES} resident'+('; blocked '+', '.join(failures) if failures else '')
+
+    def launch_memory_instance(self,index,group,logs):
+        # Each slot owns its child cleanup stack, not the baseline worker stack.
+        with ExitStack() as trial:
+            child=self.start_cached_worker(trial,group,logs,'memory',instance=index)
+            with self.admission_lock:
+                self.memory_stacks[index]=trial.pop_all()
+                self.memory_children[index]=child
+                if index==0:self.memory_child=child
+                self.memory_restart_state[index]='resident'
+                self.admission_lock.notify_all()
+
+    def close_memory_workers(self):
+        with self.admission_lock:
+            self.memory_restart_enabled=False
+            stacks=list(self.memory_stacks.values())
+            self.memory_stacks.clear()
+        with ExitStack() as cleanup:
+            for child_stack in stacks:cleanup.callback(child_stack.close)
+
+    def supervise_memory(self,now=None):
+        """Restore missing slots independently, with measured admission and backoff.
+
+        Called only by the broker owner loop. Never close a child handle while
+        a request owns that slot, or replace a live process. No duplicate
+        worker on unconfirmed cleanup. A failed restart preserves other roles.
+        """
+        from deepthort_local.triad_job import memory_specialist_admission
+        if not self.memory_restart_enabled or not self.healthy():return
+        now=time.monotonic() if now is None else now
+        for index in range(MEMORY_INSTANCES):
+            with self.admission_lock:
+                child=self.memory_children.get(index)
+                if (index in self.memory_busy or (child is not None and child[3]())
+                        or self.memory_restart_state.get(index)=='cleanup_unconfirmed'
+                        or now<self.memory_retry_at.get(index,0)):
+                    continue
+                # Detach under the same lock used by admission and health.
+                self.memory_children.pop(index,None)
+                if index==0:self.memory_child=None
+                old=self.memory_stacks.pop(index,None)
+                self.memory_restart_state[index]='restarting'
+                if child is not None:self.memory_last_error[index]='worker_exit'
+            if old is not None:
+                try:old.close()
+                except (OSError,RuntimeError):
+                    with self.admission_lock:self.memory_restart_state[index]='cleanup_unconfirmed'
+                    print(f'Memory instance {index+1} cleanup not confirmed; replacement withheld',flush=True)
+                    continue
+            attempt=self.memory_restart_count.get(index,0)+1
+            self.memory_restart_count[index]=attempt
+            try:
+                memory_specialist_admission()
+                self.launch_memory_instance(index,self.memory_group,self.memory_logs)
+                print(f'Memory instance {index+1} restored (restart attempt {attempt})',flush=True)
+            except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
+                with self.admission_lock:self.memory_restart_state[index]='restart_blocked'
+                print(f'Memory instance {index+1} restart deferred: {type(exc).__name__}',flush=True)
+            finally:
+                self.memory_retry_at[index]=time.monotonic()+min(120,5*2**min(attempt,5))
+            # One admission at a time; do not monopolize the owner loop.
+            break
 
     def start_cached_worker(self,stack,group,logs,role,instance=None):
         from deepthort_local.kv_cache_policy import profile,BASE_CONTEXT,fallback_profiles
         selected=profile(role) if instance is not None else self.cache_profiles.get(role,profile(role))
         options=fallback_profiles(role,selected)
         for candidate in options:
-            self.set_stage(f'Loading {role} with independent {candidate.context}-token cache')
+            if not self.ready:self.set_stage(f'Loading {role} with independent {candidate.context}-token cache')
             try:
                 with ExitStack() as trial:
                     port=free_port();key=secrets.token_hex(32)
@@ -184,7 +252,7 @@ class Pool:
         return self.memory_children or ({0:self.memory_child} if self.memory_child is not None else {})
 
     def memory_ready(self):
-        return any(c[3]() for c in self.memory_workers().values())
+        with self.admission_lock:return any(c[3]() for c in self.memory_workers().values())
 
     def claim_memory(self):
         with self.admission_lock:
@@ -275,22 +343,29 @@ class Pool:
     def _infer(self,role,messages,tokens):
         if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
         if role=='memory':
-            index,child=self.claim_memory()
-            try:
-                result=self._generate(role,messages,tokens,index,child)
-                with self.admission_lock:self.memory_last_error.pop(index,None)
-                return result
-            except Exception as error:
-                from deepthort_local.triad_errors import error_record
-                code=error_record(error)['code']
-                with self.admission_lock:
-                    self.memory_failed[index]=self.memory_failed.get(index,0)+1
-                    self.memory_last_error[index]=code
-                raise
-            finally:
-                with self.admission_lock:
-                    self.memory_busy.discard(index)
-                    self.admission_lock.notify_all()
+            # Pure inference has no external side effect. Retry once on a distinct
+            # surviving worker only when the first process is confirmed exited.
+            # Preserve the failed instance's counter; never replay a live request.
+            for attempt in range(2):
+                index,child=self.claim_memory()
+                try:
+                    result=self._generate(role,messages,tokens,index,child)
+                    with self.admission_lock:self.memory_last_error.pop(index,None)
+                    return result
+                except Exception as error:
+                    from deepthort_local.triad_errors import error_record
+                    exited=not child[3]()
+                    code='worker_exit' if exited else error_record(error)['code']
+                    with self.admission_lock:
+                        self.memory_failed[index]=self.memory_failed.get(index,0)+1
+                        self.memory_last_error[index]=code
+                    if attempt or not exited or not self.memory_ready() or not self.healthy():
+                        raise
+                    print(f'Memory instance {index+1} exited during inference; retrying once on a surviving instance',flush=True)
+                finally:
+                    with self.admission_lock:
+                        self.memory_busy.discard(index)
+                        self.admission_lock.notify_all()
         with self.locks[role]:
             try:return self._generate(role,messages,tokens)
             except WorkerFailure as error:
@@ -304,12 +379,16 @@ class Pool:
             active=set(self.generating);serial=self.serial_memory_mode;retries=self.memory_retries
             slots=self._slots_locked();waiting=len(self.serial_waiters)
             workers=self.memory_workers()
-            memory_rows=[{'instance':i+1,'pid':c[2] if c[3]() else None,'resident':bool(c[3]()),
+            memory_rows=[{'instance':i+1,'pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
                           'busy':i in self.memory_busy,'generating':f'memory:{i}' in active,
                           'attempted':self.memory_attempted.get(i,0),
                           'completed':self.memory_completed.get(i,0),
                           'failed':self.memory_failed.get(i,0),
-                          'last_error':self.memory_last_error.get(i)} for i,c in sorted(workers.items())]
+                          'last_error':self.memory_last_error.get(i),
+                          'restart_attempts':self.memory_restart_count.get(i,0),
+                          'restart_state':self.memory_restart_state.get(i)}
+                         for i,c in ([(i,workers.get(i)) for i in range(MEMORY_INSTANCES)]
+                                     if self.memory_restart_enabled else sorted(workers.items()))]
             resident=[r for r in memory_rows if r['resident']]
             memory_count=len(resident)
         from deepthort_local.triad_profiles import smoke_generation_status
@@ -328,7 +407,7 @@ class Pool:
             'memory_model':{'name':MEMORY_PROFILE[0],'revision':MEMORY_PROFILE[2],
                 'resident':bool(resident),'pid':resident[0]['pid'] if resident else None,
                 'busy':bool(resident) and all(r['busy'] for r in resident),
-                'generating':any(r['generating'] for r in resident),'stage':self.memory_stage,
+                'generating':any(r['generating'] for r in resident),'stage':(f'{memory_count}/{MEMORY_INSTANCES} resident' if self.ready else self.memory_stage),
                 'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows},
             'models':{r:{'name':PROFILES[r][0],'pid':c[2],'resident':c[3](),'busy':self.locks[r].locked(),'generating':r in active} for r,c in self.children.items()}}
 
@@ -391,7 +470,9 @@ def main():
                 threading.Thread(target=server.serve_forever,daemon=True).start()
             try:
                 pool.start(stack)
-                while pool.healthy():time.sleep(1)
+                while pool.healthy():
+                    pool.supervise_memory()
+                    time.sleep(1)
                 for name,c in pool.children.items():
                     if not c[3]():raise RuntimeError(f'Resident model {name} exited: '+c[3].failure())
                 raise RuntimeError('Resident model exited; shutting down all three, no fallback')

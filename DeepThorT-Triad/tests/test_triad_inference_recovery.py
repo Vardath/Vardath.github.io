@@ -50,6 +50,37 @@ class TriadInferenceRecovery(unittest.TestCase):
                 with self.assertRaises(WorkerFailure):p.infer('janus',[],2)
                 self.assertEqual(req.call_count,n)
             self.assertEqual(p.generating,set())
+    def test_memory_exit_retries_only_once_on_survivor(self):
+        from triad_server import Pool
+        from deepthort_local.triad_errors import WorkerFailure
+        pool=Pool()
+        alive=[True,True]
+        pool.memory_children={i:(i,'key',i+10,lambda i=i:alive[i]) for i in range(2)}
+        calls=[]
+        def generate(role,messages,tokens,index,child):
+            calls.append(index)
+            if index==0:
+                alive[0]=False
+                raise WorkerFailure('transport_error')
+            return 'valid selection'
+        with patch.object(pool,'healthy',return_value=True), patch.object(pool,'_generate',side_effect=generate):
+            self.assertEqual(pool._infer('memory',[],10),'valid selection')
+        self.assertEqual(calls,[0,1])
+        self.assertEqual(pool.memory_last_error,{0:'worker_exit'})
+        self.assertEqual(pool.memory_failed,{0:1})
+        self.assertFalse(pool.memory_busy)
+
+    def test_memory_live_transport_error_not_replayed(self):
+        from triad_server import Pool
+        from deepthort_local.triad_errors import WorkerFailure
+        pool=Pool()
+        pool.memory_children={i:(i,'key',i+10,lambda:True) for i in range(2)}
+        with patch.object(pool,'healthy',return_value=True), patch.object(pool,'_generate',side_effect=WorkerFailure('transport_error')) as run:
+            with self.assertRaises(WorkerFailure):
+                pool._infer('memory',[],10)
+            self.assertEqual(run.call_count,1)
+        self.assertFalse(pool.memory_busy)
+
     def test_serial_mode_waits_for_native_generation(self):
         p=make_pool();p.serial_memory_mode=True
         entered=threading.Event();release=threading.Event();second=threading.Event()

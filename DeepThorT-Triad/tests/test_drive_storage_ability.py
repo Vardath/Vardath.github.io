@@ -12,8 +12,13 @@ class DriveStorageTests(unittest.TestCase):
     def test_bounded_folder_listing(self):
         s={'operation':'list','account':self.account,'folder_id':'root','limit':2}
         item={'id':'file123','name':'example.txt','mimeType':'text/plain','trashed':False}
-        with patch.object(tool,'fetch',side_effect=[self.profile,{'files':[item],'nextPageToken':'next'},self.profile]) as req:
+        # Source test runs outside the protected Windows runtime. Exercise the
+        # documented reference path using an explicit unavailable SDK fixture;
+        # the separate discovery test exercises the verified SDK receipt.
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('SDK unavailable')), patch.object(
+                tool,'fetch',side_effect=[self.profile,{'files':[item],'nextPageToken':'next'},self.profile]) as req:
             receipt,raw=tool.inspect(s,'dummy',approved=True)
+            self.assertEqual(receipt['request_builder'],'reviewed_reference_sdk_unavailable')
             self.assertIsNone(raw);self.assertTrue(receipt['more_results'])
             self.assertEqual(receipt['files'][0]['id'],'file123')
             self.assertIn('pageSize=2',req.call_args_list[1].args[0])

@@ -124,10 +124,11 @@ def memory_specialist_admission():
     check(root,'Open root for memory specialist admission')
     try:
         limits=ExtendedLimitInfo()
-        check(fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)(
-            root,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None),
+        query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
+        check(query(root,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None),
             'Read root commit peak')
-        if not memory_specialist_fits(cap,available,total,int(limits.PeakJobMemoryUsed)):
+        commit,source=admission_commit(query,root,int(limits.PeakJobMemoryUsed))
+        if not memory_specialist_fits(cap,available,total,commit):
             raise RuntimeError('Insufficient measured headroom for independent memory model')
     finally:close(root)
 

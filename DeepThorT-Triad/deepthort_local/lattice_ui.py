@@ -519,6 +519,29 @@ OPERATIVES = (
 )
 
 
+def memory_instance_rows(health,broker_pid):
+    """Four observed slot identities; do not invent a PID for a missing slot."""
+    if not isinstance(health,dict) or not broker_pid or health.get('pid')!=broker_pid:return []
+    pool=health.get('memory_model')
+    if not isinstance(pool,dict) or pool.get('configured_instances')!=4:return []
+    instances=pool.get('instances',[])
+    if not isinstance(instances,list):instances=[]
+    by_slot={r['instance']:r for r in instances if isinstance(r,dict)
+             and type(r.get('instance')) is int and 1<=r['instance']<=4}
+    rows=[]
+    for i in range(1,5):
+        r=by_slot.get(i,{})
+        live=r.get('resident') is True and type(r.get('pid')) is int and r['pid']>0
+        state=('Generating' if r.get('generating') else 'Busy' if r.get('busy') else 'Resident') if live else {
+            'restarting':'Restarting','restart_blocked':'Restart deferred','startup_blocked':'Startup blocked',
+            'cleanup_unconfirmed':'Cleanup unconfirmed'}.get(r.get('restart_state'),'Not resident')
+        if not live and r.get('last_error')=='worker_exit' and state=='Not resident':state='Exited'
+        attempts=r.get('restart_attempts',0)
+        if type(attempts) is int and attempts>0:state+=f' · {attempts} restart attempts'
+        rows.append((f'memory-{i}',(f'Memory {i}','Independent contextual retrieval',state,r['pid'] if live else '—')))
+    return rows
+
+
 def operative_rows(health, broker_pid, creative_active=False):
     """Reject stale broker reports; Gemma thread state is not model residency."""
     current=health if isinstance(health,dict) and broker_pid and health.get('pid')==broker_pid else {}
@@ -537,6 +560,10 @@ def operative_rows(health, broker_pid, creative_active=False):
             else:
                 state=('Generating' if row.get('generating') else 'Busy' if row.get('busy') else 'Resident') if row.get('resident') else 'Not resident'
                 pid=row.get('pid') if row.get('resident') and type(row.get('pid')) is int else '—'
+        if key=='memory' and row.get('configured_instances')==4:
+            instances=memory_instance_rows(current,broker_pid)
+            state=f'{sum(v[3]!="—" for _,v in instances)}/4 resident'
+            pid='—'
         rows.append((key,(label,responsibility,state,pid)))
     return rows
 

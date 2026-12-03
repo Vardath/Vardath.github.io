@@ -104,7 +104,7 @@ ROOT = Path(__file__).resolve().parent
 STATE = ROOT / 'state'
 from deepthort_local.triad_profiles import MODEL_ID,ready as triad_ready
 os.environ.setdefault('DEEPTHORT_TRIAD_TOKEN',secrets.token_hex(32))
-from deepthort_local.lattice_ui import PALETTE, ToolShelf, dragon_mark, action_menu, scroll_text, composer_rows, SearchPicker, matches_query, sync_table, filter_status_rows, SourceNavigator, source_scrollbars, proposal_code, highlight_diff, measured_process_rows, replace_readonly, operative_rows, SocietyLattice, inventory_rows, CommandCentre, command_project_rows, command_job_rows, ApprovalCentre, approval_job_rows, pc_action_rows, KnowledgeMemoryCentre, StudioCentre, studio_artifact_rows, SettingsCentre, settings_policy_rows, WorkspaceNavigator, fit_dialog, VerticalWorkspaceNavigator, lattice_border, indigo_buttons, wrap_action_row, reflow_button_rows, OperativeCards
+from deepthort_local.lattice_ui import PALETTE, ToolShelf, dragon_mark, action_menu, scroll_text, composer_rows, SearchPicker, matches_query, sync_table, filter_status_rows, SourceNavigator, source_scrollbars, proposal_code, highlight_diff, measured_process_rows, replace_readonly, operative_rows, memory_instance_rows, SocietyLattice, inventory_rows, CommandCentre, command_project_rows, command_job_rows, ApprovalCentre, approval_job_rows, pc_action_rows, KnowledgeMemoryCentre, StudioCentre, studio_artifact_rows, SettingsCentre, settings_policy_rows, WorkspaceNavigator, fit_dialog, VerticalWorkspaceNavigator, lattice_border, indigo_buttons, wrap_action_row, reflow_button_rows, OperativeCards
 BG, PANEL, INPUT, TEXT, MUTED, ACCENT = (PALETTE[k] for k in ('base','panel','input','text','muted','accent'))
 GREEN, YELLOW = PALETTE['success'], PALETTE['warning']
 MAX_INFERENCE_PROMPT = 7500  # current OpenVINO IR endpoint requires <=8000 / message
@@ -1780,7 +1780,7 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.memory_observer_probe import exercise
             return exercise(cancelled=cancel.is_set)
         def memory_core_probe():
-            from deepthort_local.memory_core_probe import exercise, exercise_four
+            from deepthort_local.memory_core_probe import exercise, exercise_four, exercise_parallel_four
             from urllib.request import Request,build_opener,ProxyHandler
             from urllib.error import HTTPError
             from deepthort_local.triad_errors import http_failure
@@ -1797,10 +1797,14 @@ class DeepThorTDesktop(tk.Tk):
                 return reply['choices'][0]['message']['content']
             four=exercise_four(health,expected_primary,ask,cancelled=cancel.is_set)
             if four['status']!='passed':return four
+            parallel=exercise_parallel_four(health,expected_primary,ask,cancelled=cancel.is_set)
             result=exercise(health,expected_primary,observed.get('live_memory_result'),
                 cancelled=cancel.is_set,
                 ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask)
             result.setdefault('evidence',{})['four_memory_instances']=four
+            result['evidence']['four_memory_concurrent']=parallel
+            if result['status']=='passed' and parallel['status']!='passed':
+                result['status']=parallel['status'];result['detail']+=' '+parallel['detail']
             return result
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
@@ -11316,7 +11320,10 @@ class DeepThorTDesktop(tk.Tk):
         if not isinstance(resident,dict):resident={}
         roles={r:m['pid'] for r,m in resident.items() if isinstance(m,dict) and m.get('resident') and type(m.get('pid')) is int}
         memory_row=model_health.get('memory_model',{}) if model_health.get('pid')==model_pid and model_pid else {}
-        if isinstance(memory_row,dict) and memory_row.get('resident') and type(memory_row.get('pid')) is int:
+        memory_rows=memory_instance_rows(model_health,model_pid)
+        if memory_rows:
+            roles.update({key:values[3] for key,values in memory_rows if type(values[3]) is int})
+        elif isinstance(memory_row,dict) and memory_row.get('resident') and type(memory_row.get('pid')) is int:
             roles['memory']=memory_row['pid']
         measured=self.meter.read({'DeepThorT UI':os.getpid(),
             **({'Triad broker':model_pid} if model_pid else {}),
@@ -11392,7 +11399,9 @@ class DeepThorTDesktop(tk.Tk):
             f"  ·  Queue: {'paused' if self.queue_paused else 'enabled'}")
         sync_table(self.resource_table,measured_process_rows(measured))
         worker_rows=operative_rows(model_health,model_pid, bool(self._creative_lane_thread and self._creative_lane_thread.is_alive()))
-        sync_table(self.operative_table,worker_rows)
+        memory_rows=memory_instance_rows(model_health,model_pid)
+        table_rows=[r for r in worker_rows if r[0]!='memory']+memory_rows if memory_rows else worker_rows
+        sync_table(self.operative_table,table_rows)
         self.operative_cards.render(worker_rows)
         self.command_centre.live(self.process_summary.get(),worker_rows,len(measured))
         self._render_operations(counts)

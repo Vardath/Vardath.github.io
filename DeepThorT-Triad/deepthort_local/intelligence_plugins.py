@@ -67,7 +67,9 @@ def acceptance_probe(root=ROOT,*,run=None,cancelled=lambda:False):
         run=subprocess.run
     try:
         run([str(runtime_path(root)),'-I',str(root/'intelligence_library_probe.py'),'--smoke'],
-            cwd=root,check=True,capture_output=True,text=True,timeout=180)
+            cwd=root,check=True,capture_output=True,text=True,timeout=900)
+    except subprocess.TimeoutExpired:
+        return {'status':'cancelled' if cancelled() else 'failed','detail':'Intelligence library smoke exceeded the 900-second diagnostic deadline; no pass inferred'}
     except (OSError,subprocess.SubprocessError) as exc:
         return {'status':'failed','detail':'Intelligence library smoke failed: '+type(exc).__name__}
     if cancelled():return {'status':'cancelled','detail':'User stopped the intelligence check'}
