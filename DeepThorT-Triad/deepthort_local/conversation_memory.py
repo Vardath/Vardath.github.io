@@ -19,6 +19,7 @@ from .reasoning_council import sha
 from .agent_contract import canonical_sha
 
 MAX_SCAN=16
+OBSERVATION_PAGE=64
 CROSS_SOURCE_CHARS=8000
 CROSS_WINDOW=400
 CROSS_STRIDE=300
@@ -251,6 +252,10 @@ def _ensure(db):
     db.execute("""CREATE TABLE IF NOT EXISTS conversation_memory_v66(
         work_key TEXT PRIMARY KEY,request_id INTEGER NOT NULL,body TEXT NOT NULL,
         receipt_sha TEXT NOT NULL,completed REAL NOT NULL)""")
+    db.execute("""CREATE INDEX IF NOT EXISTS conversation_memory_request_u06
+        ON conversation_memory_v66(request_id,completed DESC,work_key DESC)""")
+    db.execute("""CREATE INDEX IF NOT EXISTS conversation_memory_order_u06
+        ON conversation_memory_v66(completed DESC,work_key DESC)""")
     db.execute("""CREATE TABLE IF NOT EXISTS conversation_memory_cursor_v66(
         singleton INTEGER PRIMARY KEY CHECK(singleton=1),last_id INTEGER NOT NULL)""")
     db.execute("INSERT OR IGNORE INTO conversation_memory_cursor_v66 VALUES(1,0)")
@@ -445,14 +450,40 @@ def indexed_advice(job_db,request,section,scoped='',*,budget=600):
         pass
     return fit(out,budget) if out!=INDEXED_HEADER else ''
 
+def _observation_requests(job_db):
+    """Page distinct receipt owners without materializing the full history.
+
+    The newest receipt per request determines order only. Actual eligibility
+    is still resolved by the current packet and exact saved receipt checks.
+    Read transactions end before the caller opens other stores.
+    """
+    last=None
+    while True:
+        tail=''
+        args=()
+        if last is not None:
+            tail=' AND (r.completed<? OR (r.completed=? AND r.work_key<?))'
+            args=(last[0],last[0],last[1])
+        with closing(reader(_path(job_db),timeout=.05)) as db:
+            rows=db.execute("""SELECT r.request_id,r.completed,r.work_key
+                FROM conversation_memory_v66 r WHERE NOT EXISTS(
+                    SELECT 1 FROM conversation_memory_v66 n
+                    WHERE n.request_id=r.request_id AND
+                    (n.completed>r.completed OR
+                     (n.completed=r.completed AND n.work_key>r.work_key)))"""+
+                tail+' ORDER BY r.completed DESC,r.work_key DESC LIMIT ?',
+                (*args,OBSERVATION_PAGE)).fetchall()
+        if not rows:return
+        last=(rows[-1]['completed'],rows[-1]['work_key'])
+        for row in rows:yield row['request_id']
+        if len(rows)<OBSERVATION_PAGE:return
+
+
 def observations(job_db):
     """Both societies see scoped recall availability, not unrelated chat text."""
     try:
-        with closing(reader(_path(job_db),timeout=.05)) as db:
-            ids=[r[0] for r in db.execute("""SELECT request_id FROM conversation_memory_v66
-                ORDER BY completed DESC""")]
         result=[]
-        for ident in dict.fromkeys(ids):
+        for ident in _observation_requests(job_db):
             packet=_packet(job_db,ident)
             if not packet:continue
             stored=_stored(job_db,packet)
