@@ -7,12 +7,13 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from .reasoning_council import sha
-from .structured_source import strict_json
+from .structured_source import strict_json,StageError
 
 SCHEMA='deepthort-video-plan-v1'
 MAX_BRIEF=3200
 SCENE_SECONDS=45
 PAGE_SCENES=6
+CORRECTIONS_PER_STAGE=3
 
 def requested_seconds(brief):
     """Recognize explicit long hour/minute targets; ordinary short plans stay compatible."""
@@ -90,6 +91,10 @@ class _AcceptedPlanning:
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("""CREATE TABLE IF NOT EXISTS accepted_video_stage_v1(
                 identity_sha TEXT PRIMARY KEY, body TEXT NOT NULL, body_sha TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS rejected_video_stage_v1(
+                identity_sha TEXT NOT NULL, attempt INTEGER NOT NULL,
+                feedback TEXT NOT NULL, feedback_sha TEXT NOT NULL,
+                PRIMARY KEY(identity_sha,attempt))""")
 
     def load(self,identity):
         key=sha(canonical(identity))
@@ -103,6 +108,22 @@ class _AcceptedPlanning:
                 or not isinstance(body.get('proposal'),dict) or not isinstance(body.get('focus'),str)):
             raise ValueError('Saved accepted video stage evidence changed')
         return body
+
+    def rejected(self,identity):
+        key=sha(canonical(identity))
+        with closing(sqlite3.connect(self.path)) as db:
+            row=db.execute('SELECT attempt,feedback,feedback_sha FROM rejected_video_stage_v1 WHERE identity_sha=? ORDER BY attempt DESC LIMIT 1',(key,)).fetchone()
+        if row is None:return 0,''
+        attempt,feedback,digest=row
+        if type(attempt) is not int or attempt<1 or sha(canonical([key,attempt,feedback]))!=digest:
+            raise ValueError('Saved video rejection evidence changed')
+        return attempt,feedback
+
+    def reject(self,identity,attempt,feedback):
+        key=sha(canonical(identity))
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute('INSERT INTO rejected_video_stage_v1 VALUES(?,?,?,?)',
+                       (key,attempt,feedback,sha(canonical([key,attempt,feedback]))))
 
     def save(self,identity,candidate,proposal,focus,review):
         body={'identity':identity,'candidate':candidate,'proposal':proposal,'focus':focus,'review':review}
@@ -133,71 +154,95 @@ def create_plan(client,council,request,*,review,cancelled=None,stage=None):
 
 def _create_plan(client,council,request,*,review,cancelled,stage,journal):
     source=binding(request); original=request['prompt']
-    pending=None
+    from .specification_guard import SpecificationRejected
     from .chat_action_router import is_video_production_request,allows_video_stock
     source_policy=('Use generate for local images; do not select stock or either without an explicit request for online images. '
         if is_video_production_request(original) and not allows_video_stock(original) else '')
     def check():
         if cancelled and cancelled():raise ValueError('Video planning cancelled')
-    def approve(value,focus):
-        nonlocal pending
-        check()
-        identity,candidate,saved=pending
-        if saved is not None:
-            if saved['proposal']!=value or saved['focus']!=focus:
-                raise ValueError('Saved video review no longer matches the validated proposal')
-            if stage:stage('Reuse accepted '+focus)
-        else:
-            result=review(value,focus)
-            if not isinstance(result,dict) or result.get('accepted') is not True:
-                raise ValueError('Sentinel did not accept video draft against the brief')
-            # Persist the actual accepted verdict before any following stage.
-            if journal:journal.save(identity,candidate,value,focus,result)
-        pending=None
-        check()
-    def ask(role,prompt,key,tokens):
-        nonlocal pending
+    def accepted_stage(role,prompt,key,tokens,validate,proposal_for,focus):
         check()
         if len(prompt)>7500:raise ValueError('Video planning input exceeds local context budget')
+        # Keep the accepted identity compatible with earlier checkpoints.
         identity={'schema':'video-accepted-stage-v1','source':source,'role':role,
                   'key':key,'prompt_sha':sha(prompt),'tokens':tokens}
         saved=journal.load(identity) if journal else None
         if saved is not None:
-            candidate=saved['candidate']
-        else:
-            reply=council._run(client,role=role,session='video-'+str(source['request_id']),
-                                evidence_sha=sha(canonical([source,key,prompt])),prompt=prompt,stage=stage,max_tokens=tokens)
+            candidate=validate(saved['candidate'])
+            if saved['proposal']!=proposal_for(candidate) or saved['focus']!=focus:
+                raise ValueError('Saved video review no longer matches the validated proposal')
+            if stage:stage('Reuse accepted '+focus)
             check()
-            candidate=obj(reply)
-        pending=(identity,candidate,saved)
-        return candidate
+            return candidate
+        attempt,feedback=journal.rejected(identity) if journal else (0,'')
+        # Bound consecutive failed proposals, not productive pages or project
+        # lifetime. A later explicit retry starts from the saved correction.
+        for _ in range(CORRECTIONS_PER_STAGE+1):
+            check()
+            instruction=prompt
+            evidence=sha(canonical([source,key,prompt]))
+            if attempt:
+                correction='\\nCORRECT THE PREVIOUS REJECTED RESPONSE. Preserve every original requirement and return the required JSON. Feedback: '
+                room=7500-len(prompt)-len(correction)
+                if room<1:raise ValueError('Video correction cannot fit the exact local context')
+                instruction+=correction+feedback[:room]
+                evidence=sha(canonical([source,key,prompt,'correction',attempt,feedback]))
+                if stage:stage('Correct '+focus+' (attempt '+str(attempt+1)+')')
+            # Transport/resource failures are not malformed candidates.
+            reply=council._run(client,role=role,session='video-'+str(source['request_id']),
+                                evidence_sha=evidence,prompt=instruction,stage=stage,max_tokens=tokens)
+            check()
+            try:
+                candidate=validate(obj(reply))
+            except (ValueError,StageError) as error:
+                feedback='Invalid structured proposal: '+str(error)[:700]
+            else:
+                proposal=proposal_for(candidate)
+                try:
+                    result=review(proposal,focus)
+                except SpecificationRejected as error:
+                    feedback='Sentinel rejected proposal: '+str(error)[:700]
+                else:
+                    if isinstance(result,dict) and result.get('accepted') is True:
+                        if journal:journal.save(identity,candidate,proposal,focus,result)
+                        check()
+                        return candidate
+                    feedback='Sentinel did not accept proposal: '+str(result.get('reason','No accepted verdict') if isinstance(result,dict) else 'No accepted verdict')[:700]
+            check()
+            attempt+=1
+            if journal:journal.reject(identity,attempt,feedback)
+        raise ValueError(f'{focus}: consecutive invalid or rejected proposals; accepted work retained for retry. {feedback}')
     long_target=requested_seconds(original)
     import math
     count=math.ceil(long_target/SCENE_SECONDS) if long_target else None
     page_size=min(count,PAGE_SCENES) if count else None
-    draft=outline(ask('JANUS_VIDEO_OUTLINE',
+    def first_page(candidate):
+        draft=outline(candidate)
+        if long_target and (draft['target_seconds']!=long_target or len(draft['scenes'])!=page_size):
+            raise ValueError('First storyboard page does not match the requested long-video duration and scene count')
+        return draft
+    draft=accepted_stage('JANUS_VIDEO_OUTLINE',
         'Create a storyboard outline for the exact video brief below. No rendering or factual research has happened. '
         'Preserve stated language, target duration, aspect, audience and visual style. If unspecified use a 60 second 16:9 draft. '+
         (f'Exact target_seconds={long_target}; return only the first {page_size} scene outlines of {count} total. Subsequent pages will continue the same story. ' if long_target else 'For a short draft use 1–8 scenes. Do not silently change a requested duration. ')+
         'Return ONLY JSON with title, audience, language, style, aspect, target_seconds (integer), scenes (list of objects each with title and intent). '
         'Keep scene titles and intents short; do not include source URLs or unsupported factual claims.\nEXACT USER BRIEF:\n'+original,
-        'outline',640))
-    if long_target:
-        if draft['target_seconds']!=long_target or len(draft['scenes'])!=page_size:
-            raise ValueError('First storyboard page does not match the requested long-video duration and scene count')
-    approve(draft,'Video production outline')
+        'outline',640,first_page,lambda value:value,'Video production outline')
     if long_target:
         header={k:v for k,v in draft.items() if k!='scenes'}
         while len(draft['scenes'])<count:
             offset=len(draft['scenes']);size=min(PAGE_SCENES,count-offset)
             check()
-            page=ask('JANUS_VIDEO_OUTLINE',
+            def validate_page(page):
+                if set(page)!={'scenes'} or not isinstance(page['scenes'],list) or len(page['scenes'])!=size:
+                    raise ValueError('Incomplete long-video storyboard page')
+                outline({**header,'scenes':page['scenes']})
+                return page
+            page=accepted_stage('JANUS_VIDEO_OUTLINE',
                 f'Continue the same long-form storyboard. Return ONLY JSON with scenes: exactly {size} objects each with title and intent for scenes {offset+1}–{offset+size} of {count}. Each scene is approximately {SCENE_SECONDS} seconds. Build a coherent, nonrepetitive progression toward the brief; do not restart or summarize the earlier scenes.\nBRIEF:\n'+original+'\nVIDEO:\n'+canonical(header)+'\nRECENT SCENES:\n'+canonical(draft['scenes'][-PAGE_SCENES:]),
-                ['outline-page',offset,sha(canonical(draft))],1000)
-            if set(page)!={'scenes'} or not isinstance(page['scenes'],list) or len(page['scenes'])!=size:
-                raise ValueError('Incomplete long-video storyboard page')
-            outline({**header,'scenes':page['scenes']})
-            approve({'outline':header,'first_scene':offset+1,'scenes':page['scenes']},f'Video storyboard page beginning at scene {offset+1}')
+                ['outline-page',offset,sha(canonical(draft))],1000,validate_page,
+                lambda page:{'outline':header,'first_scene':offset+1,'scenes':page['scenes']},
+                f'Video storyboard page beginning at scene {offset+1}')
             draft['scenes'].extend(page['scenes'])
     scripts=[]
     outline_sha=sha(canonical(draft))
@@ -214,8 +259,9 @@ def _create_plan(client,council,request,*,review,cancelled,stage,journal):
                 'research_needed (list of unresolved claims or empty list). No markdown.\n'
                 'EXACT USER BRIEF:\n'+original+'\nSTORYBOARD:\n'+canonical(context)
                 +'\nSCENE '+str(number)+': '+canonical(entry)+'\nPREVIOUS NARRATION END:\n'+previous)
-        script=scene_script(ask('JANUS_VIDEO_SCENE',prompt,['scene',number,outline_sha,prefix_sha],640))
-        approve({'scene':number,'outline':entry,'script':script},f'Video scene {number} narration and imagery')
+        script=accepted_stage('JANUS_VIDEO_SCENE',prompt,['scene',number,outline_sha,prefix_sha],640,
+            scene_script,lambda value:{'scene':number,'outline':entry,'script':value},
+            f'Video scene {number} narration and imagery')
         scripts.append({'scene':number,**script})
         prefix_sha=sha(canonical([prefix_sha,scripts[-1]]))
     check()

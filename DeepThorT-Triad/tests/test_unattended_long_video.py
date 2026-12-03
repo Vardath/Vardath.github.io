@@ -256,6 +256,66 @@ class LongWorkTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'evidence changed'):
                 create_plan(None,Council(),request,review=no_review)
 
+    def test_rejected_video_stage_corrects_without_repeating_accepted_work(self):
+        import json
+        from deepthort_local.specification_guard import SpecificationRejected
+        request,template=scenario()
+        request['prompt']='/video Produce a 6-minute narrated documentary'
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);calls=[];reviews=[]
+            class Council:
+                db_path=root/'council.sqlite3'
+                def _run(self,client,**kw):
+                    prompt=kw['prompt'];calls.append((kw['evidence_sha'],prompt))
+                    if kw['role']=='JANUS_VIDEO_OUTLINE':
+                        if 'Continue the same long-form' in prompt:
+                            if 'CORRECT THE PREVIOUS' not in prompt:return '{"scenes":[]}'
+                            return json.dumps({'scenes':[{'title':'Later '+str(i),'intent':'Continue'} for i in range(2)]})
+                        return json.dumps({**template['outline'],'target_seconds':360,
+                            'scenes':[{'title':'Start '+str(i),'intent':'Start'} for i in range(6)]})
+                    return json.dumps({k:v for k,v in template['scripts'][0].items() if k!='scene'})
+            def review(value,focus):
+                reviews.append(focus)
+                if focus=='Video scene 1 narration and imagery' and reviews.count(focus)==1:
+                    raise SpecificationRejected('Use the original scene intent')
+                return {'accepted':True}
+            result=create_plan(None,Council(),request,review=review)
+            self.assertEqual(len(result['scripts']),8)
+            self.assertEqual(len(calls),12);self.assertEqual(len(set(k for k,_ in calls)),12)
+            self.assertEqual(reviews.count('Video production outline'),1)
+            self.assertEqual(reviews.count('Video scene 1 narration and imagery'),2)
+            self.assertTrue(any('Incomplete long-video storyboard page' in q for _,q in calls))
+            self.assertTrue(any('Use the original scene intent' in q for _,q in calls))
+            self.assertEqual(create_plan(None,Council(),request,review=lambda *a:self.fail('Repeated accepted review')),result)
+            self.assertEqual(len(calls),12)
+
+    def test_stalled_video_stage_retains_correction_identity_across_retry(self):
+        import json
+        from deepthort_local.video_planning import CORRECTIONS_PER_STAGE
+        request,template=scenario()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);calls=[];bad=[True]
+            class Council:
+                db_path=root/'council.sqlite3'
+                def _run(self,client,**kw):
+                    calls.append((kw['role'],kw['evidence_sha'],kw['prompt']))
+                    if kw['role']=='JANUS_VIDEO_OUTLINE':return json.dumps(template['outline'])
+                    if bad[0]:return 'not JSON'
+                    return json.dumps({k:v for k,v in template['scripts'][0].items() if k!='scene'})
+            reviews=[]
+            def review(value,focus):reviews.append(focus);return {'accepted':True}
+            with self.assertRaisesRegex(ValueError,'accepted work retained'):
+                create_plan(None,Council(),request,review=review)
+            self.assertEqual(len(calls),CORRECTIONS_PER_STAGE+2)
+            self.assertEqual(reviews,['Video production outline'])
+            old={key for _,key,_ in calls}
+            bad[0]=False
+            result=create_plan(None,Council(),request,review=review)
+            self.assertEqual(len(result['scripts']),3)
+            self.assertTrue(all(key not in old for _,key,_ in calls[CORRECTIONS_PER_STAGE+2:]))
+            self.assertEqual(reviews.count('Video production outline'),1)
+            self.assertTrue('CORRECT THE PREVIOUS' in calls[CORRECTIONS_PER_STAGE+2][2])
+
     def test_concat_absolute_boundaries_do_not_accumulate_rounding(self):
         from decimal import Decimal
         rows=[{'scene':i+1,'start_frame':i,'end_frame':i+1} for i in range(864)]
