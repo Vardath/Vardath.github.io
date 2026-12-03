@@ -55,13 +55,16 @@ PR #596 exact head f5fc6d6d78293e58bd0e1c4693891fdbde6eae76 run 47201123869 scop
 ### N10-U03 proven open lease verification correction
 PR #597 head bb815186bf5df4a0090963339981478caff731e0 run 47201713161 scope passed; source and native Windows component regressions failed solely at test_cycle_or_running_lease_cannot_resume: changed error text no longer matched the existing 'not idle' assertion. New real retained-source startup recovery regression passed on both platforms. Restore ordinary recovery's original error message; retain distinct startup mismatch diagnostic. No assertion removed, no recovery boundary relaxed. Corrected head requires green before merge.
 
+### N10-U03 proven open lease verified; completed committing assignment candidate
+PR #597 corrected exact head 2e4c16ee2a8748a48ae0727dea2a13297ed1bde3 run 47202084030 scope/source/native Windows green; squash merged d136f3b1a5bcfe29bbd1313c20f8bf4fae1e5ba9 exact tree 83201cda50efb6866861e8c14aaa5508f9818897. Extend same startup reconciliation only for the sole committing assignment attached to the exact proven source write lease. Require latest assignment, sealed contract, graph identity, candidate digest, actual source, grant file-saved event and complete checkpoint; reject other committing assignments and merely reviewed work. Reuse existing ProjectAssignments.saved and graph finish methods, with restart-safe order: second interruption after assignment saved remains recoverable. No filesystem mutation or runtime pass claim. Actual persisted assignment/lease fixture with missing checkpoint and mismatched candidate, second interruption, successful queue projection and no duplicate work. Existing focused interrupted-build mapping, no interface acceptance. Remaining U03 interrupted test/repair cycles with proven results, workflow/media recovery and explicit model stop/relaunch/reboot. No resource/model/account/installer changes. Candidate pending verification.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
 |---|---|---|---|
 | 1 | N10-U01 | Green, merged | PR #587 run 47103455770, all three checks passed; merged 7d79ba22823be80287306a2e7920445f0d976927. |
 | 2 | N10-U02 | Green, merged | PR #592 run 47126079220 all green; merged 9f90ab8c6989eaa71c090dc86bbec1eafb4b2e89. Remaining general timeout audit N10-U08. |
-| 3 | N10-U03 | Shutdown, pause, grant lifetime and saved-stage projection merged; proven open lease candidate | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
+| 3 | N10-U03 | Shutdown, pause, grant lifetime, saved-stage projection and proven open lease merged; committing assignment candidate | Existing durable task recovery on app/Windows restart, preserve original requirements, approval and accepted checkpoints; avoid duplicate effects. |
 | 4 | N10-U04 | Partial, queued | Long-form planning/narration/asset stage continuation, actual requested versus measured duration, durable resume and bounded repair. |
 | 5 | N10-U05 | Partial, queued | Long render assembly and necessary streaming long-video editing paths, exact A/V boundaries, disk pressure, interruption fixtures. |
 | 6 | N10-U06 | Queued | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |
