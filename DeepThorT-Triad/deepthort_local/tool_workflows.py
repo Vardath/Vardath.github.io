@@ -152,7 +152,7 @@ class ToolWorkflows:
             require_output(manifest['mixed_task'],manifest)
         if manifest.get('recovery'):
             from .workflow_recovery import verify_recovery
-            verify_recovery(self,manifest['recovery'],manifest['project'])
+            verify_recovery(self,manifest['recovery'],manifest['project'],require_progress=True)
         with self.janus.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             if manifest.get('recovery'):

@@ -89,6 +89,45 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(w.blocked_recovery_candidates(root),[])
             with self.assertRaises(ValueError):w.approve(continuation,user_approved=True)
 
+    def test_recovery_can_exceed_three_distinct_attempts_but_not_repeat_failure(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve();j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j);r=Recipes(root)
+            parent=w.approve(freeze(r,root,[{'recipe_id':1,'input':''},{'recipe_id':2,'input':'out1.json'}]),user_approved=True)
+            w.tick();a=j.claim_next_action()
+            (root/'out1.json').write_text('{"x":1}')
+            log=root/'first.log';log.write_text('ok')
+            j.update_action(a['id'],'succeeded',detail='ok',returncode=0,output_file=str(log))
+            self.assertIn('checked',w.tick())
+            w.tick();a=j.claim_next_action()
+            j.update_action(a['id'],'failed',detail='conversion failed',returncode=1)
+            self.assertIn('blocked',w.tick())
+            snapshot=recovery_snapshot(w,parent)
+            self.assertEqual(snapshot['depth'],1)
+            for recipe_id in range(3,9):
+                continuation=freeze(r,root,[{'recipe_id':recipe_id,'input':'out1.json'}],continuation=True)
+                continuation['recovery']=snapshot
+                ident=w.approve(continuation,user_approved=True)
+                self.assertIn('queued',w.tick());a=j.claim_next_action()
+                self.assertIsNotNone(a)
+                j.update_action(a['id'],'failed',detail='conversion failed',returncode=1)
+                self.assertIn('blocked',w.tick())
+                j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j)
+                snapshot=recovery_snapshot(w,ident)
+                self.assertEqual(snapshot['depth'],recipe_id-1)
+                self.assertTrue(verify_recovery(w,snapshot,str(root)))
+            previous=snapshot
+            continuation=freeze(r,root,[{'recipe_id':3,'input':'out1.json'}],continuation=True)
+            continuation['recovery']=snapshot
+            ident=w.approve(continuation,user_approved=True)
+            self.assertIn('queued',w.tick());a=j.claim_next_action()
+            j.update_action(a['id'],'failed',detail='conversion failed',returncode=1)
+            self.assertIn('blocked',w.tick())
+            with self.assertRaisesRegex(ValueError,'repeated without a new checked stage'):
+                recovery_snapshot(w,ident)
+            self.assertTrue(verify_recovery(w,previous,str(root)))
+            (root/'out1.json').write_text('{"x":2}')
+            with self.assertRaises(ValueError):verify_recovery(w,previous,str(root))
+
     def test_single_stage_allowed_only_for_continuation(self):
         recipes=[{'recipe_id':1,'input_required':True,'output':'new.json'}]
         answer=json.dumps({'stages':[{'recipe_id':1,'input':'checked.json'}],'missing':[]})

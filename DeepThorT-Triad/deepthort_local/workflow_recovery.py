@@ -11,19 +11,9 @@ from .workspace import safe_target
 from .tool_workflows import digest
 
 
-def recovery_snapshot(workflows,ident):
-    run=workflows.get(ident)
-    if not run or run['state']!='blocked':
-        raise ValueError('Only a blocked workflow can be recovered')
-    manifest=json.loads(run['manifest'])
-    if digest(manifest)!=run['manifest_sha'] or manifest['project']!=run['project']:
-        raise ValueError('Original workflow manifest changed')
-    # A second failure must retain all ancestor evidence, not just the
-    # immediate successful prefix. The ancestry is bounded and checked below.
-    inherited=manifest.get('recovery')
-    if inherited:
-        verify_recovery(workflows,inherited,run['project'])
-        if inherited['depth']>=3:raise ValueError('Recovery depth limit reached; inspect manually')
+def _local_snapshot(workflows,run,manifest,depth):
+    """Recheck one immutable ancestor, independently of its parent."""
+    ident=run['id']
     rows=workflows.stages(ident)
     stages=manifest['stages']
     if len(rows)!=len(stages):raise ValueError('Workflow stages changed')
@@ -65,18 +55,89 @@ def recovery_snapshot(workflows,ident):
                 else:failure['partial_output_present']=target.exists() or target.is_symlink()
     if failure is None:raise ValueError('No incomplete workflow stage')
     return {'workflow_id':ident,'manifest_sha':run['manifest_sha'],
-            'depth':1+(inherited['depth'] if inherited else 0),
+            'depth':depth,
             'specification':manifest.get('specification'),'prefix':prefix,
             'remaining':remaining,'failure':failure}
 
 
-def verify_recovery(workflows,binding,project):
-    if not isinstance(binding,dict) or not 1<=binding.get('depth',0)<=3:
+def _binding_identity(binding):
+    if (not isinstance(binding,dict) or type(binding.get('workflow_id')) is not int
+        or binding['workflow_id']<1 or type(binding.get('depth')) is not int or binding['depth']<1):
         raise ValueError('Invalid recovery binding')
-    run=workflows.get(binding['workflow_id'])
-    if not run or run['project']!=project:raise ValueError('Recovery belongs to another project')
-    if recovery_snapshot(workflows,binding['workflow_id'])!=binding:
-        raise ValueError('Recovery evidence changed; replan instead of replaying')
+    return binding['workflow_id'],binding['depth']
+
+
+def _ancestry(workflows,ident,project,expected=None):
+    """Walk earlier immutable workflow IDs, with no recursion or depth quota.
+
+    Each edge binds the exact parent snapshot. Strictly decreasing IDs and
+    exact depth progression reject cycles, skipped ancestors and forged depth.
+    """
+    while True:
+        run=workflows.get(ident)
+        if not run or run['state']!='blocked' or run['project']!=project:
+            raise ValueError('Recovery ancestor is not a blocked workflow in this project')
+        manifest=json.loads(run['manifest'])
+        if digest(manifest)!=run['manifest_sha'] or manifest['project']!=project:
+            raise ValueError('Original workflow manifest changed')
+        inherited=manifest.get('recovery')
+        parent=None
+        depth=1
+        if inherited is not None:
+            parent,parent_depth=_binding_identity(inherited)
+            if parent>=ident:raise ValueError('Recovery ancestry is cyclic or out of order')
+            depth=parent_depth+1
+        current=_local_snapshot(workflows,run,manifest,depth)
+        if expected is not None and current!=expected:
+            raise ValueError('Recovery evidence changed; replan instead of replaying')
+        yield current,manifest
+        if parent is None:return
+        ident,expected=parent,inherited
+
+
+def _failure_identity(snapshot,manifest):
+    """Compare exact failed operation and observed outcome, not attempt count."""
+    failure=snapshot['failure']
+    if failure['status']!='failed' or type(failure['returncode']) is not int:
+        return None
+    stage=manifest['stages'][failure['ordinal']-1]
+    # Recipe labels and IDs are not evidence of a changed operation.
+    return digest({'argv':stage['argv'],'guards':stage['guards'],
+                   'input':stage['input'],'output':stage['output'],
+                   'returncode':failure['returncode'],
+                   'log_sha256':failure.get('log_sha256'),
+                   'partial_output_present':failure['partial_output_present']})
+
+
+def _checked_chain(workflows,ident,project,expected=None,*,require_progress=False):
+    newest=None
+    failure=None
+    compare=False
+    repeated=False
+    for snapshot,manifest in _ancestry(workflows,ident,project,expected):
+        if newest is None:
+            newest=snapshot
+            if require_progress and not snapshot['prefix']:
+                failure=_failure_identity(snapshot,manifest)
+                compare=failure is not None
+        elif compare:
+            if _failure_identity(snapshot,manifest)==failure:repeated=True
+            # An accepted new stage is a real progress boundary.
+            if snapshot['prefix']:compare=False
+    if repeated:
+        raise ValueError('Same failed operation and evidence repeated without a new checked stage; investigate a different approach')
+    return newest
+
+
+def recovery_snapshot(workflows,ident):
+    run=workflows.get(ident)
+    if not run:raise ValueError('Missing recovery workflow')
+    return _checked_chain(workflows,ident,run['project'],require_progress=True)
+
+
+def verify_recovery(workflows,binding,project,*,require_progress=False):
+    ident,_=_binding_identity(binding)
+    _checked_chain(workflows,ident,project,binding,require_progress=require_progress)
     return True
 
 
