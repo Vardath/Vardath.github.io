@@ -139,6 +139,25 @@ def scene_command(exe,n,width,height,count):
             '-an','-c:v','libx264','-preset','ultrafast','-crf','22','-pix_fmt','yuv420p','-threads','2',
             '-map_metadata','-1',f'clip-{n:02d}.mp4']
 
+def concat_manifest(rows):
+    """Exact accumulated frame boundaries, expressed in FFmpeg microseconds.
+
+    Rounding absolute boundaries (not each duration independently) prevents
+    fractional-frame rounding from accumulating over hundreds of clips.
+    """
+    lines=[]
+    previous=0
+    for row in rows:
+        n=row['scene']
+        start=(row['start_frame']*1000000+FPS//2)//FPS
+        end=(row['end_frame']*1000000+FPS//2)//FPS
+        if start!=previous or end<=start:raise ValueError('Noncontiguous render frame timeline')
+        seconds,micros=divmod(end-start,1000000)
+        lines.extend([f"file 'scene-{n:02d}/clip.mp4'",f'duration {seconds}.{micros:06d}'])
+        previous=end
+    return '\n'.join(lines)+'\n'
+
+
 def probe_video(exes,folder,width,height,samples,frames,runner,cancelled):
     ffmpeg,ffprobe=exes
     raw=runner([ffprobe,'-v','error','-protocol_whitelist','file','-count_frames','-show_streams','-show_format','-of','json','video.mp4'],folder,cancelled,180)
@@ -200,6 +219,13 @@ def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,ca
                 raise ValueError('Existing render changed; new output or repair required')
             return saved,dest
         work.mkdir(exist_ok=True)
+        # A hard process exit may leave an incomplete temporary directory.
+        # Only our own uniquely named scratch trees are discarded, never
+        # scene checkpoints or published files. The OS lock excludes peers.
+        from .source_security import linked
+        for partial in work.iterdir():
+            if re.fullmatch(r'\.(?:scene|assembly)-[a-z0-9_]{8}',partial.name) and partial.is_dir() and not linked(partial):
+                shutil.rmtree(partial)
         ffmpeg,ffprobe=exes
         for row in rows:
             stop(cancelled)
@@ -245,7 +271,7 @@ def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,ca
             # The concat list lives next to its relative safe scene paths.
             clip_list=work/'clips.txt'
             if clip_list.is_symlink():raise ValueError('Linked render concat list')
-            clip_list.write_text(''.join(f"file 'scene-{r['scene']:02d}/clip.mp4'\\n" for r in rows),encoding='ascii')
+            clip_list.write_text(concat_manifest(rows),encoding='ascii')
             if stage:stage('Mux measured narration and scene video')
             runner([ffmpeg,'-hide_banner','-loglevel','error','-nostdin','-n','-protocol_whitelist','file',
                     '-f','concat','-safe','1','-i',str(clip_list.resolve()),'-protocol_whitelist','file',

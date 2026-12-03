@@ -44,7 +44,24 @@ def exercise(native=False,cancelled=None):
         _,audio_manifest=narrate(root/'audio',request,plan,backend=WindowsSpeech() if native else FixtureVoice(),cancelled=cancelled)
         for n in (1,2):assign(root/'visuals',request,plan,n,'provided',provided=image,normalizer=decoder,cancelled=cancelled)
         kw={'exes':exes,'cancelled':cancelled}
-        if not native:kw['runner']=fixture_runner
+        if not native:
+            kw['runner']=fixture_runner
+            # Interrupt after the first independently encoded scene. Resume
+            # must reuse that exact checkpoint instead of encoding it again.
+            calls=[]
+            def interrupted(argv,folder,cancelled=None,seconds=120):
+                if argv[-1]=='clip-02.mp4':raise RuntimeError('fixture interruption')
+                calls.append(argv[-1])
+                return fixture_runner(argv,folder,cancelled,seconds)
+            try:render(root/'renders',request,plan,audio_manifest.parent,root/'visuals',**{**kw,'runner':interrupted})
+            except RuntimeError as error:
+                if str(error)!='fixture interruption':raise
+            else:raise ValueError('Render interruption fixture did not interrupt')
+            if calls!=['clip-01.mp4']:raise ValueError('First scene was not completed before interruption')
+            def resumed(argv,folder,cancelled=None,seconds=120):
+                if argv[-1]=='clip-01.mp4':raise ValueError('Completed scene was unnecessarily re-encoded')
+                return fixture_runner(argv,folder,cancelled,seconds)
+            kw['runner']=resumed
         result,folder=render(root/'renders',request,plan,audio_manifest.parent,root/'visuals',**kw)
         v=result['verification']
         if (not v['full_decode'] or v['width']!=1920 or v['height']!=1080 or v['fps']!=24

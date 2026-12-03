@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from deepthort_local.unattended_work import ActivityWatch,INFERENCE_SECONDS,QUEUE_SECONDS,CLIENT_SECONDS
 from deepthort_local.video_planning import requested_seconds,outline,save_plan,load_plan,binding,create_plan
-from deepthort_local.video_render import file_hash,stamp
+from deepthort_local.video_render import file_hash,stamp,concat_manifest
 from deepthort_local.visual_probe import scenario
 
 class LongWorkTests(unittest.TestCase):
@@ -59,6 +59,17 @@ class LongWorkTests(unittest.TestCase):
         self.assertEqual(len(calls),10)
         self.assertEqual(len(reviews),10)
         self.assertTrue(all(len(p)<=7500 for p in calls))
+
+    def test_concat_absolute_boundaries_do_not_accumulate_rounding(self):
+        from decimal import Decimal
+        rows=[{'scene':i+1,'start_frame':i,'end_frame':i+1} for i in range(864)]
+        manifest=concat_manifest(rows)
+        durations=[Decimal(line.split()[1]) for line in manifest.splitlines() if line.startswith('duration ')]
+        self.assertEqual(len(durations),864)
+        self.assertEqual(sum(durations),Decimal(36))
+        self.assertEqual(manifest.splitlines()[0],"file 'scene-01/clip.mp4'")
+        with self.assertRaises(ValueError):
+            concat_manifest([{'scene':1,'start_frame':1,'end_frame':2}])
 
     def test_streamed_media_hash_not_small_file_cap(self):
         with tempfile.TemporaryDirectory() as tmp:
