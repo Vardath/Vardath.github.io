@@ -286,11 +286,16 @@ class Pool:
                     port=free_port();key=secrets.token_hex(32)
                     _,alive=trial.enter_context(child_server(command(role,port,key,candidate.context),
                         ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role=='memory'))
-                    deadline=time.monotonic()+STARTUP_SECONDS
-                    while time.monotonic()<deadline:
+                    # Model loading may take hours under the shared cap.
+                    # Use a renewable native activity window, not elapsed
+                    # time since process creation. Health requests remain bounded.
+                    from deepthort_local.unattended_work import ActivityWatch
+                    watch=ActivityWatch(alive,idle=STARTUP_SECONDS)
+                    while True:
                         if not self.ready and not all(c[3]() for c in self.children.values()):
                             raise RuntimeError('Existing resident worker stopped during cache admission')
                         if not alive():raise RuntimeError('Worker exited: '+alive.failure())
+                        watch.check('Native '+role+' startup')
                         try:
                             value=request(port,'/health',key)
                             actual_pid=value.get('pid')
@@ -303,7 +308,6 @@ class Pool:
                                 return port,key,actual_pid,alive
                         except (OSError,ValueError):pass
                         time.sleep(1)
-                    raise RuntimeError('Worker startup timed out: '+role)
             except (OSError,RuntimeError,ValueError) as error:
                 if candidate.context==BASE_CONTEXT or (not self.ready and not all(c[3]() for c in self.children.values())):
                     raise

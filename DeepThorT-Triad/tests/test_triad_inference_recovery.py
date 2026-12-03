@@ -34,6 +34,57 @@ class TriadInferenceRecovery(unittest.TestCase):
             self.assertNotIn('private prompt',text)
         self.assertEqual(native_error(RuntimeError('Native inference produced no text')),'empty_answer')
 
+    def test_native_startup_renews_on_activity_beyond_old_hour(self):
+        from contextlib import ExitStack,contextmanager
+        from pathlib import Path
+        from deepthort_local.unattended_work import ActivityWatch
+        from deepthort_local.kv_cache_policy import profile
+        p=make_pool()
+        clock=[0];cleaned=[];health_calls=[]
+        class Child:
+            def __call__(self):return True
+            def activity(self):return (clock[0],0,0)
+            def member(self,pid):return pid==44
+        @contextmanager
+        def child(*args,**kwargs):
+            try:yield 43,Child()
+            finally:cleaned.append(True)
+        candidate=profile('janus')
+        def health(*args,**kwargs):
+            health_calls.append(clock[0])
+            if clock[0]<7200:raise ConnectionRefusedError()
+            return {'status':'ok','role':'janus','backend':'native-openvino-ir-cpu',
+                    'pid':44,'context_tokens':candidate.context,'kv_blocks':candidate.blocks}
+        def advance(seconds):clock[0]+=600
+        with patch('triad_server.child_server',child),patch('triad_server.request',side_effect=health),patch('triad_server.time.sleep',side_effect=advance),patch('deepthort_local.unattended_work.ActivityWatch',side_effect=lambda alive,**kw:ActivityWatch(alive,clock=lambda:clock[0],interval=0,**kw)):
+            with ExitStack() as stack:
+                result=p.start_cached_worker(stack,None,Path('.'),'janus')
+                self.assertEqual(result[2],44)
+                self.assertGreater(clock[0],3600)
+                self.assertFalse(cleaned)
+                self.assertEqual(p.cache_profiles['janus'],candidate)
+        self.assertEqual(cleaned,[True])
+
+    def test_native_startup_stall_releases_trial_before_retry(self):
+        from contextlib import ExitStack,contextmanager
+        from pathlib import Path
+        from deepthort_local.unattended_work import ActivityWatch
+        p=make_pool();clock=[0];cleaned=[]
+        class Child:
+            def __call__(self):return True
+            def activity(self):return (0,0,0)
+        @contextmanager
+        def child(*args,**kwargs):
+            try:yield 43,Child()
+            finally:cleaned.append(True)
+        def advance(seconds):clock[0]+=600
+        with patch('triad_server.child_server',child),patch('triad_server.request',side_effect=ConnectionRefusedError()),patch('triad_server.time.sleep',side_effect=advance),patch('deepthort_local.unattended_work.ActivityWatch',side_effect=lambda alive,**kw:ActivityWatch(alive,clock=lambda:clock[0],interval=0,**kw)):
+            with ExitStack() as stack:
+                with self.assertRaisesRegex(TimeoutError,'no observed native CPU/I/O progress'):
+                    p.start_cached_worker(stack,None,Path('.'),'janus')
+                self.assertEqual(cleaned,[True])
+        self.assertGreaterEqual(clock[0],3600)
+
     def test_baseline_recovery_keeps_live_peers_and_strict_readiness(self):
         from contextlib import ExitStack
         p=make_pool()

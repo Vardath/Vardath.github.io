@@ -366,6 +366,18 @@ class VerificationScopeTests(unittest.TestCase):
             '            payload=json.dumps(body).encode','            payload=json.dumps(dict(body)).encode')))
         self.assertNotEqual(signature,scope.client_retry_signature(source+chr(10)+'UNRELATED=1'+chr(10)))
 
+    def test_native_startup_scope_preserves_other_broker_methods(self):
+        source=(Path(__file__).resolve().parents[2]/scope.BROKER_LIFETIME_PATH).read_text('utf-8')
+        signature=scope.broker_waiter_signature(source)
+        self.assertIsNotNone(signature)
+        altered=source.replace('selected=profile(role) if instance is not None else self.cache_profiles.get(role,profile(role))',
+                               'selected=profile(role)')
+        self.assertNotEqual(source,altered)
+        self.assertEqual(signature,scope.broker_waiter_signature(altered))
+        altered=source.replace("self.stage=message;print(message,flush=True)","self.stage=message")
+        self.assertNotEqual(source,altered)
+        self.assertNotEqual(signature,scope.broker_waiter_signature(altered))
+
     def test_disconnected_waiter_scope_has_exact_boundary(self):
         paths=[scope.BROKER_LIFETIME_PATH,scope.ROOT+'deepthort_local/role_inbox.py',
                scope.ROOT+'tests/test_triad_inference_recovery.py']
