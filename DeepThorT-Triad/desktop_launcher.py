@@ -8,19 +8,19 @@ import os
 import sys
 import traceback
 from pathlib import Path
-from deepthort_local.win_cpu_cap import run_capped,MAX_CPU_PERCENT,MAX_RAM_PERCENT
+from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
 from deepthort_local.flight_recorder import record, install_crash_hooks
-from deepthort_local.resource_policy import HIGH_RESERVE
+from deepthort_local.resource_policy import HIGH_RESERVE,DESKTOP_CPU_PERCENT
 
 if __name__ == '__main__':
     base = Path(__file__).resolve().parent
     install_crash_hooks(base / 'state', 'launcher')
-    record(base / 'state','launcher','launcher_started',cpu_cap=MAX_CPU_PERCENT,ram_cap=MAX_RAM_PERCENT)
+    record(base / 'state','launcher','launcher_started',cpu_cap=DESKTOP_CPU_PERCENT,ram_cap=MAX_RAM_PERCENT)
     def event(message):
         record(base/'state','launcher','resource_profile',detail=message)
     try:
         result = run_capped([sys.executable, str(base / 'desktop_app.py')],
-                            cwd=str(base), percent=MAX_CPU_PERCENT, ram_percent=MAX_RAM_PERCENT,
+                            cwd=str(base), percent=DESKTOP_CPU_PERCENT, ram_percent=MAX_RAM_PERCENT,
                             free_reserve_percent=HIGH_RESERVE,policy_event=event,
                             fixed_ram_ceiling=True)
     except BaseException:
@@ -35,7 +35,7 @@ if __name__ == '__main__':
         if os.name=='nt':
             try:
                 ctypes.windll.user32.MessageBoxW(0,
-                    'DeepThorT could not start within the High-only 85% CPU / 80% RAM-sized commit limits.\n\n'
+                    'DeepThorT could not start within the High-only 40% CPU / 80% RAM-sized commit limits.\n\n'
                     + details[-1250:] + '\n\nDetails: state\\launch-error.txt',
                     'DeepThorT - Startup Error',0x10)
             except Exception:

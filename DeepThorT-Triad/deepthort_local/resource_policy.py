@@ -6,6 +6,9 @@ MEDIUM_CPU=50
 MEDIUM_RAM=65
 MEDIUM_RESERVE=15
 HIGH_CPU=85
+# The installed desktop uses a fixed owner ceiling; legacy explicit diagnostics
+# retain their original profiles without controlling the desktop.
+DESKTOP_CPU_PERCENT=40
 HIGH_RAM=80
 HIGH_RESERVE=10
 
@@ -40,7 +43,7 @@ def admission_budget(cap,available,total,cpu_rate):
     if any(type(v) is not int for v in (cap,available,total,cpu_rate)) or not (
             0<cap<=total and 0<=available<=total and 0<cpu_rate<=HIGH_CPU*100):
         raise ValueError('Invalid supervised resource sample')
-    if cpu_rate<=MEDIUM_CPU*100:
+    if cpu_rate!=DESKTOP_CPU_PERCENT*100 and cpu_rate<=MEDIUM_CPU*100:
         return min(cap,total*HIGH_RAM//100),max(0,available-total*(MEDIUM_RESERVE-HIGH_RESERVE)//100),total
     return cap,available,total
 
@@ -55,7 +58,7 @@ def managed_slots(sample):
     # handled by the existing native memory-pressure path.
     slots=capacity(budget)
     if available>0:slots=max(1,slots)
-    return min(1,slots) if cpu_rate<=MEDIUM_CPU*100 else slots
+    return min(1,slots) if cpu_rate!=DESKTOP_CPU_PERCENT*100 and cpu_rate<=MEDIUM_CPU*100 else slots
 
 def game_library_path(path):
     """Conservative known game-library paths; not a universal game classifier."""

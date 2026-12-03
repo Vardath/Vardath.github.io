@@ -98,7 +98,7 @@ def exercise(health,pid,live_result,*,cancelled=lambda:False,ask=None):
             'evidence':evidence}
 
 
-def exercise_four(health,pid,ask,cancelled=lambda:False):
+def exercise_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
     """Exercise every production Memory worker despite an individual failure.
 
     Keep the ordinary logical role and round-robin dispatcher. Counter deltas
@@ -112,12 +112,12 @@ def exercise_four(health,pid,ask,cancelled=lambda:False):
         models=resident_roles(h,pid)
         row=h.get('memory_model',{})
         instances=row.get('instances',[])
-        if row.get('configured_instances')!=4 or row.get('resident_instances')!=4 or len(instances)!=4:
-            raise ValueError('Four production Memory instances are not resident')
-        if {r.get('instance') for r in instances}!={1,2,3,4}:
+        if row.get('configured_instances')!=count or row.get('resident_instances')!=count or len(instances)!=count:
+            raise ValueError('Configured production Memory instances are not resident')
+        if {r.get('instance') for r in instances}!=set(range(1,count+1)):
             raise ValueError('Invalid Memory instance identities')
         ids=[r.get('pid') for r in instances]
-        if (any(type(v) is not int or v<=0 for v in ids) or len(set(ids))!=4
+        if (any(type(v) is not int or v<=0 for v in ids) or len(set(ids))!=count
                 or set(ids)&{pid,*[m['pid'] for m in models.values()]}
                 or any(r.get('resident') is not True or
                     any(type(r.get(k)) is not int or r[k]<0 for k in ('attempted','completed','failed'))
@@ -136,8 +136,8 @@ def exercise_four(health,pid,ask,cancelled=lambda:False):
                 'per_instance_completed':{str(k):previous[k]['completed']-v['completed'] for k,v in before.items() if k in previous},
                 'correct_replies':sum(c['status']=='passed' for c in calls),
                 'recall_attempts':calls}
-    for turn in range(4):
-        if cancelled():return {'status':'cancelled','detail':'Four-Memory test cancelled','evidence':evidence()}
+    for turn in range(count):
+        if cancelled():return {'status':'cancelled','detail':'Memory pool test cancelled','evidence':evidence()}
         call={'turn':turn+1,'status':'failed'}
         try:
             raw=ask('memory',prompt,96)
@@ -170,12 +170,12 @@ def exercise_four(health,pid,ask,cancelled=lambda:False):
         return {'status':'inconclusive','detail':'Concurrent work or unmatched recall counters prevented unique attribution; individual outcomes retained','evidence':evidence()}
     passed=all(c['status']=='passed' for c in calls)
     return {'status':'passed' if passed else 'failed',
-            'detail':'All four distinct Memory workers were exercised through the ordinary broker; '+str(sum(c['status']=='passed' for c in calls))+'/4 exact recall replies passed.',
+            'detail':f'All {count} distinct Memory workers were exercised through the ordinary broker; '+str(sum(c['status']=='passed' for c in calls))+f'/{count} exact recall replies passed.',
             'evidence':evidence()}
 
 
-def exercise_parallel_four(health,pid,ask,cancelled=lambda:False):
-    """Four real ordinary broker requests; require measured four-way overlap.
+def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
+    """One ordinary broker request per instance; require measured full overlap.
 
     Distinct exact recall oracles, one completion per original PID, no changes
     to admission limits and no success when execution was only serial.
@@ -187,25 +187,25 @@ def exercise_parallel_four(health,pid,ask,cancelled=lambda:False):
     def snapshot():
         h=health();models=resident_roles(h,pid)
         row=h.get('memory_model',{});rs=row.get('instances',[])
-        if row.get('configured_instances')!=4 or row.get('resident_instances')!=4 or len(rs)!=4:
-            raise ValueError('Four Memory instances not resident')
-        if {r.get('instance') for r in rs}!={1,2,3,4}:
+        if row.get('configured_instances')!=count or row.get('resident_instances')!=count or len(rs)!=count:
+            raise ValueError('Configured Memory instances not resident')
+        if {r.get('instance') for r in rs}!=set(range(1,count+1)):
             raise ValueError('Invalid Memory identities')
         ids={r.get('pid') for r in rs}
-        if len(ids)!=4 or any(type(i) is not int or i<=0 for i in ids) or ids&{pid,*[v['pid'] for v in models.values()]}:
+        if len(ids)!=count or any(type(i) is not int or i<=0 for i in ids) or ids&{pid,*[v['pid'] for v in models.values()]}:
             raise ValueError('Invalid Memory PIDs')
         if any(not r.get('resident') or any(type(r.get(k)) is not int or r[k]<0 for k in ('attempted','completed','failed')) for r in rs):
             raise ValueError('Invalid Memory counters')
         return h,{r['pid']:r for r in rs}
     evidence={'maximum_observed_simultaneous':0,'calls':[]}
     def done(status,detail):return {'status':status,'detail':detail,'evidence':evidence}
-    if cancelled():return done('cancelled','Four-way Memory test cancelled')
+    if cancelled():return done('cancelled','Concurrent Memory test cancelled')
     try:
         initial,before=snapshot()
         if any(r.get('busy') for r in before.values()):
             return done('inconclusive','Memory pool busy before concurrent test')
     except (ValueError,TypeError,KeyError,OSError) as exc:return done('blocked',str(exc)[:200])
-    gate=threading.Barrier(4)
+    gate=threading.Barrier(count)
     cases=[('ship ownership','saved player ship becomes NPC','blue menu text'),
            ('trade prices','saved price differs from approved price','background music'),
            ('docking permission','denied unauthorized docking','icon color'),
@@ -221,8 +221,8 @@ def exercise_parallel_four(health,pid,ask,cancelled=lambda:False):
         try:return {'case':subject,'status':'passed' if set(parse_selection(ask('memory',prompt,96),{'N1','N2'}))=={correct} else 'failed'}
         except Exception as exc:return {'case':subject,'status':'failed','error':type(exc).__name__}
     identity_changed=False
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures=[executor.submit(task,i) for i in range(4)]
+    with ThreadPoolExecutor(max_workers=count) as executor:
+        futures=[executor.submit(task,i) for i in range(count)]
         while not all(f.done() for f in futures):
             try:
                 h,rows=snapshot()
@@ -245,6 +245,6 @@ def exercise_parallel_four(health,pid,ask,cancelled=lambda:False):
         return done('failed','One or more concurrent recall outputs failed the exact oracle')
     if any(d!=[1,1,0] for d in deltas.values()):
         return done('inconclusive','Could not attribute exactly one successful call to every original worker')
-    if evidence['maximum_observed_simultaneous']!=4:
-        return done('inconclusive','Four correct replies, but four-way simultaneous generation was not observed under current resource admission')
-    return done('passed','Four distinct native Memory processes generated simultaneously and all four exact recall oracles passed')
+    if evidence['maximum_observed_simultaneous']!=count:
+        return done('inconclusive','Correct replies, but full simultaneous generation was not observed under current resource admission')
+    return done('passed','All configured native Memory processes generated simultaneously and all exact recall oracles passed')

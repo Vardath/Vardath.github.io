@@ -67,7 +67,11 @@ class AutomaticResourceTests(unittest.TestCase):
             and isinstance(node.func,ast.Name) and node.func.id=='run_capped']
         self.assertEqual(len(launch),1)
         args={item.arg:ast.unparse(item.value) for item in launch[0].keywords}
-        self.assertEqual(args['percent'],'MAX_CPU_PERCENT')
+        self.assertEqual(args['percent'],'DESKTOP_CPU_PERCENT')
+        from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,admission_budget,managed_slots,GIB
+        self.assertEqual(DESKTOP_CPU_PERCENT,40)
+        self.assertEqual(admission_budget(32*GIB,20*GIB,40*GIB,4000),(32*GIB,20*GIB,40*GIB))
+        self.assertEqual(managed_slots((32*GIB,20*GIB,40*GIB,4000)),4)
         self.assertEqual(args['ram_percent'],'MAX_RAM_PERCENT')
         self.assertEqual(args['fixed_ram_ceiling'],'True')
         self.assertNotIn('cpu_policy',args)

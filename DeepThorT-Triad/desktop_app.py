@@ -1780,7 +1780,7 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.memory_observer_probe import exercise
             return exercise(cancelled=cancel.is_set)
         def memory_core_probe():
-            from deepthort_local.memory_core_probe import exercise, exercise_four, exercise_parallel_four
+            from deepthort_local.memory_core_probe import exercise, exercise_instances, exercise_parallel_instances
             from urllib.request import Request,build_opener,ProxyHandler
             from urllib.error import HTTPError
             from deepthort_local.triad_errors import http_failure
@@ -1795,14 +1795,14 @@ class DeepThorTDesktop(tk.Tk):
                 except HTTPError as error:raise http_failure(error) from None
                 if reply.get('model')!=MODEL_ID or reply.get('triad_role')!=role:raise ValueError('Wrong role response')
                 return reply['choices'][0]['message']['content']
-            four=exercise_four(health,expected_primary,ask,cancelled=cancel.is_set)
-            if four['status']!='passed':return four
-            parallel=exercise_parallel_four(health,expected_primary,ask,cancelled=cancel.is_set)
+            pair=exercise_instances(health,expected_primary,ask,cancelled=cancel.is_set)
+            if pair['status']!='passed':return pair
+            parallel=exercise_parallel_instances(health,expected_primary,ask,cancelled=cancel.is_set)
             result=exercise(health,expected_primary,observed.get('live_memory_result'),
                 cancelled=cancel.is_set,
                 ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask)
-            result.setdefault('evidence',{})['four_memory_instances']=four
-            result['evidence']['four_memory_concurrent']=parallel
+            result.setdefault('evidence',{})['two_memory_instances']=pair
+            result['evidence']['two_memory_concurrent']=parallel
             if result['status']=='passed' and parallel['status']!='passed':
                 result['status']=parallel['status'];result['detail']+=' '+parallel['detail']
             return result
@@ -2801,7 +2801,7 @@ class DeepThorTDesktop(tk.Tk):
         if not messagebox.askyesno('Install offline image generator',
             'Install CPU PyTorch, Diffusers and Stable Diffusion 1.5 model weights?\n\n'
             'This downloads several GB and can use substantial temporary disk space and memory. '
-            'Inference will run offline and CPU-only under the High-only 85% CPU / 80% RAM-sized commit limits.\n\n'
+            'Inference will run offline and CPU-only under the Fixed 40% CPU / 80% RAM-sized commit limits.\n\n'
             'It can be extremely slow and can fail if physical RAM usage exceeds the allowed budget.\n'
             'Approve this one-time installation?',parent=self):return
         self.tabs.select(4)
@@ -3556,10 +3556,10 @@ class DeepThorTDesktop(tk.Tk):
         rows=settings_policy_rows(self._project_policy,self._autonomy_policy,network)
         try:
             from deepthort_local.triad_job import verify_root_cap
-            from deepthort_local.resource_policy import admission_budget,MEDIUM_CPU
+            from deepthort_local.resource_policy import admission_budget,MEDIUM_CPU,DESKTOP_CPU_PERCENT
             cap,available,total,cpu=verify_root_cap(include_cpu=True)
             effective,_,_=admission_budget(cap,available,total,cpu)
-            profile='Medium' if cpu<=MEDIUM_CPU*100 else 'High'
+            profile='Fixed' if cpu==DESKTOP_CPU_PERCENT*100 else 'Medium' if cpu<=MEDIUM_CPU*100 else 'High'
             rows.extend([
                 ('live-resource',('Observed resource profile',profile+f' ({cpu/100:g}% CPU)','Confirmed Windows root Job Object limit')),
                 ('live-memory',('Root / cooperative commit budget',f'{cap/2**30:.1f} / {effective/2**30:.1f} GiB','Not current RAM use; no forced live eviction')),
@@ -5898,7 +5898,7 @@ class DeepThorTDesktop(tk.Tk):
         try:
             if not is_capped_windows_process():
                 raise QuietPlaytestError('Only available under the capped Windows DeepThorT.exe launcher. '
-                    'A Python development launch cannot guarantee the High-only 85% CPU / 80% RAM-sized commit limit.')
+                    'A Python development launch cannot guarantee the Fixed 40% CPU / 80% RAM-sized commit limit.')
             project=Path(self.project or '')
             exe=godot_executable(tools=getattr(self,'inventory',None))
             if not exe:
@@ -11167,8 +11167,8 @@ class DeepThorTDesktop(tk.Tk):
             self.recent_ai_logs=[]
             self.last_ai_error=''
             self.model_status.set('AI: loading…')
-            self._set_connection_status('AI loading under automatic CPU cap. Conversations stay separate from approved jobs.')
-            self._log('Starting three resident OpenVINO IR models, CPU-only, shared High-only 85% CPU and 80% RAM-sized commit cap.')
+            self._set_connection_status('AI loading under fixed 40% CPU cap. Conversations stay separate from approved jobs.')
+            self._log('Starting three resident OpenVINO IR models, CPU-only, shared Fixed 40% CPU and 80% RAM-sized commit cap.')
             process=self.node
             def output():
                 try:
@@ -11355,7 +11355,7 @@ class DeepThorTDesktop(tk.Tk):
               f"Current approved job: {('#'+str(active['id'])+' '+active['mode']+' ('+str(elapsed)+'s elapsed)') if active else 'none'}\n"
               f"Local tool PID: {tool.pid if tool else 'none'} | Installer PID: {install.pid if install else 'none'} | Media PID: {media.pid if media and media.poll() is None else 'none'}\n"
               f"Queue: {'paused' if self.queue_paused else 'running if model ready'}; pending: {counts.get('queued',0) if counts is not None else 'unavailable'}\n"
-              f"Supervision: High-only 85% aggregate CPU cap, 80% RAM-sized commit limit under DeepThorT.exe\n"
+              f"Supervision: Fixed 40% aggregate CPU cap, 80% RAM-sized commit limit under DeepThorT.exe\n"
               f"Reported resident model workers: {len(roles)} | "+', '.join(r+' PID '+str(pid) for r,pid in roles.items())+'\n'
               f'Council detail: {self._council_status()}\n'
               f"JANUS instructions: {len(self.instruction_inbox.list(str(self.project) if self.project else None,limit=100))} recent saved\n"
