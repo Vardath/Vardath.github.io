@@ -107,7 +107,7 @@ def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
     import json
     import sqlite3
     from .agent_contract import canonical_sha
-    from .project_assignments import sha
+    from .project_assignments import ProjectAssignments,sha
     with graphs._db() as db:
         candidates=db.execute("SELECT job_id,lease_id,kind,node,status FROM leases WHERE status='running' AND kind IN ('write','retain') ORDER BY rowid").fetchall()
     closed=[]
@@ -122,27 +122,43 @@ def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
             step=next(s for s in steps if f"file:{s['id']}"==lease[2])
             digest=receipt.get('reconciled',{}).get(step['id'])
             if not digest:continue
+            promote=None
             with graphs._db() as db:
                 graphs._assert_bound(db,job,steps)
-                # A write assignment must already have its host saved receipt.
-                # Do not promote a merely reviewed or committing candidate.
-                if db.execute("SELECT 1 FROM project_assignments_v43 WHERE job_id=? AND state='committing'",(ident,)).fetchone():continue
+                committing=db.execute("SELECT attempt,step_id FROM project_assignments_v43 WHERE job_id=? AND state='committing'",(ident,)).fetchall()
                 if lease[1]=='write':
-                    rows=db.execute("SELECT contract,contract_sha,candidate_sha FROM project_assignments_v43 WHERE job_id=? AND step_id=? AND state='saved' ORDER BY rowid DESC LIMIT 1",(ident,step['id'])).fetchall()
-                    if not rows:continue
-                    raw,seal,candidate=rows[0]
+                    # Only the latest assignment for this exact file is eligible.
+                    # The candidate must match the host's already persisted
+                    # source receipt, not just a proposed/reviewed response.
+                    row=db.execute("SELECT attempt,contract,contract_sha,candidate_sha,state FROM project_assignments_v43 WHERE job_id=? AND step_id=? ORDER BY rowid DESC LIMIT 1",(ident,step['id'])).fetchone()
+                    if not row:continue
+                    attempt,raw,seal,candidate,state=row
+                    if state not in ('saved','committing'):continue
+                    if committing and committing!=[(attempt,step['id'])]:continue
+                    if state=='committing' and committing!=[(attempt,step['id'])]:continue
                     contract=json.loads(raw)
+                    plan=db.execute('SELECT plan_sha256 FROM graphs WHERE job_id=?',(ident,)).fetchone()[0]
                     if (canonical_sha(contract)!=seal or candidate!=digest or
+                        contract.get('graph_sha256')!=plan or
                         contract.get('job_id')!=ident or contract.get('step_id')!=step['id'] or
                         contract.get('project')!=str(Path(job['project']).resolve()) or
                         contract.get('chat_id')!=job['chat_id'] or
                         contract.get('approval_key')!=job['approval_key'] or
                         contract.get('path')!=step['path'] or
                         contract.get('description_sha256')!=sha(step['description'])):continue
+                    grant=_active(Path(grants),job,steps,True)
+                    if not any(e.get('kind')=='file_saved_unverified' and e.get('path')==step['path'] and e.get('sha256')==digest for e in grant.get('events',[])):continue
+                    if state=='committing':promote=attempt
                 else:
+                    if committing:continue
                     grant=_active(Path(grants),job,steps,True)
                     if not any(e.get('kind')=='file_retained_unverified' and e.get('path')==step['path'] and e.get('sha256')==digest for e in grant.get('events',[])):continue
             if jobs.get(ident)!=job or jobs.steps(ident)!=steps:continue
+            if promote is not None:
+                # The same existing saved() validation used on normal writes.
+                # A further interruption after this receipt is safe: the next
+                # startup recognizes the saved assignment and still-open lease.
+                ProjectAssignments(graphs).saved(promote,ident,digest)
             graphs.finish_action(lease[0],ident,'saved')
             closed.append(ident)
         except (ValueError,OSError,KeyError,TypeError,StopIteration,sqlite3.Error):

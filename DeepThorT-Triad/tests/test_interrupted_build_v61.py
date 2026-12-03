@@ -174,6 +174,65 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertFalse((project/'b.py').exists())
         self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
 
+    def test_startup_recovers_completed_committing_assignment_without_rewrite(self):
+        import json
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.task_graph import TaskGraphStore
+        from deepthort_local.project_assignments import ProjectAssignments
+        from deepthort_local.project_assignment_probe import fixture_receipt
+        from deepthort_local.source_checkpoints import SourceCheckpoints
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        from deepthort_local.project_authority import issue_grant,authorize_file,record_file
+        from deepthort_local.workspace import apply_approved_file
+        from deepthort_local.interrupted_build import reconcile_startup_leases,resume_interrupted
+        root=self.root;project=root/'committing';project.mkdir()
+        jobs=JobStore(root/'jobs.sqlite3');graphs=TaskGraphStore(root/'graphs.sqlite3')
+        assignments=ProjectAssignments(graphs)
+        checkpoints=SourceCheckpoints(root/'checkpoints')
+        cycles=DevelopmentCycleStore(root/'cycles.sqlite3');grants=root/'grants'
+        original='Create exact approved module'
+        ident=jobs._record_approved_build(str(project),'chat',original,
+            [{'path':'a.py','description':'Create source module'}],'draft:1')
+        job=jobs.get(ident);steps=jobs.steps(ident);step=steps[0]
+        issue_grant(grants,job,steps);graphs.create(job,steps)
+        checkpoints.capture(job,steps,'approval_baseline',baseline=True)
+        jobs.change(ident,'running','inference',allowed=('queued',))
+        job=jobs.get(ident)
+        attempt,_=assignments.begin(job,steps,step,original,[],grants,enabled=True)
+        plan=json.dumps({'path':step['path'],'description':step['description']},ensure_ascii=False)
+        source='answer = 42'+chr(10)
+        assignments.review(attempt,'plan',plan,fixture_receipt(original,plan))
+        assignments.review(attempt,'code',source,fixture_receipt(original,source))
+        assignments.seal(attempt,source)
+        authority=authorize_file(grants,job,steps,step,enabled=True)
+        lease=graphs.begin_action(job,steps,'write',f"file:{step['id']}")
+        assignments.commit(attempt,job,steps,step,original,[],grants,source,lease,enabled=True)
+        apply_approved_file(project,step['path'],source,root/'backups',
+                           expected_existing_sha=authority['before_sha256'])
+        evidence=record_file(grants,job,steps,step,enabled=True)
+        graphs.record_artifact(job,steps,step,evidence['sha256'])
+        jobs=JobStore(jobs.path)
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
+        self.assertEqual(assignments.summary(ident)[0]['state'],'committing')
+        checkpoints.capture(job,steps,'artifact_saved')
+        with graphs._db() as db:
+            db.execute("UPDATE project_assignments_v43 SET candidate_sha=? WHERE attempt=?",('b'*64,attempt))
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
+        with graphs._db() as db:
+            db.execute("UPDATE project_assignments_v43 SET candidate_sha=? WHERE attempt=?",(evidence['sha256'],attempt))
+        # Simulate a second interruption after the recovered assignment is
+        # saved but before the existing lease is closed.
+        with patch.object(graphs,'finish_action',side_effect=OSError('interrupted fixture')):
+            self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
+        self.assertEqual(assignments.summary(ident)[0]['state'],'saved')
+        self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[ident])
+        self.assertEqual(graphs.interrupted()+assignments.recover(),[])
+        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        self.assertEqual(receipt['reconciled'],{step['id']:evidence['sha256']})
+        self.assertEqual(jobs.steps(ident)[0]['state'],'saved')
+        self.assertEqual((project/'a.py').read_bytes(),source.encode())
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+
     def test_startup_closes_proven_retained_source_lease_only(self):
         from deepthort_local.job_queue import JobStore
         from deepthort_local.task_graph import TaskGraphStore
