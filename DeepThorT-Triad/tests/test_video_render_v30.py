@@ -35,6 +35,53 @@ class VideoRenderTests(unittest.TestCase):
                 vr.native_runner(['fixture'],Path('.'))
             self.assertFalse(admit.call_args.kwargs['wait'])
 
+    def test_storage_admission_waits_without_elapsed_limit(self):
+        from types import SimpleNamespace
+        from deepthort_local.video_render import await_render_storage
+        from deepthort_local.disk_gate import STATE_RESERVE_BYTES
+        samples=[0];delays=[];notes=[]
+        extra=5*1024**3
+        required=STATE_RESERVE_BYTES+extra
+        def usage(path):
+            samples[0]+=1
+            return SimpleNamespace(total=100*1024**3,free=required if samples[0]>800 else required-1)
+        await_render_storage('.',extra_bytes=extra,wait=True,usage=usage,
+                             sleep=delays.append,notify=notes.append)
+        self.assertEqual(samples[0],801)
+        self.assertEqual(sum(delays),4000)
+        self.assertEqual(len(notes),1)
+        self.assertIn('completed scenes retained',notes[0])
+
+    def test_storage_admission_cancellation_and_real_capacity(self):
+        from types import SimpleNamespace
+        from deepthort_local.video_render import await_render_storage
+        from deepthort_local.disk_gate import STATE_RESERVE_BYTES
+        from unittest.mock import Mock
+        usage=Mock(return_value=SimpleNamespace(total=10*STATE_RESERVE_BYTES,free=0))
+        sleep=Mock()
+        with self.assertRaisesRegex(RuntimeError,'Insufficient render disk space'):
+            await_render_storage('.',usage=usage,sleep=sleep)
+        sleep.assert_not_called()
+        with self.assertRaisesRegex(RuntimeError,'exceeds volume capacity'):
+            await_render_storage('.',extra_bytes=10*STATE_RESERVE_BYTES,wait=True,usage=usage,sleep=sleep)
+        sleep.assert_not_called()
+        with self.assertRaisesRegex(ValueError,'cancelled'):
+            await_render_storage('.',lambda:sleep.call_count>=2,wait=True,usage=usage,sleep=sleep)
+        self.assertEqual(sleep.call_count,2)
+        with self.assertRaises(OSError):
+            await_render_storage('.',wait=True,usage=Mock(side_effect=OSError('missing volume')),sleep=sleep)
+
+    def test_assembly_forecast_scales_beyond_riff_size(self):
+        from deepthort_local.video_render import assembly_storage_bytes,RATE
+        samples=10*3600*RATE
+        clips=8*1024**3
+        required=assembly_storage_bytes(samples,clips)
+        self.assertGreater(required,4*1024**3)
+        self.assertGreaterEqual(required,4*samples+clips+10*3600*16000)
+        self.assertGreater(assembly_storage_bytes(samples*2,clips),required)
+        for invalid in (0,-1,True):
+            with self.assertRaises(ValueError):assembly_storage_bytes(invalid,clips)
+
     def test_dependency_pair_discovery(self):
         import tempfile
         from pathlib import Path
