@@ -59,6 +59,18 @@ class AutomaticResourceTests(unittest.TestCase):
         self.assertEqual(managed_slots((cap,0,total,5000)),0)
         self.assertEqual(managed_slots((cap,20*GIB,total,8500)),4)
 
+    def test_desktop_launcher_stays_high_without_cpu_policy(self):
+        import ast
+        from pathlib import Path
+        source=ast.parse((Path(__file__).resolve().parents[1]/'desktop_launcher.py').read_text(encoding='utf-8'))
+        launch=[node for node in ast.walk(source) if isinstance(node,ast.Call)
+            and isinstance(node.func,ast.Name) and node.func.id=='run_capped']
+        self.assertEqual(len(launch),1)
+        args={item.arg:ast.unparse(item.value) for item in launch[0].keywords}
+        self.assertEqual(args['percent'],'MAX_CPU_PERCENT')
+        self.assertEqual(args['ram_percent'],'MAX_RAM_PERCENT')
+        self.assertEqual(args['fixed_ram_ceiling'],'True')
+        self.assertNotIn('cpu_policy',args)
     def test_game_library_hints(self):
         from deepthort_local.resource_policy import game_library_path
         self.assertTrue(game_library_path(r'D:\SteamLibrary\steamapps\common\X4 Foundations\X4.exe'))
