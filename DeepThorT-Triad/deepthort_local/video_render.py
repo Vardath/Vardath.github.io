@@ -53,10 +53,53 @@ def tools():
     if not found:raise MissingTools('FFmpeg and FFprobe not found in PATH or known WinGet package folders. Install the reviewed FFmpeg package, then retry.')
     return found
 
+def await_render_storage(folder,cancelled=None,*,extra_bytes=0,wait=False,notify=None,
+                         usage=None,sleep=time.sleep):
+    """Measure the actual output volume; reserve and stage scratch are not quotas."""
+    from .disk_gate import STATE_RESERVE_BYTES
+    if type(extra_bytes) is not int or extra_bytes<0:raise ValueError('Invalid render storage forecast')
+    required=STATE_RESERVE_BYTES+extra_bytes
+    usage=usage or shutil.disk_usage
+    notified=False
+    while True:
+        stop(cancelled)
+        sample=usage(folder)
+        if required>sample.total:
+            raise RuntimeError('Render storage requirement exceeds volume capacity; completed scenes retained')
+        if sample.free>=required:
+            stop(cancelled)
+            return
+        if not wait:
+            raise RuntimeError('Insufficient render disk space; completed scenes retained')
+        if not notified:
+            if notify:notify(f'Video waiting for {required} bytes of free storage; completed scenes retained')
+            notified=True
+        for _ in range(5):
+            stop(cancelled)
+            sleep(1)
+
+
+def assembly_storage_bytes(samples,clip_bytes):
+    """Conservative scratch forecast, not a maximum permitted video size.
+
+    Joined and decoded mono PCM coexist with the muxed video. The scene
+    files already occupy disk and are not counted again except for their
+    copied payload in the output. AAC uses the existing 128 kbit/s setting.
+    Container overhead is estimated; active reserve monitoring still applies.
+    """
+    if (type(samples) is not int or samples<=0 or type(clip_bytes) is not int or clip_bytes<=0):
+        raise ValueError('Invalid measured assembly inputs')
+    pcm=2*samples
+    aac=(samples*16000+RATE-1)//RATE
+    mux=clip_bytes+aac
+    return 2*pcm+mux+max(1024**2,mux//20)
+
+
 def native_runner(command,folder,cancelled=None,seconds=120,*,wait_for_resources=False,notify=None):
     from .triad_job import child_server
     await_media_headroom(cancelled,reserve=MEMORY,operation='rendering',
                          wait=wait_for_resources,notify=notify,cancel_check=stop)
+    await_render_storage(folder,cancelled,wait=wait_for_resources,notify=notify)
     stop(cancelled)
     log=Path(folder)/'ffmpeg.log'
     with child_server(command,folder,log,memory_limit=MEMORY) as (_,alive):
@@ -234,7 +277,6 @@ def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,ca
             stop(cancelled)
             n=row['scene'];count=row['end_frame']-row['start_frame']
             if count<=0:raise ValueError('Scene has no video frames')
-            if shutil.disk_usage(work).free<STATE_RESERVE_BYTES:raise RuntimeError('Insufficient render disk space; completed scenes retained')
             target=work/f'scene-{n:02d}'
             expected={'identity_sha256':key,'scene':n,'frames':count}
             if target.exists():
@@ -244,6 +286,8 @@ def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,ca
                     raise ValueError('Saved rendered scene changed; repair required')
                 if stage:stage(f'Reuse verified video scene {n}/{len(rows)}')
                 continue
+            await_render_storage(work,cancelled,extra_bytes=row['image_path'].stat().st_size,
+                                 wait=wait_for_resources,notify=stage)
             if stage:stage(f'Render video scene {n}/{len(rows)}')
             with tempfile.TemporaryDirectory(prefix='.scene-',dir=work) as temp:
                 scene=Path(temp);ready=scene/'complete';ready.mkdir()
@@ -260,6 +304,10 @@ def render(folder,request,plan,audio_root,visual_root,*,exes=None,runner=None,ca
         # Raw PCM is written incrementally: no RIFF 4 GiB duration ceiling.
         # Rendered scenes are durable. Only the final mux/decode is restarted
         # on cancellation or interruption.
+        # Forecast the full assembly before creating large scratch files.
+        clip_bytes=sum((work/f"scene-{row['scene']:02d}"/'clip.mp4').stat().st_size for row in rows)
+        await_render_storage(work,cancelled,extra_bytes=assembly_storage_bytes(rows[-1]['end_sample'],clip_bytes),
+                             wait=wait_for_resources,notify=stage)
         with tempfile.TemporaryDirectory(prefix='.assembly-',dir=work) as temp:
             assembly=Path(temp);complete=assembly/'complete';complete.mkdir()
             with (assembly/'narration.pcm').open('wb') as joined:
