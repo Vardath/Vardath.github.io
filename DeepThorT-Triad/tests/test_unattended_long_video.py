@@ -209,6 +209,52 @@ class LongWorkTests(unittest.TestCase):
         self.assertEqual(len(reviews),10)
         self.assertTrue(all(len(p)<=7500 for p in calls))
 
+    def test_paged_plan_resumes_accepted_pages_and_scripts_after_reopen(self):
+        import json,sqlite3
+        from unittest.mock import Mock
+        request,template=scenario()
+        request['prompt']='/video Produce a 6-minute narrated documentary'
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);calls=[];reviews=[];stop=[False]
+            class Council:
+                def __init__(self):self.db_path=root/'council.sqlite3'
+                def _run(self,client,**kw):
+                    calls.append(kw['prompt'])
+                    if kw['role']=='JANUS_VIDEO_OUTLINE':
+                        if 'Continue the same long-form' in kw['prompt']:
+                            return json.dumps({'scenes':[{'title':'Page two '+str(i),'intent':'Continue'} for i in range(2)]})
+                        return json.dumps({**template['outline'],'target_seconds':360,
+                            'scenes':[{'title':'Page one '+str(i),'intent':'Start'} for i in range(6)]})
+                    return json.dumps({k:v for k,v in template['scripts'][0].items() if k!='scene'})
+            def review(value,focus):
+                reviews.append(focus)
+                if focus=='Video scene 2 narration and imagery':stop[0]=True
+                return {'accepted':True,'evidence_sha':'a'*64}
+            with self.assertRaisesRegex(ValueError,'cancelled'):
+                create_plan(None,Council(),request,review=review,cancelled=lambda:stop[0])
+            self.assertEqual(len(calls),4);self.assertEqual(len(reviews),4)
+            saved_reviews=list(reviews)
+            stop[0]=False
+            def finish_review(value,focus):
+                reviews.append(focus);return {'accepted':True,'evidence_sha':'b'*64}
+            stages=[]
+            result=create_plan(None,Council(),request,review=finish_review,stage=stages.append)
+            self.assertEqual(len(calls),10);self.assertEqual(len(reviews),10)
+            self.assertEqual(reviews[:4],saved_reviews)
+            self.assertEqual(len(set(reviews)),10)
+            self.assertEqual(len([s for s in stages if s.startswith('Reuse accepted ')]),4)
+            self.assertEqual(result['outline']['target_seconds'],360)
+            self.assertEqual(len(result['scripts']),8)
+            self.assertEqual(load_plan(save_plan(root/'plans',request,result),request),result)
+            no_review=Mock(side_effect=AssertionError('Accepted review repeated'))
+            self.assertEqual(create_plan(None,Council(),request,review=no_review),result)
+            no_review.assert_not_called();self.assertEqual(len(calls),10)
+            progress=root/'video-planning-progress'/f"request-{request['id']}.sqlite3"
+            with sqlite3.connect(progress) as db:
+                db.execute("UPDATE accepted_video_stage_v1 SET body_sha='invalid'")
+            with self.assertRaisesRegex(ValueError,'evidence changed'):
+                create_plan(None,Council(),request,review=no_review)
+
     def test_concat_absolute_boundaries_do_not_accumulate_rounding(self):
         from decimal import Decimal
         rows=[{'scene':i+1,'start_frame':i,'end_frame':i+1} for i in range(864)]
