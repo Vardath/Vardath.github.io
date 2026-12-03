@@ -298,6 +298,9 @@ class DeepThorTDesktop(tk.Tk):
         self.project_assignments=ProjectAssignments(self.graphs)
         self._project_attempts={}
         self.checkpoints = SourceCheckpoints(STATE/'source-checkpoints')
+        from deepthort_local.interrupted_build import reconcile_startup_leases
+        reconcile_startup_leases(self.jobs,self.graphs,self.checkpoints,self.cycles,
+            STATE/'project-grants',enabled=self._project_policy['enabled'])
         interrupted_graph_actions = self.graphs.interrupted()+self.project_assignments.recover()
         for interrupted_id in set(interrupted_graph_actions):
             j = self.jobs.get(interrupted_id)

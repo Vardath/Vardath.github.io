@@ -24,6 +24,15 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(signature,scope.function_signature(raw.replace('return {}','return None'),{'observed_typed_artifact'}))
         self.assertNotEqual(signature,scope.function_signature(raw.replace('return 1','return 2'),{'observed_typed_artifact'}))
 
+    def test_startup_reconciliation_scope_is_exact(self):
+        path=scope.ROOT+'desktop_app.py'
+        source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text('utf-8')
+        signature=scope.desktop_startup_reconciliation_signature(source)
+        self.assertIsNotNone(signature)
+        self.assertEqual(scope.select([path],desktop_startup_reconciliation=True),
+                         ('focused',sorted(scope.STARTUP_RECONCILIATION_TESTS)))
+        self.assertNotEqual(signature,scope.desktop_startup_reconciliation_signature(source+chr(10)+'UNRELATED=1'+chr(10)))
+
     def test_project_grant_lifetime_verification_is_component_scoped(self):
         path=scope.ROOT+'deepthort_local/project_authority.py'
         mode,tests=scope.select([path])

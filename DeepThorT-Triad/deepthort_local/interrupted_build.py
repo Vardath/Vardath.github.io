@@ -19,18 +19,20 @@ class RecoveryError(ValueError):
     pass
 
 
-def completed_stage_lease(graphs,job,steps,step):
+def completed_stage_lease(graphs,job,steps,step,*,startup_lease=None):
     """A closed host lease is evidence; a running or uncertain lease is not."""
     with graphs._db() as db:
         graphs._assert_bound(db,job,steps)
-        if db.execute("SELECT 1 FROM leases WHERE job_id=? AND status IN ('running','interrupted')",
-                      (job['id'],)).fetchone():
+        unfinished=db.execute("SELECT lease_id,kind,node,status FROM leases WHERE job_id=? AND status IN ('running','interrupted')",
+                              (job['id'],)).fetchall()
+        if unfinished and (startup_lease is None or unfinished!=[startup_lease]):
             return False
-        row=db.execute("SELECT kind,status FROM leases WHERE job_id=? AND node=? ORDER BY rowid DESC LIMIT 1",
+        row=db.execute("SELECT lease_id,kind,node,status FROM leases WHERE job_id=? AND node=? ORDER BY rowid DESC LIMIT 1",
                        (job['id'],f"file:{step['id']}")).fetchone()
-        return row in (('write','saved'),('retain','saved'))
+        if row and row[1] in ('write','retain') and row[3]=='saved':return True
+        return startup_lease is not None and row==startup_lease and row[3]=='running'
 
-def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
+def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled,startup_lease=None):
     if job.get('state')!='paused' or job.get('detail') not in (INTERRUPTED,CLOSED,RESOURCE_WAIT):
         raise RecoveryError('Not a shutdown-interrupted inference candidate')
     if job.get('mode')!='build' or not steps:
@@ -38,9 +40,10 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
     if cycles.get(job['id']) is not None:
         raise RecoveryError('A test or repair cycle exists; do not infer a safe replay')
     grant=_active(Path(grants),job,steps,enabled)
-    graph=graphs.recovery_snapshot(job,steps)
-    if graph['state']!='active' or graph['active_action']:
-        raise RecoveryError('Task graph is not idle and active')
+    graph=graphs.recovery_snapshot(job,steps) if startup_lease is None else graphs.status(job['id'])
+    expected_action=None if startup_lease is None else {'kind':startup_lease[1],'node':startup_lease[2]}
+    if not graph or graph['state']!='active' or graph['active_action']!=expected_action:
+        raise RecoveryError('Task graph is not in the expected recovery state')
     nodes={node['node']:node for node in graph['nodes']}
     if any(n['state'] in ('needs_attention','invalidated','failed') for n in nodes.values()):
         raise RecoveryError('Graph has uncertain or failed work')
@@ -69,7 +72,7 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
                     and current[rel]==written and node['state']=='saved'
                     and node['evidence_sha256']==written
                     and job['detail'] in (INTERRUPTED,CLOSED)
-                    and completed_stage_lease(graphs,job,steps,step)):
+                    and completed_stage_lease(graphs,job,steps,step,startup_lease=startup_lease)):
                 # All durable host receipts preceded the final queue update.
                 # Reconcile metadata only; never rewrite the completed file.
                 reconciled[step['id']]=written
@@ -91,6 +94,59 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled):
             'planned':sum(s['state']=='planned' for s in steps)-len(reconciled)}
     if reconciled:result['reconciled']=reconciled
     return result
+
+
+def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
+    """Before ordinary startup interruption, close only proven source writes.
+
+    Do not execute, regenerate, publish or verify anything here. The existing
+    queue recovery will project the saved stage after startup.
+    """
+    if not enabled:return []
+    import json
+    import sqlite3
+    from .agent_contract import canonical_sha
+    from .project_assignments import sha
+    with graphs._db() as db:
+        candidates=db.execute("SELECT job_id,lease_id,kind,node,status FROM leases WHERE status='running' AND kind IN ('write','retain') ORDER BY rowid").fetchall()
+    closed=[]
+    for ident,*lease in candidates:
+        lease=tuple(lease)
+        try:
+            job=jobs.get(ident)
+            if not job or job['state']!='paused' or job['detail'] not in (INTERRUPTED,CLOSED):continue
+            steps=jobs.steps(ident)
+            receipt=validate_interrupted(job,steps,grants=grants,graphs=graphs,
+                checkpoints=checkpoints,cycles=cycles,enabled=True,startup_lease=lease)
+            step=next(s for s in steps if f"file:{s['id']}"==lease[2])
+            digest=receipt.get('reconciled',{}).get(step['id'])
+            if not digest:continue
+            with graphs._db() as db:
+                graphs._assert_bound(db,job,steps)
+                # A write assignment must already have its host saved receipt.
+                # Do not promote a merely reviewed or committing candidate.
+                if db.execute("SELECT 1 FROM project_assignments_v43 WHERE job_id=? AND state='committing'",(ident,)).fetchone():continue
+                if lease[1]=='write':
+                    rows=db.execute("SELECT contract,contract_sha,candidate_sha FROM project_assignments_v43 WHERE job_id=? AND step_id=? AND state='saved' ORDER BY rowid DESC LIMIT 1",(ident,step['id'])).fetchall()
+                    if not rows:continue
+                    raw,seal,candidate=rows[0]
+                    contract=json.loads(raw)
+                    if (canonical_sha(contract)!=seal or candidate!=digest or
+                        contract.get('job_id')!=ident or contract.get('step_id')!=step['id'] or
+                        contract.get('project')!=str(Path(job['project']).resolve()) or
+                        contract.get('chat_id')!=job['chat_id'] or
+                        contract.get('approval_key')!=job['approval_key'] or
+                        contract.get('path')!=step['path'] or
+                        contract.get('description_sha256')!=sha(step['description'])):continue
+                else:
+                    grant=_active(Path(grants),job,steps,True)
+                    if not any(e.get('kind')=='file_retained_unverified' and e.get('path')==step['path'] and e.get('sha256')==digest for e in grant.get('events',[])):continue
+            if jobs.get(ident)!=job or jobs.steps(ident)!=steps:continue
+            graphs.finish_action(lease[0],ident,'saved')
+            closed.append(ident)
+        except (ValueError,OSError,KeyError,TypeError,StopIteration,sqlite3.Error):
+            continue
+    return closed
 
 
 def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled):
