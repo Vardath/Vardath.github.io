@@ -294,7 +294,7 @@ class Pool:
                                     and value.get('backend')=='native-openvino-ir-cpu' and alive.member(actual_pid)
                                     and value.get('context_tokens')==candidate.context
                                     and value.get('kv_blocks')==candidate.blocks):
-                                self.cache_profiles[role]=candidate
+                                with self.admission_lock:self.cache_profiles[role]=candidate
                                 stack.enter_context(trial.pop_all())
                                 return port,key,actual_pid,alive
                         except (OSError,ValueError):pass
@@ -341,9 +341,16 @@ class Pool:
         with self.admission_lock:
             return self.ready and set(self.children)==set(PROFILES) and all(c[3]() for c in self.children.values())
 
+    def serving(self):
+        # Degraded operation is permitted only after protected startup has
+        # installed the independent recovery supervisor. Otherwise preserve
+        # the original all-three-worker requirement.
+        with self.admission_lock:
+            return self.healthy() or (self.ready and self.role_restart_enabled)
+
     def role_ready(self,role):
         with self.admission_lock:
-            if not self.ready and not self.healthy():return False
+            if not self.serving():return False
             if role=='memory':return self.memory_ready()
             child=self.children.get(role)
             return bool(child and child[3]())
@@ -514,7 +521,7 @@ def handler(pool,token,council):
         def do_POST(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})
-            if not pool.ready:return self.reply(503,{'error':'All three models not ready'})
+            if not pool.serving():return self.reply(503,{'error':'All three models not ready'})
             try:
                 size=int(self.headers.get('Content-Length','0'))
                 from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
