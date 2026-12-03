@@ -128,6 +128,7 @@ class ToolWorkflows:
                     manifest TEXT NOT NULL, manifest_sha TEXT NOT NULL,
                     state TEXT NOT NULL DEFAULT 'active', detail TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS tool_workflows_active_idx ON tool_workflows(state,id);
                 CREATE TABLE IF NOT EXISTS tool_workflow_stages(
                     workflow_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
                     action_id INTEGER UNIQUE, state TEXT NOT NULL DEFAULT 'planned',
@@ -169,6 +170,13 @@ class ToolWorkflows:
             if project is None:rows=db.execute('SELECT * FROM tool_workflows ORDER BY id DESC LIMIT 100')
             else:rows=db.execute('SELECT * FROM tool_workflows WHERE project=? ORDER BY id DESC LIMIT 100',(str(Path(project).resolve()),))
             return [dict(row) for row in rows]
+
+    def active_runs(self):
+        """Dispatch inventory is independent of the bounded history view."""
+        with self.janus.connect() as db:
+            db.row_factory=sqlite3.Row
+            return [dict(row) for row in db.execute(
+                "SELECT * FROM tool_workflows WHERE state='active' ORDER BY id")]
 
     def stages(self,ident):
         with self.janus.connect() as db:
@@ -212,7 +220,7 @@ class ToolWorkflows:
 
     def tick(self,*,enabled=True,conversations=None,roadmap_ready=None,before_dispatch=None,priority=None):
         if not enabled or self.janus.status().get('paused'):return None
-        runs=list(reversed(self.list()))
+        runs=self.active_runs()
         def scope(run):
             try:return dict(project=run['project'],chat_id=(json.loads(run['manifest']).get('specification') or {}).get('chat_id',''),id=run['id'])
             except (ValueError,TypeError,KeyError):return dict(project=run['project'],chat_id='',id=run['id'])
