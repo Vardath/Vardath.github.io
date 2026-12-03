@@ -1780,7 +1780,7 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.memory_observer_probe import exercise
             return exercise(cancelled=cancel.is_set)
         def memory_core_probe():
-            from deepthort_local.memory_core_probe import exercise, exercise_four
+            from deepthort_local.memory_core_probe import exercise, exercise_four, exercise_parallel_four
             from urllib.request import Request,build_opener,ProxyHandler
             from urllib.error import HTTPError
             from deepthort_local.triad_errors import http_failure
@@ -1797,10 +1797,14 @@ class DeepThorTDesktop(tk.Tk):
                 return reply['choices'][0]['message']['content']
             four=exercise_four(health,expected_primary,ask,cancelled=cancel.is_set)
             if four['status']!='passed':return four
+            parallel=exercise_parallel_four(health,expected_primary,ask,cancelled=cancel.is_set)
             result=exercise(health,expected_primary,observed.get('live_memory_result'),
                 cancelled=cancel.is_set,
                 ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask)
             result.setdefault('evidence',{})['four_memory_instances']=four
+            result['evidence']['four_memory_concurrent']=parallel
+            if result['status']=='passed' and parallel['status']!='passed':
+                result['status']=parallel['status'];result['detail']+=' '+parallel['detail']
             return result
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
