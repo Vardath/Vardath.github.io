@@ -1,4 +1,4 @@
-"""Three resident native OpenVINO CPU processes, all-or-nothing readiness, no swapping."""
+"""Protected native OpenVINO CPU workers, independent recovery, no swapping."""
 import json
 import os
 import secrets
@@ -83,6 +83,8 @@ class Pool:
         self.memory_attempted={};self.memory_failed={};self.memory_last_error={}
         self.memory_stacks={};self.memory_restart_count={};self.memory_retry_at={}
         self.memory_restart_state={};self.memory_restart_enabled=False
+        self.role_stacks={};self.role_restart_count={};self.role_retry_at={}
+        self.role_restart_state={};self.role_restart_enabled=False
         self.admission_lock=threading.Condition()
         self.generating=set()
         self.serial_waiters=[]
@@ -114,9 +116,12 @@ class Pool:
         try:self.cache_profiles=installed_profiles(verify_root_cap(include_cpu=True))
         except (OSError,ValueError,RuntimeError):self.cache_profiles={}
         # Sequential initialization, simultaneous resident model processes.
+        self.role_group=group;self.role_logs=logs
+        self.role_restart_enabled=True
+        stack.callback(self.close_role_workers)
         for role,p in PROFILES.items():
             self.set_stage('Loading '+role+': '+p[0])
-            self.children[role]=self.start_cached_worker(stack,group,logs,role)
+            self.launch_role(role,group,logs)
         # The fifth intelligent model is independent of the three required
         # baseline workers. Never discard working language models if it fails.
         if memory_installed():
@@ -127,6 +132,61 @@ class Pool:
                 self.memory_stage='blocked: '+type(exc).__name__
                 print('Memory specialist deferred: '+str(exc)[:500],flush=True)
         self.activate_resident_pool()
+
+    def launch_role(self,role,group,logs):
+        with ExitStack() as trial:
+            child=self.start_cached_worker(trial,group,logs,role)
+            with self.admission_lock:
+                self.role_stacks[role]=trial.pop_all()
+                self.children[role]=child
+                self.role_restart_state[role]='resident'
+                self.admission_lock.notify_all()
+
+    def close_role_workers(self):
+        with self.admission_lock:
+            self.role_restart_enabled=False
+            stacks=list(self.role_stacks.values())
+            self.role_stacks.clear()
+            self.children.clear()
+        with ExitStack() as cleanup:
+            for child_stack in stacks:cleanup.callback(child_stack.close)
+
+    def supervise_roles(self,now=None):
+        """Owner-only recovery; retain live peers, original group and cache policy."""
+        from deepthort_local.triad_job import memory_specialist_admission
+        if not self.ready or not self.role_restart_enabled:return
+        now=time.monotonic() if now is None else now
+        for role in PROFILES:
+            with self.admission_lock:
+                child=self.children.get(role)
+                if (role in self.generating or (child is not None and child[3]())
+                        or self.role_restart_state.get(role)=='cleanup_unconfirmed'
+                        or now<self.role_retry_at.get(role,0)):
+                    continue
+                self.children.pop(role,None)
+                old=self.role_stacks.pop(role,None)
+                self.role_restart_state[role]='restarting'
+                self.admission_lock.notify_all()
+            if old is not None:
+                try:old.close()
+                except (OSError,RuntimeError):
+                    with self.admission_lock:self.role_restart_state[role]='cleanup_unconfirmed'
+                    print(role,'cleanup not confirmed; replacement withheld',flush=True)
+                    continue
+            attempt=self.role_restart_count.get(role,0)+1
+            self.role_restart_count[role]=attempt
+            try:
+                # Conservative measured 3 GiB + reserve floor, retaining the
+                # original aggregate Windows job cap and checkpoint.
+                memory_specialist_admission()
+                self.launch_role(role,self.role_group,self.role_logs)
+                print(role,'restored (restart attempt',attempt,')',flush=True)
+            except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
+                with self.admission_lock:self.role_restart_state[role]='restart_blocked'
+                print(role,'restart deferred:',type(exc).__name__,flush=True)
+            finally:
+                self.role_retry_at[role]=time.monotonic()+min(120,5*2**min(attempt,5))
+            break
 
     def start_memory(self,stack,group,logs):
         # Keep the same inherited hard cap and original worker group. A
@@ -176,7 +236,7 @@ class Pool:
         worker on unconfirmed cleanup. A failed restart preserves other roles.
         """
         from deepthort_local.triad_job import memory_specialist_admission
-        if not self.memory_restart_enabled or not self.healthy():return
+        if not self.memory_restart_enabled or not self.ready:return
         now=time.monotonic() if now is None else now
         for index in range(MEMORY_INSTANCES):
             with self.admission_lock:
@@ -224,7 +284,7 @@ class Pool:
                         ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role=='memory'))
                     deadline=time.monotonic()+900
                     while time.monotonic()<deadline:
-                        if not all(c[3]() for c in self.children.values()):
+                        if not self.ready and not all(c[3]() for c in self.children.values()):
                             raise RuntimeError('Existing resident worker stopped during cache admission')
                         if not alive():raise RuntimeError('Worker exited: '+alive.failure())
                         try:
@@ -241,7 +301,7 @@ class Pool:
                         time.sleep(1)
                     raise RuntimeError('Worker startup timed out: '+role)
             except (OSError,RuntimeError,ValueError) as error:
-                if candidate.context==BASE_CONTEXT or not all(c[3]() for c in self.children.values()):
+                if candidate.context==BASE_CONTEXT or (not self.ready and not all(c[3]() for c in self.children.values())):
                     raise
                 print('Expanded cache startup failed:',role,type(error).__name__,
                       '; trying next smaller admitted profile',flush=True)
@@ -278,7 +338,15 @@ class Pool:
             self.ready=True
             self.set_stage('All three compact models resident; parallel generation enabled, not yet validated')
     def healthy(self):
-        return self.ready and len(self.children)==3 and all(c[3]() for c in self.children.values())
+        with self.admission_lock:
+            return self.ready and set(self.children)==set(PROFILES) and all(c[3]() for c in self.children.values())
+
+    def role_ready(self,role):
+        with self.admission_lock:
+            if not self.ready and not self.healthy():return False
+            if role=='memory':return self.memory_ready()
+            child=self.children.get(role)
+            return bool(child and child[3]())
     def _slots_locked(self):
         # All accesses to admission state occur under the same condition.
         now=time.monotonic()
@@ -297,17 +365,17 @@ class Pool:
             stamp,seq,key=ticket
             return serial_rank((stamp,seq,'memory' if key.startswith('memory:') else key),now)
         with measured(ROOT/'state',role,'admission',budget_tokens=tokens), self.admission_lock:
-            if not self.healthy():raise WorkerFailure('worker_exit')
+            if not self.role_ready(role):raise WorkerFailure('worker_exit')
             self.serial_sequence+=1
             ticket=(time.monotonic(),self.serial_sequence,slot)
             self.serial_waiters.append(ticket)
             deadline=ticket[0]+600
             try:
                 while not admission_ready(self.generating,self.serial_waiters,ticket,self._slots_locked(),rank,time.monotonic()):
-                    if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
+                    if not self.role_ready(role):raise WorkerFailure('worker_exit')
                     if time.monotonic()>=deadline:raise WorkerFailure('worker_busy','Measured resource admission wait expired; reschedule')
                     self.admission_lock.wait(.5)
-                if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
+                if not self.role_ready(role):raise WorkerFailure('worker_exit')
                 self.generating.add(slot)
             finally:
                 self.serial_waiters.remove(ticket)
@@ -321,7 +389,7 @@ class Pool:
             if result.get('model')!=role:raise ValueError('Worker role mismatch')
             answer=result['choices'][0]['message']['content']
             if not isinstance(answer,str) or not answer.strip():raise ValueError('Model returned no final text')
-            if not self.healthy():raise WorkerFailure('worker_exit')
+            if not child[3]():raise WorkerFailure('worker_exit')
             generation=result.get('generation',{})
             if memory_index is not None:
                 with self.admission_lock:self.memory_completed[memory_index]=self.memory_completed.get(memory_index,0)+1
@@ -341,7 +409,7 @@ class Pool:
         with measured(ROOT/'state',role,'broker',budget_tokens=tokens):
             return self._infer(role,messages,tokens)
     def _infer(self,role,messages,tokens):
-        if not self.healthy() or (role=='memory' and not self.memory_ready()):raise WorkerFailure('worker_exit')
+        if not self.role_ready(role):raise WorkerFailure('worker_exit')
         if role=='memory':
             # Pure inference has no external side effect. Retry once on a distinct
             # surviving worker only when the first process is confirmed exited.
@@ -359,7 +427,7 @@ class Pool:
                     with self.admission_lock:
                         self.memory_failed[index]=self.memory_failed.get(index,0)+1
                         self.memory_last_error[index]=code
-                    if attempt or not exited or not self.memory_ready() or not self.healthy():
+                    if attempt or not exited or not self.role_ready('memory'):
                         raise
                     print(f'Memory instance {index+1} exited during inference; retrying once on a surviving instance',flush=True)
                 finally:
@@ -369,7 +437,7 @@ class Pool:
         with self.locks[role]:
             try:return self._generate(role,messages,tokens)
             except WorkerFailure as error:
-                if role=='memory' or error.code!='memory_pressure' or not self.healthy():raise
+                if role=='memory' or error.code!='memory_pressure' or not self.role_ready(role):raise
                 with self.admission_lock:
                     self.memory_retries+=1
                 print('Native memory pressure:',role,'; retrying once with exclusive generation, all weights resident',flush=True)
@@ -391,25 +459,36 @@ class Pool:
                                      if self.memory_restart_enabled else sorted(workers.items()))]
             resident=[r for r in memory_rows if r['resident']]
             memory_count=len(resident)
+            full_ready=self.healthy()
+            roles=PROFILES if self.ready else self.children
+            models={}
+            for r in roles:
+                c=self.children.get(r)
+                live=bool(c and c[3]())
+                models[r]={'name':PROFILES[r][0],'pid':c[2] if live else None,
+                           'resident':live,'busy':self.locks[r].locked(),'generating':r in active,
+                           'restart_attempts':self.role_restart_count.get(r,0),
+                           'restart_state':self.role_restart_state.get(r)}
+            cache={r:p.receipt() for r,p in self.cache_profiles.items()
+                   if r in self.children or (r=='memory' and self.memory_ready())}
         from deepthort_local.triad_profiles import smoke_generation_status
-        return {'model':MODEL_ID,'backend':'native-openvino-ir-cpu','offline':True,'ready':self.healthy(),
+        return {'model':MODEL_ID,'backend':'native-openvino-ir-cpu','offline':True,'ready':full_ready,
             'model_smoke_generation':{r:smoke_generation_status(r,ROOT) for r in ALL_PROFILES},
             'role':'council' if council else 'implementation','pid':os.getpid(),
-            'phase':'ready' if self.healthy() else 'loading','stage':self.stage,
+            'phase':'ready' if full_ready else 'loading','stage':self.stage if full_ready or not self.ready else 'Independent role recovery; full team not ready',
             'inference_busy':any(self.locks[r].locked() for r in (('janus','sentinel') if council else ('implementation',))),
             'loading_seconds':int((self.ready_at if self.ready_at is not None else time.monotonic())-self.started),'stalled':False,'error':None,
             'serial_memory_mode':serial,'memory_retries':retries,
             'admission_slots':slots,'admission_waiting':waiting,
             'doctrine_version':DOCTRINE_VERSION,'role_queue_depths':{r:box.waiting() for r,box in self.locks.items()},
             'worker_commit_limit_bytes':self.worker_commit_limit,'control_reserve_bytes':CONTROL_RESERVE_BYTES,
-            'cache_profiles':{r:p.receipt() for r,p in self.cache_profiles.items()
-                              if r in self.children or (r=='memory' and self.memory_ready())},
+            'cache_profiles':cache,
             'memory_model':{'name':MEMORY_PROFILE[0],'revision':MEMORY_PROFILE[2],
                 'resident':bool(resident),'pid':resident[0]['pid'] if resident else None,
                 'busy':bool(resident) and all(r['busy'] for r in resident),
                 'generating':any(r['generating'] for r in resident),'stage':(f'{memory_count}/{MEMORY_INSTANCES} resident' if self.ready else self.memory_stage),
                 'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows},
-            'models':{r:{'name':PROFILES[r][0],'pid':c[2],'resident':c[3](),'busy':self.locks[r].locked(),'generating':r in active} for r,c in self.children.items()}}
+            'models':models}
 
 def handler(pool,token,council):
     class Handler(BaseHTTPRequestHandler):
@@ -435,7 +514,7 @@ def handler(pool,token,council):
         def do_POST(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})
-            if not pool.healthy():return self.reply(503,{'error':'All three models not ready'})
+            if not pool.ready:return self.reply(503,{'error':'All three models not ready'})
             try:
                 size=int(self.headers.get('Content-Length','0'))
                 from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
@@ -470,12 +549,10 @@ def main():
                 threading.Thread(target=server.serve_forever,daemon=True).start()
             try:
                 pool.start(stack)
-                while pool.healthy():
+                while pool.ready:
+                    pool.supervise_roles()
                     pool.supervise_memory()
                     time.sleep(1)
-                for name,c in pool.children.items():
-                    if not c[3]():raise RuntimeError(f'Resident model {name} exited: '+c[3].failure())
-                raise RuntimeError('Resident model exited; shutting down all three, no fallback')
             finally:
                 # Stop serving before closing Windows sockets, avoiding misleading
                 # serve_forever exceptions during a failed startup.
