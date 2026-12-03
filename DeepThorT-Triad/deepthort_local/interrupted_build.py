@@ -43,7 +43,8 @@ def validate_interrupted(job,steps,*,grants,graphs,checkpoints,cycles,enabled,st
     graph=graphs.recovery_snapshot(job,steps) if startup_lease is None else graphs.status(job['id'])
     expected_action=None if startup_lease is None else {'kind':startup_lease[1],'node':startup_lease[2]}
     if not graph or graph['state']!='active' or graph['active_action']!=expected_action:
-        raise RecoveryError('Task graph is not in the expected recovery state')
+        raise RecoveryError('Task graph is not idle and active' if startup_lease is None else
+                            'Task graph is not in the expected startup recovery state')
     nodes={node['node']:node for node in graph['nodes']}
     if any(n['state'] in ('needs_attention','invalidated','failed') for n in nodes.values()):
         raise RecoveryError('Graph has uncertain or failed work')
