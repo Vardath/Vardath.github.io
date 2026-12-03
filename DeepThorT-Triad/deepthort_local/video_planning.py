@@ -9,6 +9,18 @@ from .structured_source import strict_json
 
 SCHEMA='deepthort-video-plan-v1'
 MAX_BRIEF=3200
+SCENE_SECONDS=45
+PAGE_SCENES=6
+
+def requested_seconds(brief):
+    """Recognize explicit long hour/minute targets; ordinary short plans stay compatible."""
+    import re
+    words={'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,'nine':9,'ten':10,'eleven':11,'twelve':12,'twenty':20}
+    match=re.search(r'\b(\d+(?:\.\d+)?|'+ '|'.join(words)+r')\s*[- ]?\s*(hours?|hrs?|h|minutes?|mins?)\b',brief,re.I)
+    if not match:return None
+    value=match.group(1).lower();number=words[value] if value in words else float(value)
+    result=round(number*(3600 if match.group(2).lower().startswith('h') else 60))
+    return result if result>300 else None
 
 def canonical(value):
     return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
@@ -47,10 +59,10 @@ def outline(value):
         text_field(value[name],limit)
     if value['aspect'] not in ('16:9','9:16','1:1'):
         raise ValueError('Unsupported video aspect')
-    if type(value['target_seconds']) is not int or not 15<=value['target_seconds']<=300:
-        raise ValueError('Initial video draft supports target durations of 15–300 seconds')
-    if not isinstance(value['scenes'],list) or not 1<=len(value['scenes'])<=8:
-        raise ValueError('Initial video draft supports 1–8 scenes')
+    if type(value['target_seconds']) is not int or value['target_seconds']<15:
+        raise ValueError('Video target duration must be at least 15 seconds')
+    if not isinstance(value['scenes'],list) or not value['scenes']:
+        raise ValueError('Video requires ordered scenes')
     for scene in value['scenes']:
         if not isinstance(scene,dict) or set(scene)!={'title','intent'}:
             raise ValueError('Invalid scene outline')
@@ -88,23 +100,46 @@ def create_plan(client,council,request,*,review,cancelled=None,stage=None):
                             evidence_sha=sha(canonical([source,key,prompt])),prompt=prompt,stage=stage,max_tokens=tokens)
         check()
         return obj(reply)
+    long_target=requested_seconds(original)
+    import math
+    count=math.ceil(long_target/SCENE_SECONDS) if long_target else None
+    page_size=min(count,PAGE_SCENES) if count else None
     draft=outline(ask('JANUS_VIDEO_OUTLINE',
         'Create a storyboard outline for the exact video brief below. No rendering or factual research has happened. '
         'Preserve stated language, target duration, aspect, audience and visual style. If unspecified use a 60 second 16:9 draft. '
-        'Current planning supports 15–300 seconds and 1–8 scenes; do not silently change a requested duration. '
+        (f'Exact target_seconds={long_target}; return only the first {page_size} scene outlines of {count} total. Subsequent pages will continue the same story. ' if long_target else 'For a short draft use 1–8 scenes. Do not silently change a requested duration. ')+
         'Return ONLY JSON with title, audience, language, style, aspect, target_seconds (integer), scenes (list of objects each with title and intent). '
         'Keep scene titles and intents short; do not include source URLs or unsupported factual claims.\nEXACT USER BRIEF:\n'+original,
         'outline',640))
+    if long_target:
+        if draft['target_seconds']!=long_target or len(draft['scenes'])!=page_size:
+            raise ValueError('First storyboard page does not match the requested long-video duration and scene count')
     approve(draft,'Video production outline')
+    if long_target:
+        header={k:v for k,v in draft.items() if k!='scenes'}
+        while len(draft['scenes'])<count:
+            offset=len(draft['scenes']);size=min(PAGE_SCENES,count-offset)
+            check()
+            page=ask('JANUS_VIDEO_OUTLINE',
+                f'Continue the same long-form storyboard. Return ONLY JSON with scenes: exactly {size} objects each with title and intent for scenes {offset+1}–{offset+size} of {count}. Each scene is approximately {SCENE_SECONDS} seconds. Build a coherent, nonrepetitive progression toward the brief; do not restart or summarize the earlier scenes.\\nBRIEF:\\n'+original+'\\nVIDEO:\\n'+canonical(header)+'\\nRECENT SCENES:\\n'+canonical(draft['scenes'][-PAGE_SCENES:]),
+                ['outline-page',offset,sha(canonical(draft))],1000)
+            if set(page)!={'scenes'} or not isinstance(page['scenes'],list) or len(page['scenes'])!=size:
+                raise ValueError('Incomplete long-video storyboard page')
+            outline({**header,'scenes':page['scenes']})
+            approve({'outline':header,'first_scene':offset+1,'scenes':page['scenes']},f'Video storyboard page beginning at scene {offset+1}')
+            draft['scenes'].extend(page['scenes'])
     scripts=[]
     for number,entry in enumerate(draft['scenes'],1):
         previous=scripts[-1]['narration'][-300:] if scripts else ''
+        context=draft if not long_target else {**{k:v for k,v in draft.items() if k!='scenes'},
+            'total_scenes':count,'first_context_scene':max(1,number-2),
+            'scenes':draft['scenes'][max(0,number-3):min(count,number+2)]}
         prompt=('Write spoken narration and visual directions for just this numbered scene of the accepted storyboard. '
-                'Use the user-requested language and style. Match the intended approximate duration; actual timings will come from synthesized audio later. '
+                'Use the user-requested language and style. Match the intended approximate duration; actual timings will come from synthesized audio later. '+(f'Aim for about {SCENE_SECONDS} seconds of spoken narration, 90–115 words if speaking English. Continue the same story; do not repeat previous narration. ' if long_target else '')+
                 'Distinguish claims needing research from fictional or illustrative content. Do not invent sources, licenses or assert images have been acquired. '+source_policy+
                 'Return ONLY JSON with narration (spoken text), visual (specific shot description), asset_source (stock, generate, either, or provided), '
                 'research_needed (list of unresolved claims or empty list). No markdown.\n'
-                'EXACT USER BRIEF:\n'+original+'\nSTORYBOARD:\n'+canonical(draft)
+                'EXACT USER BRIEF:\n'+original+'\nSTORYBOARD:\n'+canonical(context)
                 +'\nSCENE '+str(number)+': '+canonical(entry)+'\nPREVIOUS NARRATION END:\n'+previous)
         script=scene_script(ask('JANUS_VIDEO_SCENE',prompt,['scene',number,sha(canonical(draft))],640))
         approve({'scene':number,'outline':entry,'script':script},f'Video scene {number} narration and imagery')
@@ -119,6 +154,8 @@ def validate_plan(request,plan):
         or any(plan[k] is not False for k in ('rendered','assets_acquired','audio_generated'))):
         raise ValueError('Video plan identity or state changed')
     outline(plan['outline'])
+    target=requested_seconds(request['prompt'])
+    if target and plan['outline']['target_seconds']!=target:raise ValueError('Long video target duration changed')
     if not isinstance(plan['scripts'],list) or len(plan['scripts'])!=len(plan['outline']['scenes']):
         raise ValueError('Incomplete scene scripts')
     for n,row in enumerate(plan['scripts'],1):
@@ -132,7 +169,8 @@ def save_plan(folder,request,plan):
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=True)
     dest=folder/f"request-{request['id']}.json"
     payload=canonical({'plan':plan,'sha256':sha(canonical(plan))}).encode('utf-8')
-    if len(payload)>65536:raise ValueError('Video manifest exceeds storage bound')
+    from .workspace import materialization_budget
+    if len(payload)>materialization_budget():raise ValueError('Video manifest exceeds available text materialization budget')
     if dest.exists():
         if dest.read_bytes()!=payload:raise ValueError('Existing video plan differs; use a new request')
         return dest
@@ -146,7 +184,8 @@ def save_plan(folder,request,plan):
 
 def load_plan(path,request):
     path=Path(path)
-    if path.stat().st_size>65536:raise ValueError('Video plan exceeds storage bound')
+    from .workspace import materialization_budget
+    if path.stat().st_size>materialization_budget():raise ValueError('Video plan exceeds available text materialization budget')
     data=strict_json(path.read_text('utf-8'))
     if not isinstance(data,dict) or set(data)!={'plan','sha256'} or data['sha256']!=sha(canonical(data['plan'])):
         raise ValueError('Video plan integrity check failed')

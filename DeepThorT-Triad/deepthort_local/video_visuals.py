@@ -36,16 +36,19 @@ def inspect(path):
     if not 1<=w<=1920 or not 1<=h<=1920:raise ValueError('Normalized image dimensions exceed bounds')
     return {'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'width':w,'height':h}
 
-def supervised(command,folder,*,cancelled=None,memory_limit=MEMORY_LIMIT,seconds=60):
+def supervised(command,folder,*,cancelled=None,memory_limit=MEMORY_LIMIT,seconds=600):
     from .triad_job import verify_root_cap,child_server
     _,available,total=verify_root_cap()
     reserve=memory_limit if memory_limit else 2*1024**3
     if available<total//10+reserve:raise RuntimeError('Insufficient foreground memory reserve for image operation')
     with child_server(command,folder,folder/'worker.log',memory_limit=memory_limit) as (_,alive):
-        deadline=time.monotonic()+seconds
+        from .unattended_work import ActivityWatch
+        watch=ActivityWatch(alive)
+        deadline=time.monotonic()+seconds if seconds is not None else None
         while alive():
             stop(cancelled)
-            if time.monotonic()>=deadline:raise TimeoutError('Image operation timed out; cleanup job closed')
+            if deadline is not None and time.monotonic()>=deadline:raise TimeoutError('Image operation timed out; cleanup job closed')
+            watch.check('Image production')
             time.sleep(.15)
         if alive.code()!=0:raise RuntimeError('Local image operation failed (exit '+str(alive.code())+')')
     stop(cancelled)
@@ -74,7 +77,7 @@ def generate(description,cancelled=None):
         command=cli_image_args(sys.executable,ROOT/'run_image.py',model,description,output,384,384,15)
         # Diffusion cannot fit the small auxiliary cap. It remains in the
         # inherited shared hard cap and a nested kill-on-close job.
-        supervised(command,folder,cancelled=cancelled,memory_limit=None,seconds=900)
+        supervised(command,folder,cancelled=cancelled,memory_limit=None,seconds=None)
         data=bounded_bytes(output)
     if hashlib.sha256(index.read_bytes()).hexdigest()!=before:raise ValueError('Image model metadata changed')
     return data,{'engine':'local SD1.5 CPU Diffusers','model_index_sha256':before,'prompt_sha256':sha(description),

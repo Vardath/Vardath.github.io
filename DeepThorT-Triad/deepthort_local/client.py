@@ -8,6 +8,7 @@ from .triad_profiles import MODEL_ID,ALL_PROFILES as PROFILES
 import re
 import time
 from .flight_recorder import record
+from .unattended_work import CLIENT_SECONDS
 import sqlite3
 from contextlib import contextmanager
 import urllib.request
@@ -17,11 +18,11 @@ from urllib.parse import urlparse
 
 
 class LocalModelClient:
-    def __init__(self, state_db: str | Path, base_url: str = 'http://127.0.0.1:8765', timeout: int = 7200, role: str | None = None):
+    def __init__(self, state_db: str | Path, base_url: str = 'http://127.0.0.1:8765', timeout: int = CLIENT_SECONDS, role: str | None = None):
         url = urlparse(base_url)
         if url.scheme != 'http' or url.hostname != '127.0.0.1' or url.username or url.password or url.query or url.fragment or url.path not in ('','/') or not url.port:
             raise ValueError('Only literal http://127.0.0.1:<port> is allowed')
-        if not 1 <= timeout <= 7200: raise ValueError('timeout out of range')
+        if not 1 <= timeout <= CLIENT_SECONDS: raise ValueError('timeout out of range')
         self.base_url=base_url.rstrip('/')
         self.role=role or ('janus' if url.port==8766 else 'implementation')
         if self.role not in PROFILES:raise ValueError('Unknown Triad role')

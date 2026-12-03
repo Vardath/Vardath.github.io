@@ -93,10 +93,13 @@ class WindowsSpeech:
         command=[str(powershell),'-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned',
                  '-File',str(script),'-Mode',mode,'-Folder',str(folder)]
         with child_server(command,folder,folder/'speech.log',memory_limit=MEMORY_LIMIT) as (_,alive):
-            deadline=time.monotonic()+(30 if mode=='voices' else 150)
+            from .unattended_work import ActivityWatch
+            watch=ActivityWatch(alive)
+            deadline=time.monotonic()+120 if mode=='voices' else None
             while alive():
                 check_cancel(cancelled)
-                if time.monotonic()>=deadline:raise TimeoutError('Local speech synthesis timed out')
+                if deadline is not None and time.monotonic()>=deadline:raise TimeoutError('Voice inventory timed out')
+                watch.check('Local speech synthesis')
                 time.sleep(.1)
             if alive.code()!=0:raise RuntimeError('Windows speech adapter failed (exit '+str(alive.code())+')')
         check_cancel(cancelled)
@@ -127,10 +130,10 @@ class WindowsSpeech:
             if inspect_audio(dest)!=info:raise ValueError('Speech output changed during copy')
         return info
 
-def json_read(path):
+def json_read(path,limit=65536):
     from .structured_source import strict_json
     path=Path(path)
-    if not path.is_file() or path.is_symlink() or path.stat().st_size>65536:raise ValueError('Narration receipt missing or oversized')
+    if not path.is_file() or path.is_symlink() or path.stat().st_size>limit:raise ValueError('Narration receipt missing or oversized')
     return strict_json(path.read_text('utf-8'))
 
 def narrate(folder,request,plan,*,voice_name='',backend=None,cancelled=None,stage=None):
@@ -175,7 +178,8 @@ def narrate(folder,request,plan,*,voice_name='',backend=None,cancelled=None,stag
               'rendered':False,'intelligibility_verified':False}
     out=folder/'narration.json';payload=canonical(manifest)
     if out.exists():
-        if json_read(out)!=manifest:raise ValueError('Narration manifest changed')
+        from .workspace import materialization_budget
+        if json_read(out,materialization_budget())!=manifest:raise ValueError('Narration manifest changed')
     else:
         fd,tmp=tempfile.mkstemp(prefix='.narration-',dir=folder)
         try:

@@ -285,7 +285,7 @@ class DeepThorTDesktop(tk.Tk):
             if not background_memory_available():
                 from deepthort_local.triad_errors import WorkerFailure
                 raise WorkerFailure('worker_busy','Memory observation deferred')
-            client=LocalModelClient(STATE/'sessions.sqlite3',timeout=3600)
+            client=LocalModelClient(STATE/'sessions.sqlite3')
             return ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3')._run(
                 client,role='MEMORY_SELECT',session='observer-'+evidence[:24],
                 evidence_sha=evidence,prompt=prompt,max_tokens=tokens)
@@ -1826,7 +1826,7 @@ class DeepThorTDesktop(tk.Tk):
                 from deepthort_local.five_model_acceptance import exercise
                 import tempfile
                 with tempfile.TemporaryDirectory(prefix='triad-five-model-') as temp:
-                    client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
+                    client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=1800)
                     return exercise(health,expected_primary,
                         lambda role,prompt,tokens:client.chat_as(role,'five-model-'+role,prompt,max_tokens=tokens),
                         ROOT,cancelled=lambda:cancel.is_set(),
@@ -1843,7 +1843,7 @@ class DeepThorTDesktop(tk.Tk):
                 import tempfile
                 from deepthort_local.native_model_benchmark import exercise
                 with tempfile.TemporaryDirectory(prefix='triad-benchmark-') as temp:
-                    client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=180)
+                    client=LocalModelClient(Path(temp)/'sessions.sqlite3',timeout=1800)
                     return exercise(health,expected_primary,
                         lambda role,prompt,tokens,repeat,ident:client.chat_as(role,f'benchmark-{role}-{repeat}-{ident}',prompt,max_tokens=tokens),
                         cancelled=lambda:cancel.is_set(),
@@ -7079,7 +7079,7 @@ class DeepThorTDesktop(tk.Tk):
         def work():
             try:
                 from deepthort_local.technical_preparation import run_once
-                client=LocalModelClient(STATE/'sessions.sqlite3',timeout=3600)
+                client=LocalModelClient(STATE/'sessions.sqlite3')
                 item=run_once(self.jobs.path,client,stopped)
                 if item and item['result']['kind']=='advice' and not stopped():
                     self.events.put(('log','Granite independently prepared a scoped technical finding.'))
@@ -7169,7 +7169,7 @@ class DeepThorTDesktop(tk.Tk):
         def work():
             try:
                 from deepthort_local.self_development import run_once
-                client=LocalModelClient(STATE/'sessions.sqlite3',timeout=3600)
+                client=LocalModelClient(STATE/'sessions.sqlite3')
                 from deepthort_local.triad_job import verify_root_cap
                 from deepthort_local.triad_profiles import runtime_path
                 verify_root_cap()
@@ -7234,7 +7234,7 @@ class DeepThorTDesktop(tk.Tk):
         def work():
             try:
                 from deepthort_local.parallel_project_preparation import run
-                items=run(self.conversations.path,lambda:LocalModelClient(STATE/'sessions.sqlite3',timeout=3600),
+                items=run(self.conversations.path,lambda:LocalModelClient(STATE/'sessions.sqlite3'),
                           roles,stopped,lambda:local_server_status(timeout=1.0),primary.pid,self._queue_view,
                           exclude=excluded,on_error=lambda exc:record(STATE,'desktop','queued_prompt_preparation_deferred',error_type=type(exc).__name__))
                 for item in items:self.events.put(('log','Queued prompt: '+item['role']+' prepared scoped advisory notes.'))

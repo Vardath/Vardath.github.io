@@ -7,9 +7,10 @@ from collections import deque
 from threading import Condition
 from time import monotonic
 from .triad_errors import WorkerFailure
+from .unattended_work import QUEUE_SECONDS
 
 MAX_WAITING=4
-WAIT_SECONDS=600
+WAIT_SECONDS=QUEUE_SECONDS
 SERIAL_PRIORITY={'sentinel':0,'janus':1,'implementation':2,'memory':3}
 AGING_SECONDS=30
 

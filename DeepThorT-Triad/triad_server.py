@@ -11,6 +11,7 @@ from urllib.request import Request,build_opener,ProxyHandler
 from urllib.error import HTTPError
 from deepthort_local.triad_errors import WorkerFailure,http_failure,synthetic
 from deepthort_local.role_inbox import RoleInbox,serial_rank
+from deepthort_local.unattended_work import INFERENCE_SECONDS,QUEUE_SECONDS,STARTUP_SECONDS
 from deepthort_local.adaptive_admission import capacity,admission_ready
 from deepthort_local.agent_doctrine import VERSION as DOCTRINE_VERSION
 from deepthort_local.inference_metrics import measured
@@ -284,7 +285,7 @@ class Pool:
                     port=free_port();key=secrets.token_hex(32)
                     _,alive=trial.enter_context(child_server(command(role,port,key,candidate.context),
                         ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role=='memory'))
-                    deadline=time.monotonic()+900
+                    deadline=time.monotonic()+STARTUP_SECONDS
                     while time.monotonic()<deadline:
                         if not self.ready and not all(c[3]() for c in self.children.values()):
                             raise RuntimeError('Existing resident worker stopped during cache admission')
@@ -379,7 +380,7 @@ class Pool:
             self.serial_sequence+=1
             ticket=(time.monotonic(),self.serial_sequence,slot)
             self.serial_waiters.append(ticket)
-            deadline=ticket[0]+600
+            deadline=ticket[0]+QUEUE_SECONDS
             try:
                 while not admission_ready(self.generating,self.serial_waiters,ticket,self._slots_locked(),rank,time.monotonic()):
                     if not self.role_ready(role):raise WorkerFailure('worker_exit')
@@ -395,7 +396,7 @@ class Pool:
             if child is None or not child[3]():raise WorkerFailure('worker_exit')
             port,key,pid,alive=child
             result=request(port,'/v1/chat/completions',key,
-                {'model':role,'messages':messages,'max_tokens':tokens,'temperature':0,'stream':False},timeout=3600)
+                {'model':role,'messages':messages,'max_tokens':tokens,'temperature':0,'stream':False},timeout=INFERENCE_SECONDS)
             if result.get('model')!=role:raise ValueError('Worker role mismatch')
             answer=result['choices'][0]['message']['content']
             if not isinstance(answer,str) or not answer.strip():raise ValueError('Model returned no final text')

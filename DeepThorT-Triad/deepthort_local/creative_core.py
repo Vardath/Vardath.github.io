@@ -18,7 +18,7 @@ from .creative_profile import ROOT, MODEL_NAME, REVISION, installed
 
 GIB=1024**3
 BUDGET=7*GIB
-ADMISSION_WAIT_SECONDS=60
+ADMISSION_WAIT_SECONDS=300
 LOCK=threading.Lock()
 CREATORS=frozenset({'user','implementation','janus','sentinel','acceptance'})
 MIDI_REQUEST=re.compile(r'^\s*(?:please\s+)?(?:compose|create|generate|make|write|produce)\b[^\n]{0,600}\bMIDI\b',re.I)
@@ -279,11 +279,12 @@ def native_generate(folder,cancelled,notify):
         with specialist_group(cancelled=cancelled,notify=notify) as group:
             cmd=[str(runtime_path()),'-I',str(ROOT/'creative_worker.py'),str(folder)]
             with child_server(cmd,ROOT,folder/'worker.log',group=group) as (_,alive):
-                deadline=time.monotonic()+1200
+                from .unattended_work import ActivityWatch
+                watch=ActivityWatch(alive)
                 admitted=None
                 while alive():
                     if cancelled():raise RuntimeError('Creative task cancelled')
-                    if time.monotonic()>=deadline:raise RuntimeError('Creative worker timed out')
+                    watch.check('Gemma native worker')
                     ready=folder/'worker-ready.json'
                     if admitted is None and ready.is_file():
                         info=json.loads(ready.read_text('utf-8'))

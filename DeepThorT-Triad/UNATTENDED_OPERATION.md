@@ -1,0 +1,6 @@
+# Long-form and unattended production
+Owner direction: 40% fixed CPU, 80% fixed memory, two Memory workers. Projects may continue over days or weeks. Ten-hour narrated video is a valid target.
+
+This pass: paged long-duration storyboard generation (approximately 45-second narration units), measured narration timings, larger manifests bounded by observed materialization budget, streamed media hashing and raw PCM joining, durable per-scene render checkpoints, cancellation and native job CPU/I/O inactivity monitoring. Local inference leases are extended with matching caller/queue budgets. Existing resource, file identity, authorization and cleanup guards remain.
+
+The intended duration is not a proof of achieved running time. Actual output follows synthesized speech; no artificial filler, duplicated content or false exact-duration certification. Real long-duration native output, long-duration speech pacing, Windows storage/memory behavior and days-long operation require on-machine validation. The existing in-memory short-clip editing tools are separate and still have technical memory/size constraints; they need streaming implementations before being represented as long-form editors. Network discovery, health checks, connection setup, process cleanup and model context limits remain bounded. No Windows power settings or pagefile changes.
