@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from deepthort_local.unattended_work import ActivityWatch,INFERENCE_SECONDS,QUEUE_SECONDS,CLIENT_SECONDS
-from deepthort_local.video_planning import requested_seconds,outline,save_plan,load_plan,binding
+from deepthort_local.video_planning import requested_seconds,outline,save_plan,load_plan,binding,create_plan
 from deepthort_local.video_render import file_hash,stamp
 from deepthort_local.visual_probe import scenario
 
@@ -37,6 +37,28 @@ class LongWorkTests(unittest.TestCase):
             self.assertGreater(path.stat().st_size,65536)
             self.assertEqual(load_plan(path,request),plan)
         self.assertEqual(stamp(36000000),'10:00:00,000')
+
+    def test_actual_paged_planning_keeps_target_and_context(self):
+        import json
+        request,template=scenario()
+        request['prompt']='/video Produce a 6-minute narrated documentary'
+        calls=[];reviews=[]
+        class Council:
+            def _run(self,client,**kw):
+                calls.append(kw['prompt'])
+                if kw['role']=='JANUS_VIDEO_OUTLINE':
+                    if 'Continue the same long-form' in kw['prompt']:
+                        return json.dumps({'scenes':[{'title':'Page two '+str(i),'intent':'Continue'} for i in range(2)]})
+                    return json.dumps({**template['outline'],'target_seconds':360,'scenes':[{'title':'Page one '+str(i),'intent':'Start'} for i in range(6)]})
+                return json.dumps({k:v for k,v in template['scripts'][0].items() if k!='scene'})
+        def review(value,focus):
+            reviews.append(focus);return {'accepted':True}
+        result=create_plan(None,Council(),request,review=review)
+        self.assertEqual(result['outline']['target_seconds'],360)
+        self.assertEqual(len(result['scripts']),8)
+        self.assertEqual(len(calls),10)
+        self.assertEqual(len(reviews),10)
+        self.assertTrue(all(len(p)<=7500 for p in calls))
 
     def test_streamed_media_hash_not_small_file_cap(self):
         with tempfile.TemporaryDirectory() as tmp:

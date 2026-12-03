@@ -106,7 +106,7 @@ def create_plan(client,council,request,*,review,cancelled=None,stage=None):
     page_size=min(count,PAGE_SCENES) if count else None
     draft=outline(ask('JANUS_VIDEO_OUTLINE',
         'Create a storyboard outline for the exact video brief below. No rendering or factual research has happened. '
-        'Preserve stated language, target duration, aspect, audience and visual style. If unspecified use a 60 second 16:9 draft. '
+        'Preserve stated language, target duration, aspect, audience and visual style. If unspecified use a 60 second 16:9 draft. '+
         (f'Exact target_seconds={long_target}; return only the first {page_size} scene outlines of {count} total. Subsequent pages will continue the same story. ' if long_target else 'For a short draft use 1–8 scenes. Do not silently change a requested duration. ')+
         'Return ONLY JSON with title, audience, language, style, aspect, target_seconds (integer), scenes (list of objects each with title and intent). '
         'Keep scene titles and intents short; do not include source URLs or unsupported factual claims.\nEXACT USER BRIEF:\n'+original,
@@ -121,7 +121,7 @@ def create_plan(client,council,request,*,review,cancelled=None,stage=None):
             offset=len(draft['scenes']);size=min(PAGE_SCENES,count-offset)
             check()
             page=ask('JANUS_VIDEO_OUTLINE',
-                f'Continue the same long-form storyboard. Return ONLY JSON with scenes: exactly {size} objects each with title and intent for scenes {offset+1}–{offset+size} of {count}. Each scene is approximately {SCENE_SECONDS} seconds. Build a coherent, nonrepetitive progression toward the brief; do not restart or summarize the earlier scenes.\\nBRIEF:\\n'+original+'\\nVIDEO:\\n'+canonical(header)+'\\nRECENT SCENES:\\n'+canonical(draft['scenes'][-PAGE_SCENES:]),
+                f'Continue the same long-form storyboard. Return ONLY JSON with scenes: exactly {size} objects each with title and intent for scenes {offset+1}–{offset+size} of {count}. Each scene is approximately {SCENE_SECONDS} seconds. Build a coherent, nonrepetitive progression toward the brief; do not restart or summarize the earlier scenes.\nBRIEF:\n'+original+'\nVIDEO:\n'+canonical(header)+'\nRECENT SCENES:\n'+canonical(draft['scenes'][-PAGE_SCENES:]),
                 ['outline-page',offset,sha(canonical(draft))],1000)
             if set(page)!={'scenes'} or not isinstance(page['scenes'],list) or len(page['scenes'])!=size:
                 raise ValueError('Incomplete long-video storyboard page')
