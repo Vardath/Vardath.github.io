@@ -11,3 +11,51 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(choose_voice(voices,'English','US')['id'],'us')
         with self.assertRaises(NoVoice):choose_voice(voices,'French')
         with self.assertRaises(NoVoice):choose_voice(voices,'en-AU','US')
+
+
+    def test_interrupted_scene_resume_and_private_scratch_cleanup(self):
+        import array,math,sys,tempfile,wave
+        from pathlib import Path
+        from deepthort_local.local_speech import narrate,inspect_audio
+        from deepthort_local.visual_probe import scenario
+        from deepthort_local.intelligence_mode_readiness import _file_guard
+        request,plan=scenario()
+        voice={'id':'fixture','name':'Fixture voice','culture':'en-AU','gender':'Female'}
+        class Backend:
+            def __init__(self):self.calls=0
+            def voices(self,cancelled=None):return [voice]
+            def synthesize(self,text,selected,dest,cancelled=None):
+                self.calls+=1
+                samples=array.array('h',(int(1000*math.sin(i*.2)) for i in range(22050)))
+                if sys.byteorder!='little':samples.byteswap()
+                with wave.open(str(dest),'wb') as w:
+                    w.setnchannels(1);w.setsampwidth(2);w.setframerate(22050);w.writeframes(samples.tobytes())
+                return inspect_audio(dest)
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);backend=Backend()
+            # First scene publishes; stop at the start of scene two.
+            stopped=[False]
+            def stage(message):
+                if 'scene 2/' in message:stopped[0]=True
+            with self.assertRaises(ValueError):
+                narrate(root,request,plan,backend=backend,cancelled=lambda:stopped[0],stage=stage)
+            folder=next(root.glob('request-*'))
+            first=folder/'scene-01'/'speech.wav'
+            original=first.read_bytes()
+            stale=folder/'.scene-abcdefgh';stale.mkdir();(stale/'partial.wav').write_bytes(b'incomplete')
+            manifest=folder/'.narration-abcdefgh';manifest.write_text('partial')
+            unrelated=folder/'.scene-user-notes';unrelated.mkdir();(unrelated/'keep.txt').write_text('retain')
+            stopped[0]=False
+            # A live owner excludes a second writer and cleanup.
+            with _file_guard(folder/'.narration-owner.lock'):
+                with self.assertRaises(RuntimeError):narrate(root,request,plan,backend=backend)
+                self.assertTrue(stale.exists())
+            calls=backend.calls
+            result,path=narrate(root,request,plan,backend=backend)
+            self.assertEqual(backend.calls-calls,2)
+            self.assertEqual(first.read_bytes(),original)
+            self.assertEqual(len(result['scenes']),3)
+            self.assertFalse(stale.exists());self.assertFalse(manifest.exists())
+            self.assertTrue((unrelated/'keep.txt').exists())
+            self.assertEqual(narrate(root,request,plan,backend=backend),(result,path))
+            self.assertEqual(backend.calls-calls,2)

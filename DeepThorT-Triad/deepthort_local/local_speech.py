@@ -145,7 +145,35 @@ def narrate(folder,request,plan,*,voice_name='',backend=None,cancelled=None,stag
     key=sha(canonical(identity))
     folder=Path(folder)/('request-'+str(request['id'])+'-'+key[:20])
     folder.mkdir(parents=True,exist_ok=True)
-    if folder.is_symlink():raise ValueError('Narration output folder is a symlink')
+    from .source_security import linked
+    from .intelligence_mode_readiness import _file_guard
+    if linked(folder):raise ValueError('Linked narration output folder')
+    lock=folder/'.narration-owner.lock'
+    if os.path.lexists(lock) and linked(lock):raise ValueError('Linked narration lock')
+    with _file_guard(lock):
+        check_cancel(cancelled)
+        _recover_speech_scratch(folder)
+        return _narrate_scenes(folder,plan,backend,voice,identity,key,cancelled,stage)
+
+
+def _recover_speech_scratch(folder):
+    """Reclaim only private unpublished staging paths under the OS lock."""
+    import re,shutil
+    from .source_security import linked
+    for partial in folder.iterdir():
+        if linked(partial):continue
+        if re.fullmatch(r'\.narration-[a-z0-9_]{8}',partial.name) and partial.is_file():
+            partial.unlink()
+        elif re.fullmatch(r'\.scene-[a-z0-9_]{8}',partial.name) and partial.is_dir():
+            # Do not traverse or delete unexpected linked children.
+            safe=True
+            for directory,dirs,files in os.walk(partial,followlinks=False):
+                if any(linked(Path(directory)/name) for name in dirs+files):
+                    safe=False;break
+            if safe:shutil.rmtree(partial)
+
+
+def _narrate_scenes(folder,plan,backend,voice,identity,key,cancelled,stage):
     receipts=[]
     for row in plan['scripts']:
         check_cancel(cancelled)
