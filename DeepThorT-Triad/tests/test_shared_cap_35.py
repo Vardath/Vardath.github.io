@@ -134,7 +134,7 @@ class AutomaticResourceTests(unittest.TestCase):
                 "        while time.monotonic()<deadline:\n"
                 "            content=log.read_text('utf-8',errors='replace')\n"
                 "            rows=content.splitlines()\n"
-                "            if '\\n' in content and rows and rows[0].isdigit():break\n"
+                "            if content.endswith(chr(10)) and rows and rows[0].isdigit():break\n"
                 "            if not alive():raise RuntimeError('Child exited before descendant launch')\n"
                 "            time.sleep(.05)\n"
                 "        else:raise RuntimeError('Missing descendant PID')\n"
