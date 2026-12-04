@@ -667,7 +667,12 @@ def maintain_negative_recall(job_db, *, now, batch=64):
             retired=_retire_negative_recovery(db,due,batch)
             if retired:
                 return _maintenance_result(db,before,{'status':'batch','due':due,'removed':0,'recovery_copies_retired':retired})
-            next_due=expected(anchor,now,6)
+            # Advance from the completed occurrence, not the wall clock.
+            # An offline interval may span multiple scheduled sweeps. Each
+            # remains due until processed, including records created after
+            # the earlier cutoff. The existing worker performs one batch at
+            # a time; no catch-up loop or foreground wait is introduced.
+            next_due=expected(anchor,due,6)
             db.execute('UPDATE negative_recall_maintenance_u10 SET due=? WHERE singleton=1',(next_due,))
             return _maintenance_result(db,before,dict(status='complete',due=next_due,removed=0,**_maintenance_retained(db)))
         encoded=canonical(recover);digest=sha(encoded)
