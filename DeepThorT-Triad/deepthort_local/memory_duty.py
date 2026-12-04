@@ -89,6 +89,7 @@ class MemoryDuty:
         self.path=self.job_db.parent/'memory-duty.sqlite3'
         self.resolve=resolve
         self.clock=clock
+        self._maintenance_check_at=0
         self.cursor=0
         self.urgent=set()
         with closing(sqlite3.connect(self.path,timeout=2)) as db,db:
@@ -232,6 +233,32 @@ class MemoryDuty:
                     phase='anticipatory_recall',scope='duty:'+row['work_id'],
                     cancelled=lambda b=bound:not self._still_current(b)),False
 
+    def maintenance_tick(self):
+        """One bounded maintenance batch on the existing Memory thread.
+
+        The durable due date lives in SQLite; the local throttle only avoids
+        repeated contention or unnecessary checks. A failure cannot suppress
+        normal recall, and a restart checks the persisted due date again.
+        """
+        now=int(self.clock())
+        if now<self._maintenance_check_at:return
+        self._maintenance_check_at=now+300
+        try:
+            result=maintain_negative_recall(self.job_db,now=now)
+            if result['status'] in ('not_due','complete'):
+                self._maintenance_check_at=result['due']
+            if result['status'] in ('batch','complete'):
+                from .flight_recorder import record
+                record(self.job_db.parent,'memory','negative_recall_maintenance',**result)
+        except (OSError,sqlite3.Error,ValueError,TypeError,KeyError,OverflowError) as exc:
+            # Keep the persisted occurrence due, and retry on a later scan.
+            # Report only the exception class; no project data in diagnostics.
+            try:
+                from .flight_recorder import record
+                record(self.job_db.parent,'memory','negative_recall_maintenance_deferred',
+                       level='WARNING',error_type=type(exc).__name__)
+            except (OSError,sqlite3.Error,ValueError,TypeError):pass
+
     def scan(self):
         """Memory-thread only: bounded discovery, durable admission, fair replay.
 
@@ -239,6 +266,7 @@ class MemoryDuty:
         queue is full or a recall is deferred. No inference or foreground wait.
         """
         self._admit(self._discover())
+        self.maintenance_tick()
         with closing(reader(self.path)) as db:
             # One priority slot, at least one fair slot. Single-slot scans
             # remain fair; no work is discarded to make space.
