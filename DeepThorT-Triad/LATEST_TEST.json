@@ -1,7 +1,7 @@
 {
   "schema": "deepthort-latest-test-v1",
-  "id": "installed-operational-diagnostics-v3",
-  "title": "Installed DeepThorTriad functional diagnostics",
+  "id": "installed-operational-diagnostics-v4",
+  "title": "Cobble installed diagnostics: unattended operation and upgrade",
   "checks": [
     "shared_cap",
     "state_health",
@@ -17,6 +17,7 @@
     "production_review",
     "live_memory",
     "memory_core",
+    "memory_governance",
     "multimedia_core",
     "speech_backend",
     "visual_backend",
