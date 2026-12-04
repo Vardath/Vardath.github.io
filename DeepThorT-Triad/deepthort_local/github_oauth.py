@@ -4,6 +4,8 @@ from dataclasses import dataclass,field
 import re
 import json
 import socket
+import ssl
+import http.client
 import time
 from urllib.parse import urlencode
 from .website_monitor import PinnedHTTPS,resolve_public,stopped
@@ -121,7 +123,37 @@ def save_session(session,*,approved=False,backend=None):
                    'scopes':sorted(session.scopes),'provider_expires_at':session.provider_expires_at})
     store.put(ACCOUNT_TARGET,json.dumps(value,separators=(',',':'),ensure_ascii=True))
 
-def restore_session(cancelled=None,*,approved=False,backend=None,resolver=socket.getaddrinfo,connection=PinnedHTTPS,clock=time.monotonic):
+class SavedSessionDeferred(RuntimeError):
+    """Temporary transport problem; do not discard the stored grant."""
+
+def _temporary_transport(error):
+    if isinstance(error,(ssl.SSLError,PermissionError)):return False
+    if isinstance(error,socket.gaierror):return error.errno==socket.EAI_AGAIN
+    return isinstance(error,(TimeoutError,ConnectionError,http.client.RemoteDisconnected,
+                             http.client.IncompleteRead))
+
+def _restore_identity(value,cancelled,*,resolver,connection,wait):
+    # Only the read-only identity verification is retried. Never replay an
+    # external mutation or restart device authorization.
+    for attempt in range(3):
+        if cancelled and cancelled():raise ValueError('Authorization cancelled')
+        expiry=value['provider_expires_at']
+        if expiry is not None and time.time()>=expiry:
+            raise ValueError('Provider authorization expired; reconnect')
+        try:
+            return _request('GET','/user',None,value['token'],cancelled,
+                            resolver=resolver,connection=connection,expected=200)
+        except (OSError,http.client.HTTPException) as exc:
+            if not _temporary_transport(exc):raise
+            if cancelled and cancelled():raise ValueError('Authorization cancelled') from None
+            if attempt==2:
+                raise SavedSessionDeferred('Saved GitHub authorization temporarily unavailable; grant retained') from None
+        for _ in range(2**attempt):
+            if cancelled and cancelled():raise ValueError('Authorization cancelled')
+            wait(1)
+    raise AssertionError('Unreachable saved session retry')
+
+def restore_session(cancelled=None,*,approved=False,backend=None,resolver=socket.getaddrinfo,connection=PinnedHTTPS,clock=time.monotonic,wait=time.sleep):
     raw=_vault(approved,backend).get(ACCOUNT_TARGET)
     if raw is None:return None
     try:value=_record(strict_json(raw))
@@ -129,7 +161,8 @@ def restore_session(cancelled=None,*,approved=False,backend=None,resolver=socket
     expiry=value['provider_expires_at']
     if expiry is not None and time.time()>=expiry:raise ValueError('Provider authorization expired; reconnect')
     if cancelled and cancelled():raise ValueError('Authorization cancelled')
-    account,_=_request('GET','/user',None,value['token'],cancelled,resolver=resolver,connection=connection,expected=200)
+    account,_=_restore_identity(value,cancelled,resolver=resolver,connection=connection,wait=wait)
+    if cancelled and cancelled():raise ValueError('Authorization cancelled')
     if not isinstance(account,dict) or account.get('id')!=value['account_id'] or str(account.get('login','')).casefold()!=value['login'].casefold():
         raise ValueError('Saved GitHub account identity changed')
     _identity(account['login'],account['id'])
