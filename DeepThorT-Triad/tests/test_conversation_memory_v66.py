@@ -96,6 +96,43 @@ class RecallTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM conversation_memory_v66').fetchone()[0],2*count+1)
         self.assertEqual(observations(self.jobs),result)
 
+    def test_history_scan_releases_read_lock_before_tokenization(self):
+        import sqlite3
+        from contextlib import closing
+        from unittest.mock import patch
+        from deepthort_local import conversation_memory as cm
+        old=self.past('same','(general)','Use triangle oscillator.')
+        count=cm.HISTORY_ID_PAGE*2+3
+        with closing(sqlite3.connect(self.chats.path)) as db,db:
+            db.executemany("""INSERT INTO conversation_requests
+                (chat_id,project,mode,prompt,state) VALUES(?,?,?,?,?)""",
+                [('same','(general)','chat',f'Unrelated palette shade {i}','responded')
+                 for i in range(count)])
+        self.past('other','(general)','Use saw oscillator.')
+        ident=self.chats.submit('same','(general)','chat','Choose oscillator.')
+        with closing(sqlite3.connect(self.chats.path)) as db:
+            db.execute('PRAGMA journal_mode=DELETE')
+            db.execute('CREATE TABLE IF NOT EXISTS fixture_writer(value INTEGER)')
+            db.commit()
+        actual=cm._cross_excerpt
+        calls=[]
+        def tokenize(text,words,minimum=2):
+            # A writer can commit while the Memory worker is processing a
+            # historical prompt, including in the oldest page.
+            if not calls:
+                with closing(sqlite3.connect(self.chats.path,timeout=0)) as writer,writer:
+                    writer.execute('INSERT INTO fixture_writer VALUES(1)')
+            calls.append(text)
+            return actual(text,words,minimum)
+        with patch.object(cm,'_cross_excerpt',side_effect=tokenize):
+            rows=cm._candidates(self.jobs,self.chats.get(ident))
+        self.assertEqual(len(calls),count+1)
+        self.assertEqual([r['id'] for r in rows],['C'+str(old)])
+        self.assertEqual(rows[0]['observation'],'Use triangle oscillator.')
+        with closing(sqlite3.connect(self.chats.path)) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM fixture_writer').fetchone()[0],1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM conversation_requests').fetchone()[0],count+3)
+
     def test_superseded_during_recall(self):
         old=self.past('same','(general)','Use triangle oscillator.')
         ident=self.chats.submit('same','(general)','chat','Choose oscillator.')

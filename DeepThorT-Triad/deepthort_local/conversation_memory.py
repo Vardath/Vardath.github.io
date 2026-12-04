@@ -195,6 +195,33 @@ def production_examples(job_db, *, project, chat_id, original, focus, job_id, ex
     except (OSError,ValueError,KeyError,TypeError,AttributeError,sqlite3.Error):return []
 
 
+HISTORY_ID_PAGE=64
+
+def _history_sources(job_db,where,params,before):
+    """Page historical IDs and read one prompt at a time.
+
+    The SQLite read lock must not cover Python tokenization of a potentially
+    very long specification. Each prompt is materialized separately, not
+    an entire page of large prompts. Preserve exact scope and descending ID
+    order, with no cutoff other than the current request's own identity.
+    """
+    last=before
+    path=_conversations(job_db)
+    while True:
+        with closing(reader(path,timeout=.15)) as db:
+            ids=[r[0] for r in db.execute(
+                'SELECT id FROM conversation_requests WHERE '+where+
+                ' AND id<? ORDER BY id DESC LIMIT ?',(*params,last,HISTORY_ID_PAGE))]
+        if not ids:return
+        for ident in ids:
+            with closing(reader(path,timeout=.15)) as db:
+                source=db.execute('SELECT id,project,prompt FROM conversation_requests WHERE '+
+                    where+' AND id=?',(*params,ident)).fetchone()
+            if source is not None:yield source
+        last=ids[-1]
+        if len(ids)<HISTORY_ID_PAGE:return
+
+
 def _candidates(job_db,row,focus=None):
     words=terms(focus if focus is not None else row['prompt'][:2000])
     if not words:return []
@@ -206,31 +233,26 @@ def _candidates(job_db,row,focus=None):
         ranking.append(entry)
         ranking.sort(key=lambda x:(x[0],x[1]))
         del ranking[6:]
-    with closing(reader(_conversations(job_db),timeout=.15)) as db:
-        rows=db.execute("""SELECT id,prompt FROM conversation_requests WHERE project=? AND chat_id=?
-            AND id<? AND state='responded' ORDER BY id DESC""",
-            (row['project'],row['chat_id'],row['id']))
-        for source in rows:
-            hit=_cross_excerpt(source['prompt'],words,minimum=1)
+    for source in _history_sources(job_db,"project=? AND chat_id=? AND state='responded'",
+                                   (row['project'],row['chat_id']),row['id']):
+        hit=_cross_excerpt(source['prompt'],words,minimum=1)
+        if not hit:continue
+        overlap,offset,excerpt=hit
+        item={'id':'C'+str(source['id']),'kind':'historical_user_statement',
+              'source_offset':offset,'observation':excerpt,'evidence':sha(excerpt)}
+        offer(ranked,(-overlap,-source['id'],item))
+    # Cross-project recall remains contextual, not a grant of authority.
+    if _cross_allowed(row):
+        for source in _history_sources(job_db,
+                "project<>? AND project<>'(general)' AND state='responded' AND mode='draft_plan'",
+                (row['project'],),row['id']):
+            hit=_cross_excerpt(source['prompt'],words)
             if not hit:continue
             overlap,offset,excerpt=hit
-            item={'id':'C'+str(source['id']),'kind':'historical_user_statement',
-                  'source_offset':offset,'observation':excerpt,'evidence':sha(excerpt)}
-            offer(ranked,(-overlap,-source['id'],item))
-        # Cross-project recall remains contextual, not a grant of authority.
-        if _cross_allowed(row):
-            other=db.execute("""SELECT id,project,prompt FROM conversation_requests
-                WHERE project<>? AND project<>'(general)'
-                AND id<? AND state='responded' AND mode='draft_plan'
-                ORDER BY id DESC""",(row['project'],row['id']))
-            for source in other:
-                hit=_cross_excerpt(source['prompt'],words)
-                if not hit:continue
-                overlap,offset,excerpt=hit
-                item={'id':'X'+str(source['id']),'kind':'cross_project_user_statement',
-                      'source_project_sha':sha(source['project']),'source_offset':offset,
-                      'observation':excerpt,'evidence':sha(excerpt)}
-                offer(cross,(-overlap,-source['id'],item))
+            item={'id':'X'+str(source['id']),'kind':'cross_project_user_statement',
+                  'source_project_sha':sha(source['project']),'source_offset':offset,
+                  'observation':excerpt,'evidence':sha(excerpt)}
+            offer(cross,(-overlap,-source['id'],item))
     result=[]
     verified=_verified_candidates(job_db,row,words)
     ordered=[v[2] for v in sorted(ranked)[:3]]+verified+[v[2] for v in sorted(cross)[:2]+sorted(ranked)[3:]]
