@@ -101,11 +101,18 @@ class VerificationScopeTests(unittest.TestCase):
         root='DeepThorT-Triad/'
         self.assertEqual(classify([root+'README.md']),'docs')
         self.assertEqual(classify([root+'deepthort_local/ui_help.py',root+'README.md']),'gui')
-        for path in ('desktop_app.py','deepthort_local/lattice_ui.py','tests/test_interface_acceptance.py',
-                     'triad_openvino_worker.py','unknown.md'):
-            self.assertEqual(classify([root+path,root+'README.md']),'full')
+        for path in ('desktop_app.py','deepthort_local/lattice_ui.py','triad_openvino_worker.py','unknown.md'):
+            with self.subTest(path=path):
+                self.assertEqual(classify([root+path,root+'README.md']),'full')
         self.assertEqual(classify(['.github/workflows/deepthort-triad.yml']),'focused')
         self.assertEqual(classify([]),'full')
+
+    def test_mapped_interface_test_runs_focused_unless_shared_source_changes(self):
+        from ci_scope import select
+        root='DeepThorT-Triad/'
+        paths=[root+'tests/test_interface_acceptance.py',root+'README.md']
+        self.assertEqual(select(paths),('focused',['test_interface_acceptance.py']))
+        self.assertEqual(select(paths+[root+'desktop_app.py']),('full',[]))
 
 
 class BrokerRuntimeLeaseTests(unittest.TestCase):

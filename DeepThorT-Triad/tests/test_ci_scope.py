@@ -14,6 +14,17 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select([scope.ROOT+'tests/test_unattended_long_video.py']),
                          ('focused',['test_unattended_long_video.py']))
 
+    def test_cobble_branding_scope_is_exact(self):
+        old="self.title('DeepThorTriad — Local intelligent workspace')"
+        new="self.title('Cobble — Local intelligent workspace')"
+        self.assertTrue(scope.desktop_branding_match(old,new))
+        self.assertFalse(scope.desktop_branding_match(old,new+'\nOTHER=1'))
+        self.assertFalse(scope.desktop_branding_match(old,new.replace('Cobble','Other')))
+        self.assertFalse(scope.desktop_branding_match(new,new))
+        path=scope.ROOT+'desktop_app.py'
+        self.assertEqual(scope.select([path],desktop_branding=True),('focused',sorted(scope.BRANDING_TESTS)))
+        self.assertEqual(scope.select([path]),('full',[]))
+
     def test_render_probe_scope_is_focused(self):
         self.assertEqual(scope.select([scope.ROOT+'deepthort_local/render_probe.py']),
                          ('focused',sorted(scope.MAPPING[scope.ROOT+'deepthort_local/video_render.py'])))
@@ -386,7 +397,9 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotIn('test_video_render_v30.py',tests)
         self.assertEqual(scope.select([scope.ROOT+'tests/test_dependency_install.py']),
                          ('focused',['test_dependency_install.py']))
-        self.assertEqual(scope.select([scope.ROOT+'tests/test_interface_acceptance.py']),('full',[]))
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_interface_acceptance.py']),
+                         ('focused',['test_interface_acceptance.py']))
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_unmapped_desktop.py']),('full',[]))
 
     def test_runner_invokes_only_explicit_selected_suites(self):
         with patch.object(scope.subprocess,'run') as run:

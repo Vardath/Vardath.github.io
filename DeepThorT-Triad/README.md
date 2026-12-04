@@ -1,3 +1,9 @@
+# Cobble — current Windows workspace
+
+Formerly DeepThorTriad. This is a presentation rename, not a fresh installation. Retain the existing installation directory, DeepThorT.exe, START TRIAD.cmd, state, models, dependencies, accounts, queues and updater entrypoints. START COBBLE.cmd is a compatible alias. The fixed 40% CPU / 80% RAM-sized commit ceilings and two Memory instances (Active and Long-term) are unchanged. Use USER_GUIDE.html and the current Necessary Register for the current release; historical material below may describe superseded versions or resource settings. Installed acceptance remains outstanding.
+
+---
+
 # DeepThorT v60 for Windows
 
 On the independent PE request, the local planner can now assemble the fitted asteroid into a new ship component. It offers the model upper-rear offsets with verified visual surface contact, screened against measured cockpit, elevator, dock, weapon, turret and engine connections. The resulting source bundle includes the registered macro and component, four visual detail levels on the benchmark ship, a resized collision XMF and an OBJ preview showing both main shapes together. In the project sidebar choose **Export latest draft mesh**, then save the component draft with a .zip filename.
