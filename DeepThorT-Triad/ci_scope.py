@@ -308,6 +308,8 @@ UNATTENDED_TESTS=frozenset({'test_unattended_long_video.py','test_video_render_v
     'test_application_workflow_v27.py','test_triad_inference_recovery.py',
     'test_workflow_doctrine_v38.py','test_creative_core_v34.py','test_local_speech_v28.py'})
 MAPPING[ROOT+'deepthort_local/unattended_work.py']=UNATTENDED_TESTS
+MAPPING[ROOT+'deepthort_local/tool_evidence.py']=frozenset({'test_capability_library_v22.py','test_workflow_recovery_v61.py'})
+MAPPING[ROOT+'deepthort_local/capability_library.py']=frozenset({'test_capability_library_v22.py','test_portable_procedures_v16.py','test_shared_recipe_evidence_v61.py'})
 MAPPING[ROOT+'janus_worker.py']=frozenset({'test_janus_sentinel.py','test_action_guards_v16_1.py','test_execution_safety_v34.py','test_society_workflow_v41.py','test_game_resource_progress.py'})
 MAPPING[ROOT+'deepthort_local/role_inbox.py']=BROKER_LIFETIME_TESTS
 MAPPING[ROOT+'deepthort_local/project_authority.py']=frozenset({'test_project_authority_v40.py','test_interrupted_build_v61.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py','test_task_graph_v42.py','test_roadmap_recipe_authority.py'})

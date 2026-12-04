@@ -4,7 +4,7 @@ A continuation is a new manifest, not a mutation of prior approval. Keep
 checked outputs and logs intact; do not delete uncertain partial outputs.
 """
 from __future__ import annotations
-import hashlib
+from .tool_evidence import log_evidence
 import json
 from pathlib import Path
 from .workspace import safe_target
@@ -37,11 +37,11 @@ def _local_snapshot(workflows,run,manifest,depth):
                          'returncode':action.get('returncode') if action else None}
                 if action and action.get('output_file'):
                     log=Path(action['output_file'])
-                    if log.is_file() and not log.is_symlink() and log.stat().st_size<=8_000_000:
-                        data=log.read_bytes()
-                        failure['log_sha256']=hashlib.sha256(data).hexdigest()
+                    if log.is_file() and not log.is_symlink():
+                        sha,tail=log_evidence(log,tail_bytes=1800)
+                        failure['log_sha256']=sha
                         # Bounded diagnostic excerpt, never executable instructions.
-                        failure['log_tail']=data[-1800:].decode('utf-8',errors='replace')
+                        failure['log_tail']=tail.decode('utf-8',errors='replace')
                 target=safe_target(run['project'],stage['output'])
                 if row['state']=='rejected':
                     from .artifact_rejection import rejection

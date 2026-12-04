@@ -20,13 +20,16 @@ class RecoveryTests(unittest.TestCase):
             j.update_action(a['id'],'succeeded',detail='ok',returncode=0,output_file=str(log))
             self.assertIn('checked',w.tick());w.tick();b=j.claim_next_action()
             (root/'out2.json').write_text('partial')
-            log2=root/'second.log';log2.write_text('failed conversion')
+            import hashlib
+            log2=root/'second.log';data=b'x'*8100000+b'failed conversion';log2.write_bytes(data)
             j.update_action(b['id'],'failed',detail='conversion failed',returncode=1,output_file=str(log2))
             self.assertIn('blocked',w.tick())
             snap=recovery_snapshot(w,parent)
             self.assertEqual(snap['prefix'][0]['output'],'out1.json')
             self.assertTrue(snap['failure']['partial_output_present'])
             self.assertIn('failed conversion',snap['failure']['log_tail'])
+            self.assertEqual(snap['failure']['log_sha256'],hashlib.sha256(data).hexdigest())
+            self.assertLessEqual(len(snap['failure']['log_tail']),1800)
             with self.assertRaises(ValueError):
                 freeze(r,root,[{'recipe_id':2,'input':'out1.json'}],continuation=True)
             continuation=freeze(r,root,[{'recipe_id':3,'input':'out1.json'}],continuation=True)
