@@ -141,6 +141,31 @@ class CapabilityLibraryV22(unittest.TestCase):
             self.lib.inspect_project(self.project)
             self.assertIn('AndroidManifest.xml',self.lib.retrieval_context(self.project,'Android APK'))
 
+    def test_large_approved_log_retains_workflow_and_test_evidence(self):
+        import hashlib
+        import sys
+        from deepthort_local.janus_engine import JanusStore
+        from deepthort_local.tool_evidence import ToolEvidenceIndex
+        j=JanusStore(self.root/'janus.sqlite')
+        ident=self.lib.add_candidate('xml','Large verification','Check XML',['Check XML'])
+        (self.project/'content.xml').write_text('<root/>')
+        self.assertTrue(self.lib.verify_artifact(ident,self.project,'content.xml'))
+        action=j.add_approved_action(argv=[sys.executable,'-m','unittest','discover'],
+            cwd=self.project,kind='verification',label='Python: unit tests',user_approved=True)
+        j.claim_next_action()
+        data=b'x'*8100000+b'complete'
+        log=self.root/'verification.log';log.write_bytes(data)
+        j.update_action(action,'succeeded',detail='fixture',returncode=0,output_file=str(log))
+        index=ToolEvidenceIndex(self.root/'evidence.sqlite')
+        with patch.object(Path,'read_bytes',side_effect=AssertionError('whole log read')):
+            self.assertEqual(index.scan(self.project,j.path),1)
+            self.assertEqual(index.current(self.project)[0]['log_sha256'],hashlib.sha256(data).hexdigest())
+        self.assertTrue(self.lib.verify_workflow(ident,self.project,j.path,action))
+        self.assertEqual(self.lib.procedures()[0]['status'],'verified_workflow')
+        with log.open('r+b') as stream:stream.write(b'y')
+        self.assertEqual(index.current(self.project),[])
+        self.assertEqual(self.lib.procedures(),[])
+
     def test_no_injection_of_unverified_or_pretend_workflow(self):
         self.assertTrue(is_manifest('project.godot'))
         self.assertFalse(is_manifest('.env'))

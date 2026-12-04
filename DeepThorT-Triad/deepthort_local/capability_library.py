@@ -11,6 +11,7 @@ from contextlib import closing
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
+from .tool_evidence import log_evidence
 import json
 import re
 import shutil
@@ -315,9 +316,9 @@ class CapabilityLibrary:
             raise ValueError('Unrelated successful commands cannot verify project procedures')
 
         log=Path(action['output_file'] or '').resolve()
-        if not log.is_file() or log.stat().st_size>4*1024*1024:
-            raise ValueError('Verification process log missing or exceeds evidence limit')
-        log_sha=hashlib.sha256(log.read_bytes()).hexdigest()
+        if not log.is_file():
+            raise ValueError('Verification process log missing')
+        log_sha,_=log_evidence(log)
         # Command and action status are fingerprinted, not exported into
         # model prompts; argv may contain paths or sensitive local arguments.
         signature=hashlib.sha256(json.dumps([action['id'],action['kind'],
@@ -345,9 +346,7 @@ class CapabilityLibrary:
             return False
         try:
             log=Path(evidence['log_file'])
-            if not log.is_file() or log.stat().st_size>4*1024*1024:
-                return False
-            if hashlib.sha256(log.read_bytes()).hexdigest()!=evidence['log_sha256']:
+            if log_evidence(log)[0]!=evidence['log_sha256']:
                 return False
             with closing(sqlite3.connect(f'file:{Path(evidence["janus_db"]).resolve(strict=True).as_posix()}?mode=ro',
                                  uri=True,timeout=5)) as db, db:

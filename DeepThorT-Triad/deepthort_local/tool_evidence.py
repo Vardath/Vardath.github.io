@@ -5,11 +5,33 @@ only; it never proves an entire workflow or promotes a procedure by itself.
 """
 from __future__ import annotations
 import hashlib
+import os
+import stat
 import json
 import re
 import sqlite3
 from pathlib import Path
 from contextlib import closing
+def log_evidence(path,*,tail_bytes=0):
+    """Hash the entire stable regular log in bounded blocks; optional diagnostic tail."""
+    path=Path(path)
+    def identity(s):return (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+    before=path.stat()
+    if path.is_symlink() or not stat.S_ISREG(before.st_mode):raise ValueError('Invalid process log')
+    expected=identity(before);digest=hashlib.sha256();total=0;tail=b''
+    with path.open('rb') as stream:
+        if identity(os.fstat(stream.fileno()))!=expected:raise ValueError('Process log changed')
+        remaining=before.st_size
+        while remaining:
+            data=stream.read(min(1024*1024,remaining))
+            if not data:raise ValueError('Process log changed')
+            digest.update(data);total+=len(data);remaining-=len(data)
+            if tail_bytes:tail=(tail+data)[-tail_bytes:]
+        if stream.read(1) or identity(os.fstat(stream.fileno()))!=expected:
+            raise ValueError('Process log changed')
+    if path.is_symlink() or identity(path.stat())!=expected:raise ValueError('Process log changed')
+    return digest.hexdigest(),tail
+
 def project_key(root: str | Path) -> str:
     return hashlib.sha256(str(Path(root).resolve(strict=True)).casefold().encode('utf-8')).hexdigest()
 
@@ -49,9 +71,8 @@ class ToolEvidenceIndex:
                 continue
             logfile=Path(a['output_file'] or '')
             try:
-                if not logfile.is_file() or logfile.stat().st_size>4*1024*1024:continue
-                log_sha=hashlib.sha256(logfile.read_bytes()).hexdigest()
-            except OSError:
+                log_sha,_=log_evidence(logfile)
+            except (OSError,ValueError):
                 continue
             records.append((project_key(project),str(source),a['id'],a['label'],
                             a['status'],a['returncode'],self._signature(a),str(logfile.resolve()),log_sha))
@@ -73,7 +94,7 @@ class ToolEvidenceIndex:
         for r in rows:
             try:
                 log=Path(r['log_path'])
-                if not log.is_file() or log.stat().st_size>4*1024*1024 or hashlib.sha256(log.read_bytes()).hexdigest()!=r['log_sha256']:
+                if log_evidence(log)[0]!=r['log_sha256']:
                     continue
                 source=Path(r['source_db']).resolve(strict=True)
                 with closing(sqlite3.connect(f'file:{source.as_posix()}?mode=ro',uri=True,timeout=5)) as con:
