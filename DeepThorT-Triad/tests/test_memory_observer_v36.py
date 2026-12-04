@@ -142,5 +142,39 @@ class ObserverTests(unittest.TestCase):
                 observer.close()
                 if observer._thread:observer._thread.join(3)
 
+    def test_delivery_preserves_retained_priority_across_cached_and_duty_reports(self):
+        from unittest.mock import Mock
+        from deepthort_local.memory_observer import ADVISORY_HEADER,identity
+        from deepthort_local.memory_governor import canonical,RecallCandidates
+        retained={'id':'N1','kind':'historical_verification','observation':'retained','evidence':'a'}
+        ordinary={'id':'N2','kind':'historical_verification','observation':'ordinary','evidence':'b'}
+        stale=dict(retained,observation='changed!')
+        observer=MemoryObserver(path='unused',select=lambda *a:self.fail('Delivery must not infer'),
+                                available=lambda:True)
+        args=dict(project='p',chat_id='c',original='spec',focus='step',job_id=1)
+        binding=identity('p','c','spec',1)
+        observer._results[(binding,'old')]=(1,{},[retained])
+        observer._results[(binding,'new')]=(2,{},[ordinary])
+        budget=len(ADVISORY_HEADER)+len(canonical(retained))+1
+        fresh=RecallCandidates([retained,ordinary],{'N1'})
+        try:
+            with patch('deepthort_local.memory_observer.retrieve',return_value=fresh):
+                for recipient in ('janus','sentinel','implementation'):
+                    self.assertEqual(observer.advice(**args,budget=budget,recipient=recipient),
+                                     ADVISORY_HEADER+canonical(retained)+'\n')
+                both=observer.advice(**args,budget=1000)
+                self.assertLess(both.index(canonical(retained)),both.index(canonical(ordinary)))
+                observer._results.pop((binding,'old'))
+                duty=Mock()
+                duty.historical_records.return_value=[]
+                duty.advice_records.return_value=[retained]
+                observer._duty=duty
+                self.assertEqual(observer.advice(**args,budget=budget),
+                                 ADVISORY_HEADER+canonical(retained)+'\n')
+                duty.advice_records.return_value=[stale]
+                self.assertEqual(observer.advice(**args,budget=budget),
+                                 ADVISORY_HEADER+canonical(ordinary)+'\n')
+        finally:observer.close()
+
 if __name__=='__main__':
     unittest.main()
