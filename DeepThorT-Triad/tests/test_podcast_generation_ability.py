@@ -46,3 +46,27 @@ class PodcastTests(unittest.TestCase):
             path.write_text('{}',encoding='utf-8')
             with self.assertRaises(ValueError):p.render(td,plan,approved=True,backend=Backend())
             self.assertFalse((Path(td)/'episode.zip').exists())
+
+    def test_admitted_render_survives_review_expiry(self):
+        import time
+        from unittest.mock import Mock,patch
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);source=root/'script.json';source.write_text(json.dumps(SPEC),encoding='utf-8')
+            plan,_=p.review(td,'script.json','episode.zip',[EN,FR])
+            clock=Mock(wraps=time);clock.time.return_value=plan['expires_at']+1
+            with patch.object(p,'time',clock):
+                with self.assertRaises(ValueError):p.render(td,plan,approved=True,backend=Backend())
+                clock.time.return_value=plan['expires_at']-1
+                def stage(_):clock.time.return_value=plan['expires_at']+7200
+                backend=Backend()
+                p.render(td,plan,approved=True,backend=backend,stage=stage)
+                self.assertEqual(len(backend.calls),3)
+            self.assertTrue((root/'episode.zip').is_file())
+            (root/'episode.zip').unlink()
+            clock.time.return_value=plan['expires_at']-1
+            def change(_):
+                clock.time.return_value=plan['expires_at']+7200
+                source.write_text('{}',encoding='utf-8')
+            with patch.object(p,'time',clock):
+                with self.assertRaises(ValueError):p.render(td,plan,approved=True,backend=Backend(),stage=change)
+            self.assertFalse((root/'episode.zip').exists())

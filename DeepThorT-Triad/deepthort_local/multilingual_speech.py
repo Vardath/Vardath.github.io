@@ -50,9 +50,10 @@ def review(root,source,output,voices,exclude=()):
     return {'schema':'janus-multilingual-speech-v1','root':str(root),'source':source,'output':output,'exclude':exclude,
             'guard':pin,'voices':select(voices,spec),'expires_at':int(time.time())+1800},spec
 
-def validate(root,plan):
+def validate(root,plan,*,admitted_at=None):
+    now=time.time() if admitted_at is None else admitted_at
     root=Path(root).resolve(strict=True)
-    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','exclude','guard','voices','expires_at'} or plan['schema']!='janus-multilingual-speech-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800:
+    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','exclude','guard','voices','expires_at'} or plan['schema']!='janus-multilingual-speech-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not now<plan['expires_at']<=now+1800:
         raise ValueError('Invalid or expired narration approval')
     src=guard.path_for(root,plan['source'],plan['exclude'],{'.json'},exists=True)
     dst=guard.path_for(root,plan['output'],plan['exclude'],{'.wav'},exists=False)
@@ -66,10 +67,10 @@ def validate(root,plan):
 
 def render(root,plan,cancelled=None,*,approved=False,backend=None,stage=None):
     if approved is not True:raise PermissionError('Explicit multilingual speech approval required')
-    check_cancel(cancelled);spec,dst=validate(root,plan)
-    payload,receipts,frames=synthesize_segments(spec,plan['voices'],backend or WindowsSpeech(),cancelled,stage,lambda:validate(root,plan))
+    check_cancel(cancelled);admitted_at=time.time();spec,dst=validate(root,plan,admitted_at=admitted_at)
+    payload,receipts,frames=synthesize_segments(spec,plan['voices'],backend or WindowsSpeech(),cancelled,stage,lambda:validate(root,plan,admitted_at=admitted_at))
     def revalidate():
-        check_cancel(cancelled);validate(root,plan)
+        check_cancel(cancelled);validate(root,plan,admitted_at=admitted_at)
     digest=guard.publish(payload,dst,revalidate)
     return {'schema':'janus-multilingual-speech-result-v1','status':'wav_published','output':plan['output'],'sha256':digest,
             'segments':receipts,'duration_seconds':round(frames/RATE,6),'translation_performed':False,'pronunciation_verified':False,'neural_voice_claimed':False}
