@@ -24,11 +24,9 @@ from deepthort_local.janus_counsel import LocalCounsel
 from deepthort_local.job_queue import JobStore
 from deepthort_local.flight_recorder import record,install_crash_hooks
 
-# Hard stop for a forgotten or misbehaving approved process. Never assume that
-# exit code 0 implies tested game behavior. These bounds do not change model
-# inference timeouts; they apply only to JANUS child processes.
-MAX_TOOL_SECONDS = 3600
-MAX_VERIFICATION_SECONDS = 7200
+# Approved tools have no total elapsed-time expiry. A quiet parent can be
+# waiting for productive descendants; elapsed time alone is not a stall.
+# Cancellation, disk reserve and the current log bound remain authoritative.
 MAX_ACTION_LOG_BYTES = 8_000_000
 
 
@@ -212,7 +210,6 @@ class JanusWorker:
             with open(log_path,'xb',buffering=0) as logfile:
                 flags=getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0
                 started=time.monotonic()
-                deadline=MAX_VERIFICATION_SECONDS if action['kind']=='verification' else MAX_TOOL_SECONDS
                 proc=subprocess.Popen(cmd,cwd=action['cwd'],stdin=subprocess.DEVNULL,
                     stdout=logfile,stderr=subprocess.STDOUT,shell=False,
                     creationflags=flags,start_new_session=(os.name!='nt'))
@@ -225,12 +222,6 @@ class JanusWorker:
                     if fresh is None or fresh['cancel_requested'] or self._stopping:
                         stop_tree(proc)
                         self.store.update_action(ident,'cancelled',detail='User cancellation or engine shutdown',returncode=proc.returncode)
-                        return ident
-                    if time.monotonic()-started>deadline:
-                        stop_tree(proc)
-                        reason=f'Approved process exceeded {deadline}s runtime; inspect partial changes before retry'
-                        self.store.update_action(ident,'needs_attention',detail=reason,returncode=proc.returncode)
-                        self._update_parent_job(action,'needs_input',reason)
                         return ident
                     if log_path.stat().st_size>MAX_ACTION_LOG_BYTES:
                         stop_tree(proc)

@@ -58,6 +58,32 @@ class JanusSentinelTests(unittest.TestCase):
         self.assertIsNone(worker.execute_next_approved())
         self.assertTrue(Path(self.janus.action(ident)['output_file']).exists())
 
+    def test_approved_tool_and_verification_survive_old_deadlines(self):
+        from unittest.mock import Mock
+        worker=JanusWorker(self.janus_path,self.jobs_path,self.games,game_probe=lambda:False)
+        for kind in ('tool','verification'):
+            with self.subTest(kind=kind):
+                ident=self.janus.add_approved_action(argv=[sys.executable,'-V'],
+                    cwd=self.root,kind=kind,label='Long approved operation',user_approved=True)
+                proc=Mock(pid=12345,returncode=0)
+                proc.poll.side_effect=[None,None,0]
+                clock=Mock(wraps=time)
+                from itertools import count
+                ticks=count(0,10800)
+                clock.monotonic.side_effect=lambda:next(ticks)
+                clock.sleep.return_value=None
+                with patch('janus_worker.subprocess.Popen',return_value=proc), \
+                     patch('janus_worker.time',clock), \
+                     patch.object(worker,'_observe_active_process') as observe, \
+                     patch('janus_worker.require_storage') as storage, \
+                     patch('janus_worker.stop_tree') as stop:
+                    self.assertEqual(worker.execute_next_approved(),ident)
+                    stop.assert_not_called()
+                    self.assertGreaterEqual(observe.call_count,1)
+                    self.assertGreaterEqual(storage.call_count,3)
+                self.assertEqual(self.janus.action(ident)['status'],'succeeded')
+                self.assertIsNone(worker.execute_next_approved())
+
     def test_approved_process_completes_with_game_active(self):
         output=self.root/'during-game.txt'
         ident=self.janus.add_approved_action(argv=[sys.executable,'-c',
