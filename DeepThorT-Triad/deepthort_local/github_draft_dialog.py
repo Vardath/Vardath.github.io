@@ -8,7 +8,7 @@ from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
 from .web_search import token_checked
 from . import credential_vault as vault
-from .github_pull_request import checked as pr_checked,create as pr_create
+from .github_pull_request import checked as pr_checked,create as pr_create,DraftAttempts
 from .github_release import checked as release_checked,create as release_create
 from .github_pr_review import checked as review_checked,inspect as review_inspect
 
@@ -25,6 +25,11 @@ def show(app,mode='pull_request'):
                 and not app.janus.status().get('paused'))
     if not permitted():
         messagebox.showwarning('GitHub paused','Resume work before a network request.',parent=app);return
+    attempts=None
+    if not review:
+        try:attempts=DraftAttempts(app.conversations.path.parent/'github-draft-attempts.sqlite3')
+        except Exception:
+            messagebox.showwarning('Draft state unavailable','Durable outcome tracking unavailable; no draft submitted.',parent=app);return
     dialog=tk.Toplevel(app);dialog.title(('Inspect GitHub ' if review else 'Create GitHub ')+noun);fit_dialog(dialog,800,620);dialog.transient(app)
     ttk.Label(dialog,text=('Enter exact PR number and head/base SHAs. Three read-only requests, up to 30 changed files, no review posting or merge. Token requires pull-request read permission.' if review else 'Enter existing lightweight tag and exact commit SHA, title and notes. Token requires contents write permission. No publication or asset upload.' if release else 'Enter exact existing remote branches, title and body. No push, merge or local file upload. A GitHub token with pull-request write permission is required.'),wraplength=760).pack(anchor='w',padx=8,pady=6)
     variables={}
@@ -54,6 +59,23 @@ def show(app,mode='pull_request'):
             else:fields['body']=body.get('1.0','end-1c')
             s=checked(fields)
         except ValueError as exc:messagebox.showwarning('Invalid draft',str(exc),parent=dialog);return
+        if attempts is not None:
+            try:unresolved=attempts.unresolved(mode,s)
+            except Exception:
+                status.set('Durable draft state unavailable; no draft submitted.');return
+            if unresolved is not None:
+                outcome=messagebox.askyesnocancel('Previous draft unresolved',
+                    'Inspect the same repository and branches or tag on GitHub first.\n\n'
+                    'Yes: confirmed created; record outcome, do not create again.\n'
+                    'No: confirmed not created; continue to fresh approval.\n'
+                    'Cancel: still uncertain; keep unresolved.',parent=dialog)
+                if outcome is None or not permitted():return
+                try:resolved=attempts.reconcile(unresolved,mode,s,created=outcome,owner_confirmed=True)
+                except Exception:resolved=False
+                if not resolved:
+                    status.set('Could not reconcile stored outcome; no draft submitted.');return
+                if outcome:
+                    status.set('Owner confirmed previous draft creation; no new draft submitted.');return
         if not messagebox.askyesno('Approve GitHub remote creation',('Retrieve remote PR evidence with these exact commit identities?' if review else 'Check the existing tag, then create one remote draft release with these exact fields?' if release else 'Create one remote draft pull request with these exact fields?')+'\n\n'+json.dumps(s,ensure_ascii=True,indent=2)+'\n\nThese fields and token go to GitHub. No automatic retries.',parent=dialog):return
         key=None
         session=getattr(app,'_github_oauth_session',None)
@@ -94,7 +116,7 @@ def show(app,mode='pull_request'):
         cancel.clear();app._web_research_active=True;start.state(['disabled'])
         status.set('Submitting approved draft once…')
         def work(secret):
-            try:messages.put_nowait(('ok',create(s,secret,cancel.is_set,approved=True)))
+            try:messages.put_nowait(('ok',create(s,secret,cancel.is_set,approved=True,**({} if review else {'attempts':attempts}))))
             except Exception:messages.put_nowait(('uncertain',None))
         worker=threading.Thread(target=work,args=(key,),daemon=True,name='reviewed-github-draft');worker.start()
     def poll():

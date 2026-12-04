@@ -35,3 +35,25 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):create(S,'fixture_token')
         for change in ({'tag':'../bad'},{'commit':'main'},{'repository':'https://invalid'}):
             with self.assertRaises(ValueError):checked(dict(S,**change))
+
+    def test_release_restart_guard_and_preflight(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from deepthort_local.github_pull_request import DraftAttempts
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'drafts.sqlite3';store=DraftAttempts(path)
+            f=Fixture('b'*40)
+            with self.assertRaises(ValueError):create(S,'fixture_token',approved=True,resolver=resolver,connection=f.connect,attempts=store)
+            self.assertIsNone(store.unresolved('release',S))
+            tag={'ref':'refs/tags/v1.0','object':{'type':'commit','sha':'a'*40}}
+            with patch('deepthort_local.github_release._request',side_effect=[(tag,'digest'),TimeoutError('lost response')]):
+                with self.assertRaises(TimeoutError):create(S,'fixture_token',approved=True,attempts=store)
+            store=DraftAttempts(path);f=Fixture()
+            with self.assertRaisesRegex(ValueError,'unresolved'):
+                create(dict(S,body='Changed notes'),'fixture_token',approved=True,resolver=resolver,connection=f.connect,attempts=store)
+            self.assertEqual([x[1] for x in f.calls],['GET'])
+            self.assertTrue(store.reconcile(store.unresolved('release',S),'release',S,created=False,owner_confirmed=True))
+            f=Fixture()
+            self.assertEqual(create(S,'fixture_token',approved=True,resolver=resolver,connection=f.connect,attempts=store)['release_id'],42)
+            self.assertIsNone(DraftAttempts(path).unresolved('release',S))
