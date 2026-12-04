@@ -142,6 +142,34 @@ class PermanentMemoryTests(unittest.TestCase):
                 with jobs._conn() as db:
                     db.execute("UPDATE jobs SET approval_key=?,state=? WHERE id=?",
                                ('draft:'+str(job),'paused' if name=='active' else 'complete',job))
+            # Establish a genuinely used permanent record and a separate
+            # ordinary historical observation before performing real maintenance.
+            from deepthort_local.permanent_memory import assess_review_use
+            from deepthort_local.memory_governor import retrieve
+            from unittest.mock import Mock
+            spec=sha('original')
+            jobs.remember(ids[0],'verification','docking clearance',spec,sha('prior'),
+                          'Docking clearance failed when owner was absent.')
+            args=dict(project='finished',chat_id='chat',original='original',
+                      focus='docking clearance')
+            entry=retrieve(jobs.path,**args)[0]
+            council=Mock()
+            reason='Prior clearance failure supports the owner check.'
+            council._run.return_value=json.dumps({'useful':[dict(
+                id=entry['id'],review_quote=reason,
+                contribution='The prior failure informed the explicit owner check.')]})
+            self.assertEqual(assess_review_use(jobs.path,council,None,
+                project='finished',chat_id='chat',original='original',session='s',
+                focus='docking clearance',memory=HEADER+canonical(entry)+'\n',
+                chunk='Check owner before docking',answer='ACCEPT\n'+reason,
+                review_identity=sha('review'),portion=0),1)
+            jobs.remember(ids[0],'verification','docking clearance hatch',spec,sha('other'),
+                          'Hatch clearance requires an independent check.')
+            before=retrieve(jobs.path,**args)
+            self.assertEqual(before[0],entry)
+            self.assertEqual(len(before),2)
+            self.assertEqual(before.preferred_ids,{entry['id']})
+            permanent_before=list(scoped_records(jobs.path,'finished','chat',spec))
             with closing(sqlite3.connect(duties.path)) as db,db:
                 for n,(job,name) in enumerate(zip(ids,('finished','active','scheduled')),1):
                     scope=dict(project=name,chat_id='chat',job_id=job,request_id=n,
@@ -168,6 +196,22 @@ class PermanentMemoryTests(unittest.TestCase):
                 recovered=zlib.decompress(body).decode('utf-8')
                 self.assertEqual(sha(recovered),result['recovery_sha'])
                 self.assertEqual(json.loads(recovered)[0]['job_id'],ids[0])
+
+            # The actual protected cleanup leaves permanent knowledge and
+            # ordinary authoritative history available to both retrieval modes.
+            self.assertEqual(list(scoped_records(jobs.path,'finished','chat',spec)),permanent_before)
+            self.assertEqual(retrieve(jobs.path,**args,read_only=True),before)
+            self.assertEqual(retrieve(jobs.path,**args),before)
+            # Simulate a disposable general term-index rebuild independently
+            # of the real cleanup, not deletion of original project evidence.
+            with jobs._conn() as db:
+                db.execute('DELETE FROM memory_term_index_v23')
+                db.execute('INSERT OR IGNORE INTO memory_term_dirty_v23 SELECT id FROM task_memory_notes')
+            archive_only=retrieve(jobs.path,**args,read_only=True)
+            self.assertEqual(list(archive_only),[entry])
+            self.assertEqual(archive_only.preferred_ids,{entry['id']})
+            self.assertEqual(retrieve(jobs.path,**args),before)
+
 
             # Copies survive the current sweep and remain through the next
             # six-month boundary. A corrupt copy must not be silently retired.
