@@ -8,6 +8,16 @@ from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
 from .credential_vault import available
 from .github_oauth import connect,client_id,VERIFY,saved_available,save_session,restore_session,forget_session,SavedSessionDeferred
+def _worker_messages(thread,messages):
+    """After observing worker exit, drain all messages it could have queued."""
+    finished=not thread.is_alive()
+    items=[]
+    try:
+        while True:items.append(messages.get_nowait())
+    except queue.Empty:pass
+    return finished,items
+
+
 def show(app,*,for_access=False):
     if getattr(app,'_web_research_active',False):return
     project=app._project_key();chat=app.current_chat
@@ -67,31 +77,29 @@ def show(app,*,for_access=False):
     def poll():
         nonlocal deferred
         if not permitted():cancel.set()
-        try:
-            while True:
-                kind,value=messages.get_nowait()
-                if kind=='code' and not cancel.is_set():
-                    state.set('Device code: '+value+' — waiting for authorization.')
-                    try:webbrowser.open(VERIFY)
-                    except Exception:pass
-                elif kind=='session':
-                    if cancel.is_set():value.disconnect()
-                    else:
-                        app._github_oauth_session=value
-                        retained=saved
-                        if not saved and available():
-                            try:save_session(value,approved=True);retained=True
-                            except (OSError,ValueError):pass
-                        scope='Repository access' if value.repository_access else 'Account read access'
-                        state.set('Connected as '+value.login+'. '+scope+'. '+('Authorization saved for future tasks.' if retained else 'Windows storage unavailable; current session only.'))
-                elif kind=='deferred':
-                    deferred=True
-                    state.set('Connection temporarily unavailable. Saved GitHub authorization retained.')
-                elif kind=='error':
-                    state.set('Saved authorization could not be verified. Retry if offline, or forget it and reconnect if revoked or expired.' if saved else 'Authorization unsuccessful or cancelled; no new session retained.')
-                    if saved and not cancel.is_set():forget_button.configure(state='normal')
-        except queue.Empty:pass
-        if not thread.is_alive():
+        finished,items=_worker_messages(thread,messages)
+        for kind,value in items:
+            if kind=='code' and not cancel.is_set():
+                state.set('Device code: '+value+' — waiting for authorization.')
+                try:webbrowser.open(VERIFY)
+                except Exception:pass
+            elif kind=='session':
+                if cancel.is_set():value.disconnect()
+                else:
+                    app._github_oauth_session=value
+                    retained=saved
+                    if not saved and available():
+                        try:save_session(value,approved=True);retained=True
+                        except (OSError,ValueError):pass
+                    scope='Repository access' if value.repository_access else 'Account read access'
+                    state.set('Connected as '+value.login+'. '+scope+'. '+('Authorization saved for future tasks.' if retained else 'Windows storage unavailable; current session only.'))
+            elif kind=='deferred':
+                deferred=True
+                state.set('Connection temporarily unavailable. Saved GitHub authorization retained.')
+            elif kind=='error':
+                state.set('Saved authorization could not be verified. Retry if offline, or forget it and reconnect if revoked or expired.' if saved else 'Authorization unsuccessful or cancelled; no new session retained.')
+                if saved and not cancel.is_set():forget_button.configure(state='normal')
+        if finished:
             app._web_research_active=False
             if closing or (for_access and deferred):dialog.destroy();return
             if for_access and getattr(app,'_github_oauth_session',None) is not None:dialog.destroy();return

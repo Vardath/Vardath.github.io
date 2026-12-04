@@ -183,7 +183,7 @@ def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2)
     from concurrent.futures import ThreadPoolExecutor
     import threading
     import time
-    from .memory_governor import parse_selection
+    from .memory_governor import parse_nomination,specialist_prompt,MEMORY_SPECIALIST_TOKENS
     def snapshot():
         h=health();models=resident_roles(h,pid)
         row=h.get('memory_model',{});rs=row.get('instances',[])
@@ -214,12 +214,20 @@ def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2)
         subject,relevant,distractor=cases[i]
         correct='N1' if i%2==0 else 'N2'
         other='N2' if correct=='N1' else 'N1'
-        prompt=(f'Nominate potentially useful evidence about {subject}. {correct}: Regression: {relevant}. '
-                f'{other}: Visual/audio observation: {distractor}. Return only JSON '
-                '{"keep":["record ID"],"reason":"short explanation"}.')
+        focus='Investigate the regression in '+subject
+        prompt=specialist_prompt(focus,focus,'diagnostic','',[
+            {'id':correct,'kind':'observation','observation':'Regression: '+relevant},
+            {'id':other,'kind':'observation','observation':'Visual/audio observation: '+distractor},
+        ])
+        row={'case':subject,'status':'failed','required_id':correct}
         gate.wait(timeout=10)
-        try:return {'case':subject,'status':'passed' if correct in parse_selection(ask('memory',prompt,96),{'N1','N2'}) else 'failed'}
-        except Exception as exc:return {'case':subject,'status':'failed','error':type(exc).__name__}
+        try:raw=ask('memory',prompt,MEMORY_SPECIALIST_TOKENS)
+        except Exception as exc:
+            return dict(row,error=type(exc).__name__,reason='worker_request_failed')
+        try:selected=parse_nomination(raw,{'N1','N2'})
+        except (ValueError,TypeError,KeyError):
+            return dict(row,reason='invalid_scoped_reply')
+        return dict(row,status='passed' if correct in selected else 'failed',nominated_ids=selected)
     identity_changed=False
     with ThreadPoolExecutor(max_workers=count) as executor:
         futures=[executor.submit(task,i) for i in range(count)]

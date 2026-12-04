@@ -131,4 +131,17 @@ class LatestTestButtonTests(unittest.TestCase):
             self.assertEqual(json.loads((state/'latest-tests'/'latest.json').read_text()),report)
             errors.assert_not_called()
 
+class IntelligenceFailureEvidenceTests(unittest.TestCase):
+    def test_library_probe_reports_fixture_without_leaking_output(self):
+        import subprocess
+        from unittest.mock import patch,Mock
+        from deepthort_local import intelligence_plugins
+        fail=subprocess.CalledProcessError(1,['private-argument'],stderr=
+            'private directory details\nRuntimeError: Z3 exact contradiction probe failed\n')
+        with patch.object(intelligence_plugins,'installed',return_value=True):
+            result=intelligence_plugins.acceptance_probe(run=Mock(side_effect=fail))
+        self.assertEqual(result['status'],'failed')
+        self.assertIn('Z3 contradiction',result['detail'])
+        self.assertNotIn('private',str(result))
+
 if __name__=='__main__':unittest.main()

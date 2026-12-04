@@ -66,6 +66,8 @@ def resolve(text):
         'log in to github':'show_github_oauth',
         'log into github':'show_github_oauth',
         'login to github':'show_github_oauth',
+        'list my github repositories':'show_github_account',
+        'show my github repositories':'show_github_account',
         'access github':'show_github_account',
         'access my github':'show_github_account',
         'access my github account':'show_github_account',

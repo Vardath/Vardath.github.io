@@ -136,23 +136,32 @@ class MemoryCoreTests(unittest.TestCase):
             self.assertEqual([p.memory_children[i] for i in range(1,2)],[original[i] for i in range(1,2)])
             p.supervise_memory();self.assertEqual(admission.call_count,3)
 
-    def test_parallel_two_reports_real_overlap_and_serial_is_not_pass(self):
+    def test_parallel_two_uses_production_protocol_and_preserves_actual_overlap(self):
         from deepthort_local.memory_core_probe import exercise_parallel_instances
+        from deepthort_local.latest_acceptance import check_record
         import time
-        for slots,expected in ((2,'passed'),(1,'inconclusive')):
+        for slots,expected in ((2,'passed'),(1,'inconclusive'),(2,'failed')):
             p=Pool();p.ready=True;p.serial_memory_mode=False;p.resource_slots=slots
             p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
             p.memory_children={i:(100+i,'key',130+i,lambda:True) for i in range(2)}
             def answer(port,path,key,body,timeout):
                 prompt=body['messages'][0]['content']
+                self.assertIn('MEMORY SPECIALIST:',prompt)
+                rows=json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1])
                 time.sleep(.4)
-                correct='N1' if 'N1: Regression:' in prompt else 'N2'
-                return {'model':'memory','choices':[{'message':{'content':json.dumps({'keep':[correct],'reason':'Relevant'})}}]}
+                if expected=='failed' and 'trade prices' in prompt:reply='KEEP: UNRECOGNIZED'
+                else:reply='KEEP: '+','.join(row['id'] for row in rows)
+                return {'model':'memory','choices':[{'message':{'content':reply}}]}
             with patch('triad_server.request',side_effect=answer):
                 result=exercise_parallel_instances(lambda:p.status(False),p.status(False)['pid'],
                     lambda role,prompt,tokens:p.infer(role,[{'role':'user','content':prompt}],tokens))
             self.assertEqual(result['status'],expected,result)
             self.assertEqual(result['evidence']['maximum_observed_simultaneous'],slots)
+            saved=check_record('memory_core',expected,result['detail'],evidence={'two_memory_concurrent':result})
+            self.assertEqual(saved['evidence']['two_memory_concurrent'],result)
+            if expected=='failed':
+                self.assertEqual(result['evidence']['calls'][1]['reason'],'invalid_scoped_reply')
+                self.assertNotIn('UNRECOGNIZED',str(saved))
 
     def test_active_and_long_term_preference_with_available_peer_fallback(self):
         p=Pool()
