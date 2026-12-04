@@ -5,6 +5,9 @@ import hashlib
 import json
 import re
 import socket
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 import time
 from email.message import EmailMessage
 from email.policy import SMTP
@@ -70,14 +73,72 @@ def send_request(raw,token,cancelled,*,resolver,connection):
         return strict_json(observed.decode('utf-8')),hashlib.sha256(observed).hexdigest()
     finally:conn.close()
 
-def send(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS):
+class SendAttempts:
+    """Durable exact-message uncertainty guard, not permission to send.
+
+    Persist before the external mutation. A process exit, lost response or
+    failed receipt commit leaves an unresolved attempt, never a replay grant.
+    Store only the message digest and provider message ID, no credentials or
+    message contents. Explicit new approval is still required after review.
+    """
+    def __init__(self,path):
+        self.path=Path(path)
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            db.execute("""CREATE TABLE IF NOT EXISTS gmail_send_attempts(
+                id INTEGER PRIMARY KEY, message_sha TEXT NOT NULL,
+                phase TEXT NOT NULL, provider_id TEXT,
+                created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+            db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS gmail_unresolved_send
+                ON gmail_send_attempts(message_sha) WHERE phase='unresolved'""")
+
+    @staticmethod
+    def key(s):
+        return hashlib.sha256(prepare(s)).hexdigest()
+
+    def unresolved(self,s):
+        with closing(sqlite3.connect(self.path,timeout=5)) as db:
+            row=db.execute("SELECT id FROM gmail_send_attempts WHERE message_sha=? AND phase='unresolved'",
+                           (self.key(s),)).fetchone()
+            return None if row is None else row[0]
+
+    def begin(self,s):
+        key=self.key(s)
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute("SELECT 1 FROM gmail_send_attempts WHERE message_sha=? AND phase='unresolved'",(key,)).fetchone():
+                raise ValueError('Previous send outcome unresolved; inspect Gmail Sent before retry')
+            return db.execute("INSERT INTO gmail_send_attempts(message_sha,phase) VALUES(?,'unresolved')",
+                              (key,)).lastrowid
+
+    def accepted(self,ident,s,provider_id):
+        if not isinstance(provider_id,str) or not ID.fullmatch(provider_id):
+            raise ValueError('Invalid provider message ID')
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            if db.execute("""UPDATE gmail_send_attempts SET phase='accepted',provider_id=?,updated=CURRENT_TIMESTAMP
+                    WHERE id=? AND message_sha=? AND phase='unresolved'""",
+                    (provider_id,ident,self.key(s))).rowcount!=1:
+                raise ValueError('Unconfirmed durable send receipt; inspect Gmail Sent')
+
+    def reconcile(self,ident,s,*,sent,owner_confirmed=False):
+        if owner_confirmed is not True or type(sent) is not bool:
+            raise PermissionError('Explicit owner reconciliation of Gmail Sent required')
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            return db.execute("""UPDATE gmail_send_attempts SET phase=?,updated=CURRENT_TIMESTAMP
+                    WHERE id=? AND message_sha=? AND phase='unresolved'""",
+                    ('owner_reviewed_sent' if sent else 'owner_reviewed_not_sent',ident,self.key(s))).rowcount==1
+
+def send(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS,attempts=None):
     if approved is not True:raise PermissionError('Explicit approval of exact outgoing mail required')
     s=dict(checked(s));raw=prepare(s)
     before,h1=request(BASE+'/profile?fields=emailAddress',token,cancelled,resolver=resolver,connection=connection)
     account=profile(s,before)
+    if cancelled and cancelled():raise ValueError('Send cancelled')
+    ident=attempts.begin(s) if attempts is not None else None
     result,h2=send_request(raw,token,cancelled,resolver=resolver,connection=connection)
     if not isinstance(result,dict) or not isinstance(result.get('id'),str) or not ID.fullmatch(result['id']):
         raise ValueError('Unconfirmed send receipt; inspect Sent before retry')
+    if attempts is not None:attempts.accepted(ident,s,result['id'])
     return {'schema':SCHEMA,'status':'provider_send_accepted','account':account,'to':s['to'],
             'message_id':result['id'],'message_sha256':hashlib.sha256(raw).hexdigest(),
             'response_sha256':[h1,h2],'delivery_verified':False,'automatic_retry':False,
