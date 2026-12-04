@@ -1,4 +1,5 @@
 import json,sqlite3,tempfile,unittest
+from contextlib import closing
 from pathlib import Path
 from deepthort_local.job_queue import JobStore
 from deepthort_local.task_memory import sha
@@ -40,6 +41,6 @@ class PermanentMemoryTests(unittest.TestCase):
             self.assertEqual(list(scoped_records(jobs.path,project,'chat',sha('other spec'))),[])
             with jobs._conn() as db:
                 self.assertEqual(db.execute('SELECT count(*) FROM task_memory_notes').fetchone()[0],1)
-            with sqlite3.connect(location(jobs.path)) as db:
+            with closing(sqlite3.connect(location(jobs.path))) as db, db:
                 db.execute("UPDATE knowledge SET payload='{}'")
             with self.assertRaises(ValueError):list(scoped_records(jobs.path,project,'chat',spec))

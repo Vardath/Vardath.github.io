@@ -219,6 +219,10 @@ PR #638 head dd1e25d5742d79363e28eb44da0f39f19cb86dd5 run 47275233563 scope/sour
 
 U10 begins with separate state/permanent-memory/knowledge.sqlite3 store. Only exact, source-pinned named test observations with a committed, successful Sentinel relevance/challenge review and matching delivered-context digest can enter this initial store; preserve source row identity, scope, evidence and review identity. This is a conservative first promotion class, not a claim that all useful knowledge is classified or that a historical test proves current behavior. No frequency-based promotion. Stable content digest, idempotent inserts, scoped integrity-checked reads, preserve conflicting historical observations as distinct evidence. No existing data deletion, no new models, no actual maintenance schedule yet. Next integrate promotion and both existing recall routes, then six-calendar-month protected derived-memory cleanup with recovery copy and reports. Candidate pending focused verification.
 
+### N10-U10 permanent-memory Windows fixture correction
+
+PR #639 initial run 47275754975 scope/source green; native Windows failed during disposable fixture directory teardown with WinError 32 on knowledge.sqlite3. The test's direct sqlite3.connect context committed the intentional tamper but did not close its connection; all assertions reached teardown. Explicitly close that test connection using contextlib.closing, retain transaction and integrity assertion. No production change or data mutation. Reverify exact candidate before merge and recall integration.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
