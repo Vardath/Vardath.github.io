@@ -168,3 +168,38 @@ class PermanentMemoryTests(unittest.TestCase):
                 recovered=zlib.decompress(body).decode('utf-8')
                 self.assertEqual(sha(recovered),result['recovery_sha'])
                 self.assertEqual(json.loads(recovered)[0]['job_id'],ids[0])
+
+
+    def test_maintenance_runs_on_existing_memory_scan_and_defers_contention(self):
+        from unittest.mock import patch
+        from deepthort_local.memory_duty import MemoryDuty
+        from deepthort_local.intelligence_calendar import expected
+        with tempfile.TemporaryDirectory() as td:
+            jobs=JobStore(Path(td).resolve()/'jobs.sqlite3')
+            now=[1796083200]
+            due=expected(now[0],now[0],6)
+            duty=MemoryDuty(jobs.path,lambda job:None,clock=lambda:now[0])
+            with patch.object(duty,'_discover',return_value=[]), \
+                 patch('deepthort_local.memory_duty.maintain_negative_recall',
+                       side_effect=[{'status':'not_due','due':due,'removed':0},
+                                    sqlite3.OperationalError('database is locked'),
+                                    {'status':'batch','due':due,'removed':1},
+                                    {'status':'complete','due':expected(due,due,6),'removed':0}]) as maintain:
+                self.assertEqual(duty.scan(),[])
+                self.assertEqual(maintain.call_count,1)
+                now[0]=due-1
+                self.assertEqual(duty.scan(),[])
+                self.assertEqual(maintain.call_count,1)
+                now[0]=due
+                self.assertEqual(duty.scan(),[])
+                self.assertEqual(maintain.call_count,2)
+                self.assertEqual(duty.scan(),[])
+                self.assertEqual(maintain.call_count,2)
+                now[0]+=300
+                self.assertEqual(duty.scan(),[])
+                self.assertEqual(maintain.call_count,3)
+                now[0]+=300
+                self.assertEqual(duty.scan(),[])
+                self.assertEqual(maintain.call_count,4)
+                self.assertEqual(duty.scan(),[])
+                self.assertEqual(maintain.call_count,4)
