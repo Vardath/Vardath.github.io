@@ -183,6 +183,10 @@ PR #631 exact head 590be72d794685190d3d3cb4dcf2fa25894c70f0 run 47253856111 scop
 
 PR #632 run 47254414459 scope green; source and native Windows failed the same new test at line 167: after tampering, the existing capability library correctly excludes invalidated verified procedures entirely, rather than returning a downgraded row. Correct assertion to require an empty result. Earlier large-log verification and exact hash assertions passed before the failed assertion. Production integrity checks unchanged. Reverify affected component scope; no later implementation until exact green merge.
 
+### N10-U08 streamed evidence merged; learned-tool and workflow digest-only delimitation candidate
+
+PR #632 corrected head 272119d12efa2a2eaf9452885df88927c637fd30 run 47254625219 scope/source/native Windows green; squash merged f165f382241ca233942a5db8df747f9863303a9b exact tree e410e48862b74faf9074e00b2422d59359dd8786. 307 unrelated source and 25 Windows steps skipped. Concrete remaining production issue: _approved_result rejects logs over 256 KB even where callers only use full log digest. Existing learned recipe reconciliation, multi-stage workflow receipt/recheck and rejected-artifact evidence now opt into existing streamed stable hash without reading contents. Typed help and asset import receipt parsing retain their prior bounded full-output checks. Exact approval/argv/project, source pins, artifact checks and tamper rejection preserved. Existing recipe and workflow fixtures extended with 9 MB output; focused component selector includes all affected callers. No new feature or full-app test. Stdio MCP is discovery-only; its short protocol deadlines do not terminate production tool execution. Candidate pending verification.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
@@ -194,7 +198,7 @@ PR #632 run 47254414459 scope green; source and native Windows failed the same n
 | 5 | N10-U05 | Core existing autonomous render continuity merged; residual short-only/OS limitations recorded | Long render assembly and necessary streaming long-video editing paths, exact A/V boundaries, disk pressure, interruption fixtures. |
 | 6 | N10-U06 | Core continuity merged; installed acceptance and U10 retention separate | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |
 | 7 | N10-U07 | Core continuity merged; installed account acceptance outstanding | Existing account refresh and scheduled dispatch recovery, idempotent external work, provider authorization blockers; no unnecessary account rewiring. |
-| 8 | N10-U08 | In progress; process-log termination merged, streamed evidence candidate | Targeted remaining production deadline audit and repairs; retain legitimate technical and health/cleanup limits. |
+| 8 | N10-U08 | In progress; streamed evidence merged, digest-only recipe/workflow candidate | Targeted remaining production deadline audit and repairs; retain legitimate technical and health/cleanup limits. |
 | 9 | N10-U09 | Queued | Reconcile exact green main, prepare existing Latest Test and diagnostics for two Memory/Gemma and long-run continuity. Owner requests updater separately. |
 | 10 | N10-U10 | Queued — owner-authorized penultimate task | Separate permanent-memory store, evidence-based useful-memory promotion, protected active/resumable project context, verified six-month eligible general-memory cleanup, restart-safe scheduling and recovery. No deletion of original user data. |
 | 11 | N10-U11 | Queued — FINAL owner-requested task | Rename user-facing application to Cobble only after continuity, test preparation and permanent-memory consolidation; preserve legacy update/installation compatibility, all state, credentials and internal architecture. Verify and stop. |
