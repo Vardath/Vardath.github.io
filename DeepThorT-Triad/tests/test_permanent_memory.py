@@ -169,6 +169,26 @@ class PermanentMemoryTests(unittest.TestCase):
                 self.assertEqual(sha(recovered),result['recovery_sha'])
                 self.assertEqual(json.loads(recovered)[0]['job_id'],ids[0])
 
+            # Copies survive the current sweep and remain through the next
+            # six-month boundary. A corrupt copy must not be silently retired.
+            later=expected(anchor,due,6)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=later-1)['status'],'not_due')
+            with closing(sqlite3.connect(duties.path)) as db,db:
+                db.execute('UPDATE negative_recall_recovery_u10 SET body=?',(b'corrupt',))
+            with self.assertRaisesRegex(ValueError,'retirement deferred'):
+                maintain_negative_recall(jobs.path,now=later)
+            with closing(sqlite3.connect(duties.path)) as db,db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM negative_recall_recovery_u10').fetchone()[0],1)
+                db.execute('UPDATE negative_recall_recovery_u10 SET body=?',(body,))
+            retired=maintain_negative_recall(jobs.path,now=later,batch=1)
+            self.assertEqual(retired['recovery_copies_retired'],1)
+            self.assertEqual(retired['removed'],0)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=later)['status'],'complete')
+            with closing(sqlite3.connect(duties.path)) as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM negative_recall_recovery_u10').fetchone()[0],0)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_duties_v47').fetchone()[0],5)
+
+
 
     def test_maintenance_runs_on_existing_memory_scan_and_defers_contention(self):
         from unittest.mock import patch
@@ -248,5 +268,9 @@ class PermanentMemoryTests(unittest.TestCase):
                 raw=zlib.decompress(saved).decode('utf-8')
                 self.assertEqual(sha(raw),result['recovery_sha'])
                 self.assertEqual(json.loads(raw)[0]['request_id'],1)
+            later=expected(anchor,due,6)
+            retired=maintain_negative_recall(jobs.path,now=later)
+            self.assertEqual(retired['recovery_copies_retired'],1)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=later)['status'],'complete')
             with closing(sqlite3.connect(root/'conversations.sqlite3')) as db:
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM conversation_requests').fetchone()[0],5)
