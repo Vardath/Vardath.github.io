@@ -183,6 +183,55 @@ class MemoryCoreTests(unittest.TestCase):
         self.assertIn('sentinel',Fixture.calls)
         self.assertEqual(exercise(health,123,result)['status'],'passed')
 
+    def test_broad_nominations_pass_but_only_sentinel_can_deliver(self):
+        class Broad(Fixture):
+            def chat_as(self,role,session,prompt,max_tokens):
+                if role=='memory':
+                    rows=json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1])
+                    return 'KEEP: '+','.join(row['id'] for row in rows)
+                return super().chat_as(role,session,prompt,max_tokens)
+        result=live_exercise(health,123,threading.Event(),client_factory=Broad,use_memory_core=True)
+        self.assertEqual(result['status'],'passed',result)
+        cases=result['evidence']['memory_cases']
+        self.assertGreater(len(cases['ownership']['memory_core_selected_ids']),1)
+        self.assertEqual(cases['ownership']['delivered_ids'],cases['ownership']['expected_ids'])
+        self.assertTrue(cases['prices']['memory_core_selected_ids'])
+        self.assertEqual(cases['prices']['delivered_ids'],[])
+        self.assertEqual(exercise(health,123,result)['status'],'passed')
+
+    def test_nonempty_wrong_nomination_cannot_hide_a_required_lead(self):
+        seen=[]
+        class Distracted(Fixture):
+            def chat_as(self,role,session,prompt,max_tokens):
+                rows=json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1])
+                if role=='memory':
+                    return 'KEEP: '+','.join(row['id'] for row in rows if not row['observation'].startswith('Regression:'))
+                if 'SENTINEL MEMORY GOVERNANCE.' in prompt:
+                    seen.append({row['id'] for row in rows})
+                return super().chat_as(role,session,prompt,max_tokens)
+        result=live_exercise(health,123,threading.Event(),client_factory=Distracted,use_memory_core=True)
+        self.assertEqual(result['status'],'passed',result)
+        ownership=result['evidence']['memory_cases']['ownership']
+        self.assertTrue(ownership['memory_core_selected_ids'])
+        self.assertEqual(seen[0],set(ownership['eligible_ids']))
+        self.assertEqual(ownership['delivered_ids'],ownership['expected_ids'])
+        self.assertEqual(exercise(health,123,result)['status'],'failed')
+
+    def test_worker_format_retry_is_reported_and_requires_a_valid_final_nomination(self):
+        class Retry(Fixture):
+            def __init__(self,path):self.bad=True
+            def chat_as(self,role,session,prompt,max_tokens):
+                if role=='memory' and self.bad:
+                    self.bad=False
+                    return 'KEEP: NOT_OFFERED'
+                return super().chat_as(role,session,prompt,max_tokens)
+        result=live_exercise(health,123,threading.Event(),client_factory=Retry,use_memory_core=True)
+        self.assertEqual(result['status'],'passed',result)
+        row=result['evidence']['memory_cases']['ownership']
+        self.assertEqual(row['format_rejections'],['MEMORY_SELECT:retry'])
+        self.assertEqual(row['memory_core_calls'],2)
+        self.assertEqual(exercise(health,123,result)['status'],'passed')
+
     def test_fallback_cannot_fake_fifth_accuracy(self):
         result=live_exercise(health,123,threading.Event(),client_factory=WrongMemory,use_memory_core=True)
         self.assertEqual(result['status'],'passed',result)

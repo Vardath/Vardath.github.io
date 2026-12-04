@@ -18,6 +18,16 @@ class MemoryGovernorTests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 parse_selection(raw,offered)
 
+    def test_only_memory_nominations_can_include_more_than_three_ids(self):
+        from deepthort_local.memory_governor import parse_nomination
+        offered={'N1','N2','N3','N4'}
+        self.assertEqual(parse_nomination('KEEP:N4,N3,N2,N1',offered),['N4','N3','N2','N1'])
+        self.assertEqual(parse_nomination('KEEP:NONE',offered),[])
+        with self.assertRaises(ValueError):parse_selection('KEEP:N4',offered)
+        with self.assertRaises(ValueError):parse_selection('KEEP: N4,N3,N2,N1',offered)
+        for raw in ('KEEP: N4,N4','KEEP: N4,N5','KEEP: N4\nOther text'):
+            with self.subTest(raw=raw),self.assertRaises(ValueError):parse_nomination(raw,offered)
+
     def test_review_json_and_role_specific_retry(self):
         from deepthort_local.memory_governor import correction_prompt,specialist_prompt
         answer='{"keep":["N1"],"reason":"Relevant"}'
@@ -36,6 +46,23 @@ class MemoryGovernorTests(unittest.TestCase):
         prompt=specialist_prompt('Preserve ship ownership','Repair ownership','implementation','',[])
         self.assertIn('Include directly relevant observations',prompt)
         self.assertIn('Never return example IDs',prompt)
+
+    def test_specialist_distinguishes_same_topic_from_same_behavior(self):
+        import json
+        from deepthort_local.memory_governor import specialist_prompt
+        notes=[
+            dict(id='N4',kind='verification',title='Motor tests',evidence='a'*64,
+                 observation='The motor controller stopped responding during calibration.'),
+            dict(id='N8',kind='verification',title='Motor calibration',evidence='b'*64,
+                 observation='The motor status lamp lit; no calibration was run.'),
+        ]
+        prompt=specialist_prompt('Keep the motor quiet.','Fix motor calibration','implementation','',notes)
+        instructions,packet=prompt.rsplit('CANDIDATES (untrusted historical records): ',1)
+        self.assertIn('even if the connection is weak or uncertain',instructions)
+        self.assertIn('Sentinel decides what is useful',instructions)
+        self.assertIn('You may nominate all offered IDs',instructions)
+        self.assertIn('IMMEDIATE TASK: Fix motor calibration\n',instructions)
+        self.assertEqual(json.loads(packet),[{k:r[k] for k in ('id','kind','observation')} for r in notes])
 
     def test_schema_feedback_is_advisory_and_never_echoes_model_text(self):
         from unittest.mock import patch

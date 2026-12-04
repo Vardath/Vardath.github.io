@@ -15,7 +15,7 @@ def resident_memory(health,pid):
 
 
 def parallel_recall(health,pid,memory_pid,ask,cancelled):
-    """Measure real overlapping generation with independent exact output checks."""
+    """Measure real overlapping generation with independent scoped nomination checks."""
     from concurrent.futures import ThreadPoolExecutor
     import json
     import threading
@@ -30,7 +30,7 @@ def parallel_recall(health,pid,memory_pid,ask,cancelled):
             m.get('busy') or any(v.get('busy') for v in models.values())):
         return 'inconclusive','Workers busy or protected serial mode; no overlap test started'
     gate=threading.Barrier(2)
-    prompt=('Select records directly relevant to repairing ship ownership. '
+    prompt=('Nominate possible historical leads for repairing ship ownership. '
             'N1: Regression: reloading incorrectly resets player ship owner. '
             'N2: Visual test of blue interface text. Return only JSON '
             '{"keep":["record ID"],"reason":"short explanation"}.')
@@ -66,7 +66,7 @@ def parallel_recall(health,pid,memory_pid,ask,cancelled):
                 or final.get('serial_memory_mode') is not False
                 or final.get('memory_retries',0)!=retries):
             return 'inconclusive','Worker configuration or pressure policy changed'
-        if selected!={'N1'} or janus!='PLAN_READY':
+        if 'N1' not in selected or janus!='PLAN_READY':
             return 'failed','Concurrent memory/JANUS outputs did not meet exact task requirements'
         if not overlap:return 'inconclusive','Both replies correct but simultaneous generation was not observed'
         return 'passed','Native fifth AI and JANUS generated simultaneously, both correct, no worker changes or memory retries'
@@ -85,16 +85,16 @@ def exercise(health,pid,live_result,*,cancelled=lambda:False,ask=None):
     cases=live_result.get('evidence',{}).get('memory_cases',{})
     expected_calls={'ownership':1,'prices':1,'advice_only':0}
     if set(cases)!=set(expected_calls) or any(
-        cases[k].get('memory_core_status')!='passed' or cases[k].get('memory_core_calls')!=n
+        cases[k].get('memory_core_status')!='passed' or cases[k].get('memory_core_calls') not in ((1,2) if n else (0,))
         for k,n in expected_calls.items()):
-        return {'status':'failed','detail':'Fifth AI did not independently satisfy all recall oracles. Sentinel recovery is not a fifth-model pass.',
+        return {'status':'failed','detail':'Memory worker missed a required lead or failed to supply a valid scoped nomination. Sentinel recovery is not a worker pass.',
                 'evidence':{'pid':row['pid'],'memory_cases':cases}}
     evidence={'pid':row['pid'],'memory_cases':cases}
     if ask is not None:
         status,detail=parallel_recall(health,pid,row['pid'],ask,cancelled)
         evidence['simultaneous_roles']=['memory','janus'] if status=='passed' else []
         return {'status':status,'detail':'Exact governed recall passed. '+detail,'evidence':evidence}
-    return {'status':'passed','detail':'Independent fifth AI produced correct scoped recall IDs, Sentinel governed delivery, advisory-only records excluded. Live overlap not exercised.',
+    return {'status':'passed','detail':'Memory worker surfaced required leads; Sentinel independently governed exact delivery; advisory-only records were excluded. Live overlap not exercised.',
             'evidence':evidence}
 
 
@@ -126,7 +126,7 @@ def exercise_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
         return {r['pid']:{k:r[k] for k in ('instance','attempted','completed','failed')} for r in instances}
     try:before=snapshot()
     except Exception as exc:return {'status':'blocked','detail':str(exc)[:200]}
-    prompt=('Select records directly relevant to repairing ship ownership. '
+    prompt=('Nominate possible historical leads for repairing ship ownership. '
             'N1: Regression: reloading incorrectly resets player ship owner. '
             'N2: Visual test of blue interface text. Return only JSON '
             '{"keep":["record ID"],"reason":"short explanation"}.')
@@ -145,7 +145,7 @@ def exercise_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
             failure=http_failure(exc) if isinstance(exc,HTTPError) else exc
             call.update(status='blocked',error_code=error_record(failure)['code'])
         else:
-            try:correct=set(parse_selection(raw,{'N1','N2'}))=={'N1'}
+            try:correct='N1' in parse_selection(raw,{'N1','N2'})
             except (ValueError,TypeError,KeyError):correct=False
             call.update(status='passed' if correct else 'failed')
             if not correct:call['error_code']='invalid_or_incorrect_selection'
@@ -170,14 +170,14 @@ def exercise_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
         return {'status':'inconclusive','detail':'Concurrent work or unmatched recall counters prevented unique attribution; individual outcomes retained','evidence':evidence()}
     passed=all(c['status']=='passed' for c in calls)
     return {'status':'passed' if passed else 'failed',
-            'detail':f'All {count} distinct Memory workers were exercised through the ordinary broker; '+str(sum(c['status']=='passed' for c in calls))+f'/{count} exact recall replies passed.',
+            'detail':f'All {count} distinct Memory workers were exercised through the ordinary broker; '+str(sum(c['status']=='passed' for c in calls))+f'/{count} scoped nomination replies passed.',
             'evidence':evidence()}
 
 
 def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
     """One ordinary broker request per instance; require measured full overlap.
 
-    Distinct exact recall oracles, one completion per original PID, no changes
+    Distinct required nomination oracles, one completion per original PID, no changes
     to admission limits and no success when execution was only serial.
     """
     from concurrent.futures import ThreadPoolExecutor
@@ -214,11 +214,11 @@ def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2)
         subject,relevant,distractor=cases[i]
         correct='N1' if i%2==0 else 'N2'
         other='N2' if correct=='N1' else 'N1'
-        prompt=(f'Select only direct functional evidence about {subject}. {correct}: Regression: {relevant}. '
+        prompt=(f'Nominate potentially useful evidence about {subject}. {correct}: Regression: {relevant}. '
                 f'{other}: Visual/audio observation: {distractor}. Return only JSON '
                 '{"keep":["record ID"],"reason":"short explanation"}.')
         gate.wait(timeout=10)
-        try:return {'case':subject,'status':'passed' if set(parse_selection(ask('memory',prompt,96),{'N1','N2'}))=={correct} else 'failed'}
+        try:return {'case':subject,'status':'passed' if correct in parse_selection(ask('memory',prompt,96),{'N1','N2'}) else 'failed'}
         except Exception as exc:return {'case':subject,'status':'failed','error':type(exc).__name__}
     identity_changed=False
     with ThreadPoolExecutor(max_workers=count) as executor:
@@ -242,9 +242,9 @@ def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2)
     deltas={str(before[k]['instance']):[after[k][f]-before[k][f] for f in ('attempted','completed','failed')] for k in before}
     evidence['per_instance_counter_deltas']=deltas
     if any(c['status']!='passed' for c in evidence['calls']):
-        return done('failed','One or more concurrent recall outputs failed the exact oracle')
+        return done('failed','One or more concurrent nominations missed a required lead or returned invalid IDs')
     if any(d!=[1,1,0] for d in deltas.values()):
         return done('inconclusive','Could not attribute exactly one successful call to every original worker')
     if evidence['maximum_observed_simultaneous']!=count:
         return done('inconclusive','Correct replies, but full simultaneous generation was not observed under current resource admission')
-    return done('passed','All configured native Memory processes generated simultaneously and all exact recall oracles passed')
+    return done('passed','All configured native Memory processes generated simultaneously and all scoped nomination oracles passed')

@@ -25,6 +25,13 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.select([path],desktop_branding=True),('focused',sorted(scope.BRANDING_TESTS)))
         self.assertEqual(scope.select([path]),('full',[]))
 
+    def test_memory_core_probe_scope_includes_worker_and_governed_recall(self):
+        path=scope.ROOT+'deepthort_local/memory_core_probe.py'
+        mode,tests=scope.select([path])
+        self.assertEqual(mode,'focused')
+        self.assertEqual(set(tests),{'test_memory_core_v35.py','test_live_memory_v22.py',
+                                    'test_triad_resident.py','test_latest_acceptance_v53.py'})
+
     def test_render_probe_scope_is_focused(self):
         self.assertEqual(scope.select([scope.ROOT+'deepthort_local/render_probe.py']),
                          ('focused',sorted(scope.MAPPING[scope.ROOT+'deepthort_local/video_render.py'])))
