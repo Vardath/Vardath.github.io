@@ -1,3 +1,4 @@
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -81,7 +82,7 @@ class DocumentKnowledgeTests(unittest.TestCase):
         hits = self.index.search(self.root, 'Quasar')
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]['excerpt'], 'Quasar legitimate usage.')
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             dump = '\n'.join(db.iterdump())
         self.assertNotIn('Quasar legitimate usage', dump)
         self.assertNotIn('private-value', dump)
