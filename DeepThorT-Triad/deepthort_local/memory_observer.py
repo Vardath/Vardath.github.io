@@ -267,27 +267,28 @@ class MemoryObserver:
         if duty is not None:
             historical.extend(duty.historical_records(job_id))
         try:
-            current={r['id']:r for r in retrieve(self.path,project=str(project),chat_id=chat_id,
-                  original=original,focus=str(focus)[:500],job_id=job_id,read_only=True,historical=historical[:16]) if evidence_eligible(r)}
+            fresh=retrieve(self.path,project=str(project),chat_id=chat_id,
+                  original=original,focus=str(focus)[:500],job_id=job_id,read_only=True,historical=historical[:16])
+            current={r['id']:r for r in fresh if evidence_eligible(r)}
         except Exception:return ''
-        out=ADVISORY_HEADER;seen=set()
+        selected=[]
         for _,(_,packet,rows) in reports:
             try:
                 if self._stopped(packet):continue
             except Exception:continue
-            for row in rows:
-                ident=row['id']
-                if ident in seen or current.get(ident)!=row:continue
-                line=canonical(row)+'\n'
-                if len(out)+len(line)<=budget:
-                    out+=line;seen.add(ident)
+            selected.extend(row for row in rows if current.get(row['id'])==row)
         if duty is not None:
             try:
-                for row in duty.advice_records(project=project,chat_id=chat_id,original=original,job_id=job_id,current=current):
-                    ident=row['id'];line=canonical(row)+'\n'
-                    if ident not in seen and len(out)+len(line)<=budget:
-                        out+=line;seen.add(ident)
+                selected.extend(row for row in duty.advice_records(project=project,chat_id=chat_id,
+                    original=original,job_id=job_id,current=current) if current.get(row['id'])==row)
             except Exception:pass
+        # Preserve recency within each tier; prioritise retained records across
+        # both report sources before spending budget. No new model selection.
+        out=ADVISORY_HEADER;seen=set()
+        for row in prioritize_retained(selected,fresh):
+            ident=row['id'];line=canonical(row)+'\n'
+            if ident not in seen and len(out)+len(line)<=budget:
+                out+=line;seen.add(ident)
         if not seen or (cancelled and cancelled()):return ''
         self._emit('memory_observer_delivered',count=len(seen),binding_sha=sha(canonical(binding)),recipient=recipient)
         return out
