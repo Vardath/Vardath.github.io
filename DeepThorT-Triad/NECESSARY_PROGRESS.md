@@ -275,6 +275,10 @@ PR #650 exact head 13a4aa59b74b0c47cea105d03e20148e17ed1bd5 run 47294802625 scop
 
 PR #651 exact head 9a74067a2637f76295077c555796437aeb6a4e36 run 47297607454 scope/source/native Windows green; merged 8cc86c51cf803223a0043474b7e8735ec35e4043. U10 source disposition complete within documented conservative retention scope. Before U11 change inspected desktop, launcher, cmd/PowerShell entrypoints, help, diagnostics, updater and current documentation. Rename user-facing title/header/chat/dialog/diagnostic/updater/launcher presentation to Cobble; add START COBBLE.cmd alias delegating to original capped START TRIAD.cmd, retain original DeepThorT.exe and all runtime/storage/credential/queue/schema/diagnostic filename identities. Current guide corrects superseded caps and worker count, historic material retained as historical. No compiled launcher/shortcut/installer build source found in application directory; installed shortcut and upgrade verification belongs to U09/owner-requested packaging, not an invented replacement. Exact text-substitution scope checks and isolated UI/launcher/update tests; no full app test. Candidate pending exact verification. U09 final installed test preparation is next and last; updater only on owner request.
 
+### N10-U11 branding verification correction
+
+PR #652 run 47298434772 source failed at test_chat_startup.test_self_diagnosis_prompt_replies_without_model_and_is_persistent because the assertion expected DeepThorTriad: rather than the renamed Cobble: label. Retain persistence and diagnostic assertions and update the expected visible name. Inspection also found explicit diagnostic recognition still only accepted DeepThorT; add Cobble and DeepThorTriad aliases alongside the original, retaining general-chat negative control. Exact diff classifier permits only this literal alias addition and the previously approved presentation substitutions. Corrected head requires focused green before merge; no unrelated development.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |

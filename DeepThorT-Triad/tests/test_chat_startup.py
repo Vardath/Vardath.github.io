@@ -97,7 +97,7 @@ class ActualChatUiTests(unittest.TestCase):
         self.assertEqual(messages[0]['role'],'user')
         self.assertIn('self diagnosis',messages[0]['content'])
         self.assertIn('LOCAL COMPUTER DIAGNOSTIC',messages[1]['content'])
-        self.assertIn('DeepThorTriad:',self.app.chat_history.get('1.0','end'))
+        self.assertIn('Cobble:',self.app.chat_history.get('1.0','end'))
 
     def test_normal_chat_response_has_no_executable_job(self):
         self.app.input.insert('1.0','Say hello from the coding assistant')
@@ -149,6 +149,9 @@ class ActualChatUiTests(unittest.TestCase):
     def test_general_chat_is_not_misclassified_as_diagnostic(self):
         self.assertFalse(self.app._is_local_diagnostic_request('How do I write a diagnostic utility in C?'))
         self.assertTrue(self.app._is_local_diagnostic_request('Please diagnose DeepThorT'))
+        self.assertTrue(self.app._is_local_diagnostic_request('Please diagnose DeepThorTriad'))
+        self.assertTrue(self.app._is_local_diagnostic_request('Please diagnose Cobble'))
+        self.assertFalse(self.app._is_local_diagnostic_request('Tell me about cobble stones'))
 
     def test_exited_model_displays_error_and_preserves_pending_chat(self):
         with patch.object(self.mod.messagebox,'showerror') as alert:

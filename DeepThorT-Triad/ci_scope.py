@@ -823,6 +823,7 @@ def desktop_memory_use_only(base,head):
 # Exact one-way presentation substitutions; any other desktop edit keeps
 # the established fallback. This does not mask methods or arbitrary strings.
 DESKTOP_BRANDING_PAIRS=[
+  ["deepthort|yourself|the app|the ai|this app|the model", "cobble|deepthortriad|deepthort|yourself|the app|the ai|this app|the model"],
   [
     "self.title('DeepThorTriad — Local intelligent workspace')",
     "self.title('Cobble — Local intelligent workspace')"

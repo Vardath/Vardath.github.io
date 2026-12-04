@@ -10873,7 +10873,7 @@ class DeepThorTDesktop(tk.Tk):
         text=text.casefold().strip()
         return bool(re.search(r'\bself[- ]?diagnos(?:is|e|tic|tics)\b',text)
             or (re.search(r'\bdiagnos(?:e|is|tic|tics)\b',text)
-                and re.search(r'\b(?:deepthort|yourself|the app|the ai|this app|the model)\b',text)))
+                and re.search(r'\b(?:cobble|deepthortriad|deepthort|yourself|the app|the ai|this app|the model)\b',text)))
 
     def _set_connection_status(self, message):
         # Health updates must not replace an active reply notification.
