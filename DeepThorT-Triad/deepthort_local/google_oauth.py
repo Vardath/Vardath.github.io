@@ -7,6 +7,8 @@ import json
 import re
 import secrets
 import socket
+import ssl
+import http.client
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler,HTTPServer
@@ -68,15 +70,61 @@ def forget(account,purpose,*,approved=False,backend=None):
     if approved is not True:raise PermissionError('Authorization removal requires owner approval')
     return _vault(backend).remove(target(account,purpose))
 
+class AuthorizationDeferred(RuntimeError):
+    """Temporary or uncertain provider transport failure; retain saved grant."""
+    def __init__(self,*,retryable=False):
+        super().__init__('Saved Google authorization temporarily unavailable; existing grant retained')
+        self.retryable=retryable
+
+def _temporary_transport(error):
+    # Never retry a certificate, permission, identity or scope failure.
+    if isinstance(error,(ssl.SSLError,PermissionError)):return False
+    if isinstance(error,socket.gaierror):return error.errno==socket.EAI_AGAIN
+    return isinstance(error,(TimeoutError,ConnectionError,http.client.RemoteDisconnected,
+                             http.client.IncompleteRead))
+
+def _saved_attempt(operation,cancelled,*,wait=time.sleep,read_only=False):
+    # This is a short network retry burst, not a project execution deadline.
+    # Only provably pre-request failures and read-only identity checks replay.
+    for attempt in range(3):
+        if cancelled and cancelled():raise ValueError('Google authorization cancelled')
+        try:return operation()
+        except AuthorizationDeferred as exc:
+            deferred=exc
+        except (OSError,http.client.HTTPException) as exc:
+            if not _temporary_transport(exc):raise
+            deferred=AuthorizationDeferred(retryable=read_only)
+        if cancelled and cancelled():raise ValueError('Google authorization cancelled')
+        if not deferred.retryable or attempt==2:raise deferred from None
+        for _ in range(2**attempt):
+            if cancelled and cancelled():raise ValueError('Google authorization cancelled')
+            wait(1)
+    raise AssertionError('Unreachable authorization retry')
+
 def _post(fields,cancelled,*,resolver=socket.getaddrinfo,connection=PinnedHTTPS):
     deadline=time.monotonic()+25
-    stopped(cancelled,deadline);ip=resolve_public(TOKEN_HOST,resolver);stopped(cancelled,deadline)
-    conn=connection(TOKEN_HOST,ip)
+    stopped(cancelled,deadline)
     try:
+        ip=resolve_public(TOKEN_HOST,resolver)
+        stopped(cancelled,deadline)
+        conn=connection(TOKEN_HOST,ip)
+    except (OSError,http.client.HTTPException) as exc:
+        if _temporary_transport(exc):raise AuthorizationDeferred(retryable=True) from None
+        raise
+    try:
+        # Complete DNS/TCP/TLS before sending any OAuth request body.
+        try:
+            conn.connect()
+            stopped(cancelled,deadline)
+        except (OSError,http.client.HTTPException) as exc:
+            if _temporary_transport(exc):raise AuthorizationDeferred(retryable=True) from None
+            raise
         conn.request('POST',TOKEN_PATH,body=urlencode(fields).encode('ascii'),headers={
             'Accept':'application/json','Content-Type':'application/x-www-form-urlencoded',
             'Accept-Encoding':'identity','Connection':'close','User-Agent':'DeepThorTriad-OAuth/1'})
         response=conn.getresponse();stopped(cancelled,deadline)
+        if response.status==429:raise AuthorizationDeferred(retryable=True)
+        if 500<=response.status<=599:raise AuthorizationDeferred()
         if response.status!=200 or response.headers.get_content_type()!='application/json' or response.getheader('Content-Encoding','identity').lower()!='identity':
             raise ValueError('Google authorization refused or expired')
         chunks=[];size=0
@@ -88,6 +136,11 @@ def _post(fields,cancelled,*,resolver=socket.getaddrinfo,connection=PinnedHTTPS)
         value=strict_json(b''.join(chunks).decode('utf-8'))
         if not isinstance(value,dict):raise ValueError('Invalid Google authorization response')
         return value
+    except (OSError,http.client.HTTPException) as exc:
+        # The POST may have reached the provider. Never blindly replay a
+        # refresh-token rotation or a single-use authorization code.
+        if _temporary_transport(exc):raise AuthorizationDeferred() from None
+        raise
     finally:conn.close()
 
 def _validate_reply(reply,purpose,*,initial):
@@ -160,7 +213,7 @@ def connect(account,purpose,config,cancelled,*,approved=False,backend=None,open_
     store.put(name,json.dumps(record,ensure_ascii=True,separators=(',',':')))
     return access
 
-def refresh(account,purpose,cancelled,*,approved=False,backend=None,post=_post,verify=verify_account):
+def refresh(account,purpose,cancelled,*,approved=False,backend=None,post=_post,verify=verify_account,wait=time.sleep):
     if approved is not True:raise PermissionError('Owner approval required to use Google authorization')
     name=target(account,purpose);store=_vault(backend);raw=store.get(name)
     if raw is None:return None
@@ -170,9 +223,12 @@ def refresh(account,purpose,cancelled,*,approved=False,backend=None,post=_post,v
             raise ValueError('Stored authorization identity mismatch')
         config=_config(record['client']);credential=_secret(record['refresh_token'])
     except (ValueError,TypeError,KeyError):raise ValueError('Stored Google authorization invalid') from None
-    reply=post(dict(_fields(config),refresh_token=credential,grant_type='refresh_token'),cancelled)
+    reply=_saved_attempt(lambda:post(dict(_fields(config),refresh_token=credential,grant_type='refresh_token'),cancelled),
+                         cancelled,wait=wait)
     access=_validate_reply(reply,purpose,initial=False)
-    verify(account,purpose,access,cancelled)
+    # Retry identity verification with the same returned access token, not
+    # another refresh POST. Scope and account checks remain unchanged.
+    _saved_attempt(lambda:verify(account,purpose,access,cancelled),cancelled,wait=wait,read_only=True)
     if cancelled and cancelled():raise ValueError('Google authorization cancelled')
     if 'refresh_token' in reply:
         record['refresh_token']=_secret(reply['refresh_token'])
