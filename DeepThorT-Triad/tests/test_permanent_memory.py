@@ -252,11 +252,45 @@ class PermanentMemoryTests(unittest.TestCase):
             retired=maintain_negative_recall(jobs.path,now=later,batch=1)
             self.assertEqual(retired['recovery_copies_retired'],1)
             self.assertEqual(retired['removed'],0)
-            self.assertEqual(maintain_negative_recall(jobs.path,now=later)['status'],'complete')
+            second=maintain_negative_recall(jobs.path,now=later)
+            self.assertEqual(second['status'],'complete')
+            third=expected(anchor,later,6)
+            self.assertEqual(second['due'],third)
             with closing(sqlite3.connect(duties.path)) as db:
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM negative_recall_recovery_u10').fetchone()[0],0)
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_duties_v47').fetchone()[0],5)
-
+            # A shutdown spanning more than one recurrence must not skip
+            # intermediate cutoffs. The still-paused and scheduled projects
+            # retain their records throughout simulated multi-year work.
+            fourth=expected(anchor,third,6)
+            fifth=expected(anchor,fourth,6)
+            sixth=expected(anchor,fifth,6)
+            with closing(sqlite3.connect(duties.path)) as db,db:
+                scope=dict(project='finished',chat_id='chat',job_id=ids[0],request_id=1,
+                           spec_sha=sha('original'),job_sha=sha('original'),approval_key='draft:'+str(ids[0]))
+                work=sha('later negative')
+                record=dict(work_id=work,scope=scope,focus='later historical',
+                            phase='anticipatory_recall',outcome='no_relevant_evidence',findings=[])
+                db.execute('INSERT INTO memory_duties_v47 VALUES(?,?,?,?,?,?,?,?,?,?)',
+                           (work,ids[0],1,canonical(scope),'later historical','anticipatory_recall',
+                            'no_relevant_evidence','[]',sha(canonical(record)),third+1))
+            # First overdue sweep must not erase records after its cutoff,
+            # and must leave the following missed occurrence due.
+            self.assertEqual(maintain_negative_recall(jobs.path,now=fifth+1)['due'],fourth)
+            with closing(sqlite3.connect(duties.path)) as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_duties_v47 WHERE work_id=?',(work,)).fetchone()[0],1)
+            removed=maintain_negative_recall(jobs.path,now=fifth+1)
+            self.assertEqual(removed['removed'],1)
+            self.assertEqual(removed['due'],fourth)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=fifth+1)['due'],fifth)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=fifth+1)['recovery_copies_retired'],1)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=fifth+1)['due'],sixth)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=fifth+1)['status'],'not_due')
+            with closing(sqlite3.connect(duties.path)) as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_duties_v47').fetchone()[0],5)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM memory_duties_v47 WHERE outcome='findings'").fetchone()[0],3)
+            self.assertEqual(list(scoped_records(jobs.path,'finished','chat',spec)),permanent_before)
+            self.assertEqual(retrieve(jobs.path,**args),before)
 
 
     def test_maintenance_runs_on_existing_memory_scan_and_defers_contention(self):
