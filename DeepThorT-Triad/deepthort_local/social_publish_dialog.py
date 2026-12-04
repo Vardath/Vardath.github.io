@@ -4,7 +4,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk,messagebox,simpledialog
 from .lattice_ui import fit_dialog
-from .social_publish import checked,publish,saved_authorization,save_authorization,forget_authorization
+from .social_publish import checked,publish,saved_authorization,save_authorization,forget_authorization,PostAttempts
 from .credential_vault import available as vault_available
 
 def show(app):
@@ -15,6 +15,9 @@ def show(app):
                 not app.queue_paused and not app._explicit_model_stop and
                 not app.janus.status().get('paused'))
     if not permitted():return
+    try:attempts=PostAttempts(app.conversations.path.parent/'social-post-attempts.sqlite3')
+    except Exception:
+        messagebox.showwarning('Publication state unavailable','Durable publication outcome tracking is unavailable. No post was submitted.',parent=app);return
     dlg=tk.Toplevel(app);dlg.title('Publish reviewed Mastodon post');fit_dialog(dlg,720,510);dlg.transient(app)
     ttk.Label(dlg,text='mastodon.social username (without @)').pack(anchor='w',padx=8,pady=4)
     account=tk.StringVar();ttk.Entry(dlg,textvariable=account).pack(fill='x',padx=8)
@@ -36,6 +39,22 @@ def show(app):
         if worker is not None or not permitted():return
         try:s=checked({'account':account.get(),'visibility':visibility.get(),'text':body.get('1.0','end-1c')})
         except ValueError as e:messagebox.showwarning('Invalid post',str(e),parent=dlg);return
+        try:unresolved=attempts.unresolved(s)
+        except Exception:
+            status.set('Durable publication state unavailable. No post was submitted.');return
+        if unresolved is not None:
+            reviewed=messagebox.askyesnocancel('Previous publication unresolved',
+                'This exact post has an unresolved earlier submission. Inspect the account first.\n\n'
+                'Yes: confirmed published; record that and do not publish again.\n'
+                'No: confirmed not published; record that and continue to fresh approval.\n'
+                'Cancel: keep unresolved (choose this if uncertain).',parent=dlg)
+            if reviewed is None or not permitted():return
+            try:resolved=attempts.reconcile(unresolved,s,published=reviewed,owner_confirmed=True)
+            except Exception:resolved=False
+            if not resolved:
+                status.set('Could not reconcile the stored attempt. No post was submitted.');return
+            if reviewed:
+                status.set('Owner confirmed earlier publication. No new post was submitted.');return
         if not messagebox.askyesno('Approve publishing exactly this text','Publish one '+s['visibility']+' post as @'+s['account']+'@mastodon.social?\n\n'+s['text']+'\n\nThis is a remote publication. No automatic retry.',parent=dlg):return
         token=None;remember=False
         if vault_available():
@@ -51,7 +70,7 @@ def show(app):
         def work(secret):
             try:
                 if remember:save_authorization(s['account'],secret,cancel.is_set,approved=True)
-                messages.put(('ok',publish(s,secret,cancel.is_set,approved=True)))
+                messages.put(('ok',publish(s,secret,cancel.is_set,approved=True,attempts=attempts)))
             except Exception:messages.put(('uncertain',None))
         worker=threading.Thread(target=work,args=(token,),daemon=True,name='mastodon-reviewed-post');worker.start()
     def poll():

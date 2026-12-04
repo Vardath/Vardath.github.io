@@ -122,6 +122,8 @@ for name,tests in {
     'drive_storage':('test_drive_storage_ability.py','test_google_oauth_ability.py','test_chat_action_router.py'),
     'github_oauth':('test_github_oauth_ability.py','test_github_account_ability.py','test_credential_vault_ability.py','test_github_pull_request_ability.py','test_github_release_ability.py'),
     'github_oauth_dialog':('test_github_oauth_ability.py','test_github_account_ability.py','test_chat_action_router.py'),
+    'social_publish':('test_social_publish_ability.py','test_credential_vault_ability.py'),
+    'social_publish_dialog':('test_social_publish_ability.py','test_chat_action_router.py'),
     'gmail_send':('test_gmail_send_ability.py','test_google_oauth_ability.py','test_gmail_read_ability.py'),
     'gmail_send_dialog':('test_gmail_send_ability.py','test_google_oauth_ability.py','test_chat_action_router.py'),
     'google_oauth':('test_google_oauth_ability.py','test_drive_storage_ability.py','test_gmail_read_ability.py','test_gmail_send_ability.py','test_gmail_organise_ability.py'),
