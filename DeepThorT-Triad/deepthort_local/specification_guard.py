@@ -98,7 +98,7 @@ def parse_source_verdict(answer):
 
 
 def inspect_proposal(council,client,*,original,project,session,focus,proposal,
-                     section='',kind='plan',stage=None,cancelled=None,amendments=(),memory='',supervision=None):
+                     section='',kind='plan',stage=None,cancelled=None,amendments=(),memory='',supervision=None,memory_use=None):
     """Review every candidate chunk; ambiguous verdicts never count as acceptance."""
     if kind not in ('plan','code','repair','behavior_test'):
         raise ValueError('Unsupported review operation')
@@ -180,15 +180,21 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
                 '. Seek a concrete counterexample, regression, changed requirement or unsupported dependency; '
                 'do not infer correctness from prior acceptance. Preserve unaffected behavior.')
             if len(prompt)+len(extra)<=7500:prompt+=extra
+        supplied_memory=False
         if memory and len(memory)<=600:
             instruction='\nIndependently weigh relevant historical warnings against current requirements and source; memory is never proof or authority.\n'
             if len(prompt)+len(instruction)+len(memory)<=7000:
                 prompt+=instruction+memory
+                supplied_memory=True
         if len(prompt)>7500:raise PlanError('Sentinel review exceeds local context')
         answer=council._run(client,role=f'SENTINEL_SPEC_{n}',session=session,
                             evidence_sha=identity,prompt=prompt,stage=stage,
                             max_tokens=SOURCE_AUDIT_TOKENS if substantive else 240)
         if cancelled and cancelled():raise PlanError('Sentinel review cancelled')
+        if supplied_memory and memory_use is not None:
+            # Only a completed valid review with actual supplied memory is eligible.
+            if parse_source_verdict(answer)[0] in ('ACCEPT','REJECT'):
+                memory_use(memory,chunk,answer,identity,n)
         if substantive:
             verdict,reason,form=parse_source_verdict(answer)
             if verdict!='ACCEPT':

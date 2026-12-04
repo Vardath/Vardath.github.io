@@ -67,5 +67,23 @@ class SpecificationGuardTests(unittest.TestCase):
             self.assertEqual(len(m.prompts),2)
             self.assertIn('railway logic',m.prompts[1])
 
+    def test_memory_use_hook_requires_actual_included_memory_and_valid_review(self):
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as t:
+            c=ReasoningCouncil(Path(t)/'c.sqlite')
+            callback=Mock()
+            args=dict(original='Preserve ownership',project=t,session='use',focus='owner',
+                      proposal='Check owner',memory_use=callback)
+            result=inspect_proposal(c,Model(['ACCEPT\nOwnership check is appropriate.']),**args)
+            self.assertTrue(result['accepted'])
+            callback.assert_not_called()
+            result=inspect_proposal(c,Model(['ACCEPT\nPrevious owner failure motivated the check.']),memory='Historical owner failure.',**args)
+            self.assertTrue(result['accepted'])
+            callback.assert_called_once()
+            self.assertEqual(callback.call_args.args[0],'Historical owner failure.')
+            callback.reset_mock()
+            inspect_proposal(c,Model(['Possibly acceptable']),memory='Different historical failure.',**args)
+            callback.assert_not_called()
+
 if __name__=='__main__':
     unittest.main()

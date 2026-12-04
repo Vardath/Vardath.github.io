@@ -83,3 +83,34 @@ class PermanentMemoryTests(unittest.TestCase):
             changed=retrieve(jobs.path,**args)
             self.assertFalse(changed.preferred_ids)
             self.assertNotIn(entry,changed)
+
+    def test_actual_use_assessment_not_relevance_and_no_duplicate(self):
+        from deepthort_local.permanent_memory import assess_review_use
+        from deepthort_local.memory_governor import retrieve
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve();jobs=JobStore(root/'jobs.sqlite3')
+            project=str(root/'project');original='Preserve docking clearance';spec=sha(original)
+            job=jobs.submit(project,'chat','plan',original)
+            jobs.remember(job,'verification','docking clearance',spec,sha('prior'),'Docking clearance failed when owner was absent.')
+            entry=retrieve(jobs.path,project=project,chat_id='chat',original=original,focus='docking clearance',job_id=job)[0]
+            context=HEADER+canonical(entry)+'\n'
+            council=Mock()
+            args=dict(project=project,chat_id='chat',original=original,session='s',focus='docking clearance',
+                memory=context,chunk='Check owner before docking',answer='ACCEPT\nPrior clearance failure supports the owner check.',
+                review_identity=sha('review'),portion=0)
+            council._run.return_value='{"useful":[]}'
+            self.assertEqual(assess_review_use(jobs.path,council,None,**args),0)
+            self.assertFalse(location(jobs.path).exists())
+            verdict=dict(id=entry['id'],review_quote='Prior clearance failure supports the owner check.',
+                         contribution='The prior failure informed the explicit owner check.')
+            council._run.return_value=json.dumps({'useful':[dict(verdict,review_quote='Invented excerpt that never appeared.')]})
+            self.assertEqual(assess_review_use(jobs.path,council,None,**args),0)
+            council._run.return_value=json.dumps({'useful':[verdict]})
+            self.assertEqual(assess_review_use(jobs.path,council,None,**args),1)
+            self.assertEqual(assess_review_use(jobs.path,council,None,**dict(args,review_identity=sha('later'))),0)
+            rows=list(scoped_records(jobs.path,project,'chat',spec))
+            self.assertEqual(len(rows),1);self.assertEqual(rows[0]['assessment']['contribution'],verdict['contribution'])
+            recalled=retrieve(jobs.path,project=project,chat_id='chat',original=original,focus='docking clearance',job_id=job)
+            self.assertEqual(recalled.preferred_ids,{entry['id']})
+            self.assertEqual(assess_review_use(jobs.path,council,None,**dict(args,chat_id='other')),0)
