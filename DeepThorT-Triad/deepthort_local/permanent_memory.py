@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sqlite3
+import time
 from .task_memory import sha,_open
 from .memory_consolidation import parse,recall_group,canonical
 
@@ -28,6 +29,7 @@ def _connect(path,*,write=False):
             spec_sha TEXT NOT NULL,note_id INTEGER NOT NULL,payload TEXT NOT NULL,
             stamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
         db.execute("CREATE INDEX IF NOT EXISTS permanent_scope ON knowledge(project,chat_id,spec_sha,note_id)")
+        db.execute('CREATE TABLE IF NOT EXISTS knowledge_terms(digest TEXT NOT NULL,term TEXT NOT NULL,PRIMARY KEY(term,digest)) WITHOUT ROWID')
     return db
 
 def promote_review(jobs_path,review_sha,context):
@@ -72,10 +74,16 @@ def promote_review(jobs_path,review_sha,context):
     if not records:return 0
     db=_connect(jobs_path,write=True)
     try:
+        from .memory_index import terms
         with db:
-            return sum(db.execute("""INSERT OR IGNORE INTO knowledge
-                (digest,project,chat_id,spec_sha,note_id,payload) VALUES(?,?,?,?,?,?)""",row).rowcount
-                for row in records)
+            changed=0
+            for row in records:
+                changed+=db.execute("""INSERT OR IGNORE INTO knowledge
+                    (digest,project,chat_id,spec_sha,note_id,payload) VALUES(?,?,?,?,?,?)""",row).rowcount
+                payload=json.loads(row[5]);source=payload['source']
+                db.executemany('INSERT OR IGNORE INTO knowledge_terms VALUES(?,?)',
+                    ((row[0],term) for term in sorted(terms(source['focus'])|terms(source['note']))))
+            return changed
     finally:db.close()
 
 def scoped_records(jobs_path,project,chat_id,spec_sha):
@@ -93,4 +101,48 @@ def scoped_records(jobs_path,project,chat_id,spec_sha):
                     or s['role']!='verification' or not parse(s['note'])):
                 raise ValueError('Permanent memory scope or source mismatch')
             yield payload
+    finally:db.close()
+
+
+def preferred_entries(jobs_path,source_db,project,chat_id,spec_sha,words,*,read_only=False):
+    """Prioritize retained observations whose original evidence is still exact.
+
+    No source deletion is authorized here. Until verified maintenance receipts
+    are implemented, a missing/changed original never becomes recall authority.
+    Archive lookup is indexed by relevant terms; full source revalidation is
+    still mandatory. Foreground reads have a short query budget.
+    """
+    if not words or not location(jobs_path).is_file():return []
+    from .memory_index import terms
+    db=_connect(jobs_path)
+    try:
+        if read_only:
+            end=time.monotonic()+.1
+            db.set_progress_handler(lambda:int(time.monotonic()>=end),1000)
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='knowledge_terms' AND type='table'").fetchone():
+            return []
+        slots=','.join('?' for _ in words)
+        rows=db.execute("""SELECT k.*,count(*) AS matches FROM knowledge k JOIN knowledge_terms t
+            ON t.digest=k.digest WHERE k.project=? AND k.chat_id=? AND k.spec_sha=?
+            AND t.term IN ("""+slots+""") GROUP BY k.digest ORDER BY matches DESC,k.note_id,k.digest""",
+            (str(project),chat_id,spec_sha,*sorted(words)))
+        result=[];seen=set()
+        for row in rows:
+            payload=json.loads(row['payload'])
+            if sha(canonical(payload))!=row['digest']:raise ValueError('Permanent memory integrity mismatch')
+            old=payload['source'];entry=payload['observation']
+            if (payload['schema']!='permanent-named-observation-v1'
+                    or (old['project'],old['chat_id'],old['spec_sha'],old['id'])!=(str(project),chat_id,spec_sha,row['note_id'])
+                    or old['role']!='verification' or not parse(old['note'])):
+                raise ValueError('Permanent memory scope mismatch')
+            current=source_db.execute("""SELECT n.*,j.project,j.chat_id FROM task_memory_notes n JOIN jobs j ON j.id=n.job_id
+                WHERE n.id=? AND j.project=? AND j.chat_id=? AND n.spec_sha=?""",
+                (old['id'],str(project),chat_id,spec_sha)).fetchone()
+            if not current or dict(current)!=old:continue
+            if entry['id'] in seen or recall_group(source_db,current,str(project),chat_id,spec_sha)!=entry:continue
+            score=5*len(words&terms(old['focus']))+2*len(words&terms(old['note']))+2
+            if score<=2:continue
+            result.append((score,entry['id'],entry));seen.add(entry['id'])
+            if len(result)>=64:break
+        return result
     finally:db.close()

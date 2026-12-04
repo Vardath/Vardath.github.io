@@ -44,3 +44,42 @@ class PermanentMemoryTests(unittest.TestCase):
             with closing(sqlite3.connect(location(jobs.path))) as db, db:
                 db.execute("UPDATE knowledge SET payload='{}'")
             with self.assertRaises(ValueError):list(scoped_records(jobs.path,project,'chat',spec))
+
+    def test_shared_recall_prefers_retained_and_keeps_general_fallback(self):
+        from deepthort_local.memory_governor import retrieve,prioritize_retained
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve();jobs=JobStore(root/'jobs.sqlite3')
+            project=str(root/'project');spec=sha('original')
+            job=jobs.submit(project,'chat','plan','original')
+            name='suite.test_ownership'
+            note=PREFIX+canonical({'test':name,'baseline':sha('baseline'),'status':'passed'})
+            jobs.remember(job,'verification','Named test '+name,spec,sha('receipt'),note)
+            with jobs._conn() as db:
+                db.row_factory=sqlite3.Row
+                row=db.execute('SELECT * FROM task_memory_notes').fetchone()
+                entry=recall_group(db,row,project,'chat',spec)
+                context=HEADER+canonical(entry)+'\n';review=sha('review')
+                ensure_schema(db)
+                db.execute("""INSERT INTO task_memory_reviews
+                    (project,chat_id,job_id,scope,phase,spec_sha,focus_sha,packet_sha,review_sha,status,selected,context_sha,candidate_count)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (project,'chat',job,'scope','phase',spec,sha('focus'),sha('packet'),review,'reviewed',
+                    json.dumps([entry['id']]),sha(context),1))
+            self.assertEqual(promote_review(jobs.path,review,context),1)
+            jobs.remember(job,'verification','ownership docking clearance',spec,sha('other'),'ownership docking clearance failed')
+            args=dict(project=project,chat_id='chat',original='original',focus='ownership docking clearance',job_id=job)
+            rows=retrieve(jobs.path,**args)
+            self.assertEqual(rows[0],entry)
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows.preferred_ids,{entry['id']})
+            self.assertEqual(prioritize_retained(list(reversed(rows)),rows),rows)
+            self.assertEqual(retrieve(jobs.path,**args,read_only=True),rows)
+            fallback=retrieve(jobs.path,**dict(args,focus='docking clearance'))
+            self.assertEqual(len(fallback),1)
+            self.assertFalse(fallback.preferred_ids)
+            self.assertIn('docking clearance failed',fallback[0]['observation'])
+            with jobs._conn() as db:
+                db.execute('UPDATE task_memory_notes SET note=? WHERE id=?',('Changed historical record',int(entry['id'][1:])))
+            changed=retrieve(jobs.path,**args)
+            self.assertFalse(changed.preferred_ids)
+            self.assertNotIn(entry,changed)
