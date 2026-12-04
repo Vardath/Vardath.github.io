@@ -56,6 +56,53 @@ class GoogleOAuthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             g.refresh(self.account,'drive',None,approved=True,backend=self.store,post=self.post,verify=wrong)
         self.assertEqual(self.store.rows,previous)
+    def test_saved_refresh_retries_predispatch_and_read_verification(self):
+        self.connect();previous=dict(self.store.rows);posts=[];checks=[];waits=[]
+        def post(fields,cancelled):
+            posts.append(fields)
+            if len(posts)==1:raise g.AuthorizationDeferred(retryable=True)
+            return {'token_type':'Bearer','access_token':'fixture_access_3'}
+        def verify(account,purpose,access,cancelled):
+            checks.append((account,purpose,access))
+            if len(checks)==1:raise TimeoutError('fixture network')
+        self.assertEqual(g.refresh(self.account,'drive',None,approved=True,backend=self.store,
+                                   post=post,verify=verify,wait=waits.append),'fixture_access_3')
+        self.assertEqual(posts,[posts[0],posts[0]])
+        self.assertEqual(checks,[checks[0],checks[0]])
+        self.assertEqual(waits,[1,1])
+        self.assertEqual(self.store.rows,previous)
+
+    def test_ambiguous_refresh_and_provider_refusal_do_not_replay_or_erase(self):
+        self.connect();previous=dict(self.store.rows)
+        for failure in (g.AuthorizationDeferred(),TimeoutError('ambiguous transport'),ValueError('Provider refused')):
+            calls=[]
+            def post(fields,cancelled):
+                calls.append(fields);raise failure
+            with self.assertRaises((g.AuthorizationDeferred,ValueError)):
+                g.refresh(self.account,'drive',None,approved=True,backend=self.store,
+                          post=post,verify=self.verify,wait=lambda _:self.fail('Unsafe retry'))
+            self.assertEqual(len(calls),1)
+            self.assertEqual(self.store.rows,previous)
+        import ssl
+        self.assertFalse(g._temporary_transport(ssl.SSLCertVerificationError('certificate refused')))
+        self.assertFalse(g._temporary_transport(PermissionError('network permission refused')))
+
+    def test_saved_retry_cancel_and_exhaustion_preserve_credentials(self):
+        self.connect();previous=dict(self.store.rows);calls=[];waits=[]
+        def unavailable(fields,cancelled):
+            calls.append(fields);raise g.AuthorizationDeferred(retryable=True)
+        with self.assertRaises(g.AuthorizationDeferred):
+            g.refresh(self.account,'drive',None,approved=True,backend=self.store,
+                      post=unavailable,verify=self.verify,wait=waits.append)
+        self.assertEqual(len(calls),3)
+        self.assertEqual(waits,[1,1,1])
+        calls.clear();waits.clear()
+        with self.assertRaisesRegex(ValueError,'cancelled'):
+            g.refresh(self.account,'drive',lambda:bool(waits),approved=True,backend=self.store,
+                      post=unavailable,verify=self.verify,wait=waits.append)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(self.store.rows,previous)
+
     def test_desktop_client_configuration_only(self):
         with self.assertRaises(ValueError):g.client_config({'web':self.config})
         with self.assertRaises(ValueError):g.client_config({'installed':{'client_id':'https://example.com'}})

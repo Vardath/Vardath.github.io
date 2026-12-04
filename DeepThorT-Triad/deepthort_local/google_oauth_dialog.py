@@ -24,23 +24,25 @@ def access_token(app,parent,account,purpose,permitted):
         ttk.Label(dlg,text='Account: '+account+'\nOperation: '+purpose.replace('_',' '),wraplength=580).pack(fill='x',padx=12,pady=10)
         ttk.Label(dlg,textvariable=state,wraplength=580).pack(fill='x',padx=12,pady=10)
         ttk.Label(dlg,text='Sign in only on the official Google website. No passwords or authorization tokens belong in the AI chat.',wraplength=580).pack(fill='x',padx=12,pady=8)
-        cancel=threading.Event();messages=queue.Queue(maxsize=1);out=[None];finished=False
+        cancel=threading.Event();messages=queue.Queue(maxsize=1);out=[None];finished=False;deferred=False
         prior=getattr(app,'_web_research_active',False);app._web_research_active=True
         def work():
             try:
                 value=oauth.refresh(account,purpose,cancel.is_set,approved=True) if config is None else oauth.connect(account,purpose,config,cancel.is_set,approved=True)
                 messages.put(('ok',value))
+            except oauth.AuthorizationDeferred:messages.put(('deferred',None))
             except Exception:messages.put(('error',None))
         thread=threading.Thread(target=work,daemon=True,name='google-provider-authorization')
         def close():
             cancel.set();state.set('Stopping connection…');button.configure(state='disabled')
         def poll():
-            nonlocal finished
+            nonlocal finished,deferred
             if not permitted():cancel.set()
             if thread.is_alive():dlg.after(150,poll);return
             try:kind,value=messages.get_nowait()
             except queue.Empty:kind,value='error',None
             if not cancel.is_set() and kind=='ok':out[0]=value
+            if kind=='deferred':deferred=True
             finished=True;app._web_research_active=prior
             dlg.destroy()
         button=ttk.Button(dlg,text='Cancel',command=close);button.pack(pady=8)
@@ -50,9 +52,14 @@ def access_token(app,parent,account,purpose,permitted):
             if not finished:cancel.set();app._web_research_active=prior
             if parent is not app and parent.winfo_exists():parent.grab_set()
         if cancel.is_set():return None
+        if deferred:raise oauth.AuthorizationDeferred()
         return out[0]
     if existing:
-        value=run(None)
+        try:value=run(None)
+        except oauth.AuthorizationDeferred:
+            # Do not convert an offline/uncertain provider result into a
+            # manual reconnect prompt or replace the saved authorization.
+            return None
         if value:return value
         if not permitted():return None
         if not messagebox.askyesno('Reconnect Google','The saved Google authorization could not be verified. Reauthorize through Google? The existing stored grant will not be replaced unless the new account and permissions are verified.',parent=parent):return None
@@ -64,6 +71,7 @@ def access_token(app,parent,account,purpose,permitted):
     try:config=oauth.load_client(path)
     except (OSError,ValueError):
         messagebox.showwarning('Invalid Google client','Select the registered Desktop app OAuth JSON from Google Cloud. Enable the applicable Gmail/Drive API and consent scopes first.',parent=parent);return None
-    token=run(config)
+    try:token=run(config)
+    except oauth.AuthorizationDeferred:token=None
     if not token and permitted():messagebox.showwarning('Connection not established','Google authorization was cancelled, refused, or unavailable. Verify the registered client, permitted API scopes, account and internet access. No existing authorization was deleted.',parent=parent)
     return token
