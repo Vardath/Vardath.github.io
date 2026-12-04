@@ -187,6 +187,10 @@ PR #632 run 47254414459 scope green; source and native Windows failed the same n
 
 PR #632 corrected head 272119d12efa2a2eaf9452885df88927c637fd30 run 47254625219 scope/source/native Windows green; squash merged f165f382241ca233942a5db8df747f9863303a9b exact tree e410e48862b74faf9074e00b2422d59359dd8786. 307 unrelated source and 25 Windows steps skipped. Concrete remaining production issue: _approved_result rejects logs over 256 KB even where callers only use full log digest. Existing learned recipe reconciliation, multi-stage workflow receipt/recheck and rejected-artifact evidence now opt into existing streamed stable hash without reading contents. Typed help and asset import receipt parsing retain their prior bounded full-output checks. Exact approval/argv/project, source pins, artifact checks and tamper rejection preserved. Existing recipe and workflow fixtures extended with 9 MB output; focused component selector includes all affected callers. No new feature or full-app test. Stdio MCP is discovery-only; its short protocol deadlines do not terminate production tool execution. Candidate pending verification.
 
+### N10-U08 digest-only evidence Windows fixture correction
+
+PR #633 run 47255053727 scope/source green; native Windows failed test_artifact_rejection_v61.test_preserve_and_recovery_remains_valid_after_replacement at exact project comparison in recovery ancestry. Fixture used unresolved TemporaryDirectory path while freeze stores canonical resolved project path. Resolve fixture root consistently, including analogous recovery fixture, retain production exact identity and archive/receipt checks. No production changes in correction. Reverify exact head with existing focused selection before merge.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |

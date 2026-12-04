@@ -12,7 +12,7 @@ from tests.test_tool_workflows_v61 import Recipes
 class RecoveryTests(unittest.TestCase):
     def test_checked_prefix_reused_without_replaying_and_partial_not_overwritten(self):
         with tempfile.TemporaryDirectory() as t:
-            root=Path(t);j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j);r=Recipes(root)
+            root=Path(t).resolve();j=JanusStore(root/'janus.sqlite');w=ToolWorkflows(j);r=Recipes(root)
             parent=w.approve(freeze(r,root,[{'recipe_id':1,'input':''},{'recipe_id':2,'input':'out1.json'}]),user_approved=True)
             w.tick();a=j.claim_next_action()
             (root/'out1.json').write_text('{"x":1}')
