@@ -124,7 +124,8 @@ def retrieve(path,*,project,chat_id,original,focus,job_id=0,read_only=False,hist
         # must never hide the ordinary scoped recall path.
         try:
             from .permanent_memory import preferred_entries
-            preferred=preferred_entries(path,db,str(project),chat_id,spec_sha,words,read_only=read_only)
+            preferred=preferred_entries(path,db,str(project),chat_id,spec_sha,words,read_only=read_only,
+                original=original,focus=focus,job_id=job_id)
         except (OSError,sqlite3.Error,ValueError,TypeError,KeyError):
             preferred=[]
             if not read_only:

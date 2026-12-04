@@ -157,6 +157,33 @@ class CrossProjectMemoryTests(unittest.TestCase):
         self.assertTrue(evidence_eligible(candidate))
         self.assertFalse(any(x['id']==item['id'] for x in retrieve(self.jobs,**dict(args,focus='music playback'))))
         duty.complete(packet,[candidate])
+        # An actual completed Sentinel review uses the foreign verified test;
+        # selection alone is not enough to promote it.
+        from deepthort_local.permanent_memory import assess_review_use,scoped_records,location
+        from deepthort_local.memory_governor import HEADER,canonical
+        from unittest.mock import Mock
+        council=Mock()
+        review_args=dict(**args,session='actual-use',memory=HEADER+canonical(candidate)+'\n',
+            chunk='Implement ownership serialization regression',
+            answer='ACCEPT\nHistorical ownership test informed the explicit regression check.',
+            review_identity='example-use',portion=0)
+        council._run.return_value='{"useful":[]}'
+        self.assertEqual(assess_review_use(self.jobs,council,None,**review_args),0)
+        self.assertFalse(location(self.jobs).exists())
+        council._run.return_value=json.dumps({'useful':[dict(id=candidate['id'],
+            review_quote='Historical ownership test informed the explicit regression check.',
+            contribution='The named historical test informed ownership regression coverage.')]})
+        self.assertEqual(assess_review_use(self.jobs,council,None,**review_args),1)
+        self.assertEqual(assess_review_use(self.jobs,council,None,**review_args),0)
+        from deepthort_local.task_memory import sha
+        archived=list(scoped_records(self.jobs,str(new),'new-evidence',sha(target_prompt)))
+        self.assertEqual(len(archived),1)
+        self.assertEqual(archived[0]['observation'],candidate)
+        with patch('deepthort_local.test_execution_trace.live_observation',side_effect=AssertionError('Foreign source rescan')):
+            retained=retrieve(self.jobs,**args,read_only=True)
+            self.assertIn(candidate,retained)
+            self.assertIn(candidate['id'],retained.preferred_ids)
+        self.assertFalse(retrieve(self.jobs,**dict(args,focus='music playback'),read_only=True).preferred_ids)
         obs=MemoryObserver(path=self.jobs,select=lambda *a:self.fail('Foreground inference'),available=lambda:False)
         obs.start_duty(duty)
         self.addCleanup(obs.close)
@@ -170,6 +197,7 @@ class CrossProjectMemoryTests(unittest.TestCase):
         with closing(sqlite3.connect(self.jobs)) as db,db:
             db.execute("UPDATE jobs SET result='{}' WHERE id=?",(ident,))
         self.assertEqual(advice(self.jobs,self.chats.get(request)),'')
+        self.assertNotIn(candidate['id'],retrieve(self.jobs,**args,read_only=True).preferred_ids)
         self.assertEqual(obs.advice(**args,recipient='implementation'),'')
         self.assertFalse(observe_memory_duties(self.jobs,job_id=target_job)['reports'])
     def test_general_and_non_planning_scope_not_expanded(self):

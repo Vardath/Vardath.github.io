@@ -84,11 +84,11 @@ def _store(jobs_path,records):
             for row in records:
                 payload=json.loads(row[5]);source=payload['source']
                 # A repeated useful application is not a second memory copy.
-                if payload['schema']=='permanent-used-note-v1':
+                if payload['schema'] in ('permanent-used-note-v1','permanent-used-test-example-v1'):
                     previous=db.execute("""SELECT digest,payload FROM knowledge
                         WHERE project=? AND chat_id=? AND spec_sha=? AND note_id=?""",row[1:5]).fetchall()
                     if any(sha(canonical(json.loads(old['payload'])))==old['digest']
-                           and json.loads(old['payload'])['schema']=='permanent-used-note-v1'
+                           and json.loads(old['payload'])['schema']==payload['schema']
                            and json.loads(old['payload'])['source']==source
                            and json.loads(old['payload'])['observation']==payload['observation'] for old in previous):
                         continue
@@ -109,11 +109,32 @@ def _entry(db,row,project,chat_id,spec_sha):
         'focus':row['focus'][:100],'observation':row['note'][:220],
         'evidence':row['evidence_sha'][:64]}
 
+def _example_source(entry,project,chat_id,spec_sha):
+    return {'id':int(entry['id'][1:]),'role':'cross_project_test',
+            'project':str(project),'chat_id':chat_id,'spec_sha':spec_sha,
+            'focus':entry['focus'],'note':entry['observation'],
+            'evidence_sha':entry['evidence'],'source_project_sha':entry['source_project_sha']}
+
+def _checked_example(jobs_path,entry,project,chat_id,original,focus,job_id):
+    # Reuse existing exact approved-production and historical trace checks;
+    # never rescan foreign source, widen project scope, or trust copied text.
+    if not job_id or not original:return None
+    from .conversation_memory import production_examples
+    checked=production_examples(jobs_path,project=project,chat_id=chat_id,
+        original=original,focus=focus,job_id=job_id,expected=[entry])
+    if entry not in checked:return None
+    return _example_source(entry,project,chat_id,sha(original))
+
 def _valid_payload(payload):
     s=payload['source']
     if payload['schema']=='permanent-named-observation-v1':
         return s['role']=='verification' and bool(parse(s['note']))
-    if payload['schema']!='permanent-used-note-v1' or not _eligible_source(s):return False
+    if payload['schema']=='permanent-used-test-example-v1':
+        entry=payload['observation']
+        if (entry.get('kind')!='cross_project_test_observation'
+            or not entry.get('id','').startswith('V') or not entry['id'][1:].isdigit()
+            or s!=_example_source(entry,s['project'],s['chat_id'],s['spec_sha'])):return False
+    elif payload['schema']!='permanent-used-note-v1' or not _eligible_source(s):return False
     a=payload['assessment']
     return bool(a['contribution'].strip() and a['review_quote'].strip()
                 and a['review_quote'] in a['review_reason']
@@ -136,7 +157,7 @@ def scoped_records(jobs_path,project,chat_id,spec_sha):
     finally:db.close()
 
 
-def preferred_entries(jobs_path,source_db,project,chat_id,spec_sha,words,*,read_only=False):
+def preferred_entries(jobs_path,source_db,project,chat_id,spec_sha,words,*,read_only=False,original='',focus='',job_id=0):
     """Prioritize retained observations whose original evidence is still exact.
 
     No source deletion is authorized here. Until verified maintenance receipts
@@ -166,11 +187,15 @@ def preferred_entries(jobs_path,source_db,project,chat_id,spec_sha,words,*,read_
             if (not _valid_payload(payload)
                     or (old['project'],old['chat_id'],old['spec_sha'],old['id'])!=(str(project),chat_id,spec_sha,row['note_id'])):
                 raise ValueError('Permanent memory scope mismatch')
-            current=source_db.execute("""SELECT n.*,j.project,j.chat_id FROM task_memory_notes n JOIN jobs j ON j.id=n.job_id
-                WHERE n.id=? AND j.project=? AND j.chat_id=? AND n.spec_sha=?""",
-                (old['id'],str(project),chat_id,spec_sha)).fetchone()
-            if not current or dict(current)!=old:continue
-            if entry['id'] in seen or _entry(source_db,current,str(project),chat_id,spec_sha)!=entry:continue
+            if entry['id'] in seen:continue
+            if payload['schema']=='permanent-used-test-example-v1':
+                if _checked_example(jobs_path,entry,project,chat_id,original,focus,job_id)!=old:continue
+            else:
+                current=source_db.execute("""SELECT n.*,j.project,j.chat_id FROM task_memory_notes n JOIN jobs j ON j.id=n.job_id
+                    WHERE n.id=? AND j.project=? AND j.chat_id=? AND n.spec_sha=?""",
+                    (old['id'],str(project),chat_id,spec_sha)).fetchone()
+                if not current or dict(current)!=old:continue
+                if _entry(source_db,current,str(project),chat_id,spec_sha)!=entry:continue
             score=5*len(words&terms(old['focus']))+2*len(words&terms(old['note']))+2
             if score<=2:continue
             result.append((score,entry['id'],entry));seen.add(entry['id'])
@@ -180,7 +205,7 @@ def preferred_entries(jobs_path,source_db,project,chat_id,spec_sha,words,*,read_
 
 
 def assess_review_use(jobs_path,council,client,*,project,chat_id,original,session,focus,
-                      memory,chunk,answer,review_identity,portion,cancelled=None):
+                      memory,chunk,answer,review_identity,portion,cancelled=None,job_id=0):
     """Assess actual contribution to a completed, valid Sentinel source review.
 
     Merely offering a record does not qualify. Require a second structured
@@ -197,9 +222,13 @@ def assess_review_use(jobs_path,council,client,*,project,chat_id,original,sessio
     for line in memory.splitlines():
         try:item=json.loads(line)
         except (ValueError,TypeError):continue
-        if not isinstance(item,dict) or set(item)!={'id','kind','focus','observation','evidence'}:continue
-        ident=item['id']
-        if isinstance(ident,str) and ident.startswith('N') and ident[1:].isdigit():
+        if not isinstance(item,dict):continue
+        ident=item.get('id')
+        if not isinstance(ident,str) or not ident[1:].isdigit():continue
+        if ident.startswith('N') and set(item)=={'id','kind','focus','observation','evidence'}:
+            offered[ident]=item
+        elif (ident.startswith('V') and job_id and item.get('kind')=='cross_project_test_observation'
+              and set(item)=={'id','kind','focus','observation','evidence','source_project_sha'}):
             offered[ident]=item
     if not offered:return 0
     def exact_rows():
@@ -208,13 +237,18 @@ def assess_review_use(jobs_path,council,client,*,project,chat_id,original,sessio
             db.execute('BEGIN')
             result={}
             for ident,item in offered.items():
+                if not ident.startswith('N'):continue
                 row=db.execute("""SELECT n.*,j.project,j.chat_id FROM task_memory_notes n JOIN jobs j ON j.id=n.job_id
                     WHERE n.id=? AND j.project=? AND j.chat_id=? AND n.spec_sha=?""",
                     (int(ident[1:]),project,chat_id,spec_sha)).fetchone()
                 if row and _eligible_source(row) and _entry(db,row,project,chat_id,spec_sha)==item:
                     result[ident]=dict(row)
-            return result
         finally:db.close()
+        for ident,item in offered.items():
+            if ident.startswith('V'):
+                checked=_checked_example(jobs_path,item,project,chat_id,original,focus,job_id)
+                if checked:result[ident]=checked
+        return result
     before=exact_rows()
     if not before:return 0
     candidates=[offered[i] for i in before]
@@ -247,7 +281,7 @@ def assess_review_use(jobs_path,council,client,*,project,chat_id,original,sessio
     after=exact_rows();records=[]
     for ident,item in assessments.items():
         if after.get(ident)!=before[ident]:continue
-        payload={'schema':'permanent-used-note-v1','source':before[ident],
+        payload={'schema':('permanent-used-test-example-v1' if ident.startswith('V') else 'permanent-used-note-v1'),'source':before[ident],
             'observation':offered[ident],'assessment':dict(item,review_reason=reason,verdict=verdict,
                 review_identity=review_identity,portion=portion,assessment_sha=sha(raw),evidence_sha=evidence,
                 proposal_portion_sha=sha(chunk),review_answer_sha=sha(answer))}
