@@ -397,7 +397,9 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertNotIn('test_video_render_v30.py',tests)
         self.assertEqual(scope.select([scope.ROOT+'tests/test_dependency_install.py']),
                          ('focused',['test_dependency_install.py']))
-        self.assertEqual(scope.select([scope.ROOT+'tests/test_interface_acceptance.py']),('full',[]))
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_interface_acceptance.py']),
+                         ('focused',['test_interface_acceptance.py']))
+        self.assertEqual(scope.select([scope.ROOT+'tests/test_unmapped_desktop.py']),('full',[]))
 
     def test_runner_invokes_only_explicit_selected_suites(self):
         with patch.object(scope.subprocess,'run') as run:
