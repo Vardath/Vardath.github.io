@@ -120,29 +120,51 @@ class SupervisedExecutionTests(unittest.TestCase):
             cwd=self.project,label='Disk preflight',kind='tool',user_approved=True)
         from collections import namedtuple
         Usage=namedtuple('usage','total used free')
+        worker=self.worker()
         with patch('janus_worker.shutil.disk_usage',return_value=Usage(100,95,5)), \
              patch('janus_worker.subprocess.Popen',side_effect=AssertionError('must not launch')):
-            self.worker().execute_next_approved()
+            self.assertIsNone(worker.execute_next_approved())
+        self.assertEqual(self.janus.action(ident)['status'],'approved')
+        # A healthy state volume followed by a failed project preflight must
+        # still prevent dispatch and record the concrete storage blocker.
+        with patch('janus_worker.require_storage',side_effect=[{},ValueError('Storage pressure: project')]), \
+             patch('janus_worker.subprocess.Popen',side_effect=AssertionError('must not launch')):
+            self.assertEqual(worker.execute_next_approved(),ident)
         self.assertEqual(self.janus.action(ident)['status'],'needs_attention')
-        self.assertIn('disk',self.janus.action(ident)['detail'].lower())
+        self.assertIn('storage',self.janus.action(ident)['detail'].lower())
 
-    def test_execution_timeout_safely_ends_hanging_tool(self):
+    def test_explicit_cancellation_stops_live_tool(self):
+        import time
+        from unittest.mock import Mock
         ident=self.janus.add_approved_action(argv=[sys.executable,'-c',
             'import time; time.sleep(20)'],cwd=self.project,label='Long test',kind='tool',
             user_approved=True)
-        with patch('janus_worker.MAX_TOOL_SECONDS',0.12):
-            self.worker().execute_next_approved()
-        self.assertEqual(self.janus.action(ident)['status'],'needs_attention')
-        self.assertIn('runtime',self.janus.action(ident)['detail'])
+        clock=Mock(wraps=time)
+        def cancel(_):
+            self.janus.cancel_action(ident)
+        clock.sleep.side_effect=cancel
+        worker=self.worker()
+        with patch('janus_worker.time',clock):
+            self.assertEqual(worker.execute_next_approved(),ident)
+        self.assertEqual(self.janus.action(ident)['status'],'cancelled')
+        self.assertIsNotNone(self.janus.action(ident)['returncode'])
 
-    def test_oversized_log_does_not_count_as_success(self):
-        ident=self.janus.add_approved_action(argv=[sys.executable,'-c',
-            'print("x"*90000)'],cwd=self.project,label='Output budget test',kind='tool',
-            user_approved=True)
-        with patch('janus_worker.MAX_ACTION_LOG_BYTES',1000):
-            self.worker().execute_next_approved()
-        self.assertEqual(self.janus.action(ident)['status'],'needs_attention')
-        self.assertIn('output',self.janus.action(ident)['detail'].lower())
+    def test_large_log_is_retained_and_real_exit_determines_outcome(self):
+        for code in (0,3):
+            with self.subTest(code=code):
+                ident=self.janus.add_approved_action(argv=[sys.executable,'-c',
+                    'import sys; sys.stdout.buffer.write(b"x"*8100000); sys.stdout.flush(); sys.exit('+str(code)+')'],
+                    cwd=self.project,label='Large output test',kind='tool',user_approved=True)
+                self.assertEqual(self.worker().execute_next_approved(),ident)
+                action=self.janus.action(ident)
+                self.assertEqual(action['status'],'succeeded' if code==0 else 'failed')
+                self.assertEqual(action['returncode'],code)
+                log=Path(action['output_file'])
+                self.assertEqual(log.stat().st_size,8100000)
+                with log.open('rb') as stream:
+                    self.assertEqual(stream.read(8),b'x'*8)
+                    stream.seek(-8,2)
+                    self.assertEqual(stream.read(),b'x'*8)
 
     def test_legacy_janus_database_upgrades_in_place(self):
         db=self.root/'old-janus.sqlite3'
