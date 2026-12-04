@@ -710,7 +710,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
+def select(paths,*,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -724,6 +724,8 @@ def select(paths,*,graph_receipt=False,desktop_schedule=False,desktop_dependenci
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
         elif path in GUI:
             gui=True
+        elif path==ROOT+'desktop_app.py' and desktop_memory_use:
+            selected.update({'test_permanent_memory.py','test_specification_guard_v61.py','test_memory_governor_v21.py','test_memory_observer_v36.py','test_reviewed_generation_v61.py','test_native_repair_v37.py','test_interface_acceptance.py'})
         elif path in ROADMAP_AUTHORITY_PATHS or (path==ROOT+'desktop_app.py' and desktop_roadmap_authority):
             selected.update(ROADMAP_AUTHORITY_TESTS)
         elif path in PRODUCTION_PATHS or (path==ROOT+'desktop_app.py' and desktop_production):
@@ -794,10 +796,27 @@ def changed_paths(base,head):
                                 stderr=subprocess.DEVNULL,timeout=30)
     return [os.fsdecode(p) for p in raw.split(b'\0') if p]
 
+def desktop_memory_use_signature(source):
+    tree=ast.parse(source)
+    cls=next((n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='DeepThorTDesktop'),None)
+    if cls is None:return None
+    nodes=[n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name=='_sentinel_alignment']
+    if len(nodes)!=1:return None
+    nodes[0].body=[ast.Pass()]
+    return ast.dump(tree,include_attributes=False)
+
+def desktop_memory_use_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        old=desktop_memory_use_signature(version(base))
+        return old is not None and old==desktop_memory_use_signature(version(head))
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+    return select(paths,desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
         mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),

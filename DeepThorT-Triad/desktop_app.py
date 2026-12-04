@@ -4311,9 +4311,24 @@ class DeepThorTDesktop(tk.Tk):
                 from deepthort_local.workflow_attention import advice as live_advice
                 memory=(memory or '')+live_advice(self.jobs.path,memory_job['id'],original,focus,
                     recipient='sentinel',budget=500)
-            review=inspect_proposal(ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
+            council=ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3')
+            def assess_memory_use(supplied,chunk,answer,identity,portion):
+                # A retention failure must never falsify or obstruct the
+                # already-completed specification judgment.
+                try:
+                    from deepthort_local.permanent_memory import assess_review_use
+                    count=assess_review_use(self.jobs.path,council,advisor or self.client,
+                        project=project,chat_id=chat,original=original,session=session,focus=focus,
+                        memory=supplied,chunk=chunk,answer=answer,review_identity=identity,
+                        portion=portion,cancelled=cancelled)
+                    if count:record(STATE,'memory','useful_memory_retained',count=count)
+                except Exception as error:
+                    record(STATE,'memory','useful_memory_assessment_deferred',level='WARNING',
+                           error_type=type(error).__name__)
+            review=inspect_proposal(council,
                 advisor or self.client,original=original,project=project,session=session,
-                focus=focus,proposal=proposal,section=section,kind=kind,cancelled=cancelled,stage=stage,amendments=amendments,memory=memory,supervision=supervision)
+                focus=focus,proposal=proposal,section=section,kind=kind,cancelled=cancelled,stage=stage,amendments=amendments,memory=memory,supervision=supervision,
+                memory_use=assess_memory_use if chat else None)
             if memory_job:
                 self.jobs.remember(memory_job['id'],'sentinel',focus,review['original_sha'],review['evidence_sha'],
                     ('Accepted as advice; runtime untested: ' if review['accepted'] else 'Rejected: ')+review['reason'])
