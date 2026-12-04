@@ -148,4 +148,22 @@ class MemoryFormatRecoveryTests(unittest.TestCase):
         with patch('deepthort_local.live_memory_probe.resident_roles',side_effect=lambda h,p:h['models']):
             result=exercise(health,123,threading.Event(),client_factory=Recover)
         self.assertEqual(result['status'],'passed',result)
-        self.assertEqual(result['evidence']['memory_cases']['ownership']['selected_ids'],['N1'])
+        case=result['evidence']['memory_cases']['ownership']
+        self.assertEqual(case['selected_ids'],['N1'])
+        self.assertEqual(case['format_rejections'],['SENTINEL_MEMORY_SELECT:retry'])
+
+
+class CompactSelectionAcceptanceTests(unittest.TestCase):
+    def test_compact_selection_still_needs_independent_sentinel_challenge(self):
+        from unittest.mock import patch
+        class Compact(Fixture):
+            def chat_as(self,role,session,prompt,max_tokens):
+                raw=super().chat_as(role,session,prompt,max_tokens)
+                if 'SENTINEL MEMORY CHALLENGE.' in prompt:
+                    return raw
+                keep=json.loads(raw)['keep']
+                return 'KEEP: '+(','.join(keep) if keep else 'NONE')
+        with patch('deepthort_local.live_memory_probe.resident_roles',side_effect=lambda h,p:h['models']):
+            result=exercise(health,123,threading.Event(),client_factory=Compact)
+        self.assertEqual(result['status'],'passed',result)
+        self.assertEqual(result['evidence']['memory_cases']['ownership']['delivered_ids'],['N1'])

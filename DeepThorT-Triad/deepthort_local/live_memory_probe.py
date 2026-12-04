@@ -83,11 +83,18 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
                 start=time.monotonic()
                 with council._db() as db:
                     previous={x[0] for x in db.execute("SELECT evidence_sha FROM deliberations WHERE role='MEMORY_SELECT'")}
+                rejection_phases=[]
+                def trace_stage(message):
+                    # Record only fixed host-authored protocol events, never model output.
+                    for role in ('MEMORY_SELECT','SENTINEL_MEMORY_SELECT','SENTINEL_MEMORY_CHALLENGE'):
+                        for phase,label in (('retrying exact schema','retry'),('withheld','withheld')):
+                            if message==f'Invalid {role} response; {phase}' and len(rejection_phases)<6:
+                                rejection_phases.append(f'{role}:{label}')
                 args=dict(project=project,chat_id=chat,original=SPEC,focus=focus,scope='live-'+case,
                           phase='implementation',job_id=ident,budget=600,cancelled=cancelled.is_set,
                           use_memory_core=use_memory_core)
                 try:
-                    context=govern(jobs,council,client,**args)
+                    context=govern(jobs,council,client,stage=trace_stage,**args)
                 except (HTTPError,WorkerFailure) as error:
                     # Read the broker's allowlisted code, never raw native text.
                     failure=http_failure(error) if isinstance(error,HTTPError) else error
@@ -110,6 +117,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
                 results[case]={'status':'passed' if correct else 'failed','candidates':len(offered),
                     'expected_ids':sorted(expected),'eligible_ids':sorted(eligible_ids),'selected_ids':sorted(selected),
                     'delivered_ids':sorted(delivered),'selection_status':status,
+                    'format_rejections':rejection_phases,
                     'seconds':round(time.monotonic()-start,2)}
                 if use_memory_core:
                     with council._db() as db:

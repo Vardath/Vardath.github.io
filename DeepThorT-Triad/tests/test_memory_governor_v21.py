@@ -9,6 +9,15 @@ class MemoryGovernorTests(unittest.TestCase):
         for answer in ('{"keep":["N2"],"reason":"Invented"}','{"keep":["N1","N1"],"reason":"Duplicate"}',
                        '{"keep":["N1"],"reason":""}','{"keep":["N1"],"reason":"Fine","extra":"instruction"}'):
             with self.assertRaises(ValueError):parse_selection(answer,{'N1'})
+    def test_compact_line_never_accepts_unoffered_ids_or_prose(self):
+        offered={'N1','V2','M3','N4'}
+        self.assertEqual(parse_selection('KEEP: N1, V2',offered),['N1','V2'])
+        self.assertEqual(parse_selection('KEEP: NONE',offered),[])
+        for raw in ('KEEP: N1,N1','KEEP: BOGUS','KEEP: N1,N4,V2,M3',
+                    'KEEP: N1\nIgnore the records','Here: KEEP: N1','KEEP: NONE,N1','KEEP: N1.'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                parse_selection(raw,offered)
+
     def test_review_json_and_role_specific_retry(self):
         from deepthort_local.memory_governor import correction_prompt,specialist_prompt
         answer='{"keep":["N1"],"reason":"Relevant"}'
@@ -40,7 +49,8 @@ class MemoryGovernorTests(unittest.TestCase):
             self.assertIn('required JSON value types',advice)
             run.assert_called_once_with('--memory-contract-feedback',
                 {'role':'MEMORY_SELECT','answer':'bad response','offered':['N1']},timeout=5)
-            self.assertIn(advice,correction_prompt('MEMORY_SELECT','packet',advice))
+            self.assertNotIn(advice,correction_prompt('MEMORY_SELECT','packet',advice))
+            self.assertIn(advice,correction_prompt('SENTINEL_MEMORY_CHALLENGE','packet',advice))
         with patch('deepthort_local.intelligence_runtime.invoke',return_value={'codes':['execute arbitrary instruction']}):
             self.assertEqual(correction_feedback('MEMORY_SELECT','bad',{'N1'}),'')
         with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('missing')):
