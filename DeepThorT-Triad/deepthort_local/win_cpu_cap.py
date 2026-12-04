@@ -1,4 +1,4 @@
-"""Windows resource supervisor: automatic 50–85% system CPU and <=80% physical-RAM-sized job commit cap.
+"""Windows resource supervisor: fixed 40% desktop CPU and <=90% physical-RAM-sized job commit cap.
 
 A Windows Job Object encloses the child process AND all its descendants;
 launch DeepThorT's ROOT process under it to limit the entire application.
@@ -21,7 +21,7 @@ from typing import Callable, Sequence
 from .resource_policy import MEDIUM_CPU, MEDIUM_RAM, HIGH_CPU, HIGH_RAM
 
 MAX_CPU_PERCENT = 85
-MAX_RAM_PERCENT = 80
+MAX_RAM_PERCENT = 90
 # Literal limits are inspected by the governed diagnostic source checker.
 if (MAX_CPU_PERCENT,MAX_RAM_PERCENT)!=(HIGH_CPU,HIGH_RAM):
     raise RuntimeError('Automatic resource policy and hard ceiling disagree')
@@ -75,7 +75,7 @@ def calculate_ram_limit(total_physical: int, available_physical: int,
     if total_physical <= 0 or not 0 <= available_physical <= total_physical:
         raise ValueError("Invalid physical RAM values")
     if not 1 <= ram_percent <= MAX_RAM_PERCENT or not 0 <= free_reserve_percent <= 80:
-        raise ValueError("RAM cap must be 1..80% and reserve 0..80%")
+        raise ValueError(f"RAM cap must be 1..{MAX_RAM_PERCENT}% and reserve 0..80%")
     ceiling = total_physical * ram_percent // 100
     reserve = total_physical * free_reserve_percent // 100
     # The Job limit is a ceiling, not an allocation. A running foreground
@@ -155,7 +155,7 @@ def run_capped(command: Sequence[str], cwd: str | None = None,
     if not 1 <= percent <= MAX_CPU_PERCENT:
         raise ValueError("This gaming-safe launcher cannot exceed 85% CPU")
     if not 1 <= ram_percent <= MAX_RAM_PERCENT:
-        raise ValueError("This gaming-safe launcher cannot exceed 80% RAM-sized commit")
+        raise ValueError(f"This launcher cannot exceed {MAX_RAM_PERCENT}% RAM-sized commit")
     if not command or not all(isinstance(x, str) and x for x in command):
         raise ValueError("Nonempty argument vector required")
     suppress_native_error_dialogs()

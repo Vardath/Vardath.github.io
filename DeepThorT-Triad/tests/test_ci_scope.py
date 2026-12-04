@@ -556,3 +556,15 @@ class CreativeDiagnosticScopeTests(unittest.TestCase):
         self.assertNotEqual(scope.creative_diagnostic_signature(changed+'NEW_DEFAULT=1\n'),exact)
 
 if __name__=='__main__':unittest.main()
+
+class CapCeilingPresentationScopeTest(unittest.TestCase):
+    def test_exact_text_does_not_allow_arbitrary_desktop_change(self):
+        from ci_scope import CAP_TEXT_EDITS,ROOT,cap_text_only,select
+        path=ROOT+'desktop_app.py'
+        edits=CAP_TEXT_EDITS[path]
+        before='\n'.join(line for old,new,count in edits for line in [old]*count)
+        after='\n'.join(line for old,new,count in edits for line in [new]*count)
+        self.assertTrue(cap_text_only(before,after,path))
+        self.assertFalse(cap_text_only(before,after+'\nraise RuntimeError',path))
+        self.assertIn('test_shared_cap_35.py',select([path],cap_text_paths={path})[1])
+        self.assertEqual(select([path])[0],'full')

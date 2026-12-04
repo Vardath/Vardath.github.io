@@ -2,7 +2,7 @@
 
 ## CURRENT RESUME QUEUE — unattended operation before next installed test (3 December 2026 AEST)
 
-Read the new **CURRENT OWNER DIRECTIVE — unattended operation and next installed test** in Necessary Register before any continuation. It supersedes earlier packaging/four-Memory/automatic-profile instructions. The goal is productive, recoverable autonomous work for days, weeks and months, including ten-hour videos. Fixed 40% CPU and 80% RAM-sized commit cap; exactly two Memory workers (Active and Long-term), same shared stores and Sentinel routing. No arbitrary project expiry, no unnecessary installation, no new models or unrelated library acquisition. Owner will ask for updater after remaining implementation; do not deliver earlier.
+Read the new **CURRENT OWNER DIRECTIVE — unattended operation and next installed test** in Necessary Register before any continuation. It supersedes earlier packaging/four-Memory/automatic-profile instructions. The goal is productive, recoverable autonomous work for days, weeks and months, including ten-hour videos. Fixed 40% CPU and 90% RAM-sized commit cap; exactly two Memory workers (Active and Long-term), same shared stores and Sentinel routing. No arbitrary project expiry, no unnecessary installation, no new models or unrelated library acquisition. Owner will ask for updater after remaining implementation; do not deliver earlier.
 
 ### Verified baseline and current blocker
 

@@ -1,6 +1,6 @@
 # Cobble — current Windows workspace
 
-Formerly DeepThorTriad. This is a presentation rename, not a fresh installation. Retain the existing installation directory, DeepThorT.exe, START TRIAD.cmd, state, models, dependencies, accounts, queues and updater entrypoints. START COBBLE.cmd is a compatible alias. The fixed 40% CPU / 80% RAM-sized commit ceilings and two Memory instances (Active and Long-term) are unchanged. Use USER_GUIDE.html and the current Necessary Register for the current release; historical material below may describe superseded versions or resource settings. Installed acceptance remains outstanding.
+Formerly DeepThorTriad. This is a presentation rename, not a fresh installation. Retain the existing installation directory, DeepThorT.exe, START TRIAD.cmd, state, models, dependencies, accounts, queues and updater entrypoints. START COBBLE.cmd is a compatible alias. The current shared ceilings are fixed 40% CPU and 90% RAM-sized commit; measured physical and Windows commit headroom still govern admission. The two Memory instances (Active and Long-term) are unchanged. Use USER_GUIDE.html and the current Necessary Register for the current release; historical material below may describe superseded versions or resource settings. Installed acceptance remains outstanding.
 
 ---
 
