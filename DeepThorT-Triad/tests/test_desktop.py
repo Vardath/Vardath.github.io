@@ -9,7 +9,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_safe_paths_and_escape(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'project';root.mkdir()
-            self.assertEqual(safe_target(root,'src/new.py'),root/'src'/'new.py')
+            self.assertEqual(safe_target(root,'src/new.py'),root.resolve()/'src'/'new.py')
             for name in ('../secret.txt','/etc/passwd','src/../secret.txt','.'):
                 with self.assertRaises(WorkspaceError): safe_target(root,name)
     def test_prevent_symlink_escape(self):
@@ -33,7 +33,10 @@ class WorkspaceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/'binary').write_bytes(b'a\x00b')
             with self.assertRaises(WorkspaceError): read_project_file(root,'binary')
-            with self.assertRaises(WorkspaceError): apply_approved_file(root,'hello.py','x'*230000,root/'b')
+            from unittest.mock import patch
+            with patch('deepthort_local.workspace.materialization_budget',return_value=32):
+                with self.assertRaises(WorkspaceError):apply_approved_file(root,'hello.py','x'*33,root/'b')
+                self.assertFalse((root/'hello.py').exists())
     def test_code_fence(self):
         self.assertEqual(strip_single_code_fence('```python\nprint(1)\n```'),'print(1)\n')
         self.assertEqual(strip_single_code_fence('hello'),'hello')
