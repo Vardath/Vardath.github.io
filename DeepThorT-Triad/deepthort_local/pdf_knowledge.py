@@ -17,9 +17,13 @@ TIMEOUT = 18
 def pdf_lines(raw):
     if not raw.startswith(b'%PDF-') or len(raw) > MAX_PDF_BYTES:
         raise ValueError('Invalid or oversized PDF')
-    python = Path(sys.executable).resolve(strict=True)
+    # Preserve the virtual environment entry point. Resolving a venv's
+    # Python symlink to the base interpreter loses its pinned PDF package.
+    python = Path(sys.executable).absolute()
     if os.name == 'nt' and python.name.casefold() == 'pythonw.exe':
-        python = python.with_name('python.exe').resolve(strict=True)
+        python = python.with_name('python.exe')
+    if not python.is_file():
+        raise ValueError('PDF extraction needs the installed Python runtime')
     worker = Path(__file__).with_name('pdf_knowledge_worker.py').resolve(strict=True)
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     try:

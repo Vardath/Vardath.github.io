@@ -40,7 +40,7 @@ class PerformanceProfileTests(unittest.TestCase):
         self.assertNotEqual(code,0);self.assertFalse(result['source_stable'])
         self.assertEqual(result['profile']['status'],'inconclusive')
     def test_disabled_profile_and_no_application_calls(self):
-        code,result=self.execute('import unittest,sys\nfrom app import outer\nclass T(unittest.TestCase):\n def test_disable(self): outer();sys.setprofile(None)\n')
+        code,result=self.execute('import unittest,sys\nfrom app import outer\nclass T(unittest.TestCase):\n def test_disable(self):\n  outer()\n  m=getattr(sys,"monitoring",None)\n  if m and m.get_tool(m.PROFILER_ID)=="cProfile":m.set_events(m.PROFILER_ID,0)\n  else:sys.setprofile(None)\n')
         self.assertNotEqual(code,0);self.assertFalse(result['profile']['profile_intact'])
         code,result=self.execute('import unittest\nclass T(unittest.TestCase):\n def test_empty_scope(self): self.assertTrue(True)\n')
         self.assertNotEqual(code,0);self.assertEqual(result['profile']['observed_project_functions'],0)

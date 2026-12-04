@@ -50,12 +50,14 @@ class TimelineTests(unittest.TestCase):
             client.record_local_exchange('chat','self diagnose',
                        'LOCAL COMPUTER DIAGNOSTIC (not a generated AI response)\n' + 'Long diagnosis'*400)
             self.assertEqual(client.inference_context('chat'),[])
-            body=b'{"choices":[{"message":{"content":"Hi!"}}]}'
+            from deepthort_local.triad_profiles import MODEL_ID
+            import json
+            body=json.dumps({'model':MODEL_ID,'triad_role':client.role,
+                             'choices':[{'message':{'content':'Hi!'}}]}).encode()
             response=MagicMock();response.__enter__.return_value=response;response.read.return_value=body
             opener=MagicMock();opener.open.return_value=response
             with patch('urllib.request.build_opener',return_value=opener):
                 self.assertEqual(client.chat('chat','hello',max_tokens=128),'Hi!')
-            import json
             sent=json.loads(opener.open.call_args.args[0].data)
             self.assertEqual(len(sent['messages']),2)
             self.assertEqual(sent['messages'][-1]['content'],'hello')

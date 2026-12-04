@@ -283,9 +283,19 @@ def run(root,plan):
     trace_hook=coverage.trace if coverage and native is None else None
     trace_intact=True;profile_intact=True
     previous_profile=sys.getprofile();elapsed=cpu=0.0
+    profile_monitor=None
+    monitoring=getattr(sys,'monitoring',None)
     start_wall=time.perf_counter();start_cpu=time.process_time()
     try:
-        if profiler is not None:profiler.enable()
+        if profiler is not None:
+            profiler.enable()
+            if sys.getprofile() is not profiler and monitoring is not None:
+                # CPython 3.12+ can register cProfile with sys.monitoring
+                # instead of installing a legacy sys.setprofile hook.
+                slot=monitoring.PROFILER_ID
+                events=monitoring.get_events(slot)
+                if monitoring.get_tool(slot)=='cProfile' and events:
+                    profile_monitor=events
         if native is not None:
             try:
                 native.start()
@@ -302,7 +312,13 @@ def run(root,plan):
         result=unittest.TextTestRunner(verbosity=2,resultclass=CountedResult).run(tests)
     finally:
         if profiler is not None:
-            profile_intact=sys.getprofile() is profiler
+            if profile_monitor is None:
+                profile_intact=sys.getprofile() is profiler
+            else:
+                slot=monitoring.PROFILER_ID
+                profile_intact=(monitoring.get_tool(slot)=='cProfile'
+                                and monitoring.get_events(slot)==profile_monitor
+                                and sys.getprofile() is previous_profile)
             profiler.disable()
             sys.setprofile(previous_profile)
         elapsed=max(0.0,time.perf_counter()-start_wall);cpu=max(0.0,time.process_time()-start_cpu)

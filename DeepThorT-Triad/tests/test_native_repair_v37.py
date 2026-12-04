@@ -48,11 +48,11 @@ class NativeRepairTests(unittest.TestCase):
         rows=[{'id':'N42','kind':'historical_verification','focus':'Export','observation':'Icon red','evidence':'f'*64}]
         prompt=specialist_prompt('Fix export.','Repair export truncation','implementation','',rows)
         self.assertNotIn('Default to keep=[]',prompt)
-        self.assertIn('use an empty list only when none qualify',prompt)
+        self.assertIn('If none might help, reply KEEP: NONE',prompt)
         self.assertIn('Never return example IDs',prompt)
         self.assertIn('Include directly relevant observations',prompt)
-        self.assertIn('NOT exercised',prompt)
-        expected=[{k:v for k,v in row.items() if k!='evidence'} for row in rows]
+        self.assertIn('Sentinel decides what is useful',prompt)
+        expected=[{k:v for k,v in row.items() if k in ('id','kind','observation')} for row in rows]
         self.assertEqual(json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1]),expected)
         self.assertNotIn('f'*64,prompt)
 

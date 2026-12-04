@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from deepthort_local.native_inputs import list_native_inputs
 from deepthort_local.action_guards import MAX_HASH_BYTES,snapshot_file,verify_guards
-from deepthort_local.workspace import MAX_READ_BYTES,list_project_files
+from deepthort_local.workspace import list_project_files,read_project_file,WorkspaceError
 from deepthort_local.workflow_design import inventory,parse_draft
 from deepthort_local.tool_workflows import freeze
 
@@ -24,13 +24,14 @@ class Recipes:
         return [str(self.exe),str(self.root/relative),str(self.root/row['artifact'])]
 
 class NativeInputTests(unittest.TestCase):
-    def test_large_native_input_visible_without_expanding_editor(self):
+    @patch('deepthort_local.workspace.materialization_budget',return_value=1024)
+    def test_large_native_input_visible_without_expanding_editor(self,_budget):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t)
             (root/'dist').mkdir()
             source=root/'dist'/'asteroid.fbx'
-            source.write_bytes(b'm'* (MAX_READ_BYTES+1))
-            (root/'large.py').write_bytes(b'x'*(MAX_READ_BYTES+1))
+            source.write_bytes(b'm'* (1025))
+            (root/'large.py').write_bytes(b'x'*(1025))
             (root/'node_modules').mkdir()
             (root/'node_modules'/'skip.glb').write_bytes(b'x')
             (root/'.hidden.glb').write_bytes(b'x')
@@ -41,14 +42,15 @@ class NativeInputTests(unittest.TestCase):
             acq=Recipes(root)
             recipes,files=inventory(acq,root,'Convert asteroid mesh',required_output='asteroid.glb')
             self.assertIn('dist/asteroid.fbx',files)
-            self.assertNotIn('large.py',files)
+            self.assertIn('large.py',files)  # Metadata inventory is not a full read.
+            with self.assertRaises(WorkspaceError):read_project_file(root,'large.py')
             proposal=parse_draft(json.dumps({'stages':[{'recipe_id':1,'input':'dist/asteroid.fbx'}],'missing':[]}),
                                  recipes,files,continuation=True)
             manifest=freeze(acq,root,proposal['stages'],continuation=True)
             guards=manifest['stages'][0]['guards']
             self.assertEqual(guards[0]['kind'],'sha256')
             verify_guards(guards)
-            source.write_bytes(b'n'*(MAX_READ_BYTES+1))
+            source.write_bytes(b'n'*(1025))
             with self.assertRaises(ValueError):verify_guards(guards)
 
     def test_scan_bound_and_symlinks(self):

@@ -150,7 +150,7 @@ for name,tests in {
     'event_trigger_dialog':('test_event_triggers_ability.py',),
     'scheduled_tasks':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'scheduled_tasks_dialog':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
-    'memory_governor':('test_memory_governor_v21.py','test_live_memory_v22.py','test_memory_observer_v36.py','test_memory_advice_v55.py','test_latest_acceptance_v53.py'),
+    'memory_governor':('test_memory_governor_v21.py','test_live_memory_v22.py','test_memory_observer_v36.py','test_memory_advice_v55.py','test_latest_acceptance_v53.py','test_native_repair_v37.py'),
     'memory_core_probe':('test_memory_core_v35.py','test_live_memory_v22.py','test_triad_resident.py','test_latest_acceptance_v53.py'),
     'recall_ranking':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'intelligence_sparse_recall':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
@@ -330,6 +330,9 @@ GRAPH_PLANNING_TESTS=frozenset({'test_task_graph_v42.py','test_task_graph_gui_v4
     'test_evidence_coordination_v51.py','test_mathematics_ability.py'})
 for module in ('task_graph','worker_selection'):
     MAPPING[ROOT+'deepthort_local/'+module+'.py']=GRAPH_PLANNING_TESTS
+MAPPING[ROOT+'deepthort_local/document_knowledge.py']=frozenset({'test_document_knowledge_v61.py','test_pdf_knowledge_v61.py'})
+MAPPING[ROOT+'deepthort_local/pdf_knowledge.py']=frozenset({'test_pdf_knowledge_v61.py','test_document_knowledge_v61.py'})
+MAPPING[ROOT+'deepthort_local/native_inputs.py']=frozenset({'test_native_inputs_v61.py'})
 MAPPING[ROOT+'deepthort_local/integration_suite.py']=frozenset({'test_integration_suite_ability.py','test_test_coverage_ability.py','test_performance_profile_ability.py'})
 MAPPING[ROOT+'deepthort_local/behavior_tests.py']=frozenset({'test_behavior_tests_v61.py','test_test_execution_trace_v61.py','test_specification_guard_v61.py','test_reviewed_generation_v61.py'})
 MAPPING[ROOT+'deepthort_local/api_contract.py']=frozenset({'test_api_contract_ability.py','test_api_testing_ability.py','test_chat_action_router.py'})
@@ -816,7 +819,7 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py','test_chat_timeline_v105.py','test_desktop.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need

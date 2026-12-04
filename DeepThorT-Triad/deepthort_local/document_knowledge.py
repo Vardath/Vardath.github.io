@@ -548,11 +548,13 @@ class DocumentKnowledge:
                 # A source may have been forgotten or changed during extraction.
                 # Revalidate each chosen digest and enrollment before returning.
                 with self._db() as db:
-                    current = db.execute('SELECT sha FROM knowledge_docs_v1 WHERE project=? AND path=?',
+                    current = db.execute('SELECT sha,origin FROM knowledge_docs_v1 WHERE project=? AND path=?',
                                          (key, path)).fetchone()
                 try:
                     _, target = _name(root, path)
-                    if not current or current[0] != hit['sha256'] or _digest(_read(target)) != hit['sha256']:
+                    if not current or current[0] != hit['sha256']:
+                        continue
+                    if _digest(_read(target, large_text=current[1]=='explicit')) != hit['sha256']:
                         continue
                 except (OSError, ValueError):
                     continue
