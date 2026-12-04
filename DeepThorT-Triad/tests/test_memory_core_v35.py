@@ -217,6 +217,21 @@ class MemoryCoreTests(unittest.TestCase):
         self.assertEqual(ownership['delivered_ids'],ownership['expected_ids'])
         self.assertEqual(exercise(health,123,result)['status'],'failed')
 
+    def test_worker_format_retry_is_reported_and_requires_a_valid_final_nomination(self):
+        class Retry(Fixture):
+            def __init__(self,path):self.bad=True
+            def chat_as(self,role,session,prompt,max_tokens):
+                if role=='memory' and self.bad:
+                    self.bad=False
+                    return 'KEEP: NOT_OFFERED'
+                return super().chat_as(role,session,prompt,max_tokens)
+        result=live_exercise(health,123,threading.Event(),client_factory=Retry,use_memory_core=True)
+        self.assertEqual(result['status'],'passed',result)
+        row=result['evidence']['memory_cases']['ownership']
+        self.assertEqual(row['format_rejections'],['MEMORY_SELECT:retry'])
+        self.assertEqual(row['memory_core_calls'],2)
+        self.assertEqual(exercise(health,123,result)['status'],'passed')
+
     def test_fallback_cannot_fake_fifth_accuracy(self):
         result=live_exercise(health,123,threading.Event(),client_factory=WrongMemory,use_memory_core=True)
         self.assertEqual(result['status'],'passed',result)

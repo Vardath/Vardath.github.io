@@ -21,7 +21,9 @@ class MemoryGovernorTests(unittest.TestCase):
     def test_only_memory_nominations_can_include_more_than_three_ids(self):
         from deepthort_local.memory_governor import parse_nomination
         offered={'N1','N2','N3','N4'}
-        self.assertEqual(parse_nomination('KEEP: N4,N3,N2,N1',offered),['N4','N3','N2','N1'])
+        self.assertEqual(parse_nomination('KEEP:N4,N3,N2,N1',offered),['N4','N3','N2','N1'])
+        self.assertEqual(parse_nomination('KEEP:NONE',offered),[])
+        with self.assertRaises(ValueError):parse_selection('KEEP:N4',offered)
         with self.assertRaises(ValueError):parse_selection('KEEP: N4,N3,N2,N1',offered)
         for raw in ('KEEP: N4,N4','KEEP: N4,N5','KEEP: N4\nOther text'):
             with self.subTest(raw=raw),self.assertRaises(ValueError):parse_nomination(raw,offered)

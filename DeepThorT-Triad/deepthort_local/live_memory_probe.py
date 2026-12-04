@@ -121,11 +121,13 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
                     'seconds':round(time.monotonic()-start,2)}
                 if use_memory_core:
                     with council._db() as db:
-                        proposals=[x[1] for x in db.execute("SELECT evidence_sha,answer FROM deliberations WHERE role='MEMORY_SELECT'") if x[0] not in previous]
+                        proposals=[x[1] for x in db.execute("SELECT evidence_sha,answer FROM deliberations WHERE role='MEMORY_SELECT' ORDER BY rowid") if x[0] not in previous]
                     try:
                         if eligible_ids:
-                            if len(proposals)!=1:raise ValueError('No unique specialist response')
-                            proposed=set(parse_nomination(proposals[0],eligible_ids))
+                            if not (len(proposals)==1 or
+                                    (len(proposals)==2 and 'MEMORY_SELECT:retry' in rejection_phases)):
+                                raise ValueError('No completed specialist nomination')
+                            proposed=set(parse_nomination(proposals[-1],eligible_ids))
                             own_correct=expected<=proposed
                         else:
                             proposed=set()

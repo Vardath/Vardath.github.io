@@ -85,7 +85,7 @@ def exercise(health,pid,live_result,*,cancelled=lambda:False,ask=None):
     cases=live_result.get('evidence',{}).get('memory_cases',{})
     expected_calls={'ownership':1,'prices':1,'advice_only':0}
     if set(cases)!=set(expected_calls) or any(
-        cases[k].get('memory_core_status')!='passed' or cases[k].get('memory_core_calls')!=n
+        cases[k].get('memory_core_status')!='passed' or cases[k].get('memory_core_calls') not in ((1,2) if n else (0,))
         for k,n in expected_calls.items()):
         return {'status':'failed','detail':'Memory worker missed a required lead or failed to supply a valid scoped nomination. Sentinel recovery is not a worker pass.',
                 'evidence':{'pid':row['pid'],'memory_cases':cases}}

@@ -242,6 +242,10 @@ def parse_selection(answer,offered,*,limit=3):
     return obj['keep']
 
 def parse_nomination(answer,offered):
+    # Both spellings are unambiguous. Keep Sentinel's stricter contract
+    # untouched, and still reject extra text, duplicates and unknown IDs.
+    if isinstance(answer,str):
+        answer=re.sub(r'^KEEP:[ \t]*','KEEP: ',answer.strip(),count=1)
     return parse_selection(answer,offered,limit=MAX_CANDIDATES)
 
 def parse_challenge(answer,offered):
