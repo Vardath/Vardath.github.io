@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT='DeepThorT-Triad/'
-DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html',
+DOCS={ROOT+x for x in ('README.md','TRIAD_README.md','USER_GUIDE.html','START HERE.txt',
     'INTERFACE_REDESIGN_REGISTER.md','INTERFACE_REDESIGN_PROGRESS.md',
     'DIAGNOSTIC_REPAIR_PROGRESS.md','FIXES_REGISTER.md','FIXES_PROGRESS.md',
     'RESTRICTION_REMOVAL_REGISTER.md','RESTRICTION_REMOVAL_PROGRESS.md',
@@ -336,6 +336,10 @@ MAPPING[ROOT+'deepthort_local/video_render.py']=frozenset({'test_video_render_v3
 MAPPING[ROOT+'deepthort_local/render_probe.py']=MAPPING[ROOT+'deepthort_local/video_render.py']
 MAPPING[ROOT+'deepthort_local/local_speech.py']=frozenset({'test_local_speech_v28.py','test_video_render_v30.py','test_unattended_long_video.py','test_chat_action_router.py','test_video_visuals_v29.py'})
 MAPPING[ROOT+'desktop_launcher.py']=frozenset({'test_no_console.py','test_shared_cap_35.py','test_chat_startup.py','test_queue_auto_dispatch.py'})
+BRANDING_TESTS=frozenset({'test_interface_acceptance.py','test_no_console.py','test_chat_startup.py','test_self_update_preparation_v71.py','test_self_installation_ability.py','test_shared_cap_35.py'})
+MAPPING[ROOT+'START TRIAD.cmd']=BRANDING_TESTS
+MAPPING[ROOT+'START COBBLE.cmd']=BRANDING_TESTS
+MAPPING[ROOT+'install.ps1']=BRANDING_TESTS
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS|CLIENT_RETRY_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
@@ -711,7 +715,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
+def select(paths,*,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -725,6 +729,8 @@ def select(paths,*,desktop_memory_use=False,graph_receipt=False,desktop_schedule
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
         elif path in GUI:
             gui=True
+        elif path==ROOT+'desktop_app.py' and desktop_branding:
+            selected.update(BRANDING_TESTS)
         elif path==ROOT+'desktop_app.py' and desktop_memory_use:
             selected.update({'test_permanent_memory.py','test_specification_guard_v61.py','test_memory_governor_v21.py','test_memory_observer_v36.py','test_reviewed_generation_v61.py','test_native_repair_v37.py','test_interface_acceptance.py'})
         elif path in ROADMAP_AUTHORITY_PATHS or (path==ROOT+'desktop_app.py' and desktop_roadmap_authority):
@@ -814,10 +820,164 @@ def desktop_memory_use_only(base,head):
         return old is not None and old==desktop_memory_use_signature(version(head))
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
+# Exact one-way presentation substitutions; any other desktop edit keeps
+# the established fallback. This does not mask methods or arbitrary strings.
+DESKTOP_BRANDING_PAIRS=[
+  [
+    "self.title('DeepThorTriad — Local intelligent workspace')",
+    "self.title('Cobble — Local intelligent workspace')"
+  ],
+  [
+    "tk.Label(top,text='DeepThorTriad',",
+    "tk.Label(top,text='Cobble',"
+  ],
+  [
+    "'DeepThorT internal error'",
+    "'Cobble internal error'"
+  ],
+  [
+    "'Save DeepThorT diagnostics ZIP'",
+    "'Save Cobble diagnostics ZIP'"
+  ],
+  [
+    "else 'DeepThorTriad' if role=='assistant'",
+    "else 'Cobble' if role=='assistant'"
+  ],
+  [
+    "outside DeepThorTriad resource caps",
+    "outside Cobble resource caps"
+  ],
+  [
+    "manipulated by DeepThorT. ",
+    "manipulated by Cobble. "
+  ],
+  [
+    "f'DeepThorT drafted ",
+    "f'Cobble drafted "
+  ],
+  [
+    "'DeepThorT needs advice'",
+    "'Cobble needs advice'"
+  ],
+  [
+    "'DeepThorT needs attention'",
+    "'Cobble needs attention'"
+  ],
+  [
+    "'Allow DeepThorT to inspect packed X4 XML?'",
+    "'Allow Cobble to inspect packed X4 XML?'"
+  ],
+  [
+    "'DeepThorT automatically found ",
+    "'Cobble automatically found "
+  ],
+  [
+    "DeepThorT will not download third-party executables",
+    "Cobble will not download third-party executables"
+  ],
+  [
+    "'What should DeepThorT build?'",
+    "'What should Cobble build?'"
+  ],
+  [
+    "'DeepThorT will draft a candidate, NOT run it:'",
+    "'Cobble will draft a candidate, NOT run it:'"
+  ],
+  [
+    "missing from the DeepThorT installation",
+    "missing from the Cobble installation"
+  ],
+  [
+    "downloaded or executed by DeepThorT.",
+    "downloaded or executed by Cobble."
+  ],
+  [
+    "initialfile='DeepThorTriad_Update_'",
+    "initialfile='Cobble_Update_'"
+  ],
+  [
+    "'Select reviewed DeepThorTriad update ZIP'",
+    "'Select reviewed Cobble update ZIP'"
+  ],
+  [
+    "Redesign the DeepThorTriad interface using",
+    "Redesign the Cobble interface using"
+  ],
+  [
+    "Restart DeepThorTriad afterwards.",
+    "Restart Cobble afterwards."
+  ],
+  [
+    "Close DeepThorTriad and start it",
+    "Close Cobble and start it"
+  ],
+  [
+    "Run local DeepThorT self-diagnosis",
+    "Run local Cobble self-diagnosis"
+  ],
+  [
+    "starting Triad.",
+    "starting Cobble."
+  ],
+  [
+    "'Install Triad'",
+    "'Install Cobble'"
+  ],
+  [
+    "'DeepThorT local AI could not start'",
+    "'Cobble local AI could not start'"
+  ],
+  [
+    "'DeepThorT encountered an error.",
+    "'Cobble encountered an error."
+  ],
+  [
+    "'DeepThorT startup error'",
+    "'Cobble startup error'"
+  ],
+  [
+    "Triad was not used.",
+    "Cobble was not used."
+  ],
+  [
+    "Triad will only receive",
+    "Cobble will only receive"
+  ],
+  [
+    "local Triad stays running.",
+    "local Cobble stays running."
+  ],
+  [
+    "local Triad model.",
+    "local Cobble model."
+  ],
+  [
+    "not a Triad-supervised process",
+    "not a Cobble-supervised process"
+  ],
+  [
+    "Local Triad models may propose",
+    "Local Cobble models may propose"
+  ]
+]
+def desktop_branding_match(old,new):
+    if old==new:return False
+    for prior,current in DESKTOP_BRANDING_PAIRS:
+        if old.count(prior)>1:return False
+        old=old.replace(prior,current)
+    return old==new
+
+def desktop_branding_only(base,head):
+    try:
+        def version(ref):
+            return subprocess.check_output(['git','show',ref+':'+ROOT+'desktop_app.py'],stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        return desktop_branding_match(version(base),version(head))
+    except (OSError,ValueError,UnicodeError,subprocess.SubprocessError):return False
+
 def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+    return select(paths,desktop_branding=desktop and desktop_branding_only(base,head),desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
         mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),

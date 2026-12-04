@@ -67,19 +67,19 @@ if __name__ == '__main__':
         if os.name=='nt':
             try:
                 ctypes.windll.user32.MessageBoxW(0,
-                    'DeepThorT could not start within the High-only 40% CPU / 80% RAM-sized commit limits.\n\n'
+                    'Cobble could not start within the High-only 40% CPU / 80% RAM-sized commit limits.\n\n'
                     + details[-1250:] + '\n\nDetails: state\\launch-error.txt',
-                    'DeepThorT - Startup Error',0x10)
+                    'Cobble - Startup Error',0x10)
             except Exception:
                 pass
         sys.exit(1)
     if result != 0 and os.name == 'nt':
         try:
             ctypes.windll.user32.MessageBoxW(0,
-                'DeepThorT desktop exited during startup.\n\n'
+                'Cobble desktop exited during startup.\n\n'
                 'Check state\\launch-error.txt for any recorded details.\n'
                 'The resource caps were not bypassed.',
-                'DeepThorT - Desktop stopped', 0x10)
+                'Cobble - Desktop stopped', 0x10)
         except Exception:
             pass
     sys.exit(result)

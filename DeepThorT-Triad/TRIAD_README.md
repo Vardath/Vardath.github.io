@@ -1,3 +1,9 @@
+# Cobble — current Windows workspace
+
+Formerly DeepThorTriad. This is a presentation rename, not a fresh installation. Retain the existing installation directory, DeepThorT.exe, START TRIAD.cmd, state, models, dependencies, accounts, queues and updater entrypoints. START COBBLE.cmd is a compatible alias. The fixed 40% CPU / 80% RAM-sized commit ceilings and two Memory instances (Active and Long-term) are unchanged. Use USER_GUIDE.html and the current Necessary Register for the current release; historical material below may describe superseded versions or resource settings. Installed acceptance remains outstanding.
+
+---
+
 # DeepThorT Triad — native OpenVINO test edition
 
 Three separate, concurrently resident native IR CPU workers, no model swapping, cloud inference, ONNX Runtime, llama.cpp or Ollama for text inference. The original DeepThorT remains unchanged. Compact candidate models: implementation IBM Granite 4.1 3B code-calibrated INT4 (HarmenWessels community OpenVINO conversion, 1.85 GB, Apache-2.0); JANUS SmolLM3-3B INT4 (community OpenVINO conversion, 1.74 GB, Apache-2.0); Sentinel Qwen3-1.7B INT4 (OpenVINO conversion, 1.21 GB, Apache-2.0). Each exact repository revision is fixed in triad_profiles.py. No Python from model repositories is downloaded or run. Native GenAI version 2026.4.1.0 in private runtime/openvino-env.

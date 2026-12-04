@@ -139,7 +139,7 @@ class DeepThorTDesktop(tk.Tk):
         self._last_telemetry_at = 0.0
         self._last_activity_message = None
         self._last_activity_at = 0.0
-        self.title('DeepThorTriad — Local intelligent workspace')
+        self.title('Cobble — Local intelligent workspace')
         self.geometry('1320x860')
         self.minsize(1000,650)
         self.configure(bg=BG)
@@ -464,7 +464,7 @@ class DeepThorTDesktop(tk.Tk):
     def _make_ui(self):
         top=ttk.Frame(self);top.pack(fill='x',padx=18,pady=(8,2))
         dragon_mark(top).pack(side='left',padx=(0,8))
-        tk.Label(top,text='DeepThorTriad',font=('Segoe UI Semibold',20),bg=BG,fg=TEXT).pack(side='left')
+        tk.Label(top,text='Cobble',font=('Segoe UI Semibold',20),bg=BG,fg=TEXT).pack(side='left')
         self.model_status=tk.StringVar(value='AI: not started')
         ttk.Label(top,textvariable=self.model_status,style='Muted.TLabel').pack(side='right',padx=8)
         commands=ttk.Frame(self);commands.pack(fill='x',padx=15,pady=(0,3))
@@ -1431,14 +1431,14 @@ class DeepThorTDesktop(tk.Tk):
         record(STATE,'desktop','tk_callback_failed',level='ERROR',exception_type=exc_type.__name__,stack=details[-12000:])
         self._log(f'GUI callback failed ({exc_type.__name__}); use Export diagnostics.')
         try:
-            messagebox.showerror('DeepThorT internal error',
+            messagebox.showerror('Cobble internal error',
                 f'A desktop action failed: {exc_type.__name__}. Use Export diagnostics to share the evidence.')
         except Exception:pass
 
     def _export_diagnostics(self):
         """A single local ZIP for support; no automatic uploads or raw chat content."""
         base=ROOT / ('DeepThorT-Diagnostics-'+datetime.now().strftime('%Y%m%d-%H%M%S')+'.zip')
-        dest=filedialog.asksaveasfilename(parent=self,title='Save DeepThorT diagnostics ZIP',
+        dest=filedialog.asksaveasfilename(parent=self,title='Save Cobble diagnostics ZIP',
              initialdir=str(ROOT),initialfile=base.name,defaultextension='.zip',
              filetypes=[('Diagnostic ZIP','*.zip')])
         if not dest:return
@@ -1969,7 +1969,7 @@ class DeepThorTDesktop(tk.Tk):
                      +message[:3500]+'\n\n[... DISPLAY ONLY: middle not rendered ...]\n\n'
                      +message[-1200:])
         self.chat_history.config(state='normal')
-        label='You' if role=='user' else 'DeepThorTriad' if role=='assistant' else 'Notice'
+        label='You' if role=='user' else 'Cobble' if role=='assistant' else 'Notice'
         self.chat_history.insert('end',f'{label}:\n',role if role in ('user','assistant') else 'warning')
         self.chat_history.insert('end',message+'\n\n','user_body' if role=='user' else 'assistant_body')
         self.chat_history.see('end');self.chat_history.config(state='disabled')
@@ -3661,7 +3661,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._studio_media_path(relative)
                 target=playback_target(self.project,relative,observed['identity'])
                 if not messagebox.askyesno('Open local media in Windows player',
-                    'Open this exact file in its Windows default media handler? The external player is outside DeepThorTriad resource caps and may remain open. No tool install or automatic playback.',parent=dlg):return
+                    'Open this exact file in its Windows default media handler? The external player is outside Cobble resource caps and may remain open. No tool install or automatic playback.',parent=dlg):return
                 if self._project_key()!=project:raise ValueError('Workspace changed')
                 self._studio_media_path(relative)
                 target=playback_target(self.project,relative,observed['identity'])
@@ -4036,7 +4036,7 @@ class DeepThorTDesktop(tk.Tk):
                            model_called=False,approved_job_queued=False)
                     self._reload_chat()
                     self.reply_outcome={'chat_id':self.current_chat,
-                          'message':'JANUS replied from recorded state; Triad was not used.'}
+                          'message':'JANUS replied from recorded state; Cobble was not used.'}
                     self._render_reply_notice()
                     self.status.set('JANUS Interface responded locally; no work was approved or queued.')
                     return
@@ -4734,7 +4734,7 @@ class DeepThorTDesktop(tk.Tk):
                 +acceptance_summary+
                 f"FILES ({len(milestone['steps'])}):\n{display[:2300]}\n\n"
                 'This is an independently scoped milestone. The full original specification '
-                'is preserved, but Triad will only receive the listed exact source sections '
+                'is preserved, but Cobble will only receive the listed exact source sections '
                 'while generating these files. Later milestones remain blocked until an '
                 'approved verification check succeeds.\n\n'
                 'Queue this milestone? With unattended project work enabled, this approval '
@@ -5842,7 +5842,7 @@ class DeepThorTDesktop(tk.Tk):
             self.jobs.cancel(ident)
             if self.tool_process and self.tool_process.poll() is None:
                 self.tool_process.terminate()
-            self._log(f'Job #{ident}: cancelled local test; local Triad stays running.')
+            self._log(f'Job #{ident}: cancelled local test; local Cobble stays running.')
         elif job['state']=='running' and self.active_job==ident:
             if not messagebox.askyesno('Cancel local inference',
                     'Cancel this active job? If the shared OpenVINO broker is used it may interrupt other inference; previous '
@@ -5988,7 +5988,7 @@ class DeepThorTDesktop(tk.Tk):
                 +plan.executable+'\n\n'
                 'It will run with your current Windows account permissions. This is NOT a security sandbox. '
                 'It may access project files, use GPU and fail if the app needs the input desktop. '
-                'No keyboard, mouse or foreground window will be manipulated by DeepThorT. '
+                'No keyboard, mouse or foreground window will be manipulated by Cobble. '
                 'A nested job terminates the child process tree at the end.\n\n'
                 'Only run an executable you trust.',parent=self):
                 return
@@ -7491,7 +7491,7 @@ class DeepThorTDesktop(tk.Tk):
                             'Return only the image description (no explanation):\n'+prompt,
                             max_tokens=160).strip()
                         if 5<len(draft)<1500:
-                            self.events.put(('log',f'Image job #{jobid}: image prompt prepared by local Triad model.'))
+                            self.events.put(('log',f'Image job #{jobid}: image prompt prepared by local Cobble model.'))
                             prompt=draft
                     command=cli_image_args(sys.executable,ROOT/'run_image.py',modeldir,prompt,output_path,384,384,15)
                     output=self._capture_media_process(command,'Image generation')
@@ -7979,7 +7979,7 @@ class DeepThorTDesktop(tk.Tk):
             self._log(f'Job #{jobid}: prepared {len(plan)} source-file stages. Waiting for plan approval.')
             self.tabs.select(1)
             messagebox.showinfo('Approve build plan',
-                f'DeepThorT drafted {len(plan)} file steps for job #{jobid}.\n\n'
+                f'Cobble drafted {len(plan)} file steps for job #{jobid}.\n\n'
                 'Open Work queue, select the job, inspect the file plan and approve it.\n'
                 'No files have been changed.')
         except Exception as e:
@@ -8221,7 +8221,7 @@ class DeepThorTDesktop(tk.Tk):
         elif answer.strip().startswith('NEED_USER_DECISION:'):
             self.jobs.change(jobid,'needs_input','Model requested user advice',result=answer,allowed=('running',))
             self._log(f'Job #{jobid} needs advice: '+answer[:200])
-            messagebox.showwarning('DeepThorT needs advice',f'Job #{jobid}:\n\n{answer[:750]}\n\nOpen the Work queue to review the problem.')
+            messagebox.showwarning('Cobble needs advice',f'Job #{jobid}:\n\n{answer[:750]}\n\nOpen the Work queue to review the problem.')
         elif j['mode']=='edit':
             try:
                 code=strip_single_code_fence(answer)
@@ -8256,7 +8256,7 @@ class DeepThorTDesktop(tk.Tk):
         self._log(f'Job #{jobid}: {state}: '+reason)
         self.status.set(f'Job #{jobid} needs attention. See Work queue.')
         self._refresh_jobs();self.tabs.select(1)
-        messagebox.showwarning('DeepThorT needs attention',
+        messagebox.showwarning('Cobble needs attention',
                   f'Job #{jobid} stopped:\n\n{reason[:900]}\n\nInspect the Work queue. You may revise the prompt, resume or cancel.')
     def _editor_idle(self,project,*,proposal=False):
         if (self._quitting or not self.project or str(self.project)!=project
@@ -8671,8 +8671,8 @@ class DeepThorTDesktop(tk.Tk):
         try:cmd=catalog_extraction_command(tool,game,output)
         except (OSError,ValueError) as exc:
             self._conversation_error(ident,'Cannot prepare verified X4 extraction: '+str(exc));return
-        if not messagebox.askyesno('Allow DeepThorT to inspect packed X4 XML?',
-            'DeepThorT automatically found your X4 game and its catalogs. To continue '
+        if not messagebox.askyesno('Allow Cobble to inspect packed X4 XML?',
+            'Cobble automatically found your X4 game and its catalogs. To continue '
             'your original request, the official extraction tool must read packed XML.\n\n'
             f'Read-only game input: {game}\nExtractor: {tool}\n'
             f'Extracted reference output: {output}\n\n'
@@ -8764,7 +8764,7 @@ class DeepThorTDesktop(tk.Tk):
             tool=find_catalog_tool(selected=selection,game_dir=game)
             if not tool:
                 messagebox.showwarning('Official extractor required',
-                    'Select XRCatTool.exe from the Egosoft X Tools installation. DeepThorT will not download third-party executables automatically.',parent=self);return
+                    'Select XRCatTool.exe from the Egosoft X Tools installation. Cobble will not download third-party executables automatically.',parent=self);return
         output=ROOT/'reference'/'x4'
         try:cmd=catalog_extraction_command(tool,game,output)
         except (OSError,ValueError) as exc:
@@ -9005,7 +9005,7 @@ class DeepThorTDesktop(tk.Tk):
         if self.inventory is None:
             messagebox.showinfo('Scan first','Click Scan this computer first.');return
         prompt=self.input.get('1.0','end').strip()
-        if not prompt:prompt=simpledialog.askstring('What should DeepThorT build?','Describe a software or game project:',parent=self)
+        if not prompt:prompt=simpledialog.askstring('What should Cobble build?','Describe a software or game project:',parent=self)
         if not prompt:return
         needs=plan_tool_needs(prompt,self.inventory)
         if not needs:
@@ -9112,7 +9112,7 @@ class DeepThorTDesktop(tk.Tk):
                 raise ValueError('Run Investigate app and let JANUS finish the help probe first')
             goal=simpledialog.askstring('Learn a specific app capability',
                     f'Describe what {name} should do in this project. '
-                    'DeepThorT will draft a candidate, NOT run it:',parent=self)
+                    'Cobble will draft a candidate, NOT run it:',parent=self)
             if goal is None:return
             if not 5<=len(goal.strip())<=1000:
                 raise ValueError('Provide a concrete task (5–1000 characters)')
@@ -9493,7 +9493,7 @@ class DeepThorTDesktop(tk.Tk):
             if not messagebox.askyesno('Approve local MCP discovery?',
                 'Connect to '+url+' to negotiate the 2025 MCP protocol and list tools only. '
                 'No project files, prompts or credentials are sent; no tools are called. '
-                'This is an existing external local server, not a Triad-supervised process. Continue only if you trust it.',parent=self):return
+                'This is an existing external local server, not a Cobble-supervised process. Continue only if you trust it.',parent=self):return
             self._mcp_discovery_active=True
             def work():
                 try:
@@ -9743,7 +9743,7 @@ class DeepThorTDesktop(tk.Tk):
         guide = ROOT / 'USER_GUIDE.html'
         if not guide.is_file():
             messagebox.showwarning('Guide missing',
-                'USER_GUIDE.html is missing from the DeepThorT installation. '
+                'USER_GUIDE.html is missing from the Cobble installation. '
                 'Re-extract the full release ZIP without deleting your state.',parent=self)
             return
         try:
@@ -9765,7 +9765,7 @@ class DeepThorTDesktop(tk.Tk):
             f'Software: {name}\nPublisher: {source["publisher"]}\n'
             f'Official page: {source["url"]}\n\n'
             'This opens your browser on an external website. No file will be '
-            'downloaded or executed by DeepThorT. Installations still require '
+            'downloaded or executed by Cobble. Installations still require '
             'separate approval.\n\nOpen this page?',parent=self):
             return
         webbrowser.open(source['url'])
@@ -10780,7 +10780,7 @@ class DeepThorTDesktop(tk.Tk):
                   f'Sentinel PID: {watch["sentinel_pid"] or "none"} | JANUS PID: {watch["janus_pid"] or "none"} | Restarts: {watch["restart_count"]}\n'
                   f'Work queue: {counts}\n'
                   f'Neural instruction inbox: {self._council_status()}\n'
-                  'Both use retained observations and separate Front states. Local Triad models may propose corrections; proposals cannot execute themselves.\n'
+                  'Both use retained observations and separate Front states. Local Cobble models may propose corrections; proposals cannot execute themselves.\n'
                   'Only explicitly approved tools/file changes run. Watchdog never duplicates execution.')
             replace_readonly(self.janus_status_text,text)
             self.society_lattice.update_records(main_core,watch_core.get('cores',{}))
@@ -10939,7 +10939,7 @@ class DeepThorTDesktop(tk.Tk):
             if not self._review_github_update_text('Review source update export',detail,
                 'Export source changes as ZIP (no installation or execution)'):return
             destination=filedialog.asksaveasfilename(parent=self,title='Save reviewed source update',
-                defaultextension='.zip',initialfile='DeepThorTriad_Update_'+time.strftime('%Y%m%d_%H%M%S')+'.zip',
+                defaultextension='.zip',initialfile='Cobble_Update_'+time.strftime('%Y%m%d_%H%M%S')+'.zip',
                 filetypes=[('ZIP update','*.zip')])
             if not destination:return
             path=github_self_workspace.export(ROOT,STATE,plan,destination)
@@ -10967,7 +10967,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local import github_self_workspace
         try:
             self._pause_for_self_update()
-            chosen=filedialog.askopenfilename(parent=self,title='Select reviewed DeepThorTriad update ZIP',filetypes=[('ZIP update','*.zip')])
+            chosen=filedialog.askopenfilename(parent=self,title='Select reviewed Cobble update ZIP',filetypes=[('ZIP update','*.zip')])
             if not chosen:return
             plan,diff=github_self_workspace.package_plan(ROOT,chosen)
             if not self._review_github_update_text('Review exact live source changes',diff,
@@ -10991,7 +10991,7 @@ class DeepThorTDesktop(tk.Tk):
             project=interface_self_update.prepare(ROOT,STATE,chosen)
             self._set_project(project)
             self.tabs.select(0)
-            self.input.insert('1.0','Redesign the DeepThorTriad interface using the staged source and SELF_UPDATE_SCOPE.md. Preserve all existing commands, behavior, permissions, and public interfaces. Start with the dedicated interface_style.py palette and propose small reviewable UI improvements. Do not modify the live application. Prepare a project plan for approval.')
+            self.input.insert('1.0','Redesign the Cobble interface using the staged source and SELF_UPDATE_SCOPE.md. Preserve all existing commands, behavior, permissions, and public interfaces. Start with the dedicated interface_style.py palette and propose small reviewable UI improvements. Do not modify the live application. Prepare a project plan for approval.')
             self._log('Staged interface update workspace created. Draft plan and approve project work normally.')
         except (OSError,ValueError,RuntimeError,PermissionError,sqlite3.Error) as exc:
             messagebox.showerror('Cannot prepare interface update',str(exc),parent=self)
@@ -11008,12 +11008,12 @@ class DeepThorTDesktop(tk.Tk):
             viewer.config(state='normal');viewer.insert('1.0',diff);viewer.config(state='disabled')
             scroll_text(area,viewer)
             def approve():
-                if not messagebox.askyesno('Install reviewed interface source','Install these exact changes with retained backups? Only approve code you trust. Restart DeepThorTriad afterwards.',parent=dialog):return
+                if not messagebox.askyesno('Install reviewed interface source','Install these exact changes with retained backups? Only approve code you trust. Restart Cobble afterwards.',parent=dialog):return
                 try:
                     folder=interface_self_update.install(ROOT,STATE,plan,approval=True,idle=self._self_install_idle)
                     self._log('Interface self-update installed; restart required. Backup: '+str(folder))
                     dialog.destroy()
-                    messagebox.showinfo('Restart required','Close DeepThorTriad and start it with the repaired launcher. Queue remains paused until restart.',parent=self)
+                    messagebox.showinfo('Restart required','Close Cobble and start it with the repaired launcher. Queue remains paused until restart.',parent=self)
                 except (OSError,ValueError,RuntimeError,PermissionError,sqlite3.Error) as exc:
                     messagebox.showerror('Interface installation blocked',str(exc),parent=dialog)
             ttk.Button(dialog,text='Approve exact interface update',command=approve).pack(side='right',padx=8,pady=8)
@@ -11091,7 +11091,7 @@ class DeepThorTDesktop(tk.Tk):
                  +f"output limit: {local_status.get('inference_max_tokens','?')} tokens.\n"
                  +'This is an accepted local request, not yet a finished reply. '
                  +'Under the automatic CPU limit it may take several minutes.')
-        self.client.record_local_exchange(self.current_chat, prompt or 'Run local DeepThorT self-diagnosis', report)
+        self.client.record_local_exchange(self.current_chat, prompt or 'Run local Cobble self-diagnosis', report)
         self._reload_chat()
         self._log('Local self-diagnosis requested; no model call or cloud connection used.')
         self.tabs.select(0)
@@ -11186,12 +11186,12 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 with socket.create_connection(('127.0.0.1',port),timeout=.2):pass
             except OSError:continue
-            self._set_connection_status('Close original DeepThorT and any existing local model before starting Triad.')
+            self._set_connection_status('Close original DeepThorT and any existing local model before starting Cobble.')
             return
         if not triad_ready(ROOT):
             self.model_status.set('AI: models or runtime missing')
             self._set_connection_status('Install all three models using Install AI.')
-            if not automatic:messagebox.showinfo('Install Triad','Click Install AI first.')
+            if not automatic:messagebox.showinfo('Install Cobble','Click Install AI first.')
             return
         try:
             if not automatic:
@@ -11803,7 +11803,7 @@ class DeepThorTDesktop(tk.Tk):
                 self.model_status.set('AI: STARTUP FAILED' if was_loading else 'AI: stopped')
                 self._set_connection_status('AI failed to start. Click Diagnose AI to see the exact problem; queued messages were preserved.')
                 if was_loading:
-                    messagebox.showerror('DeepThorT local AI could not start',
+                    messagebox.showerror('Cobble local AI could not start',
                        'The local model exited before becoming ready. Your chat message is safely queued.\n\n'
                        +self.last_ai_error[-1100:]+'\n\nUse Diagnose AI / Processes for details.')
                 if self.active_conversation is not None:
@@ -12146,7 +12146,7 @@ if __name__=='__main__':
             STATE.mkdir(exist_ok=True)
             (STATE/'launch-error.txt').write_text(detail,encoding='utf-8')
             import ctypes
-            ctypes.windll.user32.MessageBoxW(0,'DeepThorT encountered an error.\n\n'+detail[-1300:]+'\n\nSee state\\launch-error.txt',
-                                         'DeepThorT startup error',0x10)
+            ctypes.windll.user32.MessageBoxW(0,'Cobble encountered an error.\n\n'+detail[-1300:]+'\n\nSee state\\launch-error.txt',
+                                         'Cobble startup error',0x10)
         except Exception:pass
         raise SystemExit(1)

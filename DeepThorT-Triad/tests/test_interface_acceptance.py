@@ -29,6 +29,15 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.app=cls()
         self.addCleanup(self.app._quit)
 
+    def test_cobble_title_and_legacy_launcher_compatibility(self):
+        self.assertEqual(self.app.title(),'Cobble — Local intelligent workspace')
+        root=Path(__file__).resolve().parents[1]
+        alias=(root/'START COBBLE.cmd').read_text(encoding='utf-8')
+        self.assertIn('call "%~dp0START TRIAD.cmd"',alias)
+        self.assertIn('desktop_launcher.py',(root/'START TRIAD.cmd').read_text(encoding='utf-8'))
+        self.assertIn('DeepThorT.exe',(root/'desktop_launcher.py').read_text(encoding='utf-8'))
+        self.assertIn('<title>Cobble |',(root/'USER_GUIDE.html').read_text(encoding='utf-8'))
+
     def test_all_workspaces_reachable_and_preserve_draft(self):
         app=self.app
         expected=('Chats','Work queue','File review','Tasks','Processes','JANUS & Sentinel',

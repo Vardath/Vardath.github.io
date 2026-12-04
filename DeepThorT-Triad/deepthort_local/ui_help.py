@@ -1,4 +1,4 @@
-"""Offline contextual help for DeepThorT's Tk desktop.
+"""Offline contextual help for Cobble's Tk desktop.
 
 Passive and UI-only: no model calls, file operations or external links.  Tooltips
 never acquire focus and are removed on leave, click, destroy and Escape.
@@ -93,7 +93,7 @@ TOOLTIPS = {
     'Stop AI': 'Stop the local language-model worker. Saved conversations, approved jobs and other state remain on disk.',
     'Self-diagnose': 'Check local model and required dependencies. This does not run your project or install software.',
     'Export diagnostics': 'Save a local support ZIP with bounded health/log evidence. Nothing is uploaded automatically.',
-    'Choose folder…': 'Select the project directory DeepThorT may inspect and use for explicitly approved file work.',
+    'Choose folder…': 'Select the project directory Cobble may inspect and use for explicitly approved file work.',
     'Refresh project files': 'Update the project file tree from disk; no project files are modified.',
     'Export latest draft mesh': 'Save the measured visual mesh as XMF or OBJ. Choose ZIP for the latest independent ship-component draft associated with that mesh request.',
     'Auto-discover X4 sources': 'Read-only lookup of the installed X4 game and previously extracted vanilla XML. Relevant verified references appear in the project sidebar; packed catalogs require separate approved extraction. Nothing is copied into your mod output folder.',
@@ -106,11 +106,11 @@ TOOLTIPS = {
     'Clear attachments': 'Remove the current attachment selection without deleting the original files.',
     'Include selected project file': 'Include the highlighted project file as local context for your next request.',
     'Send message': 'Send the editor text to the offline model. This alone does not authorize a plan or file changes. Ctrl+Enter also sends.',
-    'Diagnose AI': 'Inspect the local inference setup and explain problems starting or using Triad.',
+    'Diagnose AI': 'Inspect the local inference setup and explain problems starting or using Cobble.',
     'Retry failed reply': 'Retry an unsuccessful conversation reply. Exact previously saved successful model passes may be reused.',
     'Stop reply': 'Stop the current model response; unrelated approved tasks are not automatically cancelled.',
     'Instruction to JANUS': 'Save your new message for independent JANUS/Sentinel interpretation on the separate JANUS and Sentinel OpenVINO IR workers, even while the primary model is busy. The current task continues. The translated next action is advisory and can join a later unapproved planning checkpoint; no source is edited. Ctrl+Shift+Enter.',
-    'Draft project plan': 'Ask Triad to draft a staged implementation plan. 40 attempts means model planning calls in one batch, not 40 files. Large specifications use numbered sections and resumable review batches. No work is approved yet.',
+    'Draft project plan': 'Ask Cobble to draft a staged implementation plan. 40 attempts means model planning calls in one batch, not 40 files. Large specifications use numbered sections and resumable review batches. No work is approved yet.',
     'Approve plan & queue': 'Review the proposed plan and explicitly authorize the next milestone. Later milestones remain gated.',
     'Revise existing file': 'Propose a change to a selected project file. Review the diff before approving the write.',
     'Pause queue': 'Pause dispatch of new queue jobs. Already-running work may continue until separately stopped.',
@@ -137,7 +137,7 @@ TOOLTIPS = {
     'Stop tool / install process': 'Request termination of a running supervised local tool or installer.',
     'Refresh status': 'Read the actual persisted JANUS, Sentinel and process states.',
     'Locate latest diagnostics': 'Read the saved export receipt, verify ZIP integrity and show the exact selected and retained paths. Optionally open the containing folder; never silently moves a file.',
-    'Retry JANUS model': 'Manually reset failed Triad council readiness checks; does not interrupt current council inference, bypass the shared 30% cap or rewrite an approved job.',
+    'Retry JANUS model': 'Manually reset failed Cobble council readiness checks; does not interrupt current council inference, bypass the shared 30% cap or rewrite an approved job.',
     'Run latest test': 'Run the current signed-off, built-in acceptance checks from LATEST_TEST.json in the background. No game, installer, shell command or project file is executed. An automatic diagnostic ZIP and JSON report are saved for support.',
     'Stop latest test': 'Cancel remaining latest-test checks. An in-flight bounded OpenVINO IR inference call may finish before cancellation takes effect; the current game and coding work continue.',
     'Instruction inbox…': 'Inspect exact original user instructions, JANUS translations and Sentinel acceptance checks. Review scope-changing advice, retry failed neural interpretation or dismiss; no command or approved file plan is changed automatically.',
@@ -152,16 +152,16 @@ TOOLTIPS = {
     'Investigate app…': 'With permission, run bounded CLI help for an actually installed supported tool. Does not execute a project task.',
     'Learn procedure…': 'Ask the offline model to draft an application procedure using observed help and documentation. Proposal only.',
     'Run learned procedure…': 'Review a proposed script or command. File writing and command execution each require separate consent.',
-    'Search packages online…': 'Search WinGet on demand. Routine tool policy removes redundant DeepThorT confirmation; the search itself does not install software.',
+    'Search packages online…': 'Search WinGet on demand. Routine tool policy removes redundant Cobble confirmation; the search itself does not install software.',
     'Install inspected package…': 'Install an exact, recently inspected WinGet package after clicking this control. With routine management enabled the standing policy avoids repeated prompts; normal Windows UAC remains. Publisher claims remain unverified.',
     'Review inspected install…': 'Legacy review: manual mode retains per-package confirmation and typed approval.',
     'Inspect package ID…': 'Inspect one exact WinGet package ID and show catalog-supplied publisher/version/hash. Routine tool policy removes a second confirmation for the query; no install starts.',
     'Find official tool page…': 'Open a reviewed vendor download page for the selected catalog tool, after confirmation. No download or installation is performed.',
     'Inspect X4 sources': 'Read-only examination of game files and selected extracted XML; does not certify an X4 mod in-game.',
-    'Choose X4 game folder…': 'Point DeepThorT to your actual installed X4: Foundations directory.',
+    'Choose X4 game folder…': 'Point Cobble to your actual installed X4: Foundations directory.',
     'Choose extracted X4 XML…': 'Select existing extracted vanilla X4 source XML/indexes for reference and static audits.',
     'Extract X4 XML (approval required)…': 'Review and authorize local extraction of X4 reference assets. The game installation is not modified.',
-    'Install selected catalog tool…': 'Install the selected curated package. With routine tool management enabled, no repeated DeepThorT approval dialog is needed; Windows UAC can still appear.',
+    'Install selected catalog tool…': 'Install the selected curated package. With routine tool management enabled, no repeated Cobble approval dialog is needed; Windows UAC can still appear.',
     'Automatically manage routine project tools': 'When enabled, approved BUILD jobs can install missing, locally curated WinGet tools without per-tool prompts. Existing source/command protections remain. Disable at any time.',
     'Allow tool upgrades': 'Allow version upgrades for recognised tools needed by approved projects, throttled to one attempt per 14 days. Windows elevation requests still appear normally.',
     'Review & approve install…': 'Legacy installation review for a selected fixed WinGet package.',
@@ -173,7 +173,7 @@ TOOLTIPS = {
     'Install Vision Model…': 'Install a separate local image-reading model with approval; download may be substantial.',
     'Install Image Generator…': 'Install the optional offline image generator with approval; it can use substantial disk/RAM.',
     'Generate image from prompt': 'Queue local image generation from the prompt; choose a project for saved output.',
-    'Ask local coding model to refine image description before generation': 'Let local Triad rewrite the prompt before the offline image generator receives it.',
+    'Ask local coding model to refine image description before generation': 'Let local Cobble rewrite the prompt before the offline image generator receives it.',
 }
 
 TABS = {
@@ -211,7 +211,7 @@ AREA_TIPS = {
     'image_info': 'Local media analysis/generation status and descriptive output.',
     'install_menu': 'Select a known curated WinGet application. The routine tool policy governs repeat installation confirmation.',
     'check_menu': 'Choose a supported local project check; approval is required before it runs.',
-    'model_status': 'Current local Triad worker availability, not a measure of completed work.',
+    'model_status': 'Current local Cobble worker availability, not a measure of completed work.',
 }
 
 class HoverTip:

@@ -9,7 +9,7 @@ for %%V in (3.13 3.12 3.11 3.10) do (
         goto launch
     )
 )
-echo DeepThorTriad requires a 64-bit Python 3.10-3.13 installation with Tkinter.
+echo Cobble requires a 64-bit Python 3.10-3.13 installation with Tkinter.
 echo Install Python 3.13 with the Windows Python launcher, then try again.
 pause
 exit /b 1
