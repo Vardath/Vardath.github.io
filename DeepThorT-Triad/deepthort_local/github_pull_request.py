@@ -1,6 +1,8 @@
 """Explicit GitHub draft pull-request creation; fixed HTTPS host, transient token."""
 from __future__ import annotations
 import hashlib
+import sqlite3
+from contextlib import closing
 import json
 import re
 import socket
@@ -57,10 +59,67 @@ def _request(method,path,payload,token,cancelled,*,resolver,connection,expected)
         return strict_json(raw.decode('utf-8')),hashlib.sha256(raw).hexdigest()
     finally:conn.close()
 
-def create(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS):
+class DraftAttempts:
+    """Durable uncertainty guard for the existing reviewed GitHub mutations."""
+    def __init__(self,path):
+        self.path=path
+        with closing(sqlite3.connect(path,timeout=5)) as db,db:
+            db.execute("""CREATE TABLE IF NOT EXISTS github_draft_attempts(
+                id INTEGER PRIMARY KEY, target_sha TEXT NOT NULL, request_sha TEXT NOT NULL,
+                phase TEXT NOT NULL, provider_id INTEGER,
+                created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+            db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS github_unresolved_draft
+                ON github_draft_attempts(target_sha) WHERE phase='unresolved'""")
+
+    @staticmethod
+    def keys(mode,s):
+        if mode=='pull_request':
+            s=checked(s);target=[s['repository'].casefold(),s['head'],s['base']]
+        elif mode=='release':
+            from .github_release import checked as release_checked
+            s=release_checked(s);target=[s['repository'].casefold(),s['tag']]
+        else:raise ValueError('Unknown draft operation')
+        def digest(value):
+            return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=True,
+                                  separators=(',',':')).encode()).hexdigest()
+        return digest([mode,target]),digest([mode,dict(s,repository=s['repository'].casefold())])
+
+    def unresolved(self,mode,s):
+        target,_=self.keys(mode,s)
+        with closing(sqlite3.connect(self.path,timeout=5)) as db:
+            row=db.execute("SELECT id FROM github_draft_attempts WHERE target_sha=? AND phase='unresolved'",(target,)).fetchone()
+            return None if row is None else row[0]
+
+    def begin(self,mode,s):
+        target,request=self.keys(mode,s)
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute("SELECT 1 FROM github_draft_attempts WHERE target_sha=? AND phase='unresolved'",(target,)).fetchone():
+                raise ValueError('Previous draft outcome unresolved; inspect GitHub before retry')
+            return db.execute("INSERT INTO github_draft_attempts(target_sha,request_sha,phase) VALUES(?,?,'unresolved')",(target,request)).lastrowid
+
+    def accepted(self,ident,mode,s,provider_id):
+        if type(provider_id) is not int or provider_id<=0:raise ValueError('Invalid draft receipt ID')
+        target,request=self.keys(mode,s)
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            if db.execute("UPDATE github_draft_attempts SET phase='accepted',provider_id=? WHERE id=? AND target_sha=? AND request_sha=? AND phase='unresolved'",
+                          (provider_id,ident,target,request)).rowcount!=1:
+                raise ValueError('Unconfirmed durable draft receipt; inspect GitHub')
+
+    def reconcile(self,ident,mode,s,*,created,owner_confirmed=False):
+        if owner_confirmed is not True or type(created) is not bool:
+            raise PermissionError('Explicit owner reconciliation required')
+        target,_=self.keys(mode,s)
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            return db.execute("UPDATE github_draft_attempts SET phase=? WHERE id=? AND target_sha=? AND phase='unresolved'",
+                ('owner_reviewed_created' if created else 'owner_reviewed_not_created',ident,target)).rowcount==1
+
+def create(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS,attempts=None):
     if approved is not True:raise ValueError('Explicit approval required for remote draft creation')
     s=checked(s);repo=s['repository']
     body=json.dumps({k:s[k] for k in ('head','base','title','body')}|{'draft':True},ensure_ascii=True).encode('ascii')
+    token_checked(token);stopped(cancelled,time.monotonic()+1)
+    ident=attempts.begin('pull_request',s) if attempts is not None else None
     result,digest=_request('POST','/repos/'+repo+'/pulls',body,token,cancelled,resolver=resolver,connection=connection,expected=201)
     if not isinstance(result,dict) or type(result.get('number')) is not int or result['number']<=0 or result.get('draft') is not True:
         raise ValueError('Unexpected pull request receipt; inspect remote before retry')
@@ -69,5 +128,6 @@ def create(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,c
         part=result.get(key)
         if not isinstance(part,dict) or part.get('ref')!=s[key] or not isinstance(part.get('repo'),dict) or str(part['repo'].get('full_name','')).casefold()!=repo.casefold():
             raise ValueError('Remote receipt differs from reviewed branches')
+    if attempts is not None:attempts.accepted(ident,'pull_request',s,n)
     return {'status':'remote_draft_created','repository':repo,'number':n,'url':'https://github.com/'+repo+'/pull/'+str(n),
             'draft':True,'response_sha256':digest,'merged':False,'pushed':False}

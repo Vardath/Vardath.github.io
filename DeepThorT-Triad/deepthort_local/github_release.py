@@ -18,7 +18,7 @@ def checked(s):
         raise ValueError('Enter exact 40-character lowercase Git commit SHA')
     literal(s['title'],160);literal(s['body'],4000,multiline=True)
     return dict(s)
-def create(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS):
+def create(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS,attempts=None):
     if approved is not True:raise ValueError('Explicit approval required')
     s=checked(s);repo=s['repository'];tag=s['tag']
     ref,_=_request('GET','/repos/'+repo+'/git/ref/tags/'+quote(tag,safe=''),None,token,cancelled,
@@ -29,9 +29,11 @@ def create(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,c
     payload=json.dumps({'tag_name':tag,'target_commitish':s['commit'],'name':s['title'],
                         'body':s['body'],'draft':True,'prerelease':False,'generate_release_notes':False},
                        ensure_ascii=True).encode('ascii')
+    ident=attempts.begin('release',s) if attempts is not None else None
     result,digest=_request('POST','/repos/'+repo+'/releases',payload,token,cancelled,resolver=resolver,connection=connection,expected=201)
     if not isinstance(result,dict) or type(result.get('id')) is not int or result['id']<=0 or result.get('draft') is not True or result.get('tag_name')!=tag:
         raise ValueError('Unconfirmed release receipt; inspect remote before retry')
+    if attempts is not None:attempts.accepted(ident,'release',s,result['id'])
     return {'status':'remote_draft_release_created','repository':repo,'release_id':result['id'],'tag':tag,
             'observed_tag_commit':s['commit'],'tag_checked_before_submission':True,'draft':True,
             'published':False,'assets_uploaded':False,'response_sha256':digest,
