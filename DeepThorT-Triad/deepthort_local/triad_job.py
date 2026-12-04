@@ -177,6 +177,55 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
     close=fn(k,'CloseHandle',[H],wintypes.BOOL)
     job=create_job(None,None);check(job,'Create nested cleanup job')
     proc=ProcessInfo();launched=False;assigned=False
+    def terminate_and_wait():
+        """Retain process handles until Windows signals exit, including descendants."""
+        import time
+        deadline = time.monotonic() + 15
+        query = fn(k, 'QueryInformationJobObject', [H, ctypes.c_int, P, D, P], wintypes.BOOL)
+        open_process = fn(k, 'OpenProcess', [D, wintypes.BOOL, D], H)
+        terminate = fn(k, 'TerminateJobObject', [H, wintypes.UINT], wintypes.BOOL)
+
+        def members():
+            capacity = 16
+            while True:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Timed out enumerating the nested worker job')
+                class ProcessIds(ctypes.Structure):
+                    _fields_ = [('assigned', D), ('listed', D), ('ids', ctypes.c_size_t * capacity)]
+                result = ProcessIds()
+                if query(job, 3, ctypes.byref(result), ctypes.sizeof(result), None):
+                    return list(result.ids[:result.listed])
+                if ctypes.get_last_error() != 234:  # ERROR_MORE_DATA
+                    check(False, 'Read nested worker process list')
+                capacity = max(capacity * 2, result.assigned)
+
+        handles = []
+        try:
+            for child_pid in members():
+                handle = open_process(0x00100400, False, child_pid)  # SYNCHRONIZE | PROCESS_QUERY_INFORMATION
+                if not handle:
+                    if ctypes.get_last_error() == 87:  # PID already exited
+                        continue
+                    check(False, 'Open nested worker for exit confirmation')
+                handles.append(handle)
+                if not in_job(k, handle, job):
+                    # A PID may have been recycled since the job snapshot.
+                    handles.pop()
+                    close(handle)
+            # Terminate the entire job, including children created during enumeration.
+            check(terminate(job, 1), 'Terminate nested cleanup job')
+            for handle in handles:
+                remaining = max(0, int((deadline - time.monotonic()) * 1000))
+                if wait(handle, remaining) != 0:
+                    raise RuntimeError('Nested worker process exit not confirmed')
+            while members():
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Nested cleanup job still has active processes')
+                time.sleep(.02)
+        finally:
+            for handle in handles:
+                close(handle)
+
     try:
         limits=ExtendedLimitInfo()
         limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
@@ -307,31 +356,7 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
             if not query(job,8,ctypes.byref(info),ctypes.sizeof(info),None):return None
             return (info.BasicInfo.TotalUserTime+info.BasicInfo.TotalKernelTime,
                     info.IoInfo.ReadTransferCount,info.IoInfo.WriteTransferCount)
-        def abort():
-            import time
-            # The launcher may be a venv redirector, so launcher exit alone
-            # cannot certify that its actual serving interpreter has stopped.
-            class Accounting(ctypes.Structure):
-                _fields_=[('TotalUserTime',ctypes.c_int64),('TotalKernelTime',ctypes.c_int64),
-                          ('ThisPeriodTotalUserTime',ctypes.c_int64),('ThisPeriodTotalKernelTime',ctypes.c_int64),
-                          ('TotalPageFaultCount',D),('TotalProcesses',D),
-                          ('ActiveProcesses',D),('TotalTerminatedProcesses',D)]
-            query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
-            accounting=Accounting()
-            def active():
-                check(query(job,1,ctypes.byref(accounting),ctypes.sizeof(accounting),None),
-                      'Read native cleanup job active processes')
-                return accounting.ActiveProcesses
-            if active():
-                terminate=fn(k,'TerminateJobObject',[H,wintypes.UINT],wintypes.BOOL)
-                check(terminate(job,1),'Terminate inactive native worker job')
-            deadline=time.monotonic()+15
-            while active():
-                remaining=deadline-time.monotonic()
-                if remaining<=0:raise RuntimeError('Inactive native worker job exit not confirmed')
-                time.sleep(min(.05,remaining))
-            if wait(proc.hProcess,15000)!=0:raise RuntimeError('Inactive native worker exit not confirmed')
-        alive.abort=abort
+        alive.abort=terminate_and_wait
         alive.activity=activity
         alive.code=code
         alive.failure=failure
@@ -343,28 +368,7 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
         try:
             if launched:
                 if assigned:
-                    import time
-                    class Accounting(ctypes.Structure):
-                        _fields_=[('TotalUserTime',ctypes.c_int64),('TotalKernelTime',ctypes.c_int64),
-                                  ('ThisPeriodTotalUserTime',ctypes.c_int64),('ThisPeriodTotalKernelTime',ctypes.c_int64),
-                                  ('TotalPageFaultCount',D),('TotalProcesses',D),
-                                  ('ActiveProcesses',D),('TotalTerminatedProcesses',D)]
-                    terminate=fn(k,'TerminateJobObject',[H,wintypes.UINT],wintypes.BOOL)
-                    query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
-                    # No further process can be admitted by this context.
-                    # Check even if the launcher has already exited.
-                    accounting=Accounting()
-                    def active():
-                        check(query(job,1,ctypes.byref(accounting),ctypes.sizeof(accounting),None),
-                              'Read nested job active processes')
-                        return accounting.ActiveProcesses
-                    if active():
-                        check(terminate(job,1),'Terminate nested cleanup job')
-                    deadline=time.monotonic()+15
-                    while active():
-                        remaining=deadline-time.monotonic()
-                        if remaining<=0:raise RuntimeError('Nested child cleanup not confirmed')
-                        time.sleep(min(.05,remaining))
+                    terminate_and_wait()
                 elif wait(proc.hProcess,0)!=0:
                     # Launch failed before nested assignment; suspended child
                     # still needs explicit termination.
