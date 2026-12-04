@@ -203,3 +203,50 @@ class PermanentMemoryTests(unittest.TestCase):
                 self.assertEqual(maintain.call_count,4)
                 self.assertEqual(duty.scan(),[])
                 self.assertEqual(maintain.call_count,4)
+
+
+    def test_superseded_empty_conversation_recall_only_is_maintained(self):
+        from deepthort_local.memory_duty import MemoryDuty,maintain_negative_recall
+        from deepthort_local.intelligence_calendar import expected
+        from deepthort_local.conversation_memory import _ensure
+        from deepthort_local.agent_contract import canonical_sha
+        import zlib
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            jobs=JobStore(root/'jobs.sqlite3')
+            duties=MemoryDuty(jobs.path,lambda job:None)
+            anchor=1796083200
+            due=expected(anchor,anchor,6)
+            with closing(sqlite3.connect(root/'conversations.sqlite3')) as db,db:
+                db.executescript("""CREATE TABLE conversation_requests(id INTEGER PRIMARY KEY,
+                    project TEXT,chat_id TEXT,prompt TEXT,state TEXT,mode TEXT);
+                    CREATE TABLE project_drafts(project TEXT,state TEXT);
+                    CREATE TABLE scheduled_conversations_v1(project TEXT,state TEXT);""")
+                for n,project in ((1,'finished'),(2,'finished'),(3,'finished'),
+                                  (4,'active'),(5,'active')):
+                    db.execute('INSERT INTO conversation_requests VALUES(?,?,?,?,?,?)',
+                               (n,project,'chat','original','responded','chat'))
+            job=jobs.submit('active','chat','plan','original')
+            with jobs._conn() as db:
+                db.execute("UPDATE jobs SET state='paused' WHERE id=?",(job,))
+            with closing(sqlite3.connect(duties.path)) as db,db:
+                _ensure(db)
+                for n,project in ((1,'finished'),(2,'finished'),(3,'finished'),(4,'active')):
+                    key=sha(str(n))
+                    identity=dict(id=n,project=project,chat_id='chat',mode='chat',prompt_sha=sha('original'))
+                    body=dict(key=key,identity=identity,section_sha=None,
+                              selected=[{'id':'valuable'}] if n==2 else [])
+                    db.execute('INSERT INTO conversation_memory_v66 VALUES(?,?,?,?,?)',
+                               (key,n,canonical(body),canonical_sha(body),anchor))
+            self.assertEqual(maintain_negative_recall(jobs.path,now=anchor)['due'],due)
+            result=maintain_negative_recall(jobs.path,now=due)
+            self.assertEqual(result['removed'],1)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=due)['status'],'complete')
+            with closing(sqlite3.connect(duties.path)) as db:
+                self.assertEqual([x[0] for x in db.execute('SELECT request_id FROM conversation_memory_v66 ORDER BY request_id')],[2,3,4])
+                saved=db.execute('SELECT body FROM negative_recall_recovery_u10').fetchone()[0]
+                raw=zlib.decompress(saved).decode('utf-8')
+                self.assertEqual(sha(raw),result['recovery_sha'])
+                self.assertEqual(json.loads(raw)[0]['request_id'],1)
+            with closing(sqlite3.connect(root/'conversations.sqlite3')) as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM conversation_requests').fetchone()[0],5)

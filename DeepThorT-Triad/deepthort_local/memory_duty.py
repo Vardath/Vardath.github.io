@@ -469,8 +469,46 @@ def inspection_records(path,project,limit=80):
     return result
 
 
+
+
+def _expired_empty_conversation_receipts(db,due,batch):
+    """Only superseded, empty derived recall selections, never user messages."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_memory_v66'").fetchone():
+        return []
+    rows=db.execute("""SELECT m.*,c.project,c.chat_id,c.prompt,c.mode
+        FROM conversation_memory_v66 m
+        JOIN conv_db.conversation_requests c ON c.id=m.request_id
+        WHERE m.completed<=? AND m.body LIKE '%"selected":[]%'
+        AND c.state='responded'
+        AND EXISTS(SELECT 1 FROM conv_db.conversation_requests n
+            WHERE n.project=c.project AND n.chat_id=c.chat_id AND n.id>c.id)
+        AND NOT EXISTS(SELECT 1 FROM jobs_db.jobs a WHERE a.project=c.project
+            AND a.state NOT IN ('complete','responded','cancelled'))
+        AND NOT EXISTS(SELECT 1 FROM conv_db.conversation_requests a WHERE a.project=c.project
+            AND a.state NOT IN ('responded','cancelled'))
+        AND NOT EXISTS(SELECT 1 FROM conv_db.project_drafts a WHERE a.project=c.project AND a.state='draft')
+        AND NOT EXISTS(SELECT 1 FROM conv_db.scheduled_conversations_v1 a
+            WHERE a.project=c.project AND a.state='scheduled')
+        AND NOT EXISTS(SELECT 1 FROM memory_pending_v54 a
+            JOIN jobs_db.jobs j ON j.id=a.job_id WHERE j.project=c.project)
+        ORDER BY m.completed,m.work_key LIMIT ?""",(due,batch)).fetchall()
+    recover=[]
+    for row in rows:
+        item=dict(row)
+        identity=dict(id=item['request_id'],project=item.pop('project'),
+                      chat_id=item.pop('chat_id'),mode=item.pop('mode'),
+                      prompt_sha=sha(item.pop('prompt')))
+        body=json.loads(item['body'])
+        if (set(body)!={'key','identity','section_sha','selected'}
+            or body['key']!=item['work_key'] or body['identity']!=identity
+            or body['selected']!=[] or sha(canonical(body))!=item['receipt_sha']):
+            raise ValueError('Conversation recall receipt changed; maintenance deferred')
+        recover.append(item)
+    return recover
+
+
 def maintain_negative_recall(job_db, *, now, batch=64):
-    """Six-calendar-month maintenance of *negative derived* duty receipts only.
+    """Six-calendar-month maintenance of negative derived recall receipts.
 
     Keep findings, original notes, all project history, pending duties, and
     anything in an active or potentially resumable project. One transaction
@@ -538,6 +576,10 @@ def maintain_negative_recall(job_db, *, now, batch=64):
             if item['receipt_sha']!=sha(canonical(record)):
                 raise ValueError('Negative recall receipt changed; maintenance deferred')
             recover.append(item)
+        table='memory_duties_v47'
+        if not recover:
+            recover=_expired_empty_conversation_receipts(db,due,batch)
+            table='conversation_memory_v66'
         if not recover:
             next_due=expected(anchor,now,6)
             db.execute('UPDATE negative_recall_maintenance_u10 SET due=? WHERE singleton=1',(next_due,))
@@ -550,8 +592,8 @@ def maintain_negative_recall(job_db, *, now, batch=64):
         if saved['records']!=len(recover) or zlib.decompress(saved['body']).decode('utf-8')!=encoded:
             raise ValueError('Negative recall recovery copy failed integrity check')
         for item in recover:
-            if db.execute('DELETE FROM memory_duties_v47 WHERE work_id=? AND receipt_sha=?',
-                          (item['work_id'],item['receipt_sha'])).rowcount!=1:
+            if db.execute('DELETE FROM '+table+' WHERE '+('work_id' if table=='memory_duties_v47' else 'work_key')+'=? AND receipt_sha=?',
+                          (item['work_id' if table=='memory_duties_v47' else 'work_key'],item['receipt_sha'])).rowcount!=1:
                 raise ValueError('Negative recall changed during maintenance')
         return {'status':'batch','due':due,'removed':len(recover),
                 'recovery_sha':digest,'logical_bytes_removed':len(encoded.encode('utf-8')),
