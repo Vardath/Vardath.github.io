@@ -32,3 +32,43 @@ class SpeechTests(unittest.TestCase):
             plan,_=s.review(td,'input.wav','en-US')
             with self.assertRaises(ValueError):s.recognize(td,plan,lambda:True,approved=True,backend=Backend())
         with self.assertRaises(ValueError):s.audio(b'not a wav')
+
+    def test_admitted_dictation_survives_expiry_but_rechecks_source(self):
+        import time
+        from unittest.mock import Mock,patch
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'input.wav';p.write_bytes(m.wav_bytes(b'\x01\x00'*32000,2))
+            plan,_=s.review(td,'input.wav','en-AU')
+            clock=Mock(wraps=time);clock.time.return_value=plan['expires_at']+1
+            backend=Backend()
+            original=backend.recognize
+            def slow(*args):
+                clock.time.return_value=plan['expires_at']+7200
+                return original(*args)
+            backend.recognize=slow
+            with patch.object(s,'time',clock):
+                with self.assertRaises(ValueError):s.recognize(td,plan,approved=True,backend=backend)
+                self.assertEqual(backend.calls,[])
+                clock.time.return_value=plan['expires_at']-1
+                self.assertEqual(s.recognize(td,plan,approved=True,backend=backend)['text'],'Fixture words')
+                clock.time.return_value=plan['expires_at']-1
+                def changed(*args):
+                    result=slow(*args);p.write_bytes(m.wav_bytes(b'\x02\x00'*32000,2));return result
+                backend.recognize=changed
+                with self.assertRaises(ValueError):s.recognize(td,plan,approved=True,backend=backend)
+
+    def test_recognizer_activity_not_total_elapsed_time(self):
+        from unittest.mock import Mock
+        for active in (True,False):
+            now=[0]
+            alive=Mock(side_effect=[True]*5+[False])
+            alive.activity.side_effect=lambda:(now[0] if active else 0,0)
+            def sleep(_):now[0]+=900
+            if active:
+                s._wait_for_recognizer(alive,None,clock=lambda:now[0],sleep=sleep)
+                self.assertGreater(now[0],1800)
+            else:
+                with self.assertRaises(TimeoutError):
+                    s._wait_for_recognizer(alive,None,clock=lambda:now[0],sleep=sleep)
+        with self.assertRaisesRegex(ValueError,'cancelled'):
+            s._wait_for_recognizer(Mock(return_value=True),lambda:True)

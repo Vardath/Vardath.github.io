@@ -45,15 +45,24 @@ def review(root,relative,culture,excluded=()):
     src=guard.path_for(root,relative,exclude,{'.wav'},exists=True)
     identity=snapshot_file(src);raw=guard.exact(src,identity,MAX_WAV);_,seconds=audio(raw)
     return {'schema':'janus-local-dictation-v1','root':str(root),'source':relative,'culture':culture,'exclude':exclude,'guard':identity,'expires_at':int(time.time())+1800},seconds
-def validate(root,plan):
+def validate(root,plan,*,admitted_at=None):
+    now=time.time() if admitted_at is None else admitted_at
     root=Path(root).resolve(strict=True)
-    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','culture','exclude','guard','expires_at'} or plan['schema']!='janus-local-dictation-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800:
+    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','culture','exclude','guard','expires_at'} or plan['schema']!='janus-local-dictation-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not now<plan['expires_at']<=now+1800:
         raise ValueError('Invalid reviewed source or approval expiry')
     language(plan['culture']);src=guard.path_for(root,plan['source'],plan['exclude'],{'.wav'},exists=True)
     if snapshot_file(src)!=plan['guard']:raise ValueError('Reviewed audio changed')
     raw=guard.exact(src,plan['guard'],MAX_WAV)
     staged,seconds=audio(raw)
     return raw,staged,seconds
+
+def _wait_for_recognizer(alive,cancelled,*,clock=time.monotonic,sleep=time.sleep):
+    from .unattended_work import ActivityWatch
+    watch=ActivityWatch(alive,clock=clock)
+    while alive():
+        stopped(cancelled)
+        watch.check('Local dictation')
+        sleep(.1)
 
 class WindowsRecognizer:
     def recognize(self,staged,culture,cancelled):
@@ -71,11 +80,7 @@ class WindowsRecognizer:
             (folder/'request.json').write_text(json.dumps({'culture':culture}),encoding='utf-8')
             command=[str(exe),'-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',str(adapter),'-Folder',str(folder)]
             with child_server(command,folder,folder/'recognizer.log',memory_limit=MEMORY_LIMIT) as (_,alive):
-                deadline=time.monotonic()+1800
-                while alive():
-                    stopped(cancelled)
-                    if time.monotonic()>=deadline:raise TimeoutError('Local dictation timed out')
-                    time.sleep(.1)
+                _wait_for_recognizer(alive,cancelled)
                 if alive.code()!=0:raise RuntimeError('Windows dictation recognizer unavailable or failed')
                 stopped(cancelled)
                 result=folder/'result.json'
@@ -100,8 +105,8 @@ def normalize(result,culture,seconds):
 
 def recognize(root,plan,cancelled=None,*,approved=False,backend=None):
     if approved is not True:raise PermissionError('Explicit speech recognition approval required')
-    stopped(cancelled);raw,staged,seconds=validate(root,plan)
+    stopped(cancelled);admitted_at=time.time();raw,staged,seconds=validate(root,plan,admitted_at=admitted_at)
     result=(backend or WindowsRecognizer()).recognize(staged,plan['culture'],cancelled)
-    stopped(cancelled);validate(root,plan)
+    stopped(cancelled);validate(root,plan,admitted_at=admitted_at)
     return {'schema':'janus-local-dictation-result-v1','source_sha256':hashlib.sha256(raw).hexdigest(),'audio_seconds':seconds,
             **normalize(result,plan['culture'],seconds),'accuracy_verified':False,'automatically_submitted':False}

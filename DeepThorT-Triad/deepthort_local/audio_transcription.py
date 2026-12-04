@@ -45,9 +45,10 @@ def review(root,source,output,culture,exclude=()):
     return {'schema':'janus-audio-transcription-v1','root':str(root),'source':source,'output':output,'culture':culture,
             'exclude':exclude,'guard':identity,'expires_at':int(time.time())+1800},frames/RATE
 
-def validate(root,plan):
+def validate(root,plan,*,admitted_at=None,for_save=False):
+    now=time.time() if admitted_at is None else admitted_at
     root=Path(root).resolve(strict=True)
-    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','culture','exclude','guard','expires_at'} or plan['schema']!='janus-audio-transcription-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800:
+    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','culture','exclude','guard','expires_at'} or plan['schema']!='janus-audio-transcription-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not (0<plan['expires_at']<=now+1800 and (for_save or now<plan['expires_at'])):
         raise ValueError('Invalid transcription review')
     language(plan['culture']);src=guard.path_for(root,plan['source'],plan['exclude'],{'.wav'},exists=True)
     dst=guard.path_for(root,plan['output'],plan['exclude'],{'.json'},exists=False)
@@ -57,10 +58,10 @@ def validate(root,plan):
 
 def transcribe(root,plan,cancelled=None,*,approved=False,backend=None,stage=None):
     if approved is not True:raise PermissionError('Explicit transcription approval required')
-    stopped(cancelled);raw,_=validate(root,plan);_,frames=pcm(raw)
+    stopped(cancelled);admitted_at=time.time();raw,_=validate(root,plan,admitted_at=admitted_at);_,frames=pcm(raw)
     backend=backend or WindowsRecognizer();segments=[];receipts=[];identity=None;total=0
     for i,(offset,seconds,staged) in enumerate(windows(raw),1):
-        stopped(cancelled);validate(root,plan)
+        stopped(cancelled);validate(root,plan,admitted_at=admitted_at)
         if stage:stage(i)
         result=normalize(backend.recognize(staged,plan['culture'],cancelled),plan['culture'],seconds)
         recognizer=(result['culture'],result['recognizer_id'])
@@ -73,7 +74,7 @@ def transcribe(root,plan,cancelled=None,*,approved=False,backend=None,stage=None
             start=max(0,min(seconds,row['start_seconds']));end=min(seconds,start+row['duration_seconds'])
             if end<=start:raise ValueError('Recognition segment outside window')
             segments.append({'window':i,'start_seconds':round(offset+start,5),'duration_seconds':round(end-start,5),'text':row['text'],'confidence':row['confidence']})
-    stopped(cancelled);validate(root,plan)
+    stopped(cancelled);validate(root,plan,admitted_at=admitted_at)
     return {'schema':'janus-audio-transcription-result-v1','source_sha256':hashlib.sha256(raw).hexdigest(),
             'audio_seconds':frames/RATE,'culture':identity[0],'recognizer_id':identity[1],
             'windows':receipts,'segments':segments,'text':' '.join(r['text'] for r in segments),
@@ -82,11 +83,13 @@ def transcribe(root,plan,cancelled=None,*,approved=False,backend=None,stage=None
 
 def save(root,plan,result,cancelled=None,*,approved=False):
     if approved is not True:raise PermissionError('Explicit transcript save approval required')
-    stopped(cancelled);raw,dst=validate(root,plan)
+    # Saving is a separately and explicitly approved action. The earlier
+    # recognition review expiry is not the lifetime of the completed result.
+    stopped(cancelled);admitted_at=time.time();raw,dst=validate(root,plan,admitted_at=admitted_at,for_save=True)
     if not isinstance(result,dict) or result.get('schema')!='janus-audio-transcription-result-v1' or result.get('source_sha256')!=hashlib.sha256(raw).hexdigest():
         raise ValueError('Transcript source identity differs')
     payload=json.dumps(result,ensure_ascii=True,allow_nan=False,indent=2).encode('ascii')
     def revalidate():
-        stopped(cancelled);validate(root,plan)
+        stopped(cancelled);validate(root,plan,admitted_at=admitted_at,for_save=True)
     digest=guard.publish(payload,dst,revalidate)
     return {'status':'transcript_saved','output':plan['output'],'sha256':digest,'accuracy_verified':False}
