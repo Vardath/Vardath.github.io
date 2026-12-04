@@ -184,10 +184,35 @@ class PermanentMemoryTests(unittest.TestCase):
                                     outcome,canonical(findings),sha(canonical(record)),anchor))
             self.assertEqual(maintain_negative_recall(jobs.path,now=anchor)['due'],due)
             self.assertEqual(maintain_negative_recall(jobs.path,now=due-1)['status'],'not_due')
+            from unittest.mock import patch
+            # The same due occurrence remains pending on storage pressure;
+            # neither the source records nor the recovery table may change.
+            with patch('deepthort_local.disk_gate.require_storage',
+                       side_effect=ValueError('Storage pressure')):
+                with self.assertRaisesRegex(ValueError,'Storage pressure'):
+                    maintain_negative_recall(jobs.path,now=due,batch=1)
+            with closing(sqlite3.connect(duties.path)) as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_duties_v47').fetchone()[0],6)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM negative_recall_recovery_u10').fetchone()[0],0)
+                self.assertEqual(db.execute('SELECT due FROM negative_recall_maintenance_u10').fetchone()[0],due)
+                size=db.execute('PRAGMA page_size').fetchone()[0]
+                before_pages=db.execute('PRAGMA page_count').fetchone()[0]*size
+                before_free=db.execute('PRAGMA freelist_count').fetchone()[0]*size
             result=maintain_negative_recall(jobs.path,now=due,batch=1)
             self.assertEqual(result['removed'],1)
+            with closing(sqlite3.connect(duties.path)) as db:
+                self.assertEqual(result['allocated_bytes'],db.execute('PRAGMA page_count').fetchone()[0]*size)
+                self.assertEqual(result['reusable_bytes'],db.execute('PRAGMA freelist_count').fetchone()[0]*size)
+            self.assertEqual(result['allocated_bytes_delta'],result['allocated_bytes']-before_pages)
+            self.assertEqual(result['reusable_bytes_delta'],result['reusable_bytes']-before_free)
             # A reopened call completes the same occurrence, not a second wipe.
-            self.assertEqual(maintain_negative_recall(jobs.path,now=due)['status'],'complete')
+            complete=maintain_negative_recall(jobs.path,now=due)
+            self.assertEqual(complete['status'],'complete')
+            self.assertEqual(complete['retained_duty_records'],5)
+            self.assertEqual(complete['retained_negative_duty_records'],2)
+            self.assertEqual(complete['retained_positive_duty_records'],3)
+            self.assertEqual(complete['protected_pending_duties'],0)
+            self.assertEqual(complete['retained_recovery_batches'],1)
             self.assertEqual(maintain_negative_recall(jobs.path,now=due)['status'],'not_due')
             with closing(sqlite3.connect(duties.path)) as db:
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_duties_v47').fetchone()[0],5)
