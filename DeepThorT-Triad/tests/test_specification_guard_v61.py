@@ -85,5 +85,43 @@ class SpecificationGuardTests(unittest.TestCase):
             inspect_proposal(c,Model(['Possibly acceptable']),memory='Different historical failure.',**args)
             callback.assert_not_called()
 
+    def test_desktop_review_preserves_fitted_memory_when_peer_advice_is_available(self):
+        import ast
+        from unittest.mock import Mock,patch
+        from types import SimpleNamespace
+        # Execute the exact desktop method without importing Qt or starting
+        # native models. CI's existing AST scope check isolates this method.
+        path=Path(__file__).resolve().parents[1]/'desktop_app.py'
+        tree=ast.parse(path.read_text(encoding='utf-8'))
+        cls=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='DeepThorTDesktop')
+        method=next(n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name=='_sentinel_alignment')
+        namespace={'STATE':Path('.'),'record':Mock()}
+        exec(compile(ast.Module(body=[method],type_ignores=[]),str(path),'exec'),namespace)
+        run=namespace['_sentinel_alignment']
+        review={'accepted':True,'reason':'Accepted','original_sha':'o',
+                'evidence_sha':'e','proposal_sha':'p'}
+        app=SimpleNamespace(_planning_council_client=lambda:None,client=Mock(),
+            memory_observer=Mock(),jobs=Mock())
+        app.jobs.path='jobs.sqlite3'
+        args=dict(original='Preserve ownership',project='p',session='use',focus='owner',
+                  proposal='Check owner',kind='plan',memory_job={'id':1,'chat_id':'c'})
+        with patch('deepthort_local.reasoning_council.ReasoningCouncil'), \
+             patch('deepthort_local.specification_guard.inspect_proposal',return_value=review) as inspect, \
+             patch('deepthort_local.workflow_attention.advice',
+                   side_effect=lambda *a,budget,**kw:'x'*budget) as live:
+            for memory,expected_room in [('m'*400,200),('m'*550,0),('',500)]:
+                live.reset_mock()
+                app.memory_observer.advice.return_value=''
+                run(app,**args,memory_override=memory)
+                sent=inspect.call_args.kwargs['memory']
+                self.assertTrue(sent.startswith(memory))
+                self.assertLessEqual(len(sent),600)
+                if expected_room:
+                    self.assertEqual(live.call_args.kwargs['budget'],expected_room)
+                    self.assertEqual(len(sent),len(memory)+expected_room)
+                else:
+                    live.assert_not_called()
+                    self.assertEqual(sent,memory)
+
 if __name__=='__main__':
     unittest.main()

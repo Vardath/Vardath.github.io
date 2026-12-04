@@ -4309,8 +4309,15 @@ class DeepThorTDesktop(tk.Tk):
                         focus=focus,job_id=memory_job['id'] if memory_job else 0,cancelled=cancelled)
             if memory_job and kind in ('plan','code','behavior_test') and not complete_memory_context:
                 from deepthort_local.workflow_attention import advice as live_advice
-                memory=(memory or '')+live_advice(self.jobs.path,memory_job['id'],original,focus,
-                    recipient='sentinel',budget=500)
+                # The independent source reviewer accepts at most 600
+                # characters of combined advisory context. Preserve the
+                # already fitted memory instead of dropping it by appending
+                # a second independently budgeted block.
+                memory=memory or ''
+                room=min(500,max(0,600-len(memory)))
+                if room>=100:
+                    memory+=live_advice(self.jobs.path,memory_job['id'],original,focus,
+                        recipient='sentinel',budget=room)
             council=ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3')
             def assess_memory_use(supplied,chunk,answer,identity,portion):
                 # A retention failure must never falsify or obstruct the
