@@ -1,6 +1,10 @@
 """Reviewed Mastodon text publishing and account-bound Windows credential reuse."""
 from __future__ import annotations
 import hashlib
+import json
+import sqlite3
+from pathlib import Path
+from contextlib import closing
 import re
 import socket
 import time
@@ -63,18 +67,77 @@ def account(s,row):
         raise ValueError('Mastodon account identity mismatch')
     return row['id']
 
-def publish(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS):
+class PostAttempts:
+    """Retain the exact reviewed post outcome, including its idempotency key.
+
+    Provider key retention is not assumed to last across an extended outage.
+    An unresolved attempt is never replayed automatically.
+    """
+    def __init__(self,path):
+        self.path=Path(path)
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            db.execute("""CREATE TABLE IF NOT EXISTS social_post_attempts(
+                id INTEGER PRIMARY KEY, post_sha TEXT NOT NULL,
+                operation_key TEXT NOT NULL UNIQUE, phase TEXT NOT NULL,
+                provider_id TEXT, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+            db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS social_unresolved_post
+                ON social_post_attempts(post_sha) WHERE phase='unresolved'""")
+
+    @staticmethod
+    def key(s):
+        value=dict(checked(s),host=HOST)
+        return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=True,
+                           separators=(',',':')).encode()).hexdigest()
+
+    def unresolved(self,s):
+        with closing(sqlite3.connect(self.path,timeout=5)) as db:
+            row=db.execute("SELECT id FROM social_post_attempts WHERE post_sha=? AND phase='unresolved'",
+                           (self.key(s),)).fetchone()
+            return None if row is None else row[0]
+
+    def begin(self,s):
+        key=self.key(s);operation_key=uuid.uuid4().hex
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute("SELECT 1 FROM social_post_attempts WHERE post_sha=? AND phase='unresolved'",(key,)).fetchone():
+                raise ValueError('Previous publication unresolved; inspect account before retry')
+            ident=db.execute("INSERT INTO social_post_attempts(post_sha,operation_key,phase) VALUES(?,?,'unresolved')",
+                             (key,operation_key)).lastrowid
+        return ident,operation_key
+
+    def accepted(self,ident,s,provider_id):
+        if not isinstance(provider_id,str) or not ID.fullmatch(provider_id):
+            raise ValueError('Invalid provider post ID')
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            if db.execute("""UPDATE social_post_attempts SET phase='accepted',provider_id=?,updated=CURRENT_TIMESTAMP
+                   WHERE id=? AND post_sha=? AND phase='unresolved'""",
+                   (provider_id,ident,self.key(s))).rowcount!=1:
+                raise ValueError('Unconfirmed durable publication receipt; inspect account')
+
+    def reconcile(self,ident,s,*,published,owner_confirmed=False):
+        if owner_confirmed is not True or type(published) is not bool:
+            raise PermissionError('Explicit owner reconciliation of publication required')
+        with closing(sqlite3.connect(self.path,timeout=5)) as db,db:
+            return db.execute("""UPDATE social_post_attempts SET phase=?,updated=CURRENT_TIMESTAMP
+                   WHERE id=? AND post_sha=? AND phase='unresolved'""",
+                   ('owner_reviewed_published' if published else 'owner_reviewed_not_published',
+                    ident,self.key(s))).rowcount==1
+
+def publish(s,token,cancelled=None,*,approved=False,resolver=socket.getaddrinfo,connection=PinnedHTTPS,attempts=None):
     if approved is not True:raise PermissionError('Explicit final publishing approval required')
     s=checked(s);token_checked(token)
     def call(path,**kw):
         return request(path,token,cancelled,resolver=resolver,connection=connection,**kw)
     owner=account(s,call('/api/v1/accounts/verify_credentials'))
     body=urlencode({'status':s['text'],'visibility':s['visibility']}).encode('ascii')
-    key=uuid.uuid4().hex
+    if cancelled and cancelled():raise ValueError('Publication cancelled')
+    ident,key=attempts.begin(s) if attempts is not None else (None,uuid.uuid4().hex)
     # One mutation only. Errors after sending are uncertain, never retried.
     result=call('/api/v1/statuses',body=body,key=key)
     if not isinstance(result,dict) or not isinstance(result.get('id'),str) or not ID.fullmatch(result['id']) or result.get('visibility')!=s['visibility'] or account(s,result.get('account'))!=owner:
         raise ValueError('Post receipt unverified; inspect account before any retry')
+    if attempts is not None:attempts.accepted(ident,s,result['id'])
     return {'schema':'janus-mastodon-post-v1','host':HOST,'account':s['account'],'account_id':owner,
             'post_id':result['id'],'visibility':s['visibility'],'requested_text_sha256':hashlib.sha256(s['text'].encode()).hexdigest(),
             'provider_accepted':True,'rendered_text_verified':False,'reach_verified':False,'automatic_retry':False}
