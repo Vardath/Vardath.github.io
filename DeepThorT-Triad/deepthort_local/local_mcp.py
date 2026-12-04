@@ -8,6 +8,8 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import socket
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -82,9 +84,33 @@ class Discovery:
         headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'}
         if self.version:headers['MCP-Protocol-Version']=self.version
         if self.session:headers['Mcp-Session-Id']=self.session
+        execution=method=='tools/call'
         conn=http.client.HTTPConnection('127.0.0.1',self.port,timeout=self.remaining())
+        done=threading.Event();interrupted=threading.Event();watcher=None;response=None
         try:
-            conn.request('POST',self.path,json.dumps(body).encode('utf-8'),headers)
+            if execution:
+                # Discovery/connect/send remain bounded. A reviewed local
+                # tool may legitimately compute silently for hours before
+                # its single JSON result, so do not inherit discovery expiry.
+                conn.connect()
+                peer=conn.sock
+                if self.cancelled and self.cancelled():raise ValueError('MCP call cancelled before send')
+                conn.request('POST',self.path,json.dumps(body).encode('utf-8'),headers)
+                peer.settimeout(None)
+                if self.cancelled:
+                    def watch_cancel():
+                        while not done.wait(.1):
+                            try:cancel=bool(self.cancelled())
+                            except Exception:cancel=True
+                            if cancel:
+                                interrupted.set()
+                                try:peer.shutdown(socket.SHUT_RDWR)
+                                except OSError:pass
+                                return
+                    watcher=threading.Thread(target=watch_cancel,name='mcp-call-cancel',daemon=True)
+                    watcher.start()
+            else:
+                conn.request('POST',self.path,json.dumps(body).encode('utf-8'),headers)
             response=conn.getresponse()
             session=response.getheader('Mcp-Session-Id')
             if session is not None:
@@ -99,18 +125,27 @@ class Discovery:
                 raise ValueError('Only JSON responses supported in this MCP pass; streaming not yet supported')
             data=bytearray()
             while True:
-                self.remaining()
+                if execution:
+                    if interrupted.is_set() or (self.cancelled and self.cancelled()):
+                        raise ValueError('MCP call cancelled; remote outcome unknown')
+                else:self.remaining()
                 chunk=response.read1(min(8192,MAX_REPLY-len(data)+1))
                 if not chunk:break
                 data.extend(chunk)
                 if len(data)>MAX_REPLY:raise ValueError('MCP response exceeds bound')
+            if execution and (interrupted.is_set() or (self.cancelled and self.cancelled())):
+                raise ValueError('MCP call cancelled; remote outcome unknown')
             msg=strict_json(data.decode('utf-8'))
             if (not isinstance(msg,dict) or msg.get('jsonrpc')!='2.0'
                 or type(msg.get('id')) is not int or msg['id']!=self.ident or 'error' in msg
                 or not isinstance(msg.get('result'),dict)):
                 raise ValueError('MCP response did not match request')
             return msg['result']
-        finally:conn.close()
+        finally:
+            done.set()
+            if watcher is not None:watcher.join(timeout=1)
+            if response is not None:response.close()
+            conn.close()
 
     def discover(self):
         result=self.post('initialize',{'protocolVersion':VERSIONS[0],'capabilities':{},
