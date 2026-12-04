@@ -151,6 +151,7 @@ for name,tests in {
     'scheduled_tasks':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'scheduled_tasks_dialog':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
     'memory_governor':('test_memory_governor_v21.py','test_live_memory_v22.py','test_memory_observer_v36.py','test_memory_advice_v55.py','test_latest_acceptance_v53.py'),
+    'memory_core_probe':('test_memory_core_v35.py','test_live_memory_v22.py','test_triad_resident.py','test_latest_acceptance_v53.py'),
     'recall_ranking':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'intelligence_sparse_recall':('test_recall_ranking_ability.py','test_memory_governor_v21.py'),
     'intelligence_windows_controls':('test_windows_control_identity_ability.py','test_chat_action_router.py'),
