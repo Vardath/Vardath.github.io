@@ -279,6 +279,12 @@ PR #651 exact head 9a74067a2637f76295077c555796437aeb6a4e36 run 47297607454 scop
 
 PR #652 run 47298434772 source failed at test_chat_startup.test_self_diagnosis_prompt_replies_without_model_and_is_persistent because the assertion expected DeepThorTriad: rather than the renamed Cobble: label. Retain persistence and diagnostic assertions and update the expected visible name. Inspection also found explicit diagnostic recognition still only accepted DeepThorT; add Cobble and DeepThorTriad aliases alongside the original, retaining general-chat negative control. Exact diff classifier permits only this literal alias addition and the previously approved presentation substitutions. Corrected head requires focused green before merge; no unrelated development.
 
+### N10-U11 Cobble rename verified and merged; N10-U09 test preparation
+
+PR #652 exact head 50c66ca7402a1b3732607753de7b0f61bffdb7c0, run 47305739264: scope, Ubuntu source and native Windows green. A stale regression expectation for a mapped interface-test file was corrected: its isolated change selects that test; adding shared desktop source still selects full verification. Squash merged 7c41e5574d0917ad36c9a55c7a09d56d19ca0a6d; current main tree 3bc388d6b153f71047d85c8980fecb6d294a9772 matches the tested merge tree. No installed upgrade or executable replacement performed.
+
+U09 reuses the existing Run latest test action and its automatic diagnostics ZIP. The Cobble v4 profile retains the two-worker native recall, actual Gemma artifact, baseline and resource-cap, production and source-update probes, and adds the existing disposable memory-governance probe. [Unattended Operation](UNATTENDED_OPERATION.md#u09-installed-windows-acceptance) records separate on-PC restart, schedule, long-video, protected retention and upgrade steps, plus which evidence is simulated. Focused U09 verification pending; updater and installed acceptance are separate.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
@@ -291,9 +297,9 @@ PR #652 run 47298434772 source failed at test_chat_startup.test_self_diagnosis_p
 | 6 | N10-U06 | Core continuity merged; installed acceptance and U10 retention separate | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |
 | 7 | N10-U07 | Core continuity merged; installed account acceptance outstanding | Existing account refresh and scheduled dispatch recovery, idempotent external work, provider authorization blockers; no unnecessary account rewiring. |
 | 8 | N10-U08 | Core source disposition complete; PR #638 merged | Retained technical limits and installed acceptance documented. |
-| 9 | N10-U10 | In progress — actual-use assessment candidate | Separate permanent-memory store, evidence-based useful-memory promotion, protected active/resumable project context, verified six-month eligible general-memory cleanup, restart-safe scheduling and recovery. No deletion of original user data. |
-| 10 | N10-U11 | Queued — last implementation change | Rename user-facing application to Cobble after continuity and permanent-memory consolidation; preserve legacy update/installation compatibility, all state, credentials and internal architecture. Then U09. |
-| 11 | N10-U09 | Queued — FINAL preparation | Reconcile exact green main including U10/U11, prepare existing Latest Test and diagnostics for two Memory/Gemma, long-run continuity, memory maintenance and Cobble upgrade. Stop after preparation; owner requests updater separately. |
+| 9 | N10-U10 | Green, merged; installed acceptance U09 | Separate permanent-memory store, evidence-based useful-memory promotion, protected active/resumable project context, verified six-month eligible general-memory cleanup, restart-safe scheduling and recovery. No deletion of original user data. |
+| 10 | N10-U11 | Green, merged; installed upgrade acceptance U09 | Rename user-facing application to Cobble after continuity and permanent-memory consolidation; preserve legacy update/installation compatibility, all state, credentials and internal architecture. Then U09. |
+| 11 | N10-U09 | Candidate — final test preparation | Reconcile exact green main including U10/U11, prepare existing Latest Test and diagnostics for two Memory/Gemma, long-run continuity, memory maintenance and Cobble upgrade. Stop after preparation; owner requests updater separately. |
 
 **Status convention:** queued → implemented / verification pending → exact source/native CI verified → merged → installed acceptance. For each pass append precise paths, head/PR, run IDs and outcome, actual retained protections, evidence, blocker and next item. Do not confuse fixture/CI evidence with owner-PC native generation or a real multi-month soak. The pre-test queue is finite; finish practical work, record genuine residual limitations, and stop. The previous F-list handover and historical evidence remain intact below.
 
