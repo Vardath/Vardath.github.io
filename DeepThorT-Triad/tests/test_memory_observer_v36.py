@@ -66,6 +66,51 @@ class ObserverTests(unittest.TestCase):
                     observer.close()
                     if observer._thread:observer._thread.join(3)
 
+    def test_sqlite_contention_retries_same_admitted_recall(self):
+        import sqlite3,threading
+        from deepthort_local.memory_observer import transient_recall
+        # Classify real SQLite primary and extended contention errors without
+        # misclassifying corruption, disk-full or missing-schema failures.
+        for code in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED,sqlite3.SQLITE_BUSY|512):
+            error=sqlite3.OperationalError('fixture')
+            error.sqlite_errorcode=code
+            self.assertTrue(transient_recall(error))
+        for code in (sqlite3.SQLITE_CORRUPT,sqlite3.SQLITE_FULL,sqlite3.SQLITE_ERROR):
+            error=sqlite3.OperationalError('fixture')
+            error.sqlite_errorcode=code
+            self.assertFalse(transient_recall(error))
+        self.assertTrue(transient_recall(sqlite3.OperationalError('database is locked')))
+        self.assertFalse(transient_recall(sqlite3.OperationalError('no such table: fixture')))
+        finished=threading.Event();events=[];calls=[]
+        def retrieve(path,**args):
+            calls.append(args)
+            if len(calls)==1:
+                raise sqlite3.OperationalError('database is locked')
+            return []
+        def report(event,**kw):
+            events.append(event)
+            if event=='memory_observer_deferred':
+                finished.set()
+        observer=MemoryObserver(path='unused',select=lambda *a:self.fail('No candidates; inference not required'),
+                                available=lambda:True,report=report)
+        with patch('deepthort_local.memory_observer.retrieve',side_effect=retrieve), \
+             patch('deepthort_local.memory_observer.DEFER_RETRY',.01):
+            try:
+                observer.observe(project='p',chat_id='c',original='spec',focus='step',
+                                 phase='implementation',job_id=1)
+                self.assertTrue(finished.wait(3))
+                # The admitted request must retry, even without a durable
+                # duty scan or a new foreground observation.
+                import time
+                deadline=time.monotonic()+5
+                while len(calls)<2 and time.monotonic()<deadline:time.sleep(.01)
+                self.assertEqual(len(calls),2)
+                self.assertEqual(calls[0],calls[1])
+                self.assertNotIn('memory_observer_failed',events)
+            finally:
+                observer.close()
+                if observer._thread:observer._thread.join(3)
+
     def test_async_ranker_receipt_and_scoped_selection(self):
         import json,threading
         rows=[{'id':'N1','kind':'historical_verification','observation':'first','evidence':'a'},

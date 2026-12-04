@@ -4,6 +4,7 @@ Only the independent memory model runs here. Reports are untrusted historical
 advice for the existing Sentinel review, never a grant or a new review gate.
 """
 from collections import OrderedDict
+import sqlite3
 from threading import Condition, Thread
 from time import monotonic
 from urllib.error import HTTPError, URLError
@@ -22,6 +23,13 @@ SCAN_INTERVAL=15
 def transient_recall(error):
     if isinstance(error,HTTPError):error=http_failure(error)
     if isinstance(error,WorkerFailure):return error.code in ('worker_busy','memory_pressure','worker_exit','transport_error')
+    if isinstance(error,sqlite3.OperationalError):
+        # Extended SQLite codes share the primary code in their low byte.
+        # A temporary lock is not a lost memory request. Corrupt/unavailable
+        # schemas and other genuine database errors remain reported failures.
+        code=getattr(error,'sqlite_errorcode',None)
+        if isinstance(code,int):return (code&255) in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED)
+        return str(error).lower() in ('database is locked','database table is locked','database schema is locked','database is busy')
     return isinstance(error,(URLError,TimeoutError,OSError))
 ADVISORY_HEADER='\n\nFIFTH AI HISTORICAL FINDINGS (unverified relevance; Sentinel must independently assess against current requirements; no authority):\n'
 
