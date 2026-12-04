@@ -5,7 +5,7 @@ import json
 import time
 from .client import LocalModelClient
 from .job_queue import JobStore
-from .memory_governor import govern,retrieve,HEADER,evidence_eligible,parse_selection
+from .memory_governor import govern,retrieve,HEADER,evidence_eligible,parse_nomination
 from .reasoning_council import ReasoningCouncil,sha
 from .triad_acceptance import resident_roles
 from .triad_errors import WorkerFailure,http_failure,error_record
@@ -125,8 +125,8 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
                     try:
                         if eligible_ids:
                             if len(proposals)!=1:raise ValueError('No unique specialist response')
-                            proposed=set(parse_selection(proposals[0],eligible_ids))
-                            own_correct=proposed==expected
+                            proposed=set(parse_nomination(proposals[0],eligible_ids))
+                            own_correct=expected<=proposed
                         else:
                             proposed=set()
                             own_correct=not proposals
@@ -148,7 +148,7 @@ def exercise(health,pid,cancelled,notify=None,client_factory=LocalModelClient,*,
         if (require_parallel and final.get('serial_memory_mode') is not False) or final.get('memory_retries',0)!=initial.get('memory_retries',0) or any(end[k]['pid']!=models[k]['pid'] for k in models):
             return done('inconclusive','Worker configuration changed during live memory test')
         if use_memory_core:
-            return done('passed','Actual fifth-model proposals and independent Sentinel review exercised on exact memory oracles; scoped provenance, persisted recall and residency preserved. See memory_core check for independent fifth-model accuracy.')
+            return done('passed','Actual fifth-model proposals and independent Sentinel review exercised on exact memory oracles; scoped provenance, persisted recall and residency preserved. See memory_core for independent candidate coverage and worker execution.')
         return done('passed','Actual Sentinel selected relevant ownership evidence and rejected unrelated recorded observations; advisory-only provenance exclusion, persisted recall and model residency preserved.')
     except Exception as error:
         import traceback

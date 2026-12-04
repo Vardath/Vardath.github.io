@@ -1,6 +1,6 @@
 {
   "schema": "deepthort-latest-test-v1",
-  "id": "installed-operational-diagnostics-v5",
+  "id": "installed-operational-diagnostics-v6",
   "title": "Cobble installed diagnostics: unattended operation and upgrade",
   "checks": [
     "shared_cap",
