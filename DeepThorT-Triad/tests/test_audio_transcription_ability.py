@@ -38,3 +38,26 @@ class TranscriptionTests(unittest.TestCase):
     def test_bad_format_and_bounds(self):
         for raw in (b'bad',audio(.5),audio(121)):
             with self.assertRaises(ValueError):list(t.windows(raw))
+
+    def test_admitted_windows_and_separate_save_survive_review_expiry(self):
+        import time
+        from unittest.mock import Mock,patch
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);src=root/'input.wav';src.write_bytes(audio(60.25))
+            plan,_=t.review(td,'input.wav','result.json','en-AU')
+            clock=Mock(wraps=time);clock.time.return_value=plan['expires_at']+1
+            backend=Backend()
+            with patch.object(t,'time',clock):
+                with self.assertRaises(ValueError):t.transcribe(td,plan,approved=True,backend=backend)
+                self.assertEqual(backend.n,0)
+                clock.time.return_value=plan['expires_at']-1
+                def stage(_):clock.time.return_value=plan['expires_at']+7200
+                result=t.transcribe(td,plan,approved=True,backend=backend,stage=stage)
+                self.assertEqual(backend.n,3)
+                with self.assertRaises(PermissionError):t.save(td,plan,result)
+                t.save(td,plan,result,approved=True)
+                self.assertTrue((root/'result.json').is_file())
+                (root/'result.json').unlink()
+                src.write_bytes(audio(61))
+                with self.assertRaises(ValueError):t.save(td,plan,result,approved=True)
+                self.assertFalse((root/'result.json').exists())
