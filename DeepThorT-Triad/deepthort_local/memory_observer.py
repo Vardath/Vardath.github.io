@@ -10,7 +10,7 @@ from time import monotonic
 from urllib.error import HTTPError, URLError
 from .triad_errors import WorkerFailure,http_failure
 from .memory_governor import (retrieve, evidence_eligible, canonical, parse_selection,
-                              specialist_prompt, MEMORY_SPECIALIST_TOKENS)
+                              specialist_prompt, MEMORY_SPECIALIST_TOKENS, prioritize_retained)
 from .reasoning_council import sha
 
 MAX_PENDING=16
@@ -203,6 +203,7 @@ class MemoryObserver:
                 # existing asynchronous lane, before the original model selection.
                 from .recall_ranking import ranked_candidates
                 eligible,comparison=ranked_candidates(packet['focus'],eligible)
+                eligible=prioritize_retained(eligible,rows)
                 if self._stopped(packet):continue
                 self._emit('memory_observer_rank_comparison',status=comparison,
                            count=len(eligible),binding_sha=sha(canonical(key[0])))

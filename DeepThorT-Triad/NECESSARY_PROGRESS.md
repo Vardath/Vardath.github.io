@@ -223,6 +223,10 @@ U10 begins with separate state/permanent-memory/knowledge.sqlite3 store. Only ex
 
 PR #639 initial run 47275754975 scope/source green; native Windows failed during disposable fixture directory teardown with WinError 32 on knowledge.sqlite3. The test's direct sqlite3.connect context committed the intentional tamper but did not close its connection; all assertions reached teardown. Explicitly close that test connection using contextlib.closing, retain transaction and integrity assertion. No production change or data mutation. Reverify exact candidate before merge and recall integration.
 
+### N10-U10 permanent memory foundation merged; useful-first recall candidate
+
+PR #639 corrected head bbd3f13d113db4b36c077a98dc4c5fcbb3c43481 run 47275940647 scope/source/native Windows green; squash merged cc08178f87b78fcf90c79384dc38c8f00f59a66e exact tree f00f7f404a870acdcbc20985191f2cfb603ad3d7. 307 unrelated source and 25 Windows steps skipped. Owner explicitly clarifies promotion follows actual use plus assessment of usefulness, not relevance or frequency; a valuable first use qualifies. Both Memory roles favor useful folder and check general/older memory for missing relevance. Use existing permanent-memory folder as useful tier. Implement term-indexed archive lookup, exact original scope and unchanged source/group evidence checks; prioritize retained candidates through existing shared retrieval and both rankers, reserve ordinary candidates when present, still search general memory, continue general recall if archive unavailable. Candidate identity and existing Sentinel assessment unchanged. Missing or changed source is withheld until a verified maintenance receipt supports safe archive-only recall. Fixture-seeded archive only: no automatic promotion on relevance selection, actual-use assessment hook next, followed by protected six-month maintenance and verified archive-only recall. No source deletion, no new model, no full-app test. Candidate pending verification.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
@@ -235,7 +239,7 @@ PR #639 initial run 47275754975 scope/source green; native Windows failed during
 | 6 | N10-U06 | Core continuity merged; installed acceptance and U10 retention separate | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |
 | 7 | N10-U07 | Core continuity merged; installed account acceptance outstanding | Existing account refresh and scheduled dispatch recovery, idempotent external work, provider authorization blockers; no unnecessary account rewiring. |
 | 8 | N10-U08 | Core source disposition complete; PR #638 merged | Retained technical limits and installed acceptance documented. |
-| 9 | N10-U10 | In progress — permanent store foundation candidate | Separate permanent-memory store, evidence-based useful-memory promotion, protected active/resumable project context, verified six-month eligible general-memory cleanup, restart-safe scheduling and recovery. No deletion of original user data. |
+| 9 | N10-U10 | In progress — useful-first shared recall candidate | Separate permanent-memory store, evidence-based useful-memory promotion, protected active/resumable project context, verified six-month eligible general-memory cleanup, restart-safe scheduling and recovery. No deletion of original user data. |
 | 10 | N10-U11 | Queued — last implementation change | Rename user-facing application to Cobble after continuity and permanent-memory consolidation; preserve legacy update/installation compatibility, all state, credentials and internal architecture. Then U09. |
 | 11 | N10-U09 | Queued — FINAL preparation | Reconcile exact green main including U10/U11, prepare existing Latest Test and diagnostics for two Memory/Gemma, long-run continuity, memory maintenance and Cobble upgrade. Stop after preparation; owner requests updater separately. |
 
