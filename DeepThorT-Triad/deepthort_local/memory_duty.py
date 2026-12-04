@@ -507,6 +507,52 @@ def _expired_empty_conversation_receipts(db,due,batch):
     return recover
 
 
+
+def _retire_negative_recovery(db,due,batch):
+    """Retire only verified empty-recall recovery copies from earlier cycles.
+
+    Called only after the current sweep has exhausted eligible records.
+    Keep the current cycle's copies until a subsequent sweep reaches this
+    point. Never touch the permanent archive or positive/unknown findings.
+    """
+    import zlib
+    rows=db.execute("""SELECT digest,due,body,records FROM negative_recall_recovery_u10
+        WHERE due<? ORDER BY due,digest LIMIT ?""",(due,batch)).fetchall()
+    for row in rows:
+        try:
+            raw=zlib.decompress(row['body']).decode('utf-8')
+            items=json.loads(raw)
+            if (sha(raw)!=row['digest'] or not isinstance(items,list)
+                or not 1<=len(items)<=64 or row['records']!=len(items)):
+                raise ValueError('Invalid recovery batch identity')
+            for item in items:
+                if set(item)=={'work_id','job_id','request_id','scope','focus','phase',
+                              'outcome','findings','receipt_sha','completed'}:
+                    if item['outcome']!='no_relevant_evidence' or json.loads(item['findings'])!=[]:
+                        raise ValueError('Recovery copy contains nonempty duty evidence')
+                    record={'work_id':item['work_id'],'scope':json.loads(item['scope']),
+                            'focus':item['focus'],'phase':item['phase'],
+                            'outcome':item['outcome'],'findings':[]}
+                elif set(item)=={'work_key','request_id','body','receipt_sha','completed'}:
+                    record=json.loads(item['body'])
+                    if (set(record)!={'key','identity','section_sha','selected'}
+                        or record['key']!=item['work_key']
+                        or record['identity']['id']!=item['request_id'] or record['selected']!=[]):
+                        raise ValueError('Recovery copy contains nonempty conversation evidence')
+                else:
+                    raise ValueError('Unknown recovery record')
+                if sha(canonical(record))!=item['receipt_sha'] or item['completed']>row['due']:
+                    raise ValueError('Recovery receipt mismatch')
+        except (zlib.error,UnicodeError,ValueError,TypeError,KeyError,AttributeError) as exc:
+            raise ValueError('Recovery copy retirement deferred: integrity or classification failed') from exc
+    # Verify the entire bounded batch first; enclosing transaction rolls back
+    # on failure. Only SQLite free-page reuse is implied, not physical shrink.
+    for row in rows:
+        if db.execute('DELETE FROM negative_recall_recovery_u10 WHERE digest=? AND due=?',
+                      (row['digest'],row['due'])).rowcount!=1:
+            raise ValueError('Recovery copy changed during retirement')
+    return len(rows)
+
 def maintain_negative_recall(job_db, *, now, batch=64):
     """Six-calendar-month maintenance of negative derived recall receipts.
 
@@ -581,6 +627,9 @@ def maintain_negative_recall(job_db, *, now, batch=64):
             recover=_expired_empty_conversation_receipts(db,due,batch)
             table='conversation_memory_v66'
         if not recover:
+            retired=_retire_negative_recovery(db,due,batch)
+            if retired:
+                return {'status':'batch','due':due,'removed':0,'recovery_copies_retired':retired}
             next_due=expected(anchor,now,6)
             db.execute('UPDATE negative_recall_maintenance_u10 SET due=? WHERE singleton=1',(next_due,))
             return {'status':'complete','due':next_due,'removed':0}
