@@ -553,6 +553,38 @@ def _retire_negative_recovery(db,due,batch):
             raise ValueError('Recovery copy changed during retirement')
     return len(rows)
 
+
+def _maintenance_pages(db):
+    """Measure SQLite database pages, not filesystem capacity or WAL length."""
+    size=db.execute('PRAGMA main.page_size').fetchone()[0]
+    pages=db.execute('PRAGMA main.page_count').fetchone()[0]
+    free=db.execute('PRAGMA main.freelist_count').fetchone()[0]
+    if type(size) is not int or size<=0 or not 0<=free<=pages:
+        raise ValueError('Invalid SQLite maintenance page accounting')
+    return {'allocated_bytes':pages*size,'reusable_bytes':free*size}
+
+def _maintenance_result(db,before,result):
+    after=_maintenance_pages(db)
+    return dict(result,**after,
+                reusable_bytes_delta=after['reusable_bytes']-before['reusable_bytes'],
+                allocated_bytes_delta=after['allocated_bytes']-before['allocated_bytes'])
+
+def _maintenance_retained(db):
+    # Report remaining records, not an inferred count of valuable memories.
+    # At sweep completion, remaining negatives were protected or ineligible
+    # for this occurrence. Positive findings and pending duties are untouched.
+    duty,negative,positive=db.execute("""SELECT COUNT(*),
+        COUNT(CASE WHEN outcome='no_relevant_evidence' AND findings='[]' THEN 1 END),
+        COUNT(CASE WHEN outcome='findings' THEN 1 END) FROM memory_duties_v47""").fetchone()
+    conversation=0
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_memory_v66'").fetchone():
+        conversation=db.execute('SELECT COUNT(*) FROM conversation_memory_v66').fetchone()[0]
+    pending=db.execute('SELECT COUNT(*) FROM memory_pending_v54').fetchone()[0]
+    recovery=db.execute('SELECT COUNT(*) FROM negative_recall_recovery_u10').fetchone()[0]
+    return {'retained_duty_records':duty,'retained_negative_duty_records':negative,
+            'retained_positive_duty_records':positive,'retained_conversation_records':conversation,
+            'protected_pending_duties':pending,'retained_recovery_batches':recovery}
+
 def maintain_negative_recall(job_db, *, now, batch=64):
     """Six-calendar-month maintenance of negative derived recall receipts.
 
@@ -589,6 +621,11 @@ def maintain_negative_recall(job_db, *, now, batch=64):
                    (now,expected(now,now,6)))
         anchor,due=db.execute('SELECT anchor,due FROM negative_recall_maintenance_u10 WHERE singleton=1').fetchone()
         if now<due:return {'status':'not_due','due':due,'removed':0}
+        # Recovery copies and SQLite journal writes need genuine free space.
+        # Reuse the existing state reserve; no new cap or cleanup authority.
+        from .disk_gate import require_storage
+        require_storage(job_db.parent,temp=job_db.parent)
+        before=_maintenance_pages(db)
         # Failed jobs and requests may be retried; unknown states are protected.
         rows=db.execute("""SELECT m.*,j.project AS owner_project,j.chat_id AS owner_chat,
             j.prompt AS job_prompt,j.approval_key AS job_approval,c.prompt AS request_prompt
@@ -629,10 +666,10 @@ def maintain_negative_recall(job_db, *, now, batch=64):
         if not recover:
             retired=_retire_negative_recovery(db,due,batch)
             if retired:
-                return {'status':'batch','due':due,'removed':0,'recovery_copies_retired':retired}
+                return _maintenance_result(db,before,{'status':'batch','due':due,'removed':0,'recovery_copies_retired':retired})
             next_due=expected(anchor,now,6)
             db.execute('UPDATE negative_recall_maintenance_u10 SET due=? WHERE singleton=1',(next_due,))
-            return {'status':'complete','due':next_due,'removed':0}
+            return _maintenance_result(db,before,dict(status='complete',due=next_due,removed=0,**_maintenance_retained(db)))
         encoded=canonical(recover);digest=sha(encoded)
         compressed=zlib.compress(encoded.encode('utf-8'))
         db.execute('INSERT OR IGNORE INTO negative_recall_recovery_u10 VALUES(?,?,?,?)',
@@ -644,6 +681,6 @@ def maintain_negative_recall(job_db, *, now, batch=64):
             if db.execute('DELETE FROM '+table+' WHERE '+('work_id' if table=='memory_duties_v47' else 'work_key')+'=? AND receipt_sha=?',
                           (item['work_id' if table=='memory_duties_v47' else 'work_key'],item['receipt_sha'])).rowcount!=1:
                 raise ValueError('Negative recall changed during maintenance')
-        return {'status':'batch','due':due,'removed':len(recover),
+        return _maintenance_result(db,before,{'status':'batch','due':due,'removed':len(recover),
                 'recovery_sha':digest,'logical_bytes_removed':len(encoded.encode('utf-8')),
-                'recovery_bytes':len(compressed)}
+                'recovery_bytes':len(compressed)})
