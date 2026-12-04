@@ -179,6 +179,10 @@ PR #630 exact head 69c25aaaa848a858c2efd8805ac6c50c270234fe run 47253423213 scop
 
 PR #631 exact head 590be72d794685190d3d3cb4dcf2fa25894c70f0 run 47253856111 scope/source/native Windows green; squash merged 4c849f1bf0178e2da9590ff7ccc10e614871bb73 tree d7956d249c275957f71053fb2ca694afb6c2ae39. 307 unrelated source and 25 Windows steps skipped. Existing general approved-test evidence, capability workflow verification and blocked-workflow recovery refused or ignored logs above 4/8 MB. Replace whole-log allocation/size rejection with stable regular-file SHA-256 streaming in 1 MiB blocks, retain exact digest and bounded 1800-byte diagnostic tail; reject changes during read. No authority or acceptance expansion, no typed parser change. Focused regression covers >8 MB verified and failed output, bounded reading and tampered evidence. Tool-learning typed output interpretation still bounded; review only genuine production-path impediments. Candidate pending verification.
 
+### N10-U08 streamed evidence verification correction
+
+PR #632 run 47254414459 scope green; source and native Windows failed the same new test at line 167: after tampering, the existing capability library correctly excludes invalidated verified procedures entirely, rather than returning a downgraded row. Correct assertion to require an empty result. Earlier large-log verification and exact hash assertions passed before the failed assertion. Production integrity checks unchanged. Reverify affected component scope; no later implementation until exact green merge.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |

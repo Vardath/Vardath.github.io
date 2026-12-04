@@ -164,7 +164,7 @@ class CapabilityLibraryV22(unittest.TestCase):
         self.assertEqual(self.lib.procedures()[0]['status'],'verified_workflow')
         with log.open('r+b') as stream:stream.write(b'y')
         self.assertEqual(index.current(self.project),[])
-        self.assertNotEqual(self.lib.procedures()[0]['status'],'verified_workflow')
+        self.assertEqual(self.lib.procedures(),[])
 
     def test_no_injection_of_unverified_or_pretend_workflow(self):
         self.assertTrue(is_manifest('project.godot'))
