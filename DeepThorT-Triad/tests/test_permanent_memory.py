@@ -114,3 +114,57 @@ class PermanentMemoryTests(unittest.TestCase):
             recalled=retrieve(jobs.path,project=project,chat_id='chat',original=original,focus='docking clearance',job_id=job)
             self.assertEqual(recalled.preferred_ids,{entry['id']})
             self.assertEqual(assess_review_use(jobs.path,council,None,**dict(args,chat_id='other')),0)
+
+
+    def test_six_month_negative_recall_maintenance_preserves_active_and_findings(self):
+        from deepthort_local.memory_duty import MemoryDuty,maintain_negative_recall
+        from deepthort_local.intelligence_calendar import expected
+        import zlib
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            jobs=JobStore(root/'jobs.sqlite3')
+            duties=MemoryDuty(jobs.path,lambda job:None)
+            anchor=1796083200
+            due=expected(anchor,anchor,6)
+            # Minimal exact persisted request schema; no UI or model startup.
+            with closing(sqlite3.connect(root/'conversations.sqlite3')) as c,c:
+                c.executescript("""CREATE TABLE conversation_requests(id INTEGER PRIMARY KEY,
+                    project TEXT,chat_id TEXT,prompt TEXT,state TEXT);
+                    CREATE TABLE project_drafts(project TEXT,state TEXT);
+                    CREATE TABLE scheduled_conversations_v1(project TEXT,state TEXT);""")
+                for n,name in enumerate(('finished','active','scheduled'),1):
+                    c.execute('INSERT INTO conversation_requests VALUES(?,?,?,?,?)',
+                              (n,name,'chat','original','responded'))
+                c.execute("INSERT INTO scheduled_conversations_v1 VALUES('scheduled','scheduled')")
+            ids=[]
+            for name in ('finished','active','scheduled'):
+                job=jobs.submit(name,'chat','plan','original');ids.append(job)
+                with jobs._conn() as db:
+                    db.execute("UPDATE jobs SET approval_key=?,state=? WHERE id=?",
+                               ('draft:'+str(job),'paused' if name=='active' else 'complete',job))
+            with closing(sqlite3.connect(duties.path)) as db,db:
+                for n,(job,name) in enumerate(zip(ids,('finished','active','scheduled')),1):
+                    scope=dict(project=name,chat_id='chat',job_id=job,request_id=n,
+                               spec_sha=sha('original'),job_sha=sha('original'),approval_key='draft:'+str(job))
+                    for outcome in ('no_relevant_evidence','findings'):
+                        work=sha(name+outcome)
+                        findings=[] if outcome=='no_relevant_evidence' else [{'id':'N1'}]
+                        record=dict(work_id=work,scope=scope,focus='historical',phase='anticipatory_recall',
+                                    outcome=outcome,findings=findings)
+                        db.execute('INSERT INTO memory_duties_v47 VALUES(?,?,?,?,?,?,?,?,?,?)',
+                                   (work,job,n,canonical(scope),'historical','anticipatory_recall',
+                                    outcome,canonical(findings),sha(canonical(record)),anchor))
+            self.assertEqual(maintain_negative_recall(jobs.path,now=anchor)['due'],due)
+            self.assertEqual(maintain_negative_recall(jobs.path,now=due-1)['status'],'not_due')
+            result=maintain_negative_recall(jobs.path,now=due,batch=1)
+            self.assertEqual(result['removed'],1)
+            # A reopened call completes the same occurrence, not a second wipe.
+            self.assertEqual(maintain_negative_recall(jobs.path,now=due)['status'],'complete')
+            self.assertEqual(maintain_negative_recall(jobs.path,now=due)['status'],'not_due')
+            with closing(sqlite3.connect(duties.path)) as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_duties_v47').fetchone()[0],5)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM memory_duties_v47 WHERE outcome='findings'").fetchone()[0],3)
+                body=db.execute('SELECT body FROM negative_recall_recovery_u10').fetchone()[0]
+                recovered=zlib.decompress(body).decode('utf-8')
+                self.assertEqual(sha(recovered),result['recovery_sha'])
+                self.assertEqual(json.loads(recovered)[0]['job_id'],ids[0])

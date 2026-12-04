@@ -439,3 +439,92 @@ def inspection_records(path,project,limit=80):
                 if len(result)>=limit:break
             except (ValueError,TypeError,AttributeError):continue
     return result
+
+
+def maintain_negative_recall(job_db, *, now, batch=64):
+    """Six-calendar-month maintenance of *negative derived* duty receipts only.
+
+    Keep findings, original notes, all project history, pending duties, and
+    anything in an active or potentially resumable project. One transaction
+    owns both removal and its verified compressed recovery copy. No physical
+    disk-space claim is made: SQLite can reuse freed pages. The caller must
+    defer on contention and must not invoke this from the foreground.
+    """
+    import zlib
+    from .intelligence_calendar import expected
+    if type(now) is not int or now < 0 or type(batch) is not int or not 1 <= batch <= 64:
+        raise ValueError('Invalid memory maintenance clock or batch')
+    job_db=Path(job_db).resolve(strict=True)
+    duty=job_db.parent/'memory-duty.sqlite3'
+    conv=job_db.parent/'conversations.sqlite3'
+    # Missing databases are not permission to classify anything as inactive.
+    if not duty.is_file() or not conv.is_file():
+        return {'status':'deferred','removed':0}
+    with closing(sqlite3.connect(duty.as_uri()+'?mode=rw',uri=True,timeout=.05)) as db,db:
+        db.row_factory=sqlite3.Row
+        db.execute('ATTACH DATABASE ? AS jobs_db',(job_db.as_uri()+'?mode=rw',))
+        db.execute('ATTACH DATABASE ? AS conv_db',(conv.as_uri()+'?mode=rw',))
+        # Only the duty database is written. Reserve the attached databases
+        # too, so a project cannot change state between selection and removal.
+        db.execute('BEGIN IMMEDIATE')
+        db.execute("""CREATE TABLE IF NOT EXISTS negative_recall_maintenance_u10(
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+            anchor INTEGER NOT NULL,due INTEGER NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS negative_recall_recovery_u10(
+            digest TEXT PRIMARY KEY,due INTEGER NOT NULL,
+            body BLOB NOT NULL,records INTEGER NOT NULL)""")
+        db.execute('INSERT OR IGNORE INTO negative_recall_maintenance_u10 VALUES(1,?,?)',
+                   (now,expected(now,now,6)))
+        anchor,due=db.execute('SELECT anchor,due FROM negative_recall_maintenance_u10 WHERE singleton=1').fetchone()
+        if now<due:return {'status':'not_due','due':due,'removed':0}
+        # Failed jobs and requests may be retried; unknown states are protected.
+        rows=db.execute("""SELECT m.*,j.project AS owner_project,j.chat_id AS owner_chat,
+            j.prompt AS job_prompt,j.approval_key AS job_approval,c.prompt AS request_prompt
+            FROM memory_duties_v47 m JOIN jobs_db.jobs j ON j.id=m.job_id
+            JOIN conv_db.conversation_requests c ON c.id=m.request_id
+            WHERE m.completed<=? AND m.outcome='no_relevant_evidence' AND m.findings='[]'
+            AND j.state IN ('complete','responded','cancelled')
+            AND c.state='responded' AND c.project=j.project AND c.chat_id=j.chat_id
+            AND NOT EXISTS(SELECT 1 FROM jobs_db.jobs a WHERE a.project=j.project
+                AND a.state NOT IN ('complete','responded','cancelled'))
+            AND NOT EXISTS(SELECT 1 FROM conv_db.conversation_requests a WHERE a.project=j.project
+                AND a.state NOT IN ('responded','cancelled'))
+            AND NOT EXISTS(SELECT 1 FROM conv_db.project_drafts a WHERE a.project=j.project AND a.state='draft')
+            AND NOT EXISTS(SELECT 1 FROM conv_db.scheduled_conversations_v1 a
+                WHERE a.project=j.project AND a.state='scheduled')
+            AND NOT EXISTS(SELECT 1 FROM memory_pending_v54 a WHERE a.job_id=j.id)
+            ORDER BY m.completed,m.work_id LIMIT ?""",(due,batch)).fetchall()
+        recover=[]
+        for row in rows:
+            item=dict(row)
+            project=item.pop('owner_project');chat=item.pop('owner_chat')
+            job_prompt=item.pop('job_prompt');approval=item.pop('job_approval')
+            request_prompt=item.pop('request_prompt')
+            scope=json.loads(item['scope'])
+            if scope!={'project':project,'chat_id':chat,'job_id':item['job_id'],
+                       'request_id':item['request_id'],'spec_sha':sha(request_prompt),
+                       'approval_key':approval,'job_sha':sha(job_prompt)} or not approval:
+                raise ValueError('Negative recall scope changed; maintenance deferred')
+            record={'work_id':item['work_id'],'scope':scope,'focus':item['focus'],
+                    'phase':item['phase'],'outcome':item['outcome'],'findings':[]}
+            if item['receipt_sha']!=sha(canonical(record)):
+                raise ValueError('Negative recall receipt changed; maintenance deferred')
+            recover.append(item)
+        if not recover:
+            next_due=expected(anchor,now,6)
+            db.execute('UPDATE negative_recall_maintenance_u10 SET due=? WHERE singleton=1',(next_due,))
+            return {'status':'complete','due':next_due,'removed':0}
+        encoded=canonical(recover);digest=sha(encoded)
+        compressed=zlib.compress(encoded.encode('utf-8'))
+        db.execute('INSERT OR IGNORE INTO negative_recall_recovery_u10 VALUES(?,?,?,?)',
+                   (digest,due,compressed,len(recover)))
+        saved=db.execute('SELECT body,records FROM negative_recall_recovery_u10 WHERE digest=?',(digest,)).fetchone()
+        if saved['records']!=len(recover) or zlib.decompress(saved['body']).decode('utf-8')!=encoded:
+            raise ValueError('Negative recall recovery copy failed integrity check')
+        for item in recover:
+            if db.execute('DELETE FROM memory_duties_v47 WHERE work_id=? AND receipt_sha=?',
+                          (item['work_id'],item['receipt_sha'])).rowcount!=1:
+                raise ValueError('Negative recall changed during maintenance')
+        return {'status':'batch','due':due,'removed':len(recover),
+                'recovery_sha':digest,'logical_bytes_removed':len(encoded.encode('utf-8')),
+                'recovery_bytes':len(compressed)}
