@@ -4327,7 +4327,7 @@ class DeepThorTDesktop(tk.Tk):
                     count=assess_review_use(self.jobs.path,council,advisor or self.client,
                         project=project,chat_id=chat,original=original,session=session,focus=focus,
                         memory=supplied,chunk=chunk,answer=answer,review_identity=identity,
-                        portion=portion,cancelled=cancelled)
+                        portion=portion,cancelled=cancelled,job_id=memory_job['id'] if memory_job else 0)
                     if count:record(STATE,'memory','useful_memory_retained',count=count)
                 except Exception as error:
                     record(STATE,'memory','useful_memory_assessment_deferred',level='WARNING',
