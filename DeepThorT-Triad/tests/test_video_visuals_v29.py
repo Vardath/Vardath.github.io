@@ -29,6 +29,27 @@ class VisualTests(unittest.TestCase):
             self.assertFalse(admit.call_args.kwargs['wait'])
             self.assertEqual(admit.call_args.kwargs['reserve'],vv.MEMORY_LIMIT)
 
+    def test_default_image_supervisor_has_no_wall_deadline(self):
+        from unittest.mock import Mock,patch
+        from pathlib import Path
+        from deepthort_local import video_visuals as vv
+        from deepthort_local.unattended_work import ActivityWatch
+        now=[0]
+        child=Mock(side_effect=[True]*5+[False])
+        child.activity.side_effect=lambda:(now[0],0)
+        child.code.return_value=0
+        clock=lambda:now[0]
+        def sleep(_):now[0]+=900
+        with patch.object(vv,'await_media_headroom'), \
+             patch('deepthort_local.triad_job.child_server') as supervisor, \
+             patch.object(vv.time,'monotonic',clock), \
+             patch.object(vv.time,'sleep',sleep), \
+             patch('deepthort_local.unattended_work.ActivityWatch',side_effect=lambda alive:ActivityWatch(alive,clock=clock)):
+            supervisor.return_value.__enter__.return_value=(123,child)
+            vv.supervised(['fixture'],Path('.'))
+            self.assertGreater(now[0],600)
+            child.code.assert_called_once()
+
     def test_interrupted_visual_resume_and_exclusive_manifest_publication(self):
         import tempfile
         from pathlib import Path
