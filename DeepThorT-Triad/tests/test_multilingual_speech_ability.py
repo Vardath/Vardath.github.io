@@ -41,3 +41,27 @@ class MultiTests(unittest.TestCase):
         for bad in (dict(SPEC,pause_ms=3000),{'segments':[dict(SPEC['segments'][0],culture='en')],'pause_ms':0}):
             with self.assertRaises(ValueError):m.checked(bad)
         with self.assertRaises(ValueError):m.select([EN,dict(FR,name=EN['name'])],SPEC)
+
+    def test_admitted_render_survives_review_expiry(self):
+        import time
+        from unittest.mock import Mock,patch
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);source=root/'spec.json';source.write_text(json.dumps(SPEC),encoding='utf-8')
+            plan,_=m.review(td,'spec.json','out.wav',[EN,FR])
+            clock=Mock(wraps=time);clock.time.return_value=plan['expires_at']+1
+            with patch.object(m,'time',clock):
+                with self.assertRaises(ValueError):m.render(td,plan,approved=True,backend=Backend())
+                clock.time.return_value=plan['expires_at']-1
+                def stage(_):clock.time.return_value=plan['expires_at']+7200
+                backend=Backend()
+                m.render(td,plan,approved=True,backend=backend,stage=stage)
+                self.assertEqual(len(backend.calls),3)
+            self.assertTrue((root/'out.wav').is_file())
+            (root/'out.wav').unlink()
+            clock.time.return_value=plan['expires_at']-1
+            def change(_):
+                clock.time.return_value=plan['expires_at']+7200
+                source.write_text('{}',encoding='utf-8')
+            with patch.object(m,'time',clock):
+                with self.assertRaises(ValueError):m.render(td,plan,approved=True,backend=Backend(),stage=change)
+            self.assertFalse((root/'out.wav').exists())

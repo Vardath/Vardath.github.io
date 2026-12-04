@@ -45,9 +45,10 @@ def review(root,source,output,voices,exclude=()):
     return {'schema':'janus-dialogue-v1','root':str(root),'source':source,'output':output,'exclude':exclude,
             'guard':pin,'voices':select(voices,speech_spec(spec)),'expires_at':int(time.time())+1800},spec
 
-def validate(root,plan):
+def validate(root,plan,*,admitted_at=None):
+    now=time.time() if admitted_at is None else admitted_at
     root=Path(root).resolve(strict=True)
-    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','exclude','guard','voices','expires_at'} or plan['schema']!='janus-dialogue-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800:
+    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','exclude','guard','voices','expires_at'} or plan['schema']!='janus-dialogue-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not now<plan['expires_at']<=now+1800:
         raise ValueError('Invalid dialogue approval')
     src=guard.path_for(root,plan['source'],plan['exclude'],{'.json'},exists=True)
     dst=guard.path_for(root,plan['output'],plan['exclude'],{'.zip'},exists=False)
@@ -60,8 +61,8 @@ def validate(root,plan):
 
 def render(root,plan,cancelled=None,*,approved=False,backend=None,stage=None):
     if approved is not True:raise PermissionError('Explicit dialogue approval required')
-    check_cancel(cancelled);spec,dst=validate(root,plan)
-    audio,timings,frames=synthesize_segments(speech_spec(spec),plan['voices'],backend or WindowsSpeech(),cancelled,stage,lambda:validate(root,plan))
+    check_cancel(cancelled);admitted_at=time.time();spec,dst=validate(root,plan,admitted_at=admitted_at)
+    audio,timings,frames=synthesize_segments(speech_spec(spec),plan['voices'],backend or WindowsSpeech(),cancelled,stage,lambda:validate(root,plan,admitted_at=admitted_at))
     rows=[{**timing,'speaker':turn['speaker'],'text':turn['text']} for timing,turn in zip(timings,spec['turns'])]
     manifest={'schema':'janus-dialogue-result-v1','title':spec['title'],'description':spec['description'],
               'source_sha256':plan['guard']['expected'],'audio_sha256':hashlib.sha256(audio).hexdigest(),'duration_seconds':round(frames/RATE,6),
@@ -76,7 +77,7 @@ def render(root,plan,cancelled=None,*,approved=False,backend=None,stage=None):
     with zipfile.ZipFile(io.BytesIO(payload)) as z:
         if set(z.namelist())!=set(files) or any(z.read(name)!=data for name,data in files.items()):raise ValueError('Dialogue bundle verification failed')
     def revalidate():
-        check_cancel(cancelled);validate(root,plan)
+        check_cancel(cancelled);validate(root,plan,admitted_at=admitted_at)
     digest=guard.publish(payload,dst,revalidate)
     return {'status':'dialogue_bundle_published','output':plan['output'],'sha256':digest,'duration_seconds':manifest['duration_seconds'],
             'turns':len(rows),'files':list(files),'script_supplied':True,'listening_verified':False,'published_online':False}

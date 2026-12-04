@@ -42,9 +42,10 @@ def review(root,source,output,voices,exclude=()):
     return {'schema':'janus-audiobook-v1','root':str(root),'source':source,'output':output,'exclude':exclude,'guard':pin,
             'voice':voice_selection(voices,spec),'expires_at':int(time.time())+1800},spec
 
-def validate(root,plan):
+def validate(root,plan,*,admitted_at=None):
+    now=time.time() if admitted_at is None else admitted_at
     root=Path(root).resolve(strict=True)
-    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','exclude','guard','voice','expires_at'} or plan['schema']!='janus-audiobook-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800:
+    if not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','exclude','guard','voice','expires_at'} or plan['schema']!='janus-audiobook-v1' or plan['root']!=str(root) or exclusions(plan['exclude'])!=plan['exclude'] or type(plan['expires_at']) is not int or not now<plan['expires_at']<=now+1800:
         raise ValueError('Invalid audiobook review')
     src=guard.path_for(root,plan['source'],plan['exclude'],{'.json'},exists=True)
     dst=guard.path_for(root,plan['output'],plan['exclude'],{'.zip'},exists=False)
@@ -55,13 +56,13 @@ def validate(root,plan):
 
 def render(root,plan,cancelled=None,*,approved=False,backend=None,stage=None):
     if approved is not True:raise PermissionError('Explicit audiobook approval required')
-    check_cancel(cancelled);spec,dst=validate(root,plan)
+    check_cancel(cancelled);admitted_at=time.time();spec,dst=validate(root,plan,admitted_at=admitted_at)
     backend=backend or WindowsSpeech();files={};rows=[];frames=0;completed=0
     for i,chapter in enumerate(spec['chapters'],1):
-        check_cancel(cancelled);validate(root,plan)
+        check_cancel(cancelled);validate(root,plan,admitted_at=admitted_at)
         count=len(chapter['passages'])
         payload,timing,n=synthesize_segments(speech_spec(spec,chapter),[plan['voice']]*count,backend,cancelled,
-                                              (lambda j:stage(completed+j)) if stage else None,lambda:validate(root,plan))
+                                              (lambda j:stage(completed+j)) if stage else None,lambda:validate(root,plan,admitted_at=admitted_at))
         if frames+n>RATE*MAX_SECONDS:raise ValueError('Combined short audiobook exceeds duration bound')
         name=f'chapter-{i:02d}.wav';files[name]=payload
         rows.append({'chapter':i,'title':chapter['title'],'file':name,'start_seconds':round(frames/RATE,6),'duration_seconds':round(n/RATE,6),
@@ -81,7 +82,7 @@ def render(root,plan,cancelled=None,*,approved=False,backend=None,stage=None):
     with zipfile.ZipFile(io.BytesIO(payload)) as z:
         if set(z.namelist())!=set(files) or any(z.read(k)!=v for k,v in files.items()):raise ValueError('Audiobook bundle verification failed')
     def revalidate():
-        check_cancel(cancelled);validate(root,plan)
+        check_cancel(cancelled);validate(root,plan,admitted_at=admitted_at)
     digest=guard.publish(payload,dst,revalidate)
     return {'status':'audiobook_bundle_published','output':plan['output'],'sha256':digest,'chapters':len(rows),
             'duration_seconds':manifest['duration_seconds'],'files':list(files),'listening_verified':False,'published_online':False}
