@@ -37,7 +37,7 @@ def inspect(path):
     if not 1<=w<=1920 or not 1<=h<=1920:raise ValueError('Normalized image dimensions exceed bounds')
     return {'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'width':w,'height':h}
 
-def supervised(command,folder,*,cancelled=None,memory_limit=MEMORY_LIMIT,seconds=600,
+def supervised(command,folder,*,cancelled=None,memory_limit=MEMORY_LIMIT,seconds=None,
                wait_for_resources=False,notify=None):
     from .triad_job import child_server
     reserve=memory_limit if memory_limit else 2*1024**3
