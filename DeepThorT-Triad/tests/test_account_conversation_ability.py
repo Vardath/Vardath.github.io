@@ -40,4 +40,27 @@ class AccountConversationTests(unittest.TestCase):
         invoke(ui,'show_drive_storage',brief,request_id=17)
         ui._show_drive_storage.assert_called_once_with(brief=brief)
 
+    def test_oauth_worker_result_queued_at_exit_is_not_dropped(self):
+        from queue import Queue
+        from deepthort_local.github_oauth_dialog import _worker_messages
+        messages=Queue()
+        worker=Mock()
+        def finish():
+            messages.put(('session','verified fixture'))
+            return False
+        worker.is_alive.side_effect=finish
+        self.assertEqual(_worker_messages(worker,messages),(True,[('session','verified fixture')]))
+
+    def test_github_chat_reports_connection_failure_instead_of_generic_fallback(self):
+        self.assertEqual(resolve('List my GitHub repositories')['id'],'show_github_account')
+        self.assertIsNone(resolve('Do not list my GitHub repositories'))
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from deepthort_local.github_account_dialog import show
+        app=SimpleNamespace(_project_key=lambda:'fixture',current_chat='chat')
+        with patch('deepthort_local.github_oauth_dialog.show') as connect:
+            response=show(app,brief='Access my GitHub account')
+        connect.assert_called_once_with(app,for_access=True)
+        self.assertIn('No repository request was sent',response.text)
+
 if __name__=='__main__':unittest.main()

@@ -77,6 +77,20 @@ def acceptance_probe(root=ROOT,*,run=None,cancelled=lambda:False):
         labels=re.findall(r'(?m)^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning))(?=[:\s]|$)',tail)
         detail='Intelligence library smoke failed: exit '+str(exc.returncode)
         if labels:detail+='; exception '+labels[-1][:100]
+        # Fixed smoke fixture labels only; do not export subprocess output,
+        # package paths, command lines or configuration values.
+        known_failures={
+            'GEPA did not exercise candidate improvement':'GEPA candidate improvement',
+            'Z3 exact contradiction probe failed':'Z3 contradiction',
+            'Z3 exact feasible precedence probe failed':'Z3 precedence',
+            'Invalid logic grammar accepted':'logic grammar rejection',
+        }
+        failure=next((label for message,label in known_failures.items()
+                      if ('RuntimeError: '+message) in tail.splitlines()),None)
+        if failure:detail+='; failed fixture: '+failure
+        else:
+            frames=re.findall(r'(?m)^\s+File "[^"\r\n]*[\\/]intelligence_library_probe\.py", line (\d{1,5}), in [A-Za-z_][A-Za-z_0-9]*$',tail)
+            if frames:detail+='; smoke probe line '+frames[-1]
         return {'status':'failed','detail':detail}
     except (OSError,subprocess.SubprocessError) as exc:
         return {'status':'failed','detail':'Intelligence library smoke failed: '+type(exc).__name__}
