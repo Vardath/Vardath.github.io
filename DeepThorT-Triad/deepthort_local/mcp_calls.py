@@ -14,7 +14,6 @@ from .tool_workflows import digest
 from .structured_source import strict_json
 
 MAX_ARGS=8192
-MAX_RECEIPTS=2000
 SCALARS={'string','boolean','integer','number','null'}
 ANNOTATIONS={'description','title','default','examples','$schema'}
 def validate_args(schema,args):
@@ -121,8 +120,6 @@ class MCPCalls:
             raise ValueError('Task or specification changed during verification')
         with self.janus.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            if db.execute('SELECT count(*) FROM local_mcp_calls WHERE project=?',(proposal['project'],)).fetchone()[0]>=MAX_RECEIPTS:
-                raise ValueError('MCP receipt quota reached')
             if task is not None and db.execute('SELECT 1 FROM local_mcp_calls WHERE task_nonce=?',(task['nonce'],)).fetchone():
                 raise ValueError('This reviewed MCP operation has already been dispatched; inspect receipt')
             binding=(None,)*5 if task is None else (task['job_id'],task['spec_sha'],task['chat_id'],task['nonce'],task['review_sha'])

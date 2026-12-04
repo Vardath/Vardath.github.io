@@ -308,6 +308,9 @@ UNATTENDED_TESTS=frozenset({'test_unattended_long_video.py','test_video_render_v
     'test_application_workflow_v27.py','test_triad_inference_recovery.py',
     'test_workflow_doctrine_v38.py','test_creative_core_v34.py','test_local_speech_v28.py'})
 MAPPING[ROOT+'deepthort_local/unattended_work.py']=UNATTENDED_TESTS
+MAPPING[ROOT+'deepthort_local/local_mcp.py']=frozenset({'test_local_mcp_v17.py','test_mcp_calls_v18.py','test_task_mcp_v19.py','test_mcp_stdio_v20.py','test_remote_mcp_ability.py'})
+MAPPING[ROOT+'deepthort_local/mcp_calls.py']=frozenset({'test_mcp_calls_v18.py','test_task_mcp_v19.py'})
+MAPPING[ROOT+'deepthort_local/mcp_calls_probe.py']=frozenset({'test_mcp_calls_v18.py'})
 MAPPING[ROOT+'deepthort_local/speech_to_text.py']=frozenset({'test_speech_to_text_ability.py','test_audio_transcription_ability.py'})
 MAPPING[ROOT+'deepthort_local/audio_transcription.py']=frozenset({'test_audio_transcription_ability.py'})
 MAPPING[ROOT+'deepthort_local/multilingual_speech.py']=frozenset({'test_multilingual_speech_ability.py','test_audiobook_generation_ability.py','test_podcast_generation_ability.py','test_dialogue_generation_ability.py'})

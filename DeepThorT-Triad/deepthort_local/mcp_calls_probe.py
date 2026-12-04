@@ -2,13 +2,14 @@
 import json
 import tempfile
 import threading
+import time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from .janus_engine import JanusStore
 from .mcp_calls import MCPCalls
 from .tool_workflows import digest
 
-def exercise():
+def exercise(*,long_call=False):
     calls=[];schema={'type':'object','properties':{'count':{'type':'integer','minimum':1,'maximum':3}},'required':['count']}
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
@@ -22,6 +23,7 @@ def exercise():
             elif method=='tools/list':result={'tools':[{'name':'inspect','inputSchema':schema}]}
             elif method=='tools/call':
                 calls.append(msg['params'])
+                if long_call:time.sleep(3.2)
                 result={'content':[{'type':'text','text':'synthetic result'}],'isError':False}
             else:self.send_error(405);return
             data=json.dumps({'jsonrpc':'2.0','id':msg['id'],'result':result}).encode()
@@ -43,13 +45,23 @@ def exercise():
             try:service.call(wrong,expected_sha=digest(wrong),user_approved=True)
             except ValueError:pass
             else:raise ValueError('Invalid type accepted')
+            if long_call:
+                # Receipts remain durable; a project must not become unusable
+                # simply because it has completed many prior calls.
+                with service.janus.connect() as db:
+                    db.executemany("""INSERT INTO local_mcp_calls(project,endpoint,tool,schema_sha,args_sha,state,created)
+                        VALUES(?,?,?,?,?,'response_received',?)""",[(str(project.resolve()),url,'inspect','old','old',time.time())]*2001)
             result=service.call(proposal,expected_sha=digest(proposal),user_approved=True)
             if calls!=[{'name':'inspect','arguments':{'count':2}}] or result['state']!='response_received':
                 raise ValueError('Unexpected invocation')
             reopened=MCPCalls(JanusStore(root/'janus.db'))
             history=reopened.history(project)
-            if len(history)!=1 or history[0]['result_sha']!=result['result_sha'] or reopened.history(other):
+            if len(history)!=(30 if long_call else 1) or history[0]['result_sha']!=result['result_sha'] or reopened.history(other):
                 raise ValueError('Receipt persistence or project scope failed')
+            if long_call:
+                with reopened.janus.connect() as db:
+                    if db.execute('SELECT count(*) FROM local_mcp_calls WHERE project=?',(str(project.resolve()),)).fetchone()[0]!=2002:
+                        raise ValueError('Historical receipts lost')
             schema['properties']['count']['maximum']=4
             try:service.call(proposal,expected_sha=digest(proposal),user_approved=True)
             except ValueError:pass
