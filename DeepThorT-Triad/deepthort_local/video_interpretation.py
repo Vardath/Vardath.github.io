@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from deepthort_local import typed_project_tool as guard
 from deepthort_local.action_guards import snapshot_file,verify_guards
@@ -40,25 +41,44 @@ def runtime(root):
         raise ValueError('Project-local runtime refused')
     return [*installed(root),snapshot_file(node,kind='stat'),snapshot_file(script)]
 
-def validate(root,plan):
+def validate(root,plan,*,admitted_at=None):
     if not isinstance(plan,dict) or not isinstance(plan.get('guards'),list) or len(plan['guards'])!=6:
         raise ValueError('Missing exact video and runtime guards')
     s,dst,src=guard.validate(root,dict(plan,guards=plan['guards'][:2]),schema=SCHEMA,
-        checked=checked,output_suffix='.json',extra=EXTRA)
+        checked=checked,output_suffix='.json',extra=EXTRA,admitted_at=admitted_at)
     if plan['guards'][2:]!=runtime(root):raise ValueError('Reviewed runtime changed')
     return s,dst,src
 
 def captions(paths,tools):
     verify_guards(tools)
     node,script=(g['path'] for g in tools[-2:])
-    opts={'creationflags':subprocess.CREATE_NO_WINDOW} if sys.platform=='win32' else {}
-    r=subprocess.run([node,script,*map(str,paths)],cwd=str(ROOT),stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=900,check=False,**opts)
-    if r.returncode or len(r.stdout)>65536 or len(r.stderr)>1024*1024:
-        raise ValueError('Offline vision engine failed; inspect model installation and resource headroom')
+    command=[node,script,*map(str,paths)]
+    with tempfile.TemporaryDirectory(prefix='caption-log-',dir=Path(paths[0]).parent) as tmp:
+        log=Path(tmp)/'caption.log'
+        if sys.platform=='win32':
+            from deepthort_local.triad_job import child_server
+            from deepthort_local.unattended_work import ActivityWatch
+            with child_server(command,ROOT,log,memory_limit=None) as (_,alive):
+                watch=ActivityWatch(alive)
+                while alive():
+                    watch.check('Offline video caption inference')
+                    require_storage(log.parent)
+                    time.sleep(.15)
+                code=alive.code()
+        else:
+            # Retain non-Windows fallback; no inherited wall-clock limit.
+            with log.open('wb') as stream:
+                code=subprocess.run(command,cwd=str(ROOT),stdin=subprocess.DEVNULL,
+                    stdout=stream,stderr=subprocess.STDOUT,check=False).returncode
+        if code or not log.is_file() or log.stat().st_size>1024*1024+65536:
+            raise ValueError('Offline vision engine failed; inspect model installation and resource headroom')
+        # The native cleanup job combines diagnostics and typed stdout.
+        # Bound parsing and never admit untyped output as a caption.
+        raw=guard.read_bound(log,1024*1024+65536)
     result=[]
-    for line in r.stdout.decode('utf-8',errors='strict').splitlines():
+    for line in raw.decode('utf-8',errors='replace').splitlines():
         if line.startswith('IMAGE_CAPTION_JSON: '):
+            if len(line.encode('utf-8'))>65536:raise ValueError('Caption receipt exceeds bound')
             x=json.loads(line.split(': ',1)[1])
             if len(result)>=len(paths) or x.get('image')!=str(paths[len(result)]):
                 raise ValueError('Unexpected caption frame identity')
@@ -98,8 +118,8 @@ def inspect(raw,s,tools,folder,*,interpret=False,captioner=captions):
         native_caption_engine_invoked=captioner is captions,decoded_frame_identity_verified=True)
     return receipt
 
-def operation(root,plan,interpret=False,captioner=captions):
-    s,dst,src=validate(root,plan)
+def operation(root,plan,interpret=False,captioner=captions,*,admitted_at=None):
+    s,dst,src=validate(root,plan,admitted_at=admitted_at)
     raw=guard.exact(src,plan['guards'][1],guard.MAX_INPUT)
     require_storage(dst.parent)
     with tempfile.TemporaryDirectory(prefix='.janus-video-read-',dir=dst.parent) as tmp:
@@ -116,10 +136,10 @@ def report_bytes(result):
     return payload
 
 def execute(root,plan,*,captioner=captions):
-    _,dst,_=validate(root,plan)
-    result=operation(root,plan,True,captioner)
+    admitted_at=time.time();_,dst,_=validate(root,plan,admitted_at=admitted_at)
+    result=operation(root,plan,True,captioner,admitted_at=admitted_at)
     payload=report_bytes(result)
-    sha=guard.publish(payload,dst,lambda:validate(root,plan))
+    sha=guard.publish(payload,dst,lambda:validate(root,plan,admitted_at=admitted_at))
     return {'schema':'janus-video-interpretation-result-v1','status':'sampled_visual_observations',
         'output':plan['output'],'sha256':sha,'source_unchanged':True,
         'samples':len(result['observations']),'semantic_accuracy_verified':False}

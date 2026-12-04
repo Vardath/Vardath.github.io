@@ -209,6 +209,10 @@ PR #636 exact head 9bd2bb1e4f18474975d62d7e25e2bb4f6bf07fb9 run 47257125267 scop
 
 Owner instruction 4 December 2026: move installed-test preparation to LAST. Binding execution order now U01–U08, U10 permanent memory maintenance, U11 Cobble rename, U09 installed-test preparation. Retain IDs and historical numbering; no actual installed full-app test or updater until requested. U09 must include all final memory/branding changes. Earlier statements about U09 preceding U10 or rename being final task are superseded. Candidate pending verification.
 
+### N10-U08 image normalization merged; sampled caption lifetime candidate
+
+PR #637 head 7b61037cd2fe06ee31cba26993a648c05d707558 run 47257507068 scope/source/native Windows green; squash merged 5cf0bf4611c9971cf2f34ead26fc60d6f45bf422 exact tree 4c3f63443e51a363ba1f9f3d6661d3b4a80da28e. 305 unrelated source and 23 Windows steps skipped. Owner's revised final order now on main. Sparse video captioning uses a fixed 900-second subprocess timeout and rechecks 30-minute review expiry at publication. Windows uses existing nested cleanup job and ActivityWatch with actual shared resource cap; retain disk reserve, bounded typed caption evidence and exact frame/source/runtime revalidation. Non-Windows fallback retains subprocess operation without fixed runtime and file-backed output. Shared typed validator accepts optional fixed admission timestamp only for this caller; default expiry behavior remains for other callers. No expansion of short-video decoding or semantics. Focused simulated activity and review expiry/stale source tests; not actual Florence inference. Candidate pending verification. Next assess only production-critical remaining limits; move to U10 when dispositioned.
+
 ### Ordered implementation queue
 
 | Order | Register ID | State | Next action / reason |
@@ -220,7 +224,7 @@ Owner instruction 4 December 2026: move installed-test preparation to LAST. Bind
 | 5 | N10-U05 | Core existing autonomous render continuity merged; residual short-only/OS limitations recorded | Long render assembly and necessary streaming long-video editing paths, exact A/V boundaries, disk pressure, interruption fixtures. |
 | 6 | N10-U06 | Core continuity merged; installed acceptance and U10 retention separate | Long-running memory/history/index/database/log maintenance and measured storage pressure; no user-data eviction. |
 | 7 | N10-U07 | Core continuity merged; installed account acceptance outstanding | Existing account refresh and scheduled dispatch recovery, idempotent external work, provider authorization blockers; no unnecessary account rewiring. |
-| 8 | N10-U08 | In progress; local MCP continuity merged, image normalization lifetime candidate | Targeted remaining production deadline audit and repairs; retain legitimate technical and health/cleanup limits. |
+| 8 | N10-U08 | In progress; image normalization merged, sampled caption lifetime candidate | Targeted remaining production deadline audit and repairs; retain legitimate technical and health/cleanup limits. |
 | 9 | N10-U10 | Queued | Separate permanent-memory store, evidence-based useful-memory promotion, protected active/resumable project context, verified six-month eligible general-memory cleanup, restart-safe scheduling and recovery. No deletion of original user data. |
 | 10 | N10-U11 | Queued — last implementation change | Rename user-facing application to Cobble after continuity and permanent-memory consolidation; preserve legacy update/installation compatibility, all state, credentials and internal architecture. Then U09. |
 | 11 | N10-U09 | Queued — FINAL preparation | Reconcile exact green main including U10/U11, prepare existing Latest Test and diagnostics for two Memory/Gemma, long-run continuity, memory maintenance and Cobble upgrade. Stop after preparation; owner requests updater separately. |

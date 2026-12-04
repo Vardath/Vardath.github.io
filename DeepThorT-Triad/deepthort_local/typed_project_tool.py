@@ -60,11 +60,12 @@ def review(root,source,output,exclude,*,schema,checked,output_suffix,extra=None)
     return {'schema':schema,'root':str(root),'source':source,'output':output,'exclude':exclude,
             'guards':guards,'expires_at':int(time.time())+1800},spec
 
-def validate(root,plan,*,schema,checked,output_suffix,extra=None):
+def validate(root,plan,*,schema,checked,output_suffix,extra=None,admitted_at=None):
+    now=time.time() if admitted_at is None else admitted_at
     root=Path(root).resolve(strict=True)
     if (not isinstance(plan,dict) or set(plan)!={'schema','root','source','output','exclude','guards','expires_at'}
         or plan['schema']!=schema or plan['root']!=str(root)
-        or type(plan['expires_at']) is not int or not time.time()<plan['expires_at']<=time.time()+1800
+        or type(plan['expires_at']) is not int or not now<plan['expires_at']<=now+1800
         or exclusions(plan['exclude'])!=plan['exclude'] or not isinstance(plan['guards'],list)
         or len(plan['guards'])!=(2 if extra else 1)):
         raise ValueError('Invalid or expired project tool approval')
