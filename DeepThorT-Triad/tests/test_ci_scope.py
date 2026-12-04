@@ -536,4 +536,16 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertTrue(scope.intelligence_required([scope.SMOKE_GENERATION_PATH]))
 
 
+class CreativeDiagnosticScopeTests(unittest.TestCase):
+    def test_optional_diagnostic_wait_does_not_allow_other_dependency_changes(self):
+        baseline="def native_generate(folder, cancelled, notify): pass\ndef specialist_group(): pass\ndef await_creative_headroom(cancelled, notify): pass\n"
+        changed=baseline.replace("notify):","notify, *, wait_for_admission=True):",1)
+        changed=changed.replace("specialist_group():","specialist_group(*, wait_for_admission=True):")
+        changed=changed.replace("headroom(cancelled, notify):","headroom(cancelled, notify, *, wait=True):")
+        exact=scope.creative_diagnostic_signature(baseline)
+        self.assertIsNotNone(exact)
+        self.assertEqual(scope.creative_diagnostic_signature(changed),exact)
+        self.assertIsNone(scope.creative_diagnostic_signature(changed.replace('wait=True','wait=False')))
+        self.assertNotEqual(scope.creative_diagnostic_signature(changed+'NEW_DEFAULT=1\n'),exact)
+
 if __name__=='__main__':unittest.main()
