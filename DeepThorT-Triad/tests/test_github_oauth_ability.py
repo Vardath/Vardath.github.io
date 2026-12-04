@@ -71,6 +71,44 @@ class DurableAuthorizationTests(unittest.TestCase):
             with self.assertRaises(ValueError):g.restore_session(approved=True,backend=store)
         self.assertTrue(g.forget_session(approved=True,backend=store))
         self.assertIsNone(g.restore_session(approved=True,backend=store))
+    def test_saved_identity_retries_transport_only_and_preserves_grant(self):
+        from deepthort_local import github_oauth as g
+        from unittest.mock import patch
+        import ssl,time
+        class Store:
+            def __init__(self):self.data={}
+            def get(self,k):return self.data.get(k)
+            def put(self,k,v):self.data[k]=v
+        store=Store()
+        session=Session('example',42,time.monotonic()+900,'fixture_token')
+        g.save_session(session,approved=True,backend=store)
+        previous=dict(store.data);waits=[]
+        with patch.object(g,'_request',side_effect=[TimeoutError('offline'),
+                ConnectionResetError('reset'),({'login':'example','id':42},'hash')]) as request:
+            restored=g.restore_session(approved=True,backend=store,wait=waits.append)
+            self.assertEqual(restored.token(),'fixture_token')
+            self.assertEqual(request.call_count,3)
+            self.assertTrue(all(c.args[:3]==('GET','/user',None) for c in request.call_args_list))
+        self.assertEqual(waits,[1,1,1])
+        self.assertEqual(store.data,previous)
+        for failure in (ValueError('Provider refused'),ssl.SSLCertVerificationError('Invalid certificate'),
+                        PermissionError('Network refused')):
+            with patch.object(g,'_request',side_effect=failure) as request:
+                with self.assertRaises(type(failure)):
+                    g.restore_session(approved=True,backend=store,wait=lambda _:self.fail('Unexpected retry'))
+                request.assert_called_once()
+            self.assertEqual(store.data,previous)
+        with patch.object(g,'_request',side_effect=TimeoutError('offline')) as request:
+            with self.assertRaises(g.SavedSessionDeferred):
+                g.restore_session(approved=True,backend=store,wait=lambda _:None)
+            self.assertEqual(request.call_count,3)
+        stopped=[]
+        with patch.object(g,'_request',side_effect=TimeoutError('offline')) as request:
+            with self.assertRaisesRegex(ValueError,'cancelled'):
+                g.restore_session(lambda:bool(stopped),approved=True,backend=store,wait=stopped.append)
+            request.assert_called_once()
+        self.assertEqual(store.data,previous)
+
     def test_explicit_repository_scope(self):
         f=Fixture('repo,read:user')
         s=connect('fixtureclient',f.codes.append,lambda:False,approved=True,repository_access=True,resolver=resolver,connection=f.connection,clock=f.clock,wait=f.wait)

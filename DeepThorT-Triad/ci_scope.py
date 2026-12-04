@@ -120,6 +120,8 @@ for name,tests in {
     'intelligence_google':('test_drive_storage_ability.py','test_google_oauth_ability.py','test_independent_google_consumer.py'),
     'intelligence_linguistic':('test_recall_ranking_ability.py','test_chat_action_router.py'),
     'drive_storage':('test_drive_storage_ability.py','test_google_oauth_ability.py','test_chat_action_router.py'),
+    'github_oauth':('test_github_oauth_ability.py','test_github_account_ability.py','test_credential_vault_ability.py','test_github_pull_request_ability.py','test_github_release_ability.py'),
+    'github_oauth_dialog':('test_github_oauth_ability.py','test_github_account_ability.py','test_chat_action_router.py'),
     'google_oauth':('test_google_oauth_ability.py','test_drive_storage_ability.py','test_gmail_read_ability.py','test_gmail_send_ability.py','test_gmail_organise_ability.py'),
     'google_oauth_dialog':('test_google_oauth_ability.py','test_chat_action_router.py','test_drive_storage_ability.py','test_gmail_read_ability.py','test_gmail_send_ability.py','test_gmail_organise_ability.py'),
     'intelligence_calendar':('test_scheduled_tasks_ability.py','test_recurring_tasks_ability.py'),
