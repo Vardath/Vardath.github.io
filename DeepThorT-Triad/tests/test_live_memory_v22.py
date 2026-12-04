@@ -154,6 +154,24 @@ class MemoryFormatRecoveryTests(unittest.TestCase):
 
 
 class CompactSelectionAcceptanceTests(unittest.TestCase):
+    def test_all_recall_stages_show_the_observation_without_topical_labels(self):
+        from unittest.mock import patch
+        proof=[]
+        class Observe(Fixture):
+            def chat_as(self,role,session,prompt,max_tokens):
+                rows=json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1])
+                for row in rows:
+                    if set(row)!={'id','kind','observation'}:
+                        raise AssertionError('Topical label or opaque evidence leaked into judgment')
+                if 'Even a verified record can have direct=false' in prompt:proof.append('challenge')
+                if 'indicator looks is not a test' in prompt:proof.append('contrast')
+                return super().chat_as(role,session,prompt,max_tokens)
+        with patch('deepthort_local.live_memory_probe.resident_roles',side_effect=lambda h,p:h['models']):
+            result=exercise(health,123,threading.Event(),client_factory=Observe)
+        self.assertEqual(result['status'],'passed',result)
+        self.assertIn('challenge',proof)
+        self.assertIn('contrast',proof)
+
     def test_compact_selection_still_needs_independent_sentinel_challenge(self):
         from unittest.mock import patch
         class Compact(Fixture):
