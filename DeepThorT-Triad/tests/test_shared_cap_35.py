@@ -11,16 +11,16 @@ class SharedCap50Tests(unittest.TestCase):
         self.assertEqual(calculate_ram_limit(total,12*1024**3),8*1024**3)
     def test_fixed_desktop_ceiling_does_not_freeze_startup_headroom(self):
         total=40*1024**3
-        self.assertEqual(calculate_ram_limit(total,25*1024**3,80,fixed_ceiling=True),32*1024**3)
-        self.assertEqual(calculate_ram_limit(total,25*1024**3,80),21*1024**3)
+        self.assertEqual(calculate_ram_limit(total,25*1024**3,90,fixed_ceiling=True),36*1024**3)
+        self.assertEqual(calculate_ram_limit(total,25*1024**3,90),21*1024**3)
         self.assertEqual(calculate_ram_limit(total,25*1024**3,30,fixed_ceiling=True),12*1024**3)
         with self.assertRaises(RuntimeError):
-            calculate_ram_limit(total,5*1024**3,80,fixed_ceiling=True)
+            calculate_ram_limit(total,5*1024**3,90,fixed_ceiling=True)
         with self.assertRaises(ValueError):
-            calculate_ram_limit(total,total,81,fixed_ceiling=True)
+            calculate_ram_limit(total,total,91,fixed_ceiling=True)
     def test_no_raise_above_ceiling(self):
         with self.assertRaises(ValueError):
-            calculate_ram_limit(40*1024**3,40*1024**3,81)
+            calculate_ram_limit(40*1024**3,40*1024**3,91)
     def test_lower_explicit_limit_still_allowed(self):
         total=40*1024**3
         self.assertEqual(calculate_ram_limit(total,total,30),total*30//100)
@@ -29,8 +29,8 @@ class SharedCap50Tests(unittest.TestCase):
         from deepthort_local.win_cpu_cap import MAX_CPU_PERCENT,MAX_RAM_PERCENT
         total=40*1024**3
         self.assertEqual(MAX_CPU_PERCENT,85)
-        self.assertEqual(MAX_RAM_PERCENT,80)
-        self.assertEqual(calculate_ram_limit(total,total,80),total*80//100)
+        self.assertEqual(MAX_RAM_PERCENT,90)
+        self.assertEqual(calculate_ram_limit(total,total,90),total*90//100)
         self.assertEqual(calculate_ram_limit(total,total,40),total*40//100)
         self.assertEqual(calculate_ram_limit(total,25*1024**3),21*1024**3)
         self.assertEqual(calculate_ram_limit(total,18*1024**3),14*1024**3)
@@ -81,6 +81,38 @@ class AutomaticResourceTests(unittest.TestCase):
         self.assertTrue(game_library_path(r'C:\Epic Games\Game\Game.exe'))
         self.assertFalse(game_library_path(r'C:\Epic Games\EpicGamesLauncher.exe'))
         self.assertFalse(game_library_path(r'C:\Windows\notepad.exe'))
+
+    @unittest.skipUnless(__import__('os').name=='nt','Native Windows Job Object')
+    def test_desktop_root_memory_cap_read_back_at_90_percent(self):
+        import ctypes,sys
+        from ctypes import wintypes
+        from deepthort_local.win_cpu_cap import (run_capped,CpuRate,ExtendedLimitInfo,MemoryStatus,
+            JobObjectCpuRateControlInformation,JobObjectExtendedLimitInformation,JOB_OBJECT_LIMIT_JOB_MEMORY)
+        kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+        sample=MemoryStatus();sample.dwLength=ctypes.sizeof(sample)
+        memory=kernel.GlobalMemoryStatusEx
+        memory.argtypes=(ctypes.POINTER(MemoryStatus),);memory.restype=wintypes.BOOL
+        self.assertTrue(memory(ctypes.byref(sample)))
+        query=kernel.QueryInformationJobObject
+        query.argtypes=(wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD,ctypes.c_void_p)
+        query.restype=wintypes.BOOL
+        expected=sample.ullTotalPhys*90//100
+        seen=[]
+        def observe(job,cap,finished):
+            limits=ExtendedLimitInfo();rate=CpuRate()
+            self.assertTrue(query(job,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None))
+            self.assertTrue(query(job,JobObjectCpuRateControlInformation,ctypes.byref(rate),ctypes.sizeof(rate),None))
+            seen.append((cap,limits.JobMemoryLimit,rate.CpuRate,bool(limits.BasicLimitInformation.LimitFlags&JOB_OBJECT_LIMIT_JOB_MEMORY)))
+        self.assertEqual(run_capped([sys.executable,'-c','import time;time.sleep(0.5)'],
+            percent=40,ram_percent=90,fixed_ram_ceiling=True,observe=observe),0)
+        self.assertTrue(seen)
+        for item in seen:
+            # Windows may round the JobMemoryLimit up to the nearest page.
+            cap,readback,cpu,hard_cap=item
+            self.assertEqual(cap,expected)
+            self.assertLess(abs(readback-expected),1<<16)
+            self.assertEqual(cpu,4000)
+            self.assertTrue(hard_cap)
 
     @unittest.skipUnless(__import__('os').name=='nt','Native Windows Job Object')
     def test_live_cpu_transition_readback(self):

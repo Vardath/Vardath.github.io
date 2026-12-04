@@ -375,6 +375,37 @@ BRANDING_TESTS=frozenset({'test_interface_acceptance.py','test_no_console.py','t
 MAPPING[ROOT+'START TRIAD.cmd']=BRANDING_TESTS
 MAPPING[ROOT+'START COBBLE.cmd']=BRANDING_TESTS
 MAPPING[ROOT+'install.ps1']=BRANDING_TESTS
+CAP_POLICY_TESTS=frozenset({'test_shared_cap_35.py','test_native_repair_v37.py','test_game_resource_progress.py',
+    'test_chat_startup.py','test_diagnostics_v31.py','test_diagnostics_council_v52.py',
+    'test_triad_resident.py','test_operational_probe.py','test_multimedia_core_probe.py','test_no_console.py'})
+for _resource in ('resource_policy','win_cpu_cap','computer_inventory'):
+    MAPPING[ROOT+'deepthort_local/'+_resource+'.py']=CAP_POLICY_TESTS
+CAP_TEXT_EDITS={
+    ROOT+'deepthort_local/triad_job.py':(('shared automatic CPU / up to 80%', 'shared fixed desktop CPU / up to 90%',1),),
+    ROOT+'desktop_app.py':(
+        ('Fixed 40% CPU / 80% RAM-sized commit','Fixed 40% CPU / 90% RAM-sized commit',2),
+        ('40% CPU and 80% RAM-sized commit','40% CPU and 90% RAM-sized commit',1),
+        ('40% aggregate CPU cap, 80% RAM-sized commit','40% aggregate CPU cap, 90% RAM-sized commit',1)),
+    ROOT+'deepthort_local/lattice_ui.py':(
+        ("'Medium 65% / High 80%','Medium cooperative; root hard ceiling stays safe for resident workers'",
+         "'Fixed 90%','Shared ceiling for the app and all workers; measured admission can still wait'",1),),
+}
+
+def cap_text_only(before,after,path):
+    edits=CAP_TEXT_EDITS.get(path,())
+    if not edits:return False
+    for old,new,count in edits:
+        if before.count(old)!=count:return False
+        before=before.replace(old,new)
+    return before==after
+
+def cap_text_diff(base,head,path):
+    try:
+        def read(ref):
+            return subprocess.check_output(['git','show',ref+':'+path],stderr=subprocess.DEVNULL,timeout=30).decode('utf-8')
+        return cap_text_only(read(base),read(head),path)
+    except (OSError,ValueError,subprocess.SubprocessError):return False
+
 KNOWN_TESTS=frozenset().union(*MAPPING.values())|INSTALL_PLAN_TESTS|RUNTIME_INSTALL_TESTS|BROKER_LIFETIME_TESTS|CREATIVE_LIFETIME_TESTS|TEXT_LIFETIME_TESTS|PREFLIGHT_LIFETIME_TESTS|MODEL_SMOKE_TESTS|CHILD_CLEANUP_TESTS|SMOKE_GENERATION_TESTS|CLIENT_RETRY_TESTS
 CI_TESTS=frozenset({'test_ci_scope.py','test_ci_wheel_audit.py','test_staged_source_v61.py','test_structured_source_v61.py','test_new_source_units_v61.py'})
 RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.py','test_chat_action_router.py','test_quiet_playtest_v44.py','test_triad_resident.py','test_ci_scope.py','test_shared_cap_35.py','test_queue_auto_dispatch.py','test_society_workflow_v41.py','test_supervision_v63.py','test_workflow_attention_v59.py','test_core_deliberation_v64.py','test_no_console.py','test_disk_pressure_ability.py'})
@@ -750,7 +781,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
+def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False,cap_text_paths=()):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -762,6 +793,8 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update(CI_TESTS)
         elif path==ROOT+'deepthort_local/conversation_workflow.py' and graph_receipt:
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
+        elif path in cap_text_paths and path in CAP_TEXT_EDITS:
+            selected.update(CAP_POLICY_TESTS)
         elif path in GUI or (path==ROOT+'deepthort_local/lattice_ui.py' and memory_display):
             gui=True
         elif path==ROOT+'desktop_app.py' and desktop_branding:
@@ -1013,7 +1046,7 @@ def desktop_branding_only(base,head):
 def select_diff(base,head,*,paths=None):
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,desktop_branding=desktop and desktop_branding_only(base,head),desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+    return select(paths,cap_text_paths={p for p in CAP_TEXT_EDITS if p in paths and cap_text_diff(base,head,p)},desktop_branding=desktop and desktop_branding_only(base,head),desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
         mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),

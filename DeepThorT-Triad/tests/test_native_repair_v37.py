@@ -58,12 +58,12 @@ class NativeRepairTests(unittest.TestCase):
 
     def test_caps_and_reserve(self):
         g=1024**3
-        self.assertEqual((MAX_CPU_PERCENT,MAX_RAM_PERCENT),(85,80))
+        self.assertEqual((MAX_CPU_PERCENT,MAX_RAM_PERCENT),(85,90))
         self.assertEqual(calculate_ram_limit(40*g,40*g),26*g)
         self.assertEqual(calculate_ram_limit(40*g,20*g),16*g)
-        self.assertEqual(calculate_ram_limit(40*g,40*g,80),32*g)
+        self.assertEqual(calculate_ram_limit(40*g,40*g,90),36*g)
         self.assertEqual(calculate_ram_limit(40*g,20*g,65,15),14*g)
-        with self.assertRaises(ValueError):calculate_ram_limit(40*g,40*g,81)
+        with self.assertRaises(ValueError):calculate_ram_limit(40*g,40*g,91)
 
 if __name__=='__main__':
     unittest.main()

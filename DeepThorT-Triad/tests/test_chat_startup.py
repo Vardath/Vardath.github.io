@@ -18,7 +18,7 @@ class SetupDiagnostics(unittest.TestCase):
             self.assertIn('NOT RUNNING',report)
             self.assertIn('Waiting chat/jobs: 3',report)
             self.assertIn('Click Install AI',report)
-            self.assertIn('fixed aggregate 40% CPU hard cap and 80%',report)
+            self.assertIn('fixed aggregate 40% CPU hard cap and 90%',report)
             self.assertNotIn('automatic Medium',report)
             self.assertIn('not a generated AI response',report)
 

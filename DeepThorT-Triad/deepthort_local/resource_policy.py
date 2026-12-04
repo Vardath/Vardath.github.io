@@ -9,7 +9,7 @@ HIGH_CPU=85
 # The installed desktop uses a fixed owner ceiling; legacy explicit diagnostics
 # retain their original profiles without controlling the desktop.
 DESKTOP_CPU_PERCENT=40
-HIGH_RAM=80
+HIGH_RAM=90
 HIGH_RESERVE=10
 
 @dataclass
@@ -36,7 +36,7 @@ class AutomaticResources:
 def admission_budget(cap,available,total,cpu_rate):
     """Translate observed hard limits into the effective cooperative budget.
     The returned available figure accounts for Medium's additional 5% reserve;
-    existing consumers already retain 10%. The owner-selected 80% ceiling is
+    existing consumers already retain 10%. The owner-selected 90% ceiling is
     identical in both profiles; only physical reserve and concurrency differ.
     Never advertise more than the OS cap.
     """

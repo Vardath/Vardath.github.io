@@ -42,6 +42,6 @@ def format_diagnostic(info: dict, *, model_running: bool, model_ready: bool,
     if recent_logs and not model_ready:
         lines += ['', 'RECENT MODEL OUTPUT:']
         lines += [line[:300] for line in recent_logs[-8:]]
-    lines += ['', 'System resource protection: fixed aggregate 40% CPU hard cap and 80% RAM-sized root commit ceiling; measured resource admission remains active.',
+    lines += ['', 'System resource protection: fixed aggregate 40% CPU hard cap and 90% RAM-sized root commit ceiling; measured resource admission remains active.',
               'Actual Windows enforcement and gaming performance still require testing on this PC.']
     return '\n'.join(lines)

@@ -67,7 +67,7 @@ if __name__ == '__main__':
         if os.name=='nt':
             try:
                 ctypes.windll.user32.MessageBoxW(0,
-                    'Cobble could not start within the High-only 40% CPU / 80% RAM-sized commit limits.\n\n'
+                    'Cobble could not start within the fixed 40% CPU / 90% RAM-sized commit limits.\n\n'
                     + details[-1250:] + '\n\nDetails: state\\launch-error.txt',
                     'Cobble - Startup Error',0x10)
             except Exception:

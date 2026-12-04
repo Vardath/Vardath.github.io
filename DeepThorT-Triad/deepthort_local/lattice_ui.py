@@ -1030,7 +1030,7 @@ def settings_policy_rows(project,tools,network):
         ('upgrades',('Tool upgrades preference',enabled(tools,'allow_upgrades'),'Effective only with routine management')),
         ('network',('Shared HTTPS restrictions',str(network),'Not an OS-wide firewall; existing approvals still apply')),
         ('cpu',('Automatic CPU profiles','Medium 50% / High 85%','Game or memory pressure selects Medium; live job readback below')),
-        ('commit',('RAM-sized commit policy','Medium 65% / High 80%','Medium cooperative; root hard ceiling stays safe for resident workers')),
+        ('commit',('RAM-sized commit policy','Fixed 90%','Shared ceiling for the app and all workers; measured admission can still wait')),
         ('inference',('Primary text inference','Local OpenVINO CPU','External services are separate reviewed integrations')),
     ]
 
