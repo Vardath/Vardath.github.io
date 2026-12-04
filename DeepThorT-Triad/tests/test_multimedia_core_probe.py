@@ -24,6 +24,19 @@ class MultimediaCoreTests(unittest.TestCase):
             self.assertEqual(result['evidence']['count'], 3)
             self.assertIn('presence only', result['detail'])
 
+    def test_diagnostic_reports_low_commit_without_waiting_or_loading(self):
+        from unittest.mock import patch
+        from deepthort_local import creative_core as core
+        s={'admitted':False,'available_commit_bytes':5*2**30,
+           'available_physical_bytes':8*2**30,'job_commit_bytes':18*2**30,
+           'job_cap_bytes':32*2**30,'commit_source':'current'}
+        with patch.object(core,'creative_admission_sample',return_value=s) as sample, \
+             patch.object(core.time,'sleep') as sleep:
+            with self.assertRaisesRegex(RuntimeError,r'free commit 5.00 GiB; requires 8.00 GiB'):
+                core.await_creative_headroom(lambda:False,lambda n:None,wait=False)
+        sample.assert_called_once_with()
+        sleep.assert_not_called()
+
     def test_cancelled(self):
         self.assertEqual(exercise('.', cancelled=lambda: True)['status'], 'cancelled')
 

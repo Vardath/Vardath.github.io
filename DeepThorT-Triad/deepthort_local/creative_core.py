@@ -220,30 +220,31 @@ def creative_headroom(*,extra=0):
     return creative_admission_sample(extra=extra)['admitted']
 
 
-def await_creative_headroom(cancelled,notify,*,clock=time.monotonic,sleep=time.sleep):
+def await_creative_headroom(cancelled,notify,*,wait=True,clock=time.monotonic,sleep=time.sleep):
     deadline=None if ADMISSION_WAIT_SECONDS is None else clock()+ADMISSION_WAIT_SECONDS
     while True:
         if cancelled():raise RuntimeError('Creative task cancelled')
         sample=creative_admission_sample()
         if sample['admitted']:return
-        if deadline is not None and clock()>=deadline:
+        if not wait or (deadline is not None and clock()>=deadline):
             def gib(value):return 'unknown' if value is None else f'{value/GIB:.2f} GiB'
             raise RuntimeError('Insufficient measured headroom for fourth core; existing workers preserved. '
                 +sample['commit_source']+' job commit '+gib(sample['job_commit_bytes'])+' / '+gib(sample['job_cap_bytes'])
                 +'; free physical '+gib(sample['available_physical_bytes'])
-                +'; free commit '+gib(sample['available_commit_bytes']))
+                +'; free commit '+gib(sample['available_commit_bytes'])
+                +'; requires '+gib(BUDGET+GIB)+' of additional commit when measured.')
         notify('Gemma waiting for measured memory headroom; existing workers retained')
         sleep(2 if deadline is None else min(2,max(0,deadline-clock())))
 
 
 @contextmanager
-def specialist_group(*,cancelled=lambda:False,notify=lambda message:None):
+def specialist_group(*,cancelled=lambda:False,notify=lambda message:None,wait_for_admission=True):
     import ctypes
     from ctypes import wintypes
     from .triad_job import kernel,fn,check
     from .win_cpu_cap import (ExtendedLimitInfo,JobObjectExtendedLimitInformation,
                              JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,JOB_OBJECT_LIMIT_JOB_MEMORY)
-    await_creative_headroom(cancelled,notify)
+    await_creative_headroom(cancelled,notify,wait=wait_for_admission)
     k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
     close=fn(k,'CloseHandle',[H],wintypes.BOOL)
     query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
@@ -268,7 +269,7 @@ def write_json(path,obj):
     with path.open('xb') as out:out.write(data)
 
 
-def native_generate(folder,cancelled,notify):
+def native_generate(folder,cancelled,notify,*,wait_for_admission=True):
     from .triad_job import child_server
     from .triad_profiles import runtime_path
     from .intelligence_mode_readiness import runtime_read_guard
@@ -276,7 +277,7 @@ def native_generate(folder,cancelled,notify):
     with runtime_read_guard(ROOT):
         if not installed():raise RuntimeError('Fourth intelligent model missing; use Install AI')
         if cancelled():raise RuntimeError('Creative task cancelled')
-        with specialist_group(cancelled=cancelled,notify=notify) as group:
+        with specialist_group(cancelled=cancelled,notify=notify,wait_for_admission=wait_for_admission) as group:
             cmd=[str(runtime_path()),'-I',str(ROOT/'creative_worker.py'),str(folder)]
             with child_server(cmd,ROOT,folder/'worker.log',group=group) as (_,alive):
                 from .unattended_work import ActivityWatch

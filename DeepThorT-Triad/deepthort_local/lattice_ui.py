@@ -520,16 +520,17 @@ OPERATIVES = (
 
 
 def memory_instance_rows(health,broker_pid):
-    """Four observed slot identities; do not invent a PID for a missing slot."""
+    """Configured slot identities; do not invent a PID for a missing slot."""
     if not isinstance(health,dict) or not broker_pid or health.get('pid')!=broker_pid:return []
     pool=health.get('memory_model')
-    if not isinstance(pool,dict) or pool.get('configured_instances')!=4:return []
+    count=pool.get('configured_instances') if isinstance(pool,dict) else None
+    if type(count) is not int or count not in (2,4):return []
     instances=pool.get('instances',[])
     if not isinstance(instances,list):instances=[]
     by_slot={r['instance']:r for r in instances if isinstance(r,dict)
-             and type(r.get('instance')) is int and 1<=r['instance']<=4}
+             and type(r.get('instance')) is int and 1<=r['instance']<=count}
     rows=[]
-    for i in range(1,5):
+    for i in range(1,count+1):
         r=by_slot.get(i,{})
         live=r.get('resident') is True and type(r.get('pid')) is int and r['pid']>0
         state=('Generating' if r.get('generating') else 'Busy' if r.get('busy') else 'Resident') if live else {
@@ -550,7 +551,7 @@ def operative_rows(health, broker_pid, creative_active=False):
     rows=[]
     for key,label,responsibility in OPERATIVES:
         if key=='gemma':
-            state='Creative lane active' if creative_active else 'No active creative lane observed'
+            state='Creative lane active' if creative_active else 'Idle · loads on demand'
             pid='—'
         else:
             row=current.get('memory_model',{}) if key=='memory' else models.get(key,{})
@@ -560,10 +561,11 @@ def operative_rows(health, broker_pid, creative_active=False):
             else:
                 state=('Generating' if row.get('generating') else 'Busy' if row.get('busy') else 'Resident') if row.get('resident') else 'Not resident'
                 pid=row.get('pid') if row.get('resident') and type(row.get('pid')) is int else '—'
-        if key=='memory' and row.get('configured_instances')==4:
+        if key=='memory':
             instances=memory_instance_rows(current,broker_pid)
-            state=f'{sum(v[3]!="—" for _,v in instances)}/4 resident'
-            pid='—'
+            if instances:
+                state=f'{sum(v[3]!="—" for _,v in instances)}/{len(instances)} resident'
+                pid='—'
         rows.append((key,(label,responsibility,state,pid)))
     return rows
 

@@ -183,7 +183,7 @@ CHILD_CLEANUP_TESTS=frozenset({'test_shared_cap_35.py','test_triad_resident.py',
 PREFLIGHT_LIFETIME_PATH=ROOT+'triad_runtime_preflight.py'
 PREFLIGHT_LIFETIME_TESTS=frozenset({'test_triad_native_memory.py','test_shared_cap_35.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
 TEXT_LIFETIME_TESTS=frozenset({'test_triad_native_memory.py','test_triad_resident.py','test_triad_inference_recovery.py','test_triad_install_quality.py','test_memory_instance_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py','test_shared_cap_35.py'})
-CREATIVE_LIFETIME_PATHS={ROOT+'deepthort_local/creative_core.py':{'native_generate'},ROOT+'creative_worker.py':{'main'}}
+CREATIVE_LIFETIME_PATHS={ROOT+'deepthort_local/creative_core.py':{'native_generate','specialist_group','await_creative_headroom'},ROOT+'creative_worker.py':{'main'}}
 CREATIVE_LIFETIME_TESTS=frozenset({'test_creative_core_v34.py','test_creative_coordination_v49.py','test_gemma_preparation_v68.py','test_multimedia_core_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
 BROKER_LIFETIME_TESTS=frozenset({'test_triad_resident.py','test_triad_native_memory.py','test_triad_inference_recovery.py','test_triad_collaboration.py','test_memory_instance_probe.py','test_shared_cap_35.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py','test_workflow_doctrine_v38.py','test_adaptive_dispatch_v46.py','test_unattended_long_video.py'})
 RUNTIME_INSTALL_TESTS=frozenset({'test_triad_runtime_python.py','test_intelligence_mode_readiness.py','test_dependency_install.py'})
@@ -715,7 +715,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
+def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -727,7 +727,7 @@ def select(paths,*,desktop_branding=False,desktop_memory_use=False,graph_receipt
             selected.update(CI_TESTS)
         elif path==ROOT+'deepthort_local/conversation_workflow.py' and graph_receipt:
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
-        elif path in GUI:
+        elif path in GUI or (path==ROOT+'deepthort_local/lattice_ui.py' and memory_display):
             gui=True
         elif path==ROOT+'desktop_app.py' and desktop_branding:
             selected.update(BRANDING_TESTS)
@@ -990,6 +990,8 @@ def select_diff(base,head,*,paths=None):
         client_retry=CLIENT_RETRY_PATH in paths and client_retry_only(base,head),
         broker_status=BROKER_LIFETIME_PATH in paths and broker_status_only(base,head,BROKER_LIFETIME_PATH),
         broker_lifetime=BROKER_LIFETIME_PATH in paths and (functions_only(base,head,BROKER_LIFETIME_PATH,{'main'}) or broker_waiter_only(base,head,BROKER_LIFETIME_PATH)),
+        memory_display=ROOT+'deepthort_local/lattice_ui.py' in paths and functions_only(
+            base,head,ROOT+'deepthort_local/lattice_ui.py',{'memory_instance_rows','operative_rows'}),
         creative_lifetime={p for p,names in CREATIVE_LIFETIME_PATHS.items() if p in paths and functions_only(base,head,p,names)},
         text_lifetime=TEXT_LIFETIME_PATH in paths and functions_only(base,head,TEXT_LIFETIME_PATH,{'main'}),
         child_cleanup=CHILD_CLEANUP_PATH in paths and functions_only(base,head,CHILD_CLEANUP_PATH,{'child_server'}),

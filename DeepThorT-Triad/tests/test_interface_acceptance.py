@@ -712,6 +712,20 @@ class IntegratedInterfaceTests(unittest.TestCase):
 
 
 class MemoryInstanceDisplayTests(__import__('unittest').TestCase):
+    def test_two_memory_workers_have_distinct_truthful_rows(self):
+        from deepthort_local.lattice_ui import operative_rows,memory_instance_rows
+        health={'pid':99,'memory_model':{'configured_instances':2,'resident':True,'pid':101,'instances':[
+            {'instance':1,'resident':True,'pid':101},
+            {'instance':2,'resident':True,'pid':102}]}}
+        self.assertEqual([v[3] for _,v in memory_instance_rows(health,99)],[101,102])
+        self.assertEqual(dict(operative_rows(health,99))['memory'][2:],
+                         ('2/2 resident','—'))
+        health['memory_model']['instances'].pop()
+        self.assertEqual([v[3] for _,v in memory_instance_rows(health,99)],[101,'—'])
+        self.assertEqual(dict(operative_rows(health,99))['memory'][2],'1/2 resident')
+        self.assertEqual(dict(operative_rows(health,99))['gemma'][2:],
+                         ('Idle · loads on demand','—'))
+
     def test_individual_memory_status_and_stale_broker_rejection(self):
         from deepthort_local.lattice_ui import operative_rows,memory_instance_rows
         health={'pid':99,'memory_model':{'configured_instances':4,'resident':True,'pid':101,'instances':[
