@@ -43,6 +43,36 @@ class RecurringTests(unittest.TestCase):
         other=self.create();self.assertTrue(self.s.cancel(other,'p','c',now=105))
         self.assertIsNone(self.release(3000))
         self.assertEqual(len(self.s.occurrences(n,'p','c')),1)
+    def test_invalid_cadence_does_not_starve_other_due_work(self):
+        from unittest.mock import patch
+        from deepthort_local.intelligence_calendar import parse_utc_due
+        anchor=parse_utc_due('2026-01-31 08:00')
+        feb=parse_utc_due('2026-02-28 08:00')
+        with patch('deepthort_local.intelligence_runtime.invoke',return_value={'next_due_utc':feb}):
+            bad=self.s.create('p','c','Calendar work',anchor,now=anchor-60,user_approved=True,
+                              calendar_months=1,occurrences=None)
+        first=self.release(anchor)
+        self.assertEqual(first['schedule_id'],bad)
+        self.respond(first)
+        good=self.s.create('p','c','Independent work',feb+1,now=anchor,user_approved=True)
+        with patch('deepthort_local.intelligence_calendar.expected',side_effect=ValueError('fixture recurrence failure')):
+            released=self.release(feb+1)
+        self.assertEqual(released['schedule_id'],good)
+        saved=next(r for r in self.s.rows('p','c') if r['id']==bad)
+        self.assertEqual((saved['pause_reason'],saved['due_utc'],saved['remaining_runs'],saved['released_count']),
+                         ('recurrence_unavailable',feb,-1,1))
+        self.assertEqual(len(self.s.occurrences(bad,'p','c')),1)
+        self.s=ScheduledTasks(ConversationStore(self.path))
+        self.assertIsNone(self.release(feb+2))
+        with self.assertRaises(ValueError):
+            self.s.resume(bad,'p','c',now=feb+2)
+        self.assertTrue(self.s.resume(bad,'p','c',now=feb+2,acknowledge_failure=True))
+        second=self.release(feb+2)
+        self.assertEqual((second['schedule_id'],second['due_utc']),(bad,feb))
+        self.assertEqual(len(self.s.occurrences(bad,'p','c')),2)
+        self.assertEqual(self.c.get(first['request_id'])['state'],'responded')
+        self.assertIsNone(self.release(feb+2))
+
     def test_concurrent_admission_and_validation(self):
         n=self.create()
         with ThreadPoolExecutor(max_workers=4) as pool:

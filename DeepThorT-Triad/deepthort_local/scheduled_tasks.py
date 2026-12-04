@@ -94,6 +94,36 @@ def daily_matches(key,seconds,due,*,weekday=None,monthday=None):
     day=datetime.fromtimestamp(due,timezone.utc).astimezone(zone).date()
     return local_day_matches(day,weekday,monthday) and daily_candidate(day,seconds,zone)==due
 
+def _next_occurrence(row,now):
+    """Calculate only the existing cadence; do not mutate or release work."""
+    due=row['due_utc'];count=row['remaining_runs'];interval=row['interval_seconds']
+    months=row['calendar_months'];anchor=row['calendar_anchor_utc']
+    cron=row['cron_expression']
+    key=row['daily_zone'];seconds=row['daily_seconds']
+    if type(count) is not int or (count!=INDEFINITE and count<1):
+        raise ValueError('Invalid persisted recurrence count')
+    remaining=INDEFINITE if count==INDEFINITE else count-1
+    cadences=sum(x is not None for x in (interval,months,cron,key))
+    if (cadences==0 and remaining!=0) or cadences>1:
+        raise ValueError('Invalid persisted recurrence state')
+    if not valid_time(due) or (interval is not None and
+            (type(interval) is not int or interval<MIN_INTERVAL)):
+        raise ValueError('Invalid persisted recurrence time')
+    # Preserve the existing cadence and missed-occurrence coalescing.
+    if key is not None and remaining:
+        next_due=daily_next(key,seconds,now,weekday=row['local_weekday'],monthday=row['local_monthday'])
+    elif cron is not None and remaining:
+        from .intelligence_cron import expected as next_cron
+        next_due=next_cron(cron,now)
+    elif months is not None and remaining:
+        from .intelligence_calendar import expected
+        next_due=expected(anchor,now,months)
+    else:
+        next_due=due+((now-due)//interval+1)*interval if interval and remaining else due
+    if remaining and (not valid_time(next_due) or next_due<=now):
+        raise ValueError('Next recurrence outside representable future UTC time')
+    return remaining,next_due
+
 class ScheduledTasks:
     def __init__(self,conversations):
         self.conversations=conversations
@@ -320,32 +350,19 @@ class ScheduledTasks:
                                        (reason,now,candidate['id']))
                             continue
                     elif prior['state']!='responded':continue
+                try:
+                    remaining,next_due=_next_occurrence(candidate,now)
+                except (ValueError,OSError,RuntimeError,OverflowError,TypeError):
+                    # A bad cadence must not starve unrelated schedules.
+                    # No occurrence was admitted, and its due/count/history
+                    # stay intact for the existing reviewed resume pathway.
+                    reason='daily_timezone_unavailable' if candidate['daily_zone'] is not None else 'recurrence_unavailable'
+                    db.execute("UPDATE scheduled_conversations_v1 SET pause_reason=?,updated_utc=? WHERE id=?",
+                               (reason,now,candidate['id']))
+                    continue
                 row=candidate;break
             if row is None:return None
-            due=row['due_utc'];count=row['remaining_runs'];interval=row['interval_seconds']
-            remaining=INDEFINITE if count==INDEFINITE else count-1
-            months=row['calendar_months'];anchor=row['calendar_anchor_utc']
-            cron=row['cron_expression']
-            key=row['daily_zone'];seconds=row['daily_seconds']
-            cadences=sum(x is not None for x in (interval,months,cron,key))
-            if (type(count) is not int or (count!=INDEFINITE and count<1)
-                    or (cadences==0 and remaining!=0) or cadences>1):
-                raise RuntimeError('Invalid persisted recurrence state')
-            # Keep the original cadence. Never enqueue a burst for missed intervals.
-            if key is not None and remaining:
-                try:next_due=daily_next(key,seconds,now,weekday=row['local_weekday'],monthday=row['local_monthday'])
-                except (ValueError,OSError,RuntimeError,OverflowError):
-                    db.execute("UPDATE scheduled_conversations_v1 SET pause_reason='daily_timezone_unavailable',updated_utc=? WHERE id=?",(now,row['id']))
-                    return None
-            elif cron is not None and remaining:
-                from .intelligence_cron import expected as next_cron
-                next_due=next_cron(cron,now)
-            elif months is not None and remaining:
-                from .intelligence_calendar import expected
-                next_due=expected(anchor,now,months)
-            else:
-                next_due=due+((now-due)//interval+1)*interval if interval and remaining else due
-            if remaining and not valid_time(next_due):raise ValueError('Next recurrence outside representable UTC time')
+            due=row['due_utc']
             n=db.execute("""INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,detail)
                 VALUES(?,?,'chat',?,'[]',?)""",
                 (row['chat_id'],row['project'],row['prompt'],'Released from user-approved schedule #'+str(row['id']))).lastrowid
