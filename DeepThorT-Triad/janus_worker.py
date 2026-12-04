@@ -26,8 +26,8 @@ from deepthort_local.flight_recorder import record,install_crash_hooks
 
 # Approved tools have no total elapsed-time expiry. A quiet parent can be
 # waiting for productive descendants; elapsed time alone is not a stall.
-# Cancellation, disk reserve and the current log bound remain authoritative.
-MAX_ACTION_LOG_BYTES = 8_000_000
+# Cancellation and measured disk reserve remain authoritative. Process output
+# is streamed directly to its durable file, not accumulated in host memory.
 
 
 def stop_tree(proc: subprocess.Popen) -> None:
@@ -223,13 +223,6 @@ class JanusWorker:
                         stop_tree(proc)
                         self.store.update_action(ident,'cancelled',detail='User cancellation or engine shutdown',returncode=proc.returncode)
                         return ident
-                    if log_path.stat().st_size>MAX_ACTION_LOG_BYTES:
-                        stop_tree(proc)
-                        reason='Approved process exceeded 8 MB output log; inspect partial changes before retry'
-                        self.store.update_action(ident,'needs_attention',detail=reason,returncode=proc.returncode)
-                        self._update_parent_job(action,'needs_input',reason)
-                        return ident
-
                     if time.monotonic()>=next_disk_check:
                         try:require_storage(self.logs,action['cwd'])
                         except (OSError,ValueError) as exc:
@@ -244,11 +237,6 @@ class JanusWorker:
                         next_observation=time.monotonic()+10.0
                     time.sleep(.25)
                 code=proc.returncode
-            if log_path.stat().st_size>MAX_ACTION_LOG_BYTES:
-                reason='Approved process produced more than 8 MB output; execution NOT verified'
-                self.store.update_action(ident,'needs_attention',detail=reason,returncode=code)
-                self._update_parent_job(action,'needs_input',reason)
-                return ident
             status='succeeded' if code==0 else 'failed'
             record(self.jobs_db.parent,'janus_worker','approved_action_finished',action_id=ident,exit_code=code,status=status)
             self.store.update_action(ident,status,detail=f'Approved process exited {code}; read log for evidence',returncode=code)
