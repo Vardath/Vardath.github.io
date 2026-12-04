@@ -74,9 +74,11 @@ class SpecificationGuardTests(unittest.TestCase):
             callback=Mock()
             args=dict(original='Preserve ownership',project=t,session='use',focus='owner',
                       proposal='Check owner',memory_use=callback)
-            inspect_proposal(c,Model(['ACCEPT\\nOwnership check is appropriate.']),**args)
+            result=inspect_proposal(c,Model(['ACCEPT\nOwnership check is appropriate.']),**args)
+            self.assertTrue(result['accepted'])
             callback.assert_not_called()
-            inspect_proposal(c,Model(['ACCEPT\\nPrevious owner failure motivated the check.']),memory='Historical owner failure.',**args)
+            result=inspect_proposal(c,Model(['ACCEPT\nPrevious owner failure motivated the check.']),memory='Historical owner failure.',**args)
+            self.assertTrue(result['accepted'])
             callback.assert_called_once()
             self.assertEqual(callback.call_args.args[0],'Historical owner failure.')
             callback.reset_mock()
