@@ -208,6 +208,36 @@ def functions_only(base,head,path,names):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
+def creative_diagnostic_signature(source):
+    """Allow this one optional keyword on exact Gemma admission functions."""
+    nodes={'native_generate':'wait_for_admission','specialist_group':'wait_for_admission',
+           'await_creative_headroom':'wait'}
+    tree=ast.parse(source)
+    seen=set()
+    for node in tree.body:
+        if not isinstance(node,ast.FunctionDef) or node.name not in nodes:continue
+        seen.add(node.name)
+        node.body=[ast.Pass()]
+        name=nodes[node.name]
+        for i,arg in enumerate(node.args.kwonlyargs):
+            if arg.arg!=name:continue
+            default=node.args.kw_defaults[i]
+            if arg.annotation is not None or not isinstance(default,ast.Constant) or default.value is not True:
+                return None
+            del node.args.kwonlyargs[i]
+            del node.args.kw_defaults[i]
+            break
+    return ast.dump(tree,include_attributes=False) if seen==set(nodes) else None
+
+def creative_diagnostic_only(base,head,path):
+    try:
+        def read(ref):
+            return creative_diagnostic_signature(subprocess.check_output(
+                ['git','show',ref+':'+path],stderr=subprocess.DEVNULL,timeout=30).decode('utf-8'))
+        old=read(base)
+        return old is not None and old==read(head)
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 CLIENT_RETRY_PATH=ROOT+'deepthort_local/client.py'
 CLIENT_RETRY_TESTS=frozenset({'test_unattended_long_video.py','test_game_resource_progress.py',
     'test_inference_recovery_v16.py','test_response_continuation.py','test_triad_inference_recovery.py',
@@ -715,7 +745,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
+def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -727,7 +757,7 @@ def select(paths,*,desktop_branding=False,desktop_memory_use=False,graph_receipt
             selected.update(CI_TESTS)
         elif path==ROOT+'deepthort_local/conversation_workflow.py' and graph_receipt:
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
-        elif path in GUI:
+        elif path in GUI or (path==ROOT+'deepthort_local/lattice_ui.py' and memory_display):
             gui=True
         elif path==ROOT+'desktop_app.py' and desktop_branding:
             selected.update(BRANDING_TESTS)
@@ -990,7 +1020,11 @@ def select_diff(base,head,*,paths=None):
         client_retry=CLIENT_RETRY_PATH in paths and client_retry_only(base,head),
         broker_status=BROKER_LIFETIME_PATH in paths and broker_status_only(base,head,BROKER_LIFETIME_PATH),
         broker_lifetime=BROKER_LIFETIME_PATH in paths and (functions_only(base,head,BROKER_LIFETIME_PATH,{'main'}) or broker_waiter_only(base,head,BROKER_LIFETIME_PATH)),
-        creative_lifetime={p for p,names in CREATIVE_LIFETIME_PATHS.items() if p in paths and functions_only(base,head,p,names)},
+        memory_display=ROOT+'deepthort_local/lattice_ui.py' in paths and functions_only(
+            base,head,ROOT+'deepthort_local/lattice_ui.py',{'memory_instance_rows','operative_rows'}),
+        creative_lifetime={p for p,names in CREATIVE_LIFETIME_PATHS.items() if p in paths and (
+            functions_only(base,head,p,names) or (p==ROOT+'deepthort_local/creative_core.py'
+                                                and creative_diagnostic_only(base,head,p)))},
         text_lifetime=TEXT_LIFETIME_PATH in paths and functions_only(base,head,TEXT_LIFETIME_PATH,{'main'}),
         child_cleanup=CHILD_CLEANUP_PATH in paths and functions_only(base,head,CHILD_CLEANUP_PATH,{'child_server'}),
         preflight_lifetime=PREFLIGHT_LIFETIME_PATH in paths and functions_only(base,head,PREFLIGHT_LIFETIME_PATH,{'inner'}),

@@ -10,7 +10,8 @@ def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, n
     if creative_installed(root):
         if health is None:
             return {'status':'inconclusive','detail':'Fourth intelligent checkpoint installed; native supervised task not exercised.'}
-        from .creative_core import create_midi
+        from functools import partial
+        from .creative_core import create_midi,native_generate
         from .triad_acceptance import resident_roles
         try:
             initial=health()
@@ -20,7 +21,8 @@ def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, n
             brief='Produce MIDI at exactly 100 BPM: four quarter notes, MIDI pitches 60, 62, 64, 65 in this order. No additional notes.'
             expected={'bpm':100,'notes':[[60,480],[62,480],[64,480],[65,480]]}
             folder,receipt=create_midi(requester='acceptance',scope='fourth-core-native',
-                brief=brief,cancelled=cancelled,notify=notify,root=root,accept=lambda s:s==expected)
+                brief=brief,cancelled=cancelled,notify=notify,root=root,accept=lambda s:s==expected,
+                generate=partial(native_generate,wait_for_admission=False))
             final=health()
             after=resident_roles(final,expected_pid)
             if ({k:v['pid'] for k,v in before.items()}!={k:v['pid'] for k,v in after.items()}
