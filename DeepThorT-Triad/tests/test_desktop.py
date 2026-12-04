@@ -9,7 +9,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_safe_paths_and_escape(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'project';root.mkdir()
-            self.assertEqual(safe_target(root,'src/new.py'),root/'src'/'new.py')
+            self.assertEqual(safe_target(root,'src/new.py'),root.resolve()/'src'/'new.py')
             for name in ('../secret.txt','/etc/passwd','src/../secret.txt','.'):
                 with self.assertRaises(WorkspaceError): safe_target(root,name)
     def test_prevent_symlink_escape(self):
