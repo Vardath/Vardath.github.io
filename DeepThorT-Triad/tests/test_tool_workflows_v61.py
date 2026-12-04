@@ -27,7 +27,7 @@ class WorkflowTests(unittest.TestCase):
             a=j.claim_next_action()
             verify_guards(json.loads(a['input_guards_json']))
             (root/'out1.json').write_text('{"x":1}')
-            log=root/'log.txt';log.write_text('ok')
+            log=root/'log.txt';log.write_bytes(b'progress\n'*1000000)
             j.update_action(a['id'],'succeeded',detail='fixture',returncode=0,output_file=str(log))
             w=ToolWorkflows(j)
             self.assertIn('checked',w.tick())

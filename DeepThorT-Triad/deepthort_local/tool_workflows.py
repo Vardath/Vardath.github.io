@@ -225,7 +225,7 @@ class ToolWorkflows:
         rec=json.loads(row['receipt'])
         action=self.janus.action(row['action_id'])
         if not action:raise ValueError('Missing prior action')
-        _,log_sha,_=_approved_result(action,stage['argv'],project,kind='tool')
+        _,log_sha,_=_approved_result(action,stage['argv'],project,kind='tool',read_output=False)
         verify_guards([g for g in json.loads(action['input_guards_json']) if g['kind']!='absent'])
         if rec['log_sha256']!=log_sha or rec['artifact']!=artifact(project,stage['output']):
             raise ValueError('Prior checked output or process log changed')
@@ -274,7 +274,7 @@ class ToolWorkflows:
                         action=self.janus.action(row['action_id'])
                         if not action:raise ValueError('Workflow action missing')
                         if action['status'] in ('approved','running'):return None
-                        _,log_sha,_=_approved_result(action,stage['argv'],project,kind='tool')
+                        _,log_sha,_=_approved_result(action,stage['argv'],project,kind='tool',read_output=False)
                         # Recheck the executable, original source and predecessor
                         # inputs AFTER execution too; the new output must exist.
                         verify_guards([g for g in json.loads(action['input_guards_json']) if g['kind']!='absent'])

@@ -180,11 +180,16 @@ class ToolAcquisitionTests(unittest.TestCase):
         self.assertEqual(self.janus.action(a)['kind'],'tool')
         self.assertEqual(self.store.reconcile(ident,self.project,self.janus)['status'],'unverified')
         (self.project/'result.txt').write_text('a produced result')
+        import hashlib
+        data=b'progress\n'*1000000;log.write_bytes(data)
         outcome=self.store.reconcile(ident,self.project,self.janus)
         self.assertEqual(outcome['status'],'artifact_produced')
         self.assertIn('behavior NOT verified',outcome['evidence'])
         fresh=ToolAcquisition(self.store.path)
         self.assertEqual(fresh.current_recipes(self.project,self.janus)[0]['id'],ident)
+        self.assertEqual(fresh.recipes(self.project)[0]['log_sha'],hashlib.sha256(data).hexdigest())
+        with log.open('r+b') as stream:stream.write(b'X')
+        self.assertEqual(fresh.current_recipes(self.project,self.janus),[])
 
     def test_stale_artifact_or_log_invalidates_acquired_procedure(self):
         ident=self.recipe()

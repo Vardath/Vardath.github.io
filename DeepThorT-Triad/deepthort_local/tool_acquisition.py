@@ -29,6 +29,7 @@ from pathlib import Path
 from .workspace import (safe_target, read_project_file, diff_preview,
                         apply_approved_file, WorkspaceError)
 from .action_guards import snapshot_file, verify_guards, MAX_HASH_BYTES
+from .tool_evidence import log_evidence
 
 MAX_LOG = 256_000
 MAX_ARTIFACT = MAX_HASH_BYTES
@@ -94,13 +95,17 @@ def _action_info(janus, action_id):
     return action
 
 
-def _approved_result(action, expected_argv, cwd, *, kind):
+def _approved_result(action, expected_argv, cwd, *, kind, read_output=True):
     if (action['kind']!=kind or action['approval_source']!='desktop-user-confirmation'
             or action['status']!='succeeded' or action['returncode']!=0):
         raise ValueError('No completed successful user-approved JANUS action')
     if json.loads(action['argv_json'])!=expected_argv or Path(action['cwd']).resolve()!=Path(cwd).resolve():
         raise ValueError('Approved action does not match recorded tool and workspace')
     path=Path(action['output_file'] or '')
+    if not read_output:
+        # Artifact and workflow receipts need the exact digest, not log text.
+        sha,_=log_evidence(path)
+        return None,sha,str(path.resolve())
     if not path.is_file() or not 0 <= path.stat().st_size<=MAX_LOG:
         raise ValueError('A bounded process log is required as evidence')
     data=path.read_bytes()
@@ -708,7 +713,7 @@ class ToolAcquisition:
                         rec['script_saved_sha']!=rec['script_sha'] or
                         hashlib.sha256(script.read_bytes()).hexdigest()!=rec['script_saved_sha']):
                     raise ValueError('Approved generated script changed after staging')
-            output,sha,log=_approved_result(act,json.loads(rec['approved_argv']),rec['project_root'],kind='tool')
+            _,sha,log=_approved_result(act,json.loads(rec['approved_argv']),rec['project_root'],kind='tool',read_output=False)
             if rec['status']=='artifact_produced' and sha!=rec['log_sha']:
                 raise ValueError('Previously verified process log changed')
             if not rec['artifact']:

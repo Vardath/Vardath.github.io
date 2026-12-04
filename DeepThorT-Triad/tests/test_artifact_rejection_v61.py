@@ -12,7 +12,7 @@ from tests.test_artifact_acceptance_v61 import png
 class RejectionTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
-        self.root=Path(self.tmp.name)
+        self.root=Path(self.tmp.name).resolve()
         self.j=JanusStore(self.root/'janus.sqlite');self.w=ToolWorkflows(self.j)
         recipes=Recipes(self.root);original=recipes._recipe_row
         recipes._recipe_row=lambda ident,root:{**original(ident,root),'artifact':'image.png'}

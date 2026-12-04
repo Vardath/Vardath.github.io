@@ -31,7 +31,7 @@ def rejection(workflows,ident):
         if not task or task['output']!=stage['output'] or task.get('acceptance')!=rec['rejection']['checks']:
             raise ValueError('Rejected acceptance contract changed')
         action=workflows.janus.action(row['action_id'])
-        _,log_sha,_=_approved_result(action,stage['argv'],run['project'],kind='tool')
+        _,log_sha,_=_approved_result(action,stage['argv'],run['project'],kind='tool',read_output=False)
         if rec['log_sha256']!=log_sha:raise ValueError('Rejected process log changed')
         verify_guards([g for g in json.loads(action['input_guards_json']) if g['kind']!='absent'])
         root=Path(run['project'])
