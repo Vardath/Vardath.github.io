@@ -194,6 +194,24 @@ def inner(report_path):
             require(load(ROOT,mode)==record and path.stat().st_mtime_ns==stamp,'Unexpected receipt rewrite')
             timings[mode]={'first_seconds':first,'reuse_seconds':reused}
         for mode,data,check in cases:exercise(mode,data,check)
+        from deepthort_local.intelligence_resident import Resident
+        progress(report_path,'resident_intelligence_reuse')
+        # The CI fixture verifies the actual inherited cap, worker protocol,
+        # pinned independent dependencies and result. Production additionally
+        # samples commit/physical headroom before admitting this helper.
+        resident=Resident(ROOT,headroom=verify_root_cap)
+        try:
+            first=resident.exchange('--vector-search',vector,timeout=40)
+            require(isinstance(first,dict) and [row['id'] for row in first['rows']]==['same','other'],
+                    'Resident vector search did not use pinned packages')
+            process=resident.process
+            second=resident.exchange('--unit-conversion',{'value':'2','source':'km','target':'m'},timeout=40)
+            require(second=={'status':'converted','magnitude':2000.0},
+                    'Resident unit conversion did not use pinned packages')
+            require(process is not None and resident.process is process,'Native library worker was not reused')
+            require(resident.exchange('--smoke',{},timeout=5) is None,'Non-live operation accepted')
+        finally:resident.close()
+        require(process.poll() is not None,'Resident library worker survived shutdown')
         from deepthort_local.intelligence_mode_platform_fixtures import windows_target,browser_target,browser_result,ROWS
         progress(report_path,'windows-target-start',completed=sorted(timings))
         with windows_target() as target:

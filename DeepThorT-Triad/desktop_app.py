@@ -11466,6 +11466,8 @@ class DeepThorTDesktop(tk.Tk):
             messagebox.showinfo('Install running','Installation is already running. See Processes.');return
         if self.node and self.node.poll() is None:
             messagebox.showinfo('AI active','Stop AI first.');return
+        from deepthort_local.intelligence_resident import disable
+        disable()
         if dependencies_only:
             from deepthort_local.dependency_install import dependency_install_plan
             components=dependency_install_plan(ROOT)
@@ -11568,6 +11570,8 @@ class DeepThorTDesktop(tk.Tk):
             self._log('Could not start local model: '+str(e))
             if not automatic:messagebox.showerror('Start AI failed',str(e))
     def _stop_ai(self):
+        from deepthort_local.intelligence_resident import disable
+        disable()
         self._creative_lane_stop.set()
         self._explicit_model_stop = True
         try:self.project_queue.set_model_stopped(True)
@@ -12138,6 +12142,8 @@ class DeepThorTDesktop(tk.Tk):
                     self.node_loading=False;self.model_status.set('AI: ready')
                     if newly_ready:
                         record(STATE,'desktop','model_ready_event',model_pid=self.node.pid,health=detail or {})
+                        from deepthort_local.intelligence_resident import enable
+                        enable(ROOT,STATE)
                     if not (isinstance(detail,dict) and detail.get('inference_busy')):
                         self._set_connection_status('AI READY — chat replies run outside the execution queue. Jobs need plan approval.')
             elif kind=='node_end':
@@ -12145,6 +12151,8 @@ class DeepThorTDesktop(tk.Tk):
                 # An old process must never change the status of a newer server.
                 if self.node and exited_pid is not None and exited_pid!=self.node.pid:
                     continue
+                from deepthort_local.intelligence_resident import disable
+                disable()
                 if self._restart_cancelled_node_pid is not None and exited_pid==self._restart_cancelled_node_pid:
                     self._restart_cancelled_node_pid=None
                     self.node=None
@@ -12478,6 +12486,8 @@ class DeepThorTDesktop(tk.Tk):
                     messagebox.showerror('Tool error',event[3])
         self.after(125,self._handle_events)
     def _quit(self):
+        from deepthort_local.intelligence_resident import disable
+        disable()
         self._save_display_preferences()
         self._creative_lane_stop.set()
         self._quitting=True
