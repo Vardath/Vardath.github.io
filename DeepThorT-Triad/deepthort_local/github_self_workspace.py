@@ -114,7 +114,9 @@ def source_tree():
 
 def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False):
     root,parent=_root(root,state)
-    workspace=Path(workspace).resolve(strict=True)
+    workspace=Path(workspace)
+    if linked(workspace):raise ValueError('Choose an unlinked dedicated source workspace')
+    workspace=workspace.resolve(strict=True)
     if not workspace.is_dir() or any(workspace.iterdir()) or linked(workspace):
         raise ValueError('Choose an empty dedicated source workspace')
     if workspace==root or root in workspace.parents or workspace in root.parents:

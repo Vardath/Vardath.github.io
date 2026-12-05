@@ -268,7 +268,7 @@ def memory_feasibility_receipts(state):
     return result
 
 
-def export_diagnostics(state, destination, *, app_root=None, app_state=None):
+def export_diagnostics(state, destination, *, app_root=None, app_state=None, private_capture=None):
     """Create ONE bounded support ZIP; never upload, include model weights or copy private SQLite DBs."""
     state = Path(state)
     destination = Path(destination)
@@ -282,6 +282,8 @@ def export_diagnostics(state, destination, *, app_root=None, app_state=None):
         'storage': {},
         'installation_checks': {},
     }
+    if private_capture:
+        summary['privacy']='Private trace included: inspect the contained conversations and model exchanges before sharing.'
     try:
         from .planning_metrics import inference_report
         summary['inference_metrics']=inference_report(state/'logs')
@@ -313,6 +315,9 @@ def export_diagnostics(state, destination, *, app_root=None, app_state=None):
     try:
         with zipfile.ZipFile(temp_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
             z.writestr('summary.json',json.dumps(summary,indent=2,ensure_ascii=False,default=str))
+            if private_capture:
+                from .private_trace import add_to_archive
+                add_to_archive(z,state,private_capture)
             latest=state/'latest-tests'/'latest.json'
             if latest.is_file() and latest.stat().st_size<=65536:
                 try:z.writestr('latest-test.json',json.dumps(scrub(json.loads(latest.read_text('utf-8'))),indent=2,ensure_ascii=False))

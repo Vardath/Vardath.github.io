@@ -17,13 +17,13 @@ PATTERNS=(
     (re.compile(r"""(?i)(?<![\w-])(["']?[A-Za-z0-9_-]*(?:password|passwd|secret|token|credential|api[-_]?key|authorization|cookie|private[-_]?key)[A-Za-z0-9_-]*["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n]+)"""), r'\1[REDACTED]'),
 )
 
-def text(value):
+def text(value,*,limit=MAX_RESULT):
     if len(value)>MAX_TEXT:return '[OMITTED oversized diagnostic text]'
     value=BEGIN.sub('[REDACTED PRIVATE KEY]',value)
     # A bounded tail may begin inside a private-key block.
     if '-----END ' in value:value=END.sub('[REDACTED PRIVATE KEY]',value)
     for pattern,replacement in PATTERNS:value=pattern.sub(replacement,value)
-    return value[:MAX_RESULT]
+    return value[:limit]
 
 def scrub(value,depth=0):
     if depth>=16:return '[OMITTED nested diagnostic data]'

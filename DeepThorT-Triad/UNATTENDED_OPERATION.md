@@ -34,3 +34,9 @@ The v5 diagnostic runs Gemma immediately after baseline broker residency is conf
 ### Memory leads and final relevance
 
 Memory workers nominate plausible leads from the bounded, scoped recall packet. A nomination only raises a record's priority within its existing memory tier; it never removes records from Sentinel's view or authorizes delivery. Sentinel selects from the entire eligible packet and independently challenges selected records before delivery. The live test still requires the exact final relevance outcomes. The worker's own test requires valid scoped nominations containing all known useful leads; extra eligible leads are allowed and withheld unless Sentinel approves them.
+
+### Private workflow diagnostics
+
+In **Export diagnostics**, choose **No** for the ordinary support ZIP, or **Yes** for a private export and a 30-minute local trace. Reproduce the problem during capture, then export again. The confirmation after export lets you stop capturing immediately. The private ZIP contains stored chat turns and a timeline of supported model exchanges (correlation IDs, scope, role, worker PID and replies). It does not reconstruct old model traffic. Local capture has a storage budget and notes omitted events in the manifest. Known secret formats are masked; inspect this ZIP before sharing. Cobble does not upload it or keep a second ZIP. Starting a new capture replaces the prior capture buffer, not the chat history.
+
+A request to audit the live installation and rebuild in a separate sibling folder opens a confirmation for a verified source checkout there. Matching local source files can be copied into this checkout; local-only modifications, runtime, model files and state are not copied. The requested brief becomes a draft plan in that checkout. No build is approved and nothing is installed by the confirmation.
