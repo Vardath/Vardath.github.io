@@ -166,6 +166,53 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.assertEqual(menu.entrycget(labels(menu)['Paste'],'state'),'disabled')
         self.assertEqual(readonly.get(),'Fixed')
 
+    def test_saved_reply_selection_survives_chat_refresh_and_new_reply(self):
+        from deepthort_local.text_context_menu import selection
+        app=self.app
+        chat=app.current_chat
+        for i in range(24):
+            app.client.record_collaborative_exchange(chat,f'Question {i}',
+                f'Saved reply {i}: pick this passage and leave the rest.')
+        app._reload_chat()
+        viewer=app.chat_history
+        start=viewer.search('pick this passage','3.0',stopindex='end')
+        self.assertTrue(start)
+        viewer.yview(start)
+        app.update_idletasks()
+        viewer.tag_add('sel',start,f'{start}+17c')
+        top=viewer.index('@0,0')
+        self.assertEqual(selection(viewer),'pick this passage')
+        app._reload_chat()  # ordinary status refresh with unchanged text
+        self.assertEqual(viewer.index('@0,0'),top)
+        app.client.record_collaborative_exchange(chat,'Later question','Later reply')
+        app._reload_chat()
+        app.update_idletasks()
+        self.assertEqual(viewer.index('@0,0'),top)
+        self.assertEqual(selection(viewer),'pick this passage')
+        menu=app._text_context_menu.populate(viewer)
+        copy_index=next(i for i in range(menu.index('end')+1)
+                        if menu.type(i)=='command' and menu.entrycget(i,'label')=='Copy')
+        menu.invoke(copy_index)
+        self.assertEqual(app.clipboard_get(),'pick this passage')
+        self.assertEqual(str(viewer.cget('state')),'disabled')
+        self.assertIn('Later reply',viewer.get('1.0','end'))
+        app._new_chat()
+        self.assertFalse(selection(viewer))
+        self.assertNotIn('Saved reply',viewer.get('1.0','end'))
+
+    def test_selection_after_changed_status_stays_attached_to_saved_reply(self):
+        from deepthort_local.text_context_menu import selection
+        app=self.app
+        viewer=app.chat_history
+        scope=(app._project_key(),app.current_chat)
+        message=app._transcript_row('assistant','Keep this exact selection.')
+        app._render_transcript(scope,[app._transcript_row('warning','Running'),message])
+        viewer.tag_add('sel','5.0','5.9')
+        self.assertEqual(selection(viewer),'Keep this')
+        app._render_transcript(scope,[app._transcript_row('warning','Done\nWork saved'),message])
+        self.assertEqual(selection(viewer),'Keep this')
+        self.assertIn('Work saved',viewer.get('1.0','end'))
+
     def test_failed_refresh_clears_previous_workspace_records(self):
         app=self.app
         app.command_centre.render('previous',

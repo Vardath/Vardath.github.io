@@ -1972,7 +1972,8 @@ class DeepThorTDesktop(tk.Tk):
         self._log('Manual council OpenVINO IR retry requested; '+self._council_status())
         self.status.set(self._council_status())
 
-    def _chat_line(self,role,message):
+    @staticmethod
+    def _transcript_row(role,message):
         # The durable database owns full text, NOT the timeline widget. Millions
         # of words rendered into Tk on every tab switch would hang Windows.
         # Every preview explicitly states what remains stored and how much.
@@ -1986,11 +1987,52 @@ class DeepThorTDesktop(tk.Tk):
                      'removed from the saved request.]\n\n'
                      +message[:3500]+'\n\n[... DISPLAY ONLY: middle not rendered ...]\n\n'
                      +message[-1200:])
-        self.chat_history.config(state='normal')
         label='You' if role=='user' else 'Cobble' if role=='assistant' else 'Notice'
-        self.chat_history.insert('end',f'{label}:\n',role if role in ('user','assistant') else 'warning')
-        self.chat_history.insert('end',message+'\n\n','user_body' if role=='user' else 'assistant_body')
-        self.chat_history.see('end');self.chat_history.config(state='disabled')
+        return (f'{label}:\n',role if role in ('user','assistant') else 'warning',
+                message+'\n\n','user_body' if role=='user' else 'assistant_body')
+
+    def _chat_line(self,role,message):
+        self._render_transcript(getattr(self,'_transcript_scope',None),
+                                [*getattr(self,'_transcript_rows',()),self._transcript_row(role,message)])
+
+    def _render_transcript(self,scope,rows):
+        viewer=self.chat_history
+        previous=getattr(self,'_transcript_rows',[])
+        same_chat=hasattr(self,'_transcript_scope') and scope==self._transcript_scope
+        if same_chat and previous==rows:return
+        # Tk owns selections and scroll positions. Only replace changed rows so
+        # an unrelated reply/queue update doesn't erase a drag selection.
+        prefix=suffix=0
+        if same_chat:
+            count=min(len(previous),len(rows))
+            while prefix<count and previous[prefix]==rows[prefix]:
+                prefix+=1
+            while suffix<count-prefix and previous[-1-suffix]==rows[-1-suffix]:
+                suffix+=1
+        def line_after(items):
+            return 1+sum(row[0].count('\n')+row[2].count('\n') for row in items)
+        start=f'{line_after(previous[:prefix])}.0'
+        old_end=f'{line_after(previous[:len(previous)-suffix])}.0'
+        follow=not same_chat or (
+            not viewer.tag_ranges('sel') and viewer.yview()[1]>=.999)
+        if not follow:
+            viewer.mark_set('transcript-view','@0,0 display linestart')
+            viewer.mark_gravity('transcript-view','right')
+        viewer.configure(state='normal')
+        try:
+            viewer.delete(start,old_end)
+            replacement=rows[prefix:len(rows)-suffix]
+            if replacement:
+                viewer.insert(start,*(piece for row in replacement for piece in row))
+        finally:
+            viewer.configure(state='disabled')
+        self._transcript_scope=scope
+        self._transcript_rows=rows
+        if follow:viewer.see('end')
+        else:
+            viewer.yview('transcript-view')
+            viewer.mark_unset('transcript-view')
+
     def _project_key(self):
         return str(self.project) if self.project else '(general)'
     # ----------------- Local document / image UI ------------------
@@ -3096,7 +3138,8 @@ class DeepThorTDesktop(tk.Tk):
 
     def _reload_chat(self):
         if not self.current_chat:return
-        self._show(self.chat_history,'')
+        rows=[]
+        def add(role,message):rows.append(self._transcript_row(role,message))
         conversation=self.conversations.thread(self.current_chat)
         projects=self.jobs.items(self._project_key())
         approved=[j for j in projects if j['chat_id']==self.current_chat]
@@ -3104,15 +3147,15 @@ class DeepThorTDesktop(tk.Tk):
                                           conversation,approved):
             if event['kind']=='legacy':
                 for role,content in event['messages']:
-                    self._chat_line(role,content)
+                    add(role,content)
                 continue
             if event['kind']=='job':
                 j=event['row']
-                self._chat_line('user',j['prompt'])
-                self._chat_line('warning',f"Job #{j['id']} [{j['state']}] {j['detail']}")
+                add('user',j['prompt'])
+                add('warning',f"Job #{j['id']} [{j['state']}] {j['detail']}")
                 continue
             turn=event['row']
-            self._chat_line('user',turn['prompt'])
+            add('user',turn['prompt'])
             if turn['mode']=='draft_plan' and turn['state']=='responded':
                 try:
                     plan=parse_build_plan(turn['response'],Path(turn['project']),request=turn['prompt'])
@@ -3122,13 +3165,13 @@ class DeepThorTDesktop(tk.Tk):
                     direct=self.conversations.historical_draft(turn['id']) if self.conversations.direct_source(turn) else None
                     linked=direct.get('queued_job_id') if direct else None
                     heading=(f'APPROVED SOURCE WORK — job #{linked}\n' if linked else 'DRAFT IMPLEMENTATION PLAN — no work queued\n')
-                    self._chat_line('assistant',heading+listing+('' if linked else appendix))
-                except Exception:self._chat_line('warning','Draft plan could not be displayed; review in diagnostics.')
+                    add('assistant',heading+listing+('' if linked else appendix))
+                except Exception:add('warning','Draft plan could not be displayed; review in diagnostics.')
             elif turn['state']=='responded':
-                self._chat_line('assistant',turn['response'])
+                add('assistant',turn['response'])
             else:
-                self._chat_line('warning',f"Conversation [{turn['state']}]: {turn['detail']}")
-        self.chat_history.see('end')  # chronological messages, newest at bottom
+                add('warning',f"Conversation [{turn['state']}]: {turn['detail']}")
+        self._render_transcript((self._project_key(),self.current_chat),rows)
     def _refresh_files(self):
         if not self.project:return
         target=self.project
