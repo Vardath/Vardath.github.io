@@ -44,9 +44,9 @@ def _snapshot(root,entry,exclude,cancelled):
     return files
 
 
-def _run(args,work,timeout,cancelled,*,label):
+def _run(args,work,timeout,cancelled,*,label,env=None):
     with (work/'compiler.log').open('w+b') as log,subprocess.Popen(args,cwd=work,
-        stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,env=env,
         creationflags=subprocess.CREATE_NO_WINDOW) as proc:
         end=time.monotonic()+timeout
         try:
@@ -110,11 +110,18 @@ def compile_snapshot(files,entry,*,live,state,cancelled):
               '--noconfirm','--name','program','--paths',str(src),'--distpath',str(dist),
               '--workpath',str(work/'work'),'--specpath',str(work),str(src/entry)],
              work,420,cancelled,label='Python executable build')
-        binary=tool.read_bound(dist/'program.exe',64*1024*1024)
-        h=int.from_bytes(binary[60:64],'little');machine=int.from_bytes(binary[h+4:h+6],'little')
-        if binary[:2]!=b'MZ' or h<64 or binary[h:h+4]!=b'PE\0\0' or machine!=0x8664:
-            raise ValueError('The packager did not return a verified x64 Windows executable.')
-        return binary
+        return verify_native_x64(tool.read_bound(dist/'program.exe',64*1024*1024))
+
+
+def verify_native_x64(binary):
+    h=int.from_bytes(binary[60:64],'little')
+    machine=int.from_bytes(binary[h+4:h+6],'little')
+    flags=int.from_bytes(binary[h+22:h+24],'little')
+    magic=binary[h+24:h+26]
+    if (binary[:2]!=b'MZ' or h<64 or binary[h:h+4]!=b'PE\0\0' or machine!=0x8664
+            or magic!=b'\x0b\x02' or not flags&2 or flags&0x2000):
+        raise ValueError('The packager did not return a verified x64 Windows executable.')
+    return binary
 
 
 def build(root,entry,output,*,live,state,exclude=(),cancelled=lambda:False):

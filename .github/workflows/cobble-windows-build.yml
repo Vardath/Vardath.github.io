@@ -8,6 +8,8 @@ on:
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
       - 'DeepThorT-Triad/tests/test_windows_executable.py'
       - 'DeepThorT-Triad/tests/test_windows_python_build.py'
+      - 'DeepThorT-Triad/tests/test_windows_go_build.py'
+      - 'DeepThorT-Triad/deepthort_local/windows_go_build.py'
       - 'DeepThorT-Triad/deepthort_local/windows_python_build.py'
       - 'DeepThorT-Triad/deepthort_local/windows_build_router.py'
       - 'DeepThorT-Triad/requirements-windows-packager.txt'
@@ -46,6 +48,14 @@ jobs:
         env:
           COBBLE_TEST_PYTHON_EXE: '1'
         run: python -m unittest discover -s tests -p test_windows_python_build.py -v
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: Build and run a separate Go executable from Cobble chat
+        env:
+          COBBLE_TEST_GO_EXE: '1'
+        run: python -m unittest discover -s tests -p test_windows_go_build.py -v
       - name: Build exact tested Cobble checkout installer
         if: github.event_name == 'workflow_dispatch'
         run: python ci_build_windows_package.py (Join-Path $env:RUNNER_TEMP 'cobble-windows-artifacts')
