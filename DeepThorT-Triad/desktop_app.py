@@ -3983,6 +3983,15 @@ class DeepThorTDesktop(tk.Tk):
             if rebuild:
                 self._offer_separate_rebuild(prompt,*rebuild)
                 return
+            from deepthort_local.direct_chat_work import fresh_request,new_workspace
+            if not self.project and not self.attachments and not self.imported_spec_source and fresh_request(prompt):
+                try:
+                    if not self._project_work_is_enabled():raise ValueError('Unattended project work is disabled in Work queue')
+                    workspace=new_workspace(ROOT)
+                    ident=self._queue_direct_source(prompt,workspace)
+                    self._direct_chat_notice(prompt,f'Started local source work #{ident} in {workspace}.')
+                except (OSError,ValueError) as exc:self._direct_chat_notice(prompt,'Direct chat work did not start: '+str(exc))
+                return
             from deepthort_local.scheduled_tasks_dialog import offer_from_chat
             if offer_from_chat(self,prompt):return
             from deepthort_local.chat_action_router import resolve,actions,needs_typed_preparation,is_video_production_request
@@ -5274,7 +5283,8 @@ class DeepThorTDesktop(tk.Tk):
                 self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))
                 large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000
                 from deepthort_local.production_intent import requires_mixed_roadmap
-                complete_project=(request['mode']=='draft_plan' and requires_mixed_roadmap(original))
+                direct_source=request['mode']=='draft_plan' and self.conversations.direct_source(request)
+                complete_project=(request['mode']=='draft_plan' and not direct_source and requires_mixed_roadmap(original))
                 if complete_project and not paths and not pictures:
                     # A short product brief can require many coordinated deliverables.
                     # Use the existing durable mixed roadmap rather than a code-only draft.
@@ -5285,7 +5295,7 @@ class DeepThorTDesktop(tk.Tk):
                     large_spec=True
                 # Full self-development projects use the existing unlimited
                 # aggregate milestone route even for a short redesign brief.
-                if request['mode']=='draft_plan' and not paths and not pictures and request['project']!='(general)':
+                if request['mode']=='draft_plan' and not direct_source and not paths and not pictures and request['project']!='(general)':
                     try:
                         from deepthort_local.github_self_workspace import lookup as source_workspace
                         source_workspace(ROOT,STATE,request['project'])
@@ -5622,8 +5632,18 @@ class DeepThorTDesktop(tk.Tk):
                     self.conversations.change(ident,'responded',
                         f'Draft #{draft_id} ready; discuss, revise or explicitly approve it',
                         response=answer,allowed=('running',))
-                    outcome=f'DRAFT PLAN #{draft_id} READY — review and explicitly approve before any job runs.'
-                    self._log(f'Draft #{draft_id} generated in Chats; NO job queued.')
+                    if self.conversations.direct_source(req):
+                        try:jobid=self._commit_direct_source(req,draft_id,validated)
+                        except (OSError,ValueError) as error:
+                            outcome='Local source work stopped: '+str(error)
+                            self._log(outcome)
+                            self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
+                        else:
+                            outcome=f'CHAT WORK QUEUED — source job #{jobid}.'
+                            self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
+                    else:
+                        outcome=f'DRAFT PLAN #{draft_id} READY — review and explicitly approve before any job runs.'
+                        self._log(f'Draft #{draft_id} generated in Chats; NO job queued.')
             except Exception as exc:
                 # Never replace a rejected model plan with a hardcoded plan.
                 # The user's plan approval must assess the model's own result.
@@ -5640,7 +5660,28 @@ class DeepThorTDesktop(tk.Tk):
         if req['chat_id']==self.current_chat and req['project']==self._project_key():
             self._reload_chat()
         self._render_reply_notice()
-        self.status.set('Conversation updated. Project work requires explicit plan approval.')
+        self.status.set(outcome)
+
+    def _commit_direct_source(self,req,draft_id,steps):
+        from deepthort_local.direct_chat_work import preflight
+        if not self.conversations.direct_source(req) or not self._project_work_is_enabled():
+            raise ValueError('The original chat scope is no longer active')
+        preflight(req['project'],steps)
+        jobid=self.jobs.submit_approved_build(req['project'],req['chat_id'],req['prompt'],steps,
+                                              approval_key=f'draft:{draft_id}')
+        try:
+            if not self._grant_project_job(jobid,source_only=True):
+                raise ValueError('Could not bind the planned files to the original chat scope')
+            if not self.conversations.approve(draft_id,jobid):
+                raise ValueError('Internal plan was withdrawn or superseded')
+        except Exception:
+            try:revoke_grant(STATE/'project-grants',jobid)
+            finally:self.jobs.change(jobid,'needs_input','Direct chat work blocked before writing any file',allowed=('queued',))
+            raise
+        record(STATE,'desktop','direct_chat_execution_queued',request_id=req['id'],job_id=jobid,source_only=True)
+        self._log(f'Chat request #{req["id"]}: queued source job #{jobid} in {req["project"]}.')
+        self._refresh_jobs()
+        return jobid
 
     def _conversation_transport_lost(self, ident, error_type, error):
         """Pause failed localhost inference; never replay while worker is busy.
@@ -6107,13 +6148,14 @@ class DeepThorTDesktop(tk.Tk):
             else 'DISABLED; manual file/test review remains available'))
         self._refresh_jobs()
 
-    def _grant_project_job(self, jobid):
+    def _grant_project_job(self, jobid, *, source_only=False):
         if not self._project_work_is_enabled():
             return False
         job = self.jobs.get(jobid)
         try:
             steps=self.jobs.steps(jobid)
-            grant = issue_grant(STATE/'project-grants', job, steps)
+            grant = (issue_grant(STATE/'project-grants',job,steps,source_only=True) if source_only
+                     else issue_grant(STATE/'project-grants',job,steps))
             try:
                 self.checkpoints.capture(job,steps,'approval_baseline',baseline=True)
                 self.graphs.create(job,steps)
@@ -6145,7 +6187,7 @@ class DeepThorTDesktop(tk.Tk):
                     self.graphs.invalidate(jobid,'Initial graph/checkpoint approval evidence incomplete')
                 raise
             self._log(f"Job #{jobid}: unattended authority granted for "
-                      f"{len(grant['files'])} exact files and fixed local project tests. "
+                      f"{len(grant['files'])} exact files" + ("; no code execution. " if source_only else " and fixed local project tests. ") +
                       "Existing files fingerprinted; source backups retained.")
             record(STATE, 'desktop', 'project_authority_issued', job_id=jobid,
                    paths=len(grant['files']), plan_sha256=grant['plan_sha256'])
@@ -7426,6 +7468,19 @@ class DeepThorTDesktop(tk.Tk):
             self._refresh_jobs()
             return
         if j['mode']=='build':
+            key=j.get('approval_key') or ''
+            if key.startswith('draft:') and key[6:].isdigit():
+                draft=self.conversations.draft(int(key[6:]))
+                req=self.conversations.get(draft['request_id']) if draft else None
+                if self.conversations.direct_source(req):
+                    from deepthort_local.project_authority import _active
+                    try:
+                        grant=_active(STATE/'project-grants',j,self.jobs.steps(jobid),self._project_work_is_enabled())
+                        if grant.get('source_only') is not True:raise ValueError('Missing source-only scope')
+                    except (ValueError,OSError) as error:
+                        self.jobs.change(jobid,'needs_input','Chat work stopped before generation: '+str(error),allowed=('queued',))
+                        self._refresh_jobs()
+                        return
             if self._block_superseded_build(j):
                 self._refresh_jobs()
                 return
@@ -8034,6 +8089,19 @@ class DeepThorTDesktop(tk.Tk):
         else:
             self.jobs.change(jobid,'waiting_verification',f'{saved} source files saved with backups. Awaiting actual project tests.',allowed=('running',))
             self._log(f'Job #{jobid}: {saved} file stages saved; NOT verified.')
+            from deepthort_local.project_authority import is_source_only
+            if is_source_only(STATE/'project-grants',jobid):
+                from deepthort_local.direct_chat_work import static_checks
+                try:checked,failures=static_checks(j['project'],steps)
+                except (ValueError,OSError) as error:checked,failures=0,[('workspace',type(error).__name__)]
+                detail=f'Source saved in {j["project"]}. {checked} Python/JSON files passed static parsing; runtime tests not run.'
+                if failures:detail+=' Static checks failed: '+', '.join(f'{p} ({e})' for p,e in failures)
+                self.jobs.change(jobid,'needs_input' if failures else 'waiting_verification',detail,
+                                 allowed=('waiting_verification',))
+                self._log(f'Chat job #{jobid}: '+detail)
+                self.status.set(detail)
+                self._refresh_jobs()
+                return
             self.tabs.select(1)
             unattended_test = False
             if self._project_work_is_enabled():
@@ -8226,6 +8294,12 @@ class DeepThorTDesktop(tk.Tk):
                             self._log(f'Job #{jobid}: unattended write failed closed: {exc}')
                     else:
                         if assignment:self.project_assignments.abandon(assignment)
+                        from deepthort_local.project_authority import is_source_only
+                        if is_source_only(STATE/'project-grants',jobid):
+                            self.jobs.change(jobid,'needs_input','Chat source authority no longer matches; no file was written',allowed=('running',))
+                            self._log(f'Chat job #{jobid} stopped before an out-of-scope source write.')
+                            self._refresh_jobs()
+                            return
                         self.proposed = (step['path'], code)
                         self.proposal_job = jobid
                         self.proposal_step = step['id']
@@ -10930,33 +11004,39 @@ class DeepThorTDesktop(tk.Tk):
         if not self._self_install_idle():
             raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
 
+    def _direct_chat_notice(self,prompt,response):
+        ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt)
+        self.conversations.change(ident,'responded','Explicit local chat work',response=response,allowed=('pending',))
+        self.input.delete('1.0','end');self._clear_imported_specification();self._reload_chat()
+        return ident
+
+    def _queue_direct_source(self,prompt,workspace):
+        project=str(Path(workspace).resolve(strict=True))
+        chat=self.chats.create(project,'Chat source work')
+        brief=prompt+'\n\nWork only in this project folder. Plan the first bounded source pass with exact editable files. Preserve the original requirements; do not publish, install or run generated programs. The live installation is read-only.'
+        ident=self.conversations.submit(chat,project,'draft_plan',brief,independent=True,direct_source=True)
+        self.project_queue.sync([(project,chat)])
+        if not self.node_ready and not self.node_loading and not self.installing:self._auto_start_if_installed()
+        self._refresh_jobs()
+        return ident
+
     def _offer_separate_rebuild(self,prompt,source,target):
         from deepthort_local import github_self_workspace
         from deepthort_local.separate_rebuild import destination
-        try:chosen=destination(ROOT,source,target,linked=github_self_workspace.linked)
+        try:
+            if not self._project_work_is_enabled():raise ValueError('Unattended project work is disabled in Work queue')
+            chosen=destination(ROOT,source,target,linked=github_self_workspace.linked)
+            if getattr(self,'_github_self_update_pending',False):
+                raise ValueError('A separate source checkout is already running')
         except (OSError,ValueError) as exc:
-            messagebox.showwarning('Separate rebuild cannot start',str(exc),parent=self)
+            self._direct_chat_notice(prompt,'Separate rebuild could not start: '+str(exc))
             return
-        if (self.active_job is not None or self.active_conversation is not None
-                or getattr(self,'_github_self_update_pending',False)):
-            messagebox.showinfo('Separate rebuild','Finish the current work first. Your request remains in the composer.',parent=self)
-            return
-        if not messagebox.askyesno('Prepare separate Cobble rebuild?',
-            'Prepare verified GitHub application source in '+str(chosen)+' and draft an improvement plan there? '
-            'The checkout reuses matching files from the installed code and excludes live state, models and credentials. '
-            'Locally modified files are not copied. The installed app will not be changed. '
-            'Nothing is built or executed until you review and approve the plan.',parent=self):
-            return
-        project=self._project_key()
-        ident=self.conversations.submit(self.current_chat,project,'chat',prompt)
-        self.conversations.change(ident,'responded','Separate rebuild preparation approved',
-            response='Preparing verified source in '+str(chosen)+'. The rebuild plan is not yet approved or queued.',
-            allowed=('pending',))
-        self.input.delete('1.0','end');self._clear_imported_specification();self._reload_chat()
+        ident=self._direct_chat_notice(prompt,'Preparing verified source in '+str(chosen)+
+            '. Matching installed files are reused; the live installation stays read-only. Local source work will queue automatically.')
         record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen))
-        self._run_github_self_update(brief=prompt+'\n\nAudit and develop in the verified checkout. The running installation is read-only; do not modify it or copy its state, models or credentials. Report which changes and tests are actually verified.',workspace=(source,str(chosen)))
+        self._run_github_self_update(brief=prompt,workspace=(source,str(chosen)),direct_request=ident)
 
-    def _run_github_self_update(self,brief='',*,workspace=None):
+    def _run_github_self_update(self,brief='',*,workspace=None,direct_request=None):
         from deepthort_local import github_self_workspace
         if workspace is None and brief and self.project and not self.attachments:
             try:github_self_workspace.lookup(ROOT,STATE,self._project_key())
@@ -10967,9 +11047,9 @@ class DeepThorTDesktop(tk.Tk):
                 return
         if getattr(self,'_github_self_update_pending',False):
             messagebox.showinfo('Source workspace','A GitHub source checkout is already running.',parent=self);return
-        if self.active_job is not None or self.active_conversation is not None:
+        if not direct_request and (self.active_job is not None or self.active_conversation is not None):
             messagebox.showwarning('Source workspace','Finish current work before preparing a self-development project.',parent=self);return
-        if self.input.get('1.0','end-1c').strip() or self.attachments or self.imported_spec_source:
+        if not direct_request and (self.input.get('1.0','end-1c').strip() or self.attachments or self.imported_spec_source):
             messagebox.showwarning('Unsent draft','Send or clear the draft before switching projects.',parent=self);return
         chosen=workspace[1] if workspace else filedialog.askdirectory(parent=self,title='Choose an empty folder for the complete GitHub source')
         if not chosen:return
@@ -10983,9 +11063,9 @@ class DeepThorTDesktop(tk.Tk):
                     if not path.exists():path.mkdir()
                 result=github_self_workspace.prepare(ROOT,STATE,chosen,
                     stage=lambda text:self.events.put(('log',text)),cancelled=lambda:self._quitting)
-                self.events.put(('github_self_update_ready',result,prior,brief))
+                self.events.put(('direct_source_ready',direct_request,result['workspace'],brief) if direct_request else ('github_self_update_ready',result,prior,brief))
             except Exception as exc:
-                self.events.put(('github_self_update_error',str(exc)))
+                self.events.put(('direct_source_error',direct_request,str(exc)) if direct_request else ('github_self_update_error',str(exc)))
         threading.Thread(target=work,name='GitHub-self-development-source',daemon=True).start()
         self._log('Preparing verified GitHub application source in a separate workspace.')
 
@@ -11542,6 +11622,18 @@ class DeepThorTDesktop(tk.Tk):
                     self._conversation_reply(ident,'Operation selection declined; no action was taken.')
                     continue
                 self._invoke_chat_action(action,req['prompt'],request_id=ident,prepared=prepared)
+            elif kind in ('direct_source_ready','direct_source_error'):
+                self._github_self_update_pending=False
+                original_id=event[1]
+                try:
+                    if kind=='direct_source_error':raise ValueError(event[2])
+                    if not self._project_work_is_enabled():raise ValueError('Unattended project work was disabled during checkout')
+                    ident=self._queue_direct_source(event[3],event[2])
+                    summary=f'Source ready in {event[2]}. Local work #{ident} is queued; the running installation is unchanged.'
+                except (OSError,ValueError) as error:
+                    summary='Local rebuild could not continue: '+str(error)
+                self.conversations.change(original_id,'responded','Separate workspace result',response=summary,allowed=('responded',))
+                self._log(summary);self._reload_chat()
             elif kind=='github_self_update_ready':
                 self._github_self_update_pending=False
                 result,prior=event[1],event[2]

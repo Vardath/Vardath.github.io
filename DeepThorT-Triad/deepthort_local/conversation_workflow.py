@@ -242,6 +242,10 @@ class ConversationStore:
                     ON conversation_requests(state,id);
                 CREATE INDEX IF NOT EXISTS conversation_thread
                     ON conversation_requests(chat_id,id);
+                CREATE TABLE IF NOT EXISTS direct_source_requests (
+                    request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id),
+                    project TEXT NOT NULL, chat_id TEXT NOT NULL, brief_sha TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS independent_prompt_queue (
                     request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -303,13 +307,15 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
         if len(attachments)>8: raise ValueError('Too many attachments')
         if type(independent) is not bool or (independent and (mode!='draft_plan' or not project or project=='(general)' or source_job_id is not None)):
             raise ValueError('Independent task requires a new project plan conversation')
+        if type(direct_source) is not bool or (direct_source and (not independent or attachments)):
+            raise ValueError('Direct source work must bind a new independent local request')
         with self._db() as db:
             if independent:
                 db.execute('BEGIN IMMEDIATE')
@@ -329,10 +335,21 @@ class ConversationStore:
                             VALUES(?,?,?,?,?,?)''',
                             (chat_id,project,mode,prompt,json.dumps(list(attachments)),source_job_id)).lastrowid
             if independent:db.execute('INSERT INTO independent_prompt_queue(request_id) VALUES(?)',(n,))
+            if direct_source:
+                from .direct_chat_work import prompt_digest
+                db.execute('INSERT INTO direct_source_requests VALUES(?,?,?,?)',(n,project,chat_id,prompt_digest(prompt)))
         record(self.path.parent,'conversation','conversation_saved',request_id=n,mode=mode,
                prompt_characters=len(prompt),attachments=len(attachments),legacy_job=source_job_id)
         if mode=='draft_plan':self.journal(n)
         return n
+
+    def direct_source(self,request):
+        if not request or request.get('mode')!='draft_plan':return False
+        from .direct_chat_work import prompt_digest
+        with self._db() as db:
+            row=db.execute('SELECT project,chat_id,brief_sha FROM direct_source_requests WHERE request_id=?',
+                           (request['id'],)).fetchone()
+            return bool(row and tuple(row)==(request['project'],request['chat_id'],prompt_digest(request['prompt'])))
 
     def latest_project_request(self,chat_id,project):
         with self._db() as db:

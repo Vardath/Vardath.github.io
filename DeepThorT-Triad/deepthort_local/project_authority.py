@@ -111,8 +111,9 @@ def _write_grant(folder: Path, row: dict) -> None:
         raise OSError('Job authority was not durably saved')
 
 
-def issue_grant(folder: Path, job: dict, steps: list[dict]) -> dict:
+def issue_grant(folder: Path, job: dict, steps: list[dict], *, source_only=False) -> dict:
     """Called ONLY after the GUI's existing explicit project-plan approval."""
+    if type(source_only) is not bool:raise GrantError('Invalid source-only authority setting')
     if job.get('mode') != 'build' or job.get('state') != 'queued':
         raise GrantError('Only a queued, explicitly approved build can receive unattended authority')
     if not isinstance(job.get('id'), int) or not job.get('project') or not job.get('chat_id'):
@@ -138,7 +139,9 @@ def issue_grant(folder: Path, job: dict, steps: list[dict]) -> dict:
         'issued_at': now.isoformat(), 'expires_at': None,
         'active': True, 'revoked_at': None, 'files': paths,
         'events': [{'kind': 'approved_plan', 'at': now.isoformat(), 'count': len(paths)}],
-        'assurance': 'approved bounded paths; source hash checks; backups; fixed test profiles',
+        'assurance': ('chat-approved bounded source writes and backups, no code execution' if source_only
+                      else 'approved bounded paths; source hash checks; backups; fixed test profiles'),
+        'source_only':source_only,
     }
     _write_grant(folder, row)
     return row
@@ -207,6 +210,11 @@ def inspect_grant(folder: Path, job: dict, steps: list[dict], *, enabled: bool):
     return {'status':status,'files':row.get('files',[]),'expires_at':expiry,
             'issued_at':row.get('issued_at',''),'plan_sha256':row['plan_sha256'],
             'revoked_at':row.get('revoked_at'),'detail':detail}
+
+
+def is_source_only(folder,job_id):
+    row=_read_grant(folder,job_id)
+    return bool(row and row.get('source_only') is True)
 
 
 def authorize_file(folder: Path, job: dict, steps: list[dict],
@@ -300,6 +308,7 @@ def recognized_test_command(argv: list[str], project: Path) -> bool:
 
 def authorize_verification_sources(folder: Path, job: dict, steps: list[dict], *, enabled: bool) -> bool:
     row = _active(folder, job, steps, enabled)
+    if row.get('source_only'):raise GrantError('Chat source work did not authorize executing project code')
     if job.get('state') != 'waiting_verification' or not steps or any(
             step.get('state') != 'saved' for step in steps):
         raise GrantError('File stages are not all saved and awaiting verification')
@@ -338,6 +347,7 @@ def authorize_repair(folder: Path, job: dict, steps: list[dict],
     captured by the prior approved file write. Changed files fail closed.
     """
     row = _active(folder, job, steps, enabled)
+    if row.get('source_only'):raise GrantError('Chat source work did not authorize test-driven repair')
     if job.get('state') != 'running' or step.get('state') != 'saved':
         raise GrantError('Only a running repair for an already saved stage is eligible')
     project = Path(job['project']).resolve(strict=True)
