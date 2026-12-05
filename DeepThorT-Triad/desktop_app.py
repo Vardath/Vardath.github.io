@@ -3970,6 +3970,7 @@ class DeepThorTDesktop(tk.Tk):
                 messagebox.showerror('Specification source changed or is unreadable',str(exc),parent=self)
                 return
         if not prompt:return
+        semantic=None
         if mode=='chat' and not self.attachments and not self.imported_spec_source:
             if DeepThorTDesktop._chat_work_control(self,prompt):return
         if mode=='chat' and prompt.casefold().startswith('amend:'):
@@ -3978,20 +3979,6 @@ class DeepThorTDesktop(tk.Tk):
             self._amend_project_specification()
             return
         if mode=='chat':
-            from deepthort_local.separate_rebuild import request as separate_rebuild_request
-            rebuild=separate_rebuild_request(prompt) if not self.attachments and not self.imported_spec_source else None
-            if rebuild:
-                self._offer_separate_rebuild(prompt,*rebuild)
-                return
-            from deepthort_local.direct_chat_work import fresh_request,new_workspace
-            if not self.project and not self.attachments and not self.imported_spec_source and fresh_request(prompt):
-                try:
-                    if not self._project_work_is_enabled():raise ValueError('Unattended project work is disabled in Work queue')
-                    workspace=new_workspace(ROOT)
-                    ident=self._queue_direct_source(prompt,workspace)
-                    self._direct_chat_notice(prompt,f'Started local source work #{ident} in {workspace}.')
-                except (OSError,ValueError) as exc:self._direct_chat_notice(prompt,'Direct chat work did not start: '+str(exc))
-                return
             from deepthort_local.scheduled_tasks_dialog import offer_from_chat
             if offer_from_chat(self,prompt):return
             from deepthort_local.chat_action_router import resolve,actions,needs_typed_preparation,is_video_production_request
@@ -4007,6 +3994,17 @@ class DeepThorTDesktop(tk.Tk):
                 self._choose_project()
                 if not self.project:return
             action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)
+            if (not self.attachments and not self.imported_spec_source
+                    and not is_midi_request(prompt) and not is_team_request(prompt) and not is_video_production_request(prompt)
+                    and (action is None or action['id'] in ('queue_input.plan','run_github_self_update'))):
+                from deepthort_local.semantic_work import scope as semantic_scope
+                semantic=semantic_scope(prompt,ROOT,self._project_key())
+                # Do not turn casual follow-ups during an active build into
+                # work discovery. Named copy requests remain distinct.
+                if (semantic and not semantic.destinations and
+                        (getattr(self,'active_job',None) is not None or getattr(self,'active_conversation',None) is not None)):
+                    semantic=None
+                if semantic:action=None
             # A typed operation requires a real project. Use the established
             # chooser before saving the turn; a cancelled chooser leaves the
             # original composer and attachments untouched.
@@ -4014,7 +4012,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._choose_project()
                 if not self.project:return
             from deepthort_local.production_intent import is_complete_project_request
-            if ((action and action['id']=='queue_input.plan') or
+            if not semantic and ((action and action['id']=='queue_input.plan') or
                 (not action and not is_midi_request(prompt) and not is_team_request(prompt) and is_complete_project_request(prompt))):
                 # Save the original brief and attachments once through the existing plan path.
                 # Do not invoke the generic command handler, which clears the composer.
@@ -4045,7 +4043,10 @@ class DeepThorTDesktop(tk.Tk):
                 self._log(f'Continued existing specification as revision #{ident}; original requirements preserved.')
             else:
                 ident=self.conversations.submit(self.current_chat,self._project_key(),kind,prompt,
-                                                attachments=attachments)
+                                                attachments=attachments,**({'semantic_owner':True} if semantic else {}))
+                if semantic:
+                    self.conversations.change(ident,'pending','Request received. JANUS will identify the work and check its scope.',
+                                              allowed=('pending',))
         except Exception as exc:
             messagebox.showerror('Cannot save conversation',str(exc));return
         self.input.delete('1.0','end')
@@ -4197,14 +4198,14 @@ class DeepThorTDesktop(tk.Tk):
             return False
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         job=self.jobs.get(self.active_job) if self.active_job is not None else None
-        if not job and not (planning and planning['mode']=='draft_plan') and not (
+        if not job and not (planning and (planning['mode']=='draft_plan' or self.conversations.semantic_owner(planning))) and not (
                 getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False)):
             return False
         from deepthort_local.interactive_chat import available_role
         role=available_role(self.last_server_health,self.node.pid,planning=bool(planning))
         if role is None:return False
         request=self.delegations.next_interactive(self._project_key(),self.current_chat,priority=view)
-        if not request:return False
+        if not request or self.conversations.semantic_owner(request):return False
         ident=request['id']
         if not self.conversations.change(ident,'running','Replying while project work continues',allowed=('pending',)):return False
         self._interactive_reply_id=ident
@@ -4989,6 +4990,7 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 if cancelled():return
                 original=request['prompt']
+                if DeepThorTDesktop._route_owner_work(self,request,cancelled):return
                 from deepthort_local.team_plan import is_team_request
                 if is_team_request(original):
                     raise ValueError('Staged team requests require the independent lane and no attachments')
@@ -5347,9 +5349,10 @@ class DeepThorTDesktop(tk.Tk):
                     from deepthort_local.context_compaction import history_evidence
                     prior_chat=self.conversations.prior_chat_exchanges(request,action_lookup=self.janus.action,
                         action_recovery=self.janus.action_for_conversation)
-                    exact=resolve(request['prompt'])
+                    scoped_owner=self.conversations.semantic_owner(request)
+                    exact=None if scoped_owner else resolve(request['prompt'])
                     choice=exact
-                    offered=candidates(request['prompt'],history=prior_chat) if not choice else []
+                    offered=candidates(request['prompt'],history=prior_chat) if not choice and not scoped_owner else []
                     if offered:
                         self.events.put(('conversation_stage',ident,'Selecting the existing application function for this request'))
                         try:choice=select_model(self.planner_client,f'chat-action-{ident}',request['prompt'],offered,history=prior_chat)
@@ -5684,6 +5687,61 @@ class DeepThorTDesktop(tk.Tk):
                 else:
                     self.events.put(('conversation_error',ident,conversation_failure(exc) if isinstance(exc,WorkerFailure) else str(exc)))
         threading.Thread(target=work,daemon=True,name=f'Conversation-{ident}').start()
+
+    def _route_owner_work(self,request,cancelled):
+        if not self.conversations.semantic_owner(request):return False
+        from deepthort_local.semantic_work import scope,interpret
+        context=scope(request['prompt'],ROOT,request['project'])
+        if context is None:return False
+        ident=request['id']
+        self.events.put(('conversation_stage',ident,'JANUS is identifying the requested work and workspace'))
+        try:
+            def ask(packet):
+                if cancelled():raise RuntimeError('Request cancelled')
+                return self.planner_client.chat_as('janus',f'work-intent-{ident}',packet,max_tokens=256)
+            kind,target=interpret(ask,request['prompt'],context)
+        except (OSError,RuntimeError,ValueError,TypeError) as error:
+            if not cancelled():
+                record(STATE,'desktop','semantic_work_routing_failed',request_id=ident,error_type=type(error).__name__)
+                self.events.put(('conversation_reply',ident,
+                    'JANUS could not produce a valid local work order. No job was started. Retry this same message when ready.'))
+            return True
+        if cancelled():return True
+        if kind=='chat':return False
+        self.events.put(('semantic_work_ready',ident,kind,target))
+        return True
+
+    def _finish_semantic_work(self,ident,kind,target):
+        from deepthort_local.semantic_work import scope
+        request=self.conversations.get(ident)
+        if (not request or request['state']!='running' or self.active_conversation!=ident
+                or not self.conversations.semantic_owner(request)):return
+        context=scope(request['prompt'],ROOT,request['project'])
+        if not context:return self._conversation_reply(ident,'The original request scope changed. No job was started.')
+        if not self._queue_view().allowed(request) or not self._project_work_is_enabled():
+            return self._conversation_reply(ident,'Project work is paused or disabled. No job was started.')
+        record(STATE,'desktop','semantic_work_interpreted',request_id=ident,workflow=kind)
+        if kind=='needs_destination' and context.source:
+            if context.other_paths:
+                reply='I can prepare a separate Cobble copy, but I need a new, empty, or previously verified sibling folder outside the live installation.'
+            elif context.destinations:
+                reply='Which of the sibling folders you mentioned should I use for the rebuilt copy?'
+            else:reply='Where should the rebuilt copy go? I need a separate folder beside the installed Cobble folder.'
+            return self._conversation_reply(ident,reply)
+        if kind=='rebuild_copy' and context.source and target in context.destinations:
+            self.active_conversation=None;self.reply_stage=''
+            self._offer_separate_rebuild(request['prompt'],context.source,target,request_id=ident)
+            self._render_reply_notice()
+            return
+        if kind=='new_local_app' and context.allow_fresh and target is None:
+            from deepthort_local.direct_chat_work import new_workspace
+            try:
+                workspace=new_workspace(ROOT)
+                task=self._queue_direct_source(request['prompt'],workspace)
+            except (OSError,ValueError) as error:
+                return self._conversation_reply(ident,'Could not start the local project: '+str(error))
+            return self._conversation_reply(ident,f'I’ll work on it in {workspace}. Source task #{task} is queued.')
+        self._conversation_reply(ident,'The selected work order was outside the supplied scope. No job was started.')
 
     def _conversation_reply(self,ident,answer):
         req=self.conversations.get(ident)
@@ -11111,9 +11169,16 @@ class DeepThorTDesktop(tk.Tk):
         self._refresh_jobs()
         return ident
 
-    def _offer_separate_rebuild(self,prompt,source,target):
+    def _offer_separate_rebuild(self,prompt,source,target,*,request_id=None):
         from deepthort_local import github_self_workspace
         from deepthort_local.separate_rebuild import destination
+        def acknowledge(response):
+            if request_id is None:return self._direct_chat_notice(prompt,response)
+            if not self.conversations.change(request_id,'responded','Explicit local source work',
+                                             response=response,allowed=('running',)):
+                raise ValueError('The original work request is no longer active')
+            self._reload_chat()
+            return request_id
         try:
             if not self._project_work_is_enabled():raise ValueError('Unattended project work is disabled in Work queue')
             chosen=destination(ROOT,source,target,linked=github_self_workspace.linked,
@@ -11122,12 +11187,12 @@ class DeepThorTDesktop(tk.Tk):
                 raise ValueError('A separate source checkout is already running')
             if chosen.is_dir() and any(chosen.iterdir()):
                 ident=self._queue_direct_source(prompt,chosen)
-                self._direct_chat_notice(prompt,f'Reusing verified source in {chosen}. Local work #{ident} is queued.')
+                acknowledge(f'Reusing verified source in {chosen}. Local work #{ident} is queued.')
                 return
         except (OSError,ValueError) as exc:
-            self._direct_chat_notice(prompt,'Separate rebuild could not start: '+str(exc))
+            acknowledge('Separate rebuild could not start: '+str(exc))
             return
-        ident=self._direct_chat_notice(prompt,'Preparing verified source in '+str(chosen)+
+        ident=acknowledge('Preparing verified source in '+str(chosen)+
             '. Matching installed files are reused; the live installation stays read-only. Local source work will queue automatically.')
         record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen))
         self._run_github_self_update(brief=prompt,workspace=(source,str(chosen)),direct_request=ident)
@@ -11711,6 +11776,8 @@ class DeepThorTDesktop(tk.Tk):
                                              response=answer,allowed=('running',)):
                     record(STATE,'desktop','interactive_chat_reply',request_id=ident,success=ok)
                     self._reload_chat()
+            elif kind=='semantic_work_ready':
+                self._finish_semantic_work(*event[1:])
             elif kind=='chat_action_selected':
                 ident,action_id,prepared,explicit=event[1:]
                 req=self.conversations.get(ident)
