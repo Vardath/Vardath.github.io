@@ -601,8 +601,6 @@ class DeepThorTDesktop(tk.Tk):
         history_frame.pack(fill='both',expand=True)
         self.chat_history=self._text(history_frame,readonly=True,height=13,font=('Segoe UI',11))
         scroll_text(history_frame,self.chat_history)
-        self._transcript_scope=None
-        self._transcript_rows=[]
         self.chat_history.tag_configure('user',spacing1=6)
         self.chat_history.tag_configure('assistant',spacing1=6)
         self.chat_history.tag_configure('user_body',background=PALETTE['message'],lmargin1=12,lmargin2=12,rmargin=15,spacing1=4,spacing3=5)
@@ -1994,13 +1992,13 @@ class DeepThorTDesktop(tk.Tk):
                 message+'\n\n','user_body' if role=='user' else 'assistant_body')
 
     def _chat_line(self,role,message):
-        self._render_transcript(self._transcript_scope,
-                                [*self._transcript_rows,self._transcript_row(role,message)])
+        self._render_transcript(getattr(self,'_transcript_scope',None),
+                                [*getattr(self,'_transcript_rows',()),self._transcript_row(role,message)])
 
     def _render_transcript(self,scope,rows):
         viewer=self.chat_history
-        previous=self._transcript_rows
-        same_chat=scope==self._transcript_scope
+        previous=getattr(self,'_transcript_rows',[])
+        same_chat=hasattr(self,'_transcript_scope') and scope==self._transcript_scope
         if same_chat and previous==rows:return
         # Tk owns selections and scroll positions. Only replace changed rows so
         # an unrelated reply/queue update doesn't erase a drag selection.
@@ -2018,7 +2016,7 @@ class DeepThorTDesktop(tk.Tk):
         follow=not same_chat or (
             not viewer.tag_ranges('sel') and viewer.yview()[1]>=.999)
         if not follow:
-            viewer.mark_set('transcript-view','@0,0 linestart')
+            viewer.mark_set('transcript-view','@0,0 display linestart')
             viewer.mark_gravity('transcript-view','right')
         viewer.configure(state='normal')
         try:

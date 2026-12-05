@@ -821,12 +821,14 @@ DIRECT_CHAT_TESTS=frozenset({'test_direct_chat_work.py','test_interactive_chat.p
     'test_multimedia_core_probe.py','test_diagnostics_council_v52.py','test_triad_resident.py',
     'test_project_authority_v40.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py',
     'test_task_graph_v42.py','test_queue_auto_dispatch.py','test_interrupted_build_v61.py',
-    'test_chat_startup.py','test_chat_action_router.py','test_roadmap_recipe_authority.py','test_private_trace.py'})
+    'test_chat_startup.py','test_chat_action_router.py','test_roadmap_recipe_authority.py','test_private_trace.py',
+    'test_interface_acceptance.py'})
 DIRECT_CHAT_EDITS={
     'desktop_app.py':({'DeepThorTDesktop':{'_queue_input','_execute_job','_execute_conversation','_conversation_reply',
        '_offer_separate_rebuild','_run_github_self_update','_handle_events','_direct_chat_notice','_queue_direct_source',
        '_commit_direct_source','_grant_project_job','_build_files_done','_job_answer','_scheduler_once',
-       '_interactive_chat_tick','_chat_work_control','_route_owner_work','_finish_semantic_work','_run_latest_test','_process_snapshot','_reload_chat'}},set(),set()),
+       '_interactive_chat_tick','_chat_work_control','_route_owner_work','_finish_semantic_work','_run_latest_test','_process_snapshot','_reload_chat',
+       '_chat_line','_transcript_row','_render_transcript'}},set(),set()),
     'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner'}},set(),set()),
     'deepthort_local/delegation.py':({'DelegationStore':{'next_interactive'}},set(),set()),
     'deepthort_local/dual_onnx.py':({}, {'council_wait_reason'},set()),
