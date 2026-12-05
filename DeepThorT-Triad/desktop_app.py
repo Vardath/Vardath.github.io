@@ -11224,19 +11224,14 @@ class DeepThorTDesktop(tk.Tk):
             return request_id
         try:
             if not self._project_work_is_enabled():raise ValueError('Unattended project work is disabled in Work queue')
-            chosen=destination(ROOT,source,target,linked=github_self_workspace.linked,
-                verify_existing=lambda path:github_self_workspace.lookup(ROOT,STATE,path))
+            chosen=destination(ROOT,source,target,linked=github_self_workspace.linked,allow_occupied=True)
             if getattr(self,'_github_self_update_pending',False):
                 raise ValueError('A separate source checkout is already running')
-            if chosen.is_dir() and any(chosen.iterdir()):
-                ident=self._queue_direct_source(prompt,chosen)
-                acknowledge(f'Reusing verified source in {chosen}. Local work #{ident} is queued.')
-                return
         except (OSError,ValueError) as exc:
             acknowledge('Separate rebuild could not start: '+str(exc))
             return
-        ident=acknowledge('Preparing verified source in '+str(chosen)+
-            '. Matching installed files are reused; the live installation stays read-only. Local source work will queue automatically.')
+        ident=acknowledge('Preparing the rebuild under '+str(chosen)+
+            '. Existing files and the live installation stay intact. Source planning starts automatically once the workspace is ready.')
         record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen))
         self._run_github_self_update(brief=prompt,workspace=(source,str(chosen)),direct_request=ident)
 
@@ -11261,12 +11256,11 @@ class DeepThorTDesktop(tk.Tk):
         prior=self._project_key()
         def work():
             try:
+                options={'stage':lambda text:self.events.put(('log',text)),'cancelled':lambda:self._quitting}
                 if workspace:
-                    from deepthort_local.separate_rebuild import destination
-                    path=destination(ROOT,*workspace,linked=github_self_workspace.linked)
-                    if not path.exists():path.mkdir()
-                result=github_self_workspace.prepare(ROOT,STATE,chosen,
-                    stage=lambda text:self.events.put(('log',text)),cancelled=lambda:self._quitting)
+                    result=github_self_workspace.prepare_direct(ROOT,STATE,*workspace,**options)
+                else:
+                    result=github_self_workspace.prepare(ROOT,STATE,chosen,**options)
                 self.events.put(('direct_source_ready',direct_request,result['workspace'],brief) if direct_request else ('github_self_update_ready',result,prior,brief))
             except Exception as exc:
                 self.events.put(('direct_source_error',direct_request,str(exc)) if direct_request else ('github_self_update_error',str(exc)))
@@ -11846,7 +11840,7 @@ class DeepThorTDesktop(tk.Tk):
                     if kind=='direct_source_error':raise ValueError(event[2])
                     if not self._project_work_is_enabled():raise ValueError('Unattended project work was disabled during checkout')
                     ident=self._queue_direct_source(event[3],event[2])
-                    summary=f'Source ready in {event[2]}. Local work #{ident} is queued; the running installation is unchanged.'
+                    summary=f'Source ready in {event[2]}. Planning request #{ident} queued automatically; the running installation is unchanged.'
                 except (OSError,ValueError) as error:
                     summary='Local rebuild could not continue: '+str(error)
                 self.conversations.change(original_id,'responded','Separate workspace result',response=summary,allowed=('responded',))

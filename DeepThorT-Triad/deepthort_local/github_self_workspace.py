@@ -195,7 +195,46 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
             raise
     return manifest
 
-def lookup(root,state,workspace):
+def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,cancelled=lambda:False):
+    """Resolve an explicit chat destination without a picker or replacing its contents."""
+    from .separate_rebuild import destination
+    chosen=destination(root,source,destination_path,linked=linked,allow_occupied=True)
+    if cancelled():raise ValueError('Source download cancelled')
+    created=False
+    try:
+        chosen.mkdir()
+        created=True
+    except FileExistsError:
+        pass
+    chosen=destination(root,source,chosen,linked=linked,allow_occupied=True).resolve(strict=True)
+    workspace=chosen
+    if any(chosen.iterdir()):
+        meta=lookup(root,state,chosen,optional=True)
+        if meta is not None:return meta
+        # An ordinary installed copy is not a verified GitHub workspace.
+        # Keep it intact; use a registered child, or create a dedicated one.
+        for child in sorted(chosen.iterdir()):
+            if not re.fullmatch(r'Cobble-Source(?:-[a-z0-9_]{8})?',child.name,re.I):continue
+            if linked(child) or not child.is_dir():continue
+            meta=lookup(root,state,child,optional=True)
+            if meta is not None:return meta
+        workspace=chosen/'Cobble-Source'
+        try:workspace.mkdir()
+        except FileExistsError:workspace=Path(tempfile.mkdtemp(prefix='Cobble-Source-',dir=chosen))
+        created=True
+    try:
+        if linked(chosen) or linked(workspace) or workspace.resolve(strict=True)!=workspace:
+            raise ValueError('Linked source workspace is not allowed')
+        stage('Preparing verified source in '+str(workspace))
+        return prepare(root,state,workspace,stage=stage,cancelled=cancelled)
+    except BaseException:
+        if created and not linked(chosen) and not linked(workspace):
+            try:workspace.rmdir() # Only our new reservation; never remove existing files.
+            except OSError:pass
+        raise
+
+
+def lookup(root,state,workspace,*,optional=False):
     _,parent=_root(root,state)
     wanted=str(Path(workspace).resolve(strict=True))
     for folder in sorted(parent.iterdir(),reverse=True):
@@ -210,6 +249,7 @@ def lookup(root,state,workspace):
                     if not re.fullmatch(r'[0-9a-f]{64}',digest):raise ValueError('Invalid baseline hash')
                 return row
         except (OSError,TypeError,KeyError,ValueError):continue
+    if optional:return None
     raise ValueError('Select a source workspace created by Run self-update')
 
 def _hash_file(path):

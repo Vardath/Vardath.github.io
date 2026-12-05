@@ -124,3 +124,80 @@ class CompleteCheckoutTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Source blob verification failed: desktop_app.py'):
             self.work.prepare(self.live,self.state,self.target)
         self.assertEqual(list(self.target.iterdir()),[])
+
+    def test_occupied_copy_is_preserved_and_verified_child_reused(self):
+        (self.target/'desktop_app.py').write_bytes(b'older copy')
+        (self.target/'state').mkdir()
+        (self.target/'state'/'local.db').write_bytes(b'private state')
+        meta=self.work.prepare_direct(self.live,self.state,self.live,self.target)
+        child=self.target/'Cobble-Source'
+        self.assertEqual(meta['workspace'],str(child))
+        self.assertEqual((child/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
+        self.assertEqual((self.target/'desktop_app.py').read_bytes(),b'older copy')
+        self.assertEqual((self.target/'state'/'local.db').read_bytes(),b'private state')
+        self.assertFalse((child/'state').exists())
+        with self.patch.object(self.work,'prepare',side_effect=AssertionError('must reuse verified child')):
+            self.assertEqual(meta,self.work.prepare_direct(self.live,self.state,self.live,self.target))
+
+    def test_occupied_child_name_is_not_overwritten(self):
+        occupied=self.target/'Cobble-Source'
+        occupied.mkdir()
+        (occupied/'keep.txt').write_bytes(b'keep')
+        meta=self.work.prepare_direct(self.live,self.state,self.live,self.target)
+        child=Path(meta['workspace'])
+        self.assertEqual(child.parent,self.target)
+        self.assertNotEqual(child,occupied)
+        self.assertEqual((occupied/'keep.txt').read_bytes(),b'keep')
+        self.assertEqual(meta,self.work.prepare_direct(self.live,self.state,self.live,self.target))
+
+    def test_failed_direct_checkout_leaves_the_existing_copy_intact(self):
+        (self.target/'keep.txt').write_bytes(b'keep')
+        with self.patch.object(self.work,'source_tree',side_effect=OSError('offline')):
+            with self.assertRaisesRegex(OSError,'offline'):
+                self.work.prepare_direct(self.live,self.state,self.live,self.target)
+        self.assertEqual(list(self.target.iterdir()),[self.target/'keep.txt'])
+        self.assertEqual((self.target/'keep.txt').read_bytes(),b'keep')
+
+    def test_verified_top_level_workspace_is_reused(self):
+        meta=self.work.prepare_direct(self.live,self.state,self.live,self.target)
+        self.assertEqual(meta['workspace'],str(self.target))
+        with self.patch.object(self.work,'prepare',side_effect=AssertionError('must reuse verified root')):
+            self.assertEqual(meta,self.work.prepare_direct(self.live,self.state,self.live,self.target))
+
+    def test_chat_uses_existing_named_copy_and_queues_original_brief_no_dialogs(self):
+        import queue
+        from threading import Thread
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.conversation_workflow import ConversationStore
+        (self.target/'desktop_app.py').write_bytes(b'older copy')
+        conv=ConversationStore(self.state/'conversations.sqlite3')
+        brief=EXACT+'; add a proper Windows installer. I have copied an older version into the destination.'
+        ident=conv.submit('owner-chat',str(self.target),'chat',brief)
+        conv.change(ident,'running','fixture',allowed=('pending',))
+        ui=SimpleNamespace(conversations=conv,events=queue.Queue(),_quitting=False,
+                           _project_work_is_enabled=lambda:True,_project_key=lambda:str(self.target),
+                           _reload_chat=Mock(),_log=Mock(),after=Mock(),node_ready=True,
+                           chats=SimpleNamespace(create=Mock(return_value='source-chat')),
+                           project_queue=SimpleNamespace(sync=Mock()),_refresh_jobs=Mock())
+        for method in ('_run_github_self_update','_handle_events','_queue_direct_source'):
+            setattr(ui,method,getattr(DeepThorTDesktop,method).__get__(ui))
+        with (self.patch('desktop_app.ROOT',self.live),self.patch('desktop_app.STATE',self.state),
+              self.patch('desktop_app.threading.Thread',side_effect=lambda **kw:SimpleNamespace(start=kw['target'])
+                  if kw.get('name')=='GitHub-self-development-source' else Thread(**kw)),
+              self.patch('desktop_app.filedialog.askdirectory',side_effect=AssertionError('no picker')),
+              self.patch('desktop_app.messagebox.askyesno',side_effect=AssertionError('no draft approval'))):
+            DeepThorTDesktop._offer_separate_rebuild(ui,brief,str(self.live),str(self.target),request_id=ident)
+            ui._handle_events()
+        expected=str(self.target/'Cobble-Source')
+        self.assertIn('Planning request',conv.get(ident)['response'])
+        self.assertIn(expected,conv.get(ident)['response'])
+        plan=conv.get(ident+1)
+        self.assertTrue(conv.direct_source(plan))
+        self.assertEqual(plan['project'],expected)
+        self.assertEqual(plan['state'],'pending')
+        self.assertTrue(plan['prompt'].startswith(brief+'\n'))
+        ui.project_queue.sync.assert_called_once_with([(expected,'source-chat')])
+        self.assertEqual((self.target/'desktop_app.py').read_bytes(),b'older copy')
+        self.assertEqual((self.live/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])

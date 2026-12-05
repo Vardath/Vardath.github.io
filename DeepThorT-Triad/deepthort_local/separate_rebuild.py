@@ -32,7 +32,7 @@ def request(raw):
     return tuple(map(str,paths))
 
 
-def destination(root,source,target,*,linked,verify_existing=None):
+def destination(root,source,target,*,linked,allow_occupied=False):
     root=Path(root).resolve(strict=True)
     source,target=Path(source),Path(target)
     if linked(source) or linked(target) or linked(target.parent):raise ValueError('Linked paths are not allowed')
@@ -40,7 +40,6 @@ def destination(root,source,target,*,linked,verify_existing=None):
         raise ValueError('The source must be this Cobble installation and the destination a sibling folder')
     if target.resolve()==root or (target.exists() and not target.is_dir()):
         raise ValueError('The destination must be a directory outside the live installation')
-    if target.is_dir() and any(target.iterdir()):
-        if verify_existing is None:raise ValueError('The destination must be new or empty, outside the live installation')
-        verify_existing(target)
+    if not allow_occupied and target.is_dir() and any(target.iterdir()):
+        raise ValueError('The destination must be new or empty, outside the live installation')
     return target
