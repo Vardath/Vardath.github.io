@@ -5033,6 +5033,7 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 if cancelled():return
                 original=request['prompt']
+                if DeepThorTDesktop._route_windows_binary(self,request,cancelled):return
                 if DeepThorTDesktop._route_owner_work(self,request,cancelled):return
                 from deepthort_local.team_plan import is_team_request
                 if is_team_request(original):
@@ -5730,6 +5731,40 @@ class DeepThorTDesktop(tk.Tk):
                 else:
                     self.events.put(('conversation_error',ident,conversation_failure(exc) if isinstance(exc,WorkerFailure) else str(exc)))
         threading.Thread(target=work,daemon=True,name=f'Conversation-{ident}').start()
+
+    def _route_windows_binary(self,request,cancelled):
+        from deepthort_local import windows_executable,windows_installer
+        if not self.conversations.semantic_owner(request):return False
+        task=windows_executable.request(request['prompt'])
+        setup=windows_installer.request(request['prompt'])
+        if task is None and not setup:return False
+        ident=request['id']
+        if not self._project_work_is_enabled():
+            self.events.put(('conversation_reply',ident,'Local project work is disabled. No executable was built.'))
+            return True
+        if setup:
+            project=windows_executable.rebuild_project(ROOT,STATE,request['project'])
+            self.events.put(('conversation_stage',ident,'Compiling the Windows setup executable; nothing will be installed'))
+            result=windows_installer.build(ROOT,STATE,project,exclude=self.inspection_exclusions.paths(project),
+                cancelled=lambda:cancelled() or self._quitting)
+            record(STATE,'desktop','windows_installer_compiled',request_id=ident,
+                   files=result['files'],bytes=result['bytes'],sha256=result['sha256'])
+            if not cancelled():self.events.put(('conversation_reply',ident,
+                f"Built {result['output']} with {result['files']:,} files. It was not run or installed. The package requires Python/Tk; models and existing local state are not bundled."))
+            return True
+        source,output=task
+        project=request['project']
+        if source is None:project=windows_executable.rebuild_project(ROOT,STATE,project)
+        self.events.put(('conversation_stage',ident,'Compiling a Windows executable; the generated program will not be run'))
+        result=windows_executable.build(project,source,output,live=ROOT,state=STATE,
+            exclude=self.inspection_exclusions.paths(project),cancelled=lambda:cancelled() or self._quitting)
+        record(STATE,'desktop','windows_executable_compiled',request_id=ident,
+               bytes=result['bytes'],sha256=result['sha256'],launcher=result['launcher'])
+        answer=f"Built {result['output']} ({result['format']}, {result['bytes']:,} bytes). It was not run."
+        if result['launcher']:
+            answer+=' This launcher uses the adjacent Cobble files and existing Python/Tk runtime. It is not an installer.'
+        if not cancelled():self.events.put(('conversation_reply',ident,answer))
+        return True
 
     def _route_owner_work(self,request,cancelled):
         if not self.conversations.semantic_owner(request):return False
