@@ -57,6 +57,9 @@ class ReasoningCouncil:
         if row:
             if row[1]!=prompt_hash:
                 raise ValueError('Reasoning evidence changed; previous advice cannot be reused')
+            from . import private_trace
+            private_trace.record(self.db_path.parent,'council_cache_reuse',session=session,stage=role,
+                                 model_role=assigned,answer=row[0])
             return row[0]
         if stage:
             stage(f'{role} neural reasoning: consulting the assigned capped local Triad model; no files changed')
@@ -69,6 +72,10 @@ class ReasoningCouncil:
             if callable(getattr(type(client),'chat_as',None)):
                 result=client.chat_as(assigned,call_id,prompt,max_tokens=max_tokens)
             else:result=client.chat(call_id,prompt,max_tokens=max_tokens)
+        else:
+            from . import private_trace
+            private_trace.record(self.db_path.parent,'client_history_reuse',session=session,stage=role,
+                                 model_role=assigned,answer=result)
         if not isinstance(result,str) or not result.strip():
             raise ValueError(f'{role} model did not supply a reasoning response')
         # Retain the complete answer; slicing structured JSON at an arbitrary

@@ -7,6 +7,8 @@ import os
 from .triad_profiles import MODEL_ID,ALL_PROFILES as PROFILES
 import re
 import time
+import uuid
+from . import private_trace
 from .flight_recorder import record
 from .unattended_work import CLIENT_SECONDS,MAX_DIAGNOSTIC_TIMEOUT,local_opener
 import sqlite3
@@ -224,8 +226,14 @@ class LocalModelClient:
             payload=json.dumps(body).encode('utf8')
             if len(payload)>MAX_TRANSPORT_BYTES:
                 raise ValueError('Encoded request exceeds transport envelope; use indexed planning')
-            req=urllib.request.Request(self.base_url+'/v1/chat/completions',data=payload,method='POST',
-                headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ.get('DEEPTHORT_TRIAD_TOKEN','')})
+            headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ.get('DEEPTHORT_TRIAD_TOKEN','')}
+            trace_id=uuid.uuid4().hex if private_trace.active(self.db.parent) else None
+            if trace_id:
+                headers['X-Cobble-Trace-Id']=trace_id
+                private_trace.record(self.db.parent,'client_dispatch',trace_id=trace_id,session=session_id,
+                                     sender='local_client',recipient=role,endpoint=self.base_url,
+                                     budget=max_tokens,messages=packet)
+            req=urllib.request.Request(self.base_url+'/v1/chat/completions',data=payload,method='POST',headers=headers)
             opener=local_opener() if self.timeout is None else urllib.request.build_opener(urllib.request.ProxyHandler({}))
             started=time.monotonic()
             record(self.db.parent,'model_client','request_started',session_id=session_id[:36],
@@ -239,10 +247,14 @@ class LocalModelClient:
                     content=choice['message']['content']
                 if not isinstance(content,str) or not content.strip():raise ValueError('model produced no response')
             except Exception as exc:
+                if trace_id:private_trace.record(self.db.parent,'client_failure',trace_id=trace_id,session=session_id,
+                                                recipient=role,error_type=type(exc).__name__)
                 record(self.db.parent,'model_client','request_failed',level='ERROR',
                        session_id=session_id[:36],seconds=round(time.monotonic()-started,2),
                        error_type=type(exc).__name__,error=str(exc)[:450])
                 raise
+            if trace_id:private_trace.record(self.db.parent,'client_received',trace_id=trace_id,session=session_id,
+                                            sender=role,recipient='local_client',finish=choice.get('finish_reason'))
             record(self.db.parent,'model_client','request_completed',session_id=session_id[:36],
                    seconds=round(time.monotonic()-started,2),response_characters=len(content),
                    finish_reason=choice.get('finish_reason','unknown'))

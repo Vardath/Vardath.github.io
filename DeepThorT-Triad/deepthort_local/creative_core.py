@@ -323,7 +323,15 @@ def create_midi(*,requester,scope,brief,cancelled=lambda:False,notify=lambda mes
         write_json(folder/'request.json',packet)
         if advisory:write_json(folder/'peer-advice.json',advisory)
         try:
-            answer,pid=generate(folder,cancelled,notify)
+            from . import private_trace
+            trace_id=folder.name
+            private_trace.record(Path(root)/'state','creative_dispatch',trace_id=trace_id,sender=requester,
+                recipient='gemma',scope=scope,messages=[{'role':'user','content':packet['prompt']}])
+            try:answer,pid=generate(folder,cancelled,notify)
+            except Exception as error:
+                private_trace.record(Path(root)/'state','creative_failure',trace_id=trace_id,sender='gemma',
+                                     error_type=type(error).__name__)
+                raise
             if cancelled():raise RuntimeError('Creative task cancelled')
             notice=None
             if project_report_enabled(packet):
@@ -336,6 +344,8 @@ def create_midi(*,requester,scope,brief,cancelled=lambda:False,notify=lambda mes
             if cancelled():raise RuntimeError('Creative task cancelled')
             if accept is not None and not accept(score):
                 raise ValueError('Score failed exact task acceptance')
+            private_trace.record(Path(root)/'state','creative_result',trace_id=trace_id,sender='gemma',
+                recipient=requester,scope=scope,worker_pid=pid,answer=json.dumps(score))
             artifact=midi(score)
             with (folder/'score.mid').open('xb') as out:out.write(artifact)
             if (folder/'score.mid').read_bytes()!=artifact:

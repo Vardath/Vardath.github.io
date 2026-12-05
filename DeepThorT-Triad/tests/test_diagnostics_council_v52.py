@@ -88,6 +88,7 @@ class CouncilWaitAcceptance(unittest.TestCase):
                  patch.object(appmod,'ROOT',root),\
                  patch.object(appmod.DeepThorTDesktop,'_refresh_inventory',lambda self:None),\
                  patch.object(appmod.filedialog,'asksaveasfilename',return_value=str(root/'manual'/'report.zip')),\
+                 patch.object(appmod.messagebox,'askyesnocancel',return_value=False),\
                  patch.object(appmod.messagebox,'askyesno',return_value=False),\
                  patch.object(appmod.messagebox,'showerror') as errors:
                 gui=appmod.DeepThorTDesktop()
@@ -98,6 +99,14 @@ class CouncilWaitAcceptance(unittest.TestCase):
                     receipt=json.loads((state/'last-diagnostic-export.json').read_text())
                     self.assertTrue(Path(receipt['chosen_path']).is_file())
                     self.assertTrue(Path(receipt['retained_path']).is_file())
+                    target=root/'private.zip'
+                    with (patch.object(appmod.messagebox,'askyesnocancel',return_value=True),
+                          patch.object(appmod.filedialog,'asksaveasfilename',return_value=str(target))):
+                        gui._export_diagnostics()
+                    self.assertFalse(errors.called)
+                    with zipfile.ZipFile(target) as z:
+                        self.assertIn('private-trace/manifest.json',z.namelist())
+                    self.assertEqual(len(list((root/'diagnostics').glob('*.zip'))),1)
                     gui.input.insert('1.0','Test this milestone after build')
                     gui._queue_janus_instruction()
                     self.assertIn('Triad broker',gui._council_status())

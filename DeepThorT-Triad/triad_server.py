@@ -15,6 +15,7 @@ from deepthort_local.unattended_work import INFERENCE_SECONDS,STARTUP_SECONDS,lo
 from deepthort_local.adaptive_admission import capacity,admission_ready
 from deepthort_local.agent_doctrine import VERSION as DOCTRINE_VERSION
 from deepthort_local.inference_metrics import measured
+from deepthort_local import private_trace
 from deepthort_local.triad_profiles import ROOT,PROFILES,ALL_PROFILES,MEMORY_PROFILE,memory_installed,MODEL_ID,model_path,runtime_path,ready,total_weights,installed_files
 from deepthort_local.triad_job import verify_root_cap,child_server,model_group,worker_budget,CONTROL_RESERVE_BYTES
 
@@ -403,6 +404,10 @@ class Pool:
             child=memory_child if role=='memory' else self.children[role]
             if child is None or not child[3]():raise WorkerFailure('worker_exit')
             port,key,pid,alive=child
+            trace_id=private_trace.context.get()
+            if trace_id:
+                private_trace.record(ROOT/'state','broker_to_worker',trace_id=trace_id,sender='broker',
+                    recipient=role,worker_pid=pid,memory_instance=None if memory_index is None else memory_index+1)
             result=supervised_response(lambda:request(port,'/v1/chat/completions',key,
                 {'model':role,'messages':messages,'max_tokens':tokens,'temperature':0,'stream':False},timeout=INFERENCE_SECONDS),alive)
             if result.get('model')!=role:raise ValueError('Worker role mismatch')
@@ -410,6 +415,9 @@ class Pool:
             if not isinstance(answer,str) or not answer.strip():raise ValueError('Model returned no final text')
             if not child[3]():raise WorkerFailure('worker_exit')
             generation=result.get('generation',{})
+            if trace_id:
+                private_trace.record(ROOT/'state','worker_to_broker',trace_id=trace_id,sender=role,recipient='broker',
+                    worker_pid=pid,memory_instance=None if memory_index is None else memory_index+1,answer=answer)
             if memory_index is not None:
                 with self.admission_lock:self.memory_completed[memory_index]=self.memory_completed.get(memory_index,0)+1
             return GenerationText(answer,generation)
@@ -537,6 +545,7 @@ def handler(pool,token,council):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})
             if not pool.serving():return self.reply(503,{'error':'All three models not ready','code':'worker_busy','detail':'Broker not serving; request not dispatched'})
+            trace_id=None
             try:
                 size=int(self.headers.get('Content-Length','0'))
                 from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
@@ -546,14 +555,25 @@ def handler(pool,token,council):
                 lane=body.get('memory_lane')
                 if lane is not None and (role!='memory' or lane not in MEMORY_DUTIES):raise ValueError('Invalid Memory duty')
                 from deepthort_local.role_inbox import request_waiter,peer_disconnected
-                with request_waiter(lambda:peer_disconnected(self.connection)):
+                trace_id=self.headers.get('X-Cobble-Trace-Id','')
+                if not private_trace.ID.fullmatch(trace_id):trace_id=None
+                if private_trace.active(ROOT/'state'):
+                    if trace_id is None:
+                        import uuid
+                        trace_id=uuid.uuid4().hex
+                        private_trace.record(ROOT/'state','direct_broker_request',trace_id=trace_id,recipient=role,messages=messages)
+                    private_trace.record(ROOT/'state','broker_received',trace_id=trace_id,recipient=role,memory_lane=lane)
+                else:trace_id=None
+                with private_trace.linked_request(trace_id),request_waiter(lambda:peer_disconnected(self.connection)):
                     answer=pool.infer(role,messages,tokens,memory_lane=lane) if lane is not None else pool.infer(role,messages,tokens)
                 generation=getattr(answer,'generation',{})
                 reason='length' if generation.get('budget_observed') is True and generation.get('finish_reason')=='length' else 'stop'
                 self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':str(answer)},'finish_reason':reason}],'generation':generation})
             except WorkerFailure as e:
+                if trace_id:private_trace.record(ROOT/'state','broker_refused',trace_id=trace_id,code=e.code)
                 self.reply(500,{'error':e.code,'code':e.code,'detail':e.detail})
             except Exception as e:
+                if trace_id:private_trace.record(ROOT/'state','broker_failure',trace_id=trace_id,error_type=type(e).__name__)
                 self.reply(500,{'error':'native_error','code':'native_error','detail':type(e).__name__})
     return Handler
 

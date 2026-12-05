@@ -1436,8 +1436,16 @@ class DeepThorTDesktop(tk.Tk):
         except Exception:pass
 
     def _export_diagnostics(self):
-        """A single local ZIP for support; no automatic uploads or raw chat content."""
-        base=ROOT / ('DeepThorT-Diagnostics-'+datetime.now().strftime('%Y%m%d-%H%M%S')+'.zip')
+        """Local support ZIP or explicitly requested private trace; no uploads."""
+        detailed=messagebox.askyesnocancel('Export Cobble diagnostics',
+            'Yes: export PRIVATE chat text and model routing, and start or continue a 30-minute local capture. '
+            'Reproduce the problem, then choose Yes again to export the new events. '
+            'This ZIP can contain sensitive text; review it before sharing.\n\n'
+            'No: export the usual support ZIP without chat or model text.\n'
+            'Cancel: do nothing.',parent=self)
+        if detailed is None:return
+        prefix='Cobble-Private-Trace-' if detailed else 'DeepThorT-Diagnostics-'
+        base=ROOT / (prefix+datetime.now().strftime('%Y%m%d-%H%M%S')+'.zip')
         dest=filedialog.asksaveasfilename(parent=self,title='Save Cobble diagnostics ZIP',
              initialdir=str(ROOT),initialfile=base.name,defaultextension='.zip',
              filetypes=[('Diagnostic ZIP','*.zip')])
@@ -1481,7 +1489,22 @@ class DeepThorTDesktop(tk.Tk):
                    'active_conversation':self.active_conversation,
                    'pending_conversations':len([x for x in self.conversations.thread(self.current_chat) if x['state']=='pending']),
                    'latest_acceptance':self._latest_test_last}
-            record(STATE,'desktop','diagnostics_export_requested')
+            record(STATE,'desktop','diagnostics_export_requested',private_trace=bool(detailed))
+            if detailed:
+                from deepthort_local.private_trace import begin,stop
+                capture=begin(STATE)
+                try:
+                    exported=export_diagnostics(STATE,Path(dest),app_root=ROOT,app_state=state,private_capture=capture)
+                    verify_diagnostics_archive(exported)
+                except Exception:
+                    stop(STATE,capture)
+                    raise
+                self._log('Private diagnostic ZIP verified: '+str(exported))
+                if not messagebox.askyesno('Private trace saved',
+                    str(exported)+'\n\nReview before sharing. No second copy or upload was made. '
+                    'Keep capturing so you can reproduce the issue and export again?',parent=self):
+                    stop(STATE,capture)
+                return
             exported=export_diagnostics(STATE,Path(dest),app_root=ROOT,app_state=state)
             receipt=retain_diagnostic_copy(exported,ROOT/'diagnostics'/base.name,
                                           STATE/'last-diagnostic-export.json')
@@ -3955,6 +3978,11 @@ class DeepThorTDesktop(tk.Tk):
             self._amend_project_specification()
             return
         if mode=='chat':
+            from deepthort_local.separate_rebuild import request as separate_rebuild_request
+            rebuild=separate_rebuild_request(prompt) if not self.attachments and not self.imported_spec_source else None
+            if rebuild:
+                self._offer_separate_rebuild(prompt,*rebuild)
+                return
             from deepthort_local.scheduled_tasks_dialog import offer_from_chat
             if offer_from_chat(self,prompt):return
             from deepthort_local.chat_action_router import resolve,actions,needs_typed_preparation,is_video_production_request
@@ -5372,6 +5400,9 @@ class DeepThorTDesktop(tk.Tk):
                         raise ValueError(f'Model input of {len(prompt):,} characters exceeds {MAX_INFERENCE_PROMPT:,}; original is saved')
                 if cancelled():return
                 session=request['chat_id'] if request['mode']=='chat' else f'plan-{ident}-{request["chat_id"]}'
+                from deepthort_local import private_trace
+                private_trace.record(STATE,'conversation_to_model',request_id=ident,chat_id=request['chat_id'],
+                                     session=session,council_session=f'chat-agent-{ident}',mode=request['mode'])
                 self.events.put(('conversation_stage',ident,'Waiting for local model inference (response not yet returned)'))
                 checkpoint = (self.instruction_inbox.planning_checkpoint(request['project'],request['chat_id'])
                               if request['mode']=='draft_plan' or large_spec else None)
@@ -10899,9 +10930,35 @@ class DeepThorTDesktop(tk.Tk):
         if not self._self_install_idle():
             raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
 
-    def _run_github_self_update(self,brief=''):
+    def _offer_separate_rebuild(self,prompt,source,target):
         from deepthort_local import github_self_workspace
-        if brief and self.project and not self.attachments:
+        from deepthort_local.separate_rebuild import destination
+        try:chosen=destination(ROOT,source,target,linked=github_self_workspace.linked)
+        except (OSError,ValueError) as exc:
+            messagebox.showwarning('Separate rebuild cannot start',str(exc),parent=self)
+            return
+        if (self.active_job is not None or self.active_conversation is not None
+                or getattr(self,'_github_self_update_pending',False)):
+            messagebox.showinfo('Separate rebuild','Finish the current work first. Your request remains in the composer.',parent=self)
+            return
+        if not messagebox.askyesno('Prepare separate Cobble rebuild?',
+            'Prepare verified GitHub application source in '+str(chosen)+' and draft an improvement plan there? '
+            'The checkout reuses matching files from the installed code and excludes live state, models and credentials. '
+            'Locally modified files are not copied. The installed app will not be changed. '
+            'Nothing is built or executed until you review and approve the plan.',parent=self):
+            return
+        project=self._project_key()
+        ident=self.conversations.submit(self.current_chat,project,'chat',prompt)
+        self.conversations.change(ident,'responded','Separate rebuild preparation approved',
+            response='Preparing verified source in '+str(chosen)+'. The rebuild plan is not yet approved or queued.',
+            allowed=('pending',))
+        self.input.delete('1.0','end');self._clear_imported_specification();self._reload_chat()
+        record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen))
+        self._run_github_self_update(brief=prompt+'\n\nAudit and develop in the verified checkout. The running installation is read-only; do not modify it or copy its state, models or credentials. Report which changes and tests are actually verified.',workspace=(source,str(chosen)))
+
+    def _run_github_self_update(self,brief='',*,workspace=None):
+        from deepthort_local import github_self_workspace
+        if workspace is None and brief and self.project and not self.attachments:
             try:github_self_workspace.lookup(ROOT,STATE,self._project_key())
             except (OSError,ValueError,KeyError,TypeError):pass
             else:
@@ -10914,12 +10971,16 @@ class DeepThorTDesktop(tk.Tk):
             messagebox.showwarning('Source workspace','Finish current work before preparing a self-development project.',parent=self);return
         if self.input.get('1.0','end-1c').strip() or self.attachments or self.imported_spec_source:
             messagebox.showwarning('Unsent draft','Send or clear the draft before switching projects.',parent=self);return
-        chosen=filedialog.askdirectory(parent=self,title='Choose an empty folder for the complete GitHub source')
+        chosen=workspace[1] if workspace else filedialog.askdirectory(parent=self,title='Choose an empty folder for the complete GitHub source')
         if not chosen:return
         self._github_self_update_pending=True
         prior=self._project_key()
         def work():
             try:
+                if workspace:
+                    from deepthort_local.separate_rebuild import destination
+                    path=destination(ROOT,*workspace,linked=github_self_workspace.linked)
+                    if not path.exists():path.mkdir()
                 result=github_self_workspace.prepare(ROOT,STATE,chosen,
                     stage=lambda text:self.events.put(('log',text)),cancelled=lambda:self._quitting)
                 self.events.put(('github_self_update_ready',result,prior,brief))
