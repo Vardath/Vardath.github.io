@@ -68,6 +68,7 @@ class AccountConversationTests(unittest.TestCase):
             'tell me the contents of my github account':'show_github_account',
             'Could you show me my GitHub repos, please?':'show_github_account',
             'Tell me what is in my GitHub account':'show_github_account',
+            'What is in my GitHub account?':'show_github_account',
             'List a list of my GitHub repositories':'show_github_account',
             'List the files in my Google Drive':'show_drive_storage',
             "Tell me what's in my Drive":'show_drive_storage',

@@ -14,6 +14,17 @@ class SeparateRebuildTests(unittest.TestCase):
         self.assertIsNone(request(EXACT.replace('CobbleUpgraded',r'Elsewhere\Cobble')))
         self.assertIsNone(request(EXACT.replace('CobbleUpgraded','AUX')))
 
+    def test_installed_trace_audit_next_use_and_remake_wording(self):
+        brief=(r'examine d:\Cobble and the app it contains including all documentation. '
+               'next identify any problems in the app, follow all workflows and find any errors, '
+               r'next use d:\CobbleUpgraded and remake the app but better, it is an autonomous '
+               'development app, it should be capable of making entire games and programs from a prompt '
+               'input, upgrade the interface, I want a sleek modern look and a real dragon lattice border with colour change options')
+        self.assertEqual(request(brief),(r'd:\Cobble',r'd:\CobbleUpgraded'))
+        self.assertIsNone(request(brief.replace(r'd:\CobbleUpgraded',r'e:\CobbleUpgraded')))
+        self.assertIsNone(request(brief.replace('and remake','and do not remake')))
+        self.assertIsNone(request('Explain how to '+brief))
+
     def test_validated_sibling_is_unmodified_until_worker_creates_it(self):
         with tempfile.TemporaryDirectory() as folder:
             base=Path(folder)

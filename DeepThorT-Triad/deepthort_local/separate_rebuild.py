@@ -5,9 +5,18 @@ import re
 PATH=r'[A-Za-z]:[\\/](?:[\w .-]+[\\/])*[\w.-]+'
 INTENT=re.compile(r'^\s*(?:please\s+)?(?:examine|inspect|audit|review)\s+(?:the\s+)?(?:app|application)\s+(?:source\s+)?code\s+(?:in|at)\s+('+PATH+r')[,;\s]+[^\r\n]{0,700}\b(?:make|create)\s+(?:a\s+)?new\s+folder\s+(?:called|named|at)\s+('+PATH+r')\s+and\s+rebuild\s+(?:the\s+)?(?:app|application)\s+there\b',re.I)
 
+# Accept natural audit-first phrasing with the same exact source and target.
+# The verbs, path positions and sibling/path validation remain deterministic.
+USE_INTENT=re.compile(
+    r'^\s*(?:please\s+)?(?:examine|inspect|audit|review)\s+'
+    r'(?:(?:the\s+)?(?:app|application)\s+(?:source\s+)?code\s+(?:in|at)\s+)?'
+    r'('+PATH+r')(?=\s|[,;.])'
+    r'[^\r\n]{0,700}?\b(?:then|next)\s+(?:use|work\s+in|create)\s+'
+    r'('+PATH+r')\s+and\s+(?:rebuild|remake)\s+(?:the\s+)?(?:app|application)\b',re.I)
+
 def request(raw):
     if not isinstance(raw,str):return None
-    m=INTENT.match(raw)
+    m=INTENT.match(raw) or USE_INTENT.match(raw)
     if not m:return None
     paths=tuple(PureWindowsPath(x) for x in m.groups())
     if paths[0]==paths[1] or any(p.parent==p for p in paths):return None
