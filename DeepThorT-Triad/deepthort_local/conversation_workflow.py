@@ -365,7 +365,7 @@ class ConversationStore:
             if not row:return None
             result=dict(row);result['steps']=json.loads(result['steps_json']);return result
 
-    def amend_project(self,chat_id,project,amendment,*,attachments=()):
+    def amend_project(self,chat_id,project,amendment,*,attachments=(),keep_direct_scope=False):
         """Explicit user operation: atomically save revision and queue a new draft."""
         from .specification_amendments import render_revision,revision_matches,sha
         if not chat_id or not project or project=='(general)' or not isinstance(amendment,str) or not amendment.strip():
@@ -398,6 +398,11 @@ class ConversationStore:
             ident=db.execute("INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,detail) "
                 "VALUES(?,?,'draft_plan',?,?,?)",
                 (chat_id,project,effective,json.dumps(combined),'Explicit user amendment; revised plan required')).lastrowid
+            if keep_direct_scope is True and not combined:
+                authority=db.execute('SELECT project,chat_id,brief_sha FROM direct_source_requests WHERE request_id=?',
+                                     (parent['id'],)).fetchone()
+                if authority and tuple(authority)==(project,chat_id,sha(parent['prompt'])):
+                    db.execute('INSERT INTO direct_source_requests VALUES(?,?,?,?)',(ident,project,chat_id,sha(effective)))
             db.execute("INSERT INTO specification_amendments(request_id,parent_request_id,root_request_id,ordinal,"
                 "original_sha256,amendment,amendment_sha256,effective_sha256) VALUES(?,?,?,?,?,?,?,?)",
                 (ident,parent['id'],root_id,len(history)+1,sha(original),amendment,sha(amendment),sha(effective)))

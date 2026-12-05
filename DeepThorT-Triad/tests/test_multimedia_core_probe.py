@@ -37,6 +37,25 @@ class MultimediaCoreTests(unittest.TestCase):
         sample.assert_called_once_with()
         sleep.assert_not_called()
 
+    def test_busy_language_worker_gets_time_to_finish_before_real_gemma_call(self):
+        from unittest.mock import patch,Mock
+        from deepthort_local.triad_profiles import PROFILES
+        def health(busy):
+            return {'pid':99,'ready':True,'offline':True,'backend':'native-openvino-ir-cpu',
+                    'models':{role:{'name':p[0],'resident':True,'pid':100+i,'busy':busy}
+                              for i,(role,p) in enumerate(PROFILES.items())}}
+        sample=Mock(side_effect=[health(True),health(False),health(False)])
+        receipt={'pid':777,'sha256':'fixture'}
+        with (patch('deepthort_local.creative_profile.installed',return_value=True),
+              patch('deepthort_local.creative_core.create_midi',return_value=(None,receipt)) as create,
+              patch('time.sleep')):
+            result=exercise('.',health=sample,expected_pid=99,wait_idle_seconds=3)
+        self.assertEqual(result['status'],'passed',result)
+        self.assertEqual(sample.call_count,3)
+        create.assert_called_once()
+        self.assertTrue(create.call_args.kwargs['accept']({'bpm':100,'notes':[[60,480],[62,480],[64,480],[65,480]]}))
+        self.assertFalse(create.call_args.kwargs['accept']({'bpm':100,'notes':[]}))
+
     def test_cancelled(self):
         self.assertEqual(exercise('.', cancelled=lambda: True)['status'], 'cancelled')
 

@@ -1,0 +1,54 @@
+import queue
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock,patch
+
+from deepthort_local.conversation_workflow import ConversationStore
+from deepthort_local.delegation import DelegationStore
+from deepthort_local.interactive_chat import command, available_role
+
+class InteractiveChatTests(unittest.TestCase):
+    def test_status_stop_and_correction_are_explicit(self):
+        self.assertEqual(command('Stop this build!'),('stop',None))
+        self.assertEqual(command('Stop job 19.'),('stop',19))
+        self.assertEqual(command('Correction: use blue'),('amend','use blue'))
+        self.assertEqual(command('do not stop the build'),(None,None))
+        self.assertEqual(command('What are you working on?'),('status',None))
+
+    def test_spare_worker_replies_without_touching_primary_build(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'work')
+            conv=ConversationStore(root/'conversations.sqlite3')
+            plan=conv.submit('chat',project,'draft_plan','Make an app')
+            conv.change(plan,'running','Planning')
+            turn=conv.submit('chat',project,'chat','Can we talk while you work?')
+            user=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                node_ready=True,node=SimpleNamespace(pid=12,poll=lambda:None),_latest_test_thread=None,
+                _quitting=False,_explicit_model_stop=False,active_conversation=plan,current_chat='chat',active_job=None,
+                last_server_health={'pid':12,'models':{'janus':{'resident':True,'busy':True},
+                                                     'implementation':{'resident':True,'busy':False}}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                planner_client=SimpleNamespace(chat_as=Mock(return_value='Yes.')))
+            with patch('desktop_app.STATE',root):
+                self.assertTrue(DeepThorTDesktop._interactive_chat_tick(user,SimpleNamespace(allowed=lambda _:True)))
+            event=user.events.get(timeout=3)
+            self.assertEqual(event,('interactive_chat_reply',turn,'Yes.',True))
+            self.assertEqual(user.active_conversation,plan)
+            self.assertEqual(conv.get(plan)['state'],'running')
+            self.assertEqual(user.planner_client.chat_as.call_args.args[0],'implementation')
+            self.assertIsNone(available_role(user.last_server_health,777))
+
+    def test_amendment_in_direct_chat_preserves_exact_source_scope(self):
+        with tempfile.TemporaryDirectory() as folder:
+            conv=ConversationStore(Path(folder)/'conversations.sqlite3')
+            direct=conv.submit('chat','project','draft_plan','Make a local tool',independent=True,direct_source=True)
+            edited=conv.amend_project('chat','project','Make it blue',keep_direct_scope=True)
+            self.assertTrue(conv.direct_source(conv.get(edited)))
+            self.assertTrue(conv.amendment_supersedes(direct,'chat','project'))
+            normal=conv.submit('other','project','draft_plan','Make a tool')
+            manual=conv.amend_project('other','project','Make it green',keep_direct_scope=True)
+            self.assertFalse(conv.direct_source(conv.get(normal)))
+            self.assertFalse(conv.direct_source(conv.get(manual)))

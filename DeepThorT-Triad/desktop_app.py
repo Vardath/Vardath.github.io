@@ -1836,7 +1836,7 @@ class DeepThorTDesktop(tk.Tk):
             if self.active_job is not None or self.active_conversation is not None:
                 return {'status':'inconclusive','detail':'Active project work; fourth-core test deferred'}
             return exercise(ROOT,cancelled=lambda:cancel.is_set(),
-                health=health,expected_pid=expected_primary,require_parallel=False,
+                health=health,expected_pid=expected_primary,require_parallel=False,wait_idle_seconds=180,
                 notify=lambda message:self.events.put(('latest_test_progress',message)))
         def five_model_acceptance_probe():
             if not observed['resident']:return {'status':'blocked','detail':'Resident text workers required'}
@@ -3119,7 +3119,10 @@ class DeepThorTDesktop(tk.Tk):
                     listing='\n'.join(f"{i}. {x['path']} — {x['description']}" for i,x in enumerate(plan,1))
                     draft=self.conversations.latest_draft(turn['chat_id'],turn['project'])
                     appendix='\nUse Approve plan & queue only after agreement.' if draft else '\n(This plan is no longer the current draft.)'
-                    self._chat_line('assistant','DRAFT IMPLEMENTATION PLAN — no work queued\n'+listing+appendix)
+                    direct=self.conversations.historical_draft(turn['id']) if self.conversations.direct_source(turn) else None
+                    linked=direct.get('queued_job_id') if direct else None
+                    heading=(f'APPROVED SOURCE WORK — job #{linked}\n' if linked else 'DRAFT IMPLEMENTATION PLAN — no work queued\n')
+                    self._chat_line('assistant',heading+listing+('' if linked else appendix))
                 except Exception:self._chat_line('warning','Draft plan could not be displayed; review in diagnostics.')
             elif turn['state']=='responded':
                 self._chat_line('assistant',turn['response'])
@@ -3967,6 +3970,8 @@ class DeepThorTDesktop(tk.Tk):
                 messagebox.showerror('Specification source changed or is unreadable',str(exc),parent=self)
                 return
         if not prompt:return
+        if mode=='chat' and not self.attachments and not self.imported_spec_source:
+            if DeepThorTDesktop._chat_work_control(self,prompt):return
         if mode=='chat' and prompt.casefold().startswith('amend:'):
             self.input.delete('1.0','end');self.input.insert('1.0',prompt.split(':',1)[1].strip())
             self._clear_imported_specification()
@@ -4080,10 +4085,15 @@ class DeepThorTDesktop(tk.Tk):
                 self._reload_chat()
                 self.status.set('JANUS Interface status unavailable; inspect JANUS & Sentinel.')
                 return
+        busy=self.active_job is not None or self.active_conversation is not None or getattr(self,'_github_self_update_pending',False)
+        if kind=='chat' and busy:
+            self.conversations.change(ident,'pending',
+                'Message received. Work is continuing; chat will use a free model.',allowed=('pending',))
         self._reload_chat()
         self.reply_outcome=None
         self._render_reply_notice()
-        self.status.set(f'{"Draft plan" if kind=="draft_plan" else "Chat"} #{ident} saved. No job was queued.')
+        self.status.set((f'Chat #{ident} received while work continues.' if kind=='chat' and busy else
+                         f'{"Draft plan" if kind=="draft_plan" else "Chat"} #{ident} saved.'))
         # Software provisioning begins only after approval of a real build job,
         # not when merely asking for a draft plan or revising a prompt.
         # First read-only discovery starts on the user's INITIAL prompt, even if
@@ -4133,6 +4143,91 @@ class DeepThorTDesktop(tk.Tk):
                 return
         if not self.node_ready and not self.node_loading and not self.installing:
             self._auto_start_if_installed()
+
+    def _chat_work_control(self,prompt):
+        from deepthort_local.interactive_chat import command
+        kind,arg=command(prompt)
+        if kind is None:return False
+        active=self.jobs.get(self.active_job) if self.active_job is not None else None
+        planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
+        if kind=='status':
+            if active:reply=f'Working on job #{active["id"]}: {active["detail"]}'
+            elif planning:reply=f'Working on request #{planning["id"]}: {planning["detail"]}'
+            elif getattr(self,'_github_self_update_pending',False):reply='Preparing the separate source workspace.'
+            else:reply='No build or plan is active.'+(' Work queue is paused.' if self.queue_paused else '')
+            self._direct_chat_notice(prompt,reply)
+            return True
+        if kind=='stop':
+            job=self.jobs.get(arg) if arg is not None else active
+            if job and (arg is not None or job['project']==self._project_key()) and job['mode']=='build' and job['state'] in ('queued','running','paused','needs_input','waiting_approval','waiting_verification','waiting_repair'):
+                ident=job['id']
+                if self._auto_verification_in_flight==ident:
+                    self._stopped_auto_tests.add(ident)
+                    if self.tool_process and self.tool_process.poll() is None:self.tool_process.terminate()
+                if self.jobs.cancel(ident):
+                    if self.active_job==ident:
+                        self.active_job=None
+                        self.project_assignments.abandon(self._project_attempts.pop(ident,None))
+                    reply=f'Job #{ident} cancelled. No further source will be saved by that job. Existing files and backups were kept.'
+                    self._refresh_jobs()
+                else:reply=f'Job #{ident} was no longer cancellable.'
+            elif arg is None and planning and planning['mode']=='draft_plan' and planning['project']==self._project_key():
+                self.conversations.change(planning['id'],'cancelled','Plan stopped from chat',allowed=('running',))
+                self.active_conversation=None;self.reply_stage=''
+                reply=f'Planning request #{planning["id"]} stopped. No build was queued.'
+            else:reply='No matching active build in this workspace. To stop a specific build, use Stop job followed by its number.'
+            self._direct_chat_notice(prompt,reply)
+            return True
+        # Only explicit corrections change the specification, never casual chat.
+        bound=(active if active and active['mode']=='build' else planning if planning and planning['mode']=='draft_plan' else None)
+        if bound is None or bound['project']!=self._project_key():return False
+        try:
+            ident=self.conversations.amend_project(bound['chat_id'],bound['project'],arg,keep_direct_scope=True)
+            reply=f'Correction #{ident} saved to the working plan. The previous plan cannot make further writes.'
+        except (OSError,ValueError) as error:
+            reply='Correction could not be saved: '+str(error)
+        self._direct_chat_notice(prompt,reply)
+        return True
+
+    def _interactive_chat_tick(self,view):
+        """One read-only foreground reply alongside an active work task."""
+        if (getattr(self,'_interactive_reply_id',None) is not None or self._quitting
+                or self._explicit_model_stop or not self.node_ready or not self.node
+                or self.node.poll() is not None or (self._latest_test_thread and self._latest_test_thread.is_alive())):
+            return False
+        planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
+        job=self.jobs.get(self.active_job) if self.active_job is not None else None
+        if not job and not (planning and planning['mode']=='draft_plan') and not (
+                getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False)):
+            return False
+        from deepthort_local.interactive_chat import available_role
+        role=available_role(self.last_server_health,self.node.pid,planning=bool(planning))
+        if role is None:return False
+        request=self.delegations.next_interactive(self._project_key(),self.current_chat,priority=view)
+        if not request:return False
+        ident=request['id']
+        if not self.conversations.change(ident,'running','Replying while project work continues',allowed=('pending',)):return False
+        self._interactive_reply_id=ident
+        evidence=(f'Active source job #{job["id"]}: {job["detail"][:300]}' if job else
+                  f'Planning request #{planning["id"]}: {planning["detail"][:300]}' if planning else 'Workspace preparation is active.')
+        original=request['prompt'][:3500]
+        history=[x for x in self.conversations.thread(request['chat_id'],limit=8) if x['id']<ident
+                 and x['mode']=='chat' and x['state']=='responded'][-2:]
+        context=''.join('\nEarlier chat (context only): '+x['prompt'][:300]+' / '+x['response'][:500] for x in history)
+        record(STATE,'desktop','interactive_chat_dispatch',request_id=ident,role=role)
+        def work():
+            try:
+                answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',
+                    'Reply directly and briefly. This is a chat-only lane. You cannot run tools, change files, '
+                    'or claim that work was done. The observed application state below is factual. '+evidence+
+                    context+'\nCurrent user message: '+original,max_tokens=256)
+                self.events.put(('interactive_chat_reply',ident,answer,True))
+            except Exception as error:
+                self.events.put(('interactive_chat_reply',ident,'Chat could not answer on the available model ('+
+                    type(error).__name__+'). Your project was not changed by this reply.',False))
+        threading.Thread(target=work,name=f'Interactive-chat-{ident}',daemon=True).start()
+        self._reload_chat()
+        return True
 
     def _amend_project_specification(self):
         """Explicit correction from the input box; never reinterpret ordinary chat as permission."""
@@ -7350,6 +7445,7 @@ class DeepThorTDesktop(tk.Tk):
         if not self._storage_ready():return
         self._project_queue_rows()
         view=self._queue_view()
+        self._interactive_chat_tick(view)
         self._creative_lane_tick()
         self._queued_prompt_preparation_tick(time.monotonic())
         if self.__dict__.get('_native_draft_busy'):return
@@ -11020,9 +11116,14 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.separate_rebuild import destination
         try:
             if not self._project_work_is_enabled():raise ValueError('Unattended project work is disabled in Work queue')
-            chosen=destination(ROOT,source,target,linked=github_self_workspace.linked)
+            chosen=destination(ROOT,source,target,linked=github_self_workspace.linked,
+                verify_existing=lambda path:github_self_workspace.lookup(ROOT,STATE,path))
             if getattr(self,'_github_self_update_pending',False):
                 raise ValueError('A separate source checkout is already running')
+            if chosen.is_dir() and any(chosen.iterdir()):
+                ident=self._queue_direct_source(prompt,chosen)
+                self._direct_chat_notice(prompt,f'Reusing verified source in {chosen}. Local work #{ident} is queued.')
+                return
         except (OSError,ValueError) as exc:
             self._direct_chat_notice(prompt,'Separate rebuild could not start: '+str(exc))
             return
@@ -11505,7 +11606,7 @@ class DeepThorTDesktop(tk.Tk):
         elif isinstance(memory_row,dict) and memory_row.get('resident') and type(memory_row.get('pid')) is int:
             roles['memory']=memory_row['pid']
         measured=self.meter.read({'DeepThorT UI':os.getpid(),
-            **({'Triad broker':model_pid} if model_pid else {}),
+            **({'Cobble model broker':model_pid} if model_pid else {}),
             **{r+' model':pid for r,pid in roles.items()},
             **({'JANUS Sentinel':self.sentinel_process.pid} if self.sentinel_process and self.sentinel_process.poll() is None else {}),
             **({'JANUS worker':worker_pid} if worker_pid else {}),
@@ -11603,6 +11704,13 @@ class DeepThorTDesktop(tk.Tk):
                 if event[1].startswith('[AI] '):
                     self.recent_ai_logs.append(event[1][5:])
                     self.recent_ai_logs=self.recent_ai_logs[-24:]
+            elif kind=='interactive_chat_reply':
+                ident,answer,ok=event[1:]
+                if getattr(self,'_interactive_reply_id',None)==ident:self._interactive_reply_id=None
+                if self.conversations.change(ident,'responded','Parallel chat reply received' if ok else 'Parallel chat could not answer',
+                                             response=answer,allowed=('running',)):
+                    record(STATE,'desktop','interactive_chat_reply',request_id=ident,success=ok)
+                    self._reload_chat()
             elif kind=='chat_action_selected':
                 ident,action_id,prepared,explicit=event[1:]
                 req=self.conversations.get(ident)

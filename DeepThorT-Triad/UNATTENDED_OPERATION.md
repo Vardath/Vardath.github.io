@@ -39,8 +39,13 @@ Memory workers nominate plausible leads from the bounded, scoped recall packet. 
 
 Cobble records its local workflow timeline as soon as the official launcher opens the app. There is no time window to start manually and no timer expiry. In **Export diagnostics**, choose **Yes** to export the private startup-to-now timeline and saved conversations, or **No** for the ordinary support ZIP. Exports do not clear capture. The next launch starts a fresh timeline without changing chat history. If the prior run did not close normally, its timeline is included separately in the next private export. The private archive includes supported model messages and replies, handoffs, role and process identity, errors, and structured events. Credential forms are masked; no attachment files, credential stores, model weights or raw databases are exported. Review private traces before sharing. If disk space is low, a write fails, or individual text fields are exceptionally large, the manifest flags those limits. No automatic upload occurs.
 
-A request to audit the live installation and rebuild in a separate sibling folder opens a confirmation for a verified source checkout there. Matching local source files can be copied into this checkout; local-only modifications, runtime, model files and state are not copied. The requested brief becomes a draft plan in that checkout. No build is approved and nothing is installed by the confirmation.
-
 ### Direct local work from chat
 
 An explicit new small application request without a selected project gets an isolated folder under `projects/chat-work`. A supported audit-and-rebuild request with a new or empty sibling destination uses that exact folder without a picker. Both queue a validated set of reversible source edits directly from the submitted chat. The internal plan and exact file grants remain auditable. Work queue pause/stop and revocation still apply. This does not authorize untrusted program execution, live installation changes, publishing, downloads of dependencies, destructive operations, or changes to arbitrary existing projects. Python/JSON source receives static parsing; runtime verification is reported separately. Manual planning and the general roadmap remain available.
+
+
+### Chat while work is running
+
+Cobble acknowledges incoming messages even while source work is active. Ordinary chat can use an available JANUS or Granite worker without handing it the build or allowing tools. If capacity is temporarily full, messages remain saved. Ask for **status** any time, say **stop this build** in its workspace (or **stop job 123**), or use **Correction: …** to amend the active plan. Explicit corrections to a direct-chat job retain only that job's source-only scope and invalidate further old-plan writes.
+
+Cobble is the app. JANUS, Sentinel, Granite, Gemma and the two instances of the Memory model are the team. The Cobble model broker is local routing software, not a sixth model; legacy internal identifiers still contain “Triad” for compatibility.

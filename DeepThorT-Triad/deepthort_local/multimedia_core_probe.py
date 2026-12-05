@@ -2,7 +2,7 @@
 from pathlib import Path
 
 
-def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, notify=lambda message:None,require_parallel=True):
+def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, notify=lambda message:None,require_parallel=True, wait_idle_seconds=0):
     if cancelled():
         return {'status': 'cancelled', 'detail': 'Multimedia check cancelled or deferred for gaming'}
     root = Path(root).resolve()
@@ -17,7 +17,19 @@ def exercise(root, *, cancelled=lambda: False, health=None, expected_pid=None, n
             initial=health()
             before=resident_roles(initial,expected_pid)
             if any(m.get('busy') for m in before.values()):
-                return {'status':'inconclusive','detail':'Existing language worker busy; creative acceptance deferred'}
+                import time
+                deadline=time.monotonic()+wait_idle_seconds
+                pids={role:model['pid'] for role,model in before.items()}
+                notify('Waiting for the current language inference to finish before Gemma acceptance')
+                while any(m.get('busy') for m in before.values()) and time.monotonic()<deadline:
+                    if cancelled():return {'status':'cancelled','detail':'Gemma test cancelled while waiting for idle workers'}
+                    time.sleep(.5)
+                    initial=health()
+                    before=resident_roles(initial,expected_pid)
+                    if pids!={role:model['pid'] for role,model in before.items()}:
+                        return {'status':'inconclusive','detail':'Language worker restarted while preparing Gemma test'}
+                if any(m.get('busy') for m in before.values()):
+                    return {'status':'inconclusive','detail':'Existing language worker busy; creative acceptance deferred'}
             brief='Produce MIDI at exactly 100 BPM: four quarter notes, MIDI pitches 60, 62, 64, 65 in this order. No additional notes.'
             expected={'bpm':100,'notes':[[60,480],[62,480],[64,480],[65,480]]}
             folder,receipt=create_midi(requester='acceptance',scope='fourth-core-native',
