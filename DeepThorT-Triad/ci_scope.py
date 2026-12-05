@@ -54,10 +54,11 @@ INTELLIGENCE_TESTS=frozenset({
     'test_mathematics_ability.py','test_knowledge_graph_ability.py',
     'test_latest_acceptance_v53.py','test_multimedia_install.py',
     'test_memory_core_v35.py','test_triad_resident.py','test_chat_action_router.py',
-    'test_memory_governor_v21.py','test_core_deliberation_v64.py'})
+    'test_memory_governor_v21.py','test_core_deliberation_v64.py','test_intelligence_resident.py'})
 INTELLIGENCE_PATHS={ROOT+x for x in (
     'requirements-intelligence.txt','intelligence_library_probe.py','download_model.py',
-    'ci_installed_integrity.py','ci_pyagrum_record.py','deepthort_local/intelligence_installed_integrity.py',
+    'ci_installed_integrity.py','ci_pyagrum_record.py','ci_independent_runtime.py','deepthort_local/intelligence_installed_integrity.py',
+    'intelligence_resident_worker.py','deepthort_local/intelligence_resident.py',
     'deepthort_local/intelligence_plugins.py','deepthort_local/intelligence_runtime.py',
     'deepthort_local/intelligence_evaluation.py','deepthort_local/intelligence_dspy.py','deepthort_local/intelligence_vocabulary.py','deepthort_local/intelligence_lexical_similarity.py','deepthort_local/intelligence_wordnet.py','deepthort_local/intelligence_word_senses.py',
     'deepthort_local/intelligence_grammar.py','deepthort_local/intelligence_contracts.py',
@@ -828,7 +829,8 @@ DIRECT_CHAT_EDITS={
        '_offer_separate_rebuild','_run_github_self_update','_handle_events','_direct_chat_notice','_queue_direct_source',
        '_commit_direct_source','_grant_project_job','_build_files_done','_job_answer','_scheduler_once',
        '_interactive_chat_tick','_chat_work_control','_route_owner_work','_finish_semantic_work','_run_latest_test','_process_snapshot','_reload_chat',
-       '_chat_line','_transcript_row','_render_transcript'}},set(),set()),
+       '_chat_line','_transcript_row','_render_transcript',
+       '_install_ai','_stop_ai','_quit'}},set(),set()),
     'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner'}},set(),set()),
     'deepthort_local/delegation.py':({'DelegationStore':{'next_interactive'}},set(),set()),
     'deepthort_local/dual_onnx.py':({}, {'council_wait_reason'},set()),

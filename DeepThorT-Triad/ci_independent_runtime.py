@@ -74,6 +74,24 @@ def inner(report_path):
             {'path':'/items/{item}','method':'get','id':'item','summary':'Read item','request':[],
              'response':[],'status':200}]}
         get_options={'endpoint':'item','parameters':{'item':['one','two']},'port':18080}
+        from deepthort_local.intelligence_resident import Resident
+        progress(report_path,'resident_intelligence_reuse')
+        # The CI fixture verifies the actual inherited cap, worker protocol,
+        # pinned independent dependencies and result. Production additionally
+        # samples commit/physical headroom before admitting this helper.
+        resident=Resident(ROOT,headroom=verify_root_cap)
+        try:
+            first=resident.exchange('--vector-search',vector,timeout=40)
+            require(isinstance(first,dict) and [row['id'] for row in first['rows']]==['same','other'],
+                    'Resident vector search did not use pinned packages')
+            process=resident.process
+            second=resident.exchange('--unit-conversion',{'value':'2','source':'km','target':'m'},timeout=40)
+            require(second=={'status':'converted','magnitude':2000.0},
+                    'Resident unit conversion did not use pinned packages')
+            require(process is not None and resident.process is process,'Native library worker was not reused')
+            require(resident.exchange('--smoke',{},timeout=5) is None,'Non-live operation accepted')
+        finally:resident.close()
+        require(process.poll() is not None,'Resident library worker survived shutdown')
         cases=[
             ('--api-get-cases',dict(spec=get_spec,**get_options),lambda r:checked_generated_get(get_spec,result=r,**get_options)==r['spec'] and r['domain_complete']),
             ('--vector-search',vector,lambda r:[row['id'] for row in r['rows']]==['same','other']),

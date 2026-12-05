@@ -16,6 +16,9 @@ def invoke(mode,data,*,root=ROOT,run=None,timeout=30):
     if actual:
         from .triad_job import verify_root_cap
         verify_root_cap()
+        from .intelligence_resident import invoke as resident_invoke
+        observed=resident_invoke(mode,data,root,timeout)
+        if observed is not None:return observed
         run=subprocess.run
     try:
         # Keep the real caller's lease from before interpreter launch until
