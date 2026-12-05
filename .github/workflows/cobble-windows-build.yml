@@ -7,6 +7,10 @@ on:
       - 'DeepThorT-Triad/deepthort_local/windows_executable.py'
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
       - 'DeepThorT-Triad/tests/test_windows_executable.py'
+      - 'DeepThorT-Triad/tests/test_windows_python_build.py'
+      - 'DeepThorT-Triad/deepthort_local/windows_python_build.py'
+      - 'DeepThorT-Triad/deepthort_local/windows_build_router.py'
+      - 'DeepThorT-Triad/requirements-windows-packager.txt'
       - 'DeepThorT-Triad/ci_build_windows_package.py'
       - '.github/workflows/cobble-windows-build.yml'
 permissions:
@@ -38,9 +42,15 @@ jobs:
         env:
           COBBLE_TEST_INSTALLER: '1'
         run: python -m unittest discover -s tests -p test_windows_executable.py -v
+      - name: Turn a separate Python project into an EXE from Cobble chat
+        env:
+          COBBLE_TEST_PYTHON_EXE: '1'
+        run: python -m unittest discover -s tests -p test_windows_python_build.py -v
       - name: Build exact tested Cobble checkout installer
+        if: github.event_name == 'workflow_dispatch'
         run: python ci_build_windows_package.py (Join-Path $env:RUNNER_TEMP 'cobble-windows-artifacts')
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: Cobble-Windows-native-build
           path: ${{ runner.temp }}/cobble-windows-artifacts/

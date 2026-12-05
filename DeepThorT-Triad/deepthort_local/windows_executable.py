@@ -143,7 +143,7 @@ def rebuild_project(live,state,current):
     return choices[0]
 
 
-def build(project,source,output,*,live,state,exclude=(),cancelled=lambda:False):
+def validate_project(project,source,live):
     if project=='(general)':raise ValueError('Open the project that contains the source first.')
     root=Path(project)
     if not root.is_dir() or linked(root) or linked(root.parent):raise ValueError('A real, unlinked project folder is required.')
@@ -152,6 +152,11 @@ def build(project,source,output,*,live,state,exclude=(),cancelled=lambda:False):
            and re.fullmatch(r'project-[0-9a-f]{12}',root.name) and not linked(root.parent.parent))
     if root==live or root in live.parents or (live in root.parents and not fresh):
         raise ValueError('Executable builds cannot write into the running Cobble installation.')
+    return root
+
+
+def build(project,source,output,*,live,state,exclude=(),cancelled=lambda:False):
+    root=validate_project(project,source,live)
     root_check=root
     exclude=tuple(exclude)
     for name in [n for n in (source,output) if n is not None]:

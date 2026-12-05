@@ -80,8 +80,10 @@ def validate(root,plan,*,schema,checked,output_suffix,extra=None,admitted_at=Non
             raise ValueError('Reviewed input changed')
     return spec,dst,other
 
-def publish(payload,dst,revalidate):
-    if not isinstance(payload,bytes) or not payload or len(payload)>MAX_OUTPUT:
+def publish(payload,dst,revalidate,*,max_output=MAX_OUTPUT):
+    if type(max_output) is not int or not 1<=max_output<=64*1024*1024:
+        raise ValueError('Invalid output byte bound')
+    if not isinstance(payload,bytes) or not payload or len(payload)>max_output:
         raise ValueError('Output exceeds byte bound')
     require_storage(dst.parent)
     fd,tmp=tempfile.mkstemp(prefix='.janus-typed-output-',suffix='.tmp',dir=dst.parent)
