@@ -7651,6 +7651,7 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.corrective_coordination import READY
         jobid=j['id']
         retry_requested=j['detail'].startswith(READY)
+        direct_source_job=False
         if retry_requested and (j['mode']!='build' or not self._project_work_is_enabled() or self.janus.status().get('paused')):
             self.jobs.change(jobid,'needs_input','Reviewed corrective inference withheld; existing authority or execution policy unavailable',allowed=('queued',))
             self._refresh_jobs()
@@ -7665,6 +7666,7 @@ class DeepThorTDesktop(tk.Tk):
                 draft=self.conversations.draft(int(key[6:]))
                 req=self.conversations.get(draft['request_id']) if draft else None
                 if self.conversations.direct_source(req):
+                    direct_source_job=True
                     from deepthort_local.project_authority import _active
                     try:
                         grant=_active(STATE/'project-grants',j,self.jobs.steps(jobid),self._project_work_is_enabled())
@@ -7842,6 +7844,7 @@ class DeepThorTDesktop(tk.Tk):
                     production_client=self.client
                     correction=''
                     handoff=''
+                    rebuild_audit=''
                     peer_paths=[]
                     if self._project_work_is_enabled() and self.graphs.exists(jobid):
                         current=self.jobs.get(jobid)
@@ -7869,6 +7872,10 @@ class DeepThorTDesktop(tk.Tk):
                                     enabled=self._project_work_is_enabled(),exclude=self.inspection_exclusions.paths(project))
                                 if evidence:
                                     self.events.put(('log',f'JANUS supplied verified saved dependency bytes to Granite for job #{jobid}; independent review still required.'))
+                                if not evidence and rebuild_audit:
+                                    from deepthort_local.direct_chat_work import audit_report_retry
+                                    evidence=audit_report_retry(report,rebuild_audit,budget)
+                                    if evidence:self.events.put(('log',f'Job #{jobid}: retrying source audit without a packaging prerequisite.'))
                                 return evidence
                             if retry_requested:
                                 from deepthort_local.corrective_coordination import consume
@@ -7890,6 +7897,10 @@ class DeepThorTDesktop(tk.Tk):
                                     self.events.put(('log','Granite notice ledger unavailable; ordinary source review continues.'))
                             if not self._superseded_build(j):
                                 excluded=self.inspection_exclusions.paths(project)
+                                if direct_source_job:
+                                    from deepthort_local.direct_chat_work import rebuild_audit_context
+                                    rebuild_audit=rebuild_audit_context(ROOT,STATE,project,step,exclude=excluded)
+                                    handoff+=rebuild_audit
                                 # Previously checked same-project Gemma outputs are
                                 # bounded facts, never invented interfaces or new grants.
                                 if str(j.get('approval_key') or '').startswith('milestone:'):
