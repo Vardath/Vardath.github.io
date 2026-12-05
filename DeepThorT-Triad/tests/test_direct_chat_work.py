@@ -77,3 +77,45 @@ class DirectChatWorkTests(unittest.TestCase):
             mock._run_github_self_update.assert_called_once_with(brief='original user brief',
                 workspace=(str(root),str(destination)),direct_request=42)
             self.assertFalse(destination.exists())
+
+    def test_pinned_rebuild_audit_retries_false_packaging_blocker(self):
+        from deepthort_local import github_self_workspace as checkout
+        from deepthort_local.project_assignments import ProjectRoleClient
+        from deepthort_local.worker_reports import WorkerReport
+        with tempfile.TemporaryDirectory() as folder:
+            base=Path(folder).resolve();live=base/'Cobble';live.mkdir()
+            state=live/'state';state.mkdir()
+            work=base/'CobbleUpgraded';work.mkdir()
+            rows={'desktop_app.py':b'# fixture\n','START COBBLE.cmd':b'@echo off\n',
+                  'deepthort_local/installer_project.py':b'"""Generate installer source only."""\n'}
+            for n,raw in rows.items():
+                p=live/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
+            pins={n:{'size':len(raw),'git_sha':checkout.git_blob(raw)} for n,raw in rows.items()}
+            with patch.object(checkout,'source_tree',return_value=('a'*40,'b'*40,pins)):
+                checkout.prepare_direct(live,state,live,work)
+            step={'path':'source_analysis.txt','description':'Initial analysis of Cobble source and documentation'}
+            context=direct.rebuild_audit_context(live,state,work,step)
+            self.assertIn('not a compiled installer',context)
+            self.assertIn('START COBBLE.cmd',context)
+            no_start=direct.rebuild_audit_context(live,state,work,step,exclude={'start cobble.cmd'})
+            self.assertNotIn('START COBBLE.cmd',no_start)
+            (work/'deepthort_local'/'installer_project.py').write_text('changed local source','utf-8')
+            self.assertNotIn('existing installer tool',direct.rebuild_audit_context(live,state,work,step))
+            self.assertFalse(direct.rebuild_audit_context(live,state,work,
+                {'path':'build.py','description':'Implement executable packaging'}))
+            self.assertFalse(direct.rebuild_audit_context(live,state,base,step))
+            blocked='DEEPTHORT_WORKER_REPORT: {"kind":"missing_dependency","need":"Windows installer and executable generation capability","reason":"No packager"}'
+            actual='DEEPTHORT_WORKER_REPORT: {"kind":"evidence_gap","need":"Versioned integration documentation","reason":"Required source was not included"}'
+            recorder=Mock()
+            model=Mock()
+            model.chat_as.side_effect=[blocked,'Source audit; binary packaging remains unverified.',actual]
+            worker=ProjectRoleClient(model,{'assignee':'implementation'},report=recorder,handoff=context,
+                resolve=lambda report,budget:direct.audit_report_retry(report,context,budget))
+            brief='Audit the source, then deliver a Windows installer and executable.'
+            self.assertEqual(worker.chat('audit',brief),'Source audit; binary packaging remains unverified.')
+            self.assertIn(brief,model.chat_as.call_args_list[1].args[2])
+            self.assertIn('No compiler or installer needs to run',model.chat_as.call_args_list[1].args[2])
+            recorder.assert_not_called()
+            with self.assertRaises(WorkerReport):worker.chat('audit',brief)
+            self.assertEqual(model.chat_as.call_count,3)
+            recorder.assert_called_once()
