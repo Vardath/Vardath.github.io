@@ -5736,9 +5736,17 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local import windows_executable,windows_installer,windows_build_router
         if not self.conversations.semantic_owner(request):return False
         task=windows_build_router.request(request['prompt'])
+        ident=request['id']
+        if task is None:
+            try:
+                def classify(packet):
+                    if cancelled():raise ValueError('Build request cancelled')
+                    return self.planner_client.chat_as('janus',f'windows-build-intent-{ident}',packet,max_tokens=180)
+                task=windows_build_router.semantic_request(classify,request['prompt'],request['project'])
+            except (OSError,RuntimeError,ValueError,TypeError):
+                return False
         if task is None:return False
         kind,source,output=task
-        ident=request['id']
         if not self._project_work_is_enabled():
             self.events.put(('conversation_reply',ident,'Local project work is disabled. No executable was built.'))
             return True
