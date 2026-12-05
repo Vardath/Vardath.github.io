@@ -1438,10 +1438,9 @@ class DeepThorTDesktop(tk.Tk):
     def _export_diagnostics(self):
         """Local support ZIP or explicitly requested private trace; no uploads."""
         detailed=messagebox.askyesnocancel('Export Cobble diagnostics',
-            'Yes: export PRIVATE chat text and model routing, and start or continue a 30-minute local capture. '
-            'Reproduce the problem, then choose Yes again to export the new events. '
-            'This ZIP can contain sensitive text; review it before sharing.\n\n'
-            'No: export the usual support ZIP without chat or model text.\n'
+            'Yes: export the PRIVATE timeline from app startup until now, including chat and model text. '
+            'Review the ZIP before sharing.\n\n'
+            'No: export the usual support ZIP without private chat or model text.\n'
             'Cancel: do nothing.',parent=self)
         if detailed is None:return
         prefix='Cobble-Private-Trace-' if detailed else 'DeepThorT-Diagnostics-'
@@ -1491,19 +1490,15 @@ class DeepThorTDesktop(tk.Tk):
                    'latest_acceptance':self._latest_test_last}
             record(STATE,'desktop','diagnostics_export_requested',private_trace=bool(detailed))
             if detailed:
-                from deepthort_local.private_trace import begin,stop
-                capture=begin(STATE)
-                try:
-                    exported=export_diagnostics(STATE,Path(dest),app_root=ROOT,app_state=state,private_capture=capture)
-                    verify_diagnostics_archive(exported)
-                except Exception:
-                    stop(STATE,capture)
-                    raise
-                self._log('Private diagnostic ZIP verified: '+str(exported))
-                if not messagebox.askyesno('Private trace saved',
-                    str(exported)+'\n\nReview before sharing. No second copy or upload was made. '
-                    'Keep capturing so you can reproduce the issue and export again?',parent=self):
-                    stop(STATE,capture)
+                from deepthort_local.private_trace import active
+                capture=active(STATE)
+                if capture is None:raise ValueError('No startup timeline was recorded. Launch through START COBBLE.cmd. '
+                    'No private ZIP claiming full coverage was created.')
+                exported=export_diagnostics(STATE,Path(dest),app_root=ROOT,app_state=state,private_capture=capture)
+                self._log('Private session ZIP verified: '+str(exported))
+                messagebox.showinfo('Private session ZIP saved',
+                    str(exported)+'\n\nNothing was uploaded. Session capture continues while Cobble is running. '
+                    'Review the ZIP before sharing.',parent=self)
                 return
             exported=export_diagnostics(STATE,Path(dest),app_root=ROOT,app_state=state)
             receipt=retain_diagnostic_copy(exported,ROOT/'diagnostics'/base.name,

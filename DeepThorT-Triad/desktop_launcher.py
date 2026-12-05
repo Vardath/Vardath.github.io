@@ -42,7 +42,6 @@ def installation_owner(base):
 if __name__ == '__main__':
     base = Path(__file__).resolve().parent
     install_crash_hooks(base / 'state', 'launcher')
-    record(base / 'state','launcher','launcher_started',cpu_cap=DESKTOP_CPU_PERCENT,ram_cap=MAX_RAM_PERCENT)
     def event(message):
         record(base/'state','launcher','resource_profile',detail=message)
     try:
@@ -51,10 +50,19 @@ if __name__ == '__main__':
                 record(base/'state','launcher','duplicate_launch_declined')
                 result=0
             else:
+                from deepthort_local import private_trace
+                capture=None
+                try:capture=private_trace.begin(base/'state')
+                except (OSError,ValueError,private_trace.sqlite3.Error) as error:
+                    record(base/'state','launcher','session_capture_start_failed',level='ERROR',error_type=type(error).__name__)
+                record(base/'state','launcher','launcher_started',cpu_cap=DESKTOP_CPU_PERCENT,ram_cap=MAX_RAM_PERCENT)
                 result = run_capped([sys.executable, str(base / 'desktop_app.py')],
                                     cwd=str(base), percent=DESKTOP_CPU_PERCENT, ram_percent=MAX_RAM_PERCENT,
                                     free_reserve_percent=HIGH_RESERVE,policy_event=event,
                                     fixed_ram_ceiling=True)
+                if capture:
+                    try:private_trace.stop(base/'state',capture)
+                    except OSError:pass
     except BaseException:
         details = traceback.format_exc()
         record(base/'state','launcher','launcher_exception',level='ERROR',stack=details[-12000:])

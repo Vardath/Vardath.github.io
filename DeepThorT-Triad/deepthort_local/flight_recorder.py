@@ -84,6 +84,12 @@ def record(state, component, event, level='INFO', **fields):
     except Exception:
         # Diagnostics are best-effort and MUST NOT break real work.
         pass
+    try:
+        from . import private_trace
+        private_trace.record(state,str(event),channel='app',component=component,level=level,data=fields)
+    except Exception:
+        # Observational logging must never alter the operation it observes.
+        pass
 
 
 def install_crash_hooks(state, component):
@@ -160,8 +166,10 @@ def verify_diagnostics_archive(path):
         info=json.loads(z.read('summary.json'))
         if not isinstance(info,dict) or info.get('diagnostics_format') != 1:
             raise ValueError('Unrecognized diagnostic format')
-    return {'path':str(path.resolve()),'size':path.stat().st_size,
-            'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+    digest=hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda:stream.read(1024*1024),b''):digest.update(block)
+    return {'path':str(path.resolve()),'size':path.stat().st_size,'sha256':digest.hexdigest()}
 
 
 def retain_diagnostic_copy(source, backup, receipt_path):

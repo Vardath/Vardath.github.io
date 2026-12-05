@@ -781,7 +781,7 @@ def desktop_schedule_only(base,head):
         return old is not None and old==new
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-TRACE_REGRESSIONS=frozenset({'test_private_trace.py','test_separate_rebuild.py','test_secret_redaction_ability.py',
+TRACE_REGRESSIONS=frozenset({'test_private_trace.py','test_separate_rebuild.py','test_secret_redaction_ability.py','test_shared_cap_35.py','test_no_console.py',
     'test_diagnostics_v31.py','test_diagnostics_council_v52.py','test_conversation_workflow.py',
     'test_chat_action_router.py','test_triad_resident.py','test_memory_core_v35.py','test_creative_core_v34.py',
     'test_self_update_preparation_v71.py','test_latest_acceptance_v53.py','test_chat_startup.py'})
@@ -791,7 +791,7 @@ TRACE_EDITS={
     'triad_server.py':({'Pool':{'_generate'}},{'handler'},{'from deepthort_local import private_trace'}),
     'deepthort_local/client.py':({'LocalModelClient':{'chat'}},set(),{'import uuid','from . import private_trace'}),
     'deepthort_local/reasoning_council.py':({'ReasoningCouncil':{'_run'}},set(),set()),
-    'deepthort_local/flight_recorder.py':({}, {'export_diagnostics'},set()),
+    'deepthort_local/flight_recorder.py':({}, {'export_diagnostics','record','verify_diagnostics_archive'},set()),
     'deepthort_local/secret_redaction.py':({}, {'text'},set()),
     'deepthort_local/github_self_workspace.py':({}, {'prepare'},set()),
     'deepthort_local/creative_core.py':({}, {'create_midi'},set()),
