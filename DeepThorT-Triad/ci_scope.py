@@ -794,7 +794,7 @@ TRACE_EDITS={
     'deepthort_local/reasoning_council.py':({'ReasoningCouncil':{'_run'}},set(),set()),
     'deepthort_local/flight_recorder.py':({}, {'export_diagnostics','record','verify_diagnostics_archive'},set()),
     'deepthort_local/secret_redaction.py':({}, {'text'},set()),
-    'deepthort_local/github_self_workspace.py':({}, {'prepare'},set()),
+    'deepthort_local/github_self_workspace.py':({}, {'prepare','prepare_direct','lookup'},set()),
     'deepthort_local/creative_core.py':({}, {'create_midi'},set()),
 }
 
