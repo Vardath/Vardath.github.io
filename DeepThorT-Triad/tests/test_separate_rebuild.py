@@ -44,3 +44,83 @@ class SeparateRebuildTests(unittest.TestCase):
                 destination(root,root,target,linked=linked)
             self.assertEqual((target/'existing.txt').read_text(),'keep me')
             with self.assertRaises(ValueError):destination(root,root,root/'nested',linked=linked)
+
+
+class CompleteCheckoutTests(unittest.TestCase):
+    def setUp(self):
+        from deepthort_local import github_self_workspace as workspace
+        from unittest.mock import patch
+        from urllib.parse import unquote
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base=Path(temp.name).resolve()
+        self.live=self.base/'Cobble'
+        self.live.mkdir()
+        self.state=self.live/'state'
+        self.state.mkdir()
+        self.target=self.base/'CobbleUpgraded'
+        self.target.mkdir()
+        self.work=workspace
+        self.files={'desktop_app.py':b'# pinned source\n'}
+        self.files.update({f'deepthort_local/asset_probes/step_{i}.py':b'# pinned source\n' for i in range(32)})
+        self.pin={p:{'size':len(raw),'git_sha':workspace.git_blob(raw)} for p,raw in self.files.items()}
+        for name,raw in self.files.items():
+            path=self.live/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(raw)
+        self.downloads=[]
+        def fetch(url):
+            file=unquote(url.split('/DeepThorT-Triad/',1)[1])
+            self.downloads.append(file)
+            return self.files[file]
+        self.patch=patch
+        for p in (patch.object(workspace,'source_tree',return_value=('a'*40,'b'*40,self.pin)),
+                  patch.object(workspace,'_fetch',side_effect=fetch)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_complete_checkout_recovers_from_unsafe_installed_cache_path(self):
+        from threading import current_thread
+        from deepthort_local.workspace import WorkspaceError
+        stage=[]
+        target=self.work._target
+        invalid='deepthort_local/asset_probes/step_9.py'
+        (self.live/invalid).write_text('local bytes must not be used or overwritten')
+        def inspect(root,name):
+            if root==self.live and name==invalid:raise WorkspaceError('File escapes the selected project')
+            if root.name=='source':self.assertIs(current_thread(),owner)
+            return target(root,name)
+        owner=current_thread()
+        with self.patch.object(self.work,'_target',side_effect=inspect):
+            meta=self.work.prepare(self.live,self.state,self.target,stage=stage.append)
+        self.assertEqual(self.downloads,[invalid])
+        self.assertEqual(meta,self.work.lookup(self.live,self.state,self.target))
+        self.assertEqual(meta['files'],{name:self.work.sha(raw) for name,raw in self.files.items()})
+        self.assertTrue(all((self.target/name).read_bytes()==raw for name,raw in self.files.items()))
+        self.assertIn('local bytes must not', (self.live/invalid).read_text())
+        self.assertIn('GitHub source verified: 33/33 files',stage)
+
+    def test_staging_escape_stays_blocked_and_names_file(self):
+        from deepthort_local.workspace import WorkspaceError
+        original=self.work._target
+        def inspect(root,name):
+            if root.name=='source' and name=='desktop_app.py':
+                raise WorkspaceError('File escapes the selected project')
+            return original(root,name)
+        with self.patch.object(self.work,'_target',side_effect=inspect), \
+             self.assertRaisesRegex(ValueError,'Cannot stage verified source desktop_app.py: File escapes'):
+            self.work.prepare(self.live,self.state,self.target)
+        self.assertEqual(list(self.target.iterdir()),[])
+        self.assertEqual(list((self.state/'github-self-workspaces').iterdir()),[])
+
+    def test_rename_failure_does_not_make_partial_checkout_reusable(self):
+        with self.patch.object(self.work.os,'replace',side_effect=PermissionError('fixture denied rename')), \
+             self.assertRaisesRegex(PermissionError,'fixture denied rename'):
+            self.work.prepare(self.live,self.state,self.target)
+        self.assertEqual(list(self.target.iterdir()),[])
+        with self.assertRaisesRegex(ValueError,'Select a source workspace'):
+            self.work.lookup(self.live,self.state,self.target)
+
+    def test_bad_download_is_rejected_without_publication(self):
+        self.pin['desktop_app.py']['git_sha']='0'*40
+        with self.assertRaisesRegex(ValueError,'Source blob verification failed: desktop_app.py'):
+            self.work.prepare(self.live,self.state,self.target)
+        self.assertEqual(list(self.target.iterdir()),[])
