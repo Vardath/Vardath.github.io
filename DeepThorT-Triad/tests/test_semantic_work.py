@@ -1,0 +1,82 @@
+import queue
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock,patch
+
+from deepthort_local import semantic_work as work
+from deepthort_local.conversation_workflow import ConversationStore
+
+ROOT=r'D:\Cobble'
+BRIEF=r"I'd like a modernized copy of Cobble in `D:\Cobble Studio`. Keep the original intact, learn the existing workflows, and carry the changes over with a selectable dragon border."
+PROJECT=r'D:\Cobble Studio'
+
+class SemanticWorkTests(unittest.TestCase):
+    def test_new_phrasing_keeps_user_destination_and_entire_brief(self):
+        from deepthort_local.separate_rebuild import request
+        self.assertIsNone(request(BRIEF))   # The old command matcher does not accept it.
+        scoped=work.scope(BRIEF,ROOT,'(general)')
+        self.assertEqual(scoped.destinations,(PROJECT,))
+        ask=Mock(return_value='{"kind":"rebuild_copy","destination":0}')
+        self.assertEqual(work.interpret(ask,BRIEF,scoped),('rebuild_copy',PROJECT))
+        packet=ask.call_args.args[0]
+        self.assertIn('selectable dragon border',packet)
+        self.assertIn('"allow_fresh": false',packet)
+        alternate=work.scope(r'Make a redesigned copy of this installation under D:\CobbleStudio.',ROOT,'(general)')
+        self.assertEqual(alternate.destinations,(r'D:\CobbleStudio',))
+
+    def test_out_of_scope_model_output_cannot_create_a_path(self):
+        scoped=work.scope(BRIEF,ROOT,'(general)')
+        for invalid in ('{"kind":"rebuild_copy","destination":1}',
+            '{"kind":"rebuild_copy","destination":true}',
+            '{"kind":"install","destination":0}',
+            '{"kind":"rebuild_copy","destination":0,"path":"C:/other"}',
+            '{"kind":"rebuild_copy","destination":0,"destination":1}'):
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                work.decode(invalid,scoped)
+        ctx=work.scope(r'Build a second copy of D:\Cobble on E:\Other',ROOT,'(general)')
+        self.assertEqual(ctx.destinations,())
+        self.assertEqual(work.decode('{"kind":"rebuild_copy","destination":null}',ctx),('needs_destination',None))
+        self.assertIsNone(work.scope(r'An example: open D:\Cobble\..\Other',ROOT,'(general)'))
+
+    def test_fresh_request_and_chat_are_distinct(self):
+        x=work.scope('What I need is a little program for my book collection.',ROOT,'(general)')
+        self.assertTrue(x.allow_fresh)
+        self.assertEqual(work.decode('{"kind":"new_local_app","destination":null}',x),('new_local_app',None))
+        self.assertEqual(work.decode('{"kind":"chat","destination":null}',x),('chat',None))
+
+    def test_saved_owner_work_order_reaches_scoped_checkout_not_chat(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            store=ConversationStore(Path(folder)/'conversations.sqlite3')
+            ident=store.submit('chat','(general)','chat',BRIEF,semantic_owner=True)
+            self.assertTrue(store.semantic_owner(store.get(ident)))
+            self.assertFalse(store.semantic_owner(dict(store.get(ident),prompt='changed')))
+            scheduled=store.submit('scheduled','(general)','chat',BRIEF)
+            self.assertFalse(store.semantic_owner(store.get(scheduled)))
+            store.change(ident,'running','routing')
+            ui=SimpleNamespace(conversations=store,events=queue.Queue(),active_conversation=ident,
+                planner_client=SimpleNamespace(chat_as=Mock(return_value='{"kind":"rebuild_copy","destination":0}')),
+                _project_work_is_enabled=lambda:True,_queue_view=lambda:SimpleNamespace(allowed=lambda r:True),
+                _offer_separate_rebuild=Mock(),_render_reply_notice=Mock(),_conversation_reply=Mock())
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',Path(folder)):
+                self.assertTrue(DeepThorTDesktop._route_owner_work(ui,store.get(ident),lambda:False))
+                self.assertEqual(ui.events.get()[0],'conversation_stage')
+                kind,*args=ui.events.get()
+                self.assertEqual(kind,'semantic_work_ready')
+                DeepThorTDesktop._finish_semantic_work(ui,*args)
+            ui._offer_separate_rebuild.assert_called_once_with(BRIEF,ROOT,PROJECT,request_id=ident)
+            ui._conversation_reply.assert_not_called()
+
+    def test_model_chat_does_not_dispatch_a_job(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            store=ConversationStore(Path(folder)/'conversations.sqlite3')
+            ident=store.submit('chat','(general)','chat','Could you explain how Cobble makes a separate copy?',semantic_owner=True)
+            ui=SimpleNamespace(conversations=store,events=queue.Queue(),
+                planner_client=SimpleNamespace(chat_as=Mock(return_value='{"kind":"chat","destination":null}')))
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',Path(folder)):
+                self.assertFalse(DeepThorTDesktop._route_owner_work(ui,store.get(ident),lambda:False))
+            self.assertEqual(ui.events.get()[0],'conversation_stage')
+            self.assertTrue(ui.events.empty())

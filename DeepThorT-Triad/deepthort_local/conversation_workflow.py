@@ -242,6 +242,10 @@ class ConversationStore:
                     ON conversation_requests(state,id);
                 CREATE INDEX IF NOT EXISTS conversation_thread
                     ON conversation_requests(chat_id,id);
+                CREATE TABLE IF NOT EXISTS semantic_owner_requests (
+                    request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id),
+                    project TEXT NOT NULL, chat_id TEXT NOT NULL, brief_sha TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS direct_source_requests (
                     request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id),
                     project TEXT NOT NULL, chat_id TEXT NOT NULL, brief_sha TEXT NOT NULL
@@ -307,7 +311,7 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
@@ -316,6 +320,8 @@ class ConversationStore:
             raise ValueError('Independent task requires a new project plan conversation')
         if type(direct_source) is not bool or (direct_source and (not independent or attachments)):
             raise ValueError('Direct source work must bind a new independent local request')
+        if type(semantic_owner) is not bool or (semantic_owner and (mode!='chat' or attachments or source_job_id is not None)):
+            raise ValueError('Natural work routing requires a current dated owner chat request')
         with self._db() as db:
             if independent:
                 db.execute('BEGIN IMMEDIATE')
@@ -335,6 +341,9 @@ class ConversationStore:
                             VALUES(?,?,?,?,?,?)''',
                             (chat_id,project,mode,prompt,json.dumps(list(attachments)),source_job_id)).lastrowid
             if independent:db.execute('INSERT INTO independent_prompt_queue(request_id) VALUES(?)',(n,))
+            if semantic_owner:
+                from .semantic_work import digest
+                db.execute('INSERT INTO semantic_owner_requests VALUES(?,?,?,?)',(n,project,chat_id,digest(prompt)))
             if direct_source:
                 from .direct_chat_work import prompt_digest
                 db.execute('INSERT INTO direct_source_requests VALUES(?,?,?,?)',(n,project,chat_id,prompt_digest(prompt)))
@@ -342,6 +351,14 @@ class ConversationStore:
                prompt_characters=len(prompt),attachments=len(attachments),legacy_job=source_job_id)
         if mode=='draft_plan':self.journal(n)
         return n
+
+    def semantic_owner(self,request):
+        if not request or request.get('mode')!='chat':return False
+        from .semantic_work import digest
+        with self._db() as db:
+            row=db.execute('SELECT project,chat_id,brief_sha FROM semantic_owner_requests WHERE request_id=?',
+                           (request['id'],)).fetchone()
+        return bool(row and tuple(row)==(request['project'],request['chat_id'],digest(request['prompt'])))
 
     def direct_source(self,request):
         if not request or request.get('mode')!='draft_plan':return False
