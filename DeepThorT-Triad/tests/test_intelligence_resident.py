@@ -97,7 +97,7 @@ child.serve(sys.stdin.buffer,sys.stdout.buffer,operate=lambda *args: {'exact':Tr
              patch('deepthort_local.intelligence_resident.invoke',return_value={'value':3}) as resident, \
              patch('deepthort_local.intelligence_runtime.subprocess.run') as one_shot:
             self.assertEqual(intelligence_runtime.invoke('--mathematical',{'work':'fixture'},root=ROOT),{'value':3})
-            resident.assert_called_once_with('--mathematical',{'work':'fixture'},ROOT,30)
+            resident.assert_called_once_with('--mathematical',{'work':'fixture'},ROOT,21.0)
             one_shot.assert_not_called()
 
         from contextlib import nullcontext
@@ -109,6 +109,7 @@ child.serve(sys.stdin.buffer,sys.stdout.buffer,operate=lambda *args: {'exact':Tr
              patch('deepthort_local.intelligence_runtime.subprocess.run',return_value=result) as one_shot:
             self.assertEqual(intelligence_runtime.invoke('--mathematical',{},root=ROOT),{'value':4})
             self.assertIn('--aggregate-mode',one_shot.call_args.args[0])
+            self.assertLessEqual(one_shot.call_args.kwargs['timeout'],30)
 
 
 if __name__=='__main__':
