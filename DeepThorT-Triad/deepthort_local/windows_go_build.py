@@ -14,11 +14,17 @@ def _go(project):
     candidates=[Path(value) for value in [
         str(Path(os.environ['GOROOT'])/'bin'/'go.exe') if os.environ.get('GOROOT') else '',
         shutil.which('go.exe') or ''] if value]
-    for exe in candidates:
-        if not exe.is_absolute() or not exe.is_file() or any(checkout.linked(x) for x in (exe,*exe.parents)):
+    for candidate in candidates:
+        if not candidate.is_absolute() or not candidate.is_file() or checkout.linked(candidate):
             continue
-        if exe.resolve(strict=True)!=exe or project in exe.parents:continue
-        if (exe.parent.parent/'pkg'/'tool').is_dir():return exe
+        exe=candidate.resolve(strict=True)
+        # A system installer/CI may mount a tool cache through a directory
+        # junction. Execute the exact canonical compiler, never the alias,
+        # and retain the separate prohibition on compilers inside the project.
+        if any(checkout.linked(x) for x in (exe,*exe.parents)) or project in exe.parents:
+            continue
+        tools=exe.parent.parent/'pkg'/'tool'
+        if tools.is_dir() and not checkout.linked(tools) and tools.resolve(strict=True)==tools:return exe
     raise ValueError('The Go compiler was not found outside the project. Install Go for Windows or add its bin directory to PATH.')
 
 

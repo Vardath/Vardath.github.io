@@ -47,6 +47,17 @@ class ExistingApplicationBuildTests(unittest.TestCase):
         self.assertFalse(out['executed'])
         self.assertEqual(Path(out['output']).name,'new-name.exe')
 
+    @unittest.skipIf(os.name=='nt','directory symlinks may need privileges; native checkout covers junctions')
+    def test_resolves_directory_alias_but_never_project_compiler(self):
+        fake=self.base/'go';(fake/'bin').mkdir(parents=True);(fake/'pkg'/'tool').mkdir(parents=True)
+        real=fake/'bin'/'go.exe';real.touch()
+        alias=self.base/'go-alias';alias.symlink_to(fake,target_is_directory=True)
+        with patch.dict(os.environ,{'GOROOT':str(alias)}),patch.object(gobuild.shutil,'which',return_value=None):
+            self.assertEqual(gobuild._go(self.project),real)
+        local=self.project/'go';fake.rename(local)
+        with patch.dict(os.environ,{'GOROOT':str(local)}),patch.object(gobuild.shutil,'which',return_value=None):
+            with self.assertRaisesRegex(ValueError,'not found outside'):gobuild._go(self.project)
+
     @unittest.skipUnless(os.name=='nt' and os.environ.get('COBBLE_TEST_GO_EXE')=='1','requires Windows Go toolchain in CI')
     def test_actual_cobble_chat_builds_go_application_unchanged(self):
         from desktop_app import DeepThorTDesktop
