@@ -823,7 +823,7 @@ DIRECT_CHAT_TESTS=frozenset({'test_direct_chat_work.py','test_interactive_chat.p
     'test_project_authority_v40.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py',
     'test_task_graph_v42.py','test_queue_auto_dispatch.py','test_interrupted_build_v61.py',
     'test_chat_startup.py','test_chat_action_router.py','test_roadmap_recipe_authority.py','test_private_trace.py',
-    'test_interface_acceptance.py','test_windows_executable.py'})
+    'test_interface_acceptance.py','test_windows_executable.py','test_windows_python_build.py'})
 DIRECT_CHAT_EDITS={
     'desktop_app.py':({'DeepThorTDesktop':{'_queue_input','_execute_job','_execute_conversation','_conversation_reply',
        '_offer_separate_rebuild','_run_github_self_update','_handle_events','_direct_chat_notice','_queue_direct_source',
@@ -831,6 +831,7 @@ DIRECT_CHAT_EDITS={
        '_interactive_chat_tick','_chat_work_control','_route_windows_binary','_route_owner_work','_finish_semantic_work','_run_latest_test','_process_snapshot','_reload_chat',
        '_chat_line','_transcript_row','_render_transcript',
        '_install_ai','_stop_ai','_quit'}},set(),set()),
+    'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner'}},set(),set()),
     'deepthort_local/delegation.py':({'DelegationStore':{'next_interactive'}},set(),set()),
     'deepthort_local/dual_onnx.py':({}, {'council_wait_reason'},set()),
@@ -859,7 +860,7 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update(CI_TESTS)
         elif path==ROOT+'deepthort_local/conversation_workflow.py' and graph_receipt:
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
-        elif path in direct_chat_paths or path in (ROOT+'deepthort_local/direct_chat_work.py',ROOT+'deepthort_local/interactive_chat.py',ROOT+'deepthort_local/semantic_work.py',ROOT+'deepthort_local/windows_executable.py',ROOT+'deepthort_local/windows_installer.py'):
+        elif path in direct_chat_paths or path in (ROOT+'deepthort_local/direct_chat_work.py',ROOT+'deepthort_local/interactive_chat.py',ROOT+'deepthort_local/semantic_work.py',ROOT+'deepthort_local/windows_executable.py',ROOT+'deepthort_local/windows_installer.py',ROOT+'deepthort_local/windows_build_router.py',ROOT+'deepthort_local/windows_python_build.py',ROOT+'requirements-windows-packager.txt'):
             selected.update(DIRECT_CHAT_TESTS)
         elif path in trace_paths or path in {ROOT+'deepthort_local/private_trace.py',ROOT+'deepthort_local/separate_rebuild.py'}:
             selected.update(TRACE_REGRESSIONS)
