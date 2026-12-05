@@ -1,0 +1,47 @@
+name: Cobble Windows build and installer
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DeepThorT-Triad/deepthort_local/windows_executable.py'
+      - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
+      - 'DeepThorT-Triad/tests/test_windows_executable.py'
+      - 'DeepThorT-Triad/ci_build_windows_package.py'
+      - '.github/workflows/cobble-windows-build.yml'
+permissions:
+  contents: read
+concurrency:
+  group: cobble-windows-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Provision verified Inno Setup compiler
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $package
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $package).Hash -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Inno Setup installer digest mismatch' }
+          $p = Start-Process -FilePath $package -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup provisioning failed: $($p.ExitCode)" }
+      - name: Verify Windows EXE, launcher and installer with native fixtures
+        env:
+          COBBLE_TEST_INSTALLER: '1'
+        run: python -m unittest discover -s tests -p test_windows_executable.py -v
+      - name: Build exact tested Cobble checkout installer
+        run: python ci_build_windows_package.py (Join-Path $env:RUNNER_TEMP 'cobble-windows-artifacts')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Windows-native-build
+          path: ${{ runner.temp }}/cobble-windows-artifacts/
+          if-no-files-found: error
