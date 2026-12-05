@@ -175,15 +175,16 @@ def exercise_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
 
 
 def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2):
-    """One ordinary broker request per instance; require measured full overlap.
+    """Measure the first wave, then permit production-style format correction.
 
     Distinct required nomination oracles, one completion per original PID, no changes
-    to admission limits and no success when execution was only serial.
+    to admission limits and no success when execution was only serial. A format
+    retry cannot establish overlap or replace an incorrect valid nomination.
     """
     from concurrent.futures import ThreadPoolExecutor
     import threading
     import time
-    from .memory_governor import parse_nomination,specialist_prompt,MEMORY_SPECIALIST_TOKENS
+    from .memory_governor import parse_nomination,specialist_prompt,correction_prompt,MEMORY_SPECIALIST_TOKENS
     def snapshot():
         h=health();models=resident_roles(h,pid)
         row=h.get('memory_model',{});rs=row.get('instances',[])
@@ -210,7 +211,7 @@ def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2)
            ('trade prices','saved price differs from approved price','background music'),
            ('docking permission','denied unauthorized docking','icon color'),
            ('save integrity','save checksum mismatch','menu font')]
-    def task(i):
+    def fixture(i):
         subject,relevant,distractor=cases[i]
         correct='N1' if i%2==0 else 'N2'
         other='N2' if correct=='N1' else 'N1'
@@ -219,15 +220,19 @@ def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2)
             {'id':correct,'kind':'observation','observation':'Regression: '+relevant},
             {'id':other,'kind':'observation','observation':'Visual/audio observation: '+distractor},
         ])
-        row={'case':subject,'status':'failed','required_id':correct}
-        gate.wait(timeout=10)
+        return {'case':subject,'status':'failed','required_id':correct},prompt
+    def nominate(row,prompt):
         try:raw=ask('memory',prompt,MEMORY_SPECIALIST_TOKENS)
         except Exception as exc:
             return dict(row,error=type(exc).__name__,reason='worker_request_failed')
         try:selected=parse_nomination(raw,{'N1','N2'})
         except (ValueError,TypeError,KeyError):
             return dict(row,reason='invalid_scoped_reply')
-        return dict(row,status='passed' if correct in selected else 'failed',nominated_ids=selected)
+        return dict(row,status='passed' if row['required_id'] in selected else 'failed',nominated_ids=selected)
+    def task(i):
+        row,prompt=fixture(i)
+        gate.wait(timeout=10)
+        return nominate(row,prompt)
     identity_changed=False
     with ThreadPoolExecutor(max_workers=count) as executor:
         futures=[executor.submit(task,i) for i in range(count)]
@@ -249,10 +254,35 @@ def exercise_parallel_instances(health,pid,ask,cancelled=lambda:False,*,count=2)
         return done('inconclusive','Memory process identities changed during concurrent test')
     deltas={str(before[k]['instance']):[after[k][f]-before[k][f] for f in ('attempted','completed','failed')] for k in before}
     evidence['per_instance_counter_deltas']=deltas
-    if any(c['status']!='passed' for c in evidence['calls']):
-        return done('failed','One or more concurrent nominations missed a required lead or returned invalid IDs')
     if any(d!=[1,1,0] for d in deltas.values()):
         return done('inconclusive','Could not attribute exactly one successful call to every original worker')
     if evidence['maximum_observed_simultaneous']!=count:
-        return done('inconclusive','Correct replies, but full simultaneous generation was not observed under current resource admission')
-    return done('passed','All configured native Memory processes generated simultaneously and all scoped nomination oracles passed')
+        return done('inconclusive','Full simultaneous generation was not observed under current resource admission')
+    corrections=[]
+    evidence['format_corrections']=corrections
+    previous=after
+    for i,row in enumerate(evidence['calls']):
+        if row.get('reason')!='invalid_scoped_reply':continue
+        if cancelled():return done('cancelled','Stopped before format correction')
+        baseline,prompt=fixture(i)
+        retry=nominate(baseline,correction_prompt('MEMORY_SELECT',prompt))
+        corrections.append(retry)
+        if cancelled():return done('cancelled','Stopped after format correction')
+        try:_,current=snapshot()
+        except (ValueError,TypeError,KeyError,OSError):
+            return done('inconclusive','Memory residency changed during format correction')
+        if set(current)!=set(before) or any(current[k]['instance']!=before[k]['instance'] for k in before):
+            return done('inconclusive','Memory process identities changed during format correction')
+        delta={k:[current[k][f]-previous[k][f] for f in ('attempted','completed','failed')] for k in before}
+        changed=[k for k,v in delta.items() if v!=[0,0,0]]
+        expected_delta=[1,0,1] if retry.get('reason')=='worker_request_failed' else [1,1,0]
+        if len(changed)!=1 or delta[changed[0]]!=expected_delta:
+            return done('inconclusive','Could not attribute the format correction to a resident Memory worker')
+        retry['instance']=before[changed[0]]['instance']
+        previous=current
+    corrected={c['case'] for c in corrections if c['status']=='passed'}
+    if any(c['status']!='passed' and c['case'] not in corrected for c in evidence['calls']):
+        return done('failed','One or more Memory nominations missed the required lead or did not return a valid scoped reply')
+    detail='All configured native Memory processes generated simultaneously and all scoped nomination oracles passed'
+    if corrected:detail+=f'; {len(corrected)} malformed reply corrected once after the overlap check'
+    return done('passed',detail)

@@ -51,7 +51,7 @@ def resolve(text):
     if not isinstance(text,str) or not text.strip():return None
     if is_video_production_request(text):return None  # complete production lane
     raw=request_text(text)
-    if raw.startswith(('"',"'",chr(96))):return None
+    if raw.startswith(('"',"'",chr(96),'“','‘')):return None
     if raw.startswith('/action '):
         return actions().get(raw.split(None,1)[1].strip())
     norm=normalized(raw)
@@ -80,7 +80,15 @@ def resolve(text):
         'access my gmail':'show_gmail_read',
         'open my gmail':'show_gmail_read',
     }
-    if norm in account_commands:return actions().get(account_commands[norm])
+    account_norm=re.sub(r' please$','',norm)
+    if account_norm in account_commands:return actions().get(account_commands[account_norm])
+    # Explicit inventory reads, not a request to inspect a particular
+    # repository/file, change an account, or perform a compound operation.
+    # Dispatch the normal approval dialog without a multi-model chat round.
+    if re.fullmatch(r'(?:(?:list|show|retrieve|give)(?: me)? (?:a list of )?|tell me (?:the contents of |what(?: s| is) in ))(?:my |the )?github(?: account| repositories| repos| repository list| repo list| content list)',account_norm):
+        return actions().get('show_github_account')
+    if re.fullmatch(r'(?:(?:list|show)(?: me)? (?:the )?(?:files|contents) (?:in|on|from) |(?:list|show)(?: me)? |tell me what(?: s| is) in )(?:my |the )?(?:google drive|my drive)',account_norm):
+        return actions().get('show_drive_storage')
     from .account_chat import explicit_gmail_search
     if explicit_gmail_search(raw):return actions().get('show_gmail_read')
     exact=[row for row in actions().values() if any(norm==normalized(v) for v in labels(row))]

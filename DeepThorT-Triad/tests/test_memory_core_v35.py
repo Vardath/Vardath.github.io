@@ -140,7 +140,7 @@ class MemoryCoreTests(unittest.TestCase):
         from deepthort_local.memory_core_probe import exercise_parallel_instances
         from deepthort_local.latest_acceptance import check_record
         import time
-        for slots,expected in ((2,'passed'),(1,'inconclusive'),(2,'failed')):
+        for slots,expected,second_reply in ((2,'passed',None),(1,'inconclusive',None),(2,'failed','invalid'),(2,'passed','correctable'),(2,'failed','valid_miss')):
             p=Pool();p.ready=True;p.serial_memory_mode=False;p.resource_slots=slots
             p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
             p.memory_children={i:(100+i,'key',130+i,lambda:True) for i in range(2)}
@@ -149,7 +149,10 @@ class MemoryCoreTests(unittest.TestCase):
                 self.assertIn('MEMORY SPECIALIST:',prompt)
                 rows=json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1])
                 time.sleep(.4)
-                if expected=='failed' and 'trade prices' in prompt:reply='KEEP: UNRECOGNIZED'
+                if 'trade prices' in prompt and second_reply:
+                    if second_reply=='valid_miss':reply='KEEP: N1'
+                    elif second_reply=='correctable' and 'FORMAT CORRECTION:' in prompt:reply='KEEP: N2'
+                    else:reply='KEEP: UNRECOGNIZED'
                 else:reply='KEEP: '+','.join(row['id'] for row in rows)
                 return {'model':'memory','choices':[{'message':{'content':reply}}]}
             with patch('triad_server.request',side_effect=answer):
@@ -159,9 +162,16 @@ class MemoryCoreTests(unittest.TestCase):
             self.assertEqual(result['evidence']['maximum_observed_simultaneous'],slots)
             saved=check_record('memory_core',expected,result['detail'],evidence={'two_memory_concurrent':result})
             self.assertEqual(saved['evidence']['two_memory_concurrent'],result)
-            if expected=='failed':
+            if second_reply in ('invalid','correctable'):
                 self.assertEqual(result['evidence']['calls'][1]['reason'],'invalid_scoped_reply')
                 self.assertNotIn('UNRECOGNIZED',str(saved))
+                fixes=result['evidence']['format_corrections']
+                self.assertEqual(len(fixes),1)
+                self.assertEqual(fixes[0]['status'],expected)
+                self.assertEqual(result['evidence']['per_instance_counter_deltas'],{'1':[1,1,0],'2':[1,1,0]})
+            if second_reply=='valid_miss':
+                self.assertEqual(result['evidence']['format_corrections'],[])
+                self.assertEqual(result['evidence']['calls'][1]['nominated_ids'],['N1'])
 
     def test_active_and_long_term_preference_with_available_peer_fallback(self):
         p=Pool()
