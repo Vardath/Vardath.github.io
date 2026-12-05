@@ -62,7 +62,7 @@ class ReasoningCouncil:
                                  model_role=assigned,answer=row[0])
             return row[0]
         if stage:
-            stage(f'{role} neural reasoning: consulting the assigned capped local Triad model; no files changed')
+            stage(f'{role} neural reasoning: consulting the assigned local model in the Cobble team; no files changed')
         # Completed identical responses from local durable client history can
         # be reused after a restart; no second server and no concurrent model.
         call_id=f'{session}-council-{role.casefold()}-{evidence_sha[:18]}'

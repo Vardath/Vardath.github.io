@@ -195,8 +195,8 @@ def council_wait_reason(*, primary_ready:bool, primary_loading:bool,
                 str(h.get('stage') or 'waiting for local health response')[:110]+
                 (f" ({h.get('loading_seconds')}s)" if isinstance(h.get('loading_seconds'),int) else ''))
     if not primary_ready:
-        return ('JANUS/Sentinel waiting for Triad broker to finish loading.' if primary_loading else
-                'JANUS/Sentinel waiting: Triad broker is not running/ready. Use Start AI or Diagnose AI.')
+        return ('JANUS/Sentinel waiting for the Cobble model broker to finish loading.' if primary_loading else
+                'JANUS/Sentinel waiting: Cobble model broker is not running/ready. Use Start AI or Diagnose AI.')
     if restarts>=3:
         return 'JANUS/Sentinel stopped after three worker exits. Inspect Processes, then use Retry JANUS model.'
     if not capped:

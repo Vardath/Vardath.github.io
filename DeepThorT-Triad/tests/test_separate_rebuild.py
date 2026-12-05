@@ -25,6 +25,11 @@ class SeparateRebuildTests(unittest.TestCase):
         self.assertIsNone(request(brief.replace('and remake','and do not remake')))
         self.assertIsNone(request('Explain how to '+brief))
 
+    def test_trace_accepts_existing_named_checkout_phrasing(self):
+        brief=(r'examine d:\Cobble, read its documentation, learn its code and workflows, identify problems and blocks to work, '
+               r'create a new folder called d:\CobbleUpgraded or use that one if it exists, rebuild the app from scratch in that folder but upgraded and working')
+        self.assertEqual(request(brief),(r'd:\Cobble',r'd:\CobbleUpgraded'))
+
     def test_validated_sibling_is_unmodified_until_worker_creates_it(self):
         with tempfile.TemporaryDirectory() as folder:
             base=Path(folder)

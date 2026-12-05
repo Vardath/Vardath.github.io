@@ -52,7 +52,7 @@ class TriadTests(unittest.TestCase):
     def test_current_manifest(self):
         from deepthort_local.latest_acceptance import load_test
         m=load_test(Path(__file__).resolve().parents[1]/'LATEST_TEST.json')
-        self.assertEqual(m['id'],'installed-operational-diagnostics-v8')
+        self.assertEqual(m['id'],'installed-operational-diagnostics-v9')
         self.assertEqual(m['title'],'Cobble installed diagnostics: unattended operation and upgrade')
         self.assertEqual(m['checks'],['shared_cap','state_health','triad_residency','multimedia_core','chat_routing','intelligence_libraries','workflow_doctrine',
             'project_assignment','application_workflow','source_update','janus_core',
