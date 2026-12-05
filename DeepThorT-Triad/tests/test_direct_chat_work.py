@@ -1,0 +1,79 @@
+import tempfile
+import unittest
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock,patch
+from deepthort_local import direct_chat_work as direct, project_authority as authority
+from deepthort_local.conversation_workflow import ConversationStore
+from deepthort_local.job_queue import JobStore
+
+class DirectChatWorkTests(unittest.TestCase):
+    def test_explicit_small_local_build_chooses_new_directory(self):
+        self.assertTrue(direct.fresh_request('Build a simple app to track books'))
+        for raw in ('Explain how to build an app','Do not build an app','Make a new game',
+                    'Build an app and upload it','Build an app in D:\\Other'):
+            self.assertFalse(direct.fresh_request(raw))
+        with tempfile.TemporaryDirectory() as folder:
+            one=direct.new_workspace(folder);two=direct.new_workspace(folder)
+            self.assertNotEqual(one,two)
+            self.assertEqual(one.parent,Path(folder).resolve()/'projects'/'chat-work')
+            self.assertEqual(list(one.iterdir()),[])
+
+    def test_only_composer_intent_queues_bound_source_without_running_code(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            base=Path(folder);state=base/'state'
+            workspace=direct.new_workspace(base)
+            conv=ConversationStore(state/'conversations.sqlite3')
+            jobs=JobStore(state/'jobs.sqlite3')
+            prompt='Build a simple app to track books'
+            normal=conv.submit('normal',str(workspace),'draft_plan',prompt)
+            self.assertFalse(conv.direct_source(conv.get(normal)))
+            with self.assertRaises(ValueError):
+                conv.submit('bad',str(workspace),'draft_plan',prompt,direct_source=True)
+            ident=conv.submit('from-user',str(workspace),'draft_plan',prompt,independent=True,direct_source=True)
+            req=conv.get(ident)
+            self.assertTrue(conv.direct_source(req))
+            self.assertFalse(conv.direct_source(dict(req,prompt='Modified brief')))
+            steps=[{'path':'main.py','description':'Implement the book catalogue entry point and list view'}]
+            draft=conv.save_draft(ident,steps)
+            grants=state/'project-grants'
+            app=SimpleNamespace(conversations=conv,jobs=jobs,_project_work_is_enabled=lambda:True,_log=Mock(),
+                                _refresh_jobs=Mock(),_grant_project_job=lambda j,source_only:
+                                     authority.issue_grant(grants,jobs.get(j),jobs.steps(j),source_only=source_only))
+            with patch('desktop_app.STATE',state):
+                jobid=DeepThorTDesktop._commit_direct_source(app,req,draft,steps)
+            self.assertEqual(conv.draft(draft)['queued_job_id'],jobid)
+            self.assertTrue(authority.is_source_only(grants,jobid))
+            self.assertTrue(jobs.change(jobid,'running','fixture',allowed=('queued',)))
+            job=jobs.get(jobid);rows=jobs.steps(jobid)
+            authority.authorize_file(grants,job,rows,rows[0],enabled=True)
+            dest=workspace/'main.py'
+            dest.write_text('raise RuntimeError("must not execute")','utf-8')
+            authority.record_file(grants,job,rows,rows[0],enabled=True)
+            jobs.set_step(rows[0]['id'],'saved','fixture')
+            self.assertEqual(direct.static_checks(workspace,steps),(1,[]))
+            with self.assertRaisesRegex(ValueError,'did not authorize test-driven repair'):
+                authority.authorize_repair(grants,job,rows,rows[0],enabled=True)
+            jobs.change(jobid,'waiting_verification','fixture')
+            with self.assertRaisesRegex(ValueError,'did not authorize executing'):
+                authority.authorize_test(grants,jobs.get(jobid),jobs.steps(jobid),
+                    [sys.executable,'-m','unittest','discover'],enabled=True)
+            with self.assertRaises(ValueError):
+                direct.preflight(workspace,[{'path':'side-effect.cmd'}])
+
+    def test_separate_rebuild_starts_checkout_without_any_picker_or_draft_dialog(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)/'Cobble';root.mkdir()
+            destination=root.parent/'CobbleUpgraded'
+            mock=SimpleNamespace(_project_work_is_enabled=lambda:True,
+                                 _direct_chat_notice=Mock(return_value=42),_run_github_self_update=Mock())
+            with (patch('desktop_app.ROOT',root),patch('desktop_app.STATE',root/'state'),
+                  patch('desktop_app.messagebox.askyesno',side_effect=AssertionError('no dialog')),
+                  patch('desktop_app.filedialog.askdirectory',side_effect=AssertionError('no picker'))):
+                DeepThorTDesktop._offer_separate_rebuild(mock,'original user brief',str(root),str(destination))
+            mock._run_github_self_update.assert_called_once_with(brief='original user brief',
+                workspace=(str(root),str(destination)),direct_request=42)
+            self.assertFalse(destination.exists())
