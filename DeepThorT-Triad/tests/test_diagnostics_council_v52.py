@@ -99,13 +99,18 @@ class CouncilWaitAcceptance(unittest.TestCase):
                     receipt=json.loads((state/'last-diagnostic-export.json').read_text())
                     self.assertTrue(Path(receipt['chosen_path']).is_file())
                     self.assertTrue(Path(receipt['retained_path']).is_file())
+                    from deepthort_local.private_trace import begin
+                    capture=begin(state)
                     target=root/'private.zip'
                     with (patch.object(appmod.messagebox,'askyesnocancel',return_value=True),
+                          patch.object(appmod.messagebox,'showinfo'),
                           patch.object(appmod.filedialog,'asksaveasfilename',return_value=str(target))):
                         gui._export_diagnostics()
                     self.assertFalse(errors.called)
                     with zipfile.ZipFile(target) as z:
                         self.assertIn('private-trace/manifest.json',z.namelist())
+                        self.assertEqual(json.loads(z.read('private-trace/manifest.json'))['capture'],capture)
+                        self.assertIn(b'diagnostics_export_requested',z.read('private-trace/timeline.jsonl'))
                     self.assertEqual(len(list((root/'diagnostics').glob('*.zip'))),1)
                     gui.input.insert('1.0','Test this milestone after build')
                     gui._queue_janus_instruction()

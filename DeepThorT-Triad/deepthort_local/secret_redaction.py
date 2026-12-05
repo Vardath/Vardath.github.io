@@ -17,8 +17,8 @@ PATTERNS=(
     (re.compile(r"""(?i)(?<![\w-])(["']?[A-Za-z0-9_-]*(?:password|passwd|secret|token|credential|api[-_]?key|authorization|cookie|private[-_]?key)[A-Za-z0-9_-]*["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n]+)"""), r'\1[REDACTED]'),
 )
 
-def text(value,*,limit=MAX_RESULT):
-    if len(value)>MAX_TEXT:return '[OMITTED oversized diagnostic text]'
+def text(value,*,limit=MAX_RESULT,max_input=MAX_TEXT):
+    if len(value)>max_input:return '[OMITTED oversized diagnostic text]'
     value=BEGIN.sub('[REDACTED PRIVATE KEY]',value)
     # A bounded tail may begin inside a private-key block.
     if '-----END ' in value:value=END.sub('[REDACTED PRIVATE KEY]',value)
