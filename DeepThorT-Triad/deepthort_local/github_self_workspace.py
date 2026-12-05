@@ -130,24 +130,45 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
         scratch=Path(temporary)/'source';scratch.mkdir()
         def fetch_one(item):
             name,meta=item
+            name_ok(name)
             if cancelled():raise ValueError('Source download cancelled')
-            local=_target(root,name);raw=None
-            if local.is_file() and local.stat().st_size==meta['size']:
-                content=local.read_bytes()
-                if git_blob(content)==meta['git_sha']:raw=content
+            raw=None
+            # The installed copy is only a cache. Never read a path that
+            # fails containment; use the verified revision's blob instead.
+            # Windows aliases or an existing reparse point in the installed
+            # tree must not prevent building a clean, separate checkout.
+            try:
+                local=_target(root,name)
+                if local.is_file() and local.stat().st_size==meta['size']:
+                    content=local.read_bytes()
+                    if git_blob(content)==meta['git_sha']:raw=content
+            except (OSError,ValueError):
+                pass
             if raw is None:
                 url='https://raw.githubusercontent.com/'+REPO+'/'+commit+'/'+SUBTREE+'/'+quote(name,safe='/')
                 raw=_fetch(url)
             if len(raw)!=meta['size'] or git_blob(raw)!=meta['git_sha']:
                 raise ValueError('Source blob verification failed: '+name)
-            dest=_target(scratch,name);dest.parent.mkdir(parents=True,exist_ok=True)
-            with dest.open('xb') as stream:stream.write(raw)
-            return name,sha(raw)
+            return name,raw
         baseline={}
+        entries=list(files.items())
         with ThreadPoolExecutor(max_workers=8) as pool:
-            for i,(name,digest) in enumerate(pool.map(fetch_one,files.items()),1):
-                baseline[name]=digest
-                if i%50==0 or i==len(files):stage(f'GitHub source verified: {i}/{len(files)} files')
+            # Keep downloads parallel but serialize filesystem changes. A
+            # resolver must not inspect a directory while another worker is
+            # creating that same parent. Bound buffered blobs to one batch.
+            for start in range(0,len(entries),16):
+                for name,raw in pool.map(fetch_one,entries[start:start+16]):
+                    if cancelled():raise ValueError('Source download cancelled')
+                    try:
+                        dest=_target(scratch,name)
+                        dest.parent.mkdir(parents=True,exist_ok=True)
+                        dest=_target(scratch,name)
+                        with dest.open('xb') as stream:stream.write(raw)
+                    except (OSError,ValueError) as error:
+                        raise ValueError(f'Cannot stage verified source {name}: {error}') from error
+                    baseline[name]=sha(raw)
+                    i=len(baseline)
+                    if i%50==0 or i==len(files):stage(f'GitHub source verified: {i}/{len(files)} files')
         if cancelled():raise ValueError('Source download cancelled')
         (scratch/MARKER).write_text(
             '# DeepThorTriad source development workspace\n\n'
@@ -160,11 +181,18 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
         if any(workspace.iterdir()):raise ValueError('Selected directory changed during download')
         folder=parent/ident;folder.mkdir()
         manifest={'id':ident,'workspace':str(workspace),'commit':commit,'tree':tree,'files':baseline,'created':time.time()}
-        (folder/'manifest.json').write_text(json.dumps(manifest,sort_keys=True),encoding='utf-8')
-        workspace.rmdir()
-        try:os.replace(scratch,workspace)
+        record=folder/'manifest.json'
+        removed_empty=False
+        try:
+            record.write_text(json.dumps(manifest,sort_keys=True),encoding='utf-8')
+            workspace.rmdir()
+            removed_empty=True
+            os.replace(scratch,workspace)
         except BaseException:
-            workspace.mkdir(exist_ok=True);raise
+            record.unlink(missing_ok=True)
+            folder.rmdir()
+            if removed_empty:workspace.mkdir(exist_ok=True)
+            raise
     return manifest
 
 def lookup(root,state,workspace):
