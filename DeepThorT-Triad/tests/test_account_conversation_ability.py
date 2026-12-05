@@ -63,4 +63,20 @@ class AccountConversationTests(unittest.TestCase):
         connect.assert_called_once_with(app,for_access=True)
         self.assertIn('No repository request was sent',response.text)
 
+    def test_natural_inventory_requests_use_existing_approved_read(self):
+        cases={
+            'tell me the contents of my github account':'show_github_account',
+            'Could you show me my GitHub repos, please?':'show_github_account',
+            'Tell me what is in my GitHub account':'show_github_account',
+            'List a list of my GitHub repositories':'show_github_account',
+            'List the files in my Google Drive':'show_drive_storage',
+            "Tell me what's in my Drive":'show_drive_storage',
+        }
+        for phrase,action in cases.items():
+            with self.subTest(phrase=phrase):self.assertEqual(resolve(phrase)['id'],action)
+        for phrase in ('Do not show me my GitHub repos','“List my GitHub repositories”','Explain how to list my GitHub repositories',
+                       'Show me my GitHub repos and delete an old one',
+                       'Show my GitHub repositories for someone else'):
+            with self.subTest(phrase=phrase):self.assertIsNone(resolve(phrase))
+
 if __name__=='__main__':unittest.main()
