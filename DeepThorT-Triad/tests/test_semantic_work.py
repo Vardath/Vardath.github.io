@@ -1,3 +1,4 @@
+import json
 import queue
 import tempfile
 import unittest
@@ -25,6 +26,30 @@ class SemanticWorkTests(unittest.TestCase):
         self.assertIn('"allow_fresh": false',packet)
         alternate=work.scope(r'Make a redesigned copy of this installation under D:\CobbleStudio.',ROOT,'(general)')
         self.assertEqual(alternate.destinations,(r'D:\CobbleStudio',))
+
+    def test_logged_native_path_response_selects_original_destination(self):
+        request=(r"Examine d:\Cobble, read its documentation, then rebuild it in "
+                 r"d:\CobbleUpgraded or use that one if it exists.")
+        context=work.scope(request,ROOT,r'D:\CobbleUpgraded')
+        ask=Mock(side_effect=['{"kind":"rebuild_copy","destination":null}\n\n**Explanation:** Rebuild the copy.',
+                             '```json\n'+json.dumps({'kind':'rebuild_copy','destination':r'd:\CobbleUpgraded'})+'\n```'])
+        self.assertEqual(work.interpret(ask,request,context),('rebuild_copy',r'd:\CobbleUpgraded'))
+        self.assertEqual(ask.call_count,2)
+        self.assertEqual(work.decode(json.dumps({'kind':'rebuild_copy','destination':'D:/COBBLEUPGRADED'}),context),
+                         ('rebuild_copy',r'd:\CobbleUpgraded'))
+
+    def test_literal_destination_cannot_add_change_or_authorize_a_path(self):
+        context=work.scope(BRIEF,ROOT,'(general)')
+        for choice in (r'D:\Cobble',r'D:\Other',r'E:\Cobble Studio',r'D:\Other\..\Cobble Studio',
+                       r'D:\Cobble Studio:stream',r'\\?\D:\Cobble Studio',r'D:\Cobble Studio\New',
+                       [PROJECT],'0'):
+            with self.subTest(choice=choice),self.assertRaises(ValueError):
+                work.decode(json.dumps({'kind':'rebuild_copy','destination':choice}),context)
+        for name in ('chat','new_local_app'):
+            with self.assertRaises(ValueError):
+                work.decode(json.dumps({'kind':name,'destination':PROJECT}),context)
+        self.assertEqual(work.decode('{"kind":"rebuild_copy","destination":null}',context),
+                         ('needs_destination',None))
 
     def test_out_of_scope_model_output_cannot_create_a_path(self):
         scoped=work.scope(BRIEF,ROOT,'(general)')
@@ -57,7 +82,8 @@ class SemanticWorkTests(unittest.TestCase):
             self.assertFalse(store.semantic_owner(store.get(scheduled)))
             store.change(ident,'running','routing')
             ui=SimpleNamespace(conversations=store,events=queue.Queue(),active_conversation=ident,
-                planner_client=SimpleNamespace(chat_as=Mock(return_value='{"kind":"rebuild_copy","destination":0}')),
+                planner_client=SimpleNamespace(chat_as=Mock(return_value=json.dumps(
+                    {'kind':'rebuild_copy','destination':PROJECT}))),
                 _project_work_is_enabled=lambda:True,_queue_view=lambda:SimpleNamespace(allowed=lambda r:True),
                 _offer_separate_rebuild=Mock(),_render_reply_notice=Mock(),_conversation_reply=Mock())
             with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',Path(folder)):

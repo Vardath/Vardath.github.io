@@ -1,6 +1,6 @@
 """Turn a saved owner-chat request into a bounded local source-work intent.
 
-The model selects a typed workflow and an index into host-extracted paths.
+The model selects a typed workflow and one of the host-extracted paths.
 It cannot name a process, choose an unmentioned path, or grant installation
 or publishing authority. The full original brief remains the work order.
 """
@@ -73,7 +73,7 @@ def packet(raw,context):
         'something works, read-only inspections, negated requests, and discussion are chat. '
         'Use rebuild_copy only when the user actually asks to produce or change a separate copy '
         'of this installed app. HOST SCOPE is not permission: a listed path does not mean the user wants to rebuild. '
-        'Pick the zero-based destination index only from the listed choices; '
+        'Return the intended destination path exactly as listed in destinations; '
         'if no intended choice can be identified, use null. Do not use it for in-place edits. '
         'Use new_local_app only when allowed and the user actually requests a new local source project, '
         'not a tutorial, an existing project, a game, deployment, or any account action. '
@@ -90,13 +90,19 @@ def decode(answer,context):
     row=strict_json(fenced[1] if fenced else raw)
     if not isinstance(row,dict) or set(row)!= {'kind','destination'}:
         raise ValueError('JANUS did not supply a valid work order')
-    kind,index=row['kind'],row['destination']
-    if kind=='chat' and index is None:return ('chat',None)
-    if kind=='new_local_app' and index is None and context.allow_fresh:return ('new_local_app',None)
+    kind,choice=row['kind'],row['destination']
+    if kind=='chat' and choice is None:return ('chat',None)
+    if kind=='new_local_app' and choice is None and context.allow_fresh:return ('new_local_app',None)
     if kind=='rebuild_copy' and context.source:
-        if index is None:return ('needs_destination',None)
-        if type(index) is int and 0<=index<len(context.destinations):
-            return (kind,context.destinations[index])
+        if choice is None:return ('needs_destination',None)
+        if type(choice) is int and 0<=choice<len(context.destinations):
+            return (kind,context.destinations[choice])
+        if isinstance(choice,str) and len(choice)<=243:
+            requested=_path(choice)
+            # Match Windows drive/case/separators, but return only a literal
+            # host-collected choice, never trust a model path for filesystem I/O.
+            matches=[item for item in context.destinations if requested==_path(item)]
+            if len(matches)==1:return (kind,matches[0])
     raise ValueError('JANUS selected a scope not supplied by the user')
 
 def interpret(ask,raw,context):
