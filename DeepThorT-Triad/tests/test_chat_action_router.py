@@ -178,12 +178,16 @@ class ChatRoutingTests(unittest.TestCase):
         for phrase,ident in (
             ('Connect to my GitHub account','show_github_oauth'),
             ('Could you access my GitHub?','show_github_account'),
+            ('Tell me what is in my GitHub account, you are linked','show_github_account'),
+            ('What’s in my GitHub account? You’re already connected.','show_github_account'),
             ('Access my Google Drive','show_drive_storage'),
             ('Read my Gmail','show_gmail_read'),
         ):
             self.assertEqual(resolve(phrase)['id'],ident)
         for phrase in ('Do not connect to GitHub','What is GitHub?','"Access my Gmail" is a phrase',
-                       'Access my Gmail and delete everything'):
+                       'Access my Gmail and delete everything',
+                       'What is in my GitHub account and delete the old repos'):
+
             self.assertIsNone(resolve(phrase))
 
     def test_finished_video_is_not_a_neural_clip_or_video_game(self):

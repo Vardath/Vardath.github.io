@@ -22,60 +22,60 @@ class GuardianPlanTest(unittest.TestCase):
             {'requirement':'Inspect the source','deliverable':'Write a concrete source audit','verify':'Cite working files and functions'},
             {'requirement':'Upgrade the interface','deliverable':'Implement interface improvements','verify':'Check usability regressions'},
             {'requirement':'Deliver a tested Windows installer','deliverable':'Package the upgraded source','verify':'Verify the Windows installer'}]}
+        self.prose=('First inspect the source and cite the relevant functions. '
+                    'Then upgrade the interface and exercise existing UI interactions. '
+                    'Package the upgraded source and verify the Windows installer in an isolated workspace.')
         self.calls=[]
 
     def ask(self,role,session,prompt,tokens):
         self.calls.append((role,prompt))
-        return json.dumps(self.plan) if role=='janus' else role+' advice'
+        return self.prose if role=='janus' else role+' advice'
 
     def review(self,proposal,focus):
         self.assertIn('Full rebuild coverage',focus)
-        self.assertEqual(json.loads(proposal),self.plan)
+        self.assertEqual(proposal,self.prose)
         return dict(accepted=True,verified=False,original_sha=sha(self.original),proposal_sha=sha(proposal))
 
     def test_sentinel_uses_team_advice_and_saves_exact_roadmap(self):
         wrote=guardian.create(self.state,self.request,self.ask,self.review)
-        self.assertEqual(wrote,self.plan)
+        self.assertEqual(wrote,{'narrative':self.prose})
         self.assertEqual([x[0] for x in self.calls],['implementation','janus'])
         self.assertTrue(all(self.original in x[1] for x in self.calls))
         self.assertIn('implementation advice',self.calls[-1][1])
         self.assertIn('JANUS',self.calls[-1][1])
         saved=json.loads(next((self.state/'sentinel-rebuild-plans').glob('*.json')).read_text('utf-8'))
         self.assertEqual(saved['original'],self.original)
-        self.assertEqual(json.loads(saved['janus_proposal']),self.plan)
-        self.assertEqual(guardian.load(self.state,self.request),self.plan)
+        self.assertEqual(saved['janus_proposal'],self.prose)
+        self.assertEqual(guardian.load(self.state,self.request),{'narrative':self.prose})
         reuse=guardian.create(self.state,self.request,Mock(side_effect=AssertionError),self.review)
-        self.assertEqual(reuse,self.plan)
+        self.assertEqual(reuse,{'narrative':self.prose})
         for changed in (dict(self.request,prompt=self.original+' Changed.'),dict(self.request,chat_id='other')):
             with self.assertRaises(PlanError):guardian.load(self.state,changed)
-        self.assertIn('Verify the Windows installer',json.dumps(wrote))
+        self.assertIn('verify the Windows installer',json.dumps(wrote))
         self.assertIn('Package the upgraded source',guardian.context(wrote))
 
-    def test_live_failure_shape_is_retried_without_accepting_prose_or_template(self):
-        first = json.dumps({'milestones':[{'requirement':self.original,
-            'deliverable':'concrete outcome','verify':'observable completion check'}]})
-        first += '\n\n**Milestones:**\n\n1. Source inspection\n2. Build the installer.'
-        corrected = '\n'.join(' | '.join(row[k] for k in ('requirement','deliverable','verify'))
-            for row in self.plan['milestones'])
-        ask=Mock(side_effect=['Inspect, then implement and verify',first,corrected])
+    def test_repeated_separator_output_never_reaches_sentinel(self):
+        first='Inspect the source '+ ' |'*80
+        ask=Mock(side_effect=['Investigate before implementing',first,self.prose])
         review=Mock(side_effect=self.review)
-        self.assertEqual(guardian.create(self.state,self.request,ask,review),self.plan)
-        review.assert_called_once()
-        self.assertIn('invalid or extra text',ask.call_args.args[2])
-        self.assertIn('No heading, numbering, JSON, Markdown or notes',ask.call_args.args[2])
+        self.assertEqual(guardian.create(self.state,self.request,ask,review),{'narrative':self.prose})
+        review.assert_called_once_with(self.prose,'Full rebuild coverage and dependency order, not one file')
+        self.assertIn('repeated separators',ask.call_args.args[2])
+        self.assertEqual(guardian.load(self.state,self.request),{'narrative':self.prose})
+
+    def test_saved_structured_plan_is_backward_compatible(self):
+        prior='\n'.join(' | '.join(row[k] for k in ('requirement','deliverable','verify'))
+            for row in self.plan['milestones'])
+        canonical=guardian._canonical(self.plan)
+        path=guardian._path(self.state,self.request)
+        path.parent.mkdir()
+        path.write_text(json.dumps({'identity':guardian._identity(self.request),'original':self.original,
+            'janus_proposal':prior,'plan':self.plan,'plan_sha':sha(canonical),
+            'review':dict(accepted=True,verified=False,original_sha=sha(self.original),proposal_sha=sha(canonical))}))
         self.assertEqual(guardian.load(self.state,self.request),self.plan)
-        stored=json.loads(next((self.state/'sentinel-rebuild-plans').glob('*.json')).read_text('utf-8'))
-        self.assertEqual(stored['janus_proposal'],corrected)
 
-    def test_compact_roadmap_does_not_admit_non_owner_quotes_or_prose(self):
-        good='Inspect the source | Write an audit | Cite source'
-        with self.assertRaisesRegex(PlanError,'not in the exact owner brief'):
-            guardian._parse(good+'\nInvented brief | Build package | Run test',self.original)
-        with self.assertRaisesRegex(PlanError,'three pipe-delimited'):
-            guardian._parse(good+'\nNotes: the work is finished.',self.original)
-
-    def test_one_file_cannot_masquerade_as_full_roadmap(self):
-        self.plan['milestones']=self.plan['milestones'][:1]
+    def test_repeated_owner_quotes_cannot_masquerade_as_plan(self):
+        self.prose=('"' + self.original + '"\n')*6
         with self.assertRaisesRegex(PlanError,'No source job was queued'):
             guardian.create(self.state,self.request,self.ask,Mock(side_effect=AssertionError))
         self.assertIsNone(guardian.load(self.state,self.request,optional=True))
