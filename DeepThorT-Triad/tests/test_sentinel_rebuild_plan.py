@@ -26,7 +26,7 @@ class GuardianPlanTest(unittest.TestCase):
 
     def ask(self,role,session,prompt,tokens):
         self.calls.append((role,prompt))
-        return json.dumps(self.plan) if role=='sentinel' else role+' advice'
+        return json.dumps(self.plan) if role=='janus' else role+' advice'
 
     def review(self,proposal,focus):
         self.assertIn('Full rebuild coverage',focus)
@@ -36,10 +36,13 @@ class GuardianPlanTest(unittest.TestCase):
     def test_sentinel_uses_team_advice_and_saves_exact_roadmap(self):
         wrote=guardian.create(self.state,self.request,self.ask,self.review)
         self.assertEqual(wrote,self.plan)
-        self.assertEqual([x[0] for x in self.calls],['janus','implementation','sentinel'])
+        self.assertEqual([x[0] for x in self.calls],['implementation','janus'])
         self.assertTrue(all(self.original in x[1] for x in self.calls))
         self.assertIn('implementation advice',self.calls[-1][1])
-        self.assertIn('janus advice',self.calls[-1][1])
+        self.assertIn('JANUS',self.calls[-1][1])
+        saved=json.loads(next((self.state/'sentinel-rebuild-plans').glob('*.json')).read_text('utf-8'))
+        self.assertEqual(saved['original'],self.original)
+        self.assertEqual(json.loads(saved['janus_proposal']),self.plan)
         self.assertEqual(guardian.load(self.state,self.request),self.plan)
         reuse=guardian.create(self.state,self.request,Mock(side_effect=AssertionError),self.review)
         self.assertEqual(reuse,self.plan)
@@ -68,8 +71,11 @@ class GuardianPlanTest(unittest.TestCase):
         council._run.return_value='ACCEPT\nInspect, implement, and verify the complete installer.'
         self.assertTrue(inspect_proposal(council,None,**spec)['accepted'])
         packet=council._run.call_args.kwargs['prompt']
-        self.assertIn('FULL roadmap',packet)
+        self.assertIn('FULL JANUS roadmap',packet)
         self.assertIn('Verify the Windows installer',packet)
+        long_original=self.original+' '+('text '*685)+' Do not touch the live installation.'
+        self.assertTrue(inspect_proposal(council,None,**dict(spec,original=long_original))['accepted'])
+        self.assertIn(long_original,council._run.call_args.kwargs['prompt'])
 
     def test_source_reviewer_sees_saved_roadmap_and_original(self):
         council=Mock()
