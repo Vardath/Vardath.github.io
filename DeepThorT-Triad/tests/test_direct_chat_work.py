@@ -78,6 +78,19 @@ class DirectChatWorkTests(unittest.TestCase):
                 workspace=(str(root),str(destination)),direct_request=42)
             self.assertFalse(destination.exists())
 
+    def test_rebuild_job_is_reachable_from_initiating_chat(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store=ConversationStore(Path(folder)/'conversation.sqlite')
+            owner=store.submit('original','older-copy','chat','Rebuild here.')
+            store.change(owner,'responded','Separate workspace result',response='Preparing')
+            work=store.submit('separate','named-project','draft_plan','Rebuild here.\n\nScope notes',
+                              independent=True,direct_source=True)
+            direct.link_origin(store,owner,work)
+            self.assertTrue(direct.publish_origin_job(store,store.get(work),5))
+            self.assertIn('Open job 5',store.get(owner)['response'])
+            self.assertIn('named-project',store.get(owner)['response'])
+            self.assertFalse(direct.publish_origin_job(store,store.get(work),6))
+
     def test_pinned_rebuild_audit_retries_false_packaging_blocker(self):
         from deepthort_local import github_self_workspace as checkout
         from deepthort_local.project_assignments import ProjectRoleClient

@@ -15,8 +15,9 @@ def command(text):
     match=re.fullmatch(r'(?i)(?:amend|correction|change direction)\s*:\s*(\S[\s\S]*)',raw)
     if match:return 'amend',match[1].strip()
     norm=normalized(raw)
-    match=re.fullmatch(r'(?:stop|cancel) job ([1-9][0-9]*)',norm)
-    if match and len(match[1])<=12:return 'stop',int(match[1])
+    match=re.fullmatch(r'(stop|cancel|open|show) job ([1-9][0-9]*)',norm)
+    if match and len(match[2])<=12:
+        return ('open' if match[1] in ('open','show') else 'stop'),int(match[2])
     return COMMANDS.get(norm),None
 
 def available_role(health,expected_pid,*,planning=False):

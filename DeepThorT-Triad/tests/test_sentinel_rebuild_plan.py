@@ -95,7 +95,7 @@ class GuardianPlanTest(unittest.TestCase):
         replies=iter([
             {'files':[{'path':'source_analysis.txt','description':'Audit the existing source'}]},
             {'files':[{'path':'desktop_app.py','description':'Implement the upgraded interface'},
-                      {'path':'install.ps1','description':'Update installer source and prepare the verification check'}]}
+                      {'path':'deepthort_local/installer_project.py','description':'Update installer source and prepare the verification check'}]}
         ])
         packets=[]
         class Model:
@@ -104,7 +104,7 @@ class GuardianPlanTest(unittest.TestCase):
                 return json.dumps(next(replies))
         _,files=generate_model_plan(Model(),'fixture',self.original,project,self.original,max_rounds=2,
                                     final_reviewer=lambda steps:guardian.file_plan_evidence(steps,1200))
-        self.assertEqual([f['path'] for f in files],['source_analysis.txt','desktop_app.py','install.ps1'])
+        self.assertEqual([f['path'] for f in files],['source_analysis.txt','desktop_app.py','deepthort_local/installer_project.py'])
         self.assertIn('This plan stops at analysis',packets[1])
         with self.assertRaisesRegex(PlanError,'stops at analysis'):
             guardian.file_plan_evidence([{'path':'tests/test_only.py','description':'Audit'}],1200)

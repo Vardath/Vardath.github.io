@@ -17,6 +17,19 @@ class InteractiveChatTests(unittest.TestCase):
         self.assertEqual(command('do not stop the build'),(None,None))
         self.assertEqual(command('What are you working on?'),('status',None))
 
+    def test_open_job_reveals_the_exact_workspace_without_running_it(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as p:
+            job={'id':2,'mode':'build','project':p,'state':'failed'}
+            ui=SimpleNamespace(jobs=SimpleNamespace(get=lambda _:job),active_job=None,
+                active_conversation=None,_direct_chat_notice=Mock(),_project_key=lambda:'different',
+                _set_project=Mock(),job_filter=Mock(),job_query=Mock(),_refresh_jobs=Mock(),
+                tabs=Mock(),job_tree=Mock(),_job_selected=Mock())
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Open job #2'))
+            ui._set_project.assert_called_once_with(Path(p))
+            ui.job_tree.selection_set.assert_called_once_with('2')
+            ui.tabs.select.assert_called_once_with(1)
+
     def test_overnight_status_questions_use_saved_counts_without_model(self):
         from desktop_app import DeepThorTDesktop
         for question in ('How goes it?', 'Progress report?'):

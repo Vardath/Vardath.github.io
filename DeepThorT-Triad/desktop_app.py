@@ -4209,6 +4209,21 @@ class DeepThorTDesktop(tk.Tk):
             else:reply='No build or plan is active.'+(' Work queue is paused.' if self.queue_paused else '')
             self._direct_chat_notice(prompt,reply)
             return True
+        if kind=='open':
+            job=self.jobs.get(arg)
+            if not job or job['mode'] in ('chat','plan','edit') or not Path(job['project']).is_dir():
+                self._direct_chat_notice(prompt,f'No available Work queue record for job #{arg}.')
+                return True
+            self._direct_chat_notice(prompt,f'Opening job #{arg} in {job["project"]}.')
+            if job['project']!=self._project_key():self._set_project(Path(job['project']))
+            self.job_filter.set('All states');self.job_query.set('')
+            self._refresh_jobs()
+            self.tabs.select(1)
+            ident=str(arg)
+            if self.job_tree.exists(ident):
+                self.job_tree.selection_set(ident);self.job_tree.see(ident)
+                self._job_selected()
+            return True
         if kind=='stop':
             job=self.jobs.get(arg) if arg is not None else active
             if job and (arg is not None or job['project']==self._project_key()) and job['mode']=='build' and job['state'] in ('queued','running','paused','needs_input','waiting_approval','waiting_verification','waiting_repair'):
@@ -5584,6 +5599,11 @@ class DeepThorTDesktop(tk.Tk):
                     prompt+=queued_advice(self.conversations.path,request,budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
                 road_context=''
                 def review_plan(proposed,section=''):
+                    if road_context:
+                        from deepthort_local.direct_chat_work import preflight
+                        try:preflight(request['project'],proposed)
+                        except (OSError,ValueError) as error:
+                            raise PlanError('The direct source plan contains protected paths; use an existing reviewed native tool for packaging or launch scripts: '+str(error)) from error
                     for item in proposed:
                         intent=json.dumps(item,ensure_ascii=False)
                         intent_focus=item['path']+': '+item['description']
@@ -5659,7 +5679,8 @@ class DeepThorTDesktop(tk.Tk):
                             evidence=capability_evidence,cancelled=cancelled,stage=stage_guardian)
                         road_context=sentinel_rebuild_plan.context(road)
                         directive=('\nPlan the complete ordered SOURCE changes across the roadmap, not merely investigation. '
-                                   'List exact editable implementation files. Packaging and runtime verification are distinct pending work.')
+                                   'List exact editable implementation files. Do not list generated binaries, protected paths, or launch scripts. '
+                                   'Packaging and runtime verification are distinct pending work.')
                         if len(prompt)+len(road_context)+len(directive)>MAX_INFERENCE_PROMPT:
                             raise PlanError('The exact owner brief and saved Sentinel roadmap exceed the source planner budget')
                         prompt+=road_context+directive
@@ -5912,7 +5933,12 @@ class DeepThorTDesktop(tk.Tk):
                         else:
                             outcome=f'CHAT WORK QUEUED — source job #{jobid}.'
                             if DeepThorTDesktop._registered_rebuild(self,req):
-                                outcome+=' Full source plan reviewed by Sentinel; testing and packaging are not yet verified.'
+                                outcome+=f' Say Open job {jobid} to inspect or control it. Testing and packaging are not yet verified.'
+                                from deepthort_local.direct_chat_work import publish_origin_job
+                                try:
+                                    if publish_origin_job(self.conversations,req,jobid):self._reload_chat()
+                                except (ValueError,OSError,__import__('sqlite3').Error) as error:
+                                    self._log('Rebuild chat link unavailable: '+str(error)[:160])
                             self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
                     else:
                         outcome=f'DRAFT PLAN #{draft_id} READY — review and explicitly approve before any job runs.'
@@ -6090,6 +6116,9 @@ class DeepThorTDesktop(tk.Tk):
             pending=sum(r['state'] in ('pending','running','waiting_sources') for r in prompt_rows(self.conversations.path,project))
             summary+=f'   |   Independent prompts: {pending}'
         except Exception:pass
+        active=self.jobs.get(self.active_job) if self.active_job is not None else None
+        if active and active['project']!=project:
+            summary+=f'   |   Job #{active["id"]} is active in {active["project"]}. In Chats, say Open job {active["id"]}.'
         self.queue_summary.set(('PAUSED  |  ' if self.queue_paused else 'ACTIVE  |  ')+summary)
     def _selected_job(self):
         x=self.job_tree.selection()
@@ -8227,10 +8256,13 @@ class DeepThorTDesktop(tk.Tk):
                     try:
                         answer=generate_reviewed(production_client,f'build-{jobid}-step-{step["id"]}',
                             request,review_candidate,
-                            max_chars=context_limit,transform=transform,
-                            cancelled=lambda:self._quitting or self.active_job!=jobid,
+                            max_chars=context_limit,transform=transform,attempts=2 if rebuild_audit else None,
+                            cancelled=stopped_memory,
                             stage=lambda message:self.events.put(('log',message)))
                     except SpecificationRejected as error:
+                        if rebuild_audit:
+                            raise PlanError('The pinned-source audit did not pass review after correction. '
+                                            'No audit was saved. Last finding: '+str(error)[:500]) from error
                         from deepthort_local.technical_research import research_recovery
                         from deepthort_local.reasoning_council import ReasoningCouncil
                         from deepthort_local.project_authority import _sha
@@ -11954,6 +11986,10 @@ class DeepThorTDesktop(tk.Tk):
                     if kind=='direct_source_error':raise ValueError(event[2])
                     if not self._project_work_is_enabled():raise ValueError('Unattended project work was disabled during checkout')
                     ident=self._queue_direct_source(event[3],event[2])
+                    from deepthort_local.direct_chat_work import link_origin
+                    try:link_origin(self.conversations,original_id,ident)
+                    except (ValueError,OSError,__import__('sqlite3').Error) as error:
+                        self._log('Rebuild chat link unavailable: '+str(error)[:160])
                     summary=f'Source ready in {event[2]}. Planning request #{ident} queued automatically; the running installation is unchanged.'
                     if len(event)>4 and event[4]:
                         summary+=f' Cleanup could not finish. Check the remaining staging folder: {Path(event[4]).parent}.'

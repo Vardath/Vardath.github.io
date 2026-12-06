@@ -122,3 +122,37 @@ def audit_report_retry(report,context,budget):
         return ''
     retry=('\n\nThe prior response cited packaging as a blocker to the audit. No compiler or installer needs to run to write this report. Use the verified observations above, mark unverified items as such, and return the report itself. If evidence for the audit itself is missing, name that evidence precisely.')
     return retry if len(retry)<=budget else ''
+
+
+def link_origin(conversations,origin_id,plan_id):
+    """Persist navigation back to the initiating chat, not a write grant."""
+    import sqlite3
+    from contextlib import closing
+    origin=conversations.get(origin_id)
+    plan=conversations.get(plan_id)
+    if (not origin or origin['mode']!='chat' or not conversations.direct_source(plan)
+            or not plan['prompt'].startswith(origin['prompt']+'\n\n')):
+        raise ValueError('Rebuild plan does not match the initiating chat request')
+    with closing(sqlite3.connect(conversations.path,timeout=2)) as db,db:
+        db.execute('CREATE TABLE IF NOT EXISTS direct_rebuild_origin(plan_id INTEGER PRIMARY KEY, origin_id INTEGER NOT NULL)')
+        db.execute('INSERT INTO direct_rebuild_origin VALUES(?,?)',(plan_id,origin_id))
+
+
+def publish_origin_job(conversations,plan,job_id):
+    """Tell the initiating chat which exact queue row was created."""
+    import sqlite3
+    from contextlib import closing
+    try:
+        with closing(sqlite3.connect(conversations.path,timeout=2)) as db:
+            row=db.execute('SELECT origin_id FROM direct_rebuild_origin WHERE plan_id=?',(plan['id'],)).fetchone()
+    except sqlite3.OperationalError:
+        return False # Existing source drafts may predate the navigation link.
+    if not row or not conversations.direct_source(plan):return False
+    origin=conversations.get(row[0])
+    if (not origin or not plan['prompt'].startswith(origin['prompt']+'\n\n')
+            or origin['detail']!='Separate workspace result'):
+        return False
+    result=(f'Job #{job_id} is queued in {plan["project"]}. '
+            f'Say Open job {job_id} to inspect or control it, or Stop job {job_id} to stop it. '
+            'Source has not yet passed runtime tests or packaging.')
+    return conversations.change(origin['id'],'responded','Separate rebuild job queued',response=result,allowed=('responded',))
