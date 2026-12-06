@@ -140,3 +140,16 @@ def context(plan,budget=1150):
     text=header+'\n'.join(f"{i}. {row['deliverable'][:width]}" for i,row in enumerate(rows,start=1))
     first='\nFirst milestone completion check: '+rows[0]['verify']
     return text+first if len(text)+len(first)<=budget else text
+
+def file_plan_evidence(steps,budget):
+    """A rebuild cannot queue an audit-only plan as its implementation."""
+    editable={'.py','.js','.mjs','.html','.css','.ps1','.iss','.cmd','.cs','.go','.rs'}
+    if not any(Path(row['path']).suffix.casefold() in editable and
+               'tests' not in Path(row['path']).parts and
+               not Path(row['path']).name.startswith('test_') for row in steps):
+        raise PlanError('This plan stops at analysis. Retain useful audit work and add exact implementation files for the remaining source outcomes.')
+    if budget<300:raise PlanError('The whole file plan needs more review context; split the work into indexed milestones')
+    names=sum(len(row['path'])+8 for row in steps)
+    room=min(130,(budget-names)//len(steps))
+    if room<22:raise PlanError('The complete file plan needs indexed milestone review; no partial rebuild queued')
+    return '\n'.join(f"{i}. {row['path']}: {row['description'][:room]}" for i,row in enumerate(steps,1))

@@ -553,7 +553,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                         first_prompt: str, *, x4_evidence: str = '',
                         max_chars: int = 7500, max_rounds: int = MAX_PLAN_ATTEMPTS,
                         stage=None, cancelled=None, continuation=None,
-                        chat_id: str = '', checkpoint=None, reviewer=None, allow_indexed=False) -> tuple[str, list[dict]]:
+                        chat_id: str = '', checkpoint=None, reviewer=None, allow_indexed=False, final_reviewer=None) -> tuple[str, list[dict]]:
     """Generate a complete plan through bounded, evidence-driven model revisions.
 
     No file intentions are hardcoded here. Each proposed path/description must
@@ -586,6 +586,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                        'for this exact project, specification and X4 evidence; revalidating')
         try:
             validated=validate_project_plan(list(all_steps.values()),request)
+            if final_reviewer:final_reviewer(validated)
         except PlanError:
             pass
         else:
@@ -704,6 +705,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
                     continuation.save(project,request,x4_evidence,list(all_steps.values()),context=first_prompt)
                 try:
                     approved_shape = validate_project_plan(list(all_steps.values()), request)
+                    if final_reviewer:final_reviewer(approved_shape)
                 except PlanError as exc:
                     finding = str(exc)
                 else:

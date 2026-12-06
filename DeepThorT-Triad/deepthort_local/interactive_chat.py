@@ -7,6 +7,8 @@ COMMANDS={
     'cancel the build':'stop','stop this job':'stop','stop working on this':'stop',
     'status':'status','progress':'status','what are you working on':'status',
     'how is the build going':'status','what is the build status':'status',
+    'how goes it':'status','progress report':'status','how is it going':'status',
+    'what is the progress':'status','how far along are you':'status',
 }
 def command(text):
     raw=text.strip()

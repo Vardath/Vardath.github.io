@@ -833,6 +833,7 @@ DIRECT_CHAT_EDITS={
        '_install_ai','_stop_ai','_quit'}},set(),set()),
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
+    'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),
     'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner'}},set(),set()),
     'deepthort_local/delegation.py':({'DelegationStore':{'next_interactive'}},set(),set()),
     'deepthort_local/dual_onnx.py':({}, {'council_wait_reason'},set()),

@@ -4195,7 +4195,15 @@ class DeepThorTDesktop(tk.Tk):
         active=self.jobs.get(self.active_job) if self.active_job is not None else None
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         if kind=='status':
-            if active:reply=f'Working on job #{active["id"]}: {active["detail"]}'
+            if active:
+                reply=f'Job #{active["id"]} ({active["state"]}): {active["detail"]}'
+                if active['mode']=='build':
+                    steps=self.jobs.steps(active['id'])
+                    saved=sum(s['state']=='saved' for s in steps)
+                    current=next((s for s in steps if s['state']!='saved'),None)
+                    reply+=f' {saved}/{len(steps)} planned files saved.'
+                    if current:reply+=f' Next unsaved file: {current["path"]}.'
+                    reply+=' File saves are not runtime verification.'
             elif planning:reply=f'Working on request #{planning["id"]}: {planning["detail"]}'
             elif getattr(self,'_github_self_update_pending',False):reply='Preparing the separate source workspace.'
             else:reply='No build or plan is active.'+(' Work queue is paused.' if self.queue_paused else '')
@@ -5636,6 +5644,7 @@ class DeepThorTDesktop(tk.Tk):
                         from deepthort_local.conversation_memory import advice as conversation_advice
                         prompt+=conversation_advice(self.jobs.path,request,
                             budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
+                    final_reviewer=None
                     if direct_source and DeepThorTDesktop._registered_rebuild(self,request):
                         from deepthort_local import sentinel_rebuild_plan
                         def stage_guardian(message):
@@ -5649,10 +5658,18 @@ class DeepThorTDesktop(tk.Tk):
                         road=sentinel_rebuild_plan.create(STATE,request,ask_guardian,verify_guardian,
                             evidence=capability_evidence,cancelled=cancelled,stage=stage_guardian)
                         road_context=sentinel_rebuild_plan.context(road)
-                        directive='\nPropose exact editable files for ONLY the first milestone. Subsequent milestones remain pending.'
+                        directive=('\nPlan the complete ordered SOURCE changes across the roadmap, not merely investigation. '
+                                   'List exact editable implementation files. Packaging and runtime verification are distinct pending work.')
                         if len(prompt)+len(road_context)+len(directive)>MAX_INFERENCE_PROMPT:
                             raise PlanError('The exact owner brief and saved Sentinel roadmap exceed the source planner budget')
                         prompt+=road_context+directive
+                        def final_reviewer(files):
+                            proposal=sentinel_rebuild_plan.file_plan_evidence(files,
+                                budget=min(2100,6800-len(original)-len(road_context)))
+                            self._sentinel_alignment(original,request['project'],session,
+                                'Check all ordered source changes against the full JANUS roadmap',proposal,
+                                kind='file_plan',stage=stage_guardian,cancelled=cancelled,amendments=amendments,
+                                memory_chat=request['chat_id'],plan_context=road_context)
                     answer, _ = generate_model_plan(
                         self.planner_client, session, original, request['project'], prompt,
                         x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
@@ -5661,7 +5678,7 @@ class DeepThorTDesktop(tk.Tk):
                         cancelled=cancelled,continuation=self.plan_continuations,
                         chat_id=request['chat_id'], checkpoint=checkpoint,
                         reviewer=review_plan if request['mode']=='draft_plan' else None,
-                        allow_indexed=request['mode']=='draft_plan' and not paths and not pictures)
+                        final_reviewer=final_reviewer,allow_indexed=request['mode']=='draft_plan' and not paths and not pictures)
                     record(STATE,'desktop','model_plan_validated',request_id=ident,
                            model_authored=True,files=len(_),prewritten_fallback=False)
                     return answer, _
@@ -5895,7 +5912,7 @@ class DeepThorTDesktop(tk.Tk):
                         else:
                             outcome=f'CHAT WORK QUEUED — source job #{jobid}.'
                             if DeepThorTDesktop._registered_rebuild(self,req):
-                                outcome+=' First source pass only; later Sentinel roadmap milestones are pending.'
+                                outcome+=' Full source plan reviewed by Sentinel; testing and packaging are not yet verified.'
                             self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
                     else:
                         outcome=f'DRAFT PLAN #{draft_id} READY — review and explicitly approve before any job runs.'
@@ -11294,7 +11311,7 @@ class DeepThorTDesktop(tk.Tk):
     def _queue_direct_source(self,prompt,workspace):
         project=str(Path(workspace).resolve(strict=True))
         chat=self.chats.create(project,'Chat source work')
-        brief=prompt+'\n\nWork only in this project folder. Plan the first bounded source pass with exact editable files. Preserve the original requirements; do not publish, install or run generated programs. The live installation is read-only.'
+        brief=prompt+'\n\nWork only in this project folder. Plan exact editable source files in dependency order. Preserve the original requirements; do not publish, install or run generated programs. The live installation is read-only.'
         ident=self.conversations.submit(chat,project,'draft_plan',brief,independent=True,direct_source=True)
         self.project_queue.sync([(project,chat)])
         if not self.node_ready and not self.node_loading and not self.installing:self._auto_start_if_installed()

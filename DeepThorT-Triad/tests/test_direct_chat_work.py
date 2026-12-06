@@ -86,7 +86,7 @@ class DirectChatWorkTests(unittest.TestCase):
             base=Path(folder).resolve();live=base/'Cobble';live.mkdir()
             state=live/'state';state.mkdir()
             work=base/'CobbleUpgraded';work.mkdir()
-            rows={'desktop_app.py':b'# fixture\n','START COBBLE.cmd':b'@echo off\n',
+            rows={'desktop_app.py':b'# fixture\nself._commit_direct_source(req, draft, steps)\n','START COBBLE.cmd':b'@echo off\n',
                   'deepthort_local/installer_project.py':b'"""Generate installer source only."""\n'}
             for n,raw in rows.items():
                 p=live/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
@@ -97,6 +97,9 @@ class DirectChatWorkTests(unittest.TestCase):
             context=direct.rebuild_audit_context(live,state,work,step)
             self.assertIn('not a compiled installer',context)
             self.assertIn('START COBBLE.cmd',context)
+            self.assertIn('2: self._commit_direct_source(req, draft, steps)',context)
+            (work/'desktop_app.py').write_text('self._commit_direct_source(altered)',encoding='utf-8')
+            self.assertNotIn('_commit_direct_source(',direct.rebuild_audit_context(live,state,work,step))
             no_start=direct.rebuild_audit_context(live,state,work,step,exclude={'start cobble.cmd'})
             self.assertNotIn('START COBBLE.cmd',no_start)
             (work/'deepthort_local'/'installer_project.py').write_text('changed local source','utf-8')

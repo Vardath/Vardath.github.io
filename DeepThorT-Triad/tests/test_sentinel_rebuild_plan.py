@@ -88,6 +88,27 @@ class GuardianPlanTest(unittest.TestCase):
         self.assertIn('Package the upgraded source',call['prompt'])
         self.assertNotEqual(receipt['evidence_sha'],inspect_proposal(council,None,**base)['evidence_sha'])
 
+    def test_existing_planner_retries_audit_only_instead_of_queueing_it_as_rebuild(self):
+        from deepthort_local.agent_plan import generate_model_plan
+        project=Path(self.request['project'])
+        project.mkdir()
+        replies=iter([
+            {'files':[{'path':'source_analysis.txt','description':'Audit the existing source'}]},
+            {'files':[{'path':'desktop_app.py','description':'Implement the upgraded interface'},
+                      {'path':'install.ps1','description':'Update installer source and prepare the verification check'}]}
+        ])
+        packets=[]
+        class Model:
+            def chat(self,session,prompt,max_tokens):
+                packets.append(prompt)
+                return json.dumps(next(replies))
+        _,files=generate_model_plan(Model(),'fixture',self.original,project,self.original,max_rounds=2,
+                                    final_reviewer=lambda steps:guardian.file_plan_evidence(steps,1200))
+        self.assertEqual([f['path'] for f in files],['source_analysis.txt','desktop_app.py','install.ps1'])
+        self.assertIn('This plan stops at analysis',packets[1])
+        with self.assertRaisesRegex(PlanError,'stops at analysis'):
+            guardian.file_plan_evidence([{'path':'tests/test_only.py','description':'Audit'}],1200)
+
     def test_registered_rebuild_cannot_queue_without_sentinel_roadmap(self):
         from desktop_app import DeepThorTDesktop
         ui=SimpleNamespace(conversations=SimpleNamespace(direct_source=lambda _:True),

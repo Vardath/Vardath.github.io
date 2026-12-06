@@ -17,6 +17,19 @@ class InteractiveChatTests(unittest.TestCase):
         self.assertEqual(command('do not stop the build'),(None,None))
         self.assertEqual(command('What are you working on?'),('status',None))
 
+    def test_overnight_status_questions_use_saved_counts_without_model(self):
+        from desktop_app import DeepThorTDesktop
+        for question in ('How goes it?', 'Progress report?'):
+            job={'id':2,'state':'running','mode':'build','detail':'Processing source'}
+            jobs=SimpleNamespace(get=lambda ident:job,steps=lambda ident:[
+                {'path':'audit.txt','state':'saved'},{'path':'desktop_app.py','state':'planned'}])
+            ui=SimpleNamespace(jobs=jobs,active_job=2,active_conversation=None,_direct_chat_notice=Mock())
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,question))
+            result=ui._direct_chat_notice.call_args.args[1]
+            self.assertIn('1/2 planned files saved',result)
+            self.assertIn('Next unsaved file: desktop_app.py',result)
+            self.assertNotIn('minutes',result)
+
     def test_spare_worker_replies_without_touching_primary_build(self):
         from desktop_app import DeepThorTDesktop
         with tempfile.TemporaryDirectory() as folder:
