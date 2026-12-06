@@ -5797,7 +5797,7 @@ class DeepThorTDesktop(tk.Tk):
         return True
 
     def _finish_semantic_work(self,ident,kind,target):
-        from deepthort_local.semantic_work import scope
+        from deepthort_local.semantic_work import scope,permits_destination_replacement
         request=self.conversations.get(ident)
         if (not request or request['state']!='running' or self.active_conversation!=ident
                 or not self.conversations.semantic_owner(request)):return
@@ -5815,7 +5815,9 @@ class DeepThorTDesktop(tk.Tk):
             return self._conversation_reply(ident,reply)
         if kind=='rebuild_copy' and context.source and target in context.destinations:
             self.active_conversation=None;self.reply_stage=''
-            self._offer_separate_rebuild(request['prompt'],context.source,target,request_id=ident)
+            replacement=permits_destination_replacement(request['prompt'],context,target)
+            options={'replace_existing':True} if replacement else {}
+            self._offer_separate_rebuild(request['prompt'],context.source,target,request_id=ident,**options)
             self._render_reply_notice()
             return
         if kind=='new_local_app' and context.allow_fresh and target is None:
@@ -7589,6 +7591,7 @@ class DeepThorTDesktop(tk.Tk):
         self._project_queue_rows()
         view=self._queue_view()
         self._interactive_chat_tick(view)
+        if getattr(self,'_rebuild_replacement_pending',False):return
         self._creative_lane_tick()
         self._queued_prompt_preparation_tick(time.monotonic())
         if self.__dict__.get('_native_draft_busy'):return
@@ -11265,7 +11268,7 @@ class DeepThorTDesktop(tk.Tk):
         self._refresh_jobs()
         return ident
 
-    def _offer_separate_rebuild(self,prompt,source,target,*,request_id=None):
+    def _offer_separate_rebuild(self,prompt,source,target,*,request_id=None,replace_existing=False):
         from deepthort_local import github_self_workspace
         from deepthort_local.separate_rebuild import destination
         def acknowledge(response):
@@ -11280,15 +11283,21 @@ class DeepThorTDesktop(tk.Tk):
             chosen=destination(ROOT,source,target,linked=github_self_workspace.linked,allow_occupied=True)
             if getattr(self,'_github_self_update_pending',False):
                 raise ValueError('A separate source checkout is already running')
+            if replace_existing and getattr(self,'active_job',None) is not None:
+                raise ValueError('Finish or stop the active build before replacing a source workspace')
         except (OSError,ValueError) as exc:
             acknowledge('Separate rebuild could not start: '+str(exc))
             return
-        ident=acknowledge('Preparing the rebuild under '+str(chosen)+
-            '. Existing files and the live installation stay intact. Source planning starts automatically once the workspace is ready.')
-        record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen))
-        self._run_github_self_update(brief=prompt,workspace=(source,str(chosen)),direct_request=ident)
+        preservation=('An old copy at that destination will be moved aside only after the new source is verified.'
+                      if replace_existing else 'No existing files will be replaced.')
+        ident=acknowledge('Preparing the rebuild in '+str(chosen)+'. '+preservation+
+            ' The live installation stays intact. Source planning starts once the workspace is ready.')
+        record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen),
+               replacement_authorized=replace_existing)
+        options={'replace_existing':True} if replace_existing else {}
+        self._run_github_self_update(brief=prompt,workspace=(source,str(chosen)),direct_request=ident,**options)
 
-    def _run_github_self_update(self,brief='',*,workspace=None,direct_request=None):
+    def _run_github_self_update(self,brief='',*,workspace=None,direct_request=None,replace_existing=False):
         from deepthort_local import github_self_workspace
         if workspace is None and brief and self.project and not self.attachments:
             try:github_self_workspace.lookup(ROOT,STATE,self._project_key())
@@ -11306,15 +11315,16 @@ class DeepThorTDesktop(tk.Tk):
         chosen=workspace[1] if workspace else filedialog.askdirectory(parent=self,title='Choose an empty folder for the complete GitHub source')
         if not chosen:return
         self._github_self_update_pending=True
+        self._rebuild_replacement_pending=bool(replace_existing)
         prior=self._project_key()
         def work():
             try:
                 options={'stage':lambda text:self.events.put(('log',text)),'cancelled':lambda:self._quitting}
                 if workspace:
-                    result=github_self_workspace.prepare_direct(ROOT,STATE,*workspace,**options)
+                    result=github_self_workspace.prepare_direct(ROOT,STATE,*workspace,replace_existing=replace_existing,**options)
                 else:
                     result=github_self_workspace.prepare(ROOT,STATE,chosen,**options)
-                self.events.put(('direct_source_ready',direct_request,result['workspace'],brief) if direct_request else ('github_self_update_ready',result,prior,brief))
+                self.events.put(('direct_source_ready',direct_request,result['workspace'],brief,result.get('previous_workspace')) if direct_request else ('github_self_update_ready',result,prior,brief))
             except Exception as exc:
                 self.events.put(('direct_source_error',direct_request,str(exc)) if direct_request else ('github_self_update_error',str(exc)))
         threading.Thread(target=work,name='GitHub-self-development-source',daemon=True).start()
@@ -11888,12 +11898,14 @@ class DeepThorTDesktop(tk.Tk):
                 self._invoke_chat_action(action,req['prompt'],request_id=ident,prepared=prepared)
             elif kind in ('direct_source_ready','direct_source_error'):
                 self._github_self_update_pending=False
+                self._rebuild_replacement_pending=False
                 original_id=event[1]
                 try:
                     if kind=='direct_source_error':raise ValueError(event[2])
                     if not self._project_work_is_enabled():raise ValueError('Unattended project work was disabled during checkout')
                     ident=self._queue_direct_source(event[3],event[2])
                     summary=f'Source ready in {event[2]}. Planning request #{ident} queued automatically; the running installation is unchanged.'
+                    if len(event)>4 and event[4]:summary+=f' Previous copy kept at {event[4]}.'
                 except (OSError,ValueError) as error:
                     summary='Local rebuild could not continue: '+str(error)
                 self.conversations.change(original_id,'responded','Separate workspace result',response=summary,allowed=('responded',))

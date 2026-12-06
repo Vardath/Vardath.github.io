@@ -112,15 +112,19 @@ def source_tree():
         raise ValueError('GitHub application tree verification failed')
     return commit,sub[0],files
 
-def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False):
+def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False,replace_existing=False):
     root,parent=_root(root,state)
     workspace=Path(workspace)
     if linked(workspace):raise ValueError('Choose an unlinked dedicated source workspace')
     workspace=workspace.resolve(strict=True)
-    if not workspace.is_dir() or any(workspace.iterdir()) or linked(workspace):
+    if not workspace.is_dir() or linked(workspace):
         raise ValueError('Choose an empty dedicated source workspace')
     if workspace==root or root in workspace.parents or workspace in root.parents:
         raise ValueError('Use a separate folder outside the running application')
+    occupied=any(workspace.iterdir())
+    if occupied and (replace_existing is not True or workspace.parent!=root.parent):
+        raise ValueError('Choose an empty dedicated source workspace')
+    original=workspace.lstat()
     stage('Resolving exact GitHub application revision')
     commit,tree,files=source_tree()
     total=sum(x['size'] for x in files.values())
@@ -178,25 +182,50 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
             'Prefer explicit function/method names in large-file edit goals. Do not write into the running installation. '
             'Export the reviewed source update through Updates > Export source update ZIP. '
             'This marker is not shipped. Source changes are not automatically executed or published.\n',encoding='utf-8')
-        if any(workspace.iterdir()):raise ValueError('Selected directory changed during download')
+        if (linked(workspace) or workspace.resolve(strict=True)!=workspace or
+                not os.path.samestat(original,workspace.lstat()) or
+                (not occupied and any(workspace.iterdir()))):
+            raise ValueError('Selected directory changed during download')
         folder=parent/ident;folder.mkdir()
         manifest={'id':ident,'workspace':str(workspace),'commit':commit,'tree':tree,'files':baseline,'created':time.time()}
         record=folder/'manifest.json'
         removed_empty=False
+        backup=None
+        moved=False
         try:
+            if occupied:
+                # Keep the entire previous directory intact without traversing it.
+                backup=Path(tempfile.mkdtemp(prefix=workspace.name+'-previous-',dir=workspace.parent))
+                manifest['previous_workspace']=str(backup/'previous')
             record.write_text(json.dumps(manifest,sort_keys=True),encoding='utf-8')
-            workspace.rmdir()
-            removed_empty=True
+            if cancelled():raise ValueError('Source download cancelled')
+            if occupied:
+                previous=backup/'previous'
+                os.rename(workspace,previous)
+                moved=True
+                if linked(previous) or not os.path.samestat(original,previous.lstat()):
+                    raise ValueError('Selected directory changed before replacement')
+            else:
+                workspace.rmdir()
+                removed_empty=True
+            if workspace.exists() or linked(workspace):
+                raise ValueError('Destination was recreated during checkout')
             os.replace(scratch,workspace)
         except BaseException:
             record.unlink(missing_ok=True)
             folder.rmdir()
+            if moved:
+                if workspace.exists() or linked(workspace):
+                    raise OSError(f'Could not restore the old destination without overwriting newer files. Previous copy: {previous}')
+                try:os.rename(previous,workspace)
+                except OSError as error:raise OSError(f'Could not restore the old destination. Previous copy: {previous}') from error
+            if backup is not None:backup.rmdir()
             if removed_empty:workspace.mkdir(exist_ok=True)
             raise
     return manifest
 
-def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,cancelled=lambda:False):
-    """Resolve an explicit chat destination without a picker or replacing its contents."""
+def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,cancelled=lambda:False,replace_existing=False):
+    """Use the exact chat destination; never choose a different project path."""
     from .separate_rebuild import destination
     chosen=destination(root,source,destination_path,linked=linked,allow_occupied=True)
     if cancelled():raise ValueError('Source download cancelled')
@@ -207,29 +236,18 @@ def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,c
     except FileExistsError:
         pass
     chosen=destination(root,source,chosen,linked=linked,allow_occupied=True).resolve(strict=True)
-    workspace=chosen
     if any(chosen.iterdir()):
         meta=lookup(root,state,chosen,optional=True)
         if meta is not None:return meta
-        # An ordinary installed copy is not a verified GitHub workspace.
-        # Keep it intact; use a registered child, or create a dedicated one.
-        for child in sorted(chosen.iterdir()):
-            if not re.fullmatch(r'Cobble-Source(?:-[a-z0-9_]{8})?',child.name,re.I):continue
-            if linked(child) or not child.is_dir():continue
-            meta=lookup(root,state,child,optional=True)
-            if meta is not None:return meta
-        workspace=chosen/'Cobble-Source'
-        try:workspace.mkdir()
-        except FileExistsError:workspace=Path(tempfile.mkdtemp(prefix='Cobble-Source-',dir=chosen))
-        created=True
+        if replace_existing is not True:
+            raise ValueError(f'{chosen} already contains an unregistered copy. '
+                             'Tell Cobble explicitly whether it may replace that copy. No subfolder was created.')
     try:
-        if linked(chosen) or linked(workspace) or workspace.resolve(strict=True)!=workspace:
-            raise ValueError('Linked source workspace is not allowed')
-        stage('Preparing verified source in '+str(workspace))
-        return prepare(root,state,workspace,stage=stage,cancelled=cancelled)
+        stage('Preparing verified source in '+str(chosen))
+        return prepare(root,state,chosen,stage=stage,cancelled=cancelled,replace_existing=replace_existing)
     except BaseException:
-        if created and not linked(chosen) and not linked(workspace):
-            try:workspace.rmdir() # Only our new reservation; never remove existing files.
+        if created and not linked(chosen):
+            try:chosen.rmdir() # Only our new reservation; never remove existing files.
             except OSError:pass
         raise
 
