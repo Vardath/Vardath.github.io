@@ -66,6 +66,32 @@ def scope(raw,root,project):
         return Scope(None,(),(),True)
     return None
 
+def permits_destination_replacement(raw,context,target):
+    """Bind explicit disposal permission to the single named sibling copy.
+
+    This authorizes replacing the destination, never writing to the live
+    install. The model can choose a destination but cannot grant replacement.
+    """
+    if context.destinations!=(target,) or context.other_paths:return False
+    if re.search(r'\b(?:don.t|do not|must not|never|without|cannot|can.t)\s+'
+                 r'(?:delete|remove|replace|overwrite|clear|wipe)\b',raw,re.I):
+        return False
+    action=r'(?:delete|remove|discard|clear out)'
+    copy=r'(?:the (?:old |existing |previous )?(?:copy|contents)|what(?: is|\x27s) (?:already )?there)'
+    for clause in re.split(r'[\n;.!?]+',raw):
+        # Explicit permission for the old copy, not the running source.
+        if re.fullmatch(rf'\s*(?:please\s+|(?:you (?:can|may)|feel free to)\s+)?'
+                        rf'{action}\s+{copy}(?:\s+(?:and start fresh|if (?:it already exists|you (?:are not|aren.t) going to use it)))?\s*',
+                        clause,re.I):
+            return True
+        # The observed brief explicitly identifies "it" as the older copy.
+        if re.search(r'\bI (?:have )?copied\b[^;.!?\n]{1,240}\b(?:folder|destination)\b'
+                     r'[^;.!?\n]{0,120}\b(?:so|but|and)\s+(?:feel free to|you (?:can|may))\s+'
+                     rf'{action}\s+it\s+(?:and\s+(?:start fresh|start from scratch)|if\s+you (?:are not|aren.t) going to use it)'
+                     r'(?:,\s+[^;.!?\n]*)?\s*$',clause,re.I):
+            return True
+    return False
+
 def packet(raw,context):
     return (
         'Classify the current owner message into an actionable local work order or chat. '

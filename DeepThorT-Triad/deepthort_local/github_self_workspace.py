@@ -112,15 +112,20 @@ def source_tree():
         raise ValueError('GitHub application tree verification failed')
     return commit,sub[0],files
 
-def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False):
+def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False,replace_existing=False):
+    from .separate_rebuild import replacement_staging_path
     root,parent=_root(root,state)
     workspace=Path(workspace)
     if linked(workspace):raise ValueError('Choose an unlinked dedicated source workspace')
     workspace=workspace.resolve(strict=True)
-    if not workspace.is_dir() or any(workspace.iterdir()) or linked(workspace):
+    if not workspace.is_dir() or linked(workspace):
         raise ValueError('Choose an empty dedicated source workspace')
     if workspace==root or root in workspace.parents or workspace in root.parents:
         raise ValueError('Use a separate folder outside the running application')
+    occupied=any(workspace.iterdir())
+    if occupied and (replace_existing is not True or workspace.parent!=root.parent):
+        raise ValueError('Choose an empty dedicated source workspace')
+    original=workspace.lstat()
     stage('Resolving exact GitHub application revision')
     commit,tree,files=source_tree()
     total=sum(x['size'] for x in files.values())
@@ -172,34 +177,93 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
         if cancelled():raise ValueError('Source download cancelled')
         (scratch/MARKER).write_text(
             '# DeepThorTriad source development workspace\n\n'
-            'Pinned GitHub revision: '+commit+'\n\n'
+            'Pinned GitHub revision: '+commit+'\n'
+            'Checkout identity: '+ident+'\n\n'
             'Use the normal project chat, planning, approved jobs and file review to develop this source. '
             'The entire application source is available. Preserve existing behavior unless the owner explicitly requests a change. '
             'Prefer explicit function/method names in large-file edit goals. Do not write into the running installation. '
             'Export the reviewed source update through Updates > Export source update ZIP. '
             'This marker is not shipped. Source changes are not automatically executed or published.\n',encoding='utf-8')
-        if any(workspace.iterdir()):raise ValueError('Selected directory changed during download')
+        if (linked(workspace) or workspace.resolve(strict=True)!=workspace or
+                not os.path.samestat(original,workspace.lstat()) or
+                (not occupied and any(workspace.iterdir()))):
+            raise ValueError('Selected directory changed during download')
         folder=parent/ident;folder.mkdir()
         manifest={'id':ident,'workspace':str(workspace),'commit':commit,'tree':tree,'files':baseline,'created':time.time()}
         record=folder/'manifest.json'
         removed_empty=False
+        backup=None
+        moved=False
         try:
+            if occupied:
+                # Keep the entire previous directory intact without traversing it.
+                holding=replacement_staging_path(workspace)
+                holding.mkdir() # Never reuse or clean up somebody else's directory.
+                backup=holding
+                manifest['replacement_cleanup_pending']=str(backup/'previous')
             record.write_text(json.dumps(manifest,sort_keys=True),encoding='utf-8')
-            workspace.rmdir()
-            removed_empty=True
+            if cancelled():raise ValueError('Source download cancelled')
+            if occupied:
+                previous=backup/'previous'
+                os.rename(workspace,previous)
+                moved=True
+                if linked(previous) or not os.path.samestat(original,previous.lstat()):
+                    raise ValueError('Selected directory changed before replacement')
+            else:
+                workspace.rmdir()
+                removed_empty=True
+            if workspace.exists() or linked(workspace):
+                raise ValueError('Destination was recreated during checkout')
             os.replace(scratch,workspace)
         except BaseException:
             record.unlink(missing_ok=True)
             folder.rmdir()
+            if moved:
+                if workspace.exists() or linked(workspace):
+                    raise OSError(f'Could not restore the old destination without overwriting newer files. Previous copy: {previous}')
+                try:os.rename(previous,workspace)
+                except OSError as error:raise OSError(f'Could not restore the old destination. Previous copy: {previous}') from error
+            if backup is not None:backup.rmdir()
             if removed_empty:workspace.mkdir(exist_ok=True)
             raise
+        if moved:
+            # Explicit owner permission covers this exact moved directory, not
+            # the new worktree or any files reached by following links. Python's
+            # rmtree does not descend into Windows directory junctions.
+            try:
+                if linked(backup) or linked(previous) or not os.path.samestat(original,previous.lstat()):
+                    raise OSError('Old copy changed before cleanup')
+                shutil.rmtree(previous)
+                backup.rmdir()
+            except OSError as error:
+                # Checkout succeeded. Report incomplete cleanup separately,
+                # including the reserved path, rather than losing the job.
+                stage('Could not finish deleting the old copy at '+str(backup)+': '+str(error))
+            else:
+                manifest.pop('replacement_cleanup_pending')
+                try:atomic_bytes(record,json.dumps(manifest,sort_keys=True).encode(),lambda:None)
+                except OSError:
+                    # The durable record can still reconstruct the correct
+                    # state by checking whether the staging directory exists.
+                    pass
     return manifest
 
-def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,cancelled=lambda:False):
-    """Resolve an explicit chat destination without a picker or replacing its contents."""
-    from .separate_rebuild import destination
+def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,cancelled=lambda:False,replace_existing=False):
+    """Use the exact chat destination; never choose a different project path."""
+    from .separate_rebuild import destination,replacement_staging_path
     chosen=destination(root,source,destination_path,linked=linked,allow_occupied=True)
+    chosen=chosen.resolve()
     if cancelled():raise ValueError('Source download cancelled')
+    holding=replacement_staging_path(chosen)
+    if holding.exists() or linked(holding):
+        meta=lookup(root,state,chosen,optional=True) if chosen.is_dir() else None
+        if meta and meta.get('replacement_cleanup_pending')==str(holding/'previous'):
+            try:
+                marker=_target(chosen,MARKER)
+                with marker.open(encoding='utf-8') as stream:header=stream.read(512)
+                if '\nCheckout identity: '+meta['id']+'\n' in header:return meta
+            except (OSError,ValueError):pass
+        raise ValueError(f'A prior replacement did not finish. Check {holding} before retrying. Nothing was deleted.')
     created=False
     try:
         chosen.mkdir()
@@ -207,29 +271,18 @@ def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,c
     except FileExistsError:
         pass
     chosen=destination(root,source,chosen,linked=linked,allow_occupied=True).resolve(strict=True)
-    workspace=chosen
     if any(chosen.iterdir()):
         meta=lookup(root,state,chosen,optional=True)
         if meta is not None:return meta
-        # An ordinary installed copy is not a verified GitHub workspace.
-        # Keep it intact; use a registered child, or create a dedicated one.
-        for child in sorted(chosen.iterdir()):
-            if not re.fullmatch(r'Cobble-Source(?:-[a-z0-9_]{8})?',child.name,re.I):continue
-            if linked(child) or not child.is_dir():continue
-            meta=lookup(root,state,child,optional=True)
-            if meta is not None:return meta
-        workspace=chosen/'Cobble-Source'
-        try:workspace.mkdir()
-        except FileExistsError:workspace=Path(tempfile.mkdtemp(prefix='Cobble-Source-',dir=chosen))
-        created=True
+        if replace_existing is not True:
+            raise ValueError(f'{chosen} already contains an unregistered copy. '
+                             'Tell Cobble explicitly whether it may replace that copy. No subfolder was created.')
     try:
-        if linked(chosen) or linked(workspace) or workspace.resolve(strict=True)!=workspace:
-            raise ValueError('Linked source workspace is not allowed')
-        stage('Preparing verified source in '+str(workspace))
-        return prepare(root,state,workspace,stage=stage,cancelled=cancelled)
+        stage('Preparing verified source in '+str(chosen))
+        return prepare(root,state,chosen,stage=stage,cancelled=cancelled,replace_existing=replace_existing)
     except BaseException:
-        if created and not linked(chosen) and not linked(workspace):
-            try:workspace.rmdir() # Only our new reservation; never remove existing files.
+        if created and not linked(chosen):
+            try:chosen.rmdir() # Only our new reservation; never remove existing files.
             except OSError:pass
         raise
 
@@ -244,6 +297,9 @@ def lookup(root,state,workspace,*,optional=False):
             row=json.loads(path.read_text('utf-8'))
             if row['id']==folder.name and row['workspace']==wanted:
                 if not re.fullmatch(r'[0-9a-f]{40}',row['commit']):raise ValueError('Invalid pinned revision')
+                pending=row.get('replacement_cleanup_pending')
+                if pending and not Path(pending).parent.exists():
+                    row.pop('replacement_cleanup_pending')
                 for name,digest in row['files'].items():
                     name_ok(name)
                     if not re.fullmatch(r'[0-9a-f]{64}',digest):raise ValueError('Invalid baseline hash')

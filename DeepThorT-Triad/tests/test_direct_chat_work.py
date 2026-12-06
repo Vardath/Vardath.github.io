@@ -78,6 +78,19 @@ class DirectChatWorkTests(unittest.TestCase):
                 workspace=(str(root),str(destination)),direct_request=42)
             self.assertFalse(destination.exists())
 
+    def test_rebuild_job_is_reachable_from_initiating_chat(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store=ConversationStore(Path(folder)/'conversation.sqlite')
+            owner=store.submit('original','older-copy','chat','Rebuild here.')
+            store.change(owner,'responded','Separate workspace result',response='Preparing')
+            work=store.submit('separate','named-project','draft_plan','Rebuild here.\n\nScope notes',
+                              independent=True,direct_source=True)
+            direct.link_origin(store,owner,work)
+            self.assertTrue(direct.publish_origin_job(store,store.get(work),5))
+            self.assertIn('Open job 5',store.get(owner)['response'])
+            self.assertIn('named-project',store.get(owner)['response'])
+            self.assertFalse(direct.publish_origin_job(store,store.get(work),6))
+
     def test_pinned_rebuild_audit_retries_false_packaging_blocker(self):
         from deepthort_local import github_self_workspace as checkout
         from deepthort_local.project_assignments import ProjectRoleClient
@@ -86,7 +99,7 @@ class DirectChatWorkTests(unittest.TestCase):
             base=Path(folder).resolve();live=base/'Cobble';live.mkdir()
             state=live/'state';state.mkdir()
             work=base/'CobbleUpgraded';work.mkdir()
-            rows={'desktop_app.py':b'# fixture\n','START COBBLE.cmd':b'@echo off\n',
+            rows={'desktop_app.py':b'# fixture\nself._commit_direct_source(req, draft, steps)\n','START COBBLE.cmd':b'@echo off\n',
                   'deepthort_local/installer_project.py':b'"""Generate installer source only."""\n'}
             for n,raw in rows.items():
                 p=live/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
@@ -97,6 +110,9 @@ class DirectChatWorkTests(unittest.TestCase):
             context=direct.rebuild_audit_context(live,state,work,step)
             self.assertIn('not a compiled installer',context)
             self.assertIn('START COBBLE.cmd',context)
+            self.assertIn('2: self._commit_direct_source(req, draft, steps)',context)
+            (work/'desktop_app.py').write_text('self._commit_direct_source(altered)',encoding='utf-8')
+            self.assertNotIn('_commit_direct_source(',direct.rebuild_audit_context(live,state,work,step))
             no_start=direct.rebuild_audit_context(live,state,work,step,exclude={'start cobble.cmd'})
             self.assertNotIn('START COBBLE.cmd',no_start)
             (work/'deepthort_local'/'installer_project.py').write_text('changed local source','utf-8')

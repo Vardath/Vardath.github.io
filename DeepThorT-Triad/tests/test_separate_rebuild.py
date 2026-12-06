@@ -125,38 +125,95 @@ class CompleteCheckoutTests(unittest.TestCase):
             self.work.prepare(self.live,self.state,self.target)
         self.assertEqual(list(self.target.iterdir()),[])
 
-    def test_occupied_copy_is_preserved_and_verified_child_reused(self):
+    def test_occupied_copy_requires_permission_and_never_uses_child(self):
+        (self.target/'desktop_app.py').write_bytes(b'older copy')
+        keep=self.target/'Cobble-Source'
+        keep.mkdir()
+        (keep/'keep.txt').write_bytes(b'keep')
+        with self.assertRaisesRegex(ValueError,'No subfolder was created'):
+            self.work.prepare_direct(self.live,self.state,self.live,self.target)
+        self.assertEqual((self.target/'desktop_app.py').read_bytes(),b'older copy')
+        self.assertEqual((keep/'keep.txt').read_bytes(),b'keep')
+        self.assertEqual(set(self.target.iterdir()),{self.target/'desktop_app.py',keep})
+
+    def test_authorized_replacement_uses_exact_destination(self):
         (self.target/'desktop_app.py').write_bytes(b'older copy')
         (self.target/'state').mkdir()
         (self.target/'state'/'local.db').write_bytes(b'private state')
-        meta=self.work.prepare_direct(self.live,self.state,self.live,self.target)
-        child=self.target/'Cobble-Source'
-        self.assertEqual(meta['workspace'],str(child))
-        self.assertEqual((child/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
-        self.assertEqual((self.target/'desktop_app.py').read_bytes(),b'older copy')
-        self.assertEqual((self.target/'state'/'local.db').read_bytes(),b'private state')
-        self.assertFalse((child/'state').exists())
-        with self.patch.object(self.work,'prepare',side_effect=AssertionError('must reuse verified child')):
-            self.assertEqual(meta,self.work.prepare_direct(self.live,self.state,self.live,self.target))
-
-    def test_occupied_child_name_is_not_overwritten(self):
-        occupied=self.target/'Cobble-Source'
-        occupied.mkdir()
-        (occupied/'keep.txt').write_bytes(b'keep')
-        meta=self.work.prepare_direct(self.live,self.state,self.live,self.target)
-        child=Path(meta['workspace'])
-        self.assertEqual(child.parent,self.target)
-        self.assertNotEqual(child,occupied)
-        self.assertEqual((occupied/'keep.txt').read_bytes(),b'keep')
-        self.assertEqual(meta,self.work.prepare_direct(self.live,self.state,self.live,self.target))
+        meta=self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
+        self.assertEqual(meta['workspace'],str(self.target))
+        self.assertEqual(meta,self.work.lookup(self.live,self.state,self.target))
+        self.assertEqual((self.target/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
+        self.assertFalse((self.target/'Cobble-Source').exists())
+        self.assertFalse((self.target/'state').exists())
+        self.assertNotIn('replacement_cleanup_pending',meta)
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
+        self.assertEqual(self.work.prepare_direct(self.live,self.state,self.live,self.target),meta)
 
     def test_failed_direct_checkout_leaves_the_existing_copy_intact(self):
         (self.target/'keep.txt').write_bytes(b'keep')
         with self.patch.object(self.work,'source_tree',side_effect=OSError('offline')):
             with self.assertRaisesRegex(OSError,'offline'):
-                self.work.prepare_direct(self.live,self.state,self.live,self.target)
+                self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
         self.assertEqual(list(self.target.iterdir()),[self.target/'keep.txt'])
         self.assertEqual((self.target/'keep.txt').read_bytes(),b'keep')
+
+    def test_failed_promotion_restores_authorized_old_copy(self):
+        (self.target/'keep.txt').write_bytes(b'keep')
+        with self.patch.object(self.work.os,'replace',side_effect=PermissionError('fixture denied rename')):
+            with self.assertRaisesRegex(PermissionError,'fixture denied rename'):
+                self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
+        self.assertEqual((self.target/'keep.txt').read_bytes(),b'keep')
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
+        self.assertIsNone(self.work.lookup(self.live,self.state,self.target,optional=True))
+
+    def test_cleanup_failure_is_recorded_and_no_extra_copy_on_repeat(self):
+        (self.target/'keep.txt').write_bytes(b'locked')
+        original=self.work.shutil.rmtree
+        def fixture(path,*args,**kwargs):
+            if Path(path).name=='previous':raise PermissionError('fixture locked file')
+            return original(path,*args,**kwargs)
+        notes=[]
+        with self.patch.object(self.work.shutil,'rmtree',side_effect=fixture):
+            meta=self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True,stage=notes.append)
+            self.assertEqual(self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True),meta)
+        remaining=Path(meta['replacement_cleanup_pending'])
+        self.assertEqual((remaining/'keep.txt').read_bytes(),b'locked')
+        self.assertEqual((self.target/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[remaining.parent])
+        self.assertTrue(any('Could not finish deleting' in note and str(remaining.parent) in note for note in notes))
+
+    def test_authorized_cleanup_does_not_follow_old_directory_links(self):
+        link=self.target/'linked-live'
+        import os
+        if os.name=='nt':
+            import subprocess
+            subprocess.run(['cmd.exe','/d','/c','mklink','/j',str(link),str(self.live)],
+                           check=True,capture_output=True)
+        else:
+            try:link.symlink_to(self.live,target_is_directory=True)
+            except (NotImplementedError,OSError):self.skipTest('Directory symlinks unavailable on this machine')
+        self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
+        self.assertTrue((self.live/'state').is_dir())
+        self.assertEqual((self.live/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
+
+    def test_interrupted_swap_exposes_existing_copy_and_does_not_create_another(self):
+        from deepthort_local.separate_rebuild import replacement_staging_path
+        (self.target/'keep.txt').write_text('recover me')
+        holding=replacement_staging_path(self.target)
+        holding.mkdir()
+        self.target.rename(holding/'previous')
+        with self.assertRaisesRegex(ValueError,'prior replacement did not finish'):
+            self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
+        self.assertFalse(self.target.exists())
+        self.assertEqual((holding/'previous'/'keep.txt').read_text(),'recover me')
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[holding])
+
+    def test_replacement_cannot_target_live_install(self):
+        with self.assertRaisesRegex(ValueError,'outside the live installation'):
+            self.work.prepare_direct(self.live,self.state,self.live,self.live,replace_existing=True)
+        self.assertEqual((self.live/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
 
     def test_verified_top_level_workspace_is_reused(self):
         meta=self.work.prepare_direct(self.live,self.state,self.live,self.target)
@@ -173,7 +230,7 @@ class CompleteCheckoutTests(unittest.TestCase):
         from deepthort_local.conversation_workflow import ConversationStore
         (self.target/'desktop_app.py').write_bytes(b'older copy')
         conv=ConversationStore(self.state/'conversations.sqlite3')
-        brief=EXACT+'; add a proper Windows installer. I have copied an older version into the destination.'
+        brief=EXACT+'; add a proper Windows installer. I have copied an older version into the destination but feel free to delete it and start fresh.'
         ident=conv.submit('owner-chat',str(self.target),'chat',brief)
         conv.change(ident,'running','fixture',allowed=('pending',))
         ui=SimpleNamespace(conversations=conv,events=queue.Queue(),_quitting=False,
@@ -188,9 +245,9 @@ class CompleteCheckoutTests(unittest.TestCase):
                   if kw.get('name')=='GitHub-self-development-source' else Thread(**kw)),
               self.patch('desktop_app.filedialog.askdirectory',side_effect=AssertionError('no picker')),
               self.patch('desktop_app.messagebox.askyesno',side_effect=AssertionError('no draft approval'))):
-            DeepThorTDesktop._offer_separate_rebuild(ui,brief,str(self.live),str(self.target),request_id=ident)
+            DeepThorTDesktop._offer_separate_rebuild(ui,brief,str(self.live),str(self.target),request_id=ident,replace_existing=True)
             ui._handle_events()
-        expected=str(self.target/'Cobble-Source')
+        expected=str(self.target)
         self.assertIn('Planning request',conv.get(ident)['response'])
         self.assertIn(expected,conv.get(ident)['response'])
         plan=conv.get(ident+1)
@@ -199,5 +256,7 @@ class CompleteCheckoutTests(unittest.TestCase):
         self.assertEqual(plan['state'],'pending')
         self.assertTrue(plan['prompt'].startswith(brief+'\n'))
         ui.project_queue.sync.assert_called_once_with([(expected,'source-chat')])
-        self.assertEqual((self.target/'desktop_app.py').read_bytes(),b'older copy')
+        self.assertNotIn('Cleanup could not finish',conv.get(ident)['response'])
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
+        self.assertEqual((self.target/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
         self.assertEqual((self.live/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])

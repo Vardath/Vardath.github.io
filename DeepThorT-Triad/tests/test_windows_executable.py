@@ -33,7 +33,7 @@ class WindowsBuildTests(unittest.TestCase):
         for name,blob in rows.items():(self.live/name).write_bytes(blob)
         pins={n:{'size':len(raw),'git_sha':checkout.git_blob(raw)} for n,raw in rows.items()}
         with patch.object(checkout,'source_tree',return_value=('a'*40,'b'*40,pins)):
-            return Path(checkout.prepare_direct(self.live,self.state,self.live,self.project)['workspace'])
+            return Path(checkout.prepare_direct(self.live,self.state,self.live,self.project,replace_existing=True)['workspace'])
 
     def test_natural_commands_use_only_local_exact_named_files(self):
         self.assertEqual(exe.request('Please compile src/main.cs into a Windows executable bin/my-app.exe.'),
@@ -76,15 +76,19 @@ class WindowsBuildTests(unittest.TestCase):
         self.assertFalse(exe._pe_x64(raw))
         self.assertFalse(exe._pe_x64(PROGRAM))
 
-    def test_launcher_uses_verified_child_and_does_not_change_parent_copy(self):
+    def test_launcher_uses_verified_exact_destination_and_preserves_live_install(self):
         target=self.checkout()
         self.assertEqual(exe.rebuild_project(self.live,self.state,self.project),target)
         with patch.object(exe,'_compile',return_value=b'compiled fixture') as compiler:
             result=exe.build(target,None,'Cobble.exe',live=self.live,state=self.state)
         self.assertEqual(compiler.call_args.args[0],exe.LAUNCHER_SOURCE)
         self.assertTrue(result['launcher'])
-        self.assertFalse((self.project/'Cobble.exe').exists())
-        self.assertEqual(self.src.read_bytes(),PROGRAM)
+        self.assertEqual(target,self.project)
+        self.assertEqual((self.project/'Cobble.exe').read_bytes(),b'compiled fixture')
+        self.assertFalse(self.src.exists())
+        self.assertFalse((self.live/'Cobble.exe').exists())
+        self.assertEqual((self.live/'desktop_app.py').read_bytes(),b'# fixture\n')
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
 
     def test_composer_dispatches_compiler_without_asking_for_a_draft(self):
         from desktop_app import DeepThorTDesktop
@@ -143,7 +147,8 @@ class WindowsBuildTests(unittest.TestCase):
             out=setup.build(self.live,self.state,self.project)
         self.assertEqual((target/setup.OUTPUT).read_bytes(),b'installer fixture')
         self.assertFalse(out['installed'])
-        self.assertFalse((self.project/setup.OUTPUT).exists())
+        self.assertFalse((self.live/setup.OUTPUT).exists())
+        self.assertEqual(target,self.project)
 
     def test_untrusted_setup_directives_cannot_come_from_payload_paths(self):
         from deepthort_local import windows_installer as setup

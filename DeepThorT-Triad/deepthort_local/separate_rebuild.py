@@ -1,4 +1,6 @@
 """Recognize a local installed-app audit with an explicit separate destination."""
+from hashlib import sha256
+import os
 from pathlib import Path,PureWindowsPath
 import re
 
@@ -43,3 +45,9 @@ def destination(root,source,target,*,linked,allow_occupied=False):
     if not allow_occupied and target.is_dir() and any(target.iterdir()):
         raise ValueError('The destination must be new or empty, outside the live installation')
     return target
+
+def replacement_staging_path(workspace):
+    """One temporary holding directory per destination, never one per run."""
+    workspace=Path(workspace)
+    identity=sha256(os.fsencode(os.path.normcase(str(workspace)))).hexdigest()[:24]
+    return workspace.parent/('.cobble-replace-'+identity)

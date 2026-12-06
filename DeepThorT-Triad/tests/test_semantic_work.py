@@ -95,6 +95,44 @@ class SemanticWorkTests(unittest.TestCase):
             ui._offer_separate_rebuild.assert_called_once_with(BRIEF,ROOT,PROJECT,request_id=ident)
             ui._conversation_reply.assert_not_called()
 
+    def test_destination_replacement_requires_owner_permission_not_model(self):
+        brief=(r"Examine D:\Cobble and rebuild it in D:\CobbleUpgraded using the newer source. "
+               "I have copied the last version of Cobble to the CobbleUpgraded folder so you have "
+               "something to work with but feel free to delete it and start fresh, Cobble is newer.")
+        target=r'D:\CobbleUpgraded'
+        # The later informational clause is in the real owner's wording.
+        for replacement in (brief,brief.replace('and start fresh','if you are not going to use it'),
+                            brief.split('. I have')[0]+'. You may delete the old copy.'):
+            with self.subTest(brief=replacement):
+                scoped=work.scope(replacement,ROOT,target)
+                self.assertTrue(work.permits_destination_replacement(replacement,scoped,target))
+                self.assertFalse(work.permits_destination_replacement(replacement+' Never delete the old copy.',scoped,target))
+        for unchanged in (BRIEF,brief.split('. I have')[0]+'. Start fresh.',brief.split('. I have')[0]+'. Replace the old copy.',
+                          brief.split('. I have')[0]+'. Do not delete the old copy.',
+                          brief+r' Compare the contents of D:\OtherCopy.'):
+            ctx=work.scope(unchanged,ROOT,target)
+            self.assertFalse(work.permits_destination_replacement(unchanged,ctx,target))
+
+    def test_replacement_permission_is_forwarded_from_saved_owner_request(self):
+        from desktop_app import DeepThorTDesktop
+        brief=BRIEF+' You may delete the old copy.'
+        with tempfile.TemporaryDirectory() as folder:
+            store=ConversationStore(Path(folder)/'conversations.sqlite3')
+            ident=store.submit('chat','(general)','chat',brief,semantic_owner=True)
+            store.change(ident,'running','routing')
+            ui=SimpleNamespace(conversations=store,events=queue.Queue(),active_conversation=ident,
+                planner_client=SimpleNamespace(chat_as=Mock(return_value=json.dumps(
+                    {'kind':'rebuild_copy','destination':PROJECT}))),
+                _project_work_is_enabled=lambda:True,_queue_view=lambda:SimpleNamespace(allowed=lambda r:True),
+                _offer_separate_rebuild=Mock(),_render_reply_notice=Mock())
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',Path(folder)):
+                self.assertTrue(DeepThorTDesktop._route_owner_work(ui,store.get(ident),lambda:False))
+                self.assertEqual(ui.events.get()[0],'conversation_stage')
+                kind,*args=ui.events.get()
+                self.assertEqual(kind,'semantic_work_ready')
+                DeepThorTDesktop._finish_semantic_work(ui,*args)
+            ui._offer_separate_rebuild.assert_called_once_with(brief,ROOT,PROJECT,request_id=ident,replace_existing=True)
+
     def test_model_chat_does_not_dispatch_a_job(self):
         from desktop_app import DeepThorTDesktop
         with tempfile.TemporaryDirectory() as folder:

@@ -4195,11 +4195,34 @@ class DeepThorTDesktop(tk.Tk):
         active=self.jobs.get(self.active_job) if self.active_job is not None else None
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         if kind=='status':
-            if active:reply=f'Working on job #{active["id"]}: {active["detail"]}'
+            if active:
+                reply=f'Job #{active["id"]} ({active["state"]}): {active["detail"]}'
+                if active['mode']=='build':
+                    steps=self.jobs.steps(active['id'])
+                    saved=sum(s['state']=='saved' for s in steps)
+                    current=next((s for s in steps if s['state']!='saved'),None)
+                    reply+=f' {saved}/{len(steps)} planned files saved.'
+                    if current:reply+=f' Next unsaved file: {current["path"]}.'
+                    reply+=' File saves are not runtime verification.'
             elif planning:reply=f'Working on request #{planning["id"]}: {planning["detail"]}'
             elif getattr(self,'_github_self_update_pending',False):reply='Preparing the separate source workspace.'
             else:reply='No build or plan is active.'+(' Work queue is paused.' if self.queue_paused else '')
             self._direct_chat_notice(prompt,reply)
+            return True
+        if kind=='open':
+            job=self.jobs.get(arg)
+            if not job or job['mode'] in ('chat','plan','edit') or not Path(job['project']).is_dir():
+                self._direct_chat_notice(prompt,f'No available Work queue record for job #{arg}.')
+                return True
+            self._direct_chat_notice(prompt,f'Opening job #{arg} in {job["project"]}.')
+            if job['project']!=self._project_key():self._set_project(Path(job['project']))
+            self.job_filter.set('All states');self.job_query.set('')
+            self._refresh_jobs()
+            self.tabs.select(1)
+            ident=str(arg)
+            if self.job_tree.exists(ident):
+                self.job_tree.selection_set(ident);self.job_tree.see(ident)
+                self._job_selected()
             return True
         if kind=='stop':
             job=self.jobs.get(arg) if arg is not None else active
@@ -4457,7 +4480,7 @@ class DeepThorTDesktop(tk.Tk):
                 focus=focus,job_id=job_id,budget=budget,cancelled=cancelled,recipient='janus')
         return ''
 
-    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None,complete_memory_context=False):
+    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None,complete_memory_context=False,plan_context=''):
         from deepthort_local.specification_guard import inspect_proposal, SpecificationRejected
         from deepthort_local.reasoning_council import ReasoningCouncil
         advisor=self._planning_council_client()
@@ -4506,7 +4529,7 @@ class DeepThorTDesktop(tk.Tk):
             review=inspect_proposal(council,
                 advisor or self.client,original=original,project=project,session=session,
                 focus=focus,proposal=proposal,section=section,kind=kind,cancelled=cancelled,stage=stage,amendments=amendments,memory=memory,supervision=supervision,
-                memory_use=assess_memory_use if chat else None)
+                memory_use=assess_memory_use if chat else None,plan_context=plan_context)
             if memory_job:
                 self.jobs.remember(memory_job['id'],'sentinel',focus,review['original_sha'],review['evidence_sha'],
                     ('Accepted as advice; runtime untested: ' if review['accepted'] else 'Rejected: ')+review['reason'])
@@ -5574,14 +5597,21 @@ class DeepThorTDesktop(tk.Tk):
                 if request['mode']=='draft_plan' and not large_spec:
                     from deepthort_local.queued_prompt_preparation import advice as queued_advice
                     prompt+=queued_advice(self.conversations.path,request,budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
+                road_context=''
                 def review_plan(proposed,section=''):
+                    if road_context:
+                        from deepthort_local.direct_chat_work import preflight
+                        try:preflight(request['project'],proposed)
+                        except (OSError,ValueError) as error:
+                            raise PlanError('The direct source plan contains protected paths; use an existing reviewed native tool for packaging or launch scripts: '+str(error)) from error
                     for item in proposed:
                         intent=json.dumps(item,ensure_ascii=False)
                         intent_focus=item['path']+': '+item['description']
                         receipt=self._sentinel_alignment(original,request['project'],session,
                             intent_focus,intent,section=section,
                             stage=lambda message:self.events.put(('conversation_stage',ident,message)),
-                            cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'])
+                            cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
+                            plan_context=road_context)
                         if not cancelled():
                             from deepthort_local.supervision_policy import record as record_intent
                             try:record_intent(STATE/'reasoning-council-v50.sqlite3',request,original,intent,intent_focus,
@@ -5628,12 +5658,39 @@ class DeepThorTDesktop(tk.Tk):
                                cancelled=cancelled,stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                     return answer, _
                 def run_ordinary():
-                    nonlocal prompt,retryable_inference
+                    nonlocal prompt,retryable_inference,road_context
                     retryable_inference=request['mode']=='draft_plan'
                     if request['mode']=='draft_plan':
                         from deepthort_local.conversation_memory import advice as conversation_advice
                         prompt+=conversation_advice(self.jobs.path,request,
                             budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
+                    final_reviewer=None
+                    if direct_source and DeepThorTDesktop._registered_rebuild(self,request):
+                        from deepthort_local import sentinel_rebuild_plan
+                        def stage_guardian(message):
+                            self.events.put(('conversation_stage',ident,message))
+                        def ask_guardian(role,session_id,packet,tokens):
+                            return self.planner_client.chat_as(role,session_id,packet,max_tokens=tokens)
+                        def verify_guardian(proposal,focus):
+                            return self._sentinel_alignment(original,request['project'],session,focus,proposal,
+                                kind='roadmap',stage=stage_guardian,cancelled=cancelled,amendments=amendments,
+                                memory_chat=request['chat_id'])
+                        road=sentinel_rebuild_plan.create(STATE,request,ask_guardian,verify_guardian,
+                            evidence=capability_evidence,cancelled=cancelled,stage=stage_guardian)
+                        road_context=sentinel_rebuild_plan.context(road)
+                        directive=('\nPlan the complete ordered SOURCE changes across the roadmap, not merely investigation. '
+                                   'List exact editable implementation files. Do not list generated binaries, protected paths, or launch scripts. '
+                                   'Packaging and runtime verification are distinct pending work.')
+                        if len(prompt)+len(road_context)+len(directive)>MAX_INFERENCE_PROMPT:
+                            raise PlanError('The exact owner brief and saved Sentinel roadmap exceed the source planner budget')
+                        prompt+=road_context+directive
+                        def final_reviewer(files):
+                            proposal=sentinel_rebuild_plan.file_plan_evidence(files,
+                                budget=min(2100,6800-len(original)-len(road_context)))
+                            self._sentinel_alignment(original,request['project'],session,
+                                'Check all ordered source changes against the full JANUS roadmap',proposal,
+                                kind='file_plan',stage=stage_guardian,cancelled=cancelled,amendments=amendments,
+                                memory_chat=request['chat_id'],plan_context=road_context)
                     answer, _ = generate_model_plan(
                         self.planner_client, session, original, request['project'], prompt,
                         x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
@@ -5642,7 +5699,7 @@ class DeepThorTDesktop(tk.Tk):
                         cancelled=cancelled,continuation=self.plan_continuations,
                         chat_id=request['chat_id'], checkpoint=checkpoint,
                         reviewer=review_plan if request['mode']=='draft_plan' else None,
-                        allow_indexed=request['mode']=='draft_plan' and not paths and not pictures)
+                        final_reviewer=final_reviewer,allow_indexed=request['mode']=='draft_plan' and not paths and not pictures)
                     record(STATE,'desktop','model_plan_validated',request_id=ident,
                            model_authored=True,files=len(_),prewritten_fallback=False)
                     return answer, _
@@ -5797,7 +5854,7 @@ class DeepThorTDesktop(tk.Tk):
         return True
 
     def _finish_semantic_work(self,ident,kind,target):
-        from deepthort_local.semantic_work import scope
+        from deepthort_local.semantic_work import scope,permits_destination_replacement
         request=self.conversations.get(ident)
         if (not request or request['state']!='running' or self.active_conversation!=ident
                 or not self.conversations.semantic_owner(request)):return
@@ -5815,7 +5872,9 @@ class DeepThorTDesktop(tk.Tk):
             return self._conversation_reply(ident,reply)
         if kind=='rebuild_copy' and context.source and target in context.destinations:
             self.active_conversation=None;self.reply_stage=''
-            self._offer_separate_rebuild(request['prompt'],context.source,target,request_id=ident)
+            replacement=permits_destination_replacement(request['prompt'],context,target)
+            options={'replace_existing':True} if replacement else {}
+            self._offer_separate_rebuild(request['prompt'],context.source,target,request_id=ident,**options)
             self._render_reply_notice()
             return
         if kind=='new_local_app' and context.allow_fresh and target is None:
@@ -5873,6 +5932,13 @@ class DeepThorTDesktop(tk.Tk):
                             self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
                         else:
                             outcome=f'CHAT WORK QUEUED — source job #{jobid}.'
+                            if DeepThorTDesktop._registered_rebuild(self,req):
+                                outcome+=f' Say Open job {jobid} to inspect or control it. Testing and packaging are not yet verified.'
+                                from deepthort_local.direct_chat_work import publish_origin_job
+                                try:
+                                    if publish_origin_job(self.conversations,req,jobid):self._reload_chat()
+                                except (ValueError,OSError,__import__('sqlite3').Error) as error:
+                                    self._log('Rebuild chat link unavailable: '+str(error)[:160])
                             self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
                     else:
                         outcome=f'DRAFT PLAN #{draft_id} READY — review and explicitly approve before any job runs.'
@@ -5895,10 +5961,18 @@ class DeepThorTDesktop(tk.Tk):
         self._render_reply_notice()
         self.status.set(outcome)
 
+    def _registered_rebuild(self,request):
+        from deepthort_local.github_self_workspace import lookup
+        try:return lookup(ROOT,STATE,request['project'],optional=True) is not None
+        except (OSError,ValueError,KeyError,TypeError):return False
+
     def _commit_direct_source(self,req,draft_id,steps):
         from deepthort_local.direct_chat_work import preflight
         if not self.conversations.direct_source(req) or not self._project_work_is_enabled():
             raise ValueError('The original chat scope is no longer active')
+        if DeepThorTDesktop._registered_rebuild(self,req):
+            from deepthort_local import sentinel_rebuild_plan
+            sentinel_rebuild_plan.load(STATE,req)
         preflight(req['project'],steps)
         jobid=self.jobs.submit_approved_build(req['project'],req['chat_id'],req['prompt'],steps,
                                               approval_key=f'draft:{draft_id}')
@@ -6042,6 +6116,9 @@ class DeepThorTDesktop(tk.Tk):
             pending=sum(r['state'] in ('pending','running','waiting_sources') for r in prompt_rows(self.conversations.path,project))
             summary+=f'   |   Independent prompts: {pending}'
         except Exception:pass
+        active=self.jobs.get(self.active_job) if self.active_job is not None else None
+        if active and active['project']!=project:
+            summary+=f'   |   Job #{active["id"]} is active in {active["project"]}. In Chats, say Open job {active["id"]}.'
         self.queue_summary.set(('PAUSED  |  ' if self.queue_paused else 'ACTIVE  |  ')+summary)
     def _selected_job(self):
         x=self.job_tree.selection()
@@ -7589,6 +7666,7 @@ class DeepThorTDesktop(tk.Tk):
         self._project_queue_rows()
         view=self._queue_view()
         self._interactive_chat_tick(view)
+        if getattr(self,'_rebuild_replacement_pending',False):return
         self._creative_lane_tick()
         self._queued_prompt_preparation_tick(time.monotonic())
         if self.__dict__.get('_native_draft_busy'):return
@@ -7994,6 +8072,10 @@ class DeepThorTDesktop(tk.Tk):
                     from deepthort_local.behavior_tests import test_kind,validate as validate_behavior_test,guidance as test_guidance
                     behavior_test=bool(test_kind(step['path']))
                     from deepthort_local.supervision_policy import review_depth,prior_plan
+                    saved_roadmap=''
+                    if direct_source_job and DeepThorTDesktop._registered_rebuild(self,req):
+                        from deepthort_local import sentinel_rebuild_plan
+                        saved_roadmap=sentinel_rebuild_plan.context(sentinel_rebuild_plan.load(STATE,req))
                     policy=review_depth(contract,amendments,corrective=retry_requested,
                         prior_attempt=self.project_assignments.prior_attempt(assignment),advice=production_context(600)) if assignment else None
                     def guard(proposal,kind):
@@ -8004,7 +8086,7 @@ class DeepThorTDesktop(tk.Tk):
                         # Deliver the very same fresh snapshot used to decide
                         # whether exact earlier intention review is reusable.
                         fresh=production_context(600,recipient='sentinel')
-                        if assignment and kind=='plan' and not stopped_memory() and policy['depth']=='ordinary':
+                        if assignment and kind=='plan' and not saved_roadmap and not stopped_memory() and policy['depth']=='ordinary':
                             if not fresh:
                                 receipt=prior_plan(STATE/'reasoning-council-v50.sqlite3',self.jobs.path,
                                     self.jobs.get(jobid),contract,original,proposal,focus,policy)
@@ -8016,7 +8098,7 @@ class DeepThorTDesktop(tk.Tk):
                             receipt=self._sentinel_alignment(original,project,f'build-{jobid}',focus,proposal,
                                 kind=kind,stage=lambda message:self.events.put(('log',message)),
                                 cancelled=stopped_memory,amendments=amendments,memory_job=j,memory_override=fresh,
-                                supervision=policy,complete_memory_context=True)
+                                supervision=policy,complete_memory_context=True,plan_context=saved_roadmap)
                         if stopped_memory():raise PlanError('Supervision scope stopped or superseded')
                         if assignment:self.project_assignments.review(assignment,kind,proposal,receipt)
                         return receipt
@@ -8174,10 +8256,13 @@ class DeepThorTDesktop(tk.Tk):
                     try:
                         answer=generate_reviewed(production_client,f'build-{jobid}-step-{step["id"]}',
                             request,review_candidate,
-                            max_chars=context_limit,transform=transform,
-                            cancelled=lambda:self._quitting or self.active_job!=jobid,
+                            max_chars=context_limit,transform=transform,attempts=2 if rebuild_audit else None,
+                            cancelled=stopped_memory,
                             stage=lambda message:self.events.put(('log',message)))
                     except SpecificationRejected as error:
+                        if rebuild_audit:
+                            raise PlanError('The pinned-source audit did not pass review after correction. '
+                                            'No audit was saved. Last finding: '+str(error)[:500]) from error
                         from deepthort_local.technical_research import research_recovery
                         from deepthort_local.reasoning_council import ReasoningCouncil
                         from deepthort_local.project_authority import _sha
@@ -11258,14 +11343,14 @@ class DeepThorTDesktop(tk.Tk):
     def _queue_direct_source(self,prompt,workspace):
         project=str(Path(workspace).resolve(strict=True))
         chat=self.chats.create(project,'Chat source work')
-        brief=prompt+'\n\nWork only in this project folder. Plan the first bounded source pass with exact editable files. Preserve the original requirements; do not publish, install or run generated programs. The live installation is read-only.'
+        brief=prompt+'\n\nWork only in this project folder. Plan exact editable source files in dependency order. Preserve the original requirements; do not publish, install or run generated programs. The live installation is read-only.'
         ident=self.conversations.submit(chat,project,'draft_plan',brief,independent=True,direct_source=True)
         self.project_queue.sync([(project,chat)])
         if not self.node_ready and not self.node_loading and not self.installing:self._auto_start_if_installed()
         self._refresh_jobs()
         return ident
 
-    def _offer_separate_rebuild(self,prompt,source,target,*,request_id=None):
+    def _offer_separate_rebuild(self,prompt,source,target,*,request_id=None,replace_existing=False):
         from deepthort_local import github_self_workspace
         from deepthort_local.separate_rebuild import destination
         def acknowledge(response):
@@ -11280,15 +11365,21 @@ class DeepThorTDesktop(tk.Tk):
             chosen=destination(ROOT,source,target,linked=github_self_workspace.linked,allow_occupied=True)
             if getattr(self,'_github_self_update_pending',False):
                 raise ValueError('A separate source checkout is already running')
+            if replace_existing and getattr(self,'active_job',None) is not None:
+                raise ValueError('Finish or stop the active build before replacing a source workspace')
         except (OSError,ValueError) as exc:
             acknowledge('Separate rebuild could not start: '+str(exc))
             return
-        ident=acknowledge('Preparing the rebuild under '+str(chosen)+
-            '. Existing files and the live installation stay intact. Source planning starts automatically once the workspace is ready.')
-        record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen))
-        self._run_github_self_update(brief=prompt,workspace=(source,str(chosen)),direct_request=ident)
+        preservation=('An old copy that is not used will be deleted after the verified replacement is in place.'
+                      if replace_existing else 'No existing files will be replaced.')
+        ident=acknowledge('Preparing the rebuild in '+str(chosen)+'. '+preservation+
+            ' The live installation stays intact. Source planning starts once the workspace is ready.')
+        record(STATE,'desktop','separate_rebuild_preparation',request_id=ident,target=str(chosen),
+               replacement_authorized=replace_existing)
+        options={'replace_existing':True} if replace_existing else {}
+        self._run_github_self_update(brief=prompt,workspace=(source,str(chosen)),direct_request=ident,**options)
 
-    def _run_github_self_update(self,brief='',*,workspace=None,direct_request=None):
+    def _run_github_self_update(self,brief='',*,workspace=None,direct_request=None,replace_existing=False):
         from deepthort_local import github_self_workspace
         if workspace is None and brief and self.project and not self.attachments:
             try:github_self_workspace.lookup(ROOT,STATE,self._project_key())
@@ -11306,15 +11397,16 @@ class DeepThorTDesktop(tk.Tk):
         chosen=workspace[1] if workspace else filedialog.askdirectory(parent=self,title='Choose an empty folder for the complete GitHub source')
         if not chosen:return
         self._github_self_update_pending=True
+        self._rebuild_replacement_pending=bool(replace_existing)
         prior=self._project_key()
         def work():
             try:
                 options={'stage':lambda text:self.events.put(('log',text)),'cancelled':lambda:self._quitting}
                 if workspace:
-                    result=github_self_workspace.prepare_direct(ROOT,STATE,*workspace,**options)
+                    result=github_self_workspace.prepare_direct(ROOT,STATE,*workspace,replace_existing=replace_existing,**options)
                 else:
                     result=github_self_workspace.prepare(ROOT,STATE,chosen,**options)
-                self.events.put(('direct_source_ready',direct_request,result['workspace'],brief) if direct_request else ('github_self_update_ready',result,prior,brief))
+                self.events.put(('direct_source_ready',direct_request,result['workspace'],brief,result.get('replacement_cleanup_pending')) if direct_request else ('github_self_update_ready',result,prior,brief))
             except Exception as exc:
                 self.events.put(('direct_source_error',direct_request,str(exc)) if direct_request else ('github_self_update_error',str(exc)))
         threading.Thread(target=work,name='GitHub-self-development-source',daemon=True).start()
@@ -11888,12 +11980,19 @@ class DeepThorTDesktop(tk.Tk):
                 self._invoke_chat_action(action,req['prompt'],request_id=ident,prepared=prepared)
             elif kind in ('direct_source_ready','direct_source_error'):
                 self._github_self_update_pending=False
+                self._rebuild_replacement_pending=False
                 original_id=event[1]
                 try:
                     if kind=='direct_source_error':raise ValueError(event[2])
                     if not self._project_work_is_enabled():raise ValueError('Unattended project work was disabled during checkout')
                     ident=self._queue_direct_source(event[3],event[2])
+                    from deepthort_local.direct_chat_work import link_origin
+                    try:link_origin(self.conversations,original_id,ident)
+                    except (ValueError,OSError,__import__('sqlite3').Error) as error:
+                        self._log('Rebuild chat link unavailable: '+str(error)[:160])
                     summary=f'Source ready in {event[2]}. Planning request #{ident} queued automatically; the running installation is unchanged.'
+                    if len(event)>4 and event[4]:
+                        summary+=f' Cleanup could not finish. Check the remaining staging folder: {Path(event[4]).parent}.'
                 except (OSError,ValueError) as error:
                     summary='Local rebuild could not continue: '+str(error)
                 self.conversations.change(original_id,'responded','Separate workspace result',response=summary,allowed=('responded',))
