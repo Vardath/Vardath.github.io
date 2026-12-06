@@ -51,6 +51,29 @@ class GuardianPlanTest(unittest.TestCase):
         self.assertIn('Verify the Windows installer',json.dumps(wrote))
         self.assertIn('Package the upgraded source',guardian.context(wrote))
 
+    def test_live_failure_shape_is_retried_without_accepting_prose_or_template(self):
+        first = json.dumps({'milestones':[{'requirement':self.original,
+            'deliverable':'concrete outcome','verify':'observable completion check'}]})
+        first += '\n\n**Milestones:**\n\n1. Source inspection\n2. Build the installer.'
+        corrected = '\n'.join(' | '.join(row[k] for k in ('requirement','deliverable','verify'))
+            for row in self.plan['milestones'])
+        ask=Mock(side_effect=['Inspect, then implement and verify',first,corrected])
+        review=Mock(side_effect=self.review)
+        self.assertEqual(guardian.create(self.state,self.request,ask,review),self.plan)
+        review.assert_called_once()
+        self.assertIn('invalid or extra text',ask.call_args.args[2])
+        self.assertIn('No heading, numbering, JSON, Markdown or notes',ask.call_args.args[2])
+        self.assertEqual(guardian.load(self.state,self.request),self.plan)
+        stored=json.loads(next((self.state/'sentinel-rebuild-plans').glob('*.json')).read_text('utf-8'))
+        self.assertEqual(stored['janus_proposal'],corrected)
+
+    def test_compact_roadmap_does_not_admit_non_owner_quotes_or_prose(self):
+        good='Inspect the source | Write an audit | Cite source'
+        with self.assertRaisesRegex(PlanError,'not in the exact owner brief'):
+            guardian._parse(good+'\nInvented brief | Build package | Run test',self.original)
+        with self.assertRaisesRegex(PlanError,'three pipe-delimited'):
+            guardian._parse(good+'\nNotes: the work is finished.',self.original)
+
     def test_one_file_cannot_masquerade_as_full_roadmap(self):
         self.plan['milestones']=self.plan['milestones'][:1]
         with self.assertRaisesRegex(PlanError,'No source job was queued'):
