@@ -32,7 +32,7 @@ class InteractiveChatTests(unittest.TestCase):
 
     def test_overnight_status_questions_use_saved_counts_without_model(self):
         from desktop_app import DeepThorTDesktop
-        for question in ('How goes it?', 'Progress report?'):
+        for question in ('How goes it?', 'Progress report?', 'is the job running? has it run? what is going on?'):
             job={'id':2,'state':'running','mode':'build','detail':'Processing source'}
             jobs=SimpleNamespace(get=lambda ident:job,steps=lambda ident:[
                 {'path':'audit.txt','state':'saved'},{'path':'desktop_app.py','state':'planned'}])
@@ -42,6 +42,16 @@ class InteractiveChatTests(unittest.TestCase):
             self.assertIn('1/2 planned files saved',result)
             self.assertIn('Next unsaved file: desktop_app.py',result)
             self.assertNotIn('minutes',result)
+
+    def test_live_status_question_is_answered_before_job_exists(self):
+        from desktop_app import DeepThorTDesktop
+        planning={'id':27,'detail':'JANUS is identifying the requested work and workspace'}
+        ui=SimpleNamespace(active_job=None,active_conversation=27,
+            conversations=SimpleNamespace(get=lambda _:planning),_direct_chat_notice=Mock())
+        question='is the job running? has it run? what is going on?'
+        self.assertTrue(DeepThorTDesktop._chat_work_control(ui,question))
+        ui._direct_chat_notice.assert_called_once_with(question,'Working on request #27: '+planning['detail'])
+        self.assertEqual(command('is the job running? can you make it blue?'),(None,None))
 
     def test_spare_worker_replies_without_touching_primary_build(self):
         from desktop_app import DeepThorTDesktop

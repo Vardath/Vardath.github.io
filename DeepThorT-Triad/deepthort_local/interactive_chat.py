@@ -9,6 +9,9 @@ COMMANDS={
     'how is the build going':'status','what is the build status':'status',
     'how goes it':'status','progress report':'status','how is it going':'status',
     'what is the progress':'status','how far along are you':'status',
+    'is the job running':'status',
+    'has the build started':'status','is the build done':'status',
+    'did the build finish':'status','what happened to the job':'status',
 }
 def command(text):
     raw=text.strip()
@@ -18,6 +21,10 @@ def command(text):
     match=re.fullmatch(r'(stop|cancel|open|show) job ([1-9][0-9]*)',norm)
     if match and len(match[2])<=12:
         return ('open' if match[1] in ('open','show') else 'stop'),int(match[2])
+    clauses=[normalized(part) for part in re.split(r'[?;]+',raw) if normalized(part)]
+    if clauses and COMMANDS.get(clauses[0])=='status' and all(
+            COMMANDS.get(part)=='status' or part in ('has it run','what is going on') for part in clauses[1:]):
+        return 'status',None
     return COMMANDS.get(norm),None
 
 def available_role(health,expected_pid,*,planning=False):
