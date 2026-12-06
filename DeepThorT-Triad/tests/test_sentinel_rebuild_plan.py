@@ -85,6 +85,39 @@ class GuardianPlanTest(unittest.TestCase):
             guardian.create(self.state,self.request,self.ask,lambda *_:dict(accepted=True,verified=False))
         self.assertIsNone(guardian.load(self.state,self.request,optional=True))
 
+    def test_five_rejections_terminate_with_last_reason_and_no_plan(self):
+        notes=[]
+        checks=[]
+        def reject(proposal,focus):
+            checks.append(proposal)
+            raise PlanError(f'Sentinel rejected candidate {len(checks)}')
+        with self.assertRaisesRegex(guardian.RebuildPlanExhausted,
+                'failed after 5 attempts.*No source job was queued.*candidate 5'):
+            guardian.create(self.state,self.request,self.ask,reject,stage=notes.append)
+        self.assertEqual(len(checks),5)
+        self.assertEqual(sum(role=='janus' for role,_ in self.calls),5)
+        self.assertEqual(sum('did not pass. Retrying:' in n for n in notes),4)
+        for count,(_,prompt) in enumerate(self.calls[2:],start=1):
+            self.assertIn(f'Sentinel rejected candidate {count}',prompt)
+            self.assertIn(self.original,prompt)
+        self.assertIsNone(guardian.load(self.state,self.request,optional=True))
+
+    def test_acceptance_on_fifth_attempt_persists_and_stops(self):
+        outcomes=[PlanError('Concrete blocker')]*4+[self.review(self.prose,'Full rebuild coverage')]
+        review=Mock(side_effect=outcomes)
+        self.assertEqual(guardian.create(self.state,self.request,self.ask,review),{'narrative':self.prose})
+        self.assertEqual(review.call_count,5)
+
+    def test_cancel_during_rejection_does_not_report_five_failures(self):
+        stop=[]
+        def reject(*_):
+            stop.append(True)
+            raise PlanError('Unacceptable')
+        with self.assertRaisesRegex(PlanError,'planning stopped'):
+            guardian.create(self.state,self.request,self.ask,reject,cancelled=lambda:bool(stop))
+        self.assertEqual(sum(role=='janus' for role,_ in self.calls),1)
+        self.assertIsNone(guardian.load(self.state,self.request,optional=True))
+
     def test_whole_plan_review_requires_a_verdict_with_reason(self):
         council=Mock()
         spec=dict(original=self.original,project=self.request['project'],session='roadmap',

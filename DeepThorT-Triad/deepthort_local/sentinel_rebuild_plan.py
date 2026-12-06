@@ -9,6 +9,15 @@ from .self_installation import atomic_bytes
 from .structured_source import strict_json
 
 MAX_BRIEF=4500
+MAX_REBUILD_ATTEMPTS=5
+
+
+class RebuildPlanExhausted(PlanError):
+    def __init__(self,reason,phase='rebuild plan'):
+        super().__init__(
+            f'The {phase} failed after {MAX_REBUILD_ATTEMPTS} attempts. '
+            f'No source job was queued. Last blocker: {" ".join(str(reason).split())[:260]}')
+
 
 
 def _identity(request):
@@ -127,9 +136,9 @@ def create(state,request,ask,review,*,evidence='',cancelled=lambda:False,stage=l
         'Identify missing evidence; do not invent any paths or completed work.'+exact+observed,240)
     advice=advice.strip()[:450] if isinstance(advice,str) else ''
     feedback=''
-    for attempt in range(2):
+    for attempt in range(MAX_REBUILD_ATTEMPTS):
         if cancelled():raise PlanError('Sentinel planning stopped')
-        stage('JANUS is drafting the full rebuild roadmap for Sentinel to verify and retain')
+        stage(f'Rebuild plan attempt {attempt+1}/{MAX_REBUILD_ATTEMPTS}: JANUS is drafting the plan')
         packet=(
             'JANUS, write your own short plain-language plan for this rebuild. Explain what you would '
             'inspect first, what you would change for each requested outcome, and how you would test '
@@ -142,13 +151,17 @@ def create(state,request,ask,review,*,evidence='',cancelled=lambda:False,stage=l
         try:
             plan=_narrative(answer,original)
             proposal=plan['narrative']
-            stage('Sentinel is checking the entire JANUS plan against the original brief')
+            stage(f'Rebuild plan attempt {attempt+1}/{MAX_REBUILD_ATTEMPTS}: Sentinel is checking the plan against the original brief')
             receipt=review(proposal,'Full rebuild coverage and dependency order, not one file')
             if (receipt.get('accepted') is not True or receipt.get('verified') is not False
                     or receipt.get('original_sha')!=sha(original) or receipt.get('proposal_sha')!=sha(proposal)):
                 raise PlanError('Missing original-bound whole-plan verdict')
         except (ValueError,TypeError,AttributeError) as error:
+            if cancelled():raise PlanError('Sentinel planning stopped')
+            if attempt+1==MAX_REBUILD_ATTEMPTS:
+                raise RebuildPlanExhausted(error) from error
             feedback='\nCorrection required: '+str(error)[:360]
+            stage(f'Rebuild plan attempt {attempt+1}/{MAX_REBUILD_ATTEMPTS} did not pass. Retrying: '+str(error).splitlines()[0][:150])
             continue
         if cancelled():raise PlanError('Sentinel planning stopped')
         saved={'identity':_identity(request),'original':original,'janus_proposal':answer,'plan':plan,
@@ -163,7 +176,6 @@ def create(state,request,ask,review,*,evidence='',cancelled=lambda:False,stage=l
         intact()
         atomic_bytes(path,_canonical(saved).encode('utf-8'),intact)
         return plan
-    raise PlanError('Sentinel has not saved a complete accepted rebuild roadmap. No source job was queued.'+feedback)
 
 
 def context(plan,budget=1150):

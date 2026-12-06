@@ -91,6 +91,27 @@ class DirectChatWorkTests(unittest.TestCase):
             self.assertIn('named-project',store.get(owner)['response'])
             self.assertFalse(direct.publish_origin_job(store,store.get(work),6))
 
+    def test_exhausted_rebuild_is_saved_in_initiating_chat_even_if_another_chat_is_active(self):
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.sentinel_rebuild_plan import RebuildPlanExhausted
+        with tempfile.TemporaryDirectory() as folder:
+            store=ConversationStore(Path(folder)/'conversation.sqlite')
+            owner=store.submit('original','older-copy','chat','Rebuild here.')
+            store.change(owner,'responded','Separate workspace result',response='Preparing')
+            work=store.submit('separate','named-project','draft_plan','Rebuild here.\n\nScope notes',
+                              independent=True,direct_source=True)
+            direct.link_origin(store,owner,work)
+            store.change(work,'running','Planning')
+            app=SimpleNamespace(conversations=store,active_conversation=900,
+                current_chat='other',_log=Mock(),_reload_chat=Mock())
+            message=str(RebuildPlanExhausted('Missing installer verification'))
+            DeepThorTDesktop._conversation_error(app,work,message,rebuild_exhausted=True)
+            self.assertEqual(store.get(work)['state'],'failed')
+            self.assertEqual(store.get(owner)['response'],message)
+            self.assertIn('No source job was queued',message)
+            self.assertEqual(app.active_conversation,900)
+            self.assertFalse(direct.publish_origin_job(store,store.get(work),8))
+
     def test_pinned_rebuild_audit_retries_false_packaging_blocker(self):
         from deepthort_local import github_self_workspace as checkout
         from deepthort_local.project_assignments import ProjectRoleClient

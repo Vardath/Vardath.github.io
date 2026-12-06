@@ -13,6 +13,15 @@ from .workspace import safe_target
 class PlanError(ValueError):
     pass
 
+class PlanAttemptsExhausted(PlanError):
+    def __init__(self,attempts,reason):
+        self.reason=reason
+        super().__init__(
+            f'Local model could not produce a validated plan after {attempts} attempts. '
+            f'Last problem: {reason[:650]}. No substitute plan was created; '
+            'the original request remains available for retry.')
+
+
 class RevisionContextTooLarge(PlanError):
     """The exact source plus mandatory correction context cannot fit."""
 
@@ -779,10 +788,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
             if allow_indexed:
                 raise IndexedPlanRequired(all_steps.values()) from None
             raise
-    raise PlanError(
-        f'Local model could not produce a validated plan after {max_rounds} attempts. '
-        f'Last problem: {failures[-1][:650]}. No substitute plan was created; '
-        'the original request remains available for retry.')
+    raise PlanAttemptsExhausted(max_rounds,failures[-1])
 
 
 def budgeted_file_step_prompt(user_request: str, path: str, description: str,
