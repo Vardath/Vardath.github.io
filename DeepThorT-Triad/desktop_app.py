@@ -11288,7 +11288,7 @@ class DeepThorTDesktop(tk.Tk):
         except (OSError,ValueError) as exc:
             acknowledge('Separate rebuild could not start: '+str(exc))
             return
-        preservation=('An old copy at that destination will be moved aside only after the new source is verified.'
+        preservation=('An old copy that is not used will be deleted after the verified replacement is in place.'
                       if replace_existing else 'No existing files will be replaced.')
         ident=acknowledge('Preparing the rebuild in '+str(chosen)+'. '+preservation+
             ' The live installation stays intact. Source planning starts once the workspace is ready.')
@@ -11324,7 +11324,7 @@ class DeepThorTDesktop(tk.Tk):
                     result=github_self_workspace.prepare_direct(ROOT,STATE,*workspace,replace_existing=replace_existing,**options)
                 else:
                     result=github_self_workspace.prepare(ROOT,STATE,chosen,**options)
-                self.events.put(('direct_source_ready',direct_request,result['workspace'],brief,result.get('previous_workspace')) if direct_request else ('github_self_update_ready',result,prior,brief))
+                self.events.put(('direct_source_ready',direct_request,result['workspace'],brief,result.get('replacement_cleanup_pending')) if direct_request else ('github_self_update_ready',result,prior,brief))
             except Exception as exc:
                 self.events.put(('direct_source_error',direct_request,str(exc)) if direct_request else ('github_self_update_error',str(exc)))
         threading.Thread(target=work,name='GitHub-self-development-source',daemon=True).start()
@@ -11905,7 +11905,8 @@ class DeepThorTDesktop(tk.Tk):
                     if not self._project_work_is_enabled():raise ValueError('Unattended project work was disabled during checkout')
                     ident=self._queue_direct_source(event[3],event[2])
                     summary=f'Source ready in {event[2]}. Planning request #{ident} queued automatically; the running installation is unchanged.'
-                    if len(event)>4 and event[4]:summary+=f' Previous copy kept at {event[4]}.'
+                    if len(event)>4 and event[4]:
+                        summary+=f' Cleanup could not finish. Check the remaining staging folder: {Path(event[4]).parent}.'
                 except (OSError,ValueError) as error:
                     summary='Local rebuild could not continue: '+str(error)
                 self.conversations.change(original_id,'responded','Separate workspace result',response=summary,allowed=('responded',))

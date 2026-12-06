@@ -76,7 +76,7 @@ def permits_destination_replacement(raw,context,target):
     if re.search(r'\b(?:don.t|do not|must not|never|without|cannot|can.t)\s+'
                  r'(?:delete|remove|replace|overwrite|clear|wipe)\b',raw,re.I):
         return False
-    action=r'(?:delete|remove|replace|clear(?: out)?)'
+    action=r'(?:delete|remove|discard|clear out)'
     copy=r'(?:the (?:old |existing |previous )?(?:copy|contents)|what(?: is|\x27s) (?:already )?there)'
     for clause in re.split(r'[\n;.!?]+',raw):
         # Explicit permission for the old copy, not the running source.
@@ -87,7 +87,8 @@ def permits_destination_replacement(raw,context,target):
         # The observed brief explicitly identifies "it" as the older copy.
         if re.search(r'\bI (?:have )?copied\b[^;.!?\n]{1,240}\b(?:folder|destination)\b'
                      r'[^;.!?\n]{0,120}\b(?:so|but|and)\s+(?:feel free to|you (?:can|may))\s+'
-                     rf'{action}\s+it\s+and\s+(?:start fresh|start from scratch)(?:,\s+[^;.!?\n]*)?\s*$',clause,re.I):
+                     rf'{action}\s+it\s+(?:and\s+(?:start fresh|start from scratch)|if\s+you (?:are not|aren.t) going to use it)'
+                     r'(?:,\s+[^;.!?\n]*)?\s*$',clause,re.I):
             return True
     return False
 

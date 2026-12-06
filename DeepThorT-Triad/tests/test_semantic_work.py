@@ -101,12 +101,13 @@ class SemanticWorkTests(unittest.TestCase):
                "something to work with but feel free to delete it and start fresh, Cobble is newer.")
         target=r'D:\CobbleUpgraded'
         # The later informational clause is in the real owner's wording.
-        for replacement in (brief,brief.split('. I have')[0]+'. You may replace the old copy.'):
+        for replacement in (brief,brief.replace('and start fresh','if you are not going to use it'),
+                            brief.split('. I have')[0]+'. You may delete the old copy.'):
             with self.subTest(brief=replacement):
                 scoped=work.scope(replacement,ROOT,target)
                 self.assertTrue(work.permits_destination_replacement(replacement,scoped,target))
                 self.assertFalse(work.permits_destination_replacement(replacement+' Never delete the old copy.',scoped,target))
-        for unchanged in (BRIEF,brief.split('. I have')[0]+'. Start fresh.',
+        for unchanged in (BRIEF,brief.split('. I have')[0]+'. Start fresh.',brief.split('. I have')[0]+'. Replace the old copy.',
                           brief.split('. I have')[0]+'. Do not delete the old copy.',
                           brief+r' Compare the contents of D:\OtherCopy.'):
             ctx=work.scope(unchanged,ROOT,target)
@@ -114,7 +115,7 @@ class SemanticWorkTests(unittest.TestCase):
 
     def test_replacement_permission_is_forwarded_from_saved_owner_request(self):
         from desktop_app import DeepThorTDesktop
-        brief=BRIEF+' You may replace the old copy.'
+        brief=BRIEF+' You may delete the old copy.'
         with tempfile.TemporaryDirectory() as folder:
             store=ConversationStore(Path(folder)/'conversations.sqlite3')
             ident=store.submit('chat','(general)','chat',brief,semantic_owner=True)

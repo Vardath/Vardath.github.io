@@ -146,9 +146,8 @@ class CompleteCheckoutTests(unittest.TestCase):
         self.assertEqual((self.target/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
         self.assertFalse((self.target/'Cobble-Source').exists())
         self.assertFalse((self.target/'state').exists())
-        previous=Path(meta['previous_workspace'])
-        self.assertEqual((previous/'state'/'local.db').read_bytes(),b'private state')
-        self.assertEqual((previous/'desktop_app.py').read_bytes(),b'older copy')
+        self.assertNotIn('replacement_cleanup_pending',meta)
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
         self.assertEqual(self.work.prepare_direct(self.live,self.state,self.live,self.target),meta)
 
     def test_failed_direct_checkout_leaves_the_existing_copy_intact(self):
@@ -165,8 +164,51 @@ class CompleteCheckoutTests(unittest.TestCase):
             with self.assertRaisesRegex(PermissionError,'fixture denied rename'):
                 self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
         self.assertEqual((self.target/'keep.txt').read_bytes(),b'keep')
-        self.assertEqual(list(self.base.glob('CobbleUpgraded-previous-*')),[])
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
         self.assertIsNone(self.work.lookup(self.live,self.state,self.target,optional=True))
+
+    def test_cleanup_failure_is_recorded_and_no_extra_copy_on_repeat(self):
+        (self.target/'keep.txt').write_bytes(b'locked')
+        original=self.work.shutil.rmtree
+        def fixture(path,*args,**kwargs):
+            if Path(path).name=='previous':raise PermissionError('fixture locked file')
+            return original(path,*args,**kwargs)
+        notes=[]
+        with self.patch.object(self.work.shutil,'rmtree',side_effect=fixture):
+            meta=self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True,stage=notes.append)
+            self.assertEqual(self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True),meta)
+        remaining=Path(meta['replacement_cleanup_pending'])
+        self.assertEqual((remaining/'keep.txt').read_bytes(),b'locked')
+        self.assertEqual((self.target/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[remaining.parent])
+        self.assertTrue(any('Could not finish deleting' in note and str(remaining.parent) in note for note in notes))
+
+    def test_authorized_cleanup_does_not_follow_old_directory_links(self):
+        link=self.target/'linked-live'
+        import os
+        if os.name=='nt':
+            import subprocess
+            subprocess.run(['cmd.exe','/d','/c','mklink','/j',str(link),str(self.live)],
+                           check=True,capture_output=True)
+        else:
+            try:link.symlink_to(self.live,target_is_directory=True)
+            except (NotImplementedError,OSError):self.skipTest('Directory symlinks unavailable on this machine')
+        self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
+        self.assertTrue((self.live/'state').is_dir())
+        self.assertEqual((self.live/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
+
+    def test_interrupted_swap_exposes_existing_copy_and_does_not_create_another(self):
+        from deepthort_local.separate_rebuild import replacement_staging_path
+        (self.target/'keep.txt').write_text('recover me')
+        holding=replacement_staging_path(self.target)
+        holding.mkdir()
+        self.target.rename(holding/'previous')
+        with self.assertRaisesRegex(ValueError,'prior replacement did not finish'):
+            self.work.prepare_direct(self.live,self.state,self.live,self.target,replace_existing=True)
+        self.assertFalse(self.target.exists())
+        self.assertEqual((holding/'previous'/'keep.txt').read_text(),'recover me')
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[holding])
 
     def test_replacement_cannot_target_live_install(self):
         with self.assertRaisesRegex(ValueError,'outside the live installation'):
@@ -214,6 +256,7 @@ class CompleteCheckoutTests(unittest.TestCase):
         self.assertEqual(plan['state'],'pending')
         self.assertTrue(plan['prompt'].startswith(brief+'\n'))
         ui.project_queue.sync.assert_called_once_with([(expected,'source-chat')])
-        self.assertIn('Previous copy kept at',conv.get(ident)['response'])
+        self.assertNotIn('Cleanup could not finish',conv.get(ident)['response'])
+        self.assertEqual(list(self.base.glob('.cobble-replace-*')),[])
         self.assertEqual((self.target/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])
         self.assertEqual((self.live/'desktop_app.py').read_bytes(),self.files['desktop_app.py'])

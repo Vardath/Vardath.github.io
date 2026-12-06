@@ -113,6 +113,7 @@ def source_tree():
     return commit,sub[0],files
 
 def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False,replace_existing=False):
+    from .separate_rebuild import replacement_staging_path
     root,parent=_root(root,state)
     workspace=Path(workspace)
     if linked(workspace):raise ValueError('Choose an unlinked dedicated source workspace')
@@ -176,7 +177,8 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
         if cancelled():raise ValueError('Source download cancelled')
         (scratch/MARKER).write_text(
             '# DeepThorTriad source development workspace\n\n'
-            'Pinned GitHub revision: '+commit+'\n\n'
+            'Pinned GitHub revision: '+commit+'\n'
+            'Checkout identity: '+ident+'\n\n'
             'Use the normal project chat, planning, approved jobs and file review to develop this source. '
             'The entire application source is available. Preserve existing behavior unless the owner explicitly requests a change. '
             'Prefer explicit function/method names in large-file edit goals. Do not write into the running installation. '
@@ -195,8 +197,10 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
         try:
             if occupied:
                 # Keep the entire previous directory intact without traversing it.
-                backup=Path(tempfile.mkdtemp(prefix=workspace.name+'-previous-',dir=workspace.parent))
-                manifest['previous_workspace']=str(backup/'previous')
+                holding=replacement_staging_path(workspace)
+                holding.mkdir() # Never reuse or clean up somebody else's directory.
+                backup=holding
+                manifest['replacement_cleanup_pending']=str(backup/'previous')
             record.write_text(json.dumps(manifest,sort_keys=True),encoding='utf-8')
             if cancelled():raise ValueError('Source download cancelled')
             if occupied:
@@ -222,13 +226,44 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
             if backup is not None:backup.rmdir()
             if removed_empty:workspace.mkdir(exist_ok=True)
             raise
+        if moved:
+            # Explicit owner permission covers this exact moved directory, not
+            # the new worktree or any files reached by following links. Python's
+            # rmtree does not descend into Windows directory junctions.
+            try:
+                if linked(backup) or linked(previous) or not os.path.samestat(original,previous.lstat()):
+                    raise OSError('Old copy changed before cleanup')
+                shutil.rmtree(previous)
+                backup.rmdir()
+            except OSError as error:
+                # Checkout succeeded. Report incomplete cleanup separately,
+                # including the reserved path, rather than losing the job.
+                stage('Could not finish deleting the old copy at '+str(backup)+': '+str(error))
+            else:
+                manifest.pop('replacement_cleanup_pending')
+                try:atomic_bytes(record,json.dumps(manifest,sort_keys=True).encode(),lambda:None)
+                except OSError:
+                    # The durable record can still reconstruct the correct
+                    # state by checking whether the staging directory exists.
+                    pass
     return manifest
 
 def prepare_direct(root,state,source,destination_path,*,stage=lambda text:None,cancelled=lambda:False,replace_existing=False):
     """Use the exact chat destination; never choose a different project path."""
-    from .separate_rebuild import destination
+    from .separate_rebuild import destination,replacement_staging_path
     chosen=destination(root,source,destination_path,linked=linked,allow_occupied=True)
+    chosen=chosen.resolve()
     if cancelled():raise ValueError('Source download cancelled')
+    holding=replacement_staging_path(chosen)
+    if holding.exists() or linked(holding):
+        meta=lookup(root,state,chosen,optional=True) if chosen.is_dir() else None
+        if meta and meta.get('replacement_cleanup_pending')==str(holding/'previous'):
+            try:
+                marker=_target(chosen,MARKER)
+                with marker.open(encoding='utf-8') as stream:header=stream.read(512)
+                if '\nCheckout identity: '+meta['id']+'\n' in header:return meta
+            except (OSError,ValueError):pass
+        raise ValueError(f'A prior replacement did not finish. Check {holding} before retrying. Nothing was deleted.')
     created=False
     try:
         chosen.mkdir()
@@ -262,6 +297,9 @@ def lookup(root,state,workspace,*,optional=False):
             row=json.loads(path.read_text('utf-8'))
             if row['id']==folder.name and row['workspace']==wanted:
                 if not re.fullmatch(r'[0-9a-f]{40}',row['commit']):raise ValueError('Invalid pinned revision')
+                pending=row.get('replacement_cleanup_pending')
+                if pending and not Path(pending).parent.exists():
+                    row.pop('replacement_cleanup_pending')
                 for name,digest in row['files'].items():
                     name_ok(name)
                     if not re.fullmatch(r'[0-9a-f]{64}',digest):raise ValueError('Invalid baseline hash')
