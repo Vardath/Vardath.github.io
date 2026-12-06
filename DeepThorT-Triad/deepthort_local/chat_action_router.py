@@ -55,7 +55,8 @@ def resolve(text):
     if raw.startswith('/action '):
         return actions().get(raw.split(None,1)[1].strip())
     norm=normalized(raw)
-    if re.fullmatch(r'what(?: is| s) in my github account(?: please)?',norm):
+    if re.fullmatch(r'(?:tell me |show me )?what(?: is| s) in my github account'
+                    r'(?: you (?:are|re) (?:already |still )?(?:linked|connected))?(?: please)?',norm):
         return actions().get('show_github_account')
     if not norm or norm.startswith(('what ','why ','how ','when ','where ','is ','are ','do not ','dont ','never ','explain ','describe ','tell me about ')):return None
     account_commands={

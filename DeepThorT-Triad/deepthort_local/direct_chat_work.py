@@ -138,8 +138,8 @@ def link_origin(conversations,origin_id,plan_id):
         db.execute('INSERT INTO direct_rebuild_origin VALUES(?,?)',(plan_id,origin_id))
 
 
-def publish_origin_job(conversations,plan,job_id):
-    """Tell the initiating chat which exact queue row was created."""
+def _publish_origin_result(conversations,plan,detail,result):
+    """Persist the terminal update in the initiating chat, once."""
     import sqlite3
     from contextlib import closing
     try:
@@ -152,7 +152,15 @@ def publish_origin_job(conversations,plan,job_id):
     if (not origin or not plan['prompt'].startswith(origin['prompt']+'\n\n')
             or origin['detail']!='Separate workspace result'):
         return False
+    return conversations.change(origin['id'],'responded',detail,response=result,allowed=('responded',))
+
+
+def publish_origin_job(conversations,plan,job_id):
     result=(f'Job #{job_id} is queued in {plan["project"]}. '
             f'Say Open job {job_id} to inspect or control it, or Stop job {job_id} to stop it. '
             'Source has not yet passed runtime tests or packaging.')
-    return conversations.change(origin['id'],'responded','Separate rebuild job queued',response=result,allowed=('responded',))
+    return _publish_origin_result(conversations,plan,'Separate rebuild job queued',result)
+
+
+def publish_origin_failure(conversations,plan,reason):
+    return _publish_origin_result(conversations,plan,'Separate rebuild planning failed',reason)

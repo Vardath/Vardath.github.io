@@ -4546,6 +4546,10 @@ class DeepThorTDesktop(tk.Tk):
                 self.janus.recommend(evidence_key='scope-'+review['evidence_sha'][:40],
                     problem='Sentinel rejected a proposed '+kind+' against original specification',
                     proposal=review['reason'],origin='local_model')
+                if kind in ('roadmap','file_plan'):
+                    # These rebuild stages own the bounded feedback/retry loop;
+                    # don't run a second hidden planning round for each rejection.
+                    raise SpecificationRejected('Sentinel rejected the plan: '+review['reason'])
                 from deepthort_local.recovery_council import reframe,select_source_section,accepted_guidance
                 advice=''
                 try:
@@ -5044,6 +5048,7 @@ class DeepThorTDesktop(tk.Tk):
         self._render_reply_notice()
         self._log(f'Local conversation #{ident} started ({request["mode"]}); no executable job.')
         def work():
+            from deepthort_local.sentinel_rebuild_plan import RebuildPlanExhausted
             retryable_inference=False
             def cancelled():
                 current=self.conversations.get(ident)
@@ -5658,6 +5663,7 @@ class DeepThorTDesktop(tk.Tk):
                                cancelled=cancelled,stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                     return answer, _
                 def run_ordinary():
+                    from deepthort_local.agent_plan import PlanAttemptsExhausted
                     nonlocal prompt,retryable_inference,road_context
                     retryable_inference=request['mode']=='draft_plan'
                     if request['mode']=='draft_plan':
@@ -5665,8 +5671,10 @@ class DeepThorTDesktop(tk.Tk):
                         prompt+=conversation_advice(self.jobs.path,request,
                             budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
                     final_reviewer=None
+                    rebuild_guard=None
                     if direct_source and DeepThorTDesktop._registered_rebuild(self,request):
                         from deepthort_local import sentinel_rebuild_plan
+                        rebuild_guard=sentinel_rebuild_plan
                         def stage_guardian(message):
                             self.events.put(('conversation_stage',ident,message))
                         def ask_guardian(role,session_id,packet,tokens):
@@ -5691,15 +5699,20 @@ class DeepThorTDesktop(tk.Tk):
                                 'Check all ordered source changes against the full JANUS roadmap',proposal,
                                 kind='file_plan',stage=stage_guardian,cancelled=cancelled,amendments=amendments,
                                 memory_chat=request['chat_id'],plan_context=road_context)
-                    answer, _ = generate_model_plan(
-                        self.planner_client, session, original, request['project'], prompt,
-                        x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
-                        max_rounds=MAX_PLAN_ATTEMPTS,
-                        stage=lambda message: self.events.put(('conversation_stage',ident,message)),
-                        cancelled=cancelled,continuation=self.plan_continuations,
-                        chat_id=request['chat_id'], checkpoint=checkpoint,
-                        reviewer=review_plan if request['mode']=='draft_plan' else None,
-                        final_reviewer=final_reviewer,allow_indexed=request['mode']=='draft_plan' and not paths and not pictures)
+                    try:
+                        answer, _ = generate_model_plan(
+                            self.planner_client, session, original, request['project'], prompt,
+                            x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
+                            max_rounds=(rebuild_guard.MAX_REBUILD_ATTEMPTS if rebuild_guard else MAX_PLAN_ATTEMPTS),
+                            stage=lambda message: self.events.put(('conversation_stage',ident,message)),
+                            cancelled=cancelled,continuation=self.plan_continuations,
+                            chat_id=request['chat_id'], checkpoint=checkpoint,
+                            reviewer=review_plan if request['mode']=='draft_plan' else None,
+                            final_reviewer=final_reviewer,allow_indexed=not rebuild_guard and request['mode']=='draft_plan' and not paths and not pictures)
+                    except PlanAttemptsExhausted as error:
+                        if rebuild_guard:
+                            raise RebuildPlanExhausted(error.reason,phase='rebuild file plan') from error
+                        raise
                     record(STATE,'desktop','model_plan_validated',request_id=ident,
                            model_authored=True,files=len(_),prewritten_fallback=False)
                     return answer, _
@@ -5771,6 +5784,8 @@ class DeepThorTDesktop(tk.Tk):
                 if cancelled():return
                 self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))
                 self.events.put(('conversation_reply',ident,answer))
+            except RebuildPlanExhausted as exc:
+                if not cancelled():self.events.put(('rebuild_plan_exhausted',ident,str(exc)))
             except Exception as exc:
                 record(STATE,'desktop','conversation_worker_exception',level='ERROR',request_id=ident,
                        error_type=type(exc).__name__,stack=traceback.format_exc()[-12000:])
@@ -6047,14 +6062,20 @@ class DeepThorTDesktop(tk.Tk):
             self._log(f'Conversation #{ident} retained: waiting for inference resources ({code}).')
             self._reload_chat();self._render_reply_notice()
 
-    def _conversation_error(self,ident,error):
+    def _conversation_error(self,ident,error,*,rebuild_exhausted=False):
         req=self.conversations.get(ident)
         # A terminated old HTTP call may report an error *after* cancellation
         # and after another chat has become active. It must not clear that chat.
         if not req or req['state']!='running':
             return
         self.conversations.change(ident,'failed','Local model request failed: '+error[:500],
-                                  allowed=('running',))
+                                  response=error if rebuild_exhausted else None,allowed=('running',))
+        if rebuild_exhausted:
+            from deepthort_local.direct_chat_work import publish_origin_failure
+            try:
+                if publish_origin_failure(self.conversations,req,error):self._reload_chat()
+            except (ValueError,OSError,__import__('sqlite3').Error) as exc:
+                self._log('Rebuild conversation link unavailable: '+type(exc).__name__)
         if self.active_conversation is not None and self.active_conversation!=ident:
             # A different conversation owns the model now. Keep its status.
             self._log(f'Late error recorded for conversation #{ident}; current reply was not disturbed.')
@@ -12199,6 +12220,7 @@ class DeepThorTDesktop(tk.Tk):
                     self._offer_video_tools()
             elif kind=='conversation_resource_wait':self._conversation_resource_wait(event[1],event[2])
             elif kind=='conversation_error':self._conversation_error(event[1],event[2])
+            elif kind=='rebuild_plan_exhausted':self._conversation_error(event[1],event[2],rebuild_exhausted=True)
             elif kind=='conversation_transport_lost':
                 self._conversation_transport_lost(event[1],event[2],event[3])
             elif kind=='job_plan':self._job_plan(event[1],event[2])

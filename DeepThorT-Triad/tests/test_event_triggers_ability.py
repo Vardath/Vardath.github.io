@@ -150,6 +150,7 @@ class EventTests(unittest.TestCase):
         ui._reviewed_git_pending.return_value=False;ui._storage_ready.return_value=True
         ui._queue_view.side_effect=policy.snapshot
         ui._verification_preflight=False;ui._dispatch_memory_busy.return_value=False
+        ui._rebuild_replacement_pending=False
         ui.tool_workflows.busy.return_value=False;ui.tool_process=ui.install_process=ui.media_process=None
         ui.node.poll.return_value=None;ui.node_ready=True;ui.active_job=ui.active_conversation=None
         ui._model_transport_waiting=False;ui.queue_paused=False
