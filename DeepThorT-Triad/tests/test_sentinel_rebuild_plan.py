@@ -1,0 +1,95 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock,patch
+
+from deepthort_local import sentinel_rebuild_plan as guardian
+from deepthort_local.agent_plan import PlanError
+from deepthort_local.reasoning_council import sha
+from deepthort_local.specification_guard import inspect_proposal
+
+
+class GuardianPlanTest(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.state=Path(temp.name)
+        self.original='Inspect the source. Upgrade the interface. Deliver a tested Windows installer.'
+        self.request={'id':81,'project':str(self.state/'Rebuild'),'chat_id':'owner','prompt':self.original}
+        self.plan={'milestones':[
+            {'requirement':'Inspect the source','deliverable':'Write a concrete source audit','verify':'Cite working files and functions'},
+            {'requirement':'Upgrade the interface','deliverable':'Implement interface improvements','verify':'Check usability regressions'},
+            {'requirement':'Deliver a tested Windows installer','deliverable':'Package the upgraded source','verify':'Verify the Windows installer'}]}
+        self.calls=[]
+
+    def ask(self,role,session,prompt,tokens):
+        self.calls.append((role,prompt))
+        return json.dumps(self.plan) if role=='sentinel' else role+' advice'
+
+    def review(self,proposal,focus):
+        self.assertIn('Full rebuild coverage',focus)
+        self.assertEqual(json.loads(proposal),self.plan)
+        return dict(accepted=True,verified=False,original_sha=sha(self.original),proposal_sha=sha(proposal))
+
+    def test_sentinel_uses_team_advice_and_saves_exact_roadmap(self):
+        wrote=guardian.create(self.state,self.request,self.ask,self.review)
+        self.assertEqual(wrote,self.plan)
+        self.assertEqual([x[0] for x in self.calls],['janus','implementation','sentinel'])
+        self.assertTrue(all(self.original in x[1] for x in self.calls))
+        self.assertIn('implementation advice',self.calls[-1][1])
+        self.assertIn('janus advice',self.calls[-1][1])
+        self.assertEqual(guardian.load(self.state,self.request),self.plan)
+        reuse=guardian.create(self.state,self.request,Mock(side_effect=AssertionError),self.review)
+        self.assertEqual(reuse,self.plan)
+        for changed in (dict(self.request,prompt=self.original+' Changed.'),dict(self.request,chat_id='other')):
+            with self.assertRaises(PlanError):guardian.load(self.state,changed)
+        self.assertIn('Verify the Windows installer',json.dumps(wrote))
+        self.assertIn('Package the upgraded source',guardian.context(wrote))
+
+    def test_one_file_cannot_masquerade_as_full_roadmap(self):
+        self.plan['milestones']=self.plan['milestones'][:1]
+        with self.assertRaisesRegex(PlanError,'No source job was queued'):
+            guardian.create(self.state,self.request,self.ask,Mock(side_effect=AssertionError))
+        self.assertIsNone(guardian.load(self.state,self.request,optional=True))
+
+    def test_rejected_or_unbound_roadmap_never_persists(self):
+        with self.assertRaises(PlanError):
+            guardian.create(self.state,self.request,self.ask,lambda *_:dict(accepted=True,verified=False))
+        self.assertIsNone(guardian.load(self.state,self.request,optional=True))
+
+    def test_whole_plan_review_requires_a_verdict_with_reason(self):
+        council=Mock()
+        spec=dict(original=self.original,project=self.request['project'],session='roadmap',
+                  focus='coverage',proposal=json.dumps(self.plan),kind='roadmap')
+        council._run.return_value='ACCEPT'
+        self.assertFalse(inspect_proposal(council,None,**spec)['accepted'])
+        council._run.return_value='ACCEPT\nInspect, implement, and verify the complete installer.'
+        self.assertTrue(inspect_proposal(council,None,**spec)['accepted'])
+        packet=council._run.call_args.kwargs['prompt']
+        self.assertIn('FULL roadmap',packet)
+        self.assertIn('Verify the Windows installer',packet)
+
+    def test_source_reviewer_sees_saved_roadmap_and_original(self):
+        council=Mock()
+        council._run.return_value='{"verdict":"ACCEPT","reason":"source implements audit output"}'
+        base=dict(original=self.original,project=self.request['project'],session='job',focus='audit',
+                  proposal='Evidence-backed audit.',kind='code')
+        receipt=inspect_proposal(council,None,**base,plan_context=guardian.context(self.plan))
+        call=council._run.call_args.kwargs
+        self.assertIn(self.original,call['prompt'])
+        self.assertIn('Package the upgraded source',call['prompt'])
+        self.assertNotEqual(receipt['evidence_sha'],inspect_proposal(council,None,**base)['evidence_sha'])
+
+    def test_registered_rebuild_cannot_queue_without_sentinel_roadmap(self):
+        from desktop_app import DeepThorTDesktop
+        ui=SimpleNamespace(conversations=SimpleNamespace(direct_source=lambda _:True),
+            jobs=Mock(),_project_work_is_enabled=lambda:True)
+        with patch('desktop_app.STATE',self.state),patch.object(DeepThorTDesktop,'_registered_rebuild',return_value=True):
+            with self.assertRaisesRegex(PlanError,'original Sentinel roadmap is missing'):
+                DeepThorTDesktop._commit_direct_source(ui,self.request,1,[{'path':'audit.txt'}])
+        ui.jobs.submit_approved_build.assert_not_called()
+
+
+if __name__=='__main__':unittest.main()

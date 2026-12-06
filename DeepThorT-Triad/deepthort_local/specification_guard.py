@@ -98,9 +98,9 @@ def parse_source_verdict(answer):
 
 
 def inspect_proposal(council,client,*,original,project,session,focus,proposal,
-                     section='',kind='plan',stage=None,cancelled=None,amendments=(),memory='',supervision=None,memory_use=None):
+                     section='',kind='plan',stage=None,cancelled=None,amendments=(),memory='',supervision=None,memory_use=None,plan_context=''):
     """Review every candidate chunk; ambiguous verdicts never count as acceptance."""
-    if kind not in ('plan','code','repair','behavior_test'):
+    if kind not in ('plan','roadmap','code','repair','behavior_test'):
         raise ValueError('Unsupported review operation')
     from .workspace import materialization_budget
     if not isinstance(proposal,str) or not proposal.strip():
@@ -124,6 +124,7 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
            'original_sha':original_hash,'source_sha':sha(source),
            'proposal_sha':candidate_hash,'focus_sha':sha(focus),'kind':kind}
     if memory:facts['memory_sha']=sha(memory)
+    if plan_context:facts['roadmap_sha']=sha(plan_context)
     elevated=bool(supervision and supervision.get('depth')=='elevated')
     if elevated:facts['supervision']=supervision
     identity=sha(json.dumps(facts,sort_keys=True))
@@ -174,6 +175,15 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
                     '"reason" (a concise, nonempty explanation naming the specific source identifiers '
                     'and mismatches, or why the visible source satisfies the step). No other keys.\n'
                     +source+f'\nSTEP: {focus[:500]}\nSOURCE PORTION {n+1}/{chunk_count}:\n{chunk}')
+        if kind=='roadmap':
+            prompt=('Independently verify this FULL roadmap against the owner brief. Reject it if any explicit '
+                    'final deliverable is missing, if it stops at investigation, or if it claims tools or '
+                    'permission not granted by the owner. Check order and observable acceptance criteria. '
+                    'First line ACCEPT or REJECT; second line explain why.\n'+prompt)
+        if plan_context:
+            if len(prompt)+len(plan_context)>7500:
+                raise PlanError('Original specification and saved roadmap do not fit; split this work')
+            prompt+=plan_context
         if elevated:
             extra=('\nElevated independent supervision: explicitly consider the recorded risk factors '
                 +', '.join(supervision['reasons'])[:220]+
@@ -203,7 +213,11 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
                         'verdict':verdict,'response_format':form,'response_chars':len(answer),
                         'evidence_sha':identity,'original_sha':original_hash,
                         'proposal_sha':candidate_hash,'verified':False}
-        elif answer.splitlines()[0].strip().upper()!='ACCEPT':
+        elif kind=='roadmap' and parse_source_verdict(answer)[0]!='ACCEPT':
+            return {'accepted':False,'reason':'Incomplete or rejected whole-roadmap verdict: '+answer[:420],
+                    'evidence_sha':identity,'original_sha':original_hash,
+                    'proposal_sha':candidate_hash,'verified':False}
+        elif kind!='roadmap' and answer.splitlines()[0].strip().upper()!='ACCEPT':
             return {'accepted':False,'reason':answer[:500],'evidence_sha':identity,
                     'original_sha':original_hash,'proposal_sha':candidate_hash,'verified':False}
     result={'accepted':True,'reason':'All candidate portions accepted by Sentinel against supplied requirement context; runtime untested',

@@ -4457,7 +4457,7 @@ class DeepThorTDesktop(tk.Tk):
                 focus=focus,job_id=job_id,budget=budget,cancelled=cancelled,recipient='janus')
         return ''
 
-    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None,complete_memory_context=False):
+    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None,complete_memory_context=False,plan_context=''):
         from deepthort_local.specification_guard import inspect_proposal, SpecificationRejected
         from deepthort_local.reasoning_council import ReasoningCouncil
         advisor=self._planning_council_client()
@@ -4506,7 +4506,7 @@ class DeepThorTDesktop(tk.Tk):
             review=inspect_proposal(council,
                 advisor or self.client,original=original,project=project,session=session,
                 focus=focus,proposal=proposal,section=section,kind=kind,cancelled=cancelled,stage=stage,amendments=amendments,memory=memory,supervision=supervision,
-                memory_use=assess_memory_use if chat else None)
+                memory_use=assess_memory_use if chat else None,plan_context=plan_context)
             if memory_job:
                 self.jobs.remember(memory_job['id'],'sentinel',focus,review['original_sha'],review['evidence_sha'],
                     ('Accepted as advice; runtime untested: ' if review['accepted'] else 'Rejected: ')+review['reason'])
@@ -5574,6 +5574,7 @@ class DeepThorTDesktop(tk.Tk):
                 if request['mode']=='draft_plan' and not large_spec:
                     from deepthort_local.queued_prompt_preparation import advice as queued_advice
                     prompt+=queued_advice(self.conversations.path,request,budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
+                road_context=''
                 def review_plan(proposed,section=''):
                     for item in proposed:
                         intent=json.dumps(item,ensure_ascii=False)
@@ -5581,7 +5582,8 @@ class DeepThorTDesktop(tk.Tk):
                         receipt=self._sentinel_alignment(original,request['project'],session,
                             intent_focus,intent,section=section,
                             stage=lambda message:self.events.put(('conversation_stage',ident,message)),
-                            cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'])
+                            cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
+                            plan_context=road_context)
                         if not cancelled():
                             from deepthort_local.supervision_policy import record as record_intent
                             try:record_intent(STATE/'reasoning-council-v50.sqlite3',request,original,intent,intent_focus,
@@ -5628,12 +5630,29 @@ class DeepThorTDesktop(tk.Tk):
                                cancelled=cancelled,stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                     return answer, _
                 def run_ordinary():
-                    nonlocal prompt,retryable_inference
+                    nonlocal prompt,retryable_inference,road_context
                     retryable_inference=request['mode']=='draft_plan'
                     if request['mode']=='draft_plan':
                         from deepthort_local.conversation_memory import advice as conversation_advice
                         prompt+=conversation_advice(self.jobs.path,request,
                             budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
+                    if direct_source and DeepThorTDesktop._registered_rebuild(self,request):
+                        from deepthort_local import sentinel_rebuild_plan
+                        def stage_guardian(message):
+                            self.events.put(('conversation_stage',ident,message))
+                        def ask_guardian(role,session_id,packet,tokens):
+                            return self.planner_client.chat_as(role,session_id,packet,max_tokens=tokens)
+                        def verify_guardian(proposal,focus):
+                            return self._sentinel_alignment(original,request['project'],session,focus,proposal,
+                                kind='roadmap',stage=stage_guardian,cancelled=cancelled,amendments=amendments,
+                                memory_chat=request['chat_id'])
+                        road=sentinel_rebuild_plan.create(STATE,request,ask_guardian,verify_guardian,
+                            evidence=capability_evidence,cancelled=cancelled,stage=stage_guardian)
+                        road_context=sentinel_rebuild_plan.context(road)
+                        directive='\nPropose exact editable files for ONLY the first milestone. Subsequent milestones remain pending.'
+                        if len(prompt)+len(road_context)+len(directive)>MAX_INFERENCE_PROMPT:
+                            raise PlanError('The exact owner brief and saved Sentinel roadmap exceed the source planner budget')
+                        prompt+=road_context+directive
                     answer, _ = generate_model_plan(
                         self.planner_client, session, original, request['project'], prompt,
                         x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
@@ -5875,6 +5894,8 @@ class DeepThorTDesktop(tk.Tk):
                             self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
                         else:
                             outcome=f'CHAT WORK QUEUED — source job #{jobid}.'
+                            if DeepThorTDesktop._registered_rebuild(self,req):
+                                outcome+=' First source pass only; later Sentinel roadmap milestones are pending.'
                             self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
                     else:
                         outcome=f'DRAFT PLAN #{draft_id} READY — review and explicitly approve before any job runs.'
@@ -5897,10 +5918,18 @@ class DeepThorTDesktop(tk.Tk):
         self._render_reply_notice()
         self.status.set(outcome)
 
+    def _registered_rebuild(self,request):
+        from deepthort_local.github_self_workspace import lookup
+        try:return lookup(ROOT,STATE,request['project'],optional=True) is not None
+        except (OSError,ValueError,KeyError,TypeError):return False
+
     def _commit_direct_source(self,req,draft_id,steps):
         from deepthort_local.direct_chat_work import preflight
         if not self.conversations.direct_source(req) or not self._project_work_is_enabled():
             raise ValueError('The original chat scope is no longer active')
+        if DeepThorTDesktop._registered_rebuild(self,req):
+            from deepthort_local import sentinel_rebuild_plan
+            sentinel_rebuild_plan.load(STATE,req)
         preflight(req['project'],steps)
         jobid=self.jobs.submit_approved_build(req['project'],req['chat_id'],req['prompt'],steps,
                                               approval_key=f'draft:{draft_id}')
@@ -7997,6 +8026,10 @@ class DeepThorTDesktop(tk.Tk):
                     from deepthort_local.behavior_tests import test_kind,validate as validate_behavior_test,guidance as test_guidance
                     behavior_test=bool(test_kind(step['path']))
                     from deepthort_local.supervision_policy import review_depth,prior_plan
+                    saved_roadmap=''
+                    if direct_source_job and DeepThorTDesktop._registered_rebuild(self,req):
+                        from deepthort_local import sentinel_rebuild_plan
+                        saved_roadmap=sentinel_rebuild_plan.context(sentinel_rebuild_plan.load(STATE,req))
                     policy=review_depth(contract,amendments,corrective=retry_requested,
                         prior_attempt=self.project_assignments.prior_attempt(assignment),advice=production_context(600)) if assignment else None
                     def guard(proposal,kind):
@@ -8007,7 +8040,7 @@ class DeepThorTDesktop(tk.Tk):
                         # Deliver the very same fresh snapshot used to decide
                         # whether exact earlier intention review is reusable.
                         fresh=production_context(600,recipient='sentinel')
-                        if assignment and kind=='plan' and not stopped_memory() and policy['depth']=='ordinary':
+                        if assignment and kind=='plan' and not saved_roadmap and not stopped_memory() and policy['depth']=='ordinary':
                             if not fresh:
                                 receipt=prior_plan(STATE/'reasoning-council-v50.sqlite3',self.jobs.path,
                                     self.jobs.get(jobid),contract,original,proposal,focus,policy)
@@ -8019,7 +8052,7 @@ class DeepThorTDesktop(tk.Tk):
                             receipt=self._sentinel_alignment(original,project,f'build-{jobid}',focus,proposal,
                                 kind=kind,stage=lambda message:self.events.put(('log',message)),
                                 cancelled=stopped_memory,amendments=amendments,memory_job=j,memory_override=fresh,
-                                supervision=policy,complete_memory_context=True)
+                                supervision=policy,complete_memory_context=True,plan_context=saved_roadmap)
                         if stopped_memory():raise PlanError('Supervision scope stopped or superseded')
                         if assignment:self.project_assignments.review(assignment,kind,proposal,receipt)
                         return receipt
