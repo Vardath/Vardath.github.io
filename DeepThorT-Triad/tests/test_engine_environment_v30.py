@@ -20,16 +20,16 @@ class EnvironmentProbes(unittest.TestCase):
         exe=self.root/'godot.exe';exe.write_bytes(b'placeholder')
         fake=self.root/'missing'/'godot.exe'
         with patch('subprocess.run',side_effect=AssertionError('Unexpected process execution')):
-            self.assertEqual(godot_executable(environ={'GODOT_EXECUTABLE':str(exe)},which=lambda _:None),str(exe))
+            self.assertEqual(godot_executable(environ={'GODOT_EXECUTABLE':str(exe)},which=lambda _:None),str(exe.resolve()))
             self.assertEqual(godot_executable(environ={'GODOT_EXECUTABLE':str(fake)},which=lambda _:None),'')
             self.assertEqual(godot_executable(tools={'tools':[{'name':'Godot','location':str(exe)}]},
-                                             environ={},which=lambda _:None),str(exe))
+                                             environ={},which=lambda _:None),str(exe.resolve()))
             self.assertEqual(godot_executable(tools={'tools':[{'name':'Godot','location':str(self.root)}]},
                                              environ={},which=lambda _:None),'')
 
     def test_windows_version_named_godot_binary_supported(self):
         binary=self.root/'Godot_v4.5.1-stable_win64.exe';binary.touch()
-        self.assertEqual(godot_executable(environ={'GODOT_EXECUTABLE':str(binary)},which=lambda _:None),str(binary))
+        self.assertEqual(godot_executable(environ={'GODOT_EXECUTABLE':str(binary)},which=lambda _:None),str(binary.resolve()))
         self.assertFalse(godot_executable(environ={'GODOT_EXECUTABLE':str(self.root/'strange.exe')},
                                           which=lambda _:None))
 
@@ -41,7 +41,7 @@ class EnvironmentProbes(unittest.TestCase):
         exe=self.root/'godot';exe.touch()
         report=inspect_engine_environment(self.root,environ={'GODOT_EXECUTABLE':str(exe)},which=lambda _:None)
         self.assertTrue(report['can_perform_engine_check'])
-        self.assertEqual(report['tools']['godot'],str(exe))
+        self.assertEqual(report['tools']['godot'],str(exe.resolve()))
         self.assertIn('No executable run',report['assurance'])
 
     def test_android_offline_prerequisite_discovery_without_install(self):

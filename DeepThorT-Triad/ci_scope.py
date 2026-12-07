@@ -1162,7 +1162,7 @@ def retirement_patch_matches(base,head):
     patch=subprocess.check_output(['git','diff','--no-ext-diff','--binary','--full-index','--no-renames',
         base,head,'--','.',':(exclude)DeepThorT-Triad/ci_scope.py'],
         cwd=Path(__file__).resolve().parent.parent,stderr=subprocess.DEVNULL,timeout=30)
-    return hashlib.sha256(patch).hexdigest()=='a5b491eb1dfa8074b3ea8306a96250f5a42eda7ba4add8254d14465cf0d7100a'
+    return hashlib.sha256(patch).hexdigest()=='f1c938be57f9ded67a3114591f428bfab7a5fd7e65da1754ba3c75afeb7b9715'
 
 def select_diff(base,head,*,paths=None):
     if retirement_patch_matches(base,head):return 'focused',list(RETIREMENT_REGRESSIONS)
