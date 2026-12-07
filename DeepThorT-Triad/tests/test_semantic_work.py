@@ -144,3 +144,202 @@ class SemanticWorkTests(unittest.TestCase):
                 self.assertFalse(DeepThorTDesktop._route_owner_work(ui,store.get(ident),lambda:False))
             self.assertEqual(ui.events.get()[0],'conversation_stage')
             self.assertTrue(ui.events.empty())
+
+
+class ChatWorkspaceTests(unittest.TestCase):
+    brief = r'Build an invoice-tracking desktop app in "E:\Projects\Invoice App".'
+    sidebar = r'D:\Unrelated'
+    target = r'E:\Projects\Invoice App'
+
+    def test_named_project_is_independent_of_sidebar(self):
+        for shown in ('(general)', self.sidebar):
+            context = work.scope(self.brief, ROOT, shown)
+            self.assertEqual(context.work_paths, (self.target,))
+            self.assertEqual(work.decode(json.dumps({'kind':'project_work','destination':self.target}),context),
+                             ('project_work',self.target))
+            for other in (self.sidebar, str(Path(self.target)/'invented')):
+                with self.assertRaises(ValueError):
+                    work.decode(json.dumps({'kind':'project_work','destination':other}),context)
+        context=work.scope('Build a desktop dashboard.',ROOT,self.sidebar)
+        self.assertEqual(work.decode('{"kind":"project_work","destination":null}', context),
+                         ('needs_work_folder',None))
+
+    def test_huge_brief_routing_keeps_exact_named_folder(self):
+        brief = self.brief + '\n' + 'Keep the existing workflow and accessibility requirements.\n' * 3600
+        context = work.scope(brief,ROOT,self.sidebar)
+        self.assertEqual(context.work_paths,(self.target,))
+        self.assertLess(len(work.packet(brief,context)),17000)
+        self.assertGreater(len(brief),200000)
+
+    def test_no_picker_and_exact_folder_reaches_planning(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            store=ConversationStore(root/'requests.sqlite3')
+            ui=SimpleNamespace(conversations=store, current_chat='original',project=Path('sidebar'),
+                input=Mock(), status=Mock(),attachments=[],imported_spec_source=None,
+                active_job=None,active_conversation=None,events=queue.Queue(),reply_stage='',
+                node_ready=True,node_loading=False,installing=False,
+                _project_key=lambda:self.sidebar,_project_work_is_enabled=lambda:True,
+                _queue_view=lambda:SimpleNamespace(allowed=lambda row:True),
+                _choose_project=Mock(side_effect=AssertionError('unexpected folder selector')),
+                _clear_imported_specification=Mock(),_reload_chat=Mock(),_log=Mock(),_render_reply_notice=Mock(),
+                _auto_start_if_installed=Mock(),_queue_direct_source=Mock(return_value=83),
+                _is_local_diagnostic_request=lambda text:False,
+                _conversation_reply=Mock(),
+                planner_client=SimpleNamespace(chat_as=Mock(return_value=json.dumps(
+                    {'kind':'project_work','destination': self.target}))))
+            ui.input.get.return_value=self.brief
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root),\
+                    patch.object(Desktop,'_chat_work_control',return_value=False),\
+                    patch('deepthort_local.direct_chat_work.named_workspace',return_value=root/'destination') as prep:
+                Desktop._queue_input(ui,'chat')
+                row=store.thread('original')[0]
+                self.assertEqual(row['prompt'],self.brief)
+                self.assertTrue(store.semantic_owner(row))
+                store.change(row['id'],'running','checking destination')
+                ui.active_conversation=row['id']
+                self.assertTrue(Desktop._route_owner_work(ui,store.get(row['id']),lambda:False))
+                self.assertEqual(ui.events.get()[0],'conversation_stage')
+                event,*args=ui.events.get()
+                self.assertEqual(event,'semantic_work_ready')
+                Desktop._finish_semantic_work(ui,*args)
+                prep.assert_called_once_with(self.target,ROOT,root)
+                ui._queue_direct_source.assert_called_once_with(self.brief,root/'destination',origin_id=row['id'])
+                ui._choose_project.assert_not_called()
+                self.assertEqual(ui.project,Path('sidebar'))
+
+    def test_ask_in_chat_then_preserve_brief_when_owner_answers(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            store=ConversationStore(root/'requests.sqlite3')
+            brief='Build a desktop invoice tool.'
+            ident=store.submit('original',self.sidebar,'chat',brief,semantic_owner=True)
+            store.change(ident,'running','awaiting reply')
+            ui=SimpleNamespace(conversations=store, current_chat='original',project=Path('sidebar'),
+                input=Mock(),status=Mock(),attachments=[],imported_spec_source=None,active_conversation=ident,
+                _project_key=lambda:self.sidebar,_project_work_is_enabled=lambda:True,
+                _queue_view=lambda:SimpleNamespace(allowed=lambda row:True),
+                _reload_chat=Mock(),_render_reply_notice=Mock(),_auto_start_if_installed=Mock(),
+                _clear_imported_specification=Mock())
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root):
+                Desktop._finish_semantic_work(ui,ident,'needs_work_folder',None)
+                self.assertEqual(store.get(ident)['detail'],work.FOLDER_QUESTION)
+                self.assertIn('Reply here',store.get(ident)['response'])
+                ui.input.get.return_value='Use "'+self.target+'".'
+                Desktop._queue_input(ui,'chat')
+            retry=store.thread('original')[-1]
+            self.assertTrue(store.semantic_owner(retry))
+            self.assertTrue(retry['prompt'].startswith(brief))
+            self.assertIn(self.target,retry['prompt'])
+            self.assertEqual(retry['state'],'pending')
+
+    def test_direct_workspace_uses_exact_folder_without_touching_live_app(self):
+        from deepthort_local.direct_chat_work import named_workspace
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            live=root/'Cobble';live.mkdir()
+            state=live/'state';state.mkdir()
+            destination=root/'Invoice App'
+            self.assertEqual(named_workspace(destination,live,state),destination)
+            (destination/'keep.txt').write_text('keep me')
+            self.assertEqual(named_workspace(destination,live,state),destination)
+            self.assertEqual((destination/'keep.txt').read_text(),'keep me')
+            for rejected in (live,state,live/'runtime',root,root/'a.py',root/'missing'/'child'):
+                with self.subTest(rejected=rejected),self.assertRaises(ValueError):
+                    named_workspace(rejected,live,state)
+
+    def test_related_builds_keep_separate_output_and_reference_scopes(self):
+        game=r'E:\Projects\Game'
+        companion=r'F:\Projects\Companion'
+        reference=r'G:\Reference Art'
+        brief=f'Build a game in "{game}" and its companion app in "{companion}"; read "{reference}" for reference.'
+        scope=work.scope(brief,ROOT,self.sidebar)
+        value={'kind':'project_set','destination':{'outputs':[
+            {'folder':game,'deliverable':'Game client'},
+            {'folder':companion,'deliverable':'Companion app'}],
+            'references':[reference]}}
+        self.assertEqual(work.decode(json.dumps(value),scope),
+                         ('project_set',(((game,'Game client'),(companion,'Companion app')),(reference,))))
+        value['destination']['references']=[game]
+        with self.assertRaisesRegex(ValueError,'must be separate'):
+            work.decode(json.dumps(value),scope)
+        value['destination']['references']=[r'G:\Unmentioned']
+        with self.assertRaisesRegex(ValueError,'not grounded'):
+            work.decode(json.dumps(value),scope)
+
+    def test_folder_clauses_allow_unquoted_spaces_without_swallowing_details(self):
+        text=r'Build a desktop app in E:\Projects\Invoice App and keep it offline.'
+        context=work.scope(text,ROOT,self.sidebar)
+        self.assertEqual(context.work_paths,(self.target,))
+
+    def test_prepare_group_reads_reference_and_preserves_each_folder(self):
+        from deepthort_local.direct_chat_work import prepare_project_set
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            live=root/'Cobble';live.mkdir()
+            ref=root/'References';ref.mkdir()
+            (ref/'README.md').write_text('The companion app uses an offline bridge.')
+            (ref/'credentials.txt').write_text('private fixture must not be read')
+            game=root/'Game';companion=root/'Companion'
+            rows,data=prepare_project_set((((game,'Game'),(companion,'Companion')),(ref,)),
+                                          live,live/'state',lambda _:True)
+            self.assertEqual(rows,[(game,'Game'),(companion,'Companion')])
+            self.assertTrue(game.is_dir() and companion.is_dir())
+            self.assertIn('The companion app uses an offline bridge.',data)
+            self.assertNotIn('private fixture',data)
+            self.assertEqual(sorted(p.name for p in ref.iterdir()),['README.md','credentials.txt'])
+            with self.assertRaisesRegex(ValueError,'must not overlap'):
+                prepare_project_set((((game,'Game'),(ref/'new','Companion')),(ref,)),
+                                    live,live/'state',lambda _:True)
+            self.assertFalse((ref/'new').exists())
+
+    def test_group_plans_and_results_are_visible_from_origin_chat(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        from deepthort_local.direct_chat_work import recorded_planning, publish_origin_job
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            game=root/'Game';game.mkdir()
+            companion=root/'Companion';companion.mkdir()
+            brief=r'Build a game in E:\Game and a companion app in F:\Companion.'
+            store=ConversationStore(root/'requests.sqlite3')
+            origin=store.submit('origin',self.sidebar,'chat',brief,semantic_owner=True)
+            store.change(origin,'running','routing')
+            ui=SimpleNamespace(conversations=store,chats=SimpleNamespace(create=Mock(side_effect=['game','companion'])),
+                project_queue=SimpleNamespace(sync=Mock()),active_conversation=origin,
+                _project_work_is_enabled=lambda:True,_queue_view=lambda:SimpleNamespace(allowed=lambda row:True),
+                node_ready=True,node_loading=False,installing=False,_refresh_jobs=Mock(),
+                _conversation_reply=lambda ident,answer,detail:store.change(ident,'responded',detail,response=answer))
+            ui._queue_direct_source=lambda *a,**k:Desktop._queue_direct_source(ui,*a,**k)
+            target=(((r'E:\Game','Game'),(r'F:\Companion','Companion')),())
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root),\
+                    patch('deepthort_local.direct_chat_work.prepare_project_set',
+                          return_value=([(game,'Game'),(companion,'Companion')],'[]')):
+                Desktop._finish_semantic_work(ui,origin,'project_set',target)
+            rows=recorded_planning(store,self.sidebar,'origin')
+            self.assertEqual({r['project'] for r in rows},{str(game),str(companion)})
+            for job,plan in enumerate(rows,40):
+                req=store.get(plan['id'])
+                self.assertTrue(req['prompt'].startswith(brief))
+                self.assertTrue(publish_origin_job(store,req,job))
+                self.assertFalse(publish_origin_job(store,req,job))
+            answer=store.get(origin)['response']
+            self.assertIn('Job #40',answer)
+            self.assertIn('Job #41',answer)
+
+    def test_old_failed_plan_is_retried_using_original_named_folder(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            store=ConversationStore(root/'requests.sqlite3')
+            failed=store.submit('origin',self.sidebar,'draft_plan',self.brief)
+            store.change(failed,'failed','Previously bound to the sidebar')
+            ui=SimpleNamespace(conversations=store,current_chat='origin',status=Mock(),
+                _reload_chat=Mock(),_render_reply_notice=Mock(),_auto_start_if_installed=Mock())
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root):
+                Desktop._retry_conversation(ui)
+            first,retry=store.thread('origin')
+            self.assertEqual(first['state'],'failed')
+            self.assertTrue(store.semantic_owner(retry))
+            self.assertEqual(retry['prompt'],self.brief)
