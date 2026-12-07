@@ -65,6 +65,17 @@ def check_record(name: str, status: str, detail: str, *, evidence: dict | None =
                                        'individual_results','concurrent_results','serial_memory_mode','memory_retries','collaboration_stages','artifact_sha256','production_stages','two_memory_instances','two_memory_concurrent','memory_cases','benchmark_results','benchmark_runtime','intelligence_libraries'}}}
 
 
+def dependent_probe_result(label: str, prior: dict | None) -> dict | None:
+    """A deferred prerequisite means not attempted, not a product failure."""
+    status=(prior or {}).get('status')
+    if status=='passed':return None
+    if status=='inconclusive':
+        return {'status':'inconclusive','detail':f'{label} was inconclusive; dependent check not attempted. '+str(prior.get('detail',''))}
+    if status=='cancelled':
+        return {'status':'cancelled','detail':f'{label} was cancelled; dependent check not attempted.'}
+    return {'status':'blocked','detail':f'{label} did not pass or was not run; dependent check not attempted.'}
+
+
 def guarded_native_probe(probe,*,cancelled,gaming=None):
     """Run the real probe under the existing resource caps, even during games."""
     if cancelled.is_set():return {'status':'cancelled','detail':'User stopped the latest test'}

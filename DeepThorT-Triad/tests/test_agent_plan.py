@@ -56,4 +56,53 @@ class AgentPlanTests(unittest.TestCase):
    self.assertEqual(store.get(1)['prompt'],'preserved')
    self.assertEqual(store.submit('p','c','build','new task'),2)
 
+
+
+class DesktopRebuildTraceRegression(unittest.TestCase):
+    BRIEF=(
+        r'Make the upgraded app in D:\NewApp. The old app is in D:\OldApp, '
+        r'use it as reference material, I want that app but upgraded and working properly.'
+        '\nIt must be able to build a game for users as one optional feature.'
+    )
+
+    def test_app_rebuild_not_classified_as_game(self):
+        from deepthort_local.agent_plan import project_kind
+        self.assertEqual(project_kind(self.BRIEF),'general')
+        self.assertEqual(project_kind('Build an Android game with a menu.'),'android_game')
+
+    def test_carries_previous_rejections_into_early_granite_retry(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from deepthort_local.agent_plan import PlanError
+        from deepthort_local.specification_library import SpecificationIndex,generate_indexed_plan
+        with tempfile.TemporaryDirectory() as td:
+            project=Path(td)
+            idx=SpecificationIndex(project/'sections.sqlite3')
+            idx.index(11,self.BRIEF)
+            for _ in range(4):
+                with self.assertRaises(PlanError):
+                    idx.save_response(11,self.BRIEF,0,
+                        json.dumps({'files':[{'path':'D:/OldApp/launcher.py','description':'Edit the old app'}]}),
+                        project=project)
+
+            class Worker:
+                def __init__(self):self.calls=[]
+                def chat(self,*args,**kwargs):self.calls.append(('janus',args,kwargs));self.fail()
+                def chat_as(self,role,session,prompt,*,max_tokens):
+                    self.calls.append((role,prompt,max_tokens))
+                    return '{"files":[{"path":"D:/OldApp/launcher.py","description":"Use old path"}]}'
+            w=Worker()
+            with self.assertRaisesRegex(PlanError,'failed after 5 proposals'):
+                generate_indexed_plan(w,idx,11,'rebuild',self.BRIEF,project,section_attempt_limit=5)
+            self.assertEqual(len(w.calls),1)
+            self.assertEqual(w.calls[0][0],'implementation')
+            self.assertIn('EXISTING DESKTOP APP REBUILD',w.calls[0][1])
+            self.assertIn(self.BRIEF,w.calls[0][1])
+            self.assertLess(w.calls[0][2],1024)
+            self.assertEqual(idx.status(11,self.BRIEF)['reviewed'],0)
+            with self.assertRaisesRegex(PlanError,'No build was approved'):
+                generate_indexed_plan(w,idx,11,'rebuild',self.BRIEF,project,section_attempt_limit=5)
+            self.assertEqual(len(w.calls),1)
+
 if __name__=='__main__':unittest.main()

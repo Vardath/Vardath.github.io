@@ -104,6 +104,27 @@ class LatestTestDefinitionTests(unittest.TestCase):
         call.assert_not_called()
 
 class LatestTestButtonTests(unittest.TestCase):
+    def test_deferred_native_suite_keeps_dependents_inconclusive(self):
+        import desktop_app as m
+        class Immediate:
+            def __init__(self,*,target,**kw):self.target=target
+            def start(self):self.target()
+        tests=['triad_residency','triad_inference','triad_collaboration','concurrent_status']
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);state=root/'state';state.mkdir()
+            (root/'LATEST_TEST.json').write_text(json.dumps(dict(schema=SCHEMA,id='defer',title='Tests',checks=tests)))
+            ui=SimpleNamespace(_creative_lane_thread=None,_dispatch_memory_busy=lambda:False,
+                _latest_test_thread=None,_latest_test_stage='',_latest_test_last=None,tabs=Mock(),_log=Mock(),
+                _project_key=lambda:str(root),node=None,council_node=None,events=queue.Queue(),
+                active_job=None,active_conversation=42)
+            with patch.object(m,'ROOT',root),patch.object(m,'STATE',state),patch.object(m.threading,'Thread',Immediate), \
+                 patch('deepthort_local.residency_wait.wait_residency',return_value=({'janus':{}},{'status':'passed','detail':'fixture'})):
+                m.DeepThorTDesktop._run_latest_test(ui)
+            report=json.loads((state/'latest-tests'/'latest.json').read_text())
+            self.assertEqual(report['outcome'],'inconclusive')
+            self.assertEqual([r['status'] for r in report['results']],['passed','inconclusive','inconclusive','inconclusive'])
+            self.assertTrue(all('Active real work' in r['detail'] for r in report['results'][1:]))
+
     def test_button_saves_report_and_verified_zip_without_gui_or_models(self):
         import desktop_app as m
         from deepthort_local.flight_recorder import verify_diagnostics_archive

@@ -14,7 +14,7 @@ import sqlite3
 from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
 from .agent_plan import (PlanError, VanillaSourceCollision, parse_build_plan, validate_project_plan,
-                         incompatible_x4_path, project_kind, remaining_plan_gaps)
+                         incompatible_x4_path, project_kind, remaining_plan_gaps, desktop_rebuild_brief)
 from .x4_variant import VariantSource
 
 # A practical local storage ceiling, not an inference-context limit. Millions
@@ -557,6 +557,10 @@ class SpecificationIndex:
           'These declarations require source inspection later and never prove acceptance. '
           'No markdown, no invented game IDs, no claims of execution. Do not modify the original specification.\n'
           f'UNMODIFIED SPECIFICATION SECTION {row["ordinal"]+1} (chars {row["start"]}:{row["end"]}):\n')
+        if desktop_rebuild_brief(original):
+            context=('EXISTING DESKTOP APP REBUILD. The old app directory is read-only reference. '
+                     'Plan concrete source files in the new project only. Game-related requirements '
+                     'describe things the tool may support; this project itself is not a game.\n')+context
         if project_kind(original) in ('game','android_game'):
             context='ORIGINAL STANDALONE GAME. References to other games are inspiration only; do not propose their mod or extension files.\n'+context
         prompt=context+row['text']+'\nEND OF SPECIFICATION SECTION.\n'
@@ -734,6 +738,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             # section must independently assign model-authored provenance.
             prior_steps=[*prior_steps,*transferred]
     x4 = project_kind(original) == 'x4'
+    desktop_rebuild=desktop_rebuild_brief(original)
     if x4 and (hierarchy is None or not hierarchy.has_roadmap(request_id)):
         retired = index.recover_x4_draft(request_id, original)
         if retired and stage:
@@ -788,10 +793,17 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                 identity_prompt=attach_history(identity_prompt,project,prior_steps,row['text'],max_chars=7500)
         evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(identity_prompt))
         consecutive_invalid,last_rejection,_,repeats=index.section_recovery(request_id,original,row,evidence)
+        if desktop_rebuild and row['attempts']>consecutive_invalid:
+            # Same immutable conversation revision and section: a prompt or
+            # release change does not grant five extra retries.
+            consecutive_invalid=row['attempts']
+            last_rejection=last_rejection or 'An earlier proposal was rejected; use the destination-relative JSON contract'
         if section_attempt_limit is not None and consecutive_invalid>=section_attempt_limit:
             raise PlanError(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
                             f'Last rejection: {last_rejection}. No build was approved.')
-        alternate=(not variant and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)
+        alternate=(not variant and
+                   ((desktop_rebuild and consecutive_invalid in (1,2,4)) or
+                    (not desktop_rebuild and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)))
                    and callable(getattr(type(client),'chat_as',None)))
         if consecutive_invalid and not variant:
             recovery=('Use one JSON object and one files array. Never return drive-letter paths; use only destination-relative filenames.',
@@ -830,6 +842,10 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         # what can actually fit in its context. The exact source is preserved.
         from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
         budget=min(MAX_REQUEST_OUTPUT_TOKENS,1024*(2**min(consecutive_invalid,5)))
+        if desktop_rebuild:
+            # A 1–2-file packet needs a short response. Increasing the
+            # budget rewarded the observed runaway absolute-path JSON stream.
+            budget=448
         if response is None:
             if alternate:
                 response=client.chat_as('implementation',exchange,prompt,max_tokens=budget)
@@ -857,7 +873,8 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                    request_id=request_id,ordinal=row['ordinal'],failures=failures,
                    identical_replies=repeats,role='implementation' if alternate else 'janus',
                    output_token_budget=budget)
-            if section_attempt_limit is not None and failures>=section_attempt_limit:
+            attempts=max(failures,row['attempts']+1) if desktop_rebuild else failures
+            if section_attempt_limit is not None and attempts>=section_attempt_limit:
                 raise PlanError(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
                                 f'Last rejection: {str(exc)[:240]}. No build was approved.') from exc
     progress=index.status(request_id,original)
