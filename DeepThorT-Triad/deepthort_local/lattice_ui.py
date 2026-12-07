@@ -511,6 +511,7 @@ def replace_readonly(widget,text):
 
 
 OPERATIVES = (
+    ('receptionist','Receptionist','User-facing chat model'),
     ('janus','JANUS','Executive coordination'),
     ('sentinel','Sentinel','Independent oversight'),
     ('implementation','Granite','Technical development'),
@@ -554,12 +555,12 @@ def operative_rows(health, broker_pid, creative_active=False):
             state='Creative lane active' if creative_active else 'Idle · loads on demand'
             pid='—'
         else:
-            row=current.get('memory_model',{}) if key=='memory' else models.get(key,{})
+            row=current.get(key+'_model',{}) if key in ('memory','receptionist') else models.get(key,{})
             row=row if isinstance(row,dict) else {}
             if not row:
                 state='Not observed';pid='—'
             else:
-                state=('Generating' if row.get('generating') else 'Busy' if row.get('busy') else 'Resident') if row.get('resident') else 'Not resident'
+                state=('Generating' if row.get('generating') else 'Busy' if row.get('busy') else 'Resident') if row.get('resident') else (row.get('stage','Not resident') if key=='receptionist' else 'Not resident')
                 pid=row.get('pid') if row.get('resident') and type(row.get('pid')) is int else '—'
         if key=='memory':
             instances=memory_instance_rows(current,broker_pid)

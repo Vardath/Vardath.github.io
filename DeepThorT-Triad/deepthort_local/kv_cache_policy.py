@@ -7,7 +7,7 @@ GIB=1024**3
 BASE_CONTEXT=4096
 # Targets, not guarantees. The fallback preserves the previous installed profile.
 TARGETS={'janus':32768,'sentinel':16384,'implementation':32768,'memory':32768,
-         'multimedia':16384}
+         'multimedia':16384,'receptionist':4096}
 TEXT_ROLES=('janus','sentinel','implementation','memory')
 LEVELS=(4096,8192,16384,32768)
 
@@ -22,7 +22,7 @@ class CacheProfile:
                 'prefix_caching':False,'precision':'u8'}
 
 def valid_context(role,context):
-    return (role in TEXT_ROLES and type(context) is int and
+    return (role in (*TEXT_ROLES,'receptionist') and type(context) is int and
             context in LEVELS and context<=TARGETS[role])
 
 def profile(role,context=BASE_CONTEXT,extra=0):

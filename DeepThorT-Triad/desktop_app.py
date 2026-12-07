@@ -4077,12 +4077,14 @@ class DeepThorTDesktop(tk.Tk):
         if mode in ('plan','build','edit') and not self.project:
             messagebox.showinfo('Choose project','Choose a project folder to draft its implementation plan.');return
         kind='chat' if mode=='chat' else 'draft_plan'
+        stored_prompt=prompt
         try:
             attachments=[str(validate_attachment(x)) for x in self.attachments]
             previous=self.conversations.latest_project_request(self.current_chat,self._project_key()) if kind=='draft_plan' else None
             if previous:
                 ident=self.conversations.amend_project(self.current_chat,self._project_key(),prompt,
                                                        attachments=attachments)
+                stored_prompt=self.conversations.get(ident)['prompt']
                 self._log(f'Continued existing specification as revision #{ident}; original requirements preserved.')
             else:
                 ident=self.conversations.submit(self.current_chat,self._project_key(),kind,prompt,
@@ -4162,9 +4164,9 @@ class DeepThorTDesktop(tk.Tk):
         # Large requests are persisted in full. Their section index contains
         # only offsets, SHA-256 hashes and model-authored scoped proposals.
         # It is NOT an inference truncation or an approval shortcut.
-        if len(prompt) > MAX_INFERENCE_PROMPT - 1000:
+        if len(stored_prompt) > MAX_INFERENCE_PROMPT - 1000:
             try:
-                progress = self.specifications.index(ident,prompt)
+                progress = self.specifications.index(ident,stored_prompt)
                 record(STATE,'desktop','large_specification_indexed',request_id=ident,
                        characters=progress['characters'],sections=progress['sections'])
                 if kind == 'chat':
@@ -4291,12 +4293,18 @@ class DeepThorTDesktop(tk.Tk):
         job=self.jobs.get(self.active_job) if self.active_job is not None else None
         busy=bool(job or (planning and (planning['mode']=='draft_plan' or self.conversations.semantic_owner(planning)))
                   or getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False))
-        from deepthort_local.interactive_chat import available_role, advisory_address
+        from deepthort_local.interactive_chat import available_role, ordinary_advice, addressed_receptionist
         role=available_role(self.last_server_health,self.node.pid,planning=bool(planning))
         if role is None:return False
         request=self.delegations.next_interactive(self._project_key(),self.current_chat,priority=view)
         if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
-                or (not busy and not advisory_address(request['prompt']))):return False
+                or not ordinary_advice(request['prompt'])):return False
+        if addressed_receptionist(request['prompt']) and role!='receptionist':
+            self.conversations.change(request['id'],'responded','Dedicated receptionist model not installed',
+                response='The dedicated Receptionist model is not installed. Stop AI, click Install AI, then Start AI.',
+                allowed=('pending',))
+            self._reload_chat()
+            return True
         ident=request['id']
         if not self.conversations.change(ident,'running','Replying while project work continues',allowed=('pending',)):return False
         self._interactive_reply_id=ident
@@ -4318,8 +4326,11 @@ class DeepThorTDesktop(tk.Tk):
                 if answer is None:
                     packet=advisory_packet(request,evidence,context,capabilities=capability_library,
                         job_db=job_db,preferences_path=STATE/'personal-preferences.json')
+                    if role!='receptionist':
+                        packet=packet.replace('You are Cobble’s receptionist. ','',1)
                     answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',packet,max_tokens=256)
-                self.events.put(('interactive_chat_reply',ident,answer,True))
+                prefix='Receptionist AI: ' if role=='receptionist' else 'Cobble: '
+                self.events.put(('interactive_chat_reply',ident,prefix+answer,True))
             except Exception as error:
                 self.events.put(('interactive_chat_reply',ident,'Chat could not answer on the available model ('+
                     type(error).__name__+'). Your project was not changed by this reply.',False))
@@ -11672,7 +11683,7 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.multimedia_profile import install_plan
             components=install_plan(ROOT)
         if not components:
-            messagebox.showinfo('AI installed','All five intelligent checkpoints, the diffusion tool and native runtime are present. Run latest test to check actual operation.',parent=self);return
+            messagebox.showinfo('AI installed','All six intelligent checkpoints, including Receptionist, the diffusion tool and native runtime are present. Run latest test to check actual operation.',parent=self);return
         commands=[([sys.executable,str(ROOT/script),*args],label)
                   for script,args,label in components]
         download_description='Missing components:\n'+'\n'.join('• '+label for _,label in commands)
@@ -11683,6 +11694,7 @@ class DeepThorTDesktop(tk.Tk):
              download_description+'\n\nExisting valid language model files are preserved. '
              'Gemma 4 E2B INT4 (~4.36 GB, Apache-2.0) is the fourth intelligent AI. '
              'Qwen2.5-1.5B INT4 (~936 MB, Apache-2.0) is the fifth memory AI. '
+             'Qwen2-0.5B Instruct INT4 (~360 MB weights) is the separate Receptionist AI. '
              'Stable Diffusion (~2.3 GB, CreativeML OpenRAIL-M) is a separate image-production tool. '
              'Inference remains offline.\n\nApprove installation?',parent=self):return
         dependency_cancel=threading.Event() if dependencies_only else None
@@ -12017,7 +12029,7 @@ class DeepThorTDesktop(tk.Tk):
                 ident,answer,ok=event[1:]
                 if getattr(self,'_interactive_reply_id',None)==ident:self._interactive_reply_id=None
                 if self.conversations.change(ident,'responded','Parallel chat reply received' if ok else 'Parallel chat could not answer',
-                                             response='Receptionist: '+answer,allowed=('running',)):
+                                             response=answer,allowed=('running',)):
                     record(STATE,'desktop','interactive_chat_reply',request_id=ident,success=ok)
                     self._reload_chat()
             elif kind=='semantic_work_ready':

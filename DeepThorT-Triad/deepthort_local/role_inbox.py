@@ -15,7 +15,7 @@ from .unattended_work import QUEUE_SECONDS
 
 MAX_WAITING=4
 WAIT_SECONDS=QUEUE_SECONDS
-SERIAL_PRIORITY={'sentinel':0,'janus':1,'implementation':2,'memory':3}
+SERIAL_PRIORITY={'sentinel':0,'janus':1,'implementation':2,'memory':3,'receptionist':0}
 AGING_SECONDS=30
 
 def serial_rank(ticket,now):

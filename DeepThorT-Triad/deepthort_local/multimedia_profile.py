@@ -73,7 +73,7 @@ def installed(root=ROOT):
         return False
 
 
-def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None, intelligence_ok=None):
+def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, creative_ok=None, memory_ok=None, intelligence_ok=None, receptionist_ok=None):
     """Return exact missing components without disturbing valid model weights."""
     if role_ok is None:
         def role_ok(role):
@@ -113,4 +113,10 @@ def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, cre
         memory_ok=memory_installed(root)
     if not memory_ok:
         commands.append(('download_model.py',('--role','memory'),'Fifth intelligent AI: Qwen2.5-1.5B memory specialist (~936 MB)'))
+    if receptionist_ok is None:
+        from .triad_profiles import receptionist_installed
+        receptionist_ok=receptionist_installed(root)
+    if not receptionist_ok:
+        commands.append(('download_model.py',('--role','receptionist'),
+                         'Receptionist AI: Qwen2-0.5B Instruct INT4 (~360 MB weights)'))
     return commands

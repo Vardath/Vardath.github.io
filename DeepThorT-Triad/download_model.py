@@ -266,12 +266,12 @@ def main():
     gate.wait_for_non_game()
     args=sys.argv[1:]
     if args and args not in (['--runtime-only'],['--intelligence-only']) and not (len(args)==2 and args[0]=='--role' and args[1] in PROFILES):
-        raise SystemExit('Usage: download_model.py [--runtime-only | --role implementation|janus|sentinel|memory]')
+        raise SystemExit('Usage: download_model.py [--runtime-only | --role implementation|janus|sentinel|memory|receptionist]')
     if args==['--intelligence-only']:
         from deepthort_local.intelligence_plugins import install
         install();return
-    # A missing fifth checkpoint must not reinstall the already verified runtime.
-    if args==['--role','memory']:
+    # A missing optional checkpoint must not reinstall the already verified runtime.
+    if args in (['--role','memory'],['--role','receptionist']):
         from deepthort_local.triad_profiles import ready
         if not ready():install_runtime()
     else:install_runtime()

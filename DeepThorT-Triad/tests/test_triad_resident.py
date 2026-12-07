@@ -41,7 +41,7 @@ class TriadTests(unittest.TestCase):
         p.children={r:(10,'secret',i+10,lambda:True) for i,r in enumerate(PROFILES)}
         self.assertTrue(p.healthy())
         h=p.status(False)
-        self.assertEqual(set(h['model_smoke_generation']),{'janus','sentinel','implementation','memory'})
+        self.assertEqual(set(h['model_smoke_generation']),{'janus','sentinel','implementation','memory','receptionist'})
         self.assertEqual(h['backend'],'native-openvino-ir-cpu')
         self.assertEqual(set(resident_roles(h,h['pid'])),set(PROFILES))
         h['models']['sentinel']['pid']=h['models']['janus']['pid']

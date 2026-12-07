@@ -41,6 +41,12 @@ def command(text):
 
 def available_role(health,expected_pid,*,planning=False):
     if not isinstance(health,dict) or health.get('pid')!=expected_pid or not expected_pid:return None
+    front=health.get('receptionist_model') or {}
+    if front.get('installed'):
+        # Never silently substitute the busy planning or coding model for
+        # the separately installed receptionist.
+        return ('receptionist' if front.get('resident') and not front.get('busy')
+                and not front.get('generating') else None)
     models=health.get('models',{})
     # Prefer JANUS when Granite is building; do not use Sentinel or Memory
     # as a generic chat worker. Keep priority and admission in the broker.
@@ -63,9 +69,10 @@ def advisory_address(text):
     """Leave requests to perform work in the normal team dispatch lane."""
     match = _ADDRESSED.fullmatch(text)
     if not match:
-        return False
+        return normalized(text) in ('so you are the receptionist ai','are you the receptionist',
+                                     'are you the receptionist ai','who is the receptionist')
     text = match[1].strip()
-    if _UNITS.fullmatch(text):
+    if normalized(text) in ('say hello','introduce yourself','who are you') or _UNITS.fullmatch(text):
         return True
     if any(c in text for c in (';', '\n')) or '?' in text.rstrip('?'):
         return False
@@ -73,6 +80,21 @@ def advisory_address(text):
         r'\b(?:and|then|also)\s+(?:please\s+)?(?:build|create|write|make|delete|run|install|send|change|fix|open|start|stop|download|replace|publish|update|edit|search|check)\b',
         text, re.I))
 
+
+
+def ordinary_advice(text):
+    """Do not let a spare chat worker consume an ambiguous work request."""
+    if advisory_address(text):
+        return True
+    if normalized(text) in ('can we talk while you work','can i ask a question'):
+        return True
+    return advisory_address('Receptionist, '+text)
+
+
+def addressed_receptionist(text):
+    return bool(_ADDRESSED.fullmatch(text) or normalized(text) in (
+        'so you are the receptionist ai','are you the receptionist',
+        'are you the receptionist ai','who is the receptionist'))
 
 def verified_calculation(original):
     """Call the team's validated local Pint operation, never evaluate model code."""
