@@ -51,14 +51,10 @@ def admission(cap,available,total,weights):
     # OS cap remains authoritative; runtime/KV allocation may still fail.
     need=weights+1536*1024**2+CONTROL_RESERVE_BYTES
     gib=2**30
-    reserve=total//10
     if cap<need:
         raise RuntimeError(f'AI startup blocked by the app memory cap: {cap/gib:.2f} GiB cap; '
                            f'{need/gib:.2f} GiB needed for three models.')
-    if available<need+reserve:
-        raise RuntimeError(f'AI startup blocked by available Windows RAM: {available/gib:.2f} GiB free; '
-                           f'{(need+reserve)/gib:.2f} GiB needed including {reserve/gib:.2f} GiB for Windows. '
-                           f'The app cap is {cap/gib:.2f} GiB.')
+    # Physical free RAM is not commit. The inherited job enforces allocation limits.
 def free_port():
     with socket.socket() as s:
         s.bind(('127.0.0.1',0));return s.getsockname()[1]
@@ -187,8 +183,7 @@ class Pool:
             attempt=self.role_restart_count.get(role,0)+1
             self.role_restart_count[role]=attempt
             try:
-                # Conservative measured 3 GiB + reserve floor, retaining the
-                # original aggregate Windows job cap and checkpoint.
+                # Current job commit, retaining the original aggregate cap and checkpoint.
                 memory_specialist_admission()
                 self.launch_role(role,self.role_group,self.role_logs)
                 print(role,'restored (restart attempt',attempt,')',flush=True)

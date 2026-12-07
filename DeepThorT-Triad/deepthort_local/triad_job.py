@@ -112,8 +112,9 @@ def model_group():
 MEMORY_SPECIALIST_LIMIT=3*1024**3
 
 def memory_specialist_fits(cap,available,total,peak):
-    return (0<peak<=cap and cap>=peak+MEMORY_SPECIALIST_LIMIT+512*1024**2
-            and available>=MEMORY_SPECIALIST_LIMIT+total//10)
+    # A worker's maximum allocation is not its required allocation.
+    # Attempt native allocation with remaining job commit, regardless of free RAM.
+    return 0<peak<cap
 
 def memory_specialist_admission():
     cap,available,total=effective_admission_sample()
@@ -128,8 +129,9 @@ def memory_specialist_admission():
         check(query(root,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None),
             'Read root commit peak')
         commit,source=admission_commit(query,root,int(limits.PeakJobMemoryUsed))
-        if not memory_specialist_fits(cap,available,total,commit):
-            raise RuntimeError(f'Insufficient measured headroom for independent memory model: cap {cap/2**30:.2f} GiB; {source} commit {commit/2**30:.2f} GiB; effective free {available/2**30:.2f} GiB; required increment {(MEMORY_SPECIALIST_LIMIT+512*1024**2)/2**30:.2f} GiB; required free {(MEMORY_SPECIALIST_LIMIT+total//10)/2**30:.2f} GiB')
+        # Historical peak is not current usage and cannot justify blocking a retry.
+        if source=='current' and not memory_specialist_fits(cap,available,total,commit):
+            raise RuntimeError(f'Insufficient measured headroom for independent memory model: cap {cap/2**30:.2f} GiB; {source} commit {commit/2**30:.2f} GiB; physical free {available/2**30:.2f} GiB; no remaining job commit')
     finally:close(root)
 
 def isolated_env(cwd,environ=None):

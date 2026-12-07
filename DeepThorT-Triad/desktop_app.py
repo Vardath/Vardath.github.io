@@ -226,9 +226,6 @@ class DeepThorTDesktop(tk.Tk):
         self._restart_cancelled_node_pid = None
         self._explicit_model_stop = False
         self._unexpected_model_exits = 0
-        from deepthort_local.runtime_recovery import PressureHold
-        self._model_pressure = PressureHold()
-        self._model_launch_available = 0
         self._model_transport_retries = {}
         self._model_transport_waiting = False
         self._quitting = False
@@ -4614,19 +4611,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._last_council_health=None
                 self._council_restarts+=1
                 self._council_retry_at=time.monotonic()+120
-            mem=windows_memory()
-            pressure=self._model_pressure
-            if (self.node_ready and self.council_node and self.council_node.poll() is None
-                and mem and mem[1]<max(3*1024**3,mem[0]//10) and pressure.pid!=self.council_node.pid):
-                pressure.stop(self.council_node.pid,mem[0],self._model_launch_available)
-                self._log(pressure.message(mem))
-                self.node_ready=False
-                self.council_ready=False
-                self.council_node.terminate()
-                self._council_retry_at=time.monotonic()+180
-            if pressure.threshold is not None and pressure.pid is None and not self._explicit_model_stop:
-                if not self.node or self.node.poll() is not None:
-                    self._start_ai(automatic=True)
+            # Physical free RAM is telemetry, not a reason to terminate live AI.
             if (self.council_node is None and self.node_ready and
                 self._council_restarts<3 and time.monotonic()>=self._council_retry_at):
                 self._start_council()
@@ -11700,15 +11685,7 @@ class DeepThorTDesktop(tk.Tk):
         if self.node and self.node.poll() is None:
             self._log('AI is already running.');return
         from deepthort_local.triad_job import verify_root_cap
-        pressure=self._model_pressure
-        sample=windows_memory()
-        if pressure.threshold is not None and (pressure.pid is not None or
-                (automatic and not pressure.automatic_allowed(sample,time.monotonic())) or
-                (not automatic and (not sample or sample[1]<pressure.threshold))):
-            self.model_status.set('AI: waiting for memory')
-            self._set_connection_status(pressure.message(sample))
-            return
-        try:_,launch_available,_=verify_root_cap()
+        try:verify_root_cap()
         except (OSError,RuntimeError) as error:
             self._set_connection_status(str(error));return
         for port in (8765,8766):
@@ -11730,8 +11707,6 @@ class DeepThorTDesktop(tk.Tk):
             kwargs={'creationflags':getattr(subprocess,'CREATE_NO_WINDOW',0)} if os.name=='nt' else {}
             self.node=subprocess.Popen([sys.executable,str(ROOT/'triad_server.py')],cwd=str(ROOT),
                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1,**kwargs)
-            pressure.launched(automatic)
-            self._model_launch_available=launch_available
             self.node_ready=False;self.node_loading=True
             self._model_transport_waiting=False
             self.node_started=time.monotonic()
@@ -12355,40 +12330,32 @@ class DeepThorTDesktop(tk.Tk):
                     if not self._quitting:
                         self.after(350,lambda:self._start_ai(automatic=True))
                     continue
-                pressure=getattr(self,'_model_pressure',None)
-                pressure_stop=bool(pressure and pressure.pid is not None and pressure.pid==exited_pid)
-                if pressure_stop:pressure.pid=None
                 was_loading=self.node_loading
-                unexpected = (not pressure_stop and not was_loading and not self._explicit_model_stop
+                unexpected = (not was_loading and not self._explicit_model_stop
                               and not self._quitting)
                 self._log('AI process exited. Exit status: '+str(event[1]))
                 record(STATE,'desktop','onnx_supervised_process_exit',level='WARNING',
                        exit_code=event[1],unexpected=unexpected,
-                       was_loading=was_loading,reason='physical_ram_pressure' if pressure_stop else 'process_exit',
+                       was_loading=was_loading,reason='process_exit',
                        note='HTTP ConnectionResetError alone cannot establish OOM or a Windows job kill')
                 if was_loading:
                     self.last_ai_error='\n'.join(self.recent_ai_logs[-12:]) or f'Local inference process exited with code {event[1]}'
                 self.node_ready=False;self.node_loading=False;self.node_started=0.0
                 self.model_status.set('AI: STARTUP FAILED' if was_loading else 'AI: stopped')
                 self._set_connection_status('AI failed to start. Click Diagnose AI to see the exact problem; queued messages were preserved.')
-                if pressure_stop:
-                    self.model_status.set('AI: waiting for memory')
-                    self._set_connection_status(pressure.message(windows_memory()))
                 if was_loading:
                     messagebox.showerror('Cobble local AI could not start',
                        'The local model exited before becoming ready. Your chat message is safely queued.\n\n'
                        +self.last_ai_error[-1100:]+'\n\nUse Diagnose AI / Processes for details.')
                 if self.active_conversation is not None:
                     c=self.active_conversation
-                    self.conversations.change(c,'pending','AI paused for RAM; request saved' if pressure_stop else
-                        'Model process exited; will retry when available',allowed=('running',))
+                    self.conversations.change(c,'pending','Model process exited; will retry when available',allowed=('running',))
                     self.active_conversation=None
                     self.reply_stage=''
                     self._reload_chat();self._render_reply_notice()
                 if self.active_job is not None:
                     j=self.active_job
-                    self.jobs.change(j,'paused','AI paused for RAM during inference; resume after AI is ready' if pressure_stop else
-                        'Model process exited during inference',allowed=('running',))
+                    self.jobs.change(j,'paused','Model process exited during inference',allowed=('running',))
                     self.active_job=None;self._refresh_jobs()
                 if unexpected:
                     self._unexpected_model_exits += 1
