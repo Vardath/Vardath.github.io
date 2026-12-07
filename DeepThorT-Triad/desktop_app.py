@@ -1687,12 +1687,23 @@ class DeepThorTDesktop(tk.Tk):
                 observed['inference_passed']=(result['status']=='passed')
                 return result
             finally:self._council_busy=False
+        def record_triad_inference():
+            result=triad_inference_probe()
+            observed['inference_result']=result
+            return result
+        def inference_prerequisite():
+            from deepthort_local.latest_acceptance import dependent_probe_result
+            return dependent_probe_result('Native inference',observed.get('inference_result'))
         def concurrency_probe():
+            prerequisite=inference_prerequisite()
+            if prerequisite is not None:return prerequisite
             return {'status':'passed' if observed['simultaneous'] else 'inconclusive',
-                    'detail':'All three native generation calls observed simultaneously.' if observed['simultaneous'] else 'Simultaneous native generation not observed; requests may have been serialized to protect memory.'}
+                    'detail':'All three native generation calls observed simultaneously.' if observed['simultaneous'] else 'Native replies verified, but simultaneous generation was not observed.'}
         def collaboration_probe():
-            if not observed['resident'] or not observed['simultaneous'] or not observed.get('inference_passed'):
-                return {'status':'blocked','detail':'Residency, exact replies and parallel inference must pass first'}
+            prerequisite=inference_prerequisite()
+            if prerequisite is not None:return prerequisite
+            if not observed['simultaneous']:
+                return {'status':'inconclusive','detail':'Native inference passed, but overlapping generation was not observed; collaboration was not attempted'}
             if self.active_job is not None or self.active_conversation is not None:
                 return {'status':'inconclusive','detail':'Active real work; collaboration test not started'}
             with self._council_lock:
@@ -1926,7 +1937,7 @@ class DeepThorTDesktop(tk.Tk):
                 'receptionist':receptionist_probe,'memory_instances':memory_instances_probe,
                 'intelligence_libraries':intelligence_libraries_probe,'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
                 'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
-                'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
+                'janus_core':janus_core_probe,'triad_inference':record_triad_inference,
                 'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':record_live_memory}
 
         from deepthort_local.latest_acceptance import guarded_native_probe

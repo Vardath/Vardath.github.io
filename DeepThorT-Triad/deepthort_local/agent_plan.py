@@ -56,8 +56,18 @@ def extension_id(request: str) -> str:
 MAX_PLAN_ATTEMPTS = 40
 
 
+def desktop_rebuild_brief(request: str) -> bool:
+    """Classify the primary owned-app rebuild, not a feature/example later in the brief."""
+    lead=(request or '')[:2200]
+    return bool(re.search(
+        r'(?is)\bold (?:desktop )?app\s+(?:is|lives)\s+in\s+[a-z]:[\\/]'
+        r'[^,\n]{1,160},?\s+(?:use it|using it)\s+as\s+(?:the\s+)?reference\b'
+        r'[^\n]{0,180}\b(?:upgrad(?:e|ed|ing)|rebuild|working properly)\b',lead))
+
+
 def project_kind(request: str) -> str:
     request = request or ''
+    if desktop_rebuild_brief(request):return 'general'
     # A new Android game may cite X4 as an inspiration; it must not be forced
     # through the unrelated X4 extension preflight/validator on that basis.
     actual_android_game = re.search(
