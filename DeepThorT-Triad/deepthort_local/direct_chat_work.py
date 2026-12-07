@@ -1,5 +1,7 @@
 """Bind explicit desktop composer commands to isolated LOCAL source work."""
 import hashlib
+import json
+import os
 from pathlib import Path
 import re
 from uuid import uuid4
@@ -28,6 +30,90 @@ def new_workspace(root):
     project=base/('project-'+uuid4().hex[:12])
     project.mkdir(exist_ok=False)
     return project
+
+
+def named_workspace(folder,live,state,*,reserve=True):
+    """Resolve a user-named folder; never create or use a linked workspace."""
+    wanted=Path(folder)
+    if not wanted.is_absolute() or not wanted.name:
+        raise ValueError('Name a project folder, not a relative path or drive root')
+    live=Path(live).resolve(strict=True)
+    protected=[live,Path(state).resolve()]
+    for key in ('SystemRoot','ProgramFiles','ProgramFiles(x86)'):
+        value=os.environ.get(key)
+        if value:protected.append(Path(value).resolve())
+    if any(linked(path) for path in (wanted,*wanted.parents)):
+        raise ValueError('The requested folder or an ancestor is a link or junction')
+    exact=wanted.resolve()
+    if any(exact==other or other in exact.parents or exact in other.parents for other in protected):
+        raise ValueError('Choose a project folder outside the installation and system directories')
+    if exact.exists() and not exact.is_dir():raise ValueError('The requested path is a file, not a folder')
+    if not exact.exists():
+        if not exact.parent.is_dir():raise ValueError('The named folder’s parent does not exist')
+        if exact.suffix.lower() in {'.exe','.py','.json','.txt','.zip','.html','.cs','.md','.pdf','.docx'}:
+            raise ValueError('Name the project folder rather than an output file')
+        if not reserve:return exact
+        exact.mkdir()
+    if not exact.is_dir() or any(linked(path) for path in (exact,*exact.parents)):
+        raise ValueError('The named folder changed during preparation')
+    return exact
+
+
+def reference_preview(folder,state):
+    """Provide a bounded, local, read-only, untrusted project reference sample."""
+    from itertools import islice
+    from .secret_redaction import text as redact
+    from .source_security import identity
+    root=Path(folder)
+    if not root.is_absolute() or not root.name or any(linked(p) for p in (root,*root.parents)):
+        raise ValueError('Name an ordinary existing reference folder')
+    root=root.resolve(strict=True)
+    protected=[Path(state).resolve()]
+    for key in ('SystemRoot','ProgramFiles','ProgramFiles(x86)'):
+        value=os.environ.get(key)
+        if value:protected.append(Path(value).resolve())
+    if not root.is_dir() or any(p==root or p in root.parents for p in protected):
+        raise ValueError('Reference is not an eligible project folder')
+    skip={'state','runtime','models','backups','node_modules','vendor','venv','site-packages',
+          'dist','build','bin','obj','userdata','credentials','secrets'}
+    allowed={'.md','.rst','.txt','.py','.cs','.js','.ts','.gd','.rs','.go','.java','.cpp','.h','.html'}
+    entries=[];excerpts={}
+    for directory,dirs,names in os.walk(root,followlinks=False):
+        base=Path(directory)
+        depth=len(base.relative_to(root).parts)
+        dirs[:]=[d for d in islice(dirs,32) if depth<2 and not d.startswith('.') and
+                 d.casefold() not in skip and not linked(base/d)]
+        for name in sorted(islice(names,96),key=lambda n:(not n.lower().startswith(('readme','architecture','overview')),n.lower())):
+            if (name.startswith('.') or Path(name).suffix.lower() not in allowed or
+                    re.search(r'credential|secret|password|private.key|\.env',name,re.I)):continue
+            file=base/name
+            if any(linked(p) for p in (file,*file.parents)) or not file.is_file():continue
+            rel=file.relative_to(root).as_posix()
+            entries.append(rel[:160])
+            if len(excerpts)<2:
+                before=file.stat()
+                with file.open('rb') as handle:raw=handle.read(512)
+                if linked(file) or identity(file.stat())!=identity(before):
+                    raise ValueError('Reference changed while it was being read')
+                if b'\0' not in raw:excerpts[rel[:160]]=redact(raw.decode('utf-8',errors='replace'),limit=500)
+            if len(entries)==12:break
+        if len(entries)==12:break
+    return root,{'folder':str(root),'sampled_paths':entries,'excerpts':excerpts}
+
+def prepare_project_set(spec,live,state,allowed):
+    outputs,refs=spec
+    observed=[reference_preview(folder,state) for folder in refs]
+    prepared=[]
+    for raw,deliverable in outputs:
+        workspace=named_workspace(raw,live,state,reserve=False)
+        if not allowed(str(workspace)):raise ValueError(f'Work is paused for {workspace}')
+        for other in [x[0] for x in observed]+[x[0] for x in prepared]:
+            if workspace==other or workspace in other.parents or other in workspace.parents:
+                raise ValueError('Resolved output paths and reference folders must not overlap')
+        prepared.append((workspace,deliverable))
+    for room,_ in prepared:named_workspace(room,live,state)
+    facts=json.dumps([facts for _,facts in observed],ensure_ascii=False)
+    return prepared,facts
 
 
 def prompt_digest(value):
@@ -150,8 +236,14 @@ def _publish_origin_result(conversations,plan,detail,result):
     if not row or not conversations.direct_source(plan):return False
     origin=conversations.get(row[0])
     if (not origin or not plan['prompt'].startswith(origin['prompt']+'\n\n')
-            or origin['detail']!='Separate workspace result'):
+            or origin['detail'] not in ('Separate workspace result','Workspace group result')):
         return False
+    if origin['detail']=='Workspace group result':
+        prefix=f'[{plan["id"]}] '
+        saved=origin['response'].splitlines()
+        if any(line.startswith(prefix) for line in saved):return False
+        return conversations.change(origin['id'],'responded','Workspace group result',
+            response=origin['response']+'\n'+prefix+result,allowed=('responded',))
     return conversations.change(origin['id'],'responded',detail,response=result,allowed=('responded',))
 
 

@@ -12,7 +12,8 @@ import re
 
 from .structured_source import strict_json
 
-MAX_BRIEF=12000
+MAX_ROUTING=7400  # Below the native inference limit; the saved brief is not shortened.
+FOLDER_QUESTION="Waiting for a work folder in chat"
 PATH=re.compile(r'''(?ix)(?<![\\/\w])(?:
     "(?P<double>[a-z]:[\\/][^"\r\n]{1,240})" |
     '(?P<single>[a-z]:[\\/][^'\r\n]{1,240})' |
@@ -30,11 +31,15 @@ class Scope:
     destinations:tuple[str,...]
     other_paths:tuple[str,...]
     allow_fresh:bool
+    work_paths:tuple[str,...]=()
+    allow_project:bool=False
+    reference_paths:tuple[str,...]=()
 
 def digest(value):
     return hashlib.sha256(value.encode('utf-8')).hexdigest()
 
 def _path(text):
+    if any(p in ('.','..') for p in re.split(r'[\\/]+',text)[1:]):return None
     p=PureWindowsPath(text)
     if not p.is_absolute() or not re.fullmatch(r'[a-z]:',p.drive,re.I) or len(p.parts)<2:
         return None
@@ -44,27 +49,51 @@ def _path(text):
     return p
 
 def scope(raw,root,project):
-    if not isinstance(raw,str) or not raw.strip() or len(raw)>MAX_BRIEF:return None
+    if not isinstance(raw,str) or not raw.strip():return None
     if raw.lstrip().startswith(('/', '"', "'", '`','“','‘')):return None
     paths=[]
     for m in PATH.finditer(raw):
-        piece=next(x for x in m.groups() if x is not None).rstrip('.,;')
-        path=_path(piece)
+        piece=next(x for x in m.groups() if x is not None)
+        if m.group('plain') and not piece.endswith('.'):
+            # A plain folder may contain spaces. Stop on a sentence boundary
+            # or common wording that introduces another clause.
+            tail=re.match(r'(?: [\w.()\\/-]+){1,8}',raw[m.end():m.end()+240])
+            if tail:
+                continuation=re.split(r'(?i)\s+(?:and|or|then|with|while|using|for|as|if|because|keep|but|look|except|on|to|from)\b',
+                                      tail[0],maxsplit=1)[0]
+                piece+=continuation
+        path=_path(piece.rstrip('.,;'))
         if path is None:return None
         if path not in paths:paths.append(path)
-    if len(paths)>10:return None
     installed=_path(str(root))
     project_is_install=installed is not None and _path(str(project))==installed
     has_sibling=installed is not None and any(x!=installed and x.parent==installed.parent for x in paths)
     has_source=installed is not None and (
         installed in paths or bool(APP_TOPIC.search(raw)) or project_is_install or has_sibling)
+    from .production_intent import is_complete_project_request
+    from .interactive_chat import _WORK_DIRECTIVE
+    # Trusted host paths and the user brief remain separate. A mention does
+    # not select the workspace; JANUS classifies the intended destination.
+    explicit=tuple(str(x) for x in paths if x!=installed)
+    if len(explicit)>16:explicit=explicit[:8]+explicit[-8:]
+    references=((str(installed),) if installed in paths else ())+explicit
+    project_intent=is_complete_project_request(raw) or bool(
+        SOFTWARE_TOPIC.search(raw) and (paths or _WORK_DIRECTIVE.match(raw.lstrip()) or project in ('(general)','',None)))
     if has_source:
         destinations=tuple(str(x) for x in paths if x!=installed and x.parent==installed.parent)
         other=tuple(str(x) for x in paths if x!=installed and x.parent!=installed.parent)
-        return Scope(str(installed),destinations,other,False)
-    if not paths and project in ('(general)','',None) and SOFTWARE_TOPIC.search(raw):
-        return Scope(None,(),(),True)
+        return Scope(str(installed),destinations,other,False,explicit,project_intent,references)
+    if project_intent:
+        return Scope(None,(),(),not paths and project in ('(general)','',None),explicit,True,references)
     return None
+
+def folder_reply(raw):
+    """Accept a bare folder or simple instruction replying to a saved question."""
+    value=re.sub(r'(?i)^\s*(?:(?:please )?use |work (?:in|under) |put it in |the folder is )','',raw.strip())
+    if len(value)>250 or '\n' in value or '\r' in value:return None
+    value=value.strip().rstrip('.').strip(chr(96)+chr(34)+chr(39))
+    p=_path(value)
+    return str(p) if p else None
 
 def permits_destination_replacement(raw,context,target):
     """Bind explicit disposal permission to the single named sibling copy.
@@ -93,7 +122,7 @@ def permits_destination_replacement(raw,context,target):
     return False
 
 def packet(raw,context):
-    return (
+    header=(
         'Classify the current owner message into an actionable local work order or chat. '
         'Read its meaning, including requests phrased as questions. Examples, quotes, questions about how '
         'something works, read-only inspections, negated requests, and discussion are chat. '
@@ -103,12 +132,67 @@ def packet(raw,context):
         'if no intended choice can be identified, use null. Do not use it for in-place edits. '
         'Use new_local_app only when allowed and the user actually requests a new local source project, '
         'not a tutorial, an existing project, a game, deployment, or any account action. '
-        'Other requests are chat. Return only one JSON object with exactly kind and destination. '
-        'Allowed kind values: chat, rebuild_copy, new_local_app. Destination must be null for chat or new_local_app. '
+        'Use project_work only when the user actually wants local source work in an exact named folder. '
+        'Copy the intended writable folder from work_paths; do not choose a reference or example. '
+        'Return project_work with null if a local source job needs a destination but the user has not supplied an unambiguous one. '
+        'Use a folder the user expressly selected, not the folder the interface happens to display. '
+        'An explicit folder clarification at the end of the owner message supersedes earlier guesses. '
+        'Use project_set when the owner specifies multiple build folders or distinct read-only reference locations. '
+        'For project_set, destination must be {"outputs":[{"folder":"exact path","deliverable":"what belongs there"}],'
+        '"references":["exact read-only path"]}. Use work_paths for outputs and reference_paths only for read-only sources. '
+        'Use project_work with null if requested output folders are missing or ambiguous. '
+        'Return only one JSON object with exactly kind and destination. '
+        'Allowed kinds: chat, rebuild_copy, new_local_app, project_work, project_set. '
+        'Destination must be null for chat or new_local_app. '
         'Do not answer or carry out the request during classification.\n'
         'HOST SCOPE: '+json.dumps({'source':context.source,'destinations':context.destinations,
-                                   'other_paths_not_eligible':context.other_paths,'allow_fresh':context.allow_fresh},ensure_ascii=False)
-        +'\nCURRENT OWNER MESSAGE: '+json.dumps(raw,ensure_ascii=False))
+                                   'other_paths_not_eligible_for_rebuild':context.other_paths,'allow_fresh':context.allow_fresh,
+                                   'work_paths':context.work_paths,'additional_reference_paths':[p for p in context.reference_paths if p not in context.work_paths],
+                                   'allow_project':context.allow_project},ensure_ascii=False)
+        +'\nCURRENT OWNER MESSAGE: ')
+    room=MAX_ROUTING-len(header)
+    if room<500:raise ValueError('Too many possible folders to route without clarification')
+    encoded=json.dumps(raw,ensure_ascii=False)
+    if len(encoded)>room:
+        take=room//2
+        while True:
+            excerpt=raw[:take*2//3]+'\n[Middle omitted for routing only; full brief is preserved.]\n'+raw[-max(1,take//3):]
+            encoded=json.dumps(excerpt,ensure_ascii=False)
+            if len(encoded)<=room:break
+            take//=2
+    return header+encoded
+
+def _literal(value,context,*,reference=False):
+    if not isinstance(value,str) or len(value)>243:return None
+    path=_path(value)
+    choices=context.reference_paths if reference else context.work_paths
+    matches=[p for p in choices if path==_path(p)]
+    return matches[0] if len(matches)==1 else None
+
+def _project_set(value,context):
+    if not isinstance(value,dict) or set(value)!={'outputs','references'}:
+        raise ValueError('Project set needs output folders and read-only references')
+    outputs,refs=value['outputs'],value['references']
+    if not isinstance(outputs,list) or not 1<=len(outputs)<=8 or not isinstance(refs,list) or len(refs)>8:
+        raise ValueError('Project set requires one to eight outputs and up to eight reference folders')
+    rooms=[]
+    for row in outputs:
+        if not isinstance(row,dict) or set(row)!={'folder','deliverable'}:
+            raise ValueError('Each output needs its folder and a deliverable')
+        folder=_literal(row['folder'],context);description=row['deliverable']
+        if not folder or not isinstance(description,str) or not 1<=len(description.strip())<=220:
+            raise ValueError('Output scope is not grounded in the user’s request')
+        rooms.append((folder,description.strip()))
+    refs=[_literal(ref,context,reference=True) for ref in refs]
+    if not all(refs):raise ValueError('Reference scope is not grounded in the user’s request')
+    def overlaps(a,b):
+        a,b=_path(a),_path(b)
+        return a==b or a in b.parents or b in a.parents
+    for i,(folder,_) in enumerate(rooms):
+        if any(overlaps(folder,x) for x in refs+[p for p,_ in rooms[:i]]):
+            raise ValueError('Output folders must be separate from references and other outputs')
+    return tuple(rooms),tuple(dict.fromkeys(refs))
+
 
 def decode(answer,context):
     raw=answer.strip()
@@ -119,6 +203,12 @@ def decode(answer,context):
     kind,choice=row['kind'],row['destination']
     if kind=='chat' and choice is None:return ('chat',None)
     if kind=='new_local_app' and choice is None and context.allow_fresh:return ('new_local_app',None)
+    if kind=='project_work' and context.allow_project:
+        if choice is None:return ('needs_work_folder',None)
+        selected=_literal(choice,context)
+        if selected:return (kind,selected)
+    if kind=='project_set' and context.allow_project:
+        return kind,_project_set(choice,context)
     if kind=='rebuild_copy' and context.source:
         if choice is None:return ('needs_destination',None)
         if type(choice) is int and 0<=choice<len(context.destinations):
