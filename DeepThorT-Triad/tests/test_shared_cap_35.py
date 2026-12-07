@@ -82,6 +82,73 @@ class AutomaticResourceTests(unittest.TestCase):
         self.assertFalse(game_library_path(r'C:\Epic Games\EpicGamesLauncher.exe'))
         self.assertFalse(game_library_path(r'C:\Windows\notepad.exe'))
 
+    def test_receptionist_passes_only_the_fixed_specialist_launch_contract(self):
+        import sys
+        from types import ModuleType
+        from unittest.mock import patch
+        from deepthort_local.triad_job import child_server
+        from triad_server import command
+        valid=command('receptionist',12345,'a'*64,4096)
+        class ReachedWindows(Exception):pass
+        with patch('deepthort_local.triad_job.verify_root_cap'), \
+             patch.dict(sys.modules,{'msvcrt':ModuleType('msvcrt')}), \
+             patch('pathlib.Path.mkdir'), \
+             patch('pathlib.Path.is_file',return_value=False), \
+             patch('deepthort_local.triad_job.kernel',side_effect=ReachedWindows):
+            for permitted in (valid,command('memory',12345,'a'*64,4096)):
+                with self.assertRaises(ReachedWindows),child_server(
+                        permitted,'.','worker-fixture.log',group=object(),memory_specialist=True):
+                    self.fail('Expected the real Windows API boundary')
+            invalid=[valid[:3]+['implementation']+valid[4:],
+                     valid[:2]+['unrelated_worker.py']+valid[3:],
+                     ['unrelated-python']+valid[1:],
+                     valid[:6]+['8192']]
+            for denied in invalid:
+                with self.assertRaises(ValueError),child_server(
+                        denied,'.','worker-fixture.log',group=object(),memory_specialist=True):
+                    self.fail('Unexpected launch authority')
+            for overrides in ({'group':None},{'group':object(),'memory_limit':4096}):
+                with self.assertRaises(ValueError),child_server(
+                        valid,'.','worker-fixture.log',memory_specialist=True,**overrides):
+                    self.fail('Unexpected launch authority')
+
+    @unittest.skipUnless(__import__('os').name=='nt','Native Windows Job Object')
+    def test_receptionist_command_launches_inside_real_protected_jobs(self):
+        import sys,tempfile
+        from pathlib import Path
+        from deepthort_local.win_cpu_cap import run_capped
+        root=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            stage=Path(tmp)
+            worker=stage/'triad_openvino_worker.py'
+            worker.write_text(
+                "import sys,time\n"
+                "assert sys.argv[1]=='receptionist' and sys.argv[4]=='4096'\n"
+                "print('receptionist-worker-started',flush=True)\n"
+                "time.sleep(30)\n",encoding='utf-8')
+            fixture=stage/'verify_launch.py'
+            fixture.write_text(
+                "import sys,time\n"
+                "from pathlib import Path\n"
+                "from unittest.mock import patch\n"
+                "sys.path.insert(0,"+repr(str(root))+")\n"
+                "from deepthort_local.triad_job import child_server,model_group\n"
+                "stage=Path(__file__).resolve().parent\n"
+                "log=stage/'worker.log'\n"
+                "argv=[sys.executable,'-I',str(stage/'triad_openvino_worker.py'),'receptionist','12345','a'*64,'4096']\n"
+                "with patch('deepthort_local.triad_profiles.ROOT',stage), patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(sys.executable)):\n"
+                "    with model_group() as (group,limit):\n"
+                "        with child_server(argv,stage,log,group=group,memory_specialist=True) as (pid,alive):\n"
+                "            assert alive.member(pid)\n"
+                "            end=time.monotonic()+15\n"
+                "            while time.monotonic()<end and alive():\n"
+                "                if 'receptionist-worker-started' in log.read_text(encoding='utf-8',errors='replace'):break\n"
+                "                time.sleep(0.05)\n"
+                "            else:raise RuntimeError('Receptionist launch fixture did not start')\n"
+                "(stage/'verified').write_text('passed')\n",encoding='utf-8')
+            self.assertEqual(run_capped([sys.executable,str(fixture)],cwd=str(root)),0)
+            self.assertEqual((stage/'verified').read_text(),'passed')
+
     @unittest.skipUnless(__import__('os').name=='nt','Native Windows Job Object')
     def test_desktop_root_memory_cap_read_back_at_90_percent(self):
         import ctypes,sys

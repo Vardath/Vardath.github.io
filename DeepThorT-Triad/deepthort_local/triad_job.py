@@ -153,12 +153,15 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
         raise ValueError('Clean environment requires a bounded single-process auxiliary job')
     if memory_specialist:
         from .triad_profiles import ROOT,runtime_path
+        # Only these fixed native roles receive the existing specialist cap.
+        # Keep the interpreter/script identity, parent group and cap checks.
         if (memory_limit is not None or group is None or len(command) not in (6,7)
-                or command[:4]!=[str(runtime_path()),'-I',str(ROOT/'triad_openvino_worker.py'),'memory']):
+                or command[:3]!=[str(runtime_path()),'-I',str(ROOT/'triad_openvino_worker.py')]
+                or command[3] not in ('memory','receptionist')):
             raise ValueError('Dedicated memory cap is restricted to the fixed supervised worker')
         if len(command)==7:
             from .kv_cache_policy import valid_context
-            if not command[6].isdigit() or not valid_context('memory',int(command[6])):
+            if not command[6].isdigit() or not valid_context(command[3],int(command[6])):
                 raise ValueError('Invalid dedicated memory cache profile')
         memory_limit=MEMORY_SPECIALIST_LIMIT
     import msvcrt
