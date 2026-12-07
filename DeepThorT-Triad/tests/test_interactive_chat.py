@@ -80,6 +80,22 @@ class InteractiveChatTests(unittest.TestCase):
             self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Are you there?'))
             self.assertNotIn('Five rejected plans',ui._direct_chat_notice.call_args.args[1])
 
+    def test_status_after_failed_plan_does_not_invent_completion_eta(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            conv=ConversationStore(Path(folder)/'conversations.sqlite3')
+            ident=conv.submit('home','own','draft_plan','Rebuild the app')
+            conv.change(ident,'failed','Section 13 failed; no build approved.')
+            ui=SimpleNamespace(conversations=conv,active_job=None,active_conversation=None,
+                current_chat='home',_project_key=lambda:'own',_direct_chat_notice=Mock())
+            question='Has any work taken place yet and how long until project completion?'
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,question))
+            answer=ui._direct_chat_notice.call_args.args[1]
+            self.assertIn(f'Planning request #{ident} failed',answer)
+            self.assertIn('no build approved',answer)
+            self.assertIn('no verified completion estimate',answer)
+            self.assertEqual(command('is the job running? can you make it blue?'),(None,None))
+
     def test_receptionist_reports_current_linked_job_not_stale_queue_receipt(self):
         from desktop_app import DeepThorTDesktop
         plan=dict(id=9,job_id=71,project='copy',chat_id='target',
