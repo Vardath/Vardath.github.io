@@ -43,10 +43,7 @@ from deepthort_local.engine_acceptance import audit_engine_project
 from deepthort_local.engine_environment import godot_executable
 from deepthort_local.large_input import imported_source, resolve_import
 from deepthort_local.chat_timeline import merged_chat_timeline
-from deepthort_local.agent_plan import parse_build_plan, build_plan_prompt, build_budgeted_plan_prompt, budgeted_file_step_prompt, validate_project_plan, generate_model_plan, MAX_PLAN_ATTEMPTS, PlanError, project_kind
-from deepthort_local.x4_sources import (inspect_x4_sources, automatic_x4_preflight, is_x4_inspection_request, x4_request_in_context,
-                                      format_x4_inspection, x4_evidence_for_prompt,
-                                        likely_installations, find_catalog_tool, catalog_extraction_command)
+from deepthort_local.agent_plan import parse_build_plan, build_plan_prompt, budgeted_file_step_prompt, validate_project_plan, generate_model_plan, MAX_PLAN_ATTEMPTS, PlanError, project_kind
 from deepthort_local.media_tools import (classify, validate_attachment, composed_prompt,
         validate_image_output_path, cli_image_args)
 from deepthort_local.computer_inventory import (INSTALL_CATALOG, format_inventory,
@@ -61,7 +58,7 @@ from deepthort_local.quiet_playtest import (
 from deepthort_local.job_queue import ChatRegistry, JobStore
 from deepthort_local.conversation_workflow import ConversationStore
 from deepthort_local.flight_recorder import record, install_crash_hooks, export_diagnostics, retain_diagnostic_copy, verify_diagnostics_archive
-from deepthort_local.diagnostic_evidence import (summarize_x4_report, summarize_inventory,
+from deepthort_local.diagnostic_evidence import (summarize_inventory,
     save_snapshot, read_snapshot, matches_project)
 from deepthort_local.process_metrics import Meter
 from deepthort_local.janus_engine import JanusStore
@@ -94,7 +91,6 @@ from deepthort_local.reviewed_install import (prepare_reviewed_install, exact_co
 from deepthort_local.online_tool_search import (winget_search_command, winget_show_command,
     validate_package_id, inspect_show_output, format_inspection, MAX_INSPECTION_BYTES)
 from deepthort_local.inspection_exclusions import InspectionExclusions
-from deepthort_local.project_source_view import relevant_x4_sources, read_verified_x4_source
 from deepthort_local.latest_acceptance import (load_test, run_checks, check_record, save_result, report_summary, LatestTestError)
 from deepthort_local.plan_continuation import PlanContinuation
 from deepthort_local.workspace import (WorkspaceError, apply_approved_file,
@@ -358,21 +354,8 @@ class DeepThorTDesktop(tk.Tk):
         self.display_preferences_file=STATE/'interface-display.json'
         from deepthort_local.interface_preferences import load as load_display
         self._display_preferences=load_display(self.display_preferences_file)
-        self.x4_settings_file = STATE/'x4-sources.json'
-        self.x4_game_dir = ''
-        self.x4_reference_dir = ''
-        self.x4_catalog_tool = ''
-        self.x4_report = None
-        self._x4_report_project = None
         self._file_rows = {}
         self._visible_project_paths = []
-        try:
-            x4_settings=json.loads(self.x4_settings_file.read_text('utf-8'))
-            if isinstance(x4_settings,dict):
-                self.x4_game_dir=str(x4_settings.get('game_dir') or '')
-                self.x4_reference_dir=str(x4_settings.get('reference_dir') or '')
-                self.x4_catalog_tool=str(x4_settings.get('catalog_tool') or '')
-        except (OSError, ValueError):pass
         self._theme()
         self._make_ui()
         from deepthort_local.text_context_menu import install as install_text_menu
@@ -523,11 +506,6 @@ class DeepThorTDesktop(tk.Tk):
                   bg=PANEL,fg=MUTED,justify='left',wraplength=255)
         self.project_label.pack(anchor='w',padx=11,pady=(5,8))
         ttk.Button(left,text='Refresh project files',command=self._refresh_files).pack(fill='x',padx=10,pady=3)
-        action_menu(left,'Specialist project actions',[
-            ('Auto-discover X4 sources',self._inspect_x4_sources),
-            ('Export latest draft mesh',self._export_draft_mesh),
-            ('Review / materialize native draft',self._materialize_native_draft),
-        ]).pack(fill='x',padx=10,pady=3)
         self.show_all_project_files=tk.BooleanVar(value=True)
         tk.Checkbutton(left,text='Show all workspace files',variable=self.show_all_project_files,
                        command=self._render_project_files,bg=PANEL,fg=TEXT,selectcolor=PANEL,
@@ -727,7 +705,6 @@ class DeepThorTDesktop(tk.Tk):
         ]).pack(side='left',padx=3)
         action_menu(restorebar,'Development & testing',[
             ('Quiet Godot scene test',self._run_quiet_scene),
-            ('Generate X4 XML diff…',lambda:self._review_typed_tool('x4_xml_processing','.xml','Development: reviewed X4 XML diff')),
             ('Generate sprite atlas…',lambda:self._review_typed_tool('game_asset_generation','.zip','Development: reviewed sprite atlas')),
             ('Test native grid game…',lambda:self._review_typed_tool('end_to_end_testing','.json','Development: reviewed native grid test')),
             ('Test swept collisions…',lambda:self._review_typed_tool('collision_testing','.json','Development: reviewed collision tests')),
@@ -930,8 +907,7 @@ class DeepThorTDesktop(tk.Tk):
         hardware_tabs=ttk.Notebook(hardware_tab);hardware_tabs.pack(fill='both',expand=True,pady=5)
         discovered=ttk.Frame(hardware_tabs);machine=ttk.Frame(hardware_tabs)
         workflows=ttk.Frame(hardware_tabs);software=ttk.Frame(hardware_tabs)
-        x4_page=ttk.Frame(hardware_tabs)
-        for page,title in ((discovered,'Detected tools'),(machine,'Computer'),(workflows,'Workflows & checks'),(software,'Install & permissions'),(x4_page,'X4 sources')):
+        for page,title in ((discovered,'Detected tools'),(machine,'Computer'),(workflows,'Workflows & checks'),(software,'Install & permissions')):
             hardware_tabs.add(page,text=title)
         hwbar=ttk.Frame(discovered);hwbar.pack(fill='x',pady=4)
         ttk.Button(hwbar,text='Scan this computer',command=self._refresh_inventory).pack(side='left',padx=3,pady=3)
@@ -1002,18 +978,6 @@ class DeepThorTDesktop(tk.Tk):
         ttk.Checkbutton(autonomy,text='Allow tool upgrades',
                         variable=self.autonomy_upgrades,command=self._set_tool_autonomy).pack(side='left',padx=12)
         ttk.Label(software,text='After approving a build plan, recognised project tools may install or upgrade only within enabled policy. Windows UAC remains active. Unknown software is never automatically executed.',style='Muted.TLabel',wraplength=620).pack(anchor='w',pady=8)
-        xr=ttk.Frame(x4_page);xr.pack(fill='x',pady=4)
-        ttk.Button(xr,text='Inspect X4 sources',command=self._inspect_x4_sources).pack(side='left',padx=3,pady=3)
-        action_menu(xr,'X4 paths & extraction',[
-            ('Choose X4 game folder…',self._choose_x4_game),
-            ('Choose extracted X4 XML…',self._choose_x4_refs),
-            ('Extract X4 XML (approval required)…',self._extract_x4_references),
-        ]).pack(side='left',padx=3,pady=3)
-        x4_frame=ttk.Frame(x4_page);x4_frame.pack(fill='both',expand=True)
-        self.x4_source_info=self._text(x4_frame,readonly=True,height=10)
-        scroll_text(x4_frame,self.x4_source_info)
-        self._show(self.x4_source_info,'X4 sources not inspected. Use Inspect X4 sources to discover your installed game and any extracted XML. No downloads or changes occur during inspection.')
-
         # MEDIA: explicit local file and image handling. No cloud image calls.
         media_head=ttk.Frame(media_tab);media_head.pack(fill='x',pady=8)
         ttk.Button(media_head,text='Attach documents / pictures…',command=self._add_attachments).pack(side='left',padx=3)
@@ -1452,17 +1416,6 @@ class DeepThorTDesktop(tk.Tk):
         try:
             status=local_server_status(timeout=.6)
             counts=self.jobs.count(self._project_key())
-            saved_x4 = read_snapshot(STATE/'last-x4-inspection.json')
-            if (self.x4_report and (getattr(self,'_x4_report_project',None)==str(self.project)
-                 or matches_project(saved_x4, self.project))):
-                x4_snapshot = summarize_x4_report(self.x4_report,
-                    game_dir=self.x4_game_dir, reference_dir=self.x4_reference_dir,
-                    project_dir=self.project)
-            elif matches_project(saved_x4, self.project):
-                x4_snapshot = saved_x4
-            else:
-                x4_snapshot = summarize_x4_report(None, game_dir=self.x4_game_dir,
-                    reference_dir=self.x4_reference_dir, project_dir=self.project)
             saved_inventory = read_snapshot(STATE/'last-engine-inventory.json')
             if self.inventory and matches_project(summarize_inventory(self.inventory),self.project):
                 inventory_snapshot = summarize_inventory(self.inventory)
@@ -1470,7 +1423,7 @@ class DeepThorTDesktop(tk.Tk):
                 inventory_snapshot = saved_inventory
             else:
                 inventory_snapshot = summarize_inventory(None)
-            state={'x4_source_inspection':x4_snapshot, 'engine_readiness_scan':inventory_snapshot,
+            state={'engine_readiness_scan':inventory_snapshot,
                    'model_pid':self.node.pid if self.node and self.node.poll() is None else None,
                    'model_ready':self.node_ready,'model_loading':self.node_loading,
                    'council_state':self._council_status(),
@@ -2646,7 +2599,6 @@ class DeepThorTDesktop(tk.Tk):
                  'npc_behaviour':('.zip','Development: reviewed NPC behaviour'),
                  'collision_testing':('.json','Development: reviewed collision tests'),
                  'end_to_end_testing':('.json','Development: reviewed native grid test'),
-                 'x4_xml_processing':('.xml','Development: reviewed X4 XML diff'),
                  'merge_conflict':('.txt','Git: reviewed conflict proposal'),
                  'remote_mcp':('.json','Integration: reviewed remote MCP'),
                  'rest_api':('.json','Integration: reviewed REST request'),
@@ -2997,11 +2949,9 @@ class DeepThorTDesktop(tk.Tk):
         self._preview('No file selected in this workspace.')
         for row in self.files.get_children():self.files.delete(row)
         self.project_label.config(text=str(self.project))
-        self.show_all_project_files.set('x4' not in self.project.name.casefold())
+        self.show_all_project_files.set(True)
         self.settings_file.write_text(json.dumps({'project':str(self.project)},indent=2),encoding='utf-8')
         self._log('Selected project: '+str(self.project))
-        self._x4_report_project = None  # Never display source evidence from the previous output workspace.
-        self.x4_report = None
         self._file_rows.clear()
         self._visible_project_paths = []
         # Clear workspace-bound displays before any asynchronous refresh returns.
@@ -3017,8 +2967,6 @@ class DeepThorTDesktop(tk.Tk):
         self.settings_centre.notice.set('Workspace changed — refresh readiness.')
         self.inventory=None;sync_table(self.inventory_table,[])
         self._refresh_files();self._refresh_tasks();self._refresh_chats();self._refresh_jobs();self._refresh_inventory()
-        if 'x4' in self.project.name.casefold():
-            self._inspect_x4_sources()  # Read-only, bounded automatic installation/reference lookup.
     def _pick_recent_project(self):
         # Existing chat registry is the source of recent project identity.
         # Never select a workspace merely because its title matches.
@@ -3216,7 +3164,7 @@ class DeepThorTDesktop(tk.Tk):
             except Exception as e:self.events.put(('files_error',target,str(e)))
         threading.Thread(target=worker,daemon=True).start()
     def _current_project_file_scope(self):
-        """Files an existing plan/job actually named, not a guess at an X4 asset."""
+        """Files an existing plan/job actually named, not a guess at an unrelated asset."""
         allowed=set()
         if self.current_file:
             allowed.add(str(self.current_file).casefold())
@@ -3270,32 +3218,6 @@ class DeepThorTDesktop(tk.Tk):
         for path in visible:
             row=self.files.insert('','end',text=path)
             self._file_rows[row]=('project',path)
-        if (not isinstance(self.x4_report,dict) or
-                self._x4_report_project!=str(self.project)):
-            return
-        entries=[item for item in relevant_x4_sources(self.x4_report)
-                 if '__reference_x4__/'+item['file'] not in
-                    self.inspection_exclusions.paths(self.project)
-                 and matches_query(item['role']+': '+item['file'],query)]
-        if entries:
-            parent=self.files.insert('','end',text='X4 GAME REFERENCES (read-only)',open=True)
-            self._file_rows[parent]=('heading',None)
-            for entry in entries:
-                row=self.files.insert(parent,'end',text=entry['role']+': '+entry['file'])
-                self._file_rows[row]=('x4_reference',entry)
-
-    def _hide_x4_reference(self, entry):
-        """Hide a reference from inspection; never delete or change game XML."""
-        if not self.project:
-            return
-        try:
-            self.inspection_exclusions.exclude(self.project,'__reference_x4__/'+entry['file'])
-        except (ValueError,OSError) as exc:
-            messagebox.showerror('Cannot hide reference',str(exc),parent=self)
-            return
-        self._render_project_files()
-        self._log('Hidden read-only X4 reference from inspection: '+entry['file'])
-
     def _project_file_context_menu(self, event):
         """Right-click inspection list. Never mutate a project/game file."""
         row=self.files.identify_row(event.y)
@@ -3308,9 +3230,6 @@ class DeepThorTDesktop(tk.Tk):
             menu.add_command(label='Edit selected file…',command=lambda r=value:self._edit_selected_source(r))
             menu.add_command(label='Exclude from inspection (keep file on disk)',
                              command=lambda r=value:self._exclude_project_file(r))
-        elif row and self.project and kind=='x4_reference':
-            menu.add_command(label='Hide X4 reference (game file unchanged)',
-                             command=lambda e=value:self._hide_x4_reference(e))
         menu.add_command(label='Restore excluded project files…',command=self._restore_project_files)
         menu.add_separator()
         menu.add_command(label='Refresh project file list',command=self._refresh_files)
@@ -3370,19 +3289,6 @@ class DeepThorTDesktop(tk.Tk):
         if not chosen or not self.project:return
         kind,value=self._file_rows.get(chosen[0],('project',self.files.item(chosen[0],'text')))
         if kind=='heading':
-            return
-        if kind=='x4_reference':
-            self.current_file=None;self.proposed=None;self.proposal_job=None;self.proposal_step=None
-            self.attach_file.set(False)
-            self.file_title.set('Read-only X4 source: '+value['file'])
-            try:
-                contents=read_verified_x4_source(value)
-                self._preview('EXTRACTED VANILLA REFERENCE — INSPECTION ONLY. '
-                              'NOT AN OUTPUT FILE; cannot edit or queue.\n'
-                              'Source: '+value['reference_dir']+'\n'
-                              'SHA-256: '+value['sha256']+'\n\n'+contents)
-            except (OSError,ValueError,UnicodeError) as exc:
-                self._preview('Reference unavailable or changed: '+str(exc))
             return
         name=value
         self.current_file=name;self.proposed=None;self.proposal_job=None;self.proposal_step=None
@@ -3452,7 +3358,7 @@ class DeepThorTDesktop(tk.Tk):
             if state=='pending':
                 label='WAITING FOR REPLY — queued for local AI'
             elif state=='waiting_sources':
-                label='WAITING FOR X4 REFERENCE EXTRACTION/VERIFICATION'
+                label='WAITING FOR VERIFIED SOURCES'
             else:
                 label='PROCESSING — restoring active request status'
             self.reply_notice.set(f'{label} (request #{outstanding["id"]}). {detail}')
@@ -4214,24 +4120,6 @@ class DeepThorTDesktop(tk.Tk):
                          f'{"Draft plan" if kind=="draft_plan" else "Chat"} #{ident} saved.'))
         # Software provisioning begins only after approval of a real build job,
         # not when merely asking for a draft plan or revising a prompt.
-        # First read-only discovery starts on the user's INITIAL prompt, even if
-        # the local OpenVINO IR model is still loading. The original request is retained.
-        if project_kind(prompt)=='x4' or x4_request_in_context(
-                prompt,project_dir=self._project_key(),
-                previous_prompts=[r['prompt'] for r in self.conversations.thread(self.current_chat,10)]):
-            project=self._project_key(); game=self.x4_game_dir;refs=self.x4_reference_dir;tool=self.x4_catalog_tool
-            def scan_initial():
-                try:
-                    report=automatic_x4_preflight(project_dir=project,app_root=ROOT,game_dir=game,
-                                                  reference_dir=refs,catalog_tool=tool)
-                    self.events.put(('x4_auto_report',report))
-                    record(STATE,'desktop','x4_initial_prompt_inspected',request_id=ident,
-                           game_found=bool(report['game_dir']),references_ready=report['ready_for_planning'],
-                           project_files=len(report['project_files']))
-                except Exception as exc:
-                    record(STATE,'desktop','x4_initial_scan_error',request_id=ident,
-                           level='ERROR',error=str(exc))
-            threading.Thread(target=scan_initial,daemon=True,name='X4InitialPromptScan').start()
         # Large requests are persisted in full. Their section index contains
         # only offsets, SHA-256 hashes and model-authored scoped proposals.
         # It is NOT an inference truncation or an approval shortcut.
@@ -4372,7 +4260,7 @@ class DeepThorTDesktop(tk.Tk):
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         job=self.jobs.get(self.active_job) if self.active_job is not None else None
         busy=bool(job or (planning and (planning['mode']=='draft_plan' or self.conversations.semantic_owner(planning)))
-                  or getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False))
+                  or getattr(self,'_github_self_update_pending',False))
         from deepthort_local.interactive_chat import available_role, ordinary_advice, addressed_receptionist
         role=available_role(self.last_server_health,self.node.pid,planning=bool(planning))
         if role is None:return False
@@ -5116,12 +5004,6 @@ class DeepThorTDesktop(tk.Tk):
             self._reload_chat()
             return
         try:
-            if project_kind(draft['original_prompt'])=='x4':
-                refs=inspect_x4_sources(project_dir=draft['project'],
-                              game_dir=self.x4_game_dir,reference_dir=self.x4_reference_dir)
-                if not refs['ready_for_planning']:
-                    raise PlanError('Cannot approve an X4 mod without inspected vanilla ship, weapon and turret references. '
-                                    +' '.join(refs['blocked_reasons']))
             validate_project_plan(draft['steps'], draft['original_prompt'])
         except PlanError as exc:
             self.conversations.discard(draft['id'])
@@ -5591,7 +5473,6 @@ class DeepThorTDesktop(tk.Tk):
                 if large_spec and paths:
                     raise ValueError('Large specification indexed, but attached documents need separate scoped extraction; no attachments were silently omitted.')
                 prompt=original if large_spec else composed_prompt(original,paths)
-                original_evidence=''
                 capability_evidence=''
                 if request['mode']=='draft_plan':
                     # Read-only, bounded inventory of the SELECTED workspace.
@@ -5617,55 +5498,7 @@ class DeepThorTDesktop(tk.Tk):
                     except Exception as discovery_error:
                         record(STATE,'desktop','capability_discovery_unavailable',level='WARNING',
                                request_id=ident,error_type=type(discovery_error).__name__)
-                # X4 source inspection is part of the INITIAL request, never a
-                # manual task delegated back to the user or an AI hallucination.
-                prior=[r['prompt'] for r in self.conversations.thread(request['chat_id'],10)
-                       if r['id']!=ident]
-                x4_context=x4_request_in_context(original,project_dir=request['project'],
-                                                  previous_prompts=prior)
-                inspected_x4_evidence = ''
-                geometry_report = None
-                if x4_context and not (request['mode']=='draft_plan' and project_kind(original)=='android_game'):
-                    self.events.put(('conversation_stage',ident,'Inspecting installed X4 files and verified vanilla XML'))
-                    record(STATE,'desktop','x4_auto_preflight_started',request_id=ident,mode=request['mode'])
-                    report=automatic_x4_preflight(
-                        project_dir=request['project'],app_root=ROOT,game_dir=self.x4_game_dir,
-                        reference_dir=self.x4_reference_dir,catalog_tool=self.x4_catalog_tool,
-                        exclude_project_paths=self.inspection_exclusions.paths(request['project']))
-                    if cancelled():return
-                    self.events.put(('x4_auto_report', report))
-                    record(STATE,'desktop','x4_auto_preflight_complete',request_id=ident,
-                           game_found=bool(report['game_dir']),references_ready=report['ready_for_planning'],
-                           tool_found=bool(report['catalog_tool']),project_files=len(report['project_files']))
-                    if not report['ready_for_planning']:
-                        self.events.put(('x4_preflight_needed', ident, report))
-                        return
-                    inspected_x4_evidence=x4_evidence_for_prompt(report)
-                    geometry_report=report
-                    if request['mode']=='chat' and is_x4_inspection_request(original,x4_context=x4_context):
-                        self.events.put(('x4_inspection_reply',ident,report))
-                        return
-                    if request['mode']=='draft_plan' and not large_spec:
-                        self.events.put(('conversation_stage',ident,'Selecting verified X4 evidence within the model context limit'))
-                        original_evidence=x4_evidence_for_prompt(report)
-                        try:
-                            prompt=build_budgeted_plan_prompt(
-                                prompt,self.inventory,x4_evidence=original_evidence,
-                                max_chars=MAX_INFERENCE_PROMPT)
-                        except PlanError:
-                            if paths or pictures:raise
-                            # All budgeted-plan failures here mean that the
-                            # complete request plus required X4 evidence cannot fit.
-                            large_spec=True
-                            prompt=original
-                        record(STATE,'desktop','x4_plan_evidence_budgeted',
-                               request_id=ident,model_input_characters=len(prompt),
-                               verified_evidence_characters=len(original_evidence),
-                               full_specification_preserved=True)
-                    else:
-                        prompt += ('\n\nLOCAL X4 FILE INSPECTION (verified):\n'
-                                   +x4_evidence_for_prompt(report))
-                elif request['mode']=='draft_plan' and not large_spec:
+                if request['mode']=='draft_plan' and not large_spec:
                     prompt=build_plan_prompt(prompt,self.inventory)
                 if request['mode']=='draft_plan' and not large_spec:
                     prompt=attach_capability_context(prompt,capability_evidence,
@@ -5766,9 +5599,6 @@ class DeepThorTDesktop(tk.Tk):
                         stage=lambda message: self.events.put(('conversation_stage',ident,message)),
                         cancelled=cancelled, hierarchy=self.hierarchies,
                         chat_id=request['chat_id'],continuous=True, section_attempt_limit=5,
-                        neural_council=bool(x4_context),
-                        inspected_evidence=inspected_x4_evidence,council_provider=self._planning_council_client,
-                        geometry_report=geometry_report,
                         checkpoint=checkpoint, reviewer=review_plan if request['mode']=='draft_plan' else None,
                         prior_steps=prior_steps,amendments=amendments,memory_provider=indexed_memory,
                         operation_memory=indexed_operation_memory,handoff_steps=handoff_steps)
@@ -5830,7 +5660,7 @@ class DeepThorTDesktop(tk.Tk):
                     try:
                         answer, _ = generate_model_plan(
                             self.planner_client, session, original, request['project'], prompt,
-                            x4_evidence=original_evidence, max_chars=MAX_INFERENCE_PROMPT,
+                            max_chars=MAX_INFERENCE_PROMPT,
                             max_rounds=(rebuild_guard.MAX_REBUILD_ATTEMPTS if rebuild_guard else MAX_PLAN_ATTEMPTS),
                             stage=lambda message: self.events.put(('conversation_stage',ident,message)),
                             cancelled=cancelled,continuation=self.plan_continuations,
@@ -6211,7 +6041,7 @@ class DeepThorTDesktop(tk.Tk):
             return
         self.active_conversation=None
         self.reply_stage=''
-        planning_incomplete = str(error).startswith(('Indexed X4 roadmap ', 'Large-document review paused', 'Large specification stored without truncation'))
+        planning_incomplete = str(error).startswith(('Large-document review paused', 'Large specification stored without truncation'))
         notice = ('PLAN STILL INCOMPLETE — reviewed sections and valid corrections saved; '
                   'review acceptance gaps before retrying; no source was built.' if planning_incomplete else
                   f'REPLY FAILED — {str(error)[:180]}. Request preserved for retry.')
@@ -6627,12 +6457,6 @@ class DeepThorTDesktop(tk.Tk):
                 try:return command(project,godot)
                 except (ValueError,OSError):pass
             return [godot,'--headless','--path',str(project),'--editor','--quit']
-        if (project/'content.xml').is_file():
-            # Prefer actual approved tests when present; the independent X4
-            # artifact audit is also required before marking the job complete.
-            if (project/'tests').is_dir() or list(project.glob('test_*.py')):
-                return [sys.executable,'-m','unittest','discover']
-            return [sys.executable,str(ROOT/'engine_acceptance_cli.py'),str(project),'--summary']
         if (project/'package.json').exists(): return ['npm.cmd' if os.name=='nt' else 'npm','test']
         if (project/'pyproject.toml').exists() or (project/'tests').is_dir() or list(project.glob('test_*.py')):
             return [sys.executable,'-m','unittest','discover','-v']
@@ -6782,7 +6606,6 @@ class DeepThorTDesktop(tk.Tk):
 
     def _project_work_tick(self):
         try:
-            if self.__dict__.get('_native_draft_busy'):return
             self._project_work_once()
         except Exception as exc:
             record(STATE, 'desktop', 'project_work_scheduler_error', level='ERROR',
@@ -7872,7 +7695,6 @@ class DeepThorTDesktop(tk.Tk):
         if getattr(self,'_rebuild_replacement_pending',False):return
         self._creative_lane_tick()
         self._queued_prompt_preparation_tick(time.monotonic())
-        if self.__dict__.get('_native_draft_busy'):return
         tool_busy=(getattr(self,'_verification_preflight',False) or self._dispatch_memory_busy() or self.tool_workflows.busy() or self.__dict__.get('_gui_test_active') is not None or
                    self.__dict__.get('_quiet_test_active') is not None or
                    any(p and p.poll() is None for p in (self.tool_process,self.install_process,self.media_process)))
@@ -8335,13 +8157,6 @@ class DeepThorTDesktop(tk.Tk):
                                 if assignment:self.events.put(('project_retained_artifact',jobid,step['id'],retained,assignment))
                                 else:self.events.put(('retained_artifact',jobid,step['id'],retained))
                                 return
-                    if not retry_requested and not dest.exists() and (step['path']=='index/macros.xml' or '/macros/' in step['path']):
-                        candidate=self.specifications.render_planned_variant(project,step['path'],steps,self.x4_reference_dir)
-                        if candidate is not None:
-                            candidate=strip_single_code_fence(candidate)
-                            guard(candidate,'code')
-                            emit_source(candidate)
-                            return
                     old=read_project_file(project,step['path']) if dest.is_file() else ''
                     from deepthort_local.reviewed_generation import generate_reviewed
                     from deepthort_local.specification_guard import SpecificationRejected
@@ -9173,265 +8988,12 @@ class DeepThorTDesktop(tk.Tk):
         self.inventory_notice.set('Scanning known program locations…')
         self._show(self.machine_text,'Scanning computer hardware, drives and known program locations…')
         path=self.project
-        game_dir=self.x4_game_dir
-        reference_dir=self.x4_reference_dir
         def worker():
             try:
-                inventory=scan_computer(ROOT,path,include_gpu=True,
-                    x4_game_dir=game_dir,x4_reference_dir=reference_dir)
+                inventory=scan_computer(ROOT,path,include_gpu=True)
                 self.events.put(('inventory',inventory,path))
             except Exception as exc:self.events.put(('inventory_error',str(exc),path))
         threading.Thread(target=worker,daemon=True).start()
-    def _save_x4_paths(self):
-        self.x4_settings_file.write_text(json.dumps({
-            'game_dir':self.x4_game_dir,'reference_dir':self.x4_reference_dir,
-            'catalog_tool':self.x4_catalog_tool},indent=2),encoding='utf-8')
-
-    def _materialize_native_draft(self):
-        """Explicit native-asset milestone; not installation into the game."""
-        if not self.project:return
-        if (self.active_job is not None or self.active_conversation is not None
-                or self.__dict__.get('_native_draft_busy')):
-            messagebox.showinfo('Workspace busy','Finish active work before materializing the native draft.',parent=self)
-            return
-        from deepthort_local.agent_plan import extension_id
-        from deepthort_local.native_bundle import review_bundle, materialize_bundle
-        import zipfile
-        project=Path(self.project).resolve()
-        self._native_draft_busy=True
-        try:
-            row=self.specifications.latest_mesh(project)
-            if not row:raise ValueError('No measured draft in this workspace')
-            ident=row[0]
-            request=self.conversations.get(ident)
-            if not request or Path(request['project']).resolve()!=project:
-                raise ValueError('Saved draft request does not match this workspace')
-            package=extension_id(request['prompt'])
-            blob=self.specifications.latest_attachment(project,ident)
-            if not blob:raise ValueError('No saved attachment bundle for this request')
-            review=review_bundle(blob,package,project)
-            if review['conflicts']:
-                raise ValueError('Existing files differ. Nothing was written: '+', '.join(review['conflicts'][:6]))
-            if not messagebox.askyesno('Approve native artifact milestone?',
-                f"Request #{ident}: {package}\nDestination extension root: {project}\n"
-                f"Bundle SHA-256: {review['bundle_sha256']}\n"
-                f"{len(review['files'])} native assets/index files; {review['matching']} already identical.\n\n"
-                'Create missing files only in this workspace. Existing differing files will never be overwritten. '
-                'This is source preparation, not a complete mod, game installation or playtest. '
-                'Approve this exact bundle?',parent=self):
-                return
-            if self.active_job is not None or self.active_conversation is not None:
-                raise ValueError('Work became active during review; retry when idle')
-            result=materialize_bundle(blob,package,project,review)
-            record(STATE,'desktop','native_bundle_materialized',request_id=ident,
-                   bundle_sha256=result['bundle_sha256'],files_verified=result['verified'],
-                   files_created=result['created'],runtime_verified=False)
-            self._log(f"Native draft #{ident}: {result['created']} files created; {result['verified']} byte-verified. Gameplay remains untested.")
-            self._refresh_files()
-            messagebox.showinfo('Native milestone saved',
-                f"{result['verified']} native asset files verified in the selected workspace. "
-                'Resume planning for remaining requirements.',parent=self)
-        except (OSError,ValueError,zipfile.BadZipFile) as exc:
-            messagebox.showerror('Native draft not materialized',str(exc),parent=self)
-        finally:
-            self._native_draft_busy=False
-
-    def _export_draft_mesh(self):
-        if not self.project:return
-        try:
-            row=self.specifications.latest_mesh(self.project)
-            if not row:
-                messagebox.showinfo('Draft mesh','No measured mesh has been saved for this project.',parent=self)
-                return
-            ident,name,note,_,data=row
-            dest=filedialog.asksaveasfilename(title=f'Export visual mesh from request {ident}',
-                initialfile=name+'_fitted-lod0.xmf',defaultextension='.xmf',
-                filetypes=[('X4 mesh','*.xmf'),('Wavefront geometry','*.obj'),('Component draft','*.zip')],parent=self)
-            if dest:
-                if Path(dest).suffix.lower()=='.zip':
-                    bundle=self.specifications.latest_attachment(self.project,ident)
-                    if not bundle:raise ValueError('No component draft available for this request.')
-                    from deepthort_local.x4_geometry import export_new_file
-                    export_new_file(Path(dest),bundle)
-                    self._log('Exported measured component draft to '+dest)
-                    return
-                from deepthort_local.x4_geometry import export_mesh
-                export_mesh(Path(dest),data)
-                self._log(note+' Exported to '+dest)
-        except (ValueError,OSError) as exc:
-            messagebox.showerror('Mesh export',str(exc),parent=self)
-
-    def _inspect_x4_sources(self):
-        self._show(self.x4_source_info,'Inspecting known X4 paths and selected XML references (read-only)…')
-        project=self.project;game=self.x4_game_dir;ref=self.x4_reference_dir
-        def worker():
-            try:
-                result=automatic_x4_preflight(
-                    project_dir=project,app_root=ROOT,game_dir=game,reference_dir=ref,
-                    catalog_tool=self.x4_catalog_tool)
-                self.events.put(('x4_sources',result,str(project)))
-            except Exception as exc:self.events.put(('x4_sources_error',str(exc)))
-        threading.Thread(target=worker,daemon=True,name='X4Inspection').start()
-
-    def _x4_preflight_needs_sources(self, ident, report):
-        """On the GUI thread, carry out missing discovery/approval, not instructions."""
-        req=self.conversations.get(ident)
-        if not req or req['state']!='running':return
-        self.x4_report=report
-        self._x4_report_project=str(self.project)
-        self._render_project_files()
-        game=report.get('game_dir')
-        if game and not self.x4_game_dir:
-            self.x4_game_dir=game;self._save_x4_paths()
-        if report.get('reference_dir') and not self.x4_reference_dir:
-            self.x4_reference_dir=report['reference_dir'];self._save_x4_paths()
-        if not game:
-            # Only ask for a location when automatic Steam/GOG discovery failed.
-            selected=filedialog.askdirectory(
-                title='X4 was not located automatically. Select its installed game folder',parent=self)
-            if selected and (Path(selected)/'X4.exe').is_file():
-                self.x4_game_dir=str(Path(selected).resolve());self._save_x4_paths()
-                self.conversations.change(ident,'pending','Game located; automatic X4 inspection will resume',
-                                          allowed=('running',))
-                self.active_conversation=None;self._reload_chat()
-            else:
-                self._conversation_error(ident,
-                    'Automatic X4 inspection could not locate the installation. No files were changed. '
-                    'Select the game folder containing X4.exe when prompted; original request is saved.')
-            return
-        if not report.get('can_offer_extraction'):
-            self._conversation_error(ident,'X4 was inspected automatically, but usable PE references are unavailable. '
-                +' '.join(report.get('blocked_reasons') or [])+' No work was queued.')
-            return
-        tool=report.get('catalog_tool') or ''
-        if not tool:
-            # Manual intervention is for permission/tool provision, not discovery.
-            selected=filedialog.askopenfilename(
-                title='Official XRCatTool.exe required to read packed X4 catalogs',
-                filetypes=[('Egosoft XRCatTool','XRCatTool.exe'),('Executables','*.exe')],parent=self)
-            tool=find_catalog_tool(selected=selected,game_dir=game) if selected else None
-            if not tool:
-                self._conversation_error(ident,
-                    'X4 game and packed catalogs were inspected automatically. The official '
-                    'XRCatTool.exe is not installed or selected, so extraction cannot proceed. '
-                    'Install it from Egosoft X Tools and retry the SAVED request. No files changed.')
-                return
-        output=ROOT/'reference'/'x4'
-        try:cmd=catalog_extraction_command(tool,game,output)
-        except (OSError,ValueError) as exc:
-            self._conversation_error(ident,'Cannot prepare verified X4 extraction: '+str(exc));return
-        if not messagebox.askyesno('Allow Cobble to inspect packed X4 XML?',
-            'Cobble automatically found your X4 game and its catalogs. To continue '
-            'your original request, the official extraction tool must read packed XML.\n\n'
-            f'Read-only game input: {game}\nExtractor: {tool}\n'
-            f'Extracted reference output: {output}\n\n'
-            'This can use significant disk I/O and overwrite previously extracted reference XML. '
-            'It will not modify game files or execute the requested mod work.\n\n'
-            'Approve extraction and automatically resume your original request when done?',parent=self):
-            self._conversation_error(ident,
-                'Automatic X4 inspection found packed references; you declined extraction. '
-                'The request was saved, no project job queued and no game files changed.')
-            return
-        output.mkdir(parents=True,exist_ok=True)
-        self.x4_catalog_tool=str(tool);self.x4_reference_dir=str(output)
-        self._save_x4_paths()
-        if not self.conversations.change(ident,'waiting_sources',
-                'Approved game XML extraction in progress; original request will resume',
-                allowed=('running',)):return
-        self.active_conversation=None
-        record(STATE,'desktop','x4_auto_extraction_approved',request_id=ident,
-               source=str(game),output=str(output),tool=str(tool))
-        self._reload_chat()
-        started=self._start_command(cmd,cwd=ROOT,label='Approved X4 XML extraction',
-                                    kind='x4_preflight_extraction',job_id=ident)
-        if not started:
-            self.conversations.change(ident,'failed',
-                'Another tool is currently running. Retry saved request to inspect sources.',
-                allowed=('waiting_sources',))
-            self._reload_chat()
-
-    def _x4_preflight_extract_finished(self,ident,code):
-        if code!=0:
-            self.conversations.change(ident,'failed',
-                f'Official X4 XML extraction failed (exit {code}); see Processes and Export diagnostics',
-                allowed=('waiting_sources',))
-            self._reload_chat();return
-        # Verification also runs off the GUI thread so the app remains responsive.
-        def check():
-            try:
-                report=automatic_x4_preflight(
-                    project_dir=(self.conversations.get(ident) or {}).get('project'),
-                    app_root=ROOT,game_dir=self.x4_game_dir,reference_dir=self.x4_reference_dir,
-                    catalog_tool=self.x4_catalog_tool)
-                self.events.put(('x4_extract_checked',ident,report))
-            except Exception as exc:
-                self.events.put(('x4_extract_check_error',ident,str(exc)))
-        threading.Thread(target=check,daemon=True,name='X4VerifiedExtraction').start()
-
-    def _x4_preflight_extract_checked(self,ident,report):
-        self.x4_report=report
-        self._show(self.x4_source_info,format_x4_inspection(report))
-        if report['ready_for_planning']:
-            self.conversations.change(ident,'pending',
-                'Local X4 XML verified; automatically resuming original request',
-                allowed=('waiting_sources',))
-            record(STATE,'desktop','x4_auto_extraction_verified',request_id=ident)
-            self._log(f'X4 XML verified; original conversation #{ident} will resume automatically.')
-        else:
-            self.conversations.change(ident,'failed',
-                'Extraction completed but mandatory Xenon PE references remain unverified: '
-                +' '.join(report['blocked_reasons']),allowed=('waiting_sources',))
-            record(STATE,'desktop','x4_auto_extraction_incomplete',request_id=ident,
-                   missing=report['blocked_reasons'][:6])
-        self._reload_chat()
-
-    def _choose_x4_game(self):
-        selected=filedialog.askdirectory(title='Select folder containing X4.exe and numbered .cat archives',parent=self)
-        if not selected:return
-        path=Path(selected)
-        if not (path/'X4.exe').is_file() and not (path/'01.cat').is_file():
-            messagebox.showwarning('Not an X4 game folder','Choose the X4 Foundations installation directory, not the extensions or project folder.',parent=self);return
-        self.x4_game_dir=str(path.resolve());self._save_x4_paths();self._inspect_x4_sources()
-
-    def _choose_x4_refs(self):
-        selected=filedialog.askdirectory(title='Select EXTRACTED X4 XML folder containing assets/, libraries/, index/',parent=self)
-        if not selected:return
-        path=Path(selected)
-        if not (path/'assets'/'units').is_dir():
-            messagebox.showwarning('Not extracted X4 references',
-                'This needs extracted vanilla XML files, not CAT archives. Use the Egosoft X Catalog Tool to extract the assets.',parent=self);return
-        self.x4_reference_dir=str(path.resolve());self._save_x4_paths();self._inspect_x4_sources()
-
-    def _extract_x4_references(self):
-        game=Path(self.x4_game_dir) if self.x4_game_dir else None
-        if not game or not (game/'X4.exe').is_file():
-            messagebox.showinfo('Find X4 first','Click Inspect X4 sources or Choose X4 game folder first.',parent=self);return
-        tool=find_catalog_tool(selected=self.x4_catalog_tool,game_dir=game)
-        if not tool:
-            selection=filedialog.askopenfilename(title='Select officially installed XRCatTool.exe',filetypes=[('Egosoft XRCatTool','XRCatTool.exe'),('Executables','*.exe')],parent=self)
-            if not selection:return
-            tool=find_catalog_tool(selected=selection,game_dir=game)
-            if not tool:
-                messagebox.showwarning('Official extractor required',
-                    'Select XRCatTool.exe from the Egosoft X Tools installation. Cobble will not download third-party executables automatically.',parent=self);return
-        output=ROOT/'reference'/'x4'
-        try:cmd=catalog_extraction_command(tool,game,output)
-        except (OSError,ValueError) as exc:
-            messagebox.showerror('Cannot extract',str(exc),parent=self);return
-        if not messagebox.askyesno('Approve local X4 XML extraction?',
-            f'READ from: {game}\nWRITE extracted XML to: {output}\nTOOL: {tool}\n'
-            f'Base catalogs: {len([x for x in cmd if x.lower().endswith(".cat")])}\n\n'
-            'Only XML matching ship/equipment/library/MD paths is requested; there are no downloads, but copying and decompressing may cause heavy disk I/O.\n'
-            'Existing reference files may be overwritten by the extractor. X4 installation files will not be changed.\n\n'
-            'Approve this extraction?',parent=self):return
-        output.mkdir(parents=True,exist_ok=True)
-        self.x4_catalog_tool=tool
-        self.x4_reference_dir=str(output)
-        self._save_x4_paths()
-        self.tabs.select(4)
-        self._log('User approved X4 XML extraction; launching official XRCatTool with path filters.')
-        self._start_command(cmd,cwd=ROOT,label='Extract X4 reference XML',kind='x4_extraction')
-
     def _routine_tools_enabled(self):
         policy=getattr(self,'_autonomy_policy',None)
         return isinstance(policy,dict) and policy.get('enabled') is True
@@ -12347,32 +11909,6 @@ class DeepThorTDesktop(tk.Tk):
                 self.inventory=None;sync_table(self.inventory_table,[])
                 self._log('Computer scan problem: '+event[1]);self._show(self.machine_text,'Discovery error: '+event[1])
                 self.inventory_notice.set('Scan failed — use Scan this computer to retry. No current inventory displayed.')
-            elif kind=='x4_auto_report':
-                self.x4_report=event[1]
-                self._x4_report_project=str(self.project)
-                snapshot=summarize_x4_report(self.x4_report,
-                    game_dir=self.x4_game_dir,reference_dir=self.x4_reference_dir,project_dir=self.project)
-                save_snapshot(STATE/'last-x4-inspection.json',snapshot)
-                record(STATE,'desktop','x4_inspection_evidence',
-                       ready=snapshot['ready_for_planning'], pe_macro=snapshot['pe_macro_verified'],
-                       pe_slots=snapshot['pe_component_verified'],
-                       candidates=snapshot['candidate_counts'],blocked=snapshot['blocked_reasons'])
-                if self.x4_report.get('game_dir') and not self.x4_game_dir:
-                    self.x4_game_dir=self.x4_report['game_dir'];self._save_x4_paths()
-                if self.x4_report.get('reference_dir') and not self.x4_reference_dir:
-                    self.x4_reference_dir=self.x4_report['reference_dir'];self._save_x4_paths()
-                self._show(self.x4_source_info,format_x4_inspection(self.x4_report))
-                self._render_project_files()
-                self._log('X4 initial-request preflight: game '+
-                          ('found' if self.x4_report['game_dir'] else 'not found')+
-                          ', extracted references '+
-                          ('verified' if self.x4_report['ready_for_planning'] else 'missing'))
-            elif kind=='x4_preflight_needed':
-                self._x4_preflight_needs_sources(event[1],event[2])
-            elif kind=='x4_inspection_reply':
-                self._conversation_reply(event[1],
-                    'LOCAL X4 FILE INSPECTION (read-only, not model-generated):\n'+
-                    format_x4_inspection(event[2]))
             elif kind=='mcp_task_review':
                 self._review_task_mcp(event[1],event[2],event[3])
             elif kind=='mcp_call_result':
@@ -12381,34 +11917,6 @@ class DeepThorTDesktop(tk.Tk):
                     f"Receipt #{result['id']}: {result['state']}\nNot independent verification.\n\n"+
                     json.dumps(result['result'],ensure_ascii=False,indent=2)[:5000],parent=self)
                 self._log(f"MCP receipt #{result['id']}: {result['state']}; raw response not logged")
-            elif kind=='x4_extract_checked':
-                self._x4_preflight_extract_checked(event[1],event[2])
-            elif kind=='x4_extract_check_error':
-                self.conversations.change(event[1],'failed',
-                    'X4 extraction verification failed: '+event[2],allowed=('waiting_sources',))
-                self._reload_chat()
-            elif kind=='x4_sources':
-                if len(event)>2 and str(self.project)!=str(event[2]):
-                    continue  # Stale background scan from a different selected project
-                self.x4_report=event[1]
-                self._x4_report_project=str(self.project)
-                snapshot=summarize_x4_report(self.x4_report,
-                    game_dir=self.x4_game_dir,reference_dir=self.x4_reference_dir,project_dir=self.project)
-                save_snapshot(STATE/'last-x4-inspection.json',snapshot)
-                record(STATE,'desktop','x4_inspection_evidence',
-                       ready=snapshot['ready_for_planning'], pe_macro=snapshot['pe_macro_verified'],
-                       pe_slots=snapshot['pe_component_verified'],
-                       candidates=snapshot['candidate_counts'],blocked=snapshot['blocked_reasons'])
-                if self.x4_report.get('game_dir') and not self.x4_game_dir:
-                    self.x4_game_dir=self.x4_report['game_dir'];self._save_x4_paths()
-                if self.x4_report.get('reference_dir') and not self.x4_reference_dir:
-                    self.x4_reference_dir=self.x4_report['reference_dir'];self._save_x4_paths()
-                self._show(self.x4_source_info,format_x4_inspection(self.x4_report))
-                self._render_project_files()
-                self._log('X4 source inspection: '+('reference candidates found' if self.x4_report['ready_for_planning'] else 'vanilla references not yet available'))
-            elif kind=='x4_sources_error':
-                self._show(self.x4_source_info,'X4 inspection failed: '+event[1])
-                self._log('X4 inspection failed: '+event[1])
             elif kind=='files':
                 if event[1]==self.project:
                     self._visible_project_paths = event[2]
@@ -12681,10 +12189,6 @@ class DeepThorTDesktop(tk.Tk):
                 if tooltype=='automatic_software':self._automatic_tool_finished(code)
                 if tooltype=='package_inspection':
                     self._receive_package_inspection(code,verification_output)
-                if tooltype=='x4_extraction' and code==0:
-                    self._inspect_x4_sources()
-                if tooltype=='x4_preflight_extraction' and job_id is not None:
-                    self._x4_preflight_extract_finished(job_id,code)
                 was_auto_verification=(tooltype=='verification' and job_id is not None
                                        and self._auto_verification_in_flight==job_id)
                 if was_auto_verification:
@@ -12863,11 +12367,6 @@ class DeepThorTDesktop(tk.Tk):
                 if event[2]=='package_inspection':
                     self._pending_package_inspection=None
                     self.last_package_inspection=None
-                if event[2]=='x4_preflight_extraction' and len(event)>4 and event[4] is not None:
-                    self.conversations.change(event[4],'failed',
-                        'Could not launch approved X4 source extraction: '+str(event[3]),
-                        allowed=('waiting_sources',))
-                    self._reload_chat()
                 if len(event)>4 and event[4] is not None:
                     self.jobs.change(event[4],'needs_input','Test process failed to launch: '+event[3],allowed=('running',))
                     self._refresh_jobs()

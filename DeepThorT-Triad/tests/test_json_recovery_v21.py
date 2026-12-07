@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from deepthort_local.agent_plan import build_plan_prompt, build_revision_prompt, generate_model_plan, PlanError
-from test_x4_plan_guard import VALID, REQUEST
+from test_model_planning_v13 import VALID, REQUEST
 
 class Model:
     def __init__(self, replies):
@@ -31,13 +31,13 @@ class JsonRecoveryTests(unittest.TestCase):
         self.assertGreater(len(long_request), 3000)
         self.assertLess(len(first), 7500)
         model = Model([
-            '{"files":[{"path":"content.xml","description":"incomplete"}',
+            '{"files":[{"path":"project.godot","description":"incomplete"}',
             '{"files": [',
             valid_steps(VALID),
         ])
-        _, result = generate_model_plan(model,'long-x4',long_request,self.project,first,max_rounds=3)
+        _, result = generate_model_plan(model,'long-project',long_request,self.project,first,max_rounds=3)
         self.assertEqual(result, VALID)
-        self.assertEqual([call[2] for call in model.calls], [384,640,768])
+        self.assertEqual([call[2] for call in model.calls], [1024,2048,4096])
         self.assertTrue(all(long_request in call[1] for call in model.calls))
         for _, prompt, _ in model.calls[1:]:
             self.assertIn('FORMAT RECOVERY',prompt)
@@ -53,7 +53,7 @@ class JsonRecoveryTests(unittest.TestCase):
         ])
         _, result=generate_model_plan(model,'partial',REQUEST,self.project,build_plan_prompt(REQUEST),max_rounds=4)
         self.assertEqual(result,VALID)
-        self.assertEqual([call[2] for call in model.calls],[384,640,384,640])
+        self.assertEqual([call[2] for call in model.calls],[1024,2048,1024,2048])
         self.assertNotIn('FORMAT RECOVERY',model.calls[2][1])
         self.assertIn('FORMAT RECOVERY',model.calls[3][1])
 
@@ -61,7 +61,7 @@ class JsonRecoveryTests(unittest.TestCase):
         model=Model(['{"files": [','{"files": [','{"files": ['])
         with self.assertRaisesRegex(PlanError,'No substitute plan was created'):
             generate_model_plan(model,'invalid',REQUEST,self.project,build_plan_prompt(REQUEST),max_rounds=3)
-        self.assertEqual([call[2] for call in model.calls],[384,640,768])
+        self.assertEqual([call[2] for call in model.calls],[1024,2048,4096])
 
     def test_recovery_prompt_respects_char_budget_and_preserves_spec(self):
         long_request=REQUEST+'\n'+('Do not omit a user-specified requirement. '*100)

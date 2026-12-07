@@ -111,15 +111,15 @@ class ReasoningCouncil:
         context=(f'UNMET VALIDATOR REQUIREMENTS: {json.dumps(gaps[:9],ensure_ascii=False)}\n'
                  f'SAVED MODEL INTENTIONS: {json.dumps(saved_steps[:5],ensure_ascii=False)[:900]}\n'
                  f'EXACT SOURCE EXCERPT (not a completed plan): {source_section[:1300]}\n'
-                 f'INSPECTED VANILLA EVIDENCE (candidate IDs do not prove compatibility): '
+                 f'INSPECTED SOURCE EVIDENCE (candidates do not prove compatibility): '
                  f'{inspected_evidence[:1400] or "no source evidence supplied"}')
         janus_prompt=(
             'JANUS / ACTIVE REASONING. As the assigned local Triad planning role, '
-            'think through a concrete failing X4 planning constraint. '
+            'think through a concrete failing planning constraint. '
             'Propose TWO materially different testable explanations or approaches for the FIRST unmet check: '
-            f'{focus}. For each: what evidence would confirm it, and what smallest X4 XML file '
+            f'{focus}. For each: what evidence would confirm it, and what smallest source file '
             'intention could address it? Distinguish VERIFIED facts from hypotheses. '
-            'Do not invent installed game IDs; do not propose shell commands or claim files were written. '
+            'Do not invent source identifiers; do not propose shell commands or claim files were written. '
             'Return a concise analysis, not JSON.\n'+context)
         if len(janus_prompt)>7200:
             raise ValueError('Reasoning prompt exceeded bounded ONNX input')
@@ -131,7 +131,7 @@ class ReasoningCouncil:
             'SENTINEL / INDEPENDENT NEURAL CRITIQUE. Use your assigned independent Triad verification role. '
             'Challenge the JANUS hypotheses using ONLY recorded evidence; identify invented identifiers, '
             'unproven compatibility, safety risks, and the exact missing acceptance criterion. '
-            'Choose ONE smallest testable alternative or report that verified XML is missing. '
+            'Choose ONE smallest testable alternative or report that verified source is missing. '
             'No tools, file writes, shell commands or unsupported claims. Return concise reasoning.\n'
             +context[:3800]+'\nJANUS PROPOSAL (UNTRUSTED): '+janus[:900])
         if len(sentinel_prompt)>7200:raise ValueError('Sentinel prompt exceeded bounded ONNX input')

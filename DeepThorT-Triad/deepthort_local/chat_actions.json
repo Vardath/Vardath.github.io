@@ -132,22 +132,6 @@
     ]
   },
   {
-    "id": "choose_x4_game",
-    "label": "Choose X4 game folder…",
-    "method": "_choose_x4_game",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
-    "id": "choose_x4_refs",
-    "label": "Choose extracted X4 XML…",
-    "method": "_choose_x4_refs",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
     "id": "clear_attachments",
     "label": "Clear attachments",
     "method": "_clear_attachments",
@@ -285,14 +269,6 @@
     ]
   },
   {
-    "id": "export_draft_mesh",
-    "label": "Export latest draft mesh",
-    "method": "_export_draft_mesh",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
     "id": "export_github_self_update",
     "label": "Export source update ZIP…",
     "method": "_export_github_self_update",
@@ -304,14 +280,6 @@
       "create update zip",
       "download update zip"
     ]
-  },
-  {
-    "id": "extract_x4_references",
-    "label": "Extract X4 XML (approval required)…",
-    "method": "_extract_x4_references",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
   },
   {
     "id": "find_official_tool_page",
@@ -398,18 +366,6 @@
     "args": [],
     "kwargs": {},
     "aliases": []
-  },
-  {
-    "id": "inspect_x4_sources",
-    "label": "Auto-discover X4 sources",
-    "method": "_inspect_x4_sources",
-    "args": [],
-    "kwargs": {},
-    "aliases": [
-      "Inspect X4 sources",
-      "inspect x4 files",
-      "scan x4 sources"
-    ]
   },
   {
     "id": "install_ai",
@@ -549,14 +505,6 @@
     "id": "mark_interface_messages_read",
     "label": "Mark displayed messages read",
     "method": "_mark_interface_messages_read",
-    "args": [],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
-    "id": "materialize_native_draft",
-    "label": "Review / materialize native draft",
-    "method": "_materialize_native_draft",
     "args": [],
     "kwargs": {},
     "aliases": []
@@ -2702,7 +2650,17 @@
       "logical deduction",
       "deduce from facts and rules",
       "rule inference",
-      "solve logical rules","bayesian probability","bayesian inference","conditional probability","update probability from evidence","causal discovery","infer causal graph","observational causal hypotheses","check causal adjustment","backdoor adjustment","confounder adjustment"
+      "solve logical rules",
+      "bayesian probability",
+      "bayesian inference",
+      "conditional probability",
+      "update probability from evidence",
+      "causal discovery",
+      "infer causal graph",
+      "observational causal hypotheses",
+      "check causal adjustment",
+      "backdoor adjustment",
+      "confounder adjustment"
     ]
   },
   {
@@ -3855,18 +3813,6 @@
       "world_generation",
       ".json",
       "Development: reviewed region world"
-    ],
-    "kwargs": {},
-    "aliases": []
-  },
-  {
-    "id": "tool.x4_xml_processing",
-    "label": "Generate X4 XML diff…",
-    "method": "_review_typed_tool",
-    "args": [
-      "x4_xml_processing",
-      ".xml",
-      "Development: reviewed X4 XML diff"
     ],
     "kwargs": {},
     "aliases": []

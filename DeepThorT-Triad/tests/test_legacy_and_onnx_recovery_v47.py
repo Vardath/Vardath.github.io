@@ -15,14 +15,14 @@ class HistoricalRecoveryTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name);self.state=self.root/'state'
-        self.project=self.root/'x4mods';self.project.mkdir()
+        self.project=self.root/'report-tool';self.project.mkdir()
         self.other=self.root/'other';self.other.mkdir()
         self.client=LocalModelClient(self.state/'sessions.sqlite3')
         self.conv=ConversationStore(self.state/'conversations.sqlite3')
-        self.req='Make an X4 extension for the Xenon PE'
+        self.req='Build a small inventory report tool'
         self.chat='chat-abc'
         self.first=build_plan_prompt(self.req)
-        self.output=json.dumps({'files':[{'path':'content.xml','description':'X4 extension metadata for player ship'}]})
+        self.output=json.dumps({'files':[{'path':'content.xml','description':'Implement the inventory report format'}]})
         self.old=self.conv.submit(self.chat,str(self.project),'draft_plan',self.req)
 
     def save_model_pair(self,session=None,prompt=None,response=None):
@@ -57,7 +57,8 @@ class HistoricalRecoveryTests(unittest.TestCase):
                           request=self.req,chat_id=self.chat))
 
     def test_old_structural_fragment_recovered_then_normal_validator_applies(self):
-        self.save_model_pair()
+        bad=json.dumps({'files':[{'path':'../../outside.xml','description':'Invalid path'}]})
+        self.save_model_pair(response=bad)
         class Fake(LocalModelClient):
             def chat(self,*args,**kwargs):
                 raise AssertionError('Legacy reply should be used')
@@ -65,13 +66,12 @@ class HistoricalRecoveryTests(unittest.TestCase):
         with self.assertRaises(PlanError):
             generate_model_plan(model,'plan-new-'+self.chat,self.req,self.project,self.first,
                                 max_rounds=1,chat_id=self.chat)
-        # X4 spec requires more than an extension metadata file; the old
-        # fragment was not accidentally authorized as a complete plan.
+        # The historical fragment still must pass the current file boundary checks.
         self.assertIsNotNone(model.historical_plan_exchange(self.first,
             project=self.project,request=self.req,chat_id=self.chat))
 
     def test_large_document_sections_inherit_exact_progress(self):
-        long_text='X4 mod: '+('Requirement of ship ownership and docking behavior.\n'*85)
+        long_text='Report generator: '+('Requirement for inventory ownership and CSV grouping.\n'*85)
         store=SpecificationIndex(self.state/'specification_index.sqlite3')
         old_id=self.conv.submit(self.chat,str(self.project),'draft_plan',long_text)
         new_id=self.conv.submit(self.chat,str(self.project),'draft_plan',long_text)
@@ -85,7 +85,7 @@ class HistoricalRecoveryTests(unittest.TestCase):
         self.assertGreaterEqual(MAX_PLAN_ATTEMPTS,40)
 
     def test_large_document_progress_scope_and_corrupt_replies(self):
-        long_text='X4 '+('Look for PE equipment in extracted references.\n'*85)
+        long_text='Report generator: '+('Look for schemas in the reference documentation.\n'*85)
         store=SpecificationIndex(self.state/'specification_index.sqlite3')
         old_id=self.conv.submit(self.chat,str(self.project),'draft_plan',long_text)
         other_id=self.conv.submit('different chat',str(self.project),'draft_plan',long_text)

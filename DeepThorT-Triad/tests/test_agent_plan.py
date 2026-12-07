@@ -5,14 +5,9 @@ from deepthort_local.agent_plan import parse_build_plan,PlanError,project_kind
 from deepthort_local.job_queue import JobStore
 
 class AgentPlanTests(unittest.TestCase):
- def test_original_game_is_not_x4_mod(self):
-  from deepthort_local.x4_sources import x4_request_in_context
+ def test_original_game_can_cite_inspiration(self):
   text='Develop a fully playable, single-player, two-dimensional science-fiction game. Take conceptual inspiration from X4: Foundations and RimWorld. Develop an original universe.'
   self.assertEqual(project_kind(text),'game')
-  self.assertFalse(x4_request_in_context(text))
-  self.assertTrue(x4_request_in_context('Check game files',project_dir='X4Mods'))
-  self.assertFalse(x4_request_in_context('Check game files',previous_prompts=[text]))
-  self.assertEqual(project_kind('Develop an X4 Foundations mod for Xenon PE'),'x4')
   with tempfile.TemporaryDirectory() as td:
    self.assertEqual(parse_build_plan('{"files":[{"path":"game/main.gd","description":"Game loop"}]}',td,request=text,fragment=True)[0]['path'],'game/main.gd')
  def test_native_output_uses_actual_remaining_context(self):
@@ -62,7 +57,7 @@ class DesktopRebuildTraceRegression(unittest.TestCase):
     BRIEF=(
         r'Make the upgraded app in D:\NewApp. The old app is in D:\OldApp, '
         r'use it as reference material, I want that app but upgraded and working properly.'
-        '\nIt must be able to build a game for users as one optional feature.'
+        '\nIt must be able to build a game for users as one optional feature, including projects inspired by X4: Foundations.'
     )
 
     def test_app_rebuild_not_classified_as_game(self):

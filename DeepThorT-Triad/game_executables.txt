@@ -1,3 +1,2 @@
 # Exact executable names supplement automatic known game-library detection. One name per line.
-X4.exe
 RimWorldWin64.exe

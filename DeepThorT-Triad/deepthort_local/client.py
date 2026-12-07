@@ -133,7 +133,7 @@ class LocalModelClient:
         Historical logs contain no model text and are never interpreted as a
         plan. Reuse requires one saved complete prompt/answer pair plus a
         matching durable conversation (project, original user request, chat).
-        An old partial JSON fragment still faces current path and X4 checks.
+        An old partial JSON fragment still faces current path and plan checks.
         """
         if not all(isinstance(x, str) and x for x in (prompt, request, chat_id)):
             return None

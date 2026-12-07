@@ -211,8 +211,7 @@ def _gpu_names():
     except (OSError,subprocess.TimeoutExpired): return []
 
 
-def scan_computer(install_dir: str | Path, project_dir: str | Path | None = None, *, include_gpu: bool = True,
-                  x4_game_dir=None, x4_reference_dir=None):
+def scan_computer(install_dir: str | Path, project_dir: str | Path | None = None, *, include_gpu: bool = True):
     total, available = _physical_memory()
     detected_tools = [asdict(t) for t in detect_tools()]
     project_preflight = None
@@ -222,8 +221,7 @@ def scan_computer(install_dir: str | Path, project_dir: str | Path | None = None
         try:
             from .engine_environment import inspect_engine_environment
             project_preflight = inspect_engine_environment(
-                project_dir,tools={'tools':detected_tools},
-                x4_game_dir=x4_game_dir,x4_reference_dir=x4_reference_dir)
+                project_dir,tools={'tools':detected_tools})
         except (OSError,ValueError) as exc:
             project_preflight = {'engine':'unknown','missing_prerequisites':[],
                                  'static_clean':False,'error':str(exc)[:250]}
@@ -268,14 +266,6 @@ def format_inventory(data: dict) -> str:
             s.append(f"  {name}: {path or 'not found'}")
         for missing in preflight.get('missing_prerequisites', []):
             s.append('  Missing: '+missing)
-        links=preflight.get('x4_reference_links')
-        if links:
-            s.append('  X4 extracted source links: '+(
-                f"{links.get('resolved_vanilla_count',0)} verified vanilla; "
-                f"{links.get('resolved_local_count',0)} local; "
-                f"{links.get('unresolved_count',0)} unresolved" if not links.get('error')
-                else 'not fully inspected — '+links['error']))
-            s.append('  Unresolved references may require DLC or other extensions.')
         if preflight.get('error'):
             s.append('  Inspection issue: '+preflight['error'])
         s.append('  This does not certify a build, test, APK or playable game.')

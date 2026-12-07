@@ -1,7 +1,7 @@
 """Regression for 2026-11-21 15:57 diagnostics: four attempts are insufficient.
 
 Use scripted local-model replies only. A passing test proves planner control
-flow, not real ONNX model intelligence or that the Xenon PE mod runs in X4.
+flow, not real model intelligence or that the game runs.
 """
 import inspect
 import json
@@ -13,7 +13,7 @@ from deepthort_local.agent_plan import (
     MAX_PLAN_ATTEMPTS, PlanError, build_plan_prompt, generate_model_plan,
 )
 from test_model_planning_v13 import ScriptedLocalModel, files
-from test_x4_plan_guard import REQUEST, VALID
+from test_model_planning_v13 import REQUEST, VALID
 
 
 class PlanningAttemptsV15(unittest.TestCase):
@@ -61,11 +61,11 @@ class PlanningAttemptsV15(unittest.TestCase):
     def test_oversized_candidate_does_not_poison_future_revisions(self):
         junk = [
             {'path': f'docs/unrelated_{i:02d}.txt',
-             'description': 'Unrelated example candidate that cannot repair PE XML'}
-            for i in range(20)
+             'description': 'Unrelated example candidate that cannot add gameplay validation'}
+            for i in range(24)
         ]
         model = ScriptedLocalModel([
-            files(VALID[:6]), files(junk), files(VALID[6:]),
+            files(VALID[:2]), files(junk), files(VALID[2:]),
         ])
         result, steps = self.run_plan(model, rounds=3)
         self.assertEqual(json.loads(result)['files'], VALID)

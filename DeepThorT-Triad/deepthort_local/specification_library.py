@@ -11,11 +11,10 @@ import hashlib
 import json
 import re
 import sqlite3
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from contextlib import contextmanager
-from .agent_plan import (PlanError, VanillaSourceCollision, parse_build_plan, validate_project_plan,
-                         incompatible_x4_path, project_kind, remaining_plan_gaps, desktop_rebuild_brief)
-from .x4_variant import VariantSource
+from .agent_plan import (PlanError, parse_build_plan, validate_project_plan,
+                         project_kind, remaining_plan_gaps, desktop_rebuild_brief)
 
 # A practical local storage ceiling, not an inference-context limit. Millions
 # of ordinary-language words fit, subject to available memory and disk space.
@@ -127,29 +126,6 @@ class SpecificationIndex:
                   request_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
                   section_sha256 TEXT NOT NULL, steps_json TEXT NOT NULL,
                   PRIMARY KEY(request_id,ordinal,section_sha256,steps_json));
-                CREATE TABLE IF NOT EXISTS variant_collisions (
-                  request_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
-                  source_path TEXT NOT NULL, source_digest TEXT NOT NULL,
-                  failed_attempt INTEGER NOT NULL, PRIMARY KEY(request_id,ordinal));
-                CREATE TABLE IF NOT EXISTS mesh_drafts (
-                  project TEXT NOT NULL, request_id INTEGER NOT NULL, fingerprint TEXT NOT NULL,
-                  note TEXT NOT NULL, digest TEXT NOT NULL, name TEXT NOT NULL, mesh BLOB NOT NULL,
-                  PRIMARY KEY(project,request_id,fingerprint));
-                CREATE TABLE IF NOT EXISTS attachment_attempts (
-                  project TEXT NOT NULL, request_id INTEGER NOT NULL, fingerprint TEXT NOT NULL,
-                  attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(project,request_id,fingerprint));
-                CREATE TABLE IF NOT EXISTS attachment_drafts (
-                  project TEXT NOT NULL, request_id INTEGER NOT NULL, fingerprint TEXT NOT NULL,
-                  note TEXT NOT NULL,digest TEXT NOT NULL,bundle BLOB NOT NULL,
-                  PRIMARY KEY(project,request_id,fingerprint));
-                CREATE TABLE IF NOT EXISTS roadmap_variant_recovery (
-                  request_id INTEGER PRIMARY KEY, ordinal INTEGER NOT NULL,
-                  source_path TEXT NOT NULL, source_digest TEXT NOT NULL,
-                  attempts INTEGER NOT NULL DEFAULT 0);
-                CREATE TABLE IF NOT EXISTS variant_bindings (
-                  project TEXT NOT NULL, package TEXT NOT NULL, source_path TEXT NOT NULL,
-                  source_digest TEXT NOT NULL, macro_name TEXT NOT NULL,
-                  PRIMARY KEY(project,package,source_path,source_digest,macro_name));
             ''')
 
     @contextmanager
@@ -183,16 +159,13 @@ class SpecificationIndex:
         return self.status(request_id,original)
 
     def ensure_review_domain(self, request_id, original):
-        """Retire (do not delete) legacy proposals potentially generated under
-        the old X4-only classification. Keep exact original and source hashes.
+        """Retire (do not delete) proposals recorded under a superseded planning domain. Keep exact original and source hashes.
         """
         domain=project_kind(original)
         with self._db() as db:
             old=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',
                            (request_id,)).fetchone()
-            ambiguous_legacy=(old is None and domain == 'game' and
-                re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',original,re.I))
-            if ambiguous_legacy or (old and old[0]!=domain):
+            if old and old[0]!=domain:
                 db.execute("INSERT OR IGNORE INTO retired_section_proposals "
                            "SELECT request_id,ordinal,section_sha256,steps_json FROM specification_sections "
                            "WHERE request_id=? AND steps_json<>''",(request_id,))
@@ -226,10 +199,9 @@ class SpecificationIndex:
         if any(row[5] for row in dest):
             return 0
         for old_id in candidates:
-            if project_kind(original) == 'game' and re.search(r'\b(?:x4|egosoft|xenon\s+pe)\b',original,re.I):
-                with self._db() as db:
-                    domain=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',(old_id,)).fetchone()
-                if not domain or domain[0]!=project_kind(original):continue
+            with self._db() as db:
+                domain=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',(old_id,)).fetchone()
+            if domain and domain[0]!=project_kind(original):continue
             try:
                 source = self._verified_rows(old_id, original)
             except ValueError:
@@ -245,10 +217,6 @@ class SpecificationIndex:
                     checked = parse_build_plan(json.dumps({'files':steps}),project,fragment=True)
                     if checked != steps:
                         continue
-                    if project_kind(original) == 'x4':
-                        checked = [step for step in checked if not incompatible_x4_path(step['path'],original)]
-                        if not checked:
-                            continue
                 except (ValueError,PlanError):
                     continue
                 if row[0] != dest[row[0]][0] or row[3] != dest[row[0]][3]:
@@ -389,33 +357,8 @@ class SpecificationIndex:
                               'WHERE request_id=? AND source_sha256=?',
                               (request_id, sha(original))).fetchone()[0]
 
-    def remember_roadmap_collision(self, request_id, original, ordinal, source):
-        self._verified_rows(request_id, original)
-        with self._db() as db:
-            db.execute('INSERT OR IGNORE INTO roadmap_variant_recovery VALUES (?,?,?,?,0)',
-                       (request_id, ordinal, str(source.path), source.digest))
-
-    def pending_roadmap_variant(self, request_id, original, evidence):
-        self._verified_rows(request_id, original)
-        with self._db() as db:
-            row = db.execute('SELECT ordinal,source_path,source_digest,attempts '
-                             'FROM roadmap_variant_recovery WHERE request_id=?',
-                             (request_id,)).fetchone()
-        if row and row[3] < 2:
-            source = VariantSource.inspected(original, evidence, row[1])
-            if source and source.digest == row[2]:
-                return row[0], source
-        return None
-
-    def reserve_variant_recovery(self, request_id):
-        """Consume the bounded retry before starting inference, not after it."""
-        with self._db() as db:
-            return db.execute('UPDATE roadmap_variant_recovery SET attempts=attempts+1 '
-                              'WHERE request_id=? AND attempts<2',
-                              (request_id,)).rowcount == 1
-
     def merge_model_revision(self, request_id: int, original: str, ordinal: int,
-                             answer: str, *, project: str | Path, inspected_evidence: str='', variant=None, reviewer=None) -> bool:
+                             answer: str, *, project: str | Path, inspected_evidence: str='', reviewer=None) -> bool:
         """Persist ONLY a structurally valid model correction to one exact section.
 
         The original section text and its digest never change. Existing model
@@ -425,8 +368,6 @@ class SpecificationIndex:
         rows = self._verified_rows(request_id, original)
         if not rows or any(not row[5] for row in rows) or not 0 <= ordinal < len(rows):
             raise ValueError('Every section must be indexed before correcting the roadmap')
-        if variant is not None:
-            answer = variant.proposal(answer, inspected_evidence)
         proposal = parse_build_plan(answer, project, request=original, fragment=True, inspected_evidence=inspected_evidence)
         own = {item['path'].casefold(): item for item in json.loads(rows[ordinal][5])}
         others = {}
@@ -454,14 +395,8 @@ class SpecificationIndex:
             return list(merged.values())
         before = set(remaining_plan_gaps(combined(own.values()),original))
         after = set(remaining_plan_gaps(combined(new.values()),original))
-        new_paths = set(new)-set(own)
         if after-before:
-            # New paths must not be used to excuse replacing already accepted
-            # descriptions with regressions. This guards against oscillating
-            # coverage during many hours of low-resource ONNX revisions. A
-            # newly required index must be proposed in the SAME correction as
-            # the asset that introduced it.
-            raise PlanError('Correction would introduce unmet X4 requirements: '+
+            raise PlanError('Correction would introduce unmet requirements: '+
                             '; '.join(sorted(after-before)))
         with self._db() as db:
             cursor=db.execute('UPDATE specification_sections SET steps_json=? '
@@ -470,12 +405,6 @@ class SpecificationIndex:
                  ordinal,rows[ordinal][5]))
             if cursor.rowcount!=1:
                 raise ValueError('Section changed during model correction; retry with current state')
-            if variant is not None:
-                db.execute('INSERT OR IGNORE INTO variant_bindings VALUES (?,?,?,?,?)',
-                           (str(Path(project).resolve()), variant.package, str(variant.path),
-                            variant.digest, PurePosixPath(proposal[0]['path']).stem))
-                db.execute('UPDATE roadmap_variant_recovery SET attempts=2 WHERE request_id=?',
-                           (request_id,))
         return True
 
     def section_recovery(self, request_id, original, row, evidence):
@@ -508,69 +437,8 @@ class SpecificationIndex:
                         'attempts':attempts,'total':len(rows),'text':original[start:end]}
         return None
 
-    def x4_draft_probe(self, project: str) -> dict:
-        """Inspect the latest indexed draft in the selected workspace without changing its state."""
-        conversations = self.path.parent/'conversations.sqlite3'
-        if conversations.is_file():
-            with closing(sqlite3.connect(self.path.resolve().as_uri()+'?mode=ro', uri=True)) as db:
-                db.execute('ATTACH DATABASE ? AS history', (conversations.resolve().as_uri()+'?mode=ro',))
-                # Windows may store a workspace with short-name or junction
-                # spelling while resolve() returns its canonical long path.
-                # Compare canonical workspace identities, not SQL text aliases.
-                import os
-                selected=os.path.normcase(str(Path(project).resolve()))
-                def workspace_identity(value):
-                    try:
-                        return os.path.normcase(str(Path(value).resolve())) if value else ''
-                    except (OSError,ValueError,RuntimeError):
-                        return ''
-                db.create_function('workspace_identity',1,workspace_identity)
-                row = db.execute("SELECT c.id,c.prompt FROM history.conversation_requests c "
-                                 "JOIN specification_index s ON s.request_id=c.id "
-                                 "WHERE c.mode='draft_plan' AND workspace_identity(c.project)=? "
-                                 "ORDER BY c.id DESC LIMIT 1", (selected,)).fetchone()
-        else:
-            row = None
-        if not row or project_kind(row[1]) != 'x4':
-            return {'status':'inconclusive','detail':'No current indexed X4 draft in this workspace.'}
-        ident, original = row
-        status = self.status(ident, original)
-        steps = self.merged_steps(ident, original)
-        foreign = sum(incompatible_x4_path(step['path'],original) for step in steps)
-        gaps = remaining_plan_gaps(steps, original)
-        with self._db() as db:
-            bindings = db.execute('SELECT package,source_path,source_digest,macro_name FROM variant_bindings '
-                                  'WHERE project=?', (str(Path(project).resolve()),)).fetchall()
-        pairs = sum(all(step in steps for step in VariantSource(package,PurePosixPath(path),digest).steps(name))
-                    for package,path,digest,name in bindings)
-        return {'status':'blocked' if foreign or gaps or status['pending'] else 'passed',
-                'detail':f"Draft #{ident}: {status['reviewed']}/{status['sections']} sections reviewed, "
-                         f"{foreign} incompatible paths, {len(gaps)} open planning checks, {pairs} source-backed ship/index pairs planned. "
-                         + ("Measured visual mesh saved. " if self.latest_mesh(project) else "")
-                         + "Build and playtest require separate evidence."}
-
-    def recover_x4_draft(self, request_id: int, original: str) -> int:
-        """Retain each prior draft verbatim before removing foreign paths from active planning."""
-        self._verified_rows(request_id, original)
-        retired = 0
-        with self._db() as db:
-            db.execute('BEGIN IMMEDIATE')
-            rows = db.execute('SELECT ordinal,section_sha256,steps_json FROM specification_sections '
-                              "WHERE request_id=? AND steps_json!=''", (request_id,)).fetchall()
-            for ordinal, digest, raw in rows:
-                steps = json.loads(raw)
-                kept = [step for step in steps if not incompatible_x4_path(step['path'],original)]
-                if len(kept) == len(steps):
-                    continue
-                db.execute('INSERT OR IGNORE INTO retired_section_proposals VALUES (?,?,?,?)',
-                           (request_id, ordinal, digest, raw))
-                db.execute('UPDATE specification_sections SET steps_json=? WHERE request_id=? AND ordinal=?',
-                           (json.dumps(kept, ensure_ascii=False) if kept else '', request_id, ordinal))
-                retired += len(steps) - len(kept)
-        return retired
-
     def model_prompt(self, request_id: int, original: str, *, max_chars: int=7500,
-                     inspected_evidence: str='', stable_focus: bool=False) -> str:
+                     inspected_evidence: str='') -> str:
         row=self.next_section(request_id,original)
         if row is None:
             raise ValueError('Every section is already reviewed')
@@ -589,7 +457,7 @@ class SpecificationIndex:
           'append "; verifies: REQ-N"; for Python API files use "; provides: Symbol" or '
           '"; uses: path/to/provider.py::Symbol" only when this is a real intended contract. '
           'These declarations require source inspection later and never prove acceptance. '
-          'No markdown, no invented game IDs, no claims of execution. Do not modify the original specification.\n'
+          'No markdown, no invented source identifiers, no claims of execution. Do not modify the original specification.\n'
           f'UNMODIFIED SPECIFICATION SECTION {row["ordinal"]+1} (chars {row["start"]}:{row["end"]}):\n')
         if desktop_rebuild_brief(original):
             if dependency_section(row['text']):
@@ -600,115 +468,39 @@ class SpecificationIndex:
         if project_kind(original) in ('game','android_game'):
             context='ORIGINAL STANDALONE GAME. References to other games are inspiration only; do not propose their mod or extension files.\n'+context
         prompt=context+row['text']+'\nEND OF SPECIFICATION SECTION.\n'
-        if project_kind(original) == 'x4':
-            from .indexed_roadmap_repair import x4_section_prompt
-            proposals = self.merged_steps(request_id, original)
-            # A retry rotates the actual target, but recovery identity must
-            # remain stable for the same original section and saved evidence.
-            if stable_focus:
-                row=dict(row,attempts=0)
-            prompt = x4_section_prompt(row, inspected_evidence, max_chars,
-                                       [step['path'] for step in proposals],
-                                       remaining_plan_gaps(proposals, original))
         if len(prompt)>max_chars:
             raise ValueError('Section and instructions exceed inference limit; source preserved')
-        return prompt
-
-    def pending_variant(self, request_id, row, original, evidence):
-        with self._db() as db:
-            record = db.execute('SELECT source_path,source_digest,failed_attempt FROM variant_collisions '
-                                'WHERE request_id=? AND ordinal=?', (request_id,row['ordinal'])).fetchone()
-        if record and 0 <= row['attempts'] - record[2] < 2:
-            source = VariantSource.inspected(original, evidence, record[0])
-            if source and source.digest == record[1]:
-                return source
-        return None
-
-    def latest_mesh(self,project,request_id=None):
-        with self._db() as db:
-            sql = ("SELECT request_id,name,note,digest,mesh FROM mesh_drafts "
-                   "WHERE project=? AND name<>''")
-            args = [str(Path(project).resolve())]
-            if request_id is not None:
-                sql += ' AND request_id=?'
-                args.append(request_id)
-            row=db.execute(sql+' ORDER BY request_id DESC,rowid DESC LIMIT 1',args).fetchone()
-        if row and hashlib.sha256(row[4]).hexdigest()!=row[3]:
-            raise PlanError('Saved mesh failed its checksum')
-        return row
-
-    def latest_attachment(self,project,request_id):
-        with self._db() as db:
-            row=db.execute('SELECT digest,bundle FROM attachment_drafts WHERE project=? AND request_id=? '
-                           'ORDER BY rowid DESC LIMIT 1',(str(Path(project).resolve()),request_id)).fetchone()
-        if row and hashlib.sha256(row[1]).hexdigest()!=row[0]:raise PlanError('Draft bundle checksum mismatch')
-        return row[1] if row else None
+        # Add only complete evidence lines after the untouched original section.
+        heading = '\nINSPECTED SOURCE REFERENCES (inputs only):\n'
+        refs = []
+        for line in dict.fromkeys(line.strip() for line in inspected_evidence.splitlines() if line.strip()):
+            if len(prompt+heading+'\n'.join(refs+[line]))<=max_chars:
+                refs.append(line)
+        return prompt + (heading+'\n'.join(refs) if refs else '')
 
     def save_response(self, request_id: int, original: str, ordinal: int, response: str,
-                      *, project: str | Path, inspected_evidence: str='', variant=None, reviewer=None) -> list[dict]:
+                      *, project: str | Path, inspected_evidence: str='', reviewer=None) -> list[dict]:
         # Model-authored data only. Invalid format increments attempts but does
         # not mark the section reviewed, and can be retried safely.
         row=self.next_section(request_id,original)
         if row is None or row['ordinal']!=ordinal:
             raise ValueError('Only next unreviewed section may be completed')
         parsed=None
-        collision=None
         try:
-            if variant is not None:
-                response = variant.proposal(response, inspected_evidence)
             parsed=parse_build_plan(response,project,request=original,fragment=True,inspected_evidence=inspected_evidence)
             if reviewer:reviewer(parsed,row['text'])
-        except VanillaSourceCollision as exc:
-            collision=VariantSource.inspected(original, inspected_evidence, exc.path)
-            raise
         finally:
             with self._db() as db:
                 db.execute('UPDATE specification_sections SET attempts=attempts+1 WHERE request_id=? AND ordinal=?',
                            (request_id,ordinal))
-                if collision:
-                    db.execute('INSERT OR REPLACE INTO variant_collisions SELECT request_id,ordinal,?,?,attempts '
-                               'FROM specification_sections WHERE request_id=? AND ordinal=? AND steps_json=?',
-                               (str(collision.path),collision.digest,request_id,ordinal,''))
         if parsed is not None:
             with self._db() as db:
                 db.execute('BEGIN IMMEDIATE')
-                if project_kind(original) == 'x4':
-                    siblings = db.execute("SELECT steps_json FROM specification_sections WHERE request_id=? "
-                                          "AND ordinal<>? AND steps_json<>''", (request_id,ordinal))
-                    assigned = {step['path'].casefold(): step for (raw,) in siblings for step in json.loads(raw)}
-                    for step in parsed:
-                        other = assigned.get(step['path'].casefold())
-                        if other is not None and other != step:
-                            raise PlanError('Another section already owns a different proposal for '+step['path'])
                 changed = db.execute('UPDATE specification_sections SET steps_json=? WHERE request_id=? AND ordinal=? AND steps_json=?',
                                      (json.dumps(parsed),request_id,ordinal,'')).rowcount
                 if not changed:
                     raise PlanError('Another reviewer already completed this section')
-                if variant:
-                    db.execute('INSERT OR IGNORE INTO variant_bindings VALUES (?,?,?,?,?)',
-                               (str(Path(project).resolve()),variant.package,str(variant.path),variant.digest,
-                                PurePosixPath(parsed[0]['path']).stem))
         return parsed
-
-    def render_planned_variant(self, project, relative, steps, reference_dir):
-        """Supply a new file to the normal Build approval path only for the exact recorded pair."""
-        if not reference_dir or not (relative=='index/macros.xml' or '/macros/' in relative):
-            return None
-        approved = {step['path']:step['description'] for step in steps}
-        with self._db() as db:
-            bindings = db.execute('SELECT package,source_path,source_digest,macro_name FROM variant_bindings '
-                                  'WHERE project=?', (str(Path(project).resolve()),)).fetchall()
-        for package, source, digest, name in bindings:
-            variant = VariantSource(package,PurePosixPath(source),digest)
-            pair = variant.steps(name)
-            if relative not in (pair[0]['path'], pair[1]['path']):
-                continue
-            if any(approved.get(step['path'])!=step['description'] for step in pair):
-                continue
-            if relative=='index/macros.xml' and any('/macros/' in p and p!=pair[0]['path'] for p in approved):
-                continue
-            return variant.render(name,relative,reference_dir)
-        return None
 
     def merged_steps(self, request_id: int, original: str) -> list[dict]:
         rows=self._verified_rows(request_id,original)
@@ -730,7 +522,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                           stage=None, cancelled=None, hierarchy=None, chat_id: str = '',
                           continuous: bool = False, section_attempt_limit: int | None = None,
                           neural_council: bool = False, inspected_evidence: str = '',
-                          guidance_getter=None, checkpoint=None, council_provider=None, geometry_report=None, reviewer=None, prior_steps=(), amendments=(), memory_provider=None, operation_memory=None, handoff_steps=()) -> tuple[str,list[dict]]:
+                          guidance_getter=None, checkpoint=None, council_provider=None, reviewer=None, prior_steps=(), amendments=(), memory_provider=None, operation_memory=None, handoff_steps=()) -> tuple[str,list[dict]]:
     """Consume exact sections; never substitute partial coverage for full approval.
 
     Each invocation remains bounded; successful sections resume from SQLite on
@@ -773,12 +565,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             # Multi-section handoffs retain their candidates durably; each
             # section must independently assign model-authored provenance.
             prior_steps=[*prior_steps,*transferred]
-    x4 = project_kind(original) == 'x4'
     desktop_rebuild=desktop_rebuild_brief(original)
-    if x4 and (hierarchy is None or not hierarchy.has_roadmap(request_id)):
-        retired = index.recover_x4_draft(request_id, original)
-        if retired and stage:
-            stage(f'Retained {retired} incompatible old file proposals in draft history; resuming X4 review')
     section_calls=0
     section_batch=0
     reviewed_this_batch=0
@@ -801,34 +588,17 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                   f'model call {(section_calls % max_rounds)+1}/{max_rounds} in batch '
                   f'{section_batch+1} (not a file count or total-project limit)')
         dependency_contract=desktop_rebuild and dependency_section(row['text'])
-        variant = index.pending_variant(request_id,row,original,inspected_evidence) if x4 else None
-        if variant:
-            prompt = variant.prompt()
-        elif x4:
-            prompt = index.model_prompt(request_id,original,inspected_evidence=inspected_evidence)
-        else:
-            prompt = index.model_prompt(request_id,original)
-        if amendments and not variant:
+        prompt = index.model_prompt(request_id,original,inspected_evidence=inspected_evidence)
+        if amendments:
             from .amendment_context import attach_revision_context
             prompt=attach_revision_context(prompt,original,amendments,row['text'],max_chars=7500)
-        if prior_steps and not variant:
+        if prior_steps:
             from .amendment_context import attach_history
             prompt=attach_history(prompt,project,prior_steps,row['text'],max_chars=7500)
         # Bind recovery to the unmodified section, current workspace, and
         # current inspected/attached planning evidence. Resume the correction
         # strategy across restarts instead of returning to the first prompt.
-        identity_prompt=prompt
-        if x4 and not variant:
-            # The attempt-dependent X4 target is a recovery strategy, not
-            # new source evidence. Reconstruct the same packet at focus zero
-            # while retaining actual amendments and prior proposals.
-            identity_prompt=index.model_prompt(request_id,original,
-                inspected_evidence=inspected_evidence,stable_focus=True)
-            if amendments:
-                identity_prompt=attach_revision_context(identity_prompt,original,amendments,row['text'],max_chars=7500)
-            if prior_steps:
-                identity_prompt=attach_history(identity_prompt,project,prior_steps,row['text'],max_chars=7500)
-        evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(identity_prompt))
+        evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(prompt))
         if dependency_contract:
             # The corrected contract grants one new bounded review budget
             # for this exact section/workspace, not a reset on each Retry.
@@ -842,12 +612,11 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         if section_attempt_limit is not None and consecutive_invalid>=section_attempt_limit:
             raise IndexedSectionExhausted(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
                             f'Last rejection: {last_rejection}. No build was approved.')
-        alternate=(not variant and
-                   ((dependency_contract and consecutive_invalid in (0,1,3)) or
+        alternate=(((dependency_contract and consecutive_invalid in (0,1,3)) or
                     (desktop_rebuild and not dependency_contract and consecutive_invalid in (1,2,4)) or
                     (not desktop_rebuild and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)))
                    and callable(getattr(type(client),'chat_as',None)))
-        if consecutive_invalid and not variant:
+        if consecutive_invalid:
             recovery=('Use one JSON object and one files array. Never return drive-letter paths; use only destination-relative filenames.',
                       'Identify one concrete relative source file and the exact behavior it implements. Close every bracket.',
                       'Reconsider the proposed implementation from the original section; avoid the rejected approach.',
@@ -880,7 +649,6 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             prompt+=fit(recalled,budget)
         lookup=getattr(client,'completed_exchange',None)
         response=lookup(exchange,prompt) if callable(lookup) else None
-        # No tiny 224-token X4 or 640-token general planning ceiling.
         # Request progressively more room; the native tokenizer limits only
         # what can actually fit in its context. The exact source is preserved.
         from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
@@ -900,7 +668,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         if cancelled and cancelled():
             raise PlanError('Planning stopped by user; no additional sections marked complete')
         try:
-            options = {'variant':variant} if variant else {}
+            options = {}
             if reviewer:options['reviewer']=reviewer
             index.save_response(request_id,original,row['ordinal'],response,project=project,
                                 inspected_evidence=inspected_evidence,**options)
@@ -941,54 +709,9 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         try:
             summary=hierarchy.prepare(index,request_id,original,project,chat_id=chat_id)
         except PlanError as exc:
-            # A v46 indexed X4 plan could have all sections "reviewed" but none
-            # of the required extension files. Retrying immediately raised the
-            # SAME error without calling the model. Correct the saved plan
-            # using additional scoped, model-authored revisions instead.
-            if (project_kind(original)!='x4' or
-                    not str(exc).startswith('Plan does not cover the X4 specification: ')):
+            if not str(exc).startswith('Game plan is incomplete: '):
                 raise
             from .indexed_roadmap_repair import repair_indexed_roadmap
-            if (geometry_report and geometry_report.get('pe_component_verified') and
-                    'ship_xen_m_corvette_02_a_macro' in original.lower() and
-                    'scaled asteroid mesh and ship geometry under assets/' in remaining_plan_gaps(index.merged_steps(request_id,original),original)
-                    and (continuous or section_calls<max_rounds)):
-                from .x4_geometry import stage_geometry
-                try:
-                    note,used=stage_geometry(client,index,request_id,session,original,project,
-                                             geometry_report,cancelled,stage,operation_memory=operation_memory)
-                except (OSError,ValueError) as error:
-                    note='Geometry inspection unavailable: '+str(error)[:180]
-                    used=1
-                    if stage:stage(note)
-                if note.startswith('Native visual mesh:') and (continuous or section_calls+used<max_rounds):
-                    from .x4_attachment import stage_attachment
-                    try:
-                        attachment,extra=stage_attachment(client,index,request_id,session,original,project,
-                                                         geometry_report,cancelled,stage,operation_memory=operation_memory)
-                    except (OSError,ValueError) as error:
-                        attachment='Attachment needs inspection: '+str(error)[:180]
-                        extra=1
-                        if stage:stage(attachment)
-                    note+=' '+attachment
-                    used+=extra
-                if cancelled and cancelled():raise PlanError('Planning cancelled')
-                inspected_evidence=note+'\n'+inspected_evidence
-                section_calls+=used
-                if not continuous and section_calls>=max_rounds:
-                    raise PlanError(note+' Full roadmap remains pending.')
-            def after_variant():
-                if (not geometry_report or not geometry_report.get('pe_component_verified')
-                        or 'ship_xen_m_corvette_02_a_macro' not in original.lower()
-                        or not index.latest_mesh(project,request_id)):
-                    return '',0
-                from .x4_attachment import stage_attachment
-                try:
-                    return stage_attachment(client,index,request_id,session,original,project,
-                                            geometry_report,cancelled,stage,operation_memory=operation_memory)
-                except (OSError,ValueError) as error:
-                    return 'Attachment needs inspection: '+str(error)[:180],1
-
             summary=repair_indexed_roadmap(
                 client,index,hierarchy,request_id,session,original,project,
                 chat_id=chat_id,
@@ -996,7 +719,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                 stage=stage,cancelled=cancelled,continuous=continuous,
                 neural_council=neural_council,inspected_evidence=inspected_evidence,
                 guidance_getter=guidance_getter, checkpoint=checkpoint, council_provider=council_provider,
-                after_variant=after_variant, reviewer=reviewer,operation_memory=operation_memory)
+                reviewer=reviewer,operation_memory=operation_memory)
         return json.dumps({'hierarchy_ready':summary},ensure_ascii=False), []
     steps=index.merged_steps(request_id,original)
     if len(steps)>24:

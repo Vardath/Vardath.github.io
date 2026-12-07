@@ -27,6 +27,5 @@ def is_complete_project_request(text):
 
 
 def requires_mixed_roadmap(text):
-    """Standalone products use the mixed route; X4 retains native mod preflight."""
-    from .agent_plan import project_kind
-    return is_complete_project_request(text) and project_kind(text)!='x4'
+    """Route whole-project requests through ordinary production planning."""
+    return is_complete_project_request(text)
