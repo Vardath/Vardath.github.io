@@ -173,8 +173,11 @@ def observed_rebuild(conversations,chat_id,project):
     try:
         with closing(sqlite3.connect(conversations.path,timeout=0.15)) as db:
             db.row_factory=sqlite3.Row
-            row=db.execute("""SELECT plan.id,plan.state,plan.detail,origin.response,
-                                      origin.detail AS origin_detail
+            row=db.execute("""SELECT plan.id,plan.state,plan.detail,plan.project,plan.chat_id,origin.response,
+                                      origin.detail AS origin_detail,
+                                      (SELECT d.queued_job_id FROM project_drafts d
+                                       WHERE d.request_id=plan.id AND d.state='approved'
+                                       ORDER BY d.id DESC LIMIT 1) AS job_id
                 FROM direct_rebuild_origin link
                 JOIN conversation_requests origin ON origin.id=link.origin_id
                 JOIN conversation_requests plan ON plan.id=link.plan_id

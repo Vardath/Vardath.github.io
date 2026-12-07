@@ -80,6 +80,21 @@ class InteractiveChatTests(unittest.TestCase):
             self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Are you there?'))
             self.assertNotIn('Five rejected plans',ui._direct_chat_notice.call_args.args[1])
 
+    def test_receptionist_reports_current_linked_job_not_stale_queue_receipt(self):
+        from desktop_app import DeepThorTDesktop
+        plan=dict(id=9,job_id=71,project='copy',chat_id='target',
+                  origin_detail='Separate rebuild job queued',response='Job queued')
+        job=dict(id=71,project='copy',chat_id='target',mode='build',
+                 state='failed',detail='Runtime verification failed')
+        ui=SimpleNamespace(conversations=Mock(),active_job=None,active_conversation=None,
+            current_chat='home',_project_key=lambda:'original',_direct_chat_notice=Mock(),
+            jobs=SimpleNamespace(get=lambda _:job,steps=lambda _:[]))
+        with patch('deepthort_local.direct_chat_work.observed_rebuild',return_value=plan):
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'What happened to the rebuild?'))
+        reply=ui._direct_chat_notice.call_args.args[1]
+        self.assertIn('Job #71 (failed): Runtime verification failed',reply)
+        self.assertNotIn('Job queued',reply)
+
     def test_rebuild_retry_keeps_roadmap_and_existing_files(self):
         from deepthort_local.agent_plan import generate_model_plan
         from deepthort_local.direct_chat_work import rebuild_file_evidence

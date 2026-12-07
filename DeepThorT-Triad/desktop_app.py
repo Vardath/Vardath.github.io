@@ -4210,6 +4210,11 @@ class DeepThorTDesktop(tk.Tk):
                 except (OSError,sqlite3.Error):
                     self._direct_chat_notice(prompt,'Receptionist: I can’t read the work record right now. Ask again in a moment.')
                     return True
+            if linked and linked['job_id'] is not None:
+                observed=self.jobs.get(linked['job_id'])
+                if (observed and observed['project']==linked['project']
+                        and observed['chat_id']==linked['chat_id'] and observed['mode']=='build'):
+                    active=observed
             if active:
                 reply=f'Job #{active["id"]} ({active["state"]}): {active["detail"]}'
                 if active['mode']=='build':
