@@ -9,6 +9,7 @@ import json
 import shutil
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -16,6 +17,7 @@ import hashlib
 import threading
 from pathlib import Path
 
+from deepthort_local.runtime_recovery import db_busy
 from deepthort_local.disk_gate import DiskGate,require_storage
 from deepthort_local.janus_engine import JanusStore
 from deepthort_local.action_guards import verify_guards
@@ -182,12 +184,17 @@ class JanusWorker:
                    level='WARNING',error_type=type(exc).__name__)
 
     def execute_next_approved(self) -> int | None:
-        if self.store.status()['paused']:
+        # Before any external action starts, a rolled-back SQLite claim can
+        # safely wait for the next tick. Never replay code after launch here.
+        try:
+            if self.store.status()['paused']:return None
+            try:require_storage(self.logs)
+            except (OSError,ValueError):return None
+            action=self.store.claim_next_action()
+        except sqlite3.OperationalError as error:
+            if not db_busy(error):raise
+            record(self.jobs_db.parent,'janus_worker','action_admission_waiting_for_database',level='WARNING')
             return None
-        # Avoid claiming work when the state/log volume cannot safely record it.
-        try:require_storage(self.logs)
-        except (OSError,ValueError):return None
-        action=self.store.claim_next_action()
         if action is None:return None
         ident=action['id']
         record(self.jobs_db.parent,'janus_worker','approved_action_claimed',action_id=ident,kind=action['kind'])
@@ -264,8 +271,11 @@ class JanusWorker:
         signal.signal(signal.SIGTERM,shutdown)
         if hasattr(signal,'SIGINT'):signal.signal(signal.SIGINT,shutdown)
         while not self._stopping:
-            self.observe_once()
-            self.execute_next_approved()
+            try:self.observe_once()
+            except sqlite3.OperationalError as error:
+                if not db_busy(error):raise
+                record(self.jobs_db.parent,'janus_worker','observation_waiting_for_database',level='WARNING')
+            else:self.execute_next_approved()
             if once:break
             # The shared resource policy controls admission and CPU capacity.
             # Gaming must not suspend or slow the coordinator heartbeat itself.

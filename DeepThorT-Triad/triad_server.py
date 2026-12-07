@@ -50,8 +50,15 @@ def admission(cap,available,total,weights):
     # Minimum allowance for all weights plus modest runtime overhead.
     # OS cap remains authoritative; runtime/KV allocation may still fail.
     need=weights+1536*1024**2+CONTROL_RESERVE_BYTES
-    if cap<need or available<need+total//10:
-        raise RuntimeError(f'Three resident models need at least {need/2**30:.2f} GiB headroom; job cap {cap/2**30:.2f} GiB. No model swapping or fallback.')
+    gib=2**30
+    reserve=total//10
+    if cap<need:
+        raise RuntimeError(f'AI startup blocked by the app memory cap: {cap/gib:.2f} GiB cap; '
+                           f'{need/gib:.2f} GiB needed for three models.')
+    if available<need+reserve:
+        raise RuntimeError(f'AI startup blocked by available Windows RAM: {available/gib:.2f} GiB free; '
+                           f'{(need+reserve)/gib:.2f} GiB needed including {reserve/gib:.2f} GiB for Windows. '
+                           f'The app cap is {cap/gib:.2f} GiB.')
 def free_port():
     with socket.socket() as s:
         s.bind(('127.0.0.1',0));return s.getsockname()[1]
