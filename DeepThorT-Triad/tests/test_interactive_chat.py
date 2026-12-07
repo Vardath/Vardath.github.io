@@ -95,10 +95,56 @@ class InteractiveChatTests(unittest.TestCase):
         self.assertIn('Job #71 (failed): Runtime verification failed',reply)
         self.assertNotIn('Job queued',reply)
 
+    def test_receptionist_is_own_pinned_install_and_worker(self):
+        from deepthort_local.multimedia_profile import install_plan
+        from deepthort_local.triad_profiles import ALL_PROFILES, model_path, PROFILES
+        from deepthort_local.lattice_ui import operative_rows
+        from triad_server import Pool, MODEL_ID, command, validate
+        steps=install_plan(role_ok=lambda _:True,runtime_ok=True,media_ok=True,creative_ok=True,
+                           memory_ok=True,intelligence_ok=True,receptionist_ok=False)
+        self.assertEqual([item[:2] for item in steps],[('download_model.py',('--role','receptionist'))])
+        self.assertNotEqual(model_path('receptionist'),model_path('memory'))
+        self.assertNotEqual(ALL_PROFILES['receptionist'][1],ALL_PROFILES['memory'][1])
+        self.assertEqual(validate({'model':MODEL_ID,'triad_role':'receptionist',
+                                   'messages':[{'role':'user','content':'Hello'}]},'janus')[0],'receptionist')
+        self.assertEqual(command('receptionist',10000,'secret',4096)[3],'receptionist')
+        pool=Pool()
+        pool.ready=True
+        pool.receptionist_configured=True
+        pool.children={role:(12,'key',pid,lambda:True) for pid,role in enumerate(PROFILES,100)}
+        pool.children['receptionist']=(13,'key',106,lambda:True)
+        with patch('deepthort_local.triad_profiles.smoke_generation_status',return_value='current'):
+            status=pool.status(False)
+        self.assertTrue(status['ready'])
+        self.assertEqual(set(status['models']),set(PROFILES))
+        self.assertEqual(dict(operative_rows(status,status['pid']))['receptionist'][2:],('Resident',106))
+        self.assertEqual(available_role(status,status['pid']),'receptionist')
+        status['receptionist_model']['busy']=True
+        self.assertIsNone(available_role(status,status['pid']))
+
+    def test_long_amendment_index_binds_to_effective_saved_text(self):
+        from deepthort_local.specification_library import SpecificationIndex
+        with tempfile.TemporaryDirectory() as folder:
+            base=Path(folder)
+            conv=ConversationStore(base/'conversations.sqlite3')
+            specs=SpecificationIndex(base/'specifications.sqlite3')
+            conv.submit('chat','project','draft_plan','First exact instruction')
+            amendment='New detailed input. '*500
+            ident=conv.amend_project('chat','project',amendment)
+            saved=conv.get(ident)['prompt']
+            self.assertIn('First exact instruction',saved)
+            self.assertIn(amendment.strip(),saved)
+            specs.index(ident,saved)
+            self.assertGreater(specs.status(ident,saved)['sections'],0)
+            with self.assertRaisesRegex(ValueError,'Source specification changed'):
+                specs.index(ident,amendment)
+
     def test_advisory_packet_uses_existing_scoped_knowledge_and_recall(self):
-        from deepthort_local.interactive_chat import advisory_address, advisory_packet
+        from deepthort_local.interactive_chat import advisory_address, advisory_packet, ordinary_advice
         self.assertTrue(advisory_address('Receptionist, explain the build'))
         self.assertFalse(advisory_address('Receptionist, rebuild it'))
+        self.assertFalse(ordinary_advice('Please implement the next part'))
+        self.assertTrue(ordinary_advice('How does the debugger work?'))
         self.assertFalse(advisory_address('Receptionist, why is it slow? Fix it'))
         self.assertFalse(advisory_address('Receptionist, summarize the plan and build it'))
         request=dict(id=7,project='mine',chat_id='own',prompt='Receptionist, explain the prior build')
@@ -150,6 +196,24 @@ class InteractiveChatTests(unittest.TestCase):
             self.assertIn(brief,client.chat.call_args.args[1])
             self.assertEqual((project/'desktop_app.py').read_text(encoding='utf-8'),'pass')
 
+    def test_explicit_idle_chat_uses_dedicated_receptionist(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'work')
+            conv=ConversationStore(root/'conversations.sqlite3')
+            turn=conv.submit('chat',project,'chat','Receptionist, say hello')
+            ui=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                node_ready=True,node=SimpleNamespace(pid=17,poll=lambda:None),_latest_test_thread=None,
+                _quitting=False,_explicit_model_stop=False,active_conversation=None,current_chat='chat',active_job=None,
+                last_server_health={'pid':17,'receptionist_model':{'installed':True,'resident':True}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                planner_client=SimpleNamespace(chat_as=Mock(return_value='Hello.')))
+            with patch('desktop_app.STATE',root):
+                self.assertTrue(DeepThorTDesktop._interactive_chat_tick(ui,SimpleNamespace(allowed=lambda _:True)))
+            self.assertEqual(ui.events.get(timeout=3),('interactive_chat_reply',turn,'Receptionist AI: Hello.',True))
+            self.assertEqual(ui.planner_client.chat_as.call_args.args[0],'receptionist')
+            self.assertEqual(conv.get(turn)['prompt'],'Receptionist, say hello')
+
     def test_spare_worker_replies_without_touching_primary_build(self):
         from desktop_app import DeepThorTDesktop
         with tempfile.TemporaryDirectory() as folder:
@@ -168,7 +232,7 @@ class InteractiveChatTests(unittest.TestCase):
             with patch('desktop_app.STATE',root):
                 self.assertTrue(DeepThorTDesktop._interactive_chat_tick(user,SimpleNamespace(allowed=lambda _:True)))
             event=user.events.get(timeout=3)
-            self.assertEqual(event,('interactive_chat_reply',turn,'Yes.',True))
+            self.assertEqual(event,('interactive_chat_reply',turn,'Cobble: Yes.',True))
             self.assertEqual(user.active_conversation,plan)
             self.assertEqual(conv.get(plan)['state'],'running')
             self.assertEqual(user.planner_client.chat_as.call_args.args[0],'implementation')

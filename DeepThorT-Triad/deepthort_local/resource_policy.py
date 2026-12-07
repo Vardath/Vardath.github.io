@@ -93,8 +93,8 @@ def native_role_threads(role,logical_processors):
     measured admission still controls concurrency. Native speed and game
     coexistence must be checked on the installed machine.
     """
-    if role not in ('janus','sentinel','implementation','memory'):
+    if role not in ('janus','sentinel','implementation','memory','receptionist'):
         raise ValueError('Unknown native text role')
     previous=native_thread_budget(logical_processors)
-    if role=='memory':return previous
+    if role in ('memory','receptionist'):return previous
     return max(previous,2) if type(logical_processors) is int and logical_processors>=2 else previous

@@ -47,12 +47,12 @@ class WrongMemory(Fixture):
 class MemoryCoreTests(unittest.TestCase):
     def test_install_only_memory_when_everything_else_present(self):
         self.assertEqual(install_plan(role_ok=lambda role:True,runtime_ok=True,media_ok=True,
-                         creative_ok=True,memory_ok=False,intelligence_ok=True)[0][:2],('download_model.py',('--role','memory')))
+                         creative_ok=True,memory_ok=False,intelligence_ok=True,receptionist_ok=True)[0][:2],('download_model.py',('--role','memory')))
         self.assertEqual(install_plan(role_ok=lambda role:True,runtime_ok=True,media_ok=True,
-                         creative_ok=True,memory_ok=True,intelligence_ok=True),[])
+                         creative_ok=True,memory_ok=True,intelligence_ok=True,receptionist_ok=True),[])
 
     def test_native_role_distinct_and_optional(self):
-        self.assertEqual(set(ALL_PROFILES),set(PROFILES)|{'memory'})
+        self.assertEqual(set(ALL_PROFILES),set(PROFILES)|{'memory','receptionist'})
         self.assertEqual(role_for_council('MEMORY_SELECT'),'memory')
         self.assertEqual(validate({'model':MODEL_ID,'triad_role':'memory',
             'messages':[{'role':'user','content':'recall'}]},'janus')[0],'memory')

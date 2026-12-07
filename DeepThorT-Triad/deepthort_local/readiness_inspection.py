@@ -14,7 +14,7 @@ def model_records(root,health,pid,creative_active=False):
     from .lattice_ui import operative_rows
     observations={key:values[2] for key,values in operative_rows(health,pid,creative_active)}
     result=[]
-    for role,label in (('janus','JANUS'),('sentinel','Sentinel'),('implementation','Granite'),('memory','Memory')):
+    for role,label in (('receptionist','Receptionist'),('janus','JANUS'),('sentinel','Sentinel'),('implementation','Granite'),('memory','Memory')):
         status='Missing or invalid receipt'
         try:
             base=profiles.model_path(role,root)

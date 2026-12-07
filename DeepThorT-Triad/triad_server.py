@@ -16,7 +16,7 @@ from deepthort_local.adaptive_admission import capacity,admission_ready
 from deepthort_local.agent_doctrine import VERSION as DOCTRINE_VERSION
 from deepthort_local.inference_metrics import measured
 from deepthort_local import private_trace
-from deepthort_local.triad_profiles import ROOT,PROFILES,ALL_PROFILES,MEMORY_PROFILE,memory_installed,MODEL_ID,model_path,runtime_path,ready,total_weights,installed_files
+from deepthort_local.triad_profiles import ROOT,PROFILES,ALL_PROFILES,MEMORY_PROFILE,memory_installed,RECEPTIONIST_PROFILE,receptionist_installed,MODEL_ID,model_path,runtime_path,ready,total_weights,installed_files
 from deepthort_local.triad_job import verify_root_cap,child_server,model_group,worker_budget,CONTROL_RESERVE_BYTES
 
 def validate(body,default):
@@ -91,7 +91,7 @@ class Pool:
         self.memory_stacks={};self.memory_restart_count={};self.memory_retry_at={}
         self.memory_restart_state={};self.memory_restart_enabled=False
         self.role_stacks={};self.role_restart_count={};self.role_retry_at={}
-        self.role_restart_state={};self.role_restart_enabled=False
+        self.role_restart_state={};self.role_restart_enabled=False;self.receptionist_configured=False
         self.admission_lock=threading.Condition()
         self.generating=set()
         self.serial_waiters=[]
@@ -138,6 +138,7 @@ class Pool:
             except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
                 self.memory_stage='blocked: '+type(exc).__name__
                 print('Memory specialist deferred: '+str(exc)[:500],flush=True)
+        self.receptionist_configured=receptionist_installed()
         self.activate_resident_pool()
 
     def launch_role(self,role,group,logs):
@@ -163,7 +164,7 @@ class Pool:
         from deepthort_local.triad_job import memory_specialist_admission
         if not self.ready or not self.role_restart_enabled:return
         now=time.monotonic() if now is None else now
-        for role in PROFILES:
+        for role in tuple(PROFILES)+(('receptionist',) if self.receptionist_configured else ()):
             with self.admission_lock:
                 child=self.children.get(role)
                 if (role in self.generating or (child is not None and child[3]())
@@ -288,7 +289,7 @@ class Pool:
                 with ExitStack() as trial:
                     port=free_port();key=secrets.token_hex(32)
                     _,alive=trial.enter_context(child_server(command(role,port,key,candidate.context),
-                        ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role=='memory'))
+                        ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role in ('memory','receptionist')))
                     # Model loading may take hours under the shared cap.
                     # Use a renewable native activity window, not elapsed
                     # time since process creation. Health requests remain bounded.
@@ -351,7 +352,7 @@ class Pool:
             self.set_stage('All three compact models resident; parallel generation enabled, not yet validated')
     def healthy(self):
         with self.admission_lock:
-            return self.ready and set(self.children)==set(PROFILES) and all(c[3]() for c in self.children.values())
+            return self.ready and all(r in self.children and self.children[r][3]() for r in PROFILES)
 
     def serving(self):
         # Degraded operation is permitted only after protected startup has
@@ -492,7 +493,7 @@ class Pool:
             resident=[r for r in memory_rows if r['resident']]
             memory_count=len(resident)
             full_ready=self.healthy()
-            roles=PROFILES if self.ready else self.children
+            roles=PROFILES if self.ready else (r for r in self.children if r in PROFILES)
             models={}
             for r in roles:
                 c=self.children.get(r)
@@ -501,6 +502,12 @@ class Pool:
                            'resident':live,'busy':self.locks[r].locked(),'generating':r in active,
                            'restart_attempts':self.role_restart_count.get(r,0),
                            'restart_state':self.role_restart_state.get(r)}
+            front=self.children.get('receptionist')
+            receptionist_live=bool(front and front[3]())
+            receptionist={'name':RECEPTIONIST_PROFILE[0],'pid':front[2] if receptionist_live else None,
+                'resident':receptionist_live,'busy':self.locks['receptionist'].locked(),
+                'generating':'receptionist' in active,'installed':self.receptionist_configured,
+                'stage':self.role_restart_state.get('receptionist','waiting to load' if self.receptionist_configured else 'Install AI required')}
             cache={r:p.receipt() for r,p in self.cache_profiles.items()
                    if r in self.children or (r=='memory' and self.memory_ready())}
         from deepthort_local.triad_profiles import smoke_generation_status
@@ -520,7 +527,7 @@ class Pool:
                 'busy':bool(resident) and all(r['busy'] for r in resident),
                 'generating':any(r['generating'] for r in resident),'stage':(f'{memory_count}/{MEMORY_INSTANCES} resident' if self.ready else self.memory_stage),
                 'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows},
-            'models':models}
+            'models':models,'receptionist_model':receptionist}
 
 def handler(pool,token,council):
     class Handler(BaseHTTPRequestHandler):

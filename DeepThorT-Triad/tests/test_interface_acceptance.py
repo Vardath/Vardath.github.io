@@ -522,10 +522,14 @@ class IntegratedInterfaceTests(unittest.TestCase):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()
-            records=dict(model_records(root,{'pid':8,'models':{'janus':{'resident':True,'pid':12}}},9))
+            records=dict(model_records(root,{'pid':8,'models':{'janus':{'resident':True,'pid':12}},
+                'receptionist_model':{'installed':True,'resident':True,'pid':18}},9))
             self.assertEqual(records['janus'][3],'Not observed')
             self.assertIn('Missing',records['janus'][2])
-            self.assertEqual(len(records),7)
+            self.assertEqual(records['receptionist'][3],'Not observed')
+            self.assertIn('Missing',records['receptionist'][2])
+            self.assertEqual(set(records),{'janus','sentinel','implementation','memory',
+                                           'gemma','diffusion','runtime','receptionist'})
             class Session:
                 expires=200
                 def token(self):raise AssertionError('No token access')
@@ -537,7 +541,7 @@ class IntegratedInterfaceTests(unittest.TestCase):
             with patch.object(app,'_start_ai') as start,patch.object(app,'_start_command') as run:
                 app._refresh_settings_centre()
                 start.assert_not_called();run.assert_not_called()
-            self.assertEqual(len(app.settings_centre.model_table.get_children()),7)
+            self.assertIn('receptionist',app.settings_centre.model_table.get_children())
             self.assertTrue(app.settings_centre.integration_table.exists('github'))
 
 

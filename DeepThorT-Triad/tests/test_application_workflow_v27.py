@@ -540,7 +540,7 @@ class ApplicationWorkflowTests(unittest.TestCase):
     def test_native_model_benchmark_oracles_and_cancel(self):
         import json
         from deepthort_local.native_model_benchmark import exercise,TASKS,ROLES
-        from deepthort_local.triad_profiles import PROFILES,MEMORY_PROFILE
+        from deepthort_local.triad_profiles import PROFILES,MEMORY_PROFILE,RECEPTIONIST_PROFILE
         h={'pid':10,'ready':True,'offline':True,'backend':'native-openvino-ir-cpu',
            'models':{r:{'name':p[0],'resident':True,'pid':i+11} for i,(r,p) in enumerate(PROFILES.items())},
            'memory_model':{'name':MEMORY_PROFILE[0],'revision':MEMORY_PROFILE[2],'resident':True,'pid':20},
@@ -552,6 +552,12 @@ class ApplicationWorkflowTests(unittest.TestCase):
         r=exercise(lambda:h,10,ask)
         self.assertEqual(r['status'],'passed',r)
         self.assertEqual(len(calls),24);self.assertEqual(len(set(calls)),24)
+        self.assertEqual(set(r['evidence']['benchmark_results']),set(ROLES)-{'receptionist'})
+        h['receptionist_model']={'name':RECEPTIONIST_PROFILE[0],'resident':True,'pid':21}
+        calls.clear()
+        r=exercise(lambda:h,10,ask)
+        self.assertEqual(r['status'],'passed',r)
+        self.assertEqual(len(set(calls)),30)
         self.assertEqual(set(r['evidence']['benchmark_results']),set(ROLES))
         self.assertTrue(all(row['passed']==6 for row in r['evidence']['benchmark_results'].values()))
         r=exercise(lambda:h,10,lambda *args:'{"answer":true}')

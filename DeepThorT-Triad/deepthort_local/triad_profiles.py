@@ -18,7 +18,9 @@ PROFILES={
 # Missing memory is degraded operation, not permission to treat recall as discretionary.
 MEMORY_PROFILE=('Qwen2.5-1.5B Instruct INT4','OpenVINO/Qwen2.5-1.5B-Instruct-int4-ov',
                 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686',850_000_000)
-ALL_PROFILES={**PROFILES,'memory':MEMORY_PROFILE}
+RECEPTIONIST_PROFILE=('Qwen2-0.5B Instruct INT4','OpenVINO/Qwen2-0.5B-Instruct-int4-ov',
+                      'e1152fa9f77f3fa6a3f19b4210529a65e549e72b',359_456_980)
+ALL_PROFILES={**PROFILES,'memory':MEMORY_PROFILE,'receptionist':RECEPTIONIST_PROFILE}
 REQUIRED=frozenset(('config.json','tokenizer_config.json','openvino_model.xml','openvino_model.bin',
     'openvino_tokenizer.xml','openvino_tokenizer.bin','openvino_detokenizer.xml','openvino_detokenizer.bin'))
 OPTIONAL=frozenset(('generation_config.json','openvino_config.json','tokenizer.json','added_tokens.json',
@@ -86,6 +88,12 @@ def ready(root=ROOT):
     except (OSError,ValueError,KeyError,TypeError):return False
 def total_weights(root=ROOT):
     return sum(sum(m['size'] for m in installed_files(r,root).values()) for r in PROFILES)
+
+def receptionist_installed(root=ROOT):
+    try:
+        return bool(installed_files('receptionist',root) and smoke_verified('receptionist',root))
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        return False
 
 def memory_installed(root=ROOT):
     try:
