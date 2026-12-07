@@ -4283,6 +4283,11 @@ class DeepThorTDesktop(tk.Tk):
                 except (OSError,sqlite3.Error):
                     self._direct_chat_notice(prompt,'Receptionist: I can’t read the work record right now. Ask again in a moment.')
                     return True
+            latest=getattr(getattr(self,'conversations',None),'latest_project_request',None)
+            last=latest(chat_id,project_key) if not active and not planning and chat_id and project_key and callable(latest) else None
+            failed=last if isinstance(last,dict) and last.get('state')=='failed' else None
+            if failed and linked and failed['id']>linked['id']:
+                linked=None
             if linked and linked['job_id'] is not None:
                 observed=self.jobs.get(linked['job_id'])
                 if (observed and observed['project']==linked['project']
@@ -4302,7 +4307,12 @@ class DeepThorTDesktop(tk.Tk):
             elif linked and linked['state'] in ('pending','running','waiting_sources'):
                 reply=f'Rebuild planning request #{linked["id"]} ({linked["state"]}): {linked["detail"]}. No build is queued yet.'
             elif planning:reply=f'Working on request #{planning["id"]}: {planning["detail"]}'
-            else:reply='No active build or plan is recorded here.'+(' Work queue is paused.' if getattr(self,'queue_paused',False) else '')
+            else:
+                if failed:
+                    reply=f"Planning request #{failed['id']} failed: {failed['detail']} No active build is recorded here."
+                else:
+                    reply='No active build or plan is recorded here.'+(' Work queue is paused.' if getattr(self,'queue_paused',False) else '')
+            if arg=='eta':reply+=' There is no verified completion estimate.'
             if kind=='greet':
                 reply='I’m here. You can ask what the team is doing while it works. '+reply
             self._direct_chat_notice(prompt,'Receptionist: '+reply)
@@ -5160,6 +5170,7 @@ class DeepThorTDesktop(tk.Tk):
         self._log(f'Local conversation #{ident} started ({request["mode"]}); no executable job.')
         def work():
             from deepthort_local.sentinel_rebuild_plan import RebuildPlanExhausted
+            from deepthort_local.specification_library import IndexedSectionExhausted
             retryable_inference=False
             def cancelled():
                 current=self.conversations.get(ident)
@@ -5902,7 +5913,7 @@ class DeepThorTDesktop(tk.Tk):
                 if cancelled():return
                 self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))
                 self.events.put(('conversation_reply',ident,answer))
-            except RebuildPlanExhausted as exc:
+            except (RebuildPlanExhausted, IndexedSectionExhausted) as exc:
                 if not cancelled():self.events.put(('rebuild_plan_exhausted',ident,str(exc)))
             except Exception as exc:
                 record(STATE,'desktop','conversation_worker_exception',level='ERROR',request_id=ident,

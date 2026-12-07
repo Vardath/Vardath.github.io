@@ -23,6 +23,40 @@ MAX_STORED_REQUEST_CHARS = 120_000_000
 SECTION_CHARS = 3_200
 
 
+DEPENDENCY_RECOVERY_DOMAIN='desktop-source-dependency-v1'
+
+
+class IndexedSectionExhausted(PlanError):
+    """A bounded section exhausted its proposals; no build authority exists."""
+
+
+def dependency_section(text):
+    """Specialise sections that actually ask for dependency integration."""
+    value=text.casefold()
+    return ('dependency lock' in value and bool(re.search(r'\b(?:libraries|packages|dependencies)\b',value)))
+
+
+def dependency_source_contract(section):
+    """Offer checked reference pins, not a model-invented download or version."""
+    from .triad_profiles import ROOT
+    hints=[]
+    if re.search(r'\bgoogle[ -]api[ -]python[ -]client\b',section,re.I):
+        try:
+            lock=ROOT/'requirements-intelligence.txt'
+            if not lock.is_symlink() and lock.stat().st_size<=1024*1024:
+                match=re.search(r'^google-api-python-client==([0-9]+(?:\.[0-9]+)+) --hash=sha256:[a-f0-9]{64}$',
+                                lock.read_text(encoding='utf-8'),re.M)
+                if match:hints.append('Observed reference pin: google-api-python-client=='+match[1]+'.')
+        except (OSError,UnicodeError):
+            pass
+    return ('DEPENDENCY INTEGRATION IS SOURCE WORK. Never propose a wheel, archive, executable, '
+            'vendored package, or downloaded README as a generated file. Use an editable lock/manifest '
+            'or capability adapter/readiness test owned by the project. Read verified pins from '
+            'requirements-intelligence.txt; never invent a version, download, or install anything. '
+            'Each files entry has only path and description. '+
+            ' '.join(hints)+'\n')
+
+
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
@@ -558,6 +592,8 @@ class SpecificationIndex:
           'No markdown, no invented game IDs, no claims of execution. Do not modify the original specification.\n'
           f'UNMODIFIED SPECIFICATION SECTION {row["ordinal"]+1} (chars {row["start"]}:{row["end"]}):\n')
         if desktop_rebuild_brief(original):
+            if dependency_section(row['text']):
+                context=dependency_source_contract(row['text'])+context
             context=('EXISTING DESKTOP APP REBUILD. The old app directory is read-only reference. '
                      'Plan concrete source files in the new project only. Game-related requirements '
                      'describe things the tool may support; this project itself is not a game.\n')+context
@@ -764,6 +800,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             stage(f'Large-document review: section {row["ordinal"]+1}/{row["total"]}; '
                   f'model call {(section_calls % max_rounds)+1}/{max_rounds} in batch '
                   f'{section_batch+1} (not a file count or total-project limit)')
+        dependency_contract=desktop_rebuild and dependency_section(row['text'])
         variant = index.pending_variant(request_id,row,original,inspected_evidence) if x4 else None
         if variant:
             prompt = variant.prompt()
@@ -792,17 +829,22 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             if prior_steps:
                 identity_prompt=attach_history(identity_prompt,project,prior_steps,row['text'],max_chars=7500)
         evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(identity_prompt))
+        if dependency_contract:
+            # The corrected contract grants one new bounded review budget
+            # for this exact section/workspace, not a reset on each Retry.
+            evidence=sha(str(Path(project).resolve())+'\n'+DEPENDENCY_RECOVERY_DOMAIN)
         consecutive_invalid,last_rejection,_,repeats=index.section_recovery(request_id,original,row,evidence)
-        if desktop_rebuild and row['attempts']>consecutive_invalid:
+        if desktop_rebuild and not dependency_contract and row['attempts']>consecutive_invalid:
             # Same immutable conversation revision and section: a prompt or
             # release change does not grant five extra retries.
             consecutive_invalid=row['attempts']
             last_rejection=last_rejection or 'An earlier proposal was rejected; use the destination-relative JSON contract'
         if section_attempt_limit is not None and consecutive_invalid>=section_attempt_limit:
-            raise PlanError(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
+            raise IndexedSectionExhausted(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
                             f'Last rejection: {last_rejection}. No build was approved.')
         alternate=(not variant and
-                   ((desktop_rebuild and consecutive_invalid in (1,2,4)) or
+                   ((dependency_contract and consecutive_invalid in (0,1,3)) or
+                    (desktop_rebuild and not dependency_contract and consecutive_invalid in (1,2,4)) or
                     (not desktop_rebuild and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)))
                    and callable(getattr(type(client),'chat_as',None)))
         if consecutive_invalid and not variant:
@@ -823,6 +865,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             if advice and len(prompt)+len(advice)+2<=7900:
                 prompt+='\n\n'+advice
         exchange=f'{session}-spec-{row["ordinal"]}-{row["attempts"]}'
+        if dependency_contract:exchange+='-dep1'
         if consecutive_invalid:exchange+=f'-r{consecutive_invalid}-'+('granite' if alternate else 'janus')
         if checkpoint:
             prompt, instruction = checkpoint.attach(prompt, 7500)
@@ -873,9 +916,9 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                    request_id=request_id,ordinal=row['ordinal'],failures=failures,
                    identical_replies=repeats,role='implementation' if alternate else 'janus',
                    output_token_budget=budget)
-            attempts=max(failures,row['attempts']+1) if desktop_rebuild else failures
+            attempts=max(failures,row['attempts']+1) if desktop_rebuild and not dependency_contract else failures
             if section_attempt_limit is not None and attempts>=section_attempt_limit:
-                raise PlanError(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
+                raise IndexedSectionExhausted(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
                                 f'Last rejection: {str(exc)[:240]}. No build was approved.') from exc
     progress=index.status(request_id,original)
     if progress['pending']:

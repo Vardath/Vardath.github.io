@@ -105,4 +105,50 @@ class DesktopRebuildTraceRegression(unittest.TestCase):
                 generate_indexed_plan(w,idx,11,'rebuild',self.BRIEF,project,section_attempt_limit=5)
             self.assertEqual(len(w.calls),1)
 
+    def test_dependency_archive_is_rejected_and_corrected_contract_can_resume_once(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock
+        from deepthort_local.agent_plan import PlanError
+        from deepthort_local.specification_library import SpecificationIndex,generate_indexed_plan
+        brief=self.BRIEF+'\nUse the current dependency lock and documented dispositions to integrate libraries. Google API Python Client.'
+        archive=json.dumps({'files':[{'path':'google-api-python-client-3.20.0.tar.gz',
+                                      'description':'Third-party package archive'}]})
+        lock=json.dumps({'files':[{'path':'requirements-intelligence.txt',
+                                   'description':'Maintain exact reviewed library pins and hash-backed readiness'}]})
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);index=SpecificationIndex(root/'sections.sqlite3');index.index(9,brief)
+            for _ in range(5):
+                with self.assertRaisesRegex(PlanError,'requires a native producer'):
+                    index.save_response(9,brief,0,archive,project=root)
+
+            class Worker:
+                def __init__(self,value):self.value=value;self.calls=[]
+                def chat(self,session,prompt,max_tokens):self.calls.append(prompt);return self.value
+                def chat_as(self,role,session,prompt,max_tokens):return self.chat(session,prompt,max_tokens)
+            wrong=Worker(archive)
+            with self.assertRaisesRegex(PlanError,'failed after 5 proposals'):
+                generate_indexed_plan(wrong,index,9,'plan',brief,root,section_attempt_limit=5)
+            self.assertEqual(len(wrong.calls),5)
+            self.assertIn('DEPENDENCY INTEGRATION IS SOURCE WORK',wrong.calls[0])
+            self.assertRegex(wrong.calls[0],r'Observed reference pin: google-api-python-client==[0-9.]+')
+            self.assertIn(brief,wrong.calls[0])
+            good=Worker(lock)
+            with self.assertRaisesRegex(PlanError,'failed after 5 proposals'):
+                generate_indexed_plan(good,index,9,'plan',brief,root,section_attempt_limit=5)
+            self.assertEqual(good.calls,[])
+            self.assertEqual(index.status(9,brief)['reviewed'],0)
+            index.index(10,brief)
+            for _ in range(5):
+                with self.assertRaises(PlanError):
+                    index.save_response(10,brief,0,archive,project=root)
+            reviewer=Mock()
+            _,steps=generate_indexed_plan(good,index,10,'new',brief,root,section_attempt_limit=5,reviewer=reviewer)
+            reviewer.assert_called_once()
+            self.assertEqual(steps[0]['path'],'requirements-intelligence.txt')
+            self.assertEqual(index.status(10,brief)['reviewed'],1)
+            self.assertFalse((root/'requirements-intelligence.txt').exists())
+
+
 if __name__=='__main__':unittest.main()
