@@ -4132,7 +4132,8 @@ class DeepThorTDesktop(tk.Tk):
         busy=self.active_job is not None or self.active_conversation is not None or getattr(self,'_github_self_update_pending',False)
         if kind=='chat' and busy:
             self.conversations.change(ident,'pending',
-                'Message received. Work is continuing; chat will use a free model.',allowed=('pending',))
+                'Receptionist: Message saved for the team. The current task is still active.',
+                allowed=('pending',))
         self._reload_chat()
         self.reply_outcome=None
         self._render_reply_notice()
@@ -4194,20 +4195,39 @@ class DeepThorTDesktop(tk.Tk):
         if kind is None:return False
         active=self.jobs.get(self.active_job) if self.active_job is not None else None
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
-        if kind=='status':
+        if kind in ('status','greet'):
+            project_key=self._project_key() if hasattr(self,'_project_key') else None
+            chat_id=getattr(self,'current_chat',None)
+            # Read only the active workspace or the rebuild explicitly linked
+            # to the current chat. A different project's activity is private.
+            if project_key is not None:
+                if active and active.get('project')!=project_key:active=None
+                if planning and planning.get('project')!=project_key:planning=None
+            linked=None
+            if chat_id and project_key is not None:
+                from deepthort_local.direct_chat_work import observed_rebuild
+                try:linked=observed_rebuild(self.conversations,chat_id,project_key)
+                except (OSError,sqlite3.Error):
+                    self._direct_chat_notice(prompt,'Receptionist: I can’t read the work record right now. Ask again in a moment.')
+                    return True
             if active:
                 reply=f'Job #{active["id"]} ({active["state"]}): {active["detail"]}'
                 if active['mode']=='build':
                     steps=self.jobs.steps(active['id'])
-                    saved=sum(s['state']=='saved' for s in steps)
-                    current=next((s for s in steps if s['state']!='saved'),None)
+                    saved=sum(step['state']=='saved' for step in steps)
+                    current=next((step for step in steps if step['state']!='saved'),None)
                     reply+=f' {saved}/{len(steps)} planned files saved.'
                     if current:reply+=f' Next unsaved file: {current["path"]}.'
                     reply+=' File saves are not runtime verification.'
+            elif linked and linked['origin_detail'] in ('Separate rebuild job queued','Separate rebuild planning failed'):
+                reply=linked['response']
+            elif linked and linked['state'] in ('pending','running','waiting_sources'):
+                reply=f'Rebuild planning request #{linked["id"]} ({linked["state"]}): {linked["detail"]}. No build is queued yet.'
             elif planning:reply=f'Working on request #{planning["id"]}: {planning["detail"]}'
-            elif getattr(self,'_github_self_update_pending',False):reply='Preparing the separate source workspace.'
-            else:reply='No build or plan is active.'+(' Work queue is paused.' if self.queue_paused else '')
-            self._direct_chat_notice(prompt,reply)
+            else:reply='No active build or plan is recorded here.'+(' Work queue is paused.' if getattr(self,'queue_paused',False) else '')
+            if kind=='greet':
+                reply='I’m here. You can ask what the team is doing while it works. '+reply
+            self._direct_chat_notice(prompt,'Receptionist: '+reply)
             return True
         if kind=='open':
             job=self.jobs.get(arg)
@@ -5666,6 +5686,7 @@ class DeepThorTDesktop(tk.Tk):
                             budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
                     final_reviewer=None
                     rebuild_guard=None
+                    revision_evidence=''
                     if direct_source and DeepThorTDesktop._registered_rebuild(self,request):
                         from deepthort_local import sentinel_rebuild_plan
                         rebuild_guard=sentinel_rebuild_plan
@@ -5683,9 +5704,14 @@ class DeepThorTDesktop(tk.Tk):
                         directive=('\nPlan the complete ordered SOURCE changes across the roadmap, not merely investigation. '
                                    'List exact editable implementation files. Do not list generated binaries, protected paths, or launch scripts. '
                                    'Packaging and runtime verification are distinct pending work.')
-                        if len(prompt)+len(road_context)+len(directive)>MAX_INFERENCE_PROMPT:
+                        from deepthort_local.direct_chat_work import rebuild_file_evidence
+                        remaining=MAX_INFERENCE_PROMPT-len(prompt)-len(road_context)-len(directive)
+                        if remaining<0:
                             raise PlanError('The exact owner brief and saved Sentinel roadmap exceed the source planner budget')
-                        prompt+=road_context+directive
+                        files_evidence=rebuild_file_evidence(ROOT,STATE,request['project'],limit=9)
+                        if len(files_evidence)>remaining:files_evidence=''
+                        revision_evidence=road_context+directive+files_evidence
+                        prompt+=revision_evidence
                         def final_reviewer(files):
                             proposal=sentinel_rebuild_plan.file_plan_evidence(files,
                                 budget=min(2100,6800-len(original)-len(road_context)))
@@ -5702,7 +5728,8 @@ class DeepThorTDesktop(tk.Tk):
                             cancelled=cancelled,continuation=self.plan_continuations,
                             chat_id=request['chat_id'], checkpoint=checkpoint,
                             reviewer=review_plan if request['mode']=='draft_plan' else None,
-                            final_reviewer=final_reviewer,allow_indexed=not rebuild_guard and request['mode']=='draft_plan' and not paths and not pictures)
+                            final_reviewer=final_reviewer,revision_evidence=revision_evidence,
+                            allow_indexed=not rebuild_guard and request['mode']=='draft_plan' and not paths and not pictures)
                     except PlanAttemptsExhausted as error:
                         if rebuild_guard:
                             raise RebuildPlanExhausted(error.reason,phase='rebuild file plan') from error

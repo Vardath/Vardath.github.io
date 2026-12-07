@@ -50,8 +50,63 @@ class InteractiveChatTests(unittest.TestCase):
             conversations=SimpleNamespace(get=lambda _:planning),_direct_chat_notice=Mock())
         question='is the job running? has it run? what is going on?'
         self.assertTrue(DeepThorTDesktop._chat_work_control(ui,question))
-        ui._direct_chat_notice.assert_called_once_with(question,'Working on request #27: '+planning['detail'])
+        ui._direct_chat_notice.assert_called_once_with(question,'Receptionist: Working on request #27: '+planning['detail'])
         self.assertEqual(command('is the job running? can you make it blue?'),(None,None))
+
+    def test_receptionist_reads_linked_rebuild_and_never_dispatches_it(self):
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.direct_chat_work import link_origin, publish_origin_failure
+        with tempfile.TemporaryDirectory() as folder:
+            conv=ConversationStore(Path(folder)/'conversations.sqlite3')
+            brief='Rebuild into my exact chosen folder.'
+            origin=conv.submit('home','original','chat',brief)
+            conv.change(origin,'responded','Separate workspace result',response='Source prepared')
+            plan=conv.submit('target','copy','draft_plan',brief+'\n\nSource steps',independent=True,direct_source=True)
+            link_origin(conv,origin,plan)
+            conv.change(plan,'running','Sentinel is reviewing attempt 4/5')
+            ui=SimpleNamespace(conversations=conv,active_job=None,active_conversation=plan,
+                current_chat='home',_project_key=lambda:'original',_direct_chat_notice=Mock())
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Receptionist, what is the team doing?'))
+            self.assertIn('Sentinel is reviewing attempt 4/5',ui._direct_chat_notice.call_args.args[1])
+            self.assertIn('No build is queued',ui._direct_chat_notice.call_args.args[1])
+            self.assertEqual(conv.get(origin)['prompt'],brief)
+            self.assertEqual(conv.get(plan)['state'],'running')
+            self.assertFalse(DeepThorTDesktop._chat_work_control(ui,'Receptionist, rebuild the source'))
+            conv.change(plan,'failed','Failure')
+            publish_origin_failure(conv,conv.get(plan),'Five rejected plans; no build was queued.')
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'How is the rebuild going?'))
+            self.assertIn('Five rejected plans',ui._direct_chat_notice.call_args.args[1])
+            ui.current_chat='unrelated'
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Are you there?'))
+            self.assertNotIn('Five rejected plans',ui._direct_chat_notice.call_args.args[1])
+
+    def test_rebuild_retry_keeps_roadmap_and_existing_files(self):
+        from deepthort_local.agent_plan import generate_model_plan
+        from deepthort_local.direct_chat_work import rebuild_file_evidence
+        with tempfile.TemporaryDirectory() as folder:
+            project=Path(folder).resolve()
+            (project/'desktop_app.py').write_text('pass',encoding='utf-8')
+            with patch('deepthort_local.github_self_workspace.lookup',return_value={'files':{
+                'desktop_app.py':'digest', 'missing.py':'digest', '../escape.py':'digest'}}):
+                evidence=rebuild_file_evidence(project,project,project)
+            self.assertIn('desktop_app.py',evidence)
+            self.assertNotIn('missing.py',evidence)
+            self.assertNotIn('escape.py',evidence)
+            context='\nSENTINEL ROADMAP: Retain existing behaviour. '+evidence
+            brief='Add a responsive front desk to the current app.'
+            client=Mock()
+            client.completed_exchange=None
+            client.db=None
+            client.chat.side_effect=[
+                '{"files":[{"path":"../outside.py","description":"wrong path"}]}',
+                '{"files":[{"path":"desktop_app.py","description":"Report observed progress from the stored job."}]}',
+            ]
+            _,steps=generate_model_plan(client,'job',brief,project,brief+context,max_rounds=2,
+                revision_evidence=context)
+            self.assertEqual(steps[0]['path'],'desktop_app.py')
+            self.assertIn(context,client.chat.call_args.args[1])
+            self.assertIn(brief,client.chat.call_args.args[1])
+            self.assertEqual((project/'desktop_app.py').read_text(encoding='utf-8'),'pass')
 
     def test_spare_worker_replies_without_touching_primary_build(self):
         from desktop_app import DeepThorTDesktop

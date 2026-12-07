@@ -164,3 +164,46 @@ def publish_origin_job(conversations,plan,job_id):
 
 def publish_origin_failure(conversations,plan,reason):
     return _publish_origin_result(conversations,plan,'Separate rebuild planning failed',reason)
+
+
+def observed_rebuild(conversations,chat_id,project):
+    """Read the newest rebuild associated with this chat; no writes or inference."""
+    import sqlite3
+    from contextlib import closing
+    try:
+        with closing(sqlite3.connect(conversations.path,timeout=0.15)) as db:
+            db.row_factory=sqlite3.Row
+            row=db.execute("""SELECT plan.id,plan.state,plan.detail,origin.response,
+                                      origin.detail AS origin_detail
+                FROM direct_rebuild_origin link
+                JOIN conversation_requests origin ON origin.id=link.origin_id
+                JOIN conversation_requests plan ON plan.id=link.plan_id
+                WHERE origin.chat_id=? AND origin.project=?
+                ORDER BY link.plan_id DESC LIMIT 1""",(chat_id,project)).fetchone()
+        return dict(row) if row else None
+    except sqlite3.OperationalError as error:
+        if 'no such table: direct_rebuild_origin' in str(error):return None
+        raise
+
+
+def rebuild_file_evidence(live,state,workspace,*,limit=16):
+    """Use real project-relative source paths from the registered checkout."""
+    from . import github_self_workspace as checkout
+    from .project_authority import _safe_auto_path
+    workspace=Path(workspace).resolve(strict=True)
+    manifest=checkout.lookup(live,state,workspace)
+    names=sorted(manifest['files'],key=lambda name: (name.count('/'),name.casefold()))
+    preferred=('desktop_app.py','deepthort_local/agent_plan.py','deepthort_local/direct_chat_work.py',
+               'deepthort_local/interactive_chat.py','deepthort_local/conversation_workflow.py')
+    names=list(dict.fromkeys([name for name in preferred if name in manifest['files']]+names))
+    paths=[]
+    for name in names:
+        if not name.endswith('.py') or name.startswith(('tests/','tools/')):continue
+        try:
+            rel,path=_safe_auto_path(workspace,name)
+            if not path.is_file():continue
+        except (OSError,ValueError):continue
+        paths.append(rel)
+        if len(paths)>=limit:break
+    return ('\nExisting editable source paths from the checkout (examples, not a required or exhaustive list):\n'
+            +'\n'.join(paths)+'\n') if paths else ''

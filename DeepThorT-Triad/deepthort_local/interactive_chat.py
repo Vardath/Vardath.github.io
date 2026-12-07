@@ -1,4 +1,4 @@
-"""Small read-only reply lane while the primary task lane is occupied."""
+"""Local receptionist and spare-worker chat, separate from project execution."""
 import re
 from .chat_action_router import normalized
 
@@ -12,12 +12,24 @@ COMMANDS={
     'is the job running':'status',
     'has the build started':'status','is the build done':'status',
     'did the build finish':'status','what happened to the job':'status',
+    'are you still working':'status','what is happening':'status',
+    'what is the team doing':'status','what are the models doing':'status',
+    'what is taking so long':'status','why is it taking so long':'status',
+    'is anyone working on it':'status','has anything been built yet':'status',
+    'what happened to my request':'status','what happened to the rebuild':'status',
+    'how is the rebuild going':'status',
 }
 def command(text):
     raw=text.strip()
     match=re.fullmatch(r'(?i)(?:amend|correction|change direction)\s*:\s*(\S[\s\S]*)',raw)
     if match:return 'amend',match[1].strip()
     norm=normalized(raw)
+    # The name is optional; never strip it from a substantive team request.
+    norm=re.sub(r'^(?:(?:hey|hi) )?receptionist ', '', norm)
+    if norm in ('hi','hello','hey','receptionist','hi receptionist','hey receptionist',
+                'hello receptionist','are you there','can we talk while you work',
+                'can i still talk to you','what can the receptionist do'):
+        return 'greet',None
     match=re.fullmatch(r'(stop|cancel|open|show) job ([1-9][0-9]*)',norm)
     if match and len(match[2])<=12:
         return ('open' if match[1] in ('open','show') else 'stop'),int(match[2])
