@@ -95,6 +95,33 @@ class InteractiveChatTests(unittest.TestCase):
         self.assertIn('Job #71 (failed): Runtime verification failed',reply)
         self.assertNotIn('Job queued',reply)
 
+    def test_advisory_packet_uses_existing_scoped_knowledge_and_recall(self):
+        from deepthort_local.interactive_chat import advisory_address, advisory_packet
+        self.assertTrue(advisory_address('Receptionist, explain the build'))
+        self.assertFalse(advisory_address('Receptionist, rebuild it'))
+        self.assertFalse(advisory_address('Receptionist, why is it slow? Fix it'))
+        self.assertFalse(advisory_address('Receptionist, summarize the plan and build it'))
+        request=dict(id=7,project='mine',chat_id='own',prompt='Receptionist, explain the prior build')
+        capabilities=SimpleNamespace(retrieval_context=Mock(return_value='Source evidence'))
+        with patch('deepthort_local.conversation_memory.advice',return_value='Reviewed memory') as advice:
+            packet=advisory_packet(request,'Planning, no job','',capabilities=capabilities,job_db='job.db')
+        capabilities.retrieval_context.assert_called_once_with('mine',request['prompt'],max_chars=800)
+        advice.assert_called_once_with('job.db',request,budget=450)
+        self.assertIn(request['prompt'],packet)
+        self.assertIn('Source evidence',packet)
+        self.assertIn('Reviewed memory',packet)
+
+    def test_receptionist_conversion_goes_through_shared_verified_runtime(self):
+        from deepthort_local.interactive_chat import verified_calculation
+        with patch('deepthort_local.intelligence_runtime.invoke',
+                   return_value={'status':'converted','magnitude':2000.0}) as invoke:
+            self.assertIn('2 km = 2000 m',verified_calculation('Receptionist, convert 2 km to m'))
+            invoke.assert_called_once_with('--unit-conversion',{'value':'2','source':'km','target':'m'})
+        with patch('deepthort_local.intelligence_runtime.invoke',
+                   return_value={'status':'converted','magnitude':123.0}):
+            self.assertIn('couldn’t verify',verified_calculation('convert 2 km to m'))
+        self.assertIsNone(verified_calculation('convert project files to Python'))
+
     def test_rebuild_retry_keeps_roadmap_and_existing_files(self):
         from deepthort_local.agent_plan import generate_model_plan
         from deepthort_local.direct_chat_work import rebuild_file_evidence

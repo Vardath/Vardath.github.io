@@ -4289,30 +4289,36 @@ class DeepThorTDesktop(tk.Tk):
             return False
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         job=self.jobs.get(self.active_job) if self.active_job is not None else None
-        if not job and not (planning and (planning['mode']=='draft_plan' or self.conversations.semantic_owner(planning))) and not (
-                getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False)):
-            return False
-        from deepthort_local.interactive_chat import available_role
+        busy=bool(job or (planning and (planning['mode']=='draft_plan' or self.conversations.semantic_owner(planning)))
+                  or getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False))
+        from deepthort_local.interactive_chat import available_role, advisory_address
         role=available_role(self.last_server_health,self.node.pid,planning=bool(planning))
         if role is None:return False
         request=self.delegations.next_interactive(self._project_key(),self.current_chat,priority=view)
-        if not request or self.conversations.semantic_owner(request):return False
+        if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
+                or (not busy and not advisory_address(request['prompt']))):return False
         ident=request['id']
         if not self.conversations.change(ident,'running','Replying while project work continues',allowed=('pending',)):return False
         self._interactive_reply_id=ident
-        evidence=(f'Active source job #{job["id"]}: {job["detail"][:300]}' if job else
-                  f'Planning request #{planning["id"]}: {planning["detail"][:300]}' if planning else 'Workspace preparation is active.')
-        original=request['prompt'][:3500]
+        scoped_job=job and (job.get('project'),job.get('chat_id'))==(request['project'],request['chat_id'])
+        scoped_plan=planning and (planning.get('project'),planning.get('chat_id'))==(request['project'],request['chat_id'])
+        evidence=(f'Active source job #{job["id"]}: {job["detail"][:300]}' if scoped_job else
+                  f'Planning request #{planning["id"]}: {planning["detail"][:300]}' if scoped_plan else
+                  'Work is active but no details for this chat were observed.' if busy else 'No active work is recorded.')
+        capability_library=getattr(self,'capabilities',None)
+        job_db=getattr(getattr(self,'jobs',None),'path',None)
         history=[x for x in self.conversations.thread(request['chat_id'],limit=8) if x['id']<ident
                  and x['mode']=='chat' and x['state']=='responded'][-2:]
         context=''.join('\nEarlier chat (context only): '+x['prompt'][:300]+' / '+x['response'][:500] for x in history)
         record(STATE,'desktop','interactive_chat_dispatch',request_id=ident,role=role)
         def work():
             try:
-                answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',
-                    'Reply directly and briefly. This is a chat-only lane. You cannot run tools, change files, '
-                    'or claim that work was done. The observed application state below is factual. '+evidence+
-                    context+'\nCurrent user message: '+original,max_tokens=256)
+                from deepthort_local.interactive_chat import advisory_packet, verified_calculation
+                answer=verified_calculation(request['prompt'])
+                if answer is None:
+                    packet=advisory_packet(request,evidence,context,capabilities=capability_library,
+                        job_db=job_db,preferences_path=STATE/'personal-preferences.json')
+                    answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',packet,max_tokens=256)
                 self.events.put(('interactive_chat_reply',ident,answer,True))
             except Exception as error:
                 self.events.put(('interactive_chat_reply',ident,'Chat could not answer on the available model ('+
@@ -12011,7 +12017,7 @@ class DeepThorTDesktop(tk.Tk):
                 ident,answer,ok=event[1:]
                 if getattr(self,'_interactive_reply_id',None)==ident:self._interactive_reply_id=None
                 if self.conversations.change(ident,'responded','Parallel chat reply received' if ok else 'Parallel chat could not answer',
-                                             response=answer,allowed=('running',)):
+                                             response='Receptionist: '+answer,allowed=('running',)):
                     record(STATE,'desktop','interactive_chat_reply',request_id=ident,success=ok)
                     self._reload_chat()
             elif kind=='semantic_work_ready':
