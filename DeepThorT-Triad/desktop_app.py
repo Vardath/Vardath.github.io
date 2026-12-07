@@ -11922,6 +11922,10 @@ class DeepThorTDesktop(tk.Tk):
         roles={r:m['pid'] for r,m in resident.items() if isinstance(m,dict) and m.get('resident') and type(m.get('pid')) is int}
         memory_row=model_health.get('memory_model',{}) if model_health.get('pid')==model_pid and model_pid else {}
         memory_rows=memory_instance_rows(model_health,model_pid)
+        if model_pid and model_health.get('pid')==model_pid:
+            front=model_health.get('receptionist_model') or {}
+            if front.get('resident') and type(front.get('pid')) is int:
+                roles['receptionist']=front['pid']
         if memory_rows:
             roles.update({key:values[3] for key,values in memory_rows if type(values[3]) is int})
         elif isinstance(memory_row,dict) and memory_row.get('resident') and type(memory_row.get('pid')) is int:

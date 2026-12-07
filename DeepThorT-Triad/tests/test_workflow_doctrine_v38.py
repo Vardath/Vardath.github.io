@@ -19,7 +19,8 @@ class DoctrineTests(unittest.TestCase):
         from deepthort_local.agent_doctrine import VERSION,ROLES,bind_creative,fingerprint
         from triad_openvino_worker import model_messages
         self.assertEqual(VERSION,'triad-doctrine-v4')
-        required={'janus':('eleven-core JANUS society','conversational intent','without asking the user to choose a role'),
+        required={'receptionist':('observed project and chat evidence','Do not execute tasks'),
+                  'janus':('eleven-core JANUS society','conversational intent','without asking the user to choose a role'),
                   'sentinel':('eleven-core Sentinel society','guardian of the evolving plan','original prompt',
                               'recorded implementation decisions','supersede only conflicts','omissions'),
                   'implementation':('Independently investigate','dependencies, tools and alternatives','observed failures'),
@@ -40,7 +41,8 @@ class DoctrineTests(unittest.TestCase):
                 self.assertTrue(bound[0]['content'].startswith(text))
                 self.assertIn(source[0]['content'],bound[0]['content'])
                 self.assertEqual(bound[1:],source[1:])
-        self.assertEqual(len({fingerprint(role) for role in ROLES}),5)
+        self.assertIn('receptionist',ROLES)
+        self.assertEqual(len({fingerprint(role) for role in ROLES}),len(ROLES))
 
     def test_role_queue_bound_and_other_worker_progress(self):
         inbox=RoleInbox('implementation',max_waiting=1,wait_seconds=2)

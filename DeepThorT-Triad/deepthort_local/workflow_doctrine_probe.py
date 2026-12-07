@@ -20,9 +20,9 @@ def exercise(health=None,cancelled=lambda:False):
         source=[{'role':'system','content':'Follow the exact requested schema.'},
                 {'role':'user','content':'Create the player-owned ship. Output JSON.'}]
         original=copy.deepcopy(source)
-        if set(ROLES)!={'janus','sentinel','implementation','multimedia','memory'}:
-            raise ValueError('Five distinct intelligent roles required')
-        for role in ('janus','sentinel','implementation','memory'):
+        if set(ROLES)!={'janus','sentinel','implementation','multimedia','memory','receptionist'}:
+            raise ValueError('Six distinct intelligent roles required')
+        for role in ('janus','sentinel','implementation','memory','receptionist'):
             bound=model_messages(role,source)
             if (not bound[0]['content'].startswith(role_instruction(role))
                     or source[0]['content'] not in bound[0]['content']
@@ -30,7 +30,7 @@ def exercise(health=None,cancelled=lambda:False):
                 raise ValueError('Role binding changed authoritative task content')
         brief='Compose a short ascending score at 100 BPM.'
         if not bind_creative(brief).endswith(brief):raise ValueError('Creative brief changed')
-        if len({fingerprint(r) for r in ROLES})!=5:raise ValueError('Role fingerprints not distinct')
+        if len({fingerprint(r) for r in ROLES})!=len(ROLES):raise ValueError('Role fingerprints not distinct')
         request=request_packet('janus','synthetic-project:job-1',brief)
         identity=validate_creative_assignment(request)
         forged=copy.deepcopy(request);forged['assignment']['publication_authorized']=True
@@ -63,6 +63,6 @@ def exercise(health=None,cancelled=lambda:False):
             value=health()
             if not isinstance(value,dict) or value.get('ready') is not True or value.get('doctrine_version')!=VERSION:
                 return {'status':'blocked','detail':'Local contracts passed; running broker has not reported the installed doctrine'}
-        return {'status':'passed','detail':'Five role bindings, preserved user instructions, typed staged MIDI handoff, independent inboxes and protected priority/aging passed. Scripted output only; native model understanding not certified.','evidence':{'count':5}}
+        return {'status':'passed','detail':'Six role bindings, preserved user instructions, typed staged MIDI handoff, independent inboxes and protected priority/aging passed. Scripted output only; native model understanding not certified.','evidence':{'count':len(ROLES)}}
     except Exception as exc:
         return {'status':'failed','detail':'Doctrine contract: '+type(exc).__name__+': '+str(exc)[:200]}

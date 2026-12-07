@@ -1,4 +1,4 @@
-"""Host-owned, versioned operating doctrine for the five intelligent workers.
+"""Host-owned, versioned operating doctrine for the six intelligent roles.
 
 These instructions define responsibilities, not execution permissions.
 Project authority, resource limits and verification remain host-enforced.
