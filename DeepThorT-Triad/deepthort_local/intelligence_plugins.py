@@ -87,7 +87,13 @@ def acceptance_probe(root=ROOT,*,run=None,cancelled=lambda:False):
         }
         failure=next((label for message,label in known_failures.items()
                       if ('RuntimeError: '+message) in tail.splitlines()),None)
-        if failure:detail+='; failed fixture: '+failure
+        from .intelligence_mode_identity import ROOTS
+        scoped=re.findall(r'(?m)^RuntimeError: COBBLE_FIXTURE_FAILURE (--[a-z0-9-]+) (refresh|reuse)$',tail)
+        scoped=[(mode,phase) for mode,phase in scoped if mode in ROOTS]
+        if scoped:
+            mode,phase=scoped[-1]
+            detail+=f'; failed fixture: {mode[2:]} (receipt {phase})'
+        elif failure:detail+='; failed fixture: '+failure
         else:
             frames=re.findall(r'(?m)^\s+File "[^"\r\n]*[\\/]intelligence_library_probe\.py", line (\d{1,5}), in [A-Za-z_][A-Za-z_0-9]*$',tail)
             if frames:detail+='; smoke probe line '+frames[-1]

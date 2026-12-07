@@ -1720,8 +1720,6 @@ class DeepThorTDesktop(tk.Tk):
         def production_review_probe():
             if not observed['resident']:
                 return {'status':'blocked','detail':'Resident native models required'}
-            if 'triad_collaboration' in manifest['checks'] and not observed.get('collaboration_passed'):
-                return {'status':'blocked','detail':'Requested three-model collaboration check must pass first'}
             if self.active_job is not None or self.active_conversation is not None:
                 return {'status':'inconclusive','detail':'Active real work; production gate probe not started'}
             with self._council_lock:
@@ -1802,33 +1800,49 @@ class DeepThorTDesktop(tk.Tk):
         def memory_observer_probe():
             from deepthort_local.memory_observer_probe import exercise
             return exercise(cancelled=cancel.is_set)
-        def memory_core_probe():
-            from deepthort_local.memory_core_probe import exercise, exercise_instances, exercise_parallel_instances
+        def ask_acceptance_role(role,prompt,tokens):
+            # One real broker invocation per probe, without client-level
+            # resource retries that could silently rotate to another PID.
             from urllib.request import Request,build_opener,ProxyHandler
             from urllib.error import HTTPError
             from deepthort_local.triad_errors import http_failure
-            def ask(role,prompt,tokens):
-                # One real broker invocation per probe, without client-level
-                # resource retries that could silently rotate to another PID.
-                body={'model':MODEL_ID,'triad_role':role,'messages':[{'role':'system','content':'Perform the current scoped task in the requested output format.'},{'role':'user','content':prompt}],'max_tokens':tokens,'stream':False}
-                req=Request('http://127.0.0.1:8765/v1/chat/completions',data=json.dumps(body).encode(),
-                    headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ['DEEPTHORT_TRIAD_TOKEN']})
-                try:
-                    with build_opener(ProxyHandler({})).open(req,timeout=900) as response:reply=json.load(response)
-                except HTTPError as error:raise http_failure(error) from None
-                if reply.get('model')!=MODEL_ID or reply.get('triad_role')!=role:raise ValueError('Wrong role response')
-                return reply['choices'][0]['message']['content']
-            pair=exercise_instances(health,expected_primary,ask,cancelled=cancel.is_set)
-            if pair['status']!='passed':return pair
-            parallel=exercise_parallel_instances(health,expected_primary,ask,cancelled=cancel.is_set)
-            result=exercise(health,expected_primary,observed.get('live_memory_result'),
-                cancelled=cancel.is_set,
-                ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask)
-            result.setdefault('evidence',{})['two_memory_instances']=pair
+            body={'model':MODEL_ID,'triad_role':role,'messages':[{'role':'system','content':'Perform the current scoped task in the requested output format.'},{'role':'user','content':prompt}],'max_tokens':tokens,'stream':False}
+            req=Request('http://127.0.0.1:8765/v1/chat/completions',data=json.dumps(body).encode(),
+                headers={'Content-Type':'application/json','Authorization':'Bearer '+os.environ['DEEPTHORT_TRIAD_TOKEN']})
+            try:
+                with build_opener(ProxyHandler({})).open(req,timeout=900) as response:reply=json.load(response)
+            except HTTPError as error:raise http_failure(error) from None
+            if reply.get('model')!=MODEL_ID or reply.get('triad_role')!=role:raise ValueError('Wrong role response')
+            return reply['choices'][0]['message']['content']
+        def receptionist_probe():
+            from deepthort_local.triad_acceptance import receptionist_smoke
+            return receptionist_smoke(health,ask_acceptance_role,expected_primary,cancel)
+
+        def memory_instances_probe():
+            from deepthort_local.memory_core_probe import exercise_instances, exercise_parallel_instances
+            if not observed['resident']:
+                return {'status':'blocked','detail':'Resident native models required'}
+            if self.active_job is not None or self.active_conversation is not None or getattr(self,'_verification_preflight',False):
+                return {'status':'inconclusive','detail':'Active project work; isolated Memory counter check deferred'}
+            pair=exercise_instances(health,expected_primary,ask_acceptance_role,cancelled=cancel.is_set)
+            result=dict(pair)
+            result['evidence']={'two_memory_instances':pair}
+            if pair['status']!='passed':return result
+            parallel=exercise_parallel_instances(health,expected_primary,ask_acceptance_role,cancelled=cancel.is_set)
+            result['status']=parallel['status']
+            result['detail']+=' '+parallel['detail']
             result['evidence']['two_memory_concurrent']=parallel
-            if result['status']=='passed' and parallel['status']!='passed':
-                result['status']=parallel['status'];result['detail']+=' '+parallel['detail']
             return result
+
+        def memory_core_probe():
+            from deepthort_local.memory_core_probe import exercise
+            live=observed.get('live_memory_result') or {}
+            if live.get('status')!='passed':
+                return {'status':'inconclusive' if live.get('status')=='inconclusive' else 'blocked',
+                        'detail':'Live governed recall did not pass, so the dependent integration check was not run.'}
+            return exercise(health,expected_primary,live,cancelled=cancel.is_set,
+                ask=None if manifest['id']=='installed-operational-diagnostics-v1' else ask_acceptance_role)
+
         def multimedia_core_probe():
             from deepthort_local.multimedia_core_probe import exercise
             if not observed['resident']:
@@ -1901,13 +1915,22 @@ class DeepThorTDesktop(tk.Tk):
         def intelligence_libraries_probe():
             from deepthort_local.intelligence_plugins import acceptance_probe
             return acceptance_probe(ROOT,cancelled=cancel.is_set)
-        probes={'intelligence_libraries':intelligence_libraries_probe,'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
+        def record_live_memory():
+            result=live_memory_probe()
+            observed['live_memory_result']=result
+            return result
+        from deepthort_local import installed_functionality
+        probes={'documents':installed_functionality.documents,
+                'scheduled_recovery':installed_functionality.scheduled_recovery,
+                'diagnostics_archive':installed_functionality.diagnostics_archive,
+                'receptionist':receptionist_probe,'memory_instances':memory_instances_probe,
+                'intelligence_libraries':intelligence_libraries_probe,'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
                 'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
                 'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
-                'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':live_memory_probe}
+                'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':record_live_memory}
 
         from deepthort_local.latest_acceptance import guarded_native_probe
-        for name in ('native_planning','production_review','live_memory','memory_core','multimedia_core',
+        for name in ('receptionist','memory_instances','native_planning','production_review','live_memory','memory_core','multimedia_core',
                      'speech_backend','visual_backend','video_render','triad_inference','triad_collaboration',
                      'five_model_acceptance','native_model_benchmark'):
             probe=probes.get(name)
@@ -5679,7 +5702,7 @@ class DeepThorTDesktop(tk.Tk):
                         request['project'],max_rounds=MAX_PLAN_ATTEMPTS,
                         stage=lambda message: self.events.put(('conversation_stage',ident,message)),
                         cancelled=cancelled, hierarchy=self.hierarchies,
-                        chat_id=request['chat_id'],continuous=True,
+                        chat_id=request['chat_id'],continuous=True, section_attempt_limit=5,
                         neural_council=bool(x4_context),
                         inspected_evidence=inspected_x4_evidence,council_provider=self._planning_council_client,
                         geometry_report=geometry_report,

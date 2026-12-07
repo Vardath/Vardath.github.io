@@ -544,7 +544,10 @@ class SpecificationIndex:
           f'Original {len(original):,} characters stored exactly as supplied, SHA-256 {sha(original)[:20]}. '
           'This section is NOT the entire project. All sections must be reviewed before approval. '
           'Propose 1 or 2 concrete source files relevant to ONLY the supplied section. '
-          'Return exactly {"files":[{"path":"relative/path.ext","description":"what this file implements"}]}. '
+          'Return ONE JSON object, with both files in the SAME array if needed: '
+          '{"files":[{"path":"relative/path.ext","description":"what this file implements"}]}. '
+          'Every path is relative to the destination project. Do not include a drive letter, '
+          'a leading slash, the source or destination folder, or parent traversal. '
           'If a file has a SPECIFIED, exact dependency on another source file, you may append '
           '"; depends-on: relative/other.ext" to its description; never invent dependencies. '
           'For a genuinely independent file use "; depends-on: none". Omit if unknown. A complete exact declaration map permits dependency-ready execution rather than file-list order. '
@@ -685,7 +688,7 @@ class SpecificationIndex:
 def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, session: str,
                           original: str, project: str | Path, *, max_rounds: int=40,
                           stage=None, cancelled=None, hierarchy=None, chat_id: str = '',
-                          continuous: bool = False,
+                          continuous: bool = False, section_attempt_limit: int | None = None,
                           neural_council: bool = False, inspected_evidence: str = '',
                           guidance_getter=None, checkpoint=None, council_provider=None, geometry_report=None, reviewer=None, prior_steps=(), amendments=(), memory_provider=None, operation_memory=None, handoff_steps=()) -> tuple[str,list[dict]]:
     """Consume exact sections; never substitute partial coverage for full approval.
@@ -695,6 +698,8 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
     """
     if not 1<=max_rounds<=40:
         raise ValueError('Planning attempts must be 1..40')
+    if section_attempt_limit is not None and not 1<=section_attempt_limit<=40:
+        raise ValueError('Section attempt limit must be 1..40')
     index.index(request_id,original)
     index.ensure_review_domain(request_id,original)
     if chat_id and not handoff_steps and not index.has_handoff(request_id):
@@ -783,10 +788,13 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                 identity_prompt=attach_history(identity_prompt,project,prior_steps,row['text'],max_chars=7500)
         evidence=sha(str(Path(project).resolve())+'\n'+sha(inspected_evidence)+'\n'+sha(identity_prompt))
         consecutive_invalid,last_rejection,_,repeats=index.section_recovery(request_id,original,row,evidence)
+        if section_attempt_limit is not None and consecutive_invalid>=section_attempt_limit:
+            raise PlanError(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
+                            f'Last rejection: {last_rejection}. No build was approved.')
         alternate=(not variant and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)
                    and callable(getattr(type(client),'chat_as',None)))
         if consecutive_invalid and not variant:
-            recovery=('Return one complete JSON object with concise descriptions.',
+            recovery=('Use one JSON object and one files array. Never return drive-letter paths; use only destination-relative filenames.',
                       'Identify one concrete relative source file and the exact behavior it implements. Close every bracket.',
                       'Reconsider the proposed implementation from the original section; avoid the rejected approach.',
                       'Check the proposed path, description, and required JSON keys before responding.')
@@ -849,6 +857,9 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                    request_id=request_id,ordinal=row['ordinal'],failures=failures,
                    identical_replies=repeats,role='implementation' if alternate else 'janus',
                    output_token_budget=budget)
+            if section_attempt_limit is not None and failures>=section_attempt_limit:
+                raise PlanError(f'Section {row["ordinal"]+1}/{row["total"]} failed after {section_attempt_limit} proposals. '
+                                f'Last rejection: {str(exc)[:240]}. No build was approved.') from exc
     progress=index.status(request_id,original)
     if progress['pending']:
         raise PlanError(f'Large specification stored without truncation: {progress["reviewed"]}/{progress["sections"]} '
