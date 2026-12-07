@@ -4132,7 +4132,8 @@ class DeepThorTDesktop(tk.Tk):
         busy=self.active_job is not None or self.active_conversation is not None or getattr(self,'_github_self_update_pending',False)
         if kind=='chat' and busy:
             self.conversations.change(ident,'pending',
-                'Message received. Work is continuing; chat will use a free model.',allowed=('pending',))
+                'Receptionist: Message saved for the team. The current task is still active.',
+                allowed=('pending',))
         self._reload_chat()
         self.reply_outcome=None
         self._render_reply_notice()
@@ -4194,20 +4195,44 @@ class DeepThorTDesktop(tk.Tk):
         if kind is None:return False
         active=self.jobs.get(self.active_job) if self.active_job is not None else None
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
-        if kind=='status':
+        if kind in ('status','greet'):
+            project_key=self._project_key() if hasattr(self,'_project_key') else None
+            chat_id=getattr(self,'current_chat',None)
+            # Read only the active workspace or the rebuild explicitly linked
+            # to the current chat. A different project's activity is private.
+            if project_key is not None:
+                if active and active.get('project')!=project_key:active=None
+                if planning and planning.get('project')!=project_key:planning=None
+            linked=None
+            if chat_id and project_key is not None:
+                from deepthort_local.direct_chat_work import observed_rebuild
+                try:linked=observed_rebuild(self.conversations,chat_id,project_key)
+                except (OSError,sqlite3.Error):
+                    self._direct_chat_notice(prompt,'Receptionist: I can’t read the work record right now. Ask again in a moment.')
+                    return True
+            if linked and linked['job_id'] is not None:
+                observed=self.jobs.get(linked['job_id'])
+                if (observed and observed['project']==linked['project']
+                        and observed['chat_id']==linked['chat_id'] and observed['mode']=='build'):
+                    active=observed
             if active:
                 reply=f'Job #{active["id"]} ({active["state"]}): {active["detail"]}'
                 if active['mode']=='build':
                     steps=self.jobs.steps(active['id'])
-                    saved=sum(s['state']=='saved' for s in steps)
-                    current=next((s for s in steps if s['state']!='saved'),None)
+                    saved=sum(step['state']=='saved' for step in steps)
+                    current=next((step for step in steps if step['state']!='saved'),None)
                     reply+=f' {saved}/{len(steps)} planned files saved.'
                     if current:reply+=f' Next unsaved file: {current["path"]}.'
                     reply+=' File saves are not runtime verification.'
+            elif linked and linked['origin_detail'] in ('Separate rebuild job queued','Separate rebuild planning failed'):
+                reply=linked['response']
+            elif linked and linked['state'] in ('pending','running','waiting_sources'):
+                reply=f'Rebuild planning request #{linked["id"]} ({linked["state"]}): {linked["detail"]}. No build is queued yet.'
             elif planning:reply=f'Working on request #{planning["id"]}: {planning["detail"]}'
-            elif getattr(self,'_github_self_update_pending',False):reply='Preparing the separate source workspace.'
-            else:reply='No build or plan is active.'+(' Work queue is paused.' if self.queue_paused else '')
-            self._direct_chat_notice(prompt,reply)
+            else:reply='No active build or plan is recorded here.'+(' Work queue is paused.' if getattr(self,'queue_paused',False) else '')
+            if kind=='greet':
+                reply='I’m here. You can ask what the team is doing while it works. '+reply
+            self._direct_chat_notice(prompt,'Receptionist: '+reply)
             return True
         if kind=='open':
             job=self.jobs.get(arg)
@@ -4264,30 +4289,36 @@ class DeepThorTDesktop(tk.Tk):
             return False
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         job=self.jobs.get(self.active_job) if self.active_job is not None else None
-        if not job and not (planning and (planning['mode']=='draft_plan' or self.conversations.semantic_owner(planning))) and not (
-                getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False)):
-            return False
-        from deepthort_local.interactive_chat import available_role
+        busy=bool(job or (planning and (planning['mode']=='draft_plan' or self.conversations.semantic_owner(planning)))
+                  or getattr(self,'_github_self_update_pending',False) or getattr(self,'_native_draft_busy',False))
+        from deepthort_local.interactive_chat import available_role, advisory_address
         role=available_role(self.last_server_health,self.node.pid,planning=bool(planning))
         if role is None:return False
         request=self.delegations.next_interactive(self._project_key(),self.current_chat,priority=view)
-        if not request or self.conversations.semantic_owner(request):return False
+        if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
+                or (not busy and not advisory_address(request['prompt']))):return False
         ident=request['id']
         if not self.conversations.change(ident,'running','Replying while project work continues',allowed=('pending',)):return False
         self._interactive_reply_id=ident
-        evidence=(f'Active source job #{job["id"]}: {job["detail"][:300]}' if job else
-                  f'Planning request #{planning["id"]}: {planning["detail"][:300]}' if planning else 'Workspace preparation is active.')
-        original=request['prompt'][:3500]
+        scoped_job=job and (job.get('project'),job.get('chat_id'))==(request['project'],request['chat_id'])
+        scoped_plan=planning and (planning.get('project'),planning.get('chat_id'))==(request['project'],request['chat_id'])
+        evidence=(f'Active source job #{job["id"]}: {job["detail"][:300]}' if scoped_job else
+                  f'Planning request #{planning["id"]}: {planning["detail"][:300]}' if scoped_plan else
+                  'Work is active but no details for this chat were observed.' if busy else 'No active work is recorded.')
+        capability_library=getattr(self,'capabilities',None)
+        job_db=getattr(getattr(self,'jobs',None),'path',None)
         history=[x for x in self.conversations.thread(request['chat_id'],limit=8) if x['id']<ident
                  and x['mode']=='chat' and x['state']=='responded'][-2:]
         context=''.join('\nEarlier chat (context only): '+x['prompt'][:300]+' / '+x['response'][:500] for x in history)
         record(STATE,'desktop','interactive_chat_dispatch',request_id=ident,role=role)
         def work():
             try:
-                answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',
-                    'Reply directly and briefly. This is a chat-only lane. You cannot run tools, change files, '
-                    'or claim that work was done. The observed application state below is factual. '+evidence+
-                    context+'\nCurrent user message: '+original,max_tokens=256)
+                from deepthort_local.interactive_chat import advisory_packet, verified_calculation
+                answer=verified_calculation(request['prompt'])
+                if answer is None:
+                    packet=advisory_packet(request,evidence,context,capabilities=capability_library,
+                        job_db=job_db,preferences_path=STATE/'personal-preferences.json')
+                    answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',packet,max_tokens=256)
                 self.events.put(('interactive_chat_reply',ident,answer,True))
             except Exception as error:
                 self.events.put(('interactive_chat_reply',ident,'Chat could not answer on the available model ('+
@@ -5666,6 +5697,7 @@ class DeepThorTDesktop(tk.Tk):
                             budget=min(600,max(0,MAX_INFERENCE_PROMPT-len(prompt))))
                     final_reviewer=None
                     rebuild_guard=None
+                    revision_evidence=''
                     if direct_source and DeepThorTDesktop._registered_rebuild(self,request):
                         from deepthort_local import sentinel_rebuild_plan
                         rebuild_guard=sentinel_rebuild_plan
@@ -5683,9 +5715,14 @@ class DeepThorTDesktop(tk.Tk):
                         directive=('\nPlan the complete ordered SOURCE changes across the roadmap, not merely investigation. '
                                    'List exact editable implementation files. Do not list generated binaries, protected paths, or launch scripts. '
                                    'Packaging and runtime verification are distinct pending work.')
-                        if len(prompt)+len(road_context)+len(directive)>MAX_INFERENCE_PROMPT:
+                        from deepthort_local.direct_chat_work import rebuild_file_evidence
+                        remaining=MAX_INFERENCE_PROMPT-len(prompt)-len(road_context)-len(directive)
+                        if remaining<0:
                             raise PlanError('The exact owner brief and saved Sentinel roadmap exceed the source planner budget')
-                        prompt+=road_context+directive
+                        files_evidence=rebuild_file_evidence(ROOT,STATE,request['project'],limit=9)
+                        if len(files_evidence)>remaining:files_evidence=''
+                        revision_evidence=road_context+directive+files_evidence
+                        prompt+=revision_evidence
                         def final_reviewer(files):
                             proposal=sentinel_rebuild_plan.file_plan_evidence(files,
                                 budget=min(2100,6800-len(original)-len(road_context)))
@@ -5702,7 +5739,8 @@ class DeepThorTDesktop(tk.Tk):
                             cancelled=cancelled,continuation=self.plan_continuations,
                             chat_id=request['chat_id'], checkpoint=checkpoint,
                             reviewer=review_plan if request['mode']=='draft_plan' else None,
-                            final_reviewer=final_reviewer,allow_indexed=not rebuild_guard and request['mode']=='draft_plan' and not paths and not pictures)
+                            final_reviewer=final_reviewer,revision_evidence=revision_evidence,
+                            allow_indexed=not rebuild_guard and request['mode']=='draft_plan' and not paths and not pictures)
                     except PlanAttemptsExhausted as error:
                         if rebuild_guard:
                             raise RebuildPlanExhausted(error.reason,phase='rebuild file plan') from error
@@ -11979,7 +12017,7 @@ class DeepThorTDesktop(tk.Tk):
                 ident,answer,ok=event[1:]
                 if getattr(self,'_interactive_reply_id',None)==ident:self._interactive_reply_id=None
                 if self.conversations.change(ident,'responded','Parallel chat reply received' if ok else 'Parallel chat could not answer',
-                                             response=answer,allowed=('running',)):
+                                             response='Receptionist: '+answer,allowed=('running',)):
                     record(STATE,'desktop','interactive_chat_reply',request_id=ident,success=ok)
                     self._reload_chat()
             elif kind=='semantic_work_ready':
