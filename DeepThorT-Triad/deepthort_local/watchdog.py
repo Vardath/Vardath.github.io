@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .runtime_recovery import db_busy
 from . import interface_outbox
 from .janus_cognition import SenseFrame, process_society
 from .janus_counsel import LocalCounsel
@@ -552,7 +553,11 @@ class JanusSentinel:
         self.store.event('info','Sentinel online: observing JANUS without independent work authority')
         try:
             while not self.stopping:
-                self.step()
+                try:self.step()
+                except sqlite3.OperationalError as error:
+                    if not db_busy(error):raise
+                    from .flight_recorder import record
+                    record(self.janus_db.parent,'sentinel','observation_waiting_for_database',level='WARNING')
                 deadline=time.monotonic()+self.loop_interval
                 while time.monotonic()<deadline and not self.stopping:
                     time.sleep(min(.2,max(0,deadline-time.monotonic())))
