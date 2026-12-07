@@ -47,6 +47,7 @@ MAPPING={}
 for modules,tests in GROUPS:
     filenames=frozenset('test_'+name+'.py' for name in tests)
     for module in modules:MAPPING[ROOT+'deepthort_local/'+module+'.py']=filenames
+MAPPING[ROOT+'deepthort_local/project_queue_dialog.py']=frozenset({'test_project_queue.py','test_interface_acceptance.py','test_interactive_chat.py'})
 # Exact known intelligence modules and their consumers. A new module must
 # receive an explicit dependency mapping; unknown/shared edits still fail closed.
 INTELLIGENCE_TESTS=frozenset({
@@ -831,7 +832,8 @@ DIRECT_CHAT_EDITS={
        '_registered_rebuild','_sentinel_alignment','_interactive_chat_tick','_chat_work_control','_route_windows_binary','_route_owner_work','_finish_semantic_work','_run_latest_test','_process_snapshot','_reload_chat',
        '_chat_line','_transcript_row','_render_transcript',
        '_install_ai','_stop_ai','_quit','_selected_job','_job_selected','_read_task_overview',
-       '_selected_task','_command_tab_changed','_refresh_command_centre','_open_command_job'}},set(),set()),
+       '_selected_task','_command_tab_changed','_refresh_command_centre','_open_command_job',
+       '_visible_active_workspace_job'}},set(),set()),
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
     'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),

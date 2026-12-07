@@ -380,6 +380,29 @@ class InteractiveChatTests(unittest.TestCase):
             conv.change(plan,'cancelled','Stopped')
             self.assertEqual(recorded_planning(conv,'source','home',plan),[])
 
+            fixture.active_conversation=None
+            fixture.active_job=71
+            fixture.job_tree.selection.return_value=()
+            fixture.task_tree.selection.return_value=()
+            fixture.jobs.get.return_value=dict(id=71,project='destination',chat_id='separate',
+                                               state='running',mode='build',detail='Generating the export adapter')
+            fixture.jobs.steps=lambda ident:[{'state':'saved','path':'launcher.py'},
+                                            {'state':'planned','path':'export.py'}]
+            with patch('desktop_app.sync_table') as sync:
+                DeepThorTDesktop._read_job_overview(fixture)
+                work=sync.call_args.args[1]
+                DeepThorTDesktop._read_task_overview(fixture)
+                tasks=sync.call_args.args[1]
+            self.assertEqual(work[0][0],'external-job:71')
+            self.assertEqual(tasks[0][0],'job:71')
+            for rows in (work,tasks):
+                self.assertIn('Generating the export adapter',str(rows[0][1]))
+                self.assertIn('1/2 files saved, 0 verified',str(rows[0][1]))
+            fixture.job_tree.selection.return_value=('external-job:71',)
+            fixture.task_tree.selection.return_value=('job:71',)
+            self.assertIsNone(DeepThorTDesktop._selected_job(fixture))
+            self.assertIsNone(DeepThorTDesktop._selected_task(fixture))
+
     def test_amendment_in_direct_chat_preserves_exact_source_scope(self):
         with tempfile.TemporaryDirectory() as folder:
             conv=ConversationStore(Path(folder)/'conversations.sqlite3')
