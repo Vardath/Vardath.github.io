@@ -1,4 +1,4 @@
-"""Fixed, correctness-first local benchmark for the four resident text workers."""
+"""Fixed, correctness-first local benchmark for the resident text workers."""
 from __future__ import annotations
 import json
 import statistics
@@ -21,10 +21,18 @@ def exercise(health,pid,ask,*,cancelled=lambda:False,notify=lambda stage:None,cl
         return {'status':status,'detail':detail,'evidence':{'benchmark_results':rows.copy(),'benchmark_runtime':RUNTIME_VERSION}}
     def identity(h):
         models=resident_roles(h,pid);memory=resident_memory(h,pid)
-        return {**{k:v['pid'] for k,v in models.items()},'memory':memory['pid']}
+        ids={**{k:v['pid'] for k,v in models.items()},'memory':memory['pid']}
+        front=h.get('receptionist_model') or {}
+        if front.get('resident'):
+            front_pid=front.get('pid')
+            if (type(front_pid) is not int or front_pid<1 or front_pid in (*ids.values(),pid)
+                    or front.get('name')!=ALL_PROFILES['receptionist'][0]):
+                raise ValueError('Invalid Receptionist worker identity')
+            ids['receptionist']=front_pid
+        return ids
     try:
         first=health();ids=identity(first)
-        if any(v.get('busy') for v in (*first['models'].values(),first['memory_model'])):
+        if any(v.get('busy') for v in (*first['models'].values(),first['memory_model'],first.get('receptionist_model') or {})):
             return finish('inconclusive','Workers busy; benchmark deferred')
     except Exception:return finish('blocked','Four resident text models required')
     serial=first.get('serial_memory_mode');retries=first.get('memory_retries',0)
@@ -32,6 +40,7 @@ def exercise(health,pid,ask,*,cancelled=lambda:False,notify=lambda stage:None,cl
         h=health()
         return identity(h)==ids and h.get('serial_memory_mode')==serial and h.get('memory_retries',0)==retries
     for role in ROLES:
+        if role not in ids:continue
         profile=ALL_PROFILES[role]
         row={'model':profile[0],'configured_revision':profile[2],'pid':ids[role],'cases':[]}
         rows[role]=row
@@ -62,4 +71,4 @@ def exercise(health,pid,ask,*,cancelled=lambda:False,notify=lambda stage:None,cl
         row['median_verified_seconds']=statistics.median(c['elapsed_seconds'] for c in row['cases'] if c['status']=='passed') if row['passed'] else None
     statuses=[c['status'] for r in rows.values() for c in r['cases']]
     status='failed' if 'failed' in statuses else 'blocked' if 'blocked' in statuses else 'passed'
-    return finish(status,'24 fixed native text requests; correctness before median verified request latency. Configured revision only; no token throughput, peak memory, Gemma comparison or general coding acceptance.')
+    return finish(status,f'{len(statuses)} fixed native text requests; correctness before median verified request latency. Configured revision only; no token throughput, peak memory, Gemma comparison or general coding acceptance.')
