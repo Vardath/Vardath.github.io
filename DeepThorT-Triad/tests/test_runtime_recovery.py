@@ -5,44 +5,37 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
 
-from deepthort_local.runtime_recovery import GIB, PressureHold, db_busy
+from deepthort_local.runtime_recovery import db_busy
+
+GIB=1024**3
 
 class RuntimeRecoveryTest(unittest.TestCase):
-    def test_ram_protection_never_loops_on_reclaimed_memory(self):
-        hold=PressureHold()
-        hold.stop(7,40*GIB,12*GIB)
-        self.assertIn('13.00 GiB',hold.message((40*GIB,12*GIB)))
-        self.assertFalse(hold.automatic_allowed((40*GIB,12*GIB),100))
-        self.assertFalse(hold.automatic_allowed((40*GIB,14*GIB),101))
-        self.assertFalse(hold.automatic_allowed((40*GIB,12*GIB),122))
-        self.assertFalse(hold.automatic_allowed((40*GIB,14*GIB),123))
-        self.assertTrue(hold.automatic_allowed((40*GIB,14*GIB),143))
-        hold.launched(automatic=True)
-        hold.stop(8,40*GIB,14*GIB)
-        self.assertFalse(hold.automatic_allowed((40*GIB,22*GIB),300))
-        self.assertIn('press Start AI',hold.message((40*GIB,22*GIB)))
-
-    def test_desktop_wont_spawn_a_broker_during_pressure_hold(self):
+    def test_desktop_start_attempts_native_broker_without_free_ram_gate(self):
         from desktop_app import DeepThorTDesktop
-        hold=PressureHold()
-        hold.stop(7,40*GIB,12*GIB)
-        hold.pid=None
-        app=SimpleNamespace(_model_pressure=hold,_explicit_model_stop=False,_quitting=False,
-            installing=False,node=None,model_status=Mock(),_set_connection_status=Mock())
-        with patch('desktop_app.windows_memory',return_value=(40*GIB,12*GIB)),patch(
-                'desktop_app.subprocess.Popen') as popen:
+        app=SimpleNamespace(_explicit_model_stop=False,_quitting=False,
+            installing=False,node=None,model_status=Mock(),_set_connection_status=Mock(),
+            project_queue=Mock(),_unexpected_model_exits=0,_log=Mock())
+        with patch('deepthort_local.triad_job.verify_root_cap',return_value=(36*GIB,2*GIB,40*GIB)),patch(
+                'desktop_app.socket.create_connection',side_effect=OSError),patch(
+                'desktop_app.triad_ready',return_value=True),patch(
+                'desktop_app.subprocess.Popen') as popen,patch('desktop_app.threading.Thread'):
             DeepThorTDesktop._start_ai(app,automatic=True)
-        popen.assert_not_called()
-        app.model_status.set.assert_called_once_with('AI: waiting for memory')
-        self.assertIn('Queued requests are preserved',app._set_connection_status.call_args.args[0])
+        popen.assert_called_once()
+        self.assertTrue(app.node_loading)
 
-    def test_admission_reports_exact_limiter_without_changing_threshold(self):
+    def test_desktop_does_not_kill_broker_on_low_physical_ram(self):
+        import inspect
+        from desktop_app import DeepThorTDesktop
+        source=inspect.getsource(DeepThorTDesktop._council_tick)
+        self.assertNotIn('windows_memory()',source)
+        self.assertNotIn('self.council_node.terminate()',source)
+
+    def test_startup_cap_remains_authoritative_without_physical_reserve(self):
         from triad_server import admission
         with self.assertRaisesRegex(RuntimeError,'app memory cap: 7.00 GiB'):
             admission(7*GIB,25*GIB,40*GIB,int(5.5*GIB))
-        with self.assertRaisesRegex(RuntimeError,'10.00 GiB free; 12.00 GiB needed including 4.00'):
-            admission(36*GIB,10*GIB,40*GIB,int(5.5*GIB))
-        admission(36*GIB,12*GIB,40*GIB,int(5.5*GIB))
+        admission(36*GIB,10*GIB,40*GIB,int(5.5*GIB))
+        admission(36*GIB,2*GIB,40*GIB,int(5.5*GIB))
 
     def test_real_sqlite_lock_vs_unrelated_database_error(self):
         with tempfile.TemporaryDirectory() as td:

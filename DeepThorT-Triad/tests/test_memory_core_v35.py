@@ -183,11 +183,12 @@ class MemoryCoreTests(unittest.TestCase):
         p.memory_busy.clear()
         self.assertEqual(p.status(False)['memory_model']['instances'][0]['duty'],'active')
         self.assertEqual(p.status(False)['memory_model']['instances'][1]['duty'],'long_term')
-    def test_memory_admission_preserves_foreground_reserve(self):
+    def test_memory_admission_uses_remaining_job_commit(self):
         g=1024**3
         self.assertTrue(memory_specialist_fits(20*g,20*g,40*g,10*g))
-        self.assertFalse(memory_specialist_fits(20*g,20*g,40*g,18*g))
-        self.assertFalse(memory_specialist_fits(20*g,6*g,40*g,10*g))
+        self.assertTrue(memory_specialist_fits(20*g,20*g,40*g,18*g))
+        self.assertTrue(memory_specialist_fits(20*g,2*g,40*g,10*g))
+        self.assertFalse(memory_specialist_fits(20*g,20*g,40*g,20*g))
 
     def test_identity_cannot_reuse_language_pid(self):
         h=health()
