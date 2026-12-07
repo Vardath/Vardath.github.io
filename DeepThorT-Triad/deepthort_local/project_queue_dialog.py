@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk,messagebox
 from pathlib import Path
-from .project_queue import grouped
+from .project_queue import grouped,inventory,task_progress
 from .lattice_ui import fit_dialog,source_scrollbars
 
 def show(app):
@@ -16,7 +16,7 @@ def show(app):
     pt.column('#0',width=150);pt.column('status',width=90);pt.column('tasks',width=55);source_scrollbars(left_table,pt)
     right_table=ttk.Frame(right);right_table.pack(fill='both',expand=True)
     tt=ttk.Treeview(right_table,columns=('state','prompt'),show='headings',selectmode='browse')
-    tt.heading('state',text='State');tt.heading('prompt',text='Task / current prompt');tt.column('state',width=200);tt.column('prompt',width=430)
+    tt.heading('state',text='State');tt.heading('prompt',text='Current stage / recorded evidence');tt.column('state',width=200);tt.column('prompt',width=430)
     source_scrollbars(right_table,tt)
     state={'projects':{},'ids':{},'tasks':{},'view':None}
     def selected_project():
@@ -33,21 +33,26 @@ def show(app):
             paused=not view.allowed({'project':p,'chat_id':chat})
             states=', '.join(dict.fromkeys(r['state'] for r in rows))
             status=(('Pause requested — ' if active else 'Paused — ')+states) if paused else states
-            tt.insert('','end',iid=key,values=(status,rows[0]['preview']))
+            tt.insert('','end',iid=key,values=(status,task_progress(rows)))
             if old==chat:tt.selection_set(key)
-    def refresh():
+    def refresh(*,quiet=False):
         oldp=selected_project();oldc=selected_chat()
         try:
-            rows=app._project_queue_rows();view=app.project_queue.snapshot()
+            rows=(inventory(app.conversations.path,app.jobs.path,app.roadmap_runs.active())
+                  if quiet else app._project_queue_rows())
+            view=app.project_queue.snapshot()
             groups=grouped(rows,view)
             pt.delete(*pt.get_children());state.update(projects=groups,ids={},view=view)
             for i,(p,ts) in enumerate(groups.items(),1):
                 key=str(i);state['ids'][key]=p
-                pt.insert('','end',iid=key,text=f'{i}. {Path(p).name or p}',values=('Paused' if not view.allowed({'project':p}) else 'Ready',len(ts)))
+                active=any(r['state']=='running' for rs in ts.values() for r in rs)
+                readiness=('Running' if active else 'Ready') if view.allowed({'project':p}) else ('Running · held' if active else 'Paused')
+                pt.insert('','end',iid=key,text=f'{i}. {Path(p).name or p}',values=(readiness,len(ts)))
                 if p==oldp:pt.selection_set(key)
             if not pt.selection() and pt.get_children():pt.selection_set(pt.get_children()[0])
             tasks(keep=oldc)
-        except Exception as exc:messagebox.showerror('Queue unavailable',str(exc),parent=dlg)
+        except Exception as exc:
+            if not quiet:messagebox.showerror('Queue unavailable',str(exc),parent=dlg)
     def change(scope,op):
         p=selected_project();c=selected_chat() if scope=='task' else None
         if not p or (scope=='task' and not c):return
@@ -110,4 +115,15 @@ def show(app):
     ttk.Button(footer,text='Open selected task chat',command=open_task).pack(side='left',padx=5)
     ttk.Button(footer,text='Cancel pending prompt',command=cancel_pending).pack(side='left',padx=5)
     pt.bind('<<TreeviewSelect>>',tasks)
+    timer=None
+    def poll():
+        nonlocal timer
+        refresh(quiet=True)
+        timer=dlg.after(2600,poll)
+    def close(event):
+        if event.widget is dlg and timer is not None:
+            try:dlg.after_cancel(timer)
+            except tk.TclError:pass
+    dlg.bind('<Destroy>',close,add='+')
     refresh()
+    timer=dlg.after(2600,poll)

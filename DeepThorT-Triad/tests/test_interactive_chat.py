@@ -238,6 +238,171 @@ class InteractiveChatTests(unittest.TestCase):
             self.assertEqual(user.planner_client.chat_as.call_args.args[0],'implementation')
             self.assertIsNone(available_role(user.last_server_health,777))
 
+    def test_receptionist_overtakes_team_work_without_consuming_it(self):
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.project_queue import View
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'work')
+            conv=ConversationStore(root/'conversations.sqlite3')
+            active=conv.submit('chat',project,'chat','Build the first project',semantic_owner=True)
+            conv.change(active,'running','Team is building')
+            pending=conv.submit('chat',project,'chat','Receptionist, ask the team to test the build',semantic_owner=True)
+            advice=conv.submit('chat',project,'chat','Receptionist, what do you think of the plan?')
+            ui=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                node_ready=False,node=SimpleNamespace(pid=17,poll=lambda:None),
+                _latest_test_thread=SimpleNamespace(is_alive=lambda:True),
+                _quitting=False,_explicit_model_stop=False,active_conversation=active,current_chat='chat',active_job=None,
+                last_server_health={'pid':17,'receptionist_model':{'installed':True,'resident':True}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                planner_client=SimpleNamespace(chat_as=Mock(return_value='I can discuss it while the team works.')))
+            with patch('desktop_app.STATE',root):
+                self.assertTrue(DeepThorTDesktop._interactive_chat_tick(ui,View({}, {},paused=True)))
+            self.assertEqual(ui.events.get(timeout=3)[1],advice)
+            self.assertEqual(ui.planner_client.chat_as.call_args.args[0],'receptionist')
+            self.assertEqual(conv.get(active)['state'],'running')
+            self.assertEqual(conv.get(pending)['state'],'pending')
+            self.assertEqual(ui.active_conversation,active)
+
+    def test_handoff_is_saved_and_acknowledged_without_waiting_for_ai(self):
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.interactive_chat import team_handoff
+        self.assertFalse(team_handoff('Receptionist, what do you think about the build?'))
+        self.assertTrue(team_handoff('Receptionist, could you build a calculator?'))
+        self.assertTrue(team_handoff('Pass this to the team: review the current source.'))
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            conv=ConversationStore(root/'conversations.sqlite3')
+            first=conv.submit('chat','project','chat','Earlier work',semantic_owner=True)
+            conv.change(first,'running','Working')
+            raw='Receptionist, tell the team to test the export next.'
+            composer=Mock();composer.get.return_value=raw
+            ui=SimpleNamespace(input=composer,current_chat='chat',_project_key=lambda:'project',
+                imported_spec_source=None,attachments=[],conversations=conv,status=Mock(),
+                _reload_chat=Mock(),_clear_imported_specification=Mock(),active_job=None,
+                active_conversation=first,node_ready=False)
+            with patch('desktop_app.STATE',root):
+                DeepThorTDesktop._queue_input(ui,'chat')
+            row=conv.get(first+1)
+            self.assertEqual((row['prompt'],row['state']),(raw,'pending'))
+            self.assertTrue(conv.semantic_owner(row))
+            self.assertIn('Work has not started',row['detail'])
+            self.assertEqual(conv.get(first)['state'],'running')
+            self.assertEqual(len(conv.thread('chat')),2)
+
+    def test_broker_reserves_last_safe_slot_and_does_not_raise_serial_limit(self):
+        import threading
+        import time
+        from triad_server import Pool
+        from deepthort_local.triad_profiles import PROFILES
+        from deepthort_local.adaptive_admission import GIB
+        for safe_slots in (1,2):
+            p=Pool(resource_sample=lambda:(24*GIB,(3+safe_slots)*GIB,40*GIB))
+            p.worker_commit_limit=12*GIB
+            p.children={role:(1234,'fixture',200+i,lambda:True) for i,role in enumerate(PROFILES)}
+            p.activate_resident_pool()
+            p.children['receptionist']=(1235,'fixture',221,lambda:True)
+            if safe_slots==1:p.serial_memory_mode=True
+            in_team=threading.Event();in_front=threading.Event();in_next=threading.Event()
+            release=threading.Event()
+            failures=[]
+            def invoke_worker(port,path,key,body,timeout):
+                role=body['model']
+                if role=='janus':
+                    in_team.set()
+                    if not release.wait(5):raise RuntimeError('Fixture not released')
+                elif role=='sentinel':in_next.set()
+                else:in_front.set()
+                return {'model':role,'choices':[{'message':{'content':'ok'}}]}
+            def run(role):
+                try:p.infer(role,[],2)
+                except Exception as error:failures.append(error)
+            threads=[threading.Thread(target=run,args=(role,),daemon=True)
+                     for role in ('janus','sentinel','receptionist')]
+            with patch('triad_server.request',side_effect=invoke_worker):
+                try:
+                    threads[0].start()
+                    self.assertTrue(in_team.wait(1))
+                    threads[1].start()
+                    deadline=time.monotonic()+1
+                    while p.status(False)['admission_waiting']==0 and time.monotonic()<deadline:time.sleep(.01)
+                    self.assertFalse(in_next.is_set())
+                    threads[2].start()
+                    self.assertEqual(in_front.wait(.6),safe_slots==2)
+                    self.assertFalse(in_next.is_set())
+                finally:
+                    release.set()
+                    for thread in threads:
+                        if thread.ident:thread.join(3)
+            self.assertTrue(in_front.is_set())
+            self.assertTrue(in_next.is_set())
+            self.assertEqual(failures,[])
+            self.assertEqual(p.status(False)['admission_slots'],safe_slots)
+
+    def test_active_prebuild_receipts_populate_work_queue_and_tasks(self):
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.direct_chat_work import link_origin,recorded_planning
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            conv=ConversationStore(root/'conversations.sqlite3')
+            origin=conv.submit('home','source','chat','Rebuild into a sibling folder.')
+            conv.change(origin,'responded','Original request recorded',response='Accepted for planning')
+            plan=conv.submit('separate','destination','draft_plan','Rebuild into a sibling folder.\n\nPrivate full brief',independent=True,direct_source=True)
+            link_origin(conv,origin,plan)
+            conv.change(plan,'running','Sentinel reviewing section 2/9')
+            noise=conv.submit('other','unrelated','chat','unrelated ordinary reply')
+            conv.change(noise,'running','Do not expose ordinary reply')
+            self.assertEqual([r['id'] for r in recorded_planning(conv,'source','home')],[plan])
+            self.assertEqual(recorded_planning(conv,'source','unrelated'),[])
+            self.assertNotIn('prompt',recorded_planning(conv,'source','home')[0])
+            self.assertEqual(recorded_planning(conv,'source','home',noise)[0]['id'],plan)
+            fixture=SimpleNamespace(conversations=conv,current_chat='home',active_conversation=plan,
+                active_job=None,queue_paused=False,_project_key=lambda:'source',project=root,
+                jobs=SimpleNamespace(items=lambda _:[],get=Mock()),tasks=SimpleNamespace(links=lambda _: {},items=lambda _: []),
+                job_tree=SimpleNamespace(selection=Mock(return_value=())),job_filter=Mock(),job_query=Mock(),
+                job_filter_count=Mock(),job_details=Mock(),queue_summary=Mock(),tabs=SimpleNamespace(index=lambda _:1),
+                inspector_context=Mock(),_show=Mock(),task_tree=SimpleNamespace(selection=Mock(return_value=())),
+                task_filter=Mock(),task_query=Mock(),task_count=Mock(),task_notice=Mock(),task_evidence=Mock())
+            for field in ('job_filter','task_filter'):getattr(fixture,field).get.return_value='All states'
+            for field in ('job_query','task_query'):getattr(fixture,field).get.return_value=''
+            with patch('desktop_app.sync_table') as sync:
+                DeepThorTDesktop._read_job_overview(fixture)
+                work=sync.call_args.args[1]
+                DeepThorTDesktop._read_task_overview(fixture)
+                tasks=sync.call_args.args[1]
+            for table in (work,tasks):
+                self.assertEqual(table[0][0],f'plan:{plan}')
+                self.assertIn('Sentinel reviewing section 2/9',str(table[0][1]))
+            fixture.job_tree.selection.return_value=(f'plan:{plan}',)
+            fixture.task_tree.selection.return_value=(f'plan:{plan}',)
+            self.assertIsNone(DeepThorTDesktop._selected_job(fixture))
+            self.assertIsNone(DeepThorTDesktop._selected_task(fixture))
+            fixture.jobs.get.assert_not_called()
+            conv.change(plan,'cancelled','Stopped')
+            self.assertEqual(recorded_planning(conv,'source','home',plan),[])
+
+            fixture.active_conversation=None
+            fixture.active_job=71
+            fixture.job_tree.selection.return_value=()
+            fixture.task_tree.selection.return_value=()
+            fixture.jobs.get.return_value=dict(id=71,project='destination',chat_id='separate',
+                                               state='running',mode='build',detail='Generating the export adapter')
+            fixture.jobs.steps=lambda ident:[{'state':'saved','path':'launcher.py'},
+                                            {'state':'planned','path':'export.py'}]
+            with patch('desktop_app.sync_table') as sync:
+                DeepThorTDesktop._read_job_overview(fixture)
+                work=sync.call_args.args[1]
+                DeepThorTDesktop._read_task_overview(fixture)
+                tasks=sync.call_args.args[1]
+            self.assertEqual(work[0][0],'external-job:71')
+            self.assertEqual(tasks[0][0],'job:71')
+            for rows in (work,tasks):
+                self.assertIn('Generating the export adapter',str(rows[0][1]))
+                self.assertIn('1/2 files saved, 0 verified',str(rows[0][1]))
+            fixture.job_tree.selection.return_value=('external-job:71',)
+            fixture.task_tree.selection.return_value=('job:71',)
+            self.assertIsNone(DeepThorTDesktop._selected_job(fixture))
+            self.assertIsNone(DeepThorTDesktop._selected_task(fixture))
+
     def test_amendment_in_direct_chat_preserves_exact_source_scope(self):
         with tempfile.TemporaryDirectory() as folder:
             conv=ConversationStore(Path(folder)/'conversations.sqlite3')

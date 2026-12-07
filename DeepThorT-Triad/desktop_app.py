@@ -3634,8 +3634,7 @@ class DeepThorTDesktop(tk.Tk):
         index=self.tabs.index('current')
         if index==1:
             self._refresh_jobs()
-            job=self._selected_job()
-            self.inspector_context.set(f"Job #{job['id']} · {job['state']}\nTarget: {job['target'] or '—'}\n\nFull evidence is in Work queue." if job else 'No job selected in the current workspace.')
+            self._job_selected()
         elif index==2:self.inspector_context.set(self.file_title.get()+'\n'+self.file_review_status.get())
         elif index==3:self._refresh_tasks()
         elif index==5:self._show_janus_status()
@@ -3910,14 +3909,36 @@ class DeepThorTDesktop(tk.Tk):
             rows=inventory(self.conversations.path,self.jobs.path,self.roadmap_runs.active())
             view=self.project_queue.snapshot()
             project=self._project_key()
+            from deepthort_local.direct_chat_work import recorded_planning, planning_caption
+            planning=recorded_planning(self.conversations,project,self.current_chat,self.active_conversation)
+            progress=[(f"plan:{row['id']}",(f"#{row['id']}",row['state'],'Planning' if row['mode']=='draft_plan' else 'Team request',
+                        row['project'],planning_caption(row))) for row in planning]
+            active=DeepThorTDesktop._visible_active_workspace_job(self)
+            if active:
+                from deepthort_local.project_queue import job_progress
+                key=str(active['id']) if active['project']==project else f"external-job:{active['id']}"
+                progress.insert(0,(key,(f"#{active['id']}",active['state'],active['mode'],
+                    active['project'],job_progress(active,self.jobs.steps(active['id'])))))
             self.command_centre.render(project,command_project_rows(grouped(rows,view),view),
-                command_job_rows(self.jobs.items(project)),self.jobs.count(project))
+                progress+[r for r in command_job_rows(self.jobs.items(project))
+                          if not active or r[0]!=str(active['id'])],self.jobs.count(project))
         except (OSError,ValueError,sqlite3.Error) as exc:
             # Clear saved-record panels; independent live observations remain intact.
             self.command_centre.render(self._project_key(),[],[],{})
             self.command_centre.notice.set('Snapshot unavailable: '+str(exc)[:200])
 
     def _open_command_job(self,ident):
+        if str(ident).startswith('external-job:'):
+            key=str(ident).partition(':')[2]
+            if key.isdecimal():self._chat_work_control(f'Open job {key}')
+            return
+        if str(ident).startswith('plan:'):
+            self.job_filter.set('All states');self.job_query.set('')
+            self._refresh_jobs()
+            if self.job_tree.exists(str(ident)):
+                self.job_tree.selection_set(str(ident));self.job_tree.see(str(ident));self.tabs.select(1)
+            else:self.command_centre.notice.set('That planning request is no longer active in this view.')
+            return
         job=self.jobs.get(int(ident))
         if not job or job['project']!=self._project_key():
             self.command_centre.notice.set('Job is no longer in this workspace; refresh the snapshot.')
@@ -4050,6 +4071,22 @@ class DeepThorTDesktop(tk.Tk):
         semantic=None
         if mode=='chat' and not self.attachments and not self.imported_spec_source:
             if DeepThorTDesktop._chat_work_control(self,prompt):return
+            from deepthort_local.interactive_chat import team_handoff
+            if team_handoff(prompt):
+                try:
+                    ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt,semantic_owner=True)
+                except (OSError,ValueError,__import__('sqlite3').Error) as exc:
+                    messagebox.showerror('Cannot save team request',str(exc),parent=self)
+                    return
+                self.conversations.change(ident,'pending',
+                    f'Receptionist: Queued for the team as request #{ident}. Work has not started.',
+                    allowed=('pending',))
+                self.input.delete('1.0','end')
+                self._clear_imported_specification()
+                self._reload_chat()
+                self.status.set(f'Receptionist: Queued request #{ident} for the team.')
+                record(STATE,'desktop','receptionist_team_handoff',request_id=ident)
+                return
         if mode=='chat' and prompt.casefold().startswith('amend:'):
             self.input.delete('1.0','end');self.input.insert('1.0',prompt.split(':',1)[1].strip())
             self._clear_imported_specification()
@@ -4320,8 +4357,7 @@ class DeepThorTDesktop(tk.Tk):
     def _interactive_chat_tick(self,view):
         """One read-only foreground reply alongside an active work task."""
         if (getattr(self,'_interactive_reply_id',None) is not None or self._quitting
-                or self._explicit_model_stop or not self.node_ready or not self.node
-                or self.node.poll() is not None or (self._latest_test_thread and self._latest_test_thread.is_alive())):
+                or self._explicit_model_stop or not self.node or self.node.poll() is not None):
             return False
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         job=self.jobs.get(self.active_job) if self.active_job is not None else None
@@ -4330,7 +4366,12 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.interactive_chat import available_role, ordinary_advice, addressed_receptionist
         role=available_role(self.last_server_health,self.node.pid,planning=bool(planning))
         if role is None:return False
-        request=self.delegations.next_interactive(self._project_key(),self.current_chat,priority=view)
+        dedicated=role=='receptionist'
+        if not dedicated and (not self.node_ready or
+                (self._latest_test_thread and self._latest_test_thread.is_alive())):
+            return False
+        request=self.delegations.next_interactive(self._project_key(),self.current_chat,
+                                                  priority=view,dedicated=dedicated)
         if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
                 or not ordinary_advice(request['prompt'])):return False
         if addressed_receptionist(request['prompt']) and role!='receptionist':
@@ -6181,9 +6222,35 @@ class DeepThorTDesktop(tk.Tk):
             if self.tabs.index('current')==1:self.inspector_context.set('Job evidence unavailable; see Work queue.')
             self._log('Work queue snapshot unavailable: '+type(exc).__name__)
 
+    def _visible_active_workspace_job(self):
+        """Use an exact active or explicitly linked build record, even across workspaces."""
+        active=getattr(self,'active_job',None)
+        if active is not None:
+            row=self.jobs.get(active)
+            if row and row['state'] not in ('complete','failed','cancelled','responded'):
+                return row
+        from deepthort_local.direct_chat_work import observed_rebuild
+        current=getattr(self,'current_chat',None)
+        linked=observed_rebuild(self.conversations,current,self._project_key()) if current else None
+        row=self.jobs.get(linked['job_id']) if linked and linked['job_id'] else None
+        return row if row and row['state'] not in ('complete','failed','cancelled','responded') else None
+
     def _read_job_overview(self):
         project=self._project_key()
-        displayed=[]
+        from deepthort_local.direct_chat_work import recorded_planning, planning_caption
+        planning=recorded_planning(self.conversations,project,self.current_chat,self.active_conversation)
+        self._planning_queue_rows={f"plan:{row['id']}":row for row in planning}
+        displayed=[(key,(row['state'],'Planning' if row['mode']=='draft_plan' else 'Team request',
+                         row['chat_id'][-7:],planning_caption(row)+
+                         (f" · Workspace: {row['project']}" if row['project']!=project else '')))
+                   for key,row in self._planning_queue_rows.items()]
+        from deepthort_local.project_queue import job_progress
+        active=DeepThorTDesktop._visible_active_workspace_job(self)
+        self._external_queue_job=active if active and active['project']!=project else None
+        if self._external_queue_job:
+            display=job_progress(active,self.jobs.steps(active['id']))
+            displayed.insert(0,(f"external-job:{active['id']}",(active['state'],'Other workspace',
+                active['chat_id'][-7:],f"{display} · Workspace: {active['project']}")))
         rows=[j for j in self.jobs.items(project) if j['mode'] not in ('chat','plan','edit')]
         for j in rows:
             graph=self.graphs.status(j['id'])
@@ -6197,32 +6264,53 @@ class DeepThorTDesktop(tk.Tk):
                                 f"tests {cycle['tests']}; "
                                 f"repairs {cycle['repairs']}]")
             if j['id']==self.active_job:
-                detail=f"{j['detail']} — {int(time.monotonic()-self.active_started)}s elapsed"
+                detail=job_progress(j,self.jobs.steps(j['id']))
             else:detail=j['detail']
             displayed.append((str(j['id']),(j['state'],j['mode'],j['chat_id'][-7:],detail)))
         visible=filter_status_rows(displayed,self.job_filter.get(),self.job_query.get())
         sync_table(self.job_tree,visible)
         self.job_filter_count.set(f'{len(visible)} / {len(displayed)}')
-        if not self.job_tree.selection():
+        selection=self.job_tree.selection()
+        if selection and (selection[0] in self._planning_queue_rows or str(selection[0]).startswith('external-job:')):
+            self._job_selected()
+        if not selection:
             self._show(self.job_details,'Select a job to inspect its journal, dependencies and verification evidence.')
             if self.tabs.index('current')==1:self.inspector_context.set('No job selected in the current workspace.')
         count={}
         for j in rows:count[j['state']]=count.get(j['state'],0)+1
         summary='   '.join(f'{k}: {v}' for k,v in sorted(count.items())) or 'No approved jobs'
+        if planning:summary+=f'   |   Planning / team requests: {len(planning)} (not approved build jobs)'
         try:
             from deepthort_local.queued_prompt_preparation import rows as prompt_rows
             pending=sum(r['state'] in ('pending','running','waiting_sources') for r in prompt_rows(self.conversations.path,project))
             summary+=f'   |   Independent prompts: {pending}'
         except Exception:pass
-        active=self.jobs.get(self.active_job) if self.active_job is not None else None
         if active and active['project']!=project:
-            summary+=f'   |   Job #{active["id"]} is active in {active["project"]}. In Chats, say Open job {active["id"]}.'
+            summary+=f'   |   Job #{active["id"]}: {active["state"]} in {active["project"]}. In Chats, say Open job {active["id"]}.'
         self.queue_summary.set(('PAUSED  |  ' if self.queue_paused else 'ACTIVE  |  ')+summary)
     def _selected_job(self):
         x=self.job_tree.selection()
-        job=self.jobs.get(int(x[0])) if x else None
+        job=self.jobs.get(int(x[0])) if x and str(x[0]).isdecimal() else None
         return job if job and job['project']==self._project_key() else None
     def _job_selected(self,_event=None):
+        pick=self.job_tree.selection()
+        external=getattr(self,'_external_queue_job',None)
+        if pick and external and str(pick[0])==f"external-job:{external['id']}":
+            from deepthort_local.project_queue import job_progress
+            caption=job_progress(external,self.jobs.steps(external['id']))
+            self.inspector_context.set(caption)
+            self._show(self.job_details,f"{caption}\nWorkspace: {external['project']}\n"
+                       f"Read-only here. In Chats, say Open job {external['id']} to view its workspace.")
+            return
+        plan=getattr(self,'_planning_queue_rows',{}).get(pick[0]) if pick else None
+        if plan:
+            from deepthort_local.direct_chat_work import planning_caption
+            detail=planning_caption(plan)
+            self.inspector_context.set(detail)
+            self._show(self.job_details,f"{detail}\nWorkspace: {plan['project']}\n"
+                f"Last recorded update: {plan['updated_at']} UTC\n\nThis request is not an approved build job. "
+                "Open its original chat to manage the request.")
+            return
         job=self._selected_job()
         if not job:
             if self.tabs.index('current')==1:self.inspector_context.set('No job selected in the current workspace.')
@@ -7764,11 +7852,12 @@ class DeepThorTDesktop(tk.Tk):
         self._queued_prompt_preparation_thread.start()
 
     def _scheduler_once(self):
-        if self._reviewed_git_pending():return
         if not self._storage_ready():return
+        # Foreground chat is separate from source review and team admissions.
+        self._interactive_chat_tick(self._queue_view())
+        if self._reviewed_git_pending():return
         self._project_queue_rows()
         view=self._queue_view()
-        self._interactive_chat_tick(view)
         if getattr(self,'_rebuild_replacement_pending',False):return
         self._creative_lane_tick()
         self._queued_prompt_preparation_tick(time.monotonic())
@@ -8969,14 +9058,25 @@ class DeepThorTDesktop(tk.Tk):
                 record=jobs.get(ident)
                 label=(f"#{ident} · {record['state']}" if record else f'#{ident} · outside snapshot') if ident else 'Not linked'
                 rows.append((str(i),('Done' if done else 'Planned',title,label)))
+        from deepthort_local.direct_chat_work import recorded_planning, planning_caption
+        planning=recorded_planning(self.conversations,self._project_key(),self.current_chat,self.active_conversation)
+        for item in reversed(planning):
+            rows.insert(0,(f"plan:{item['id']}",(item['state'],planning_caption(item),'Not a build job')))
+        active=DeepThorTDesktop._visible_active_workspace_job(self)
+        if active:
+            from deepthort_local.project_queue import job_progress
+            rows.insert(0,(f"job:{active['id']}",(active['state'],
+                job_progress(active,self.jobs.steps(active['id'])),'Build job; read-only here')))
         visible=filter_status_rows(rows,self.task_filter.get(),self.task_query.get())
         sync_table(self.task_tree,visible)
-        self.task_count.set(f'{len(visible)} / {len(rows)} tasks')
-        self.task_notice.set('Manual completion is separate from job and test evidence.')
-        self._show(self.task_evidence,'Select a task and inspect its linked job evidence explicitly.')
+        self.task_count.set(f'{len(visible)} / {len(rows)} records')
+        self.task_notice.set('Live work is read-only here. Use Work queue or the original chat to manage it.'
+                             if planning or active else 'Manual completion is separate from job and test evidence.')
+        if not self.task_tree.selection():
+            self._show(self.task_evidence,'Select a manual task to inspect its linked job evidence, or view planning in Work queue.')
     def _selected_task(self):
         pick=self.task_tree.selection()
-        if not pick or not self.project:return None
+        if not pick or not self.project or not str(pick[0]).isdecimal():return None
         return next((x for x in self.tasks.items(str(self.project)) if x[0]==int(pick[0])),None)
     def _link_task_job(self):
         task=self._selected_task()
@@ -11988,6 +12088,22 @@ class DeepThorTDesktop(tk.Tk):
         actual='\n'.join(f"  {x['name']}: {x['system_cpu_percent']:.1f}% system CPU; "
                          f"{x['working_set_bytes']/2**20:.0f} MiB resident; "
                          f"{x['private_bytes']/2**20:.0f} MiB private" for x in measured)
+        from deepthort_local.project_queue import job_progress
+        progress=''
+        try:
+            visible_job=DeepThorTDesktop._visible_active_workspace_job(self)
+            if visible_job:
+                progress=job_progress(visible_job,self.jobs.steps(visible_job['id']))+f" · {visible_job['project']}"
+            elif self.active_conversation is not None:
+                from deepthort_local.direct_chat_work import recorded_planning,planning_caption
+                plans=recorded_planning(self.conversations,self._project_key(),self.current_chat,self.active_conversation)
+                if plans:progress=planning_caption(plans[0])+f" · {plans[0]['project']}"
+        except (OSError,ValueError,sqlite3.Error):
+            progress='Recorded work state temporarily unavailable'
+        if hasattr(self,'project_label'):
+            project_title=str(self.project) if self.project else 'General chat — no project selected'
+            caption=project_title+('\n\n'+progress if progress else '')
+            if self.project_label.cget('text')!=caption:self.project_label.config(text=caption)
         text=(f"Application PID: {os.getpid()}\n"
               f"Model server PID: {model_pid or 'not running'} | State: {'ready' if self.node_ready else 'loading' if self.node_loading else 'stopped'}"
               + (f' | Loading {loading_seconds//60}m {loading_seconds%60:02d}s' if self.node_loading else '') + '\n'
@@ -12004,6 +12120,7 @@ class DeepThorTDesktop(tk.Tk):
               f"Measured resource use (tracked PIDs only):\n{actual or '  Not available on this OS'}\n"
               f'Last actual OpenVINO IR stage: {(self.current_loading_stage or "none observed")[:200]}\n'
               'Inference output is only known at completion; no fictitious token progress.')
+        if progress:text+='\n\nRECORDED WORK: '+progress+'\n'
         gui_history=self.gui_tests.snapshot()['history']
         if gui_history:
             last=gui_history[-1]
@@ -12046,7 +12163,13 @@ class DeepThorTDesktop(tk.Tk):
         self._render_operations(counts)
         self.resource_notice.set(f'{len(measured)} tracked process samples · observed at '+datetime.now().strftime('%H:%M:%S')
                                  if measured else 'No tracked process measurements available on this OS or at this time')
-        if self.active_job is not None and self.tabs.index('current')==1:self._refresh_jobs()
+        tab=self.tabs.index('current')
+        live_progress=self.active_job is not None or self.active_conversation is not None
+        if live_progress or getattr(self,'_progress_was_live',False):
+            if tab==1:self._refresh_jobs()
+            if tab==3:self._refresh_tasks()
+            if tab==8:self._refresh_command_centre()
+        self._progress_was_live=live_progress
         self.after(2200,self._process_snapshot)
 
     def _handle_events(self):

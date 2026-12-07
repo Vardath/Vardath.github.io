@@ -57,12 +57,30 @@ def available_role(health,expected_pid,*,planning=False):
     return None
 
 
-_ADDRESSED = re.compile(r'^\s*@?receptionist[,:]\s*(.+)$', re.I)
+_ADDRESSED = re.compile(r'^\s*@?receptionist[,:]\s*(.+)$', re.I | re.S)
 _UNITS = re.compile(r'^convert\s+([+-]?\d{1,20}(?:\.\d{1,16})?)\s+([A-Za-z0-9_/]+)\s+to\s+([A-Za-z0-9_/]+)[?.]?$', re.I)
 _ADVICE = re.compile(r'^(?:why\s+(?:is|are|does|did|was|were)\b|'
                      r'(?:explain|compare|summarize|describe)\s+|'
                      r'what\s+(?:is|are|does|did|would)\b|'
                      r'how\s+(?:does|did|would)\b)', re.I)
+
+
+_TEAM_HANDOFF = re.compile(
+    r'^(?:(?:please\s+)?(?:tell|ask)\s+(?:the\s+)?team\s+to\s+|'
+    r'(?:please\s+)?(?:send|pass|forward|hand)\s+(?:this\s+)?to\s+(?:the\s+)?team\s*:\s*)'
+    r'(\S[\s\S]*)$',re.I)
+_WORK_DIRECTIVE = re.compile(
+    r'^(?:(?:can|could|would|will)\s+you\s+|please\s+|i\s+(?:want|need)\s+you\s+to\s+)*'
+    r'(?:build|create|make|implement|rebuild|write|fix|test|run|inspect|review|edit|update|'
+    r'research|prepare|install|delete|remove|publish|send|schedule)\b',re.I)
+
+
+def team_handoff(text):
+    """Identify a direct owner instruction; never act on model-produced text."""
+    addressed=_ADDRESSED.fullmatch(text)
+    body=addressed[1].strip() if addressed else text.strip()
+    routed=_TEAM_HANDOFF.fullmatch(body)
+    return bool(routed or (addressed and _WORK_DIRECTIVE.match(body)))
 
 
 def advisory_address(text):
@@ -72,11 +90,12 @@ def advisory_address(text):
         return normalized(text) in ('so you are the receptionist ai','are you the receptionist',
                                      'are you the receptionist ai','who is the receptionist')
     text = match[1].strip()
-    if normalized(text) in ('say hello','introduce yourself','who are you') or _UNITS.fullmatch(text):
+    if normalized(text) in ('say hello','introduce yourself','who are you','how are you','hello','hi','thanks',
+                           'what do you think','can we talk','can i ask a question') or _UNITS.fullmatch(text):
         return True
     if any(c in text for c in (';', '\n')) or '?' in text.rstrip('?'):
         return False
-    return bool(_ADVICE.match(text) and not re.search(
+    return bool((_ADVICE.match(text) or re.match(r'^(?:tell me about|do you know|what do you think)\b',text,re.I)) and not re.search(
         r'\b(?:and|then|also)\s+(?:please\s+)?(?:build|create|write|make|delete|run|install|send|change|fix|open|start|stop|download|replace|publish|update|edit|search|check)\b',
         text, re.I))
 

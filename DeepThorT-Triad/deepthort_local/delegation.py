@@ -116,21 +116,24 @@ class DelegationStore:
             for row in rows:
                 if not eligible(row):return dict(row)
             return None
-    def next_interactive(self,project,chat_id,*,priority):
-        """Only user-visible ordinary chat, never queued work or creative actions."""
+    def next_interactive(self,project,chat_id,*,priority,dedicated=False):
+        """Find a read-only foreground turn without consuming queued work."""
+        from .interactive_chat import ordinary_advice,team_handoff
+        if dedicated and callable(getattr(priority,'is_removed',None)) and priority.is_removed(project):
+            return None
         with self.db() as db:
             rows=db.execute("""SELECT c.* FROM conversation_requests c
                 WHERE c.state='pending' AND c.mode='chat' AND c.project=? AND c.chat_id=?
+                AND length(c.prompt)<=3200 AND c.attachments='[]'
                 AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER)
-                AND NOT EXISTS(SELECT 1 FROM conversation_requests old
-                    WHERE old.chat_id=c.chat_id AND old.project=c.project AND old.mode='chat'
-                    AND old.id<c.id AND old.state IN ('pending','running','waiting_sources'))
-                ORDER BY c.id LIMIT 32""",(project,chat_id)).fetchall()
-        for row in rows:
-            row=dict(row)
-            if not priority.allowed(row):return None
-            if eligible(row) or json.loads(row['attachments']):return None
-            return row
+                AND NOT EXISTS(SELECT 1 FROM semantic_owner_requests owner WHERE owner.request_id=c.id)
+                ORDER BY c.id""",(project,chat_id))
+            for row in rows:
+                row=dict(row)
+                if not dedicated and not priority.allowed(row):return None
+                if eligible(row) or team_handoff(row['prompt']) or not ordinary_advice(row['prompt']):
+                    continue
+                return row
         return None
 
     def start(self,ident):

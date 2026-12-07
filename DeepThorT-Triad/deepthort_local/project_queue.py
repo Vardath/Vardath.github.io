@@ -154,12 +154,34 @@ class View:
                 self._task_policy.get((p,c),(10**12,False))[0],row.get('id',row.get('request_id',0)))
     def scope_key(self,row):return self.key(row)[:2]
 
+def job_progress(job,steps=()):
+    """Summarise recorded file work without treating saved files as passed tests."""
+    detail=str(job.get('detail') or 'No stage recorded')[:420]
+    line=f"Job #{job['id']} · {job['state']} · {detail}"
+    if steps:
+        saved=sum(s['state'] in {'saved','verified'} for s in steps)
+        verified=sum(s['state']=='verified' for s in steps)
+        waiting=next((s for s in steps if s['state'] in ('planned','proposed')),None)
+        line+=f' · {saved}/{len(steps)} files saved, {verified} verified'
+        if waiting:line+=f" · Next unresolved file: {waiting['path']}"
+    return line
+
+
+def task_progress(rows):
+    """Prefer the recorded running job over an earlier prompt in the same chat."""
+    if not rows:return ''
+    row=min(rows,key=lambda r:(r['state']!='running',r['kind']!='job',-r['id']))
+    label={'job':'Job','prompt':'Request','roadmap':'Roadmap'}.get(row['kind'],'Work')
+    details=row.get('detail') or row.get('preview') or 'No stage recorded'
+    return f"{label} #{row['id']} · {row['state']} · {details}"
+
+
 def inventory(conversations,jobs,roadmaps=()):
     """Read bounded live metadata only; do not load full stored prompts."""
     rows=[]
     with closing(sqlite3.connect(conversations,timeout=2)) as db:
         db.row_factory=sqlite3.Row
-        for r in db.execute("""SELECT c.id,c.project,c.chat_id,c.state,substr(c.prompt,1,160) AS preview,c.created_at
+        for r in db.execute("""SELECT c.id,c.project,c.chat_id,c.state,substr(c.prompt,1,160) AS preview,substr(c.detail,1,360) AS detail,c.created_at
              FROM conversation_requests c WHERE c.project!='(general)' AND
              (c.state IN ('pending','running','waiting_sources') OR
                EXISTS(SELECT 1 FROM project_drafts d WHERE d.request_id=c.id AND d.state='draft'))
@@ -167,7 +189,7 @@ def inventory(conversations,jobs,roadmaps=()):
             rows.append(dict(r,kind='prompt'))
     with closing(sqlite3.connect(jobs,timeout=2)) as db:
         db.row_factory=sqlite3.Row
-        for r in db.execute("""SELECT id,project,chat_id,state,substr(prompt,1,160) AS preview,created_at
+        for r in db.execute("""SELECT id,project,chat_id,state,substr(prompt,1,160) AS preview,substr(detail,1,360) AS detail,created_at
             FROM jobs WHERE project!='(general)' AND state NOT IN ('complete','failed','cancelled','responded')
             AND mode NOT IN ('chat','plan','edit') ORDER BY id LIMIT ?""",(LIMIT,)):
             rows.append(dict(r,kind='job'))
