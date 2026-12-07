@@ -25,9 +25,9 @@ class ProductionIntentTests(unittest.TestCase):
                      '"Build a game" is a phrase','Create a project plan'):
             self.assertFalse(is_complete_project_request(text),text)
 
-    def test_specialized_x4_route_is_not_replaced(self):
+    def test_project_title_does_not_select_a_special_route(self):
         self.assertTrue(is_complete_project_request('Create a Xenon PE mod for X4'))
-        self.assertFalse(requires_mixed_roadmap('Create a Xenon PE mod for X4'))
+        self.assertTrue(requires_mixed_roadmap('Create a Xenon PE mod for X4'))
         self.assertTrue(requires_mixed_roadmap('Build a complete 2D space game for Android'))
 
     def test_desktop_chat_submits_exact_plan_once_including_attachments(self):
@@ -37,11 +37,11 @@ class ProductionIntentTests(unittest.TestCase):
             attachment=root/'brief.txt';attachment.write_text('Include offline support.',encoding='utf-8')
             brief='Build a Windows desktop application with offline support.'
             ui=SimpleNamespace(input=Composer(brief),imported_spec_source=None,attachments=[attachment],
-                current_chat='chat',project=root,_project_key=lambda:str(root),
+                current_chat='chat',active_job=None,active_conversation=None,project=root,_project_key=lambda:str(root),
                 conversations=app.ConversationStore(root/'conversations.sqlite3'),
                 _clear_imported_specification=Mock(),_reload_chat=Mock(),_render_reply_notice=Mock(),
                 _log=Mock(),status=Mock(),node_ready=True,_invoke_chat_action=Mock())
-            with patch.object(app,'record'),patch.object(app,'x4_request_in_context',return_value=False):
+            with patch.object(app,'record'):
                 app.DeepThorTDesktop._queue_input(ui,'chat')
             rows=ui.conversations.thread('chat')
             self.assertEqual(len(rows),1)

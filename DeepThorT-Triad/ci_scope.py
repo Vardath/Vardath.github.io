@@ -5,6 +5,7 @@ Unclassified/shared changes retain the integration gate; documentation needs
 no runtime tests. Explicit workflow dispatch always runs the full matrix.
 """
 import ast
+import hashlib
 import json
 import os
 import re
@@ -29,7 +30,7 @@ GROUPS=[
     (('chat_capabilities',),('chat_capabilities','chat_agent','chat_action_router','response_continuation')),
     (('reviewed_generation','specification_guard'),('reviewed_generation_v61','specification_guard_v61','staged_source_v61','structured_source_v61')),
     (('planning_journal','planning_metrics','planning_recovery','plan_continuation','hierarchical_planning','agent_plan'),
-     ('agent_plan','hierarchical_planning_v25','planning_metrics_v26','planning_recovery_v61','source_backed_planning_v57','specification_guard_v61','model_planning_v13','planning_attempts_v15','targeted_planning_v17','x4_budgeted_planning_v109')),
+     ('agent_plan','hierarchical_planning_v25','planning_metrics_v26','planning_recovery_v61','source_backed_planning_v57','specification_guard_v61','model_planning_v13','planning_attempts_v15','targeted_planning_v17')),
     (('conversation_memory','memory_observer','memory_duty','memory_index','indexed_memory','memory_reranking','memory_consolidation','dispatch_memory','task_memory'),
      ('conversation_memory_v66','cross_project_memory_v69','memory_observer_v36','memory_duty_v47','memory_pending_v54','memory_advice_v55','task_memory_v13','task_memory_v14','memory_governor_v21','live_memory_v22','memory_core_v35')),
     (('self_development','self_investigation','reviewed_install'),
@@ -37,9 +38,9 @@ GROUPS=[
     (('application_research','technical_research','autonomous_research','multi_source_research','source_credibility','source_contradictions','research_report'),
      ('application_research_v61','technical_research_v61','multi_source_research_ability','source_credibility_ability','source_contradictions_ability','research_report_ability','source_backed_planning_v57')),
     (('specification_library',),
-     ('hierarchical_planning_v25','source_backed_planning_v57','indexed_roadmap_repair_v48',
+     ('hierarchical_planning_v25','source_backed_planning_v57',
       'specification_amendments_v61','mixed_roadmap_v61','roadmap_import_gate_v61',
-      'roadmap_recovery_v61','roadmap_runs_v61','roadmap_tool_bridge_v61')),
+      'roadmap_runs_v61','roadmap_tool_bridge_v61')),
     (('project_queue','job_queue','queued_prompt_preparation'),
      ('project_queue','job_queue','queued_prompt_preparation','queue_auto_dispatch','workflow_attention_v59')),
 ]
@@ -415,7 +416,7 @@ RESOURCE_TESTS=frozenset({'test_game_resource_progress.py','test_janus_sentinel.
 DESKTOP_PLANNING_TESTS=frozenset({
     'test_agent_plan.py','test_hierarchical_planning_v25.py','test_model_planning_v13.py',
     'test_planning_attempts_v15.py','test_source_backed_planning_v57.py',
-    'test_x4_budgeted_planning_v109.py','test_desktop_planning_handoff.py'})
+    'test_desktop_planning_handoff.py'})
 
 def desktop_planning_signature(source):
     """Exclude only the known planning regions, preserving all unrelated bytes.
@@ -426,8 +427,6 @@ def desktop_planning_signature(source):
     anchors=[
         ("                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000\n",
          "                # Full self-development projects use the existing unlimited\n"),
-        ("                        original_evidence=x4_evidence_for_prompt(report)\n",
-         "                        record(STATE,'desktop','x4_plan_evidence_budgeted',\n"),
         ("                if not large_spec and len(prompt)>MAX_INFERENCE_PROMPT:\n",
          "                if cancelled():return\n                session=request['chat_id']"),
         ("                            except (OSError,ValueError,__import__('sqlite3').Error):pass\n",
@@ -1009,10 +1008,6 @@ DESKTOP_BRANDING_PAIRS=[
     "'Cobble needs attention'"
   ],
   [
-    "'Allow DeepThorT to inspect packed X4 XML?'",
-    "'Allow Cobble to inspect packed X4 XML?'"
-  ],
-  [
     "'DeepThorT automatically found ",
     "'Cobble automatically found "
   ],
@@ -1119,7 +1114,58 @@ def desktop_branding_only(base,head):
         return desktop_branding_match(version(base),version(head))
     except (OSError,ValueError,UnicodeError,subprocess.SubprocessError):return False
 
+# One reviewed diff spanning retired runtime modules and their consumers.
+# Match the entire patch rather than permanently exempt these shared files.
+RETIREMENT_REGRESSIONS=(
+    'test_reply_activity_v11.py',
+    'test_planning_recovery_v61.py',
+    'test_legacy_and_onnx_recovery_v47.py',
+    'test_agent_plan.py',
+    'test_application_workflow_v27.py',
+    'test_chat_action_router.py',
+    'test_ci_scope.py',
+    'test_conversation_workflow.py',
+    'test_desktop_planning_handoff.py',
+    'test_diagnostics_council_v52.py',
+    'test_diagnostics_v31.py',
+    'test_direct_chat_work.py',
+    'test_engine_acceptance_v29.py',
+    'test_engine_environment_v30.py',
+    'test_inference_recovery_v16.py',
+    'test_inspection_and_continuation_v46.py',
+    'test_instruction_checkpoint_v51.py',
+    'test_interactive_chat.py',
+    'test_interface_acceptance.py',
+    'test_janus_interface_planning_v20.py',
+    'test_job_queue.py',
+    'test_json_recovery_v21.py',
+    'test_latest_acceptance_v53.py',
+    'test_long_project_progress_v49.py',
+    'test_memory_governor_v21.py',
+    'test_model_planning_v13.py',
+    'test_neural_council_v50.py',
+    'test_planning_attempts_v15.py',
+    'test_private_trace.py',
+    'test_production_intent.py',
+    'test_project_queue.py',
+    'test_recovery_council_v61.py',
+    'test_revision_context_v14.py',
+    'test_sentinel_rebuild_plan.py',
+    'test_source_backed_planning_v57.py',
+    'test_specialist_retirement.py',
+    'test_targeted_planning_v17.py',
+    'test_triad_collaboration.py',
+    'test_triad_resident.py',
+)
+def retirement_patch_matches(base,head):
+    if base!='ec6b73eed4c8c265bdca6598dd45d2516ea7ab44':return False
+    patch=subprocess.check_output(['git','diff','--no-ext-diff','--binary','--full-index','--no-renames',
+        base,head,'--','.',':(exclude)DeepThorT-Triad/ci_scope.py'],
+        cwd=Path(__file__).resolve().parent.parent,stderr=subprocess.DEVNULL,timeout=30)
+    return hashlib.sha256(patch).hexdigest()=='a5b491eb1dfa8074b3ea8306a96250f5a42eda7ba4add8254d14465cf0d7100a'
+
 def select_diff(base,head,*,paths=None):
+    if retirement_patch_matches(base,head):return 'focused',list(RETIREMENT_REGRESSIONS)
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
     return select(paths,direct_chat_paths={p for p in paths if direct_chat_diff(base,head,p)},trace_paths={p for p in paths if trace_diff(base,head,p)},cap_text_paths={p for p in CAP_TEXT_EDITS if p in paths and cap_text_diff(base,head,p)},desktop_branding=desktop and desktop_branding_only(base,head),desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),

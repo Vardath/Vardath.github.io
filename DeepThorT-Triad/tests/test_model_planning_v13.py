@@ -8,7 +8,14 @@ from deepthort_local.agent_plan import (
     PlanError, build_plan_prompt, build_revision_prompt,
     generate_model_plan, parse_build_plan,
 )
-from test_x4_plan_guard import REQUEST, VALID
+REQUEST = 'Build a standalone 2D space game with original units, sector combat, and keyboard controls.'
+VALID = [
+    {'path': 'project.godot', 'description': 'Configure project settings and start scene'},
+    {'path': 'src/galaxy.gd', 'description': 'Implement sector gameplay and combat simulation'},
+    {'path': 'ui/map.tscn', 'description': 'Build the playable map interface and keyboard inputs'},
+    {'path': 'tests/combat.gd', 'description': 'Verify deterministic combat and unit movement'},
+    {'path': 'README.md', 'description': 'Document execution and keyboard shortcuts'},
+]
 
 
 class ScriptedLocalModel:
@@ -34,17 +41,17 @@ class ModelPlanningV13(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.project=Path(self.temp.name)
 
-    def test_model_proposes_and_repairs_incomplete_x4_plan(self):
+    def test_model_proposes_and_repairs_incomplete_game_plan(self):
         client=ScriptedLocalModel([
-            files(VALID[:2]),
-            files(VALID[2:4]),
-            files(VALID[4:]),
+            files(VALID[:1]),
+            files(VALID[1:3]),
+            files(VALID[3:]),
         ])
         stages=[]
         response, steps=generate_model_plan(
             client, 'own-plan', REQUEST, self.project,
             build_plan_prompt(REQUEST),
-            x4_evidence='PE connection: gun tags weapon medium',
+            inspected_evidence='Source: verified engine entrypoint',
             stage=stages.append)
         self.assertEqual(steps, VALID)
         self.assertEqual(json.loads(response)['files'], VALID)
@@ -53,8 +60,8 @@ class ModelPlanningV13(unittest.TestCase):
         self.assertEqual(len(client.prompts), 3)
         self.assertTrue(all(REQUEST in p for p in client.prompts))
         self.assertTrue(all(len(p)<=7500 for p in client.prompts))
-        self.assertIn('content.xml', client.prompts[1])
-        self.assertIn('PE connection:', client.prompts[1])
+        self.assertIn('project.godot', client.prompts[1])
+        self.assertIn('Source:', client.prompts[1])
         self.assertTrue(any('rejected' in s for s in stages))
 
     def test_invalid_model_json_is_not_replaced_by_canned_plan(self):
@@ -65,20 +72,20 @@ class ModelPlanningV13(unittest.TestCase):
         self.assertEqual(len(client.prompts),2)
         self.assertIn('valid JSON', client.prompts[1].lower() if False else client.prompts[1])
 
-    def test_invalid_x4_python_template_does_not_poison_repair(self):
+    def test_unsafe_model_path_does_not_poison_repair(self):
         client=ScriptedLocalModel([
-            files([{'path':'src/main.py','description':'Implement generic entry point'}]),
+            files([{'path':'../escape.py','description':'Implement generic entry point'}]),
             files(VALID)
         ])
         response, steps=generate_model_plan(client,'plan',REQUEST,self.project,
                                            build_plan_prompt(REQUEST),max_rounds=2)
         self.assertEqual(steps, VALID)
-        self.assertNotIn('src/main.py', response)
+        self.assertNotIn('../escape.py', response)
 
     def test_duplicate_model_path_replaces_its_prior_description(self):
         first=[dict(VALID[0]), dict(VALID[1])]
         outdated=first[1]['description']
-        first[1]['description']='Initial vanilla PE variant idea'
+        first[1]['description']='Initial combat implementation idea'
         client=ScriptedLocalModel([files(first),files(VALID[1:])])
         answer, steps=generate_model_plan(client,'plan',REQUEST,self.project,
                                           build_plan_prompt(REQUEST),max_rounds=2)
@@ -87,15 +94,15 @@ class ModelPlanningV13(unittest.TestCase):
         self.assertEqual(len(steps),len(VALID))
 
     def test_blocked_plan_from_model_does_not_bypass_validation(self):
-        client=ScriptedLocalModel(['{"blocked":"need X4 sources"}'])
+        client=ScriptedLocalModel(['{"blocked":"need project sources"}'])
         with self.assertRaises(PlanError):
             generate_model_plan(client,'plan',REQUEST,self.project,
                                 build_plan_prompt(REQUEST),max_rounds=1)
 
     def test_revision_prompt_retains_full_user_spec(self):
         request=REQUEST+'\n'+('Never remove an original constraint. '*80)
-        text=build_revision_prompt(request, VALID[:2],'Missing Mission Director',
-                   x4_evidence='PE connection: gun tags weapon medium')
+        text=build_revision_prompt(request, VALID[:2],'Missing gameplay implementation',
+                   inspected_evidence='Source: verified engine entrypoint')
         self.assertIn(request,text)
         self.assertLessEqual(len(text),7500)
         for step in VALID[:2]:self.assertIn(step['path'],text)

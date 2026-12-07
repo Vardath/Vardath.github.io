@@ -110,7 +110,7 @@ def _gradle(environ: dict, resolver) -> str:
 
 
 def inspect_engine_environment(project: str | Path, *, tools=None, environ=None,
-                               which=None, x4_game_dir=None, x4_reference_dir=None) -> dict:
+                               which=None) -> dict:
     """Observe actual paths for an existing project; never invoke the tools.
 
     Missing requirements are *blockers to meaningful execution*, not an
@@ -138,44 +138,8 @@ def inspect_engine_environment(project: str | Path, *, tools=None, environ=None,
                           ('gradle','installed Gradle executable')):
             if not found[key]:
                 missing.append(f'{label} not located for an approved, offline Android build')
-    elif engine == 'x4_extension':
-        for key,candidate in (('game',x4_game_dir),('extracted_reference',x4_reference_dir)):
-            path = ''
-            if candidate:
-                try:
-                    obj = Path(candidate).resolve(strict=True)
-                    if obj.is_dir():
-                        path = str(obj)
-                except (OSError,ValueError):
-                    pass
-            found[key] = path
-        # A selected folder alone does not prove that X4 is installed there.
-        if not found['game']:
-            missing.append('X4 game directory not selected or unavailable; cannot perform in-game checks')
-        else:
-            game=Path(found['game'])
-            executable=any((game/name).is_file() for name in ('X4.exe','x4.exe'))
-            catalogs=any(p.with_suffix('.dat').is_file() for p in list(game.glob('[0-9][0-9].cat'))[:30])
-            found['game_executable_present']=executable
-            found['game_catalog_pair_present']=catalogs
-            if not executable and not catalogs:
-                missing.append('Selected X4 folder contains no X4 executable or paired game catalogs')
-        if not found['extracted_reference']:
-            missing.append('Extracted X4 source directory unavailable; vanilla identifiers cannot be confirmed')
-    x4_links = None
-    if engine == 'x4_extension' and found.get('extracted_reference'):
-        from .x4_reference_links import inspect_x4_reference_links
-        try:
-            x4_links = inspect_x4_reference_links(root,found['extracted_reference'])
-            indexes=x4_links.get('vanilla_index_available',{})
-            if not indexes.get('macro') or not indexes.get('component'):
-                missing.append('Extracted X4 references lack a usable macros or components index')
-        except (OSError,ValueError) as exc:
-            x4_links = {'assurance':'Reference-link scan incomplete; no game proof',
-                        'error':str(exc)[:250], 'gameplay_verified':False}
     return {
         'engine':engine,'project':str(root),'tools':found,'missing_prerequisites':missing,
-        'x4_reference_links':x4_links,
         'static_issues':len(audit['issues']),'static_pending':len(audit['pending']),
         'static_clean':audit['accepted'],
         'can_perform_engine_check':engine=='godot' and bool(found.get('godot')),
@@ -188,11 +152,8 @@ def main(argv=None) -> int:
     import json
     parser=argparse.ArgumentParser(description='Discover installed engine prerequisites (read-only)')
     parser.add_argument('project',help='Existing project folder')
-    parser.add_argument('--x4-game',help='Previously selected X4 installation directory')
-    parser.add_argument('--x4-reference',help='Previously extracted X4 source directory')
     args=parser.parse_args(argv)
-    result=inspect_engine_environment(args.project,x4_game_dir=args.x4_game,
-                                      x4_reference_dir=args.x4_reference)
+    result=inspect_engine_environment(args.project)
     print(json.dumps(result,indent=2,ensure_ascii=False,sort_keys=True))
     return 2 if result['static_issues'] else 0
 

@@ -7,9 +7,13 @@ from deepthort_local.indexed_roadmap_repair import _prompt
 class FakeIndex:
     def __init__(self):self.saved=False;self.prompts=[]
     def index(self,*args):pass
+    def ensure_review_domain(self,*args):pass
+    def has_handoff(self,*args):return False
     def next_section(self,*args):
-        return None if self.saved else {'ordinal':0,'total':1,'attempts':0}
-    def model_prompt(self,*args):return 'Review this exact section and propose main.py'
+        return None if self.saved else {'ordinal':0,'total':1,'attempts':0,'text':'Build a Python entrypoint'}
+    def model_prompt(self,*args,**kwargs):return 'Review this exact section and propose main.py'
+    def section_recovery(self,*args):return (0,"","",0)
+    path="/tmp/demo"
     def save_response(self,*args,**kwargs):self.saved=True
     def status(self,*args):return {'pending':0,'sections':1,'reviewed':1}
     def merged_steps(self,*args):return [{'path':'main.py','description':'Python entrypoint with a hello function'}]
@@ -33,11 +37,11 @@ class CheckpointTests(unittest.TestCase):
         self.assertIn('files',out)
 
     def test_repair_prompt_keeps_exact_original_section(self):
-        original='Create a complete PE extension with a correct docking macro.'
-        text=_prompt([(0,0,len(original))],original,0,'Docking reference',
-            ['Missing macro'],[],new_instruction='Check the existing PE connections before inventing IDs')
+        original='Create a complete desktop app with accessible controls.'
+        text=_prompt([(0,0,len(original))],original,0,'Keyboard access',
+            ['Missing keyboard controls'],[],new_instruction='Check the existing keyboard shortcuts')
         self.assertIn(original,text)
         self.assertIn('JANUS PLANNING CHECKPOINT',text)
-        self.assertIn('existing PE connections',text)
+        self.assertIn('existing keyboard shortcuts',text)
 
 if __name__=='__main__':unittest.main()

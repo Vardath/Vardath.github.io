@@ -10,45 +10,26 @@ from unittest.mock import patch
 from deepthort_local.agent_plan import (
     budgeted_file_step_prompt, parse_build_plan, PlanError)
 
-REQUEST=('Create X4 Foundations player owned Xenon PE mod with 10x cargo, '
-         '4x speed, improved handling, 50,000 damage per successful weapon '
-         'and turret hit, and 60 seconds respawn after loss of ownership. '
-         'Inspect actual vanilla components and keep existing save compatibility.')
-
-
-def verified_report():
-    return {
-       'ready_for_planning': True, 'pe_macro_verified': True,
-       'pe_component_verified': True,
-       'pe_component_file': 'assets/units/size_m/ship_xen_m_corvette_02_a.xml',
-       'pe_component_connections':[{'name':'gun','tags':'weapon medium'},
-                                   {'name':'turret','tags':'turret medium'}],
-       'ship_candidates':[{'file':'assets/units/size_m/macros/ship_xen_m_corvette_02_a_macro.xml',
-                           'identifiers':['ship_xen_m_corvette_02_a_macro']}],
-       'weapon_candidates':[{'file':'assets/props/WeaponSystems/laser/macros/weapon_gen_m_laser_macro.xml',
-                            'identifiers':['weapon_gen_m_laser_macro']}],
-       'turret_candidates':[{'file':'assets/props/WeaponSystems/turret/macros/turret_gen_m_laser_macro.xml',
-                            'identifiers':['turret_gen_m_laser_macro']}],
-    }
-
+REQUEST=('Build a desktop report tool. Keep the existing output format and '
+         'show validation errors for an invalid input record.')
 
 class SourceGroundedPlanning(unittest.TestCase):
     def test_predefined_fallback_not_imported(self):
         from deepthort_local import agent_plan
-        self.assertFalse(hasattr(agent_plan, 'source_grounded_pe_plan'))
+        self.assertFalse(hasattr(agent_plan, 'unreviewed_template_fallback'))
 
     def test_budgeted_code_prompt_preserves_complete_spec_and_existing_file(self):
         full=REQUEST+' extra exact details'*140
         old='<xml><important>preserve me</important></xml>'
-        desc='Build player-owned unique ship macro after source inspection. '
+        desc='Build the report after validating the input schema. '
         paths=[{'path':f'assets/f{i}.xml','description':'Need verified XML '+('other steps '*30)}
                for i in range(20)]
-        prompt=budgeted_file_step_prompt(full,'assets/pe.xml',desc,old,paths,max_chars=7500)
+        prompt=budgeted_file_step_prompt(full,'assets/report.xml',desc,old,paths,max_chars=7500)
         self.assertLessEqual(len(prompt),7500)
         self.assertIn(full,prompt)
         self.assertIn(desc,prompt)
         self.assertIn(old,prompt)
-        self.assertIn('assets/pe.xml',prompt)
+        self.assertIn('assets/report.xml',prompt)
 
     def test_budgeted_code_prompt_fails_closed_if_user_spec_cannot_fit(self):
         with self.assertRaisesRegex(PlanError,'No user requirements were shortened'):
@@ -99,9 +80,8 @@ class ReplyActivityGui(unittest.TestCase):
         self.app.conversations.change(req,'running','Local model processing conversation',allowed=('pending',))
         self.app.active_conversation=req
         self.app.reply_started=time.monotonic()-2
-        self.app.x4_report=verified_report()
         self.app._conversation_reply(req,json.dumps({'files':[
-             {'path':'src/main.py','description':'Generate generic Python program'}]}))
+             {'path':'../outside.py','description':'Invalid path outside the project'}]}))
         saved=self.app.conversations.get(req)
         self.assertEqual(saved['state'],'failed')
         self.assertIsNone(self.app.conversations.latest_draft(self.app.current_chat,str(self.project)))
@@ -109,12 +89,11 @@ class ReplyActivityGui(unittest.TestCase):
         self.assertIn('DRAFT FAILED',self.app.reply_notice.get())
         self.assertNotIn('DRAFT IMPLEMENTATION PLAN',self.app.chat_history.get('1.0','end'))
 
-    def test_unverified_source_prevents_salvage_and_shows_failure(self):
+    def test_empty_model_plan_shows_failure(self):
         req=self.app.conversations.submit(self.app.current_chat,str(self.project),'draft_plan',REQUEST)
         self.app.conversations.change(req,'running','Local model processing conversation',allowed=('pending',))
         self.app.active_conversation=req
         self.app.reply_started=time.monotonic()-1
-        self.app.x4_report={'ready_for_planning':False}
         self.app._conversation_reply(req,'{"files": []}')
         self.assertEqual(self.app.conversations.get(req)['state'],'failed')
         self.assertIn('DRAFT FAILED',self.app.reply_notice.get())

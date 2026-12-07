@@ -10,8 +10,7 @@ from pathlib import Path
 
 from deepthort_local.agent_plan import (PlanError, build_revision_prompt,
                                        build_plan_prompt, generate_model_plan)
-from test_model_planning_v13 import ScriptedLocalModel, files
-from test_x4_plan_guard import REQUEST, VALID
+from test_model_planning_v13 import ScriptedLocalModel, files, REQUEST, VALID
 
 
 class RevisionContextV14(unittest.TestCase):
@@ -23,14 +22,14 @@ class RevisionContextV14(unittest.TestCase):
             for i in range(22)
         ]
         evidence = '\n'.join([
-            'PE connection: gun medium slot',
-            'ship_candidates: verified vanilla PE asset',
-            'weapon_candidates: installed M-class gun',
-            'turret_candidates: installed M-class turret',
-            'storage_candidates: vanilla PE storage'
+            'Controls: pointer interaction',
+            'Media: confirmed icon assets',
+            'Audio: verified soundtrack',
+            'UI: saved original map',
+            'Filesystem: current project path'
         ])
         prompt = build_revision_prompt(request, paths, 'Missing components.xml',
-                                       x4_evidence=evidence, max_chars=7500)
+                                       inspected_evidence=evidence, max_chars=7500)
         self.assertIn(request, prompt)
         self.assertLessEqual(len(prompt), 7500)
         self.assertIn('omitted from THIS model context', prompt)
@@ -49,10 +48,10 @@ class RevisionContextV14(unittest.TestCase):
 
     def test_evidence_not_at_expense_of_previous_model_paths(self):
         prior = VALID[:2]
-        evidence = '\n'.join(f'weapon_candidates: source_{i:02d}/' + ('long' * 95)
+        evidence = '\n'.join(f'Source: source_{i:02d}/' + ('long' * 95)
                              for i in range(25))
-        prompt = build_revision_prompt(REQUEST, prior, 'Missing Mission Director',
-                                       x4_evidence=evidence)
+        prompt = build_revision_prompt(REQUEST, prior, 'Missing gameplay implementation',
+                                       inspected_evidence=evidence)
         self.assertIn(REQUEST, prompt)
         for step in prior:
             self.assertIn(step['path'], prompt)
@@ -64,7 +63,7 @@ class RevisionContextV14(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             first = [
                 {'path':f'assets/units/size_m/macros/' + 'a' * 160 + f'{i}.xml',
-                 'description':'Inspect vanilla PE original ship and component connections'}
+                 'description':'Evaluate source dependencies and package metadata'}
                 for i in range(5)
             ]
             client = ScriptedLocalModel([files(first), files(VALID)])
@@ -72,12 +71,12 @@ class RevisionContextV14(unittest.TestCase):
             response, steps = generate_model_plan(
                 client, 'session', long_request, Path(directory),
                 build_plan_prompt(long_request), max_rounds=2,
-                x4_evidence='PE connection: verified medium gun and turret',
+                inspected_evidence='Source: verified original configuration',
             )
             self.assertEqual(len(client.prompts), 2)
             self.assertIn(long_request, client.prompts[1])
             self.assertLessEqual(len(client.prompts[1]), 7500)
-            self.assertTrue(any(s['path'] == 'content.xml' for s in steps))
+            self.assertTrue(any(s['path'] == 'project.godot' for s in steps))
             self.assertEqual(json.loads(response)['files'], steps)
 
     def test_genuinely_unfit_full_spec_remains_fail_closed(self):

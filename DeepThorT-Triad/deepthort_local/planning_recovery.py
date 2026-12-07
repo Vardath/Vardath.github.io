@@ -12,8 +12,6 @@ from contextlib import closing
 from pathlib import Path
 
 RECOVERABLE=(
-    'Local model request failed: Indexed X4 roadmap paused',
-    'Local model request failed: Indexed X4 roadmap remains incomplete',
     'Local model request failed: Large-document review paused',
     'Local model request failed: Large specification stored without truncation',
 )

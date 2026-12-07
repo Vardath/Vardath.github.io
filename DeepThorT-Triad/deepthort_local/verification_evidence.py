@@ -29,7 +29,7 @@ def assess_verification(command: list[str], exit_code: int,
     godot_editor=any('godot' in x for x in args[:1]) and '--editor' in args
     godot_gut=(any('godot' in x for x in args[:1]) and '-s' in args and
                any(x.replace('\\','/').endswith('addons/gut/gut_cmdln.gd') for x in args))
-    x4_audit=(len(args)>=2 and args[1].replace('\\','/').endswith('/engine_acceptance_cli.py'))
+    static_audit=(len(args)>=2 and args[1].replace('\\','/').rsplit('/',1)[-1]=='engine_acceptance_cli.py')
     result={'accepted':exit_code==0,'assurance':'process_exit_only',
             'test_count':None, 'reason':'Approved command exited zero; behavior not established',
             'output_sha256':hashlib.sha256(lines.encode()).hexdigest(),
@@ -71,17 +71,20 @@ def assess_verification(command: list[str], exit_code: int,
         else:
             result.update(assurance='godot_gut_tests_passed',
                           reason=f'Godot GUT reported {result["test_count"]} passing tests; gameplay not fully proven')
-    elif x4_audit:
+    elif static_audit:
         try:
             report=json.loads(lines)
         except (ValueError,TypeError):
             report={}
-        if (report.get('engine')!='x4_extension' or not report.get('accepted') or
-                report.get('issues') or report.get('pending')):
-            result.update(accepted=False,assurance='unverified',reason='X4 static artifact audit did not pass')
+        if (not isinstance(report,dict) or
+                report.get('engine') not in ('godot','android_gradle','general') or
+                report.get('accepted') is not True or report.get('issues') != [] or
+                report.get('pending') != [] or report.get('issue_count',0) != 0 or
+                report.get('pending_count',0) != 0):
+            result.update(accepted=False,assurance='unverified',reason='Static artifact audit did not pass')
         else:
-            result.update(assurance='x4_static_xml_passed',
-                          reason='X4 local XML/index audit passed; no in-game execution or behavior proven')
+            result.update(assurance='engine_static_audit_passed',
+                          reason='Static artifact audit passed; no runtime behavior proven')
     elif godot_editor:
         from .godot_integration import engine_errors
         if engine_errors(lines):result.update(accepted=False,assurance='failed',reason='Godot editor reported errors despite zero exit')
@@ -124,7 +127,7 @@ def attach_verification(snapshot: dict, assessment: dict, command: list[str], *,
         # files it examined so later changes invalidate the evidence.
         if engine_report.get('issues') or engine_report.get('pending'):
             raise ValueError('Engine artifact findings must be repaired before attaching evidence')
-        if engine_report.get('engine') not in ('x4_extension','godot','android_gradle','general'):
+        if engine_report.get('engine') not in ('godot','android_gradle','general'):
             raise ValueError('Unknown engine audit type')
         hashes=engine_report.get('source_hashes')
         if not isinstance(hashes,dict) or len(hashes)>256 or any(

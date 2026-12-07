@@ -342,7 +342,7 @@ def verified_sources_current(project: str | Path, steps: list[dict], snapshot: d
         elif extras&integration_keys:return False
         if evidence['assurance'] not in ('process_exit_only','python_tests_passed',
                                           'dotnet_tests_passed','editor_load_only',
-                                          'godot_gut_tests_passed','x4_static_xml_passed','godot_scene_instantiated'):
+                                          'godot_gut_tests_passed','engine_static_audit_passed','godot_scene_instantiated'):
             return False
         if (evidence['assurance'] in ('python_tests_passed','dotnet_tests_passed','godot_gut_tests_passed') and
             (not isinstance(evidence['test_count'],int) or evidence['test_count']<1)):
@@ -354,7 +354,7 @@ def verified_sources_current(project: str | Path, steps: list[dict], snapshot: d
         if 'engine_sources' in evidence:
             import hashlib
             from .engine_acceptance import audit_engine_project
-            if evidence['engine'] not in ('x4_extension','godot','android_gradle','general'):
+            if evidence['engine'] not in ('godot','android_gradle','general'):
                 return False
             hashes=evidence['engine_sources']
             if not isinstance(hashes,dict) or len(hashes)>256:

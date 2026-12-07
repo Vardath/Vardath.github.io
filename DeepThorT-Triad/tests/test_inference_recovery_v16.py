@@ -13,7 +13,7 @@ from unittest.mock import patch
 from deepthort_local.client import LocalModelClient
 from deepthort_local.agent_plan import build_plan_prompt, generate_model_plan, PlanError
 from test_model_planning_v13 import files
-from test_x4_plan_guard import REQUEST, VALID
+from test_model_planning_v13 import REQUEST, VALID
 
 
 class RecordingModel(LocalModelClient):
@@ -43,7 +43,7 @@ class InferenceRecoveryV16(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.db = self.root / 'sessions.sqlite3'
-        self.project = self.root / 'x4mods'
+        self.project = self.root / 'project'
         self.project.mkdir()
 
     def plan(self, client, spec=REQUEST, first_prompt=None, max_rounds=4, stage=None):
@@ -64,15 +64,15 @@ class InferenceRecoveryV16(unittest.TestCase):
                 LocalModelClient(self.db, timeout=timeout)
 
     def test_interrupted_plan_reuses_completed_passes_on_restart(self):
-        client = RecordingModel(self.db, [files(VALID[:2]), files(VALID[2:4])])
+        client = RecordingModel(self.db, [files(VALID[:1]), files(VALID[1:3])])
         client.raise_on_call = 3
         with self.assertRaisesRegex(TimeoutError, 'simulated'):
             self.plan(client, max_rounds=4)
         self.assertEqual(len(client.calls), 3)
         self.assertEqual(client.completed_exchange(client.calls[0][0],client.calls[0][1]),
-                         files(VALID[:2]))
+                         files(VALID[:1]))
         # Simulate closing and restarting the desktop; the SQLite record persists.
-        fresh = RecordingModel(self.db, [files(VALID[4:])])
+        fresh = RecordingModel(self.db, [files(VALID[3:])])
         stages = []
         response, steps = self.plan(fresh, max_rounds=4, stage=stages.append)
         self.assertEqual(json.loads(response)['files'], VALID)

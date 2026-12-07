@@ -65,10 +65,10 @@ class PlanContinuationTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name);self.project=self.root/'mods';self.project.mkdir()
-        self.cache=PlanContinuation(self.root/'state');self.request='Create an X4 Xenon PE extension';self.evidence='verified PE source v1'
+        self.cache=PlanContinuation(self.root/'state');self.request='Create an original standalone 2D game';self.evidence='verified source v1'
 
     def test_strict_exact_project_request_evidence_identity(self):
-        frag=[{'path':'content.xml','description':'Extension metadata for X4'}]
+        frag=[{'path':'content.xml','description':'Game metadata'}]
         self.cache.save(self.project,self.request,self.evidence,frag)
         self.assertEqual(self.cache.load(self.project,self.request,self.evidence),frag)
         self.assertFalse(self.cache.load(self.project,self.request+' changed',self.evidence))
@@ -89,7 +89,7 @@ class PlanContinuationTests(unittest.TestCase):
         self.assertFalse(self.cache.load(self.project,self.request,self.evidence))
 
     def test_failed_first_request_recovers_partial_and_succeeds(self):
-        first={'files':[{'path':'content.xml','description':'X4 extension metadata using vanilla references'}]}
+        first={'files':[{'path':'content.xml','description':'Original game metadata'}]}
         request=self.request
         class First:
             def __init__(self):self.calls=0
@@ -97,20 +97,20 @@ class PlanContinuationTests(unittest.TestCase):
         start=First()
         with self.assertRaises(PlanError):
             generate_model_plan(start,'initial',request,self.project,'Initial approved request',
-                                x4_evidence=self.evidence,max_rounds=1,continuation=self.cache)
+                                inspected_evidence=self.evidence,max_rounds=1,continuation=self.cache)
         self.assertEqual(start.calls,1)
         self.assertEqual(len(self.cache.load(self.project,request,self.evidence,context='Initial approved request')),1)
         second={'files':[
-            {'path':'md/spawn.xml','description':'Player faction ownership and respawn for Xenon PE ship using vanilla source'},
-            {'path':'assets/units/size_m/macros/pe.xml','description':'Vanilla PE ship macro connection mapping, storage cargo and speed handling upgrades'},
-            {'path':'index/macros.xml','description':'Macro registration for PE ship variant'},
-            {'path':'libraries/equipment.xml','description':'Vanilla forward weapon and turret upgrades with reference compatibility'}]}
+            {'path':'game/spawn.gd','description':'Gameplay logic for player faction spawn and unit ownership'},
+            {'path':'ui/map.tscn','description':'Main map screen and keyboard controls'},
+            {'path':'tests/spawn.gd','description':'Test spawn and faction ownership'},
+            {'path':'data/items.xml','description':'Declare valid equipment items for the game'}]}
         class Second:
             def __init__(self):self.calls=0
             def chat(self,*args,**kwargs):self.calls+=1;return json.dumps(second)
         model=Second()
         answer,steps=generate_model_plan(model,'retry',request,self.project,'Initial approved request',
-                            x4_evidence=self.evidence,max_rounds=1,continuation=self.cache)
+                            inspected_evidence=self.evidence,max_rounds=1,continuation=self.cache)
         self.assertEqual(model.calls,1)
         self.assertEqual(len(steps),5)
         self.assertEqual(json.loads(answer)['files'],steps)
@@ -119,15 +119,15 @@ class PlanContinuationTests(unittest.TestCase):
 
     def test_recovered_validated_plan_does_not_spend_new_inference(self):
         steps=[
-            {'path':'content.xml','description':'X4 metadata inspected from installed vanilla game'},
-            {'path':'md/spawn.xml','description':'PE player ownership check and respawn logic for player faction'},
-            {'path':'libraries/weapons.xml','description':'PE vanilla forward weapons and turret upgrades with cargo storage and speed handling changes'},
-            {'path':'assets/ship.xml','description':'PE vanilla ship macro equipment connection mapping'}]
+            {'path':'content.xml','description':'Project metadata'},
+            {'path':'game/spawn.gd','description':'Player faction gameplay and respawn logic'},
+            {'path':'ui/map.tscn','description':'Playable map screen and keyboard inputs'},
+            {'path':'tests/spawn.gd','description':'Test respawn and faction ownership'}]
         self.cache.save(self.project,self.request,self.evidence,steps,context='new prompt')
         class FailModel:
             def chat(self,*args,**kwargs):raise AssertionError('should not call inference')
         answer,restored=generate_model_plan(FailModel(),'fresh',self.request,self.project,'new prompt',
-                                            x4_evidence=self.evidence,max_rounds=1,continuation=self.cache)
+                                            inspected_evidence=self.evidence,max_rounds=1,continuation=self.cache)
         self.assertEqual(restored,steps)
         self.assertEqual(self.cache.load(self.project,self.request,self.evidence,context='new prompt'),[])
 

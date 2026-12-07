@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from deepthort_local.planning_recovery import observe_planning, resume_stalled_draft
 
-FAIL='Local model request failed: Indexed X4 roadmap paused for lack of verified progress'
+FAIL='Local model request failed: Large-document review paused without verified progress'
 
 class Index:
     def __init__(self):self.closed=0
@@ -45,7 +45,7 @@ class PlanningRecoveryTests(unittest.TestCase):
     def test_never_revive_cancelled_superseded_or_source_blocked(self):
         self.add(1)
         self.add(2,state='cancelled')
-        self.add(3,detail='Local model request failed: X4 source missing',chat='other')
+        self.add(3,detail='Local model request failed: Project source missing',chat='other')
         self.assertIsNone(resume_stalled_draft(self.path,self.index,cooldown_seconds=0))
         plans=observe_planning(self.path.parent/'jobs.sqlite3')
         self.assertEqual([p['id'] for p in plans],[3])

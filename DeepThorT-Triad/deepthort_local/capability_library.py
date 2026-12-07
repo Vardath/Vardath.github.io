@@ -438,7 +438,7 @@ class CapabilityLibrary:
 
 
 def attach_capability_context(prompt: str, evidence: str, *, max_chars: int = 7500) -> str:
-    """Optional context never truncates the original request or verified X4 facts."""
+    """Optional context never truncates the original request or verified local facts."""
     if not evidence or len(prompt) + len(evidence) > max_chars:
         return prompt
     return prompt + evidence

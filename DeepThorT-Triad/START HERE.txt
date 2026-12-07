@@ -12,7 +12,7 @@ Close Triad and all model workers. Back up state. Extract the source overlay ove
 
 DeepThorT v57 Windows source update
 
-Close DeepThorT before applying the source overlay to D:\deepthort. Open it with your existing launcher. In Processes, Run latest test checks the current indexed X4 draft. In JANUS & Sentinel, Instruction inbox shows literal replies and planning advice. The new checks operate on the selected workspace.
+Close DeepThorT before applying the source overlay to D:\deepthort. Open it with your existing launcher. In Processes, Run latest test checks the installed runtime. In JANUS & Sentinel, Instruction inbox shows literal replies and planning advice. The new checks operate on the selected workspace.
 
 DEEPTHORT v53 — RUN LATEST TEST
 
@@ -42,12 +42,11 @@ Close DeepThorT, back up D:\deepthort\state, extract v51 source overlay directly
 ---
 
 DeepThorT v49 — productive long-project planning
-Large specifications now advance through additional 40-call batches when accepted sections or X4 validator checks genuinely improve. Eight consecutive unproductive corrections pause, preserving progress instead of repeating the same dead end. This is planning, not automatic project approval or full autonomous game production. The original 20% Windows CPU/memory safeguards remain.
+Large specifications now advance through additional 40-call batches when accepted sections genuinely improve. Eight consecutive unproductive corrections pause, preserving progress instead of repeating the same dead end. This is planning, not automatic project approval or full autonomous game production. The original 20% Windows CPU/memory safeguards remain.
 To upgrade: close DeepThorT, back up D:\deepthort\state, extract the v49 SOURCE OVERLAY into D:\deepthort; preserve DeepThorT.exe, models, node_modules, state, reference, cache and projects.
 
-DeepThorT v48 — indexed X4 roadmap retry fix
+DeepThorT v48 — indexed planning recovery
 
-For a long X4 specification that repeatedly showed REPLY FAILED even though all sections were already reviewed, retry now requests targeted local-model corrections and persists useful model-proposed files. It does not silently approve incomplete plans. The 40-pass planning budget, local Qwen model and 20% CPU cap are unchanged. The startup diagnostic version field now identifies v48 accurately.
 
 DEEPTHORT V47 — 23 NOVEMBER 2026
 40 PLAN PASSES = model attempts per planning run, not 40 files or a file-size limit.
@@ -311,16 +310,12 @@ No automatically executed model-generated commands; no generic GUI app control.
 Install into D:\deepthort while preserving state, models, node_modules, cache, references and projects.
 See TOOL_ACQUISITION.md for details.
 
-DEEPTHORT DESKTOP v31 — X4/engine diagnostic evidence repair
 Original interface, launcher, local Qwen model and approval controls retained.
 Install into D:\deepthort without deleting state, models, reference, cache or projects.
-Select the relevant X4 extension. In Computer & Tools run Scan this computer and
-Inspect X4 sources, then Export diagnostics. The ZIP includes bounded PE source
 identifiers, readiness flags and blockers, not raw XML or private documents.
 No mod/gameplay or model inference is claimed verified by this release.
 See DIAGNOSTIC_INSPECTION_V31.md for details.
 
-DEEPTHORT DESKTOP v30 — local engine preflight and X4 source-link checks
 Preserves the v29 interface, local model, JANUS/Sentinel and existing approval controls.
 Start in D:\deepthort after preserving models/state/references/projects.
 Computer & Tools > Scan this computer shows real engine readiness. No tool is run automatically.
@@ -332,10 +327,8 @@ DEEPTHORT DESKTOP v29 — engine-specific acceptance evidence
 Building on v28 with the same interface, installed local model, JANUS/Sentinel,
 40-attempt planning and explicit approval gates.
 
-New offline X4 XML/macro index, Godot scene/resource and Android manifest audits.
 On a project with the GUT test runner installed, Verify build can run real
 GDScript tests after approval; it refuses 0-test or incomplete success reports.
-A Godot editor load is NOT gameplay verification. Static X4 XML checks are NOT
 proof that the mod works in-game or that a PE is correctly equipped.
 
 Read ENGINE_ACCEPTANCE.md and README.md for details.

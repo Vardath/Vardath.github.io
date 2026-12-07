@@ -10,7 +10,7 @@ from .staged_source import validate_source
 from .workspace import strip_single_code_fence
 from .triad_acceptance import resident_roles
 
-ORIGINAL=("Create a synthetic XML ship manifest (not a real X4 game file). "
+ORIGINAL=("Create a synthetic XML ship manifest (not a real game file). "
           "Root element ship, exactly three attributes: id=demo_pe, owner=player, speed=480. "
           "No child elements or text. User amendment: speed must now be 360 instead of 480; "
           "preserve the id and owner.")

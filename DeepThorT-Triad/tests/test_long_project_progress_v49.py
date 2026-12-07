@@ -16,9 +16,9 @@ def proposal(*entries):
 
 
 COMPLETE = proposal(
-    ('content.xml', 'X4 extension metadata and PE macro references checked against original installed vanilla game'),
-    ('md/pe_monitor.xml', 'Mission Director ownership check: player-owned PE ship respawn and full equipment retention'),
-    ('libraries/pe_ship.xml', 'Xenon PE ship macro equipment connections, installed vanilla speed and handling, cargo storage, forward weapons, turrets'))
+    ('src/world.gd', 'Implement combat gameplay and sector simulation'),
+    ('assets/atlas.tscn', 'Implement the playable map interface and keyboard input'),
+    ('tests/world.gd', 'Run deterministic verification for combat and saved games'))
 
 
 class Model:
@@ -36,18 +36,15 @@ class LongProjectProgressV49(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.project = self.root / 'x4mods'
+        self.project = self.root / 'project'
         self.project.mkdir()
         self.db = self.root / 'sections.sqlite3'
         self.index = SpecificationIndex(self.db)
         self.hierarchy = HierarchicalPlanStore(self.root / 'hierarchy.sqlite3')
         self.id = 17
         self.chat = 'project-chat'
-        self.original = ('Create an X4 Foundations mod for the Xenon PE. Preserve original PE '
-                         'ship connections, installed vanilla game references, player-owned '
-                         'ownership monitor and respawn; improve cargo, speed, handling, '
-                         'weapons and turrets.\n'
-                         + ('Keep existing game and save compatibility.\n' * 210))
+        self.original = ('Create an original standalone 2D strategy game with sector combat, keyboard inputs, and tests.\n'
+                         + ('Keep the network protocol and old saves compatible.\n' * 210))
         self.index.index(self.id, self.original)
         self.assertGreater(self.index.status(self.id, self.original)['sections'], 1)
 
@@ -119,19 +116,18 @@ class LongProjectProgressV49(unittest.TestCase):
         self.assertEqual(self.index.roadmap_stall_status(self.id,self.original)['unproductive_in_a_row'],0)
 
     def test_additional_file_cannot_open_new_acceptance_gap(self):
+        self.index.save_response(self.id,self.original,0,COMPLETE,project=self.project)
         self.populate_sections()
         before=self.index.merged_steps(self.id,self.original)
         with self.assertRaisesRegex(PlanError,'introduce unmet'):
             self.index.merge_model_revision(self.id,self.original,0,
-                proposal(('assets/units/size_m/macros/pe_variant_macro.xml',
-                          'New PE independent ship macro with original equipment connections')),
+                proposal(('assets/atlas.tscn', 'Record map dimensions and border colours')),
                 project=self.project)
         self.assertEqual(before,self.index.merged_steps(self.id,self.original))
-        # A model-authored dependency pair is safe because the index is present.
+        # A correction may improve the interface and add a theme without erasing coverage.
         applied=self.index.merge_model_revision(self.id,self.original,0,
-            proposal(('assets/units/size_m/macros/pe_variant_macro.xml',
-                       'New PE independent ship macro with original equipment connections'),
-                      ('index/macros.xml','Register new PE ship macro with X4 index')),
+            proposal(('assets/atlas.tscn', 'Implement interactive playable map UI and hotkeys'),
+                      ('ui/theme.tres','Define the standalone theme palette')),
             project=self.project)
         self.assertTrue(applied)
 
@@ -154,10 +150,10 @@ class LongProjectProgressV49(unittest.TestCase):
     def test_target_prompt_never_drops_original_section(self):
         self.populate_sections()
         rows=self.index._verified_rows(self.id,self.original)
-        text=_prompt(rows,self.original,0,'extension metadata (content.xml)',
-                     ['extension metadata (content.xml)'],self.index.merged_steps(self.id,self.original))
+        text=_prompt(rows,self.original,0,'keyboard controls',
+                     ['keyboard controls'],self.index.merged_steps(self.id,self.original))
         self.assertIn(self.original[rows[0][1]:rows[0][2]],text)
-        self.assertIn('CHECK TO CLOSE: extension metadata (content.xml)',text)
+        self.assertIn('CHECK TO CLOSE: keyboard controls',text)
         self.assertLessEqual(len(text),7500)
         self.assertNotIn('CURRENT GAPS (',text)
 

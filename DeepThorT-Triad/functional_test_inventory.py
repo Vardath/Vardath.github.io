@@ -16,7 +16,7 @@ TABS=('Chats','Work queue','File review','Tasks','Processes','JANUS & Sentinel',
 GROUPED={
     'application_workflow_v27': 'android_emulator android_game_compilation autonomous_research collision_testing '
         'container_management database_backup database_restore end_to_end_testing game_project_generation '
-        'level_generation npc_behaviour webpage_elements website_control_selection website_navigation world_generation x4_xml_processing',
+        'level_generation npc_behaviour webpage_elements website_control_selection website_navigation world_generation',
     'owned_window_input': 'background_desktop controller_input gui_operation keyboard_control live_screen mouse_control visual_gameplay',
     'website_crawling_ability': 'browser_authenticated browser_authenticated_research browser_automation browser_devtools '
         'webpage_elements website_control_selection website_file_download website_file_upload website_form_completion website_navigation',

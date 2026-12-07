@@ -121,8 +121,7 @@ class DesktopPlanningHandoffTests(unittest.TestCase):
                  patch('deepthort_local.github_self_workspace.lookup',side_effect=ValueError('ordinary workspace')), \
                  patch.object(app,'generate_indexed_plan',return_value=('{"hierarchy_ready":{}}',[])) as indexed, \
                  patch.object(app,'generate_model_plan') as ordinary, \
-                 patch('deepthort_local.mixed_roadmap.assess') as assess, \
-                 patch.object(app,'x4_request_in_context',return_value=False):
+                 patch('deepthort_local.mixed_roadmap.assess') as assess:
                 app.DeepThorTDesktop._execute_conversation(ui,ui.conversations.get(ident))
             events=[]
             while not ui.events.empty():events.append(ui.events.get_nowait())

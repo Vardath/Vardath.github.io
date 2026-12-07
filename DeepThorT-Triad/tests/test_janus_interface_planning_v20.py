@@ -11,7 +11,7 @@ from deepthort_local.agent_plan import (
     build_plan_prompt, build_revision_prompt, generate_model_plan,
     remaining_plan_gaps, PlanError,
 )
-from test_x4_plan_guard import REQUEST, VALID
+from test_model_planning_v13 import REQUEST, VALID
 from test_model_planning_v13 import files, ScriptedLocalModel
 
 
@@ -19,7 +19,7 @@ class JanusInterfaceTests(unittest.TestCase):
     def test_explicit_addressee_not_unrelated_conversation(self):
         for prompt in ('JANUS, report status', '@Janus: what are you doing?', 'janus why is Qwen busy?'):
             self.assertTrue(addressed_to_janus(prompt), prompt)
-        for prompt in ('What is JANUS?', 'JANUS is a Roman deity', 'Explain JANUS architecture', 'Build an X4 mod', ''):
+        for prompt in ('What is JANUS?', 'JANUS is a Roman deity', 'Explain JANUS architecture', 'Build a standalone game', ''):
             self.assertFalse(addressed_to_janus(prompt), prompt)
 
     def test_local_reply_is_factual_and_read_only(self):
@@ -27,7 +27,7 @@ class JanusInterfaceTests(unittest.TestCase):
             'JANUS, stop the model',
             status={'cycle': 17, 'paused': 0, 'last_focus': 'waiting for approval',
                     'last_action': 'observe',
-                    'cores_json': json.dumps({'Front': {'focus': 'X4 code', 'posture': 'defer_or_observe'}})},
+                    'cores_json': json.dumps({'Front': {'focus': 'Game code', 'posture': 'defer_or_observe'}})},
             goal='Review approved project work',
             sentinel={'state': 'watching', 'detail': 'No stalled process'},
             job_counts={'approved': 1, 'running': 0},
@@ -42,13 +42,13 @@ class JanusInterfaceTests(unittest.TestCase):
 
 class PlannerEfficiencyTests(unittest.TestCase):
     def test_full_original_request_is_retained_in_all_revision_prompts(self):
-        lines=['Create the X4 player PE project with verified vanilla game files.']
+        lines=['Create a standalone game and verify compatibility with existing data.']
         lines.extend(f'Additional requirement {i}: equipment, handling and tests.'
                      for i in range(80))
-        lines.append('The forward guns and turrets must deal 50,000 damage per hit.')
-        lines.append('The ship needs 10x cargo and 4x speed, and a 60-second respawn.')
+        lines.append('Keyboard shortcuts must be rebindable and persisted per profile.')
+        lines.append('The game must support four save files and offline play.')
         spec='\n'.join(lines)
-        prompt=build_revision_prompt(spec,[], 'Need cargo storage',focus='ten-times cargo capacity')
+        prompt=build_revision_prompt(spec,[], 'Need save files',focus='four save files')
         self.assertIn(spec,prompt)
         self.assertIn('PRIMARY TARGET',prompt)
         self.assertLessEqual(len(prompt),7500)
@@ -56,10 +56,10 @@ class PlannerEfficiencyTests(unittest.TestCase):
 
     def test_small_specs_remain_complete(self):
         prompt=build_revision_prompt(REQUEST,VALID[:2], 'Missing details',
-                                     focus='forward weapon upgrades')
+                                     focus='playable keyboard controls')
         self.assertIn(REQUEST,prompt)
         self.assertIn(VALID[0]['path'],prompt)
-        self.assertIn('Register vardath_xenon_pe',prompt)
+        self.assertIn('Configure project settings',prompt)
 
     def test_model_only_validates_own_plan_and_stops_early(self):
         fake=ScriptedLocalModel([files(VALID[:2]),files(VALID[2:])])

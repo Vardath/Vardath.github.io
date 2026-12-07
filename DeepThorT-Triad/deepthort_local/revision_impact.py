@@ -117,7 +117,7 @@ def historical_snapshot(previous,verify_node):
     verification=snapshot.get('verification')
     if not isinstance(verification,dict):return None
     if verification.get('assurance') not in ('python_tests_passed','dotnet_tests_passed',
-            'godot_gut_tests_passed','x4_static_xml_passed','editor_load_only'):
+            'godot_gut_tests_passed','engine_static_audit_passed','editor_load_only'):
         return None
     return snapshot
 

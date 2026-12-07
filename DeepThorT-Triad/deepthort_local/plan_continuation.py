@@ -2,7 +2,7 @@
 
 A resumed fragment is NOT a validated plan or an approval. The ordinary domain
 validator must pass again before the user can approve a build. Distinct specs,
-project roots, and X4 evidence never share partial plans.
+project roots, and local source evidence never share partial plans.
 """
 from __future__ import annotations
 

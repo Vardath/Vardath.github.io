@@ -292,7 +292,7 @@ class ConversationStore:
             # An interrupted model call must be visible and explicitly retryable.
             db.execute("UPDATE conversation_requests SET state='pending', detail='Recovered after app restart; waiting for local AI' WHERE state='running'")
             # Never silently repeat a previously approved extractor invocation.
-            db.execute("UPDATE conversation_requests SET state='failed', detail='X4 source extraction was interrupted; please retry explicitly' WHERE state='waiting_sources'")
+            db.execute("UPDATE conversation_requests SET state='failed', detail='An earlier source acquisition was interrupted; retry the saved request explicitly' WHERE state='waiting_sources'")
         for ident in interrupted:self.journal(ident)
 
     def journal(self,ident):

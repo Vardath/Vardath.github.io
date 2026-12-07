@@ -1,7 +1,6 @@
 """v29: read-only engine checks, real test evidence and milestone gates."""
 import io
 import json
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,83 +14,6 @@ from deepthort_local.hierarchical_planning import HierarchicalPlanStore
 from deepthort_local.specification_library import SpecificationIndex
 from deepthort_local.semantic_reconciliation import capture_verified_sources,verified_sources_current
 from deepthort_local.verification_evidence import assess_verification,attach_verification
-
-
-class X4ExtensionAudit(unittest.TestCase):
-    def setUp(self):
-        self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
-        self.root=Path(self.temp.name)/'pe_extension'; self.root.mkdir()
-        (self.root/'content.xml').write_text('<content id="pe_extension" name="PE"/>')
-
-    def test_valid_macro_index_is_not_ingame_proof(self):
-        (self.root/'index').mkdir()
-        (self.root/'assets/units/macros').mkdir(parents=True)
-        (self.root/'assets/units/macros/pe_macro.xml').write_text('<macros><macro name="pe_macro" class="ship_m"/></macros>')
-        (self.root/'index/macros.xml').write_text('<index><entry name="pe_macro" value="extensions/pe_extension/assets/units/macros/pe_macro"/></index>')
-        report=audit_engine_project(self.root,[{'path':'content.xml'},
-            {'path':'index/macros.xml'}, {'path':'assets/units/macros/pe_macro.xml'}])
-        self.assertEqual(report['engine'],'x4_extension')
-        self.assertEqual(report['issues'],[])
-        self.assertTrue(report['accepted'])
-        self.assertFalse(report['acceptance_confirmed'])
-        self.assertIn('assets/units/macros/pe_macro.xml',report['source_hashes'])
-
-    def test_missing_locally_registered_macro_is_hard_error(self):
-        (self.root/'index').mkdir()
-        (self.root/'index/macros.xml').write_text('<index><entry name="missing_macro" value="extensions/pe_extension/assets/units/macros/missing_macro"/></index>')
-        found=audit_engine_project(self.root)
-        self.assertIn('missing_local_index_target',{x['code'] for x in found['issues']})
-
-    def test_wrong_macro_name_and_duplicate_entry(self):
-        (self.root/'index').mkdir()
-        (self.root/'assets/macros').mkdir(parents=True)
-        (self.root/'assets/macros/test.xml').write_text('<macros><macro name="other"/></macros>')
-        (self.root/'index/macros.xml').write_text('<index><entry name="test" value="extensions/pe_extension/assets/macros/test"/></index>')
-        found=audit_engine_project(self.root)
-        self.assertIn('index_name_not_defined',{x['code'] for x in found['issues']})
-        (self.root/'index/macros.xml').write_text('<index><entry name="test" value="assets/macros/test"/><entry name="test" value="assets/macros/test"/></index>')
-        found=audit_engine_project(self.root)
-        self.assertIn('index_duplicate_name',{x['code'] for x in found['issues']})
-
-    def test_broken_md_or_manifest_rejected_without_running_it(self):
-        (self.root/'md').mkdir()
-        (self.root/'md/pe.xml').write_text('<script><cue/></script>')
-        report=audit_engine_project(self.root,[{'path':'md/pe.xml'}])
-        self.assertIn('md_root_invalid',{x['code'] for x in report['issues']})
-        (self.root/'md/pe.xml').write_text('<mdscript name="pe"/>')
-        (self.root/'content.xml').write_text('<content id="x"><!ENTITY x "boom"></content>')
-        self.assertIn('xml_invalid',{x['code'] for x in audit_engine_project(self.root)['issues']})
-
-    def test_reference_to_vanilla_does_not_get_falsely_claimed_local(self):
-        (self.root/'index').mkdir()
-        (self.root/'index/macros.xml').write_text('<index><entry name="vanilla_macro" value="assets/units/vanilla_macro"/></index>')
-        found=audit_engine_project(self.root)
-        self.assertEqual(found['issues'],[])
-        self.assertTrue(found['observations'])
-
-    def test_pending_planned_files_are_not_accepted(self):
-        report=audit_engine_project(self.root,[{'path':'md/pe.xml'}])
-        self.assertIn('md/pe.xml',report['pending'])
-        self.assertFalse(report['accepted'])
-
-    def test_audit_cli_exits_nonzero_on_broken_xml_and_never_executes(self):
-        marker=self.root/'did_not_run'
-        (self.root/'md').mkdir();(self.root/'md/x.xml').write_text('<mdscript><bad>')
-        capture=io.StringIO()
-        with redirect_stdout(capture):
-            self.assertEqual(main([str(self.root)]),2) # existing invalid MD is discovered even without a plan
-        plan=self.root/'plan.json'; plan.write_text(json.dumps({'files':[{'path':'md/x.xml'}]}))
-        with redirect_stdout(io.StringIO()):
-            self.assertEqual(main([str(self.root),'--plan',str(plan)]),2)
-        self.assertFalse(marker.exists())
-
-    def test_index_symlink_escape_is_blocked(self):
-        try:
-            (self.root/'bad.xml').symlink_to(Path(self.temp.name)/'outside.xml')
-        except OSError:
-            self.skipTest('Symlinks unavailable')
-        with self.assertRaises(ValueError):
-            audit_engine_project(self.root,[{'path':'../outside.xml'}])
 
 
 class GodotAndAndroidAudit(unittest.TestCase):
@@ -127,8 +49,10 @@ class GodotAndAndroidAudit(unittest.TestCase):
 
     def test_android_manifest_syntax(self):
         (self.root/'settings.gradle').write_text('include(":app")')
+        (self.root/'content.xml').write_text('<content/>')
         (self.root/'app/src/main').mkdir(parents=True)
         (self.root/'app/src/main/AndroidManifest.xml').write_text('<manifest package="example.app"/>')
+        self.assertEqual(audit_engine_project(self.root)['engine'],'android_gradle')
         self.assertTrue(audit_engine_project(self.root)['accepted'])
         (self.root/'app/src/main/AndroidManifest.xml').write_text('<resources/>')
         self.assertIn('android_manifest_invalid',{x['code'] for x in audit_engine_project(self.root)['issues']})
@@ -146,37 +70,41 @@ class EngineVerificationEvidenceTests(unittest.TestCase):
                        ['3/3 passed.']):
             with self.subTest(output=output):self.assertFalse(assess_verification(command,0,output)['accepted'])
 
-    def test_x4_cli_requires_actual_structural_report(self):
+    def test_static_audit_requires_supported_engine_and_complete_report(self):
         cmd=[sys.executable,'/app/engine_acceptance_cli.py','/proj']
-        fake=assess_verification(cmd,0,['No output'])
-        self.assertFalse(fake['accepted'])
-        good=assess_verification(cmd,0,[json.dumps({'engine':'x4_extension','issues':[],'pending':[],'accepted':True})])
-        self.assertTrue(good['accepted'])
-        self.assertEqual(good['assurance'],'x4_static_xml_passed')
-        self.assertFalse(assess_verification(cmd,0,[json.dumps({'engine':'x4_extension','issues':[{'code':'bad'}],'accepted':False})])['accepted'])
+        report={'engine':'godot','accepted':True,'issues':[],'pending':[],
+                'issue_count':0,'pending_count':0}
+        self.assertFalse(assess_verification(cmd,0,['No output'])['accepted'])
+        self.assertFalse(assess_verification(cmd,0,['[]'])['accepted'])
+        accepted=assess_verification(cmd,0,[json.dumps(report)])
+        self.assertTrue(accepted['accepted'])
+        self.assertEqual(accepted['assurance'],'engine_static_audit_passed')
+        self.assertIsNone(accepted['test_count'])
+        for invalid in (dict(report,issue_count=1),dict(report,engine='unknown'),
+                        dict(report,pending=['main.tscn']),dict(report,accepted=False)):
+            self.assertFalse(assess_verification(cmd,0,[json.dumps(invalid)])['accepted'])
 
-    def test_modified_unplanned_index_file_invalidates_verified_sources(self):
+    def test_modified_unplanned_scene_invalidates_verified_sources(self):
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td);(root/'content.xml').write_text('<content id="v"/>')
-            (root/'index').mkdir();(root/'index/macros.xml').write_text('<index/>')
-            steps=[{'path':'content.xml','description':'mod'}]
+            root=Path(td);(root/'project.godot').write_text('run/main_scene="res://main.tscn"\n')
+            (root/'main.tscn').write_text('[gd_scene load_steps=1 format=3]\n')
+            steps=[{'path':'project.godot','description':'Project settings'}]
             assessment=assess_verification([sys.executable,'/app/engine_acceptance_cli.py',str(root)],0,
-                [json.dumps({'engine':'x4_extension','issues':[],'pending':[],'accepted':True})])
-            from deepthort_local.engine_acceptance import audit_engine_project
+                [json.dumps({'engine':'godot','issues':[],'pending':[],'accepted':True})])
             snap=attach_verification(capture_verified_sources(root,steps),assessment,['python','engine_acceptance_cli.py'],
                                      engine_report=audit_engine_project(root,steps))
             self.assertTrue(verified_sources_current(root,steps,snap))
-            (root/'index/macros.xml').write_text('<index><entry name="x" value="extensions/v/nothere"/></index>')
+            (root/'main.tscn').write_text('[gd_scene load_steps=2 format=3]\n')
             self.assertFalse(verified_sources_current(root,steps,snap))
 
     def test_forged_engine_assurance_does_not_pass_fingerprint_validation(self):
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td);(root/'content.xml').write_text('<content id="x"/>')
-            steps=[{'path':'content.xml','description':'meta'}]
+            root=Path(td);(root/'project.godot').write_text('config_version=5')
+            steps=[{'path':'project.godot','description':'settings'}]
             snap=capture_verified_sources(root,steps)
-            snap['verification']={'assurance':'x4_static_xml_passed','test_count':None,
+            snap['verification']={'assurance':'engine_static_audit_passed','test_count':None,
                                   'output_sha256':'0'*64,'argv_sha256':'0'*64,
-                                  'engine':'x4_extension','engine_sources':{'content.xml':'1'*64}}
+                                  'engine':'godot','engine_sources':{'project.godot':'1'*64}}
             self.assertFalse(verified_sources_current(root,steps,snap))
 
 
@@ -196,7 +124,7 @@ class DesktopCommandSelection(unittest.TestCase):
             self.assertIn('addons/gut/gut_cmdln.gd',cmd)
             self.assertNotIn('--editor',cmd)
 
-    def test_editor_load_label_without_test_plugin_and_x4_fallback(self):
+    def test_editor_load_label_without_test_plugin(self):
         import desktop_app as app
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);(root/'project.godot').write_text('config_version=5')
@@ -204,21 +132,17 @@ class DesktopCommandSelection(unittest.TestCase):
             actual.write_bytes(b'local mocked executable')
             with patch.object(app.shutil,'which',return_value=str(actual)):
                 self.assertIn('--editor',app.DeepThorTDesktop._verification_command(None,root))
-            (root/'project.godot').unlink();(root/'content.xml').write_text('<content id="a"/>')
-            self.assertTrue(any('engine_acceptance_cli.py' in arg for arg in
-                                app.DeepThorTDesktop._verification_command(None,root)))
 
 
 class MilestoneEngineIntegration(unittest.TestCase):
-    def test_broken_x4_macro_index_blocks_milestone_after_green_process(self):
+    def test_missing_godot_scene_blocks_milestone_after_green_process(self):
         with tempfile.TemporaryDirectory() as td:
-            parent=Path(td); project=parent/'extension'; project.mkdir()
-            original='REQ-1: The extension must create a new player ship.\n'+('x'*2200)
+            parent=Path(td); project=parent/'game'; project.mkdir()
+            original='REQ-1: The project must load a playable scene.\n'+('x'*2200)
             index=SpecificationIndex(parent/'spec.sqlite3')
             index.index(101,original)
             index.save_response(101,original,0,json.dumps({'files':[
-                {'path':'content.xml','description':'Register extension'},
-                {'path':'index/macros.xml','description':'Register local ship macro'},
+                {'path':'project.godot','description':'Register the main scene'},
             ]}),project=project)
             plan=HierarchicalPlanStore(parent/'hierarchy.sqlite3')
             plan.prepare(index,101,original,project,chat_id='chat',max_files=12)
@@ -228,17 +152,14 @@ class MilestoneEngineIntegration(unittest.TestCase):
                 first['scope_prompt'],first['steps'],first['approval_key'],
                 master_prompt=original,master_steps=first['master_steps'])
             plan.link_job(index,101,original,1,job)
-            (project/'index').mkdir()
-            (project/'content.xml').write_text('<content id="extension"/>')
-            (project/'index/macros.xml').write_text('<index><entry name="ship" value="extensions/extension/assets/ship"/></index>')
+            (project/'project.godot').write_text('run/main_scene="res://main.tscn"\n')
             for s in jobs.steps(job):jobs.set_step(s['id'],'saved')
             jobs.change(job,'complete','Verified: test command exited 0 (mock)',
                 result=json.dumps(capture_verified_sources(project,first['steps'])),allowed=('queued',))
             result=plan.reconcile_jobs(index,101,original,jobs)
             self.assertEqual(result['milestones_verified'],0)
             self.assertIn('Engine artifact audit',jobs.get(job)['detail'])
-            (project/'assets').mkdir()
-            (project/'assets/ship.xml').write_text('<macros><macro name="ship"/></macros>')
+            (project/'main.tscn').write_text('[gd_scene load_steps=1 format=3]\n')
             self.assertEqual(plan.reconcile_jobs(index,101,original,jobs)['milestones_verified'],0)
             jobs.change(job,'running','User approved fresh check',allowed=('waiting_verification',))
             jobs.change(job,'complete','Verified: test command exited 0 (new approved check)',
@@ -281,7 +202,7 @@ class EngineContractDiscovery(unittest.TestCase):
             path.write_text('class ShipTest {\n    @Test\n    fun move() = Unit\n}')
             self.assertFalse(inspect_model_contracts(root,steps,requirement,candidates)['issues'])
 
-    def test_bounded_x4_summary_remains_parseable(self):
+    def test_bounded_generic_summary_remains_parseable(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);(root/'content.xml').write_text('<content id="audit"/>')
             lines=io.StringIO()

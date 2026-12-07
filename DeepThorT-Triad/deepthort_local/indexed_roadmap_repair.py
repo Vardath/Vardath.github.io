@@ -1,4 +1,4 @@
-"""Model-driven corrections for an already indexed, incomplete X4 roadmap.
+"""Model-driven corrections for an already indexed, incomplete roadmap.
 
 Every original specification character is retained in the unchanged index.
 Only one exact original section is supplied per ONNX call; no substitute plan
@@ -10,8 +10,7 @@ import json
 import re
 from pathlib import Path
 
-from .agent_plan import PlanError, VanillaSourceCollision, remaining_plan_gaps
-from .x4_variant import VariantSource
+from .agent_plan import PlanError, remaining_plan_gaps
 from .flight_recorder import record
 from .reasoning_council import ReasoningCouncil, limited_guidance
 from .recovery_council import reframe, accepted_guidance
@@ -38,42 +37,6 @@ def _evidence_lines(evidence: str, focus: str, limit: int) -> str:
     return '\n'.join(selected)
 
 
-def x4_section_prompt(row: dict, evidence: str, max_chars: int, existing=(), gaps=()) -> str:
-    text = row['text']
-    header = (f"X4: Foundations extension draft. Original section {row['ordinal']+1}/{row['total']}.\n"
-              "VERBATIM ORIGINAL SOURCE SECTION BEGIN\n" + text + "\nEND OF SECTION.\n")
-    task = ('Plan one installable file for a requirement in this section. Paths start INSIDE the extension: '
-            'content.xml at its root, md/ for mission XML, assets/ for models/macros, libraries/ for game data. '
-            'The root content.xml declares extension metadata only. Omit content/x4/extensions/ and src/. '
-            'Use an independent output name for a custom asset. '
-            'Describe what this file will implement and how to verify it. '
-            'Return only {"files":[{"path":"...","description":"..."}]}.')
-    visible = []
-    used = 0
-    for path in existing:
-        if used + len(path) + 2 <= 600:
-            visible.append(path)
-            used += len(path) + 2
-    occupied = ('Files already assigned to other sections: ' + ', '.join(visible) + '\n') if visible else ''
-    label = 'INSPECTED GAME REFERENCES (inputs only):\n'
-    # Pick one unmet check supported by the current section. Avoid generic
-    # file-count findings or prompting with an unrelated section's goals.
-    words = set(re.findall(r'[a-z]{4,}', text.casefold())) - {
-        'game','ship','files','file','specific','under','installed','original','extension','with','from'}
-    matching = [(len(words.intersection(re.findall(r'[a-z]{4,}', gap.casefold()))),gap)
-                for gap in gaps if not gap.startswith('at least four')]
-    ranked = sorted((item for item in matching if item[0]),key=lambda item:-item[0])
-    if ranked:
-        # A repeated rejection should change the question asked of the small
-        # model. The section attempt counter survives an interrupted session.
-        focus = ranked[row.get('attempts',0) % len(ranked)][1]
-        task += '\nYour ONE planning target: ' + focus + '. Name the actual game file and its role.'
-    else:
-        focus = text
-    refs = _evidence_lines(evidence, focus, min(950, max_chars-len(header+task+occupied+label)-1))
-    return header + (label + refs + '\n' if refs else '') + occupied + task
-
-
 def _choose_section(rows, original: str, focus: str, turn: int) -> int:
     """Prefer the most relevant *original* section, rotate on tied scores."""
     words = {w for w in re.findall(r'[a-z]{3,}', focus.casefold())
@@ -82,8 +45,6 @@ def _choose_section(rows, original: str, focus: str, turn: int) -> int:
     for row in rows:
         text=original[row[1]:row[2]].casefold()
         score=sum(3 if word in text else 0 for word in words)
-        score+=2 if 'x4' in text else 0
-        score+=2 if 'xenon' in text else 0
         graded.append((score,row[0]))
     best=max(item[0] for item in graded)
     ties=[ordinal for score,ordinal in graded if score==best]
@@ -110,17 +71,16 @@ def _prompt(rows, original: str, ordinal: int, focus: str,
     existing='\n'.join(f'{item["path"]}: {item["description"][:170]}'
                        for item in relevant) or '(none)'
     header=(
-        'X4 FILE ROADMAP: CORRECT ONE MISSING ACCEPTANCE CHECK.\n'
+        'FILE ROADMAP: CORRECT ONE MISSING ACCEPTANCE CHECK.\n'
         f'CHECK TO CLOSE: {focus}\n'
         'The other original sections and saved model files are preserved. '
         'Do not repeat or rewrite unrelated files. '
         'Use the exact required relative path when the check names one '
-        '(e.g. content.xml or index/macros.xml). Otherwise choose the '
-        'necessary relative X4 XML file path yourself. '
+        'in the project. Otherwise choose an appropriate relative source path. '
         'For an existing file, improve its description WITHOUT dropping '
         'previously promised requirements. Do not invent verified IDs.\n'
-        'Return ONLY one complete compact JSON object with ONE changed file, or TWO if an asset needs its registration index in the same change: '
-        '{"files":[{"path":"relative/file.xml","description":"specific implementation"}]}. '
+        'Return ONLY one complete compact JSON object with ONE changed file, or TWO when both files are needed to satisfy the check: '
+        '{"files":[{"path":"relative/source.ext","description":"specific implementation"}]}. '
         'Close all brackets. No explanations or markdown.\n'
         f'RELEVANT SAVED MODEL FILES (out of {len(steps)}):\n{existing}\n'
         f'VERBATIM ORIGINAL SOURCE SECTION {ordinal+1}/{len(rows)} BEGIN\n'
@@ -145,10 +105,10 @@ def _prompt(rows, original: str, ordinal: int, focus: str,
     # Put the active requirement after the long source. Small models otherwise
     # frequently answer the last user paragraph instead of fixing this check.
     task = ('\nPlan the missing check now: ' + focus +
-            '\nUse a path relative to the extension root; no src/main or project-name prefix. '
+            '\nUse a path relative to the project root; no drive letter or project-name prefix. '
             'Return only the JSON files object.')
     correction = ('\nPrevious attempt: ' + feedback[:210]) if feedback else ''
-    label = '\nINSPECTED GAME REFERENCES (inputs only):\n'
+    label = '\nINSPECTED SOURCE REFERENCES (inputs only):\n'
     room = MAX_MODEL_INPUT - len(prompt + task + correction + label)
     refs = _evidence_lines(inspected_evidence, focus, min(room, 1200))
     if refs:
@@ -164,10 +124,10 @@ def repair_indexed_roadmap(client, index, hierarchy, request_id: int, session: s
                            continuous: bool = False,
                            neural_council: bool = False,
                            inspected_evidence: str = '', guidance_getter=None, checkpoint=None,
-                           council_provider=None, after_variant=None, reviewer=None,operation_memory=None):
+                           council_provider=None, reviewer=None,operation_memory=None):
     if max_rounds <= 0:
         raise PlanError('All 40 planning calls were consumed reviewing the source. '
-                        'Retry to continue correcting the incomplete X4 roadmap.')
+                        'Retry to continue correcting the incomplete roadmap.')
     resume_cursor=index.revision_cursor(request_id,original)
     previous_focus=''
     stagnation=0
@@ -185,7 +145,7 @@ def repair_indexed_roadmap(client, index, hierarchy, request_id: int, session: s
             batch_number+=1
             batch_progress=False
             if stage:
-                stage(f'X4 roadmap checkpoint saved; next 40-call batch '
+                stage(f'roadmap checkpoint saved; next 40-call batch '
                       f'{batch_number} permitted because an acceptance check closed')
         if cancelled and cancelled():
             raise PlanError('Planning stopped; indexed roadmap corrections remain saved for retry')
@@ -195,36 +155,26 @@ def repair_indexed_roadmap(client, index, hierarchy, request_id: int, session: s
         if not gaps:
             return hierarchy.prepare(index,request_id,original,project,chat_id=chat_id)
         # Keep a focus for two attempts; rotate when the model fails to improve.
-        geometry_gap='scaled asteroid mesh and ship geometry under assets/'
-        if i==0 and geometry_gap in gaps and inspected_evidence.startswith('Native visual mesh:'):
-            focus=geometry_gap
-        elif previous_focus in gaps and stagnation < 2:
+        if previous_focus in gaps and stagnation < 2:
             focus=previous_focus
         else:
             focus=gaps[((resume_cursor+i)//2)%len(gaps)]
         ordinal=_choose_section(rows,original,focus,resume_cursor+i)
-        pending=index.pending_roadmap_variant(request_id,original,inspected_evidence)
-        variant=None
-        if pending and index.reserve_variant_recovery(request_id):
-            ordinal,variant=pending
-            focus='independent source-backed ship identity and registration'
         # Dynamic guidance can arrive between ONNX model requests. The
         # source specification remains unchanged, and correction validator
-        # still decides whether the proposed X4 file is valid.
+        # still decides whether the proposed file is valid.
         options = dict(neural_review=review if review and review.get('focus',focus)==focus else None,
                        inspected_evidence=inspected_evidence, feedback=feedback)
         prompt=_prompt(rows,original,ordinal,focus,gaps,steps,**options)
         # Do NOT mark an instruction delivered if the model input cannot fit
-        # it alongside the exact original section and mandatory X4 evidence.
+        # it alongside the exact original section and mandatory evidence.
         if guidance_getter and len(prompt)<MAX_MODEL_INPUT-1700:
             extra=guidance_getter()
             if extra:
                 prompt=_prompt(rows,original,ordinal,focus,gaps,steps,
                                new_instruction=extra,**options)
         instruction=None
-        if variant is not None:
-            prompt=variant.prompt()
-        elif checkpoint:
+        if checkpoint:
             prompt, instruction = checkpoint.attach(prompt, MAX_MODEL_INPUT)
         if operation_memory:
             from .indexed_memory import append,sha
@@ -236,13 +186,13 @@ def repair_indexed_roadmap(client, index, hierarchy, request_id: int, session: s
         if stage:
             stage(f'Indexed roadmap correction {(i % max_rounds)+1}/{max_rounds} '
                   f'(batch {batch_number}; progress-based continuation): '
-                  f'{len(gaps)} unmet X4 checks; '
+                  f'{len(gaps)} unmet checks; '
                   f'original section {ordinal+1}/{len(rows)}; focus: {focus[:75]}')
         round_session=f'{session}-roadmap-revision-{serial}'
         lookup=getattr(client,'completed_exchange',None)
         reply=lookup(round_session,prompt) if callable(lookup) else None
         if reply is None:
-            reply=client.chat(round_session,prompt,max_tokens=64 if variant is not None else (768 if stagnation else 640))
+            reply=client.chat(round_session,prompt,max_tokens=768 if stagnation else 640)
         if checkpoint and instruction is not None:
             checkpoint.received(instruction, round_session, prompt, reply)
         if cancelled and cancelled():
@@ -251,24 +201,12 @@ def repair_indexed_roadmap(client, index, hierarchy, request_id: int, session: s
         applied=False
         feedback=''
         try:
-            options={'variant':variant} if variant is not None else {}
+            options={}
             if reviewer:options['reviewer']=reviewer
             applied=index.merge_model_revision(request_id,original,ordinal,reply,project=project,inspected_evidence=inspected_evidence,**options)
-        except VanillaSourceCollision as exc:
-            feedback=str(exc)
-            source=VariantSource.inspected(original,inspected_evidence,exc.path)
-            if source is not None:
-                index.remember_roadmap_collision(request_id,original,ordinal,source)
-                if stage:stage('Vanilla source collision saved; next correction can choose an independent identity.')
         except (ValueError,PlanError) as exc:
             feedback=str(exc)
-            if stage:stage('Rejected proposed X4 roadmap correction: '+str(exc)[:160])
-        if applied and variant is not None and after_variant and i<max_rounds*batch_number:
-            note,used=after_variant()
-            i+=used
-            if note:
-                inspected_evidence=note+'\n'+inspected_evidence
-                if stage:stage(note)
+            if stage:stage('Rejected proposed roadmap correction: '+str(exc)[:160])
         new_rows=index._verified_rows(request_id,original)
         new_steps,_=hierarchy._collect(new_rows,project)
         remaining=remaining_plan_gaps(new_steps,original)
@@ -287,7 +225,7 @@ def repair_indexed_roadmap(client, index, hierarchy, request_id: int, session: s
             accepted=applied, checks_closed=len(closed),
             checks_opened=len(opened), stalled_batch_calls=stalled_this_batch)
         if stage:
-            stage(f'X4 roadmap acceptance: {len(closed)} checks closed this pass; '
+            stage(f'roadmap acceptance: {len(closed)} checks closed this pass; '
                   f'{len(remaining)} still unmet; '
                   f'{0 if progressed else stalled_this_batch+1}/{MAX_UNPRODUCTIVE_CALLS} unproductive calls')
         if not remaining:
@@ -364,16 +302,16 @@ def repair_indexed_roadmap(client, index, hierarchy, request_id: int, session: s
                 evidence_key='neural-'+key,origin='local_model',
                 finding=review.get('focus',remaining[0]),proposal=review['sentinel'])
         if stalled_this_batch>=MAX_UNPRODUCTIVE_CALLS:
-            raise PlanError('Indexed X4 roadmap paused for lack of verified progress '
+            raise PlanError('Indexed roadmap paused for lack of verified progress '
                             f'after {stalled_this_batch} consecutive correction calls. '
-                            f'{len(remaining)} X4 acceptance checks are still unmet. '
+                            f'{len(remaining)} acceptance checks are still unmet. '
                             'Saved proposed files and original requirements are intact. '
                             'Retry manually if desired, or change the model/strategy; '
-                            'adding more idle passes will not build the mod.')
+                            'adding more idle passes will not build the project.')
     rows=index._verified_rows(request_id,original)
     steps,_=hierarchy._collect(rows,project)
     gaps=remaining_plan_gaps(steps,original)
-    raise PlanError('Indexed X4 roadmap remains incomplete after '
+    raise PlanError('Indexed roadmap remains incomplete after '
                     f'{max_rounds} correction attempts: {len(gaps)} unmet checks. '
                     'Completed original sections and valid model-authored corrections '
                     'are saved. Retry to continue; no files were queued or modified.')

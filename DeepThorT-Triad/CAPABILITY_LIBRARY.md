@@ -23,11 +23,11 @@ This pass connects verification receipts to the v23 source-backed reference inde
 From `D:\deepthort`, using the existing CLI (replace IDs and paths with the actual ones):
 
 ```powershell
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 candidate x4 "Check extension XML" "Validate a user-owned X4 extension artifact" "Create content.xml" "Check artifact" "Run approved project tests"
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 check-artifact 1 D:\x4mods content.xml --check xml
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 candidate example "Check extension XML" "Validate a user-owned XML artifact" "Create content.xml" "Check artifact" "Run approved project tests"
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 check-artifact 1 D:\ExampleProject content.xml --check xml
 # After you explicitly approve a supported test through JANUS & Sentinel / Computer & Tools,
 # use its finished JANUS action ID (not an arbitrary process ID):
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 verify-workflow 1 D:\x4mods state\janus.sqlite3 42
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 verify-workflow 1 D:\ExampleProject state\janus.sqlite3 42
 python -m deepthort_local.capability_library --db state\capabilities.sqlite3 procedures
 ```
 
@@ -54,16 +54,16 @@ This builds on the v22 observation/procedure database. **Implemented, not aspira
 
 ```powershell
 # Automatically inspect known manifests plus local docs/examples in the project
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 inspect D:\x4mods
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 inspect D:\ExampleProject
 
 # List only current hash-matching local reference sources
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 references D:\x4mods
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 references D:\ExampleProject
 
 # Preview attributed excerpts for one request, without running a model
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 reference-context D:\x4mods "X4 Mission Director XML"
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 reference-context D:\ExampleProject "local XML schema"
 
 # Explicitly include an allowed local document or source example omitted by auto discovery
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 index-reference D:\x4mods docs\api.md --version 1.0
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 index-reference D:\ExampleProject docs\api.md --version 1.0
 ```
 
 Explicit indexing is confined to the selected project and accepted text/source extensions. If the project contains more than 200 eligible files, auto-discovery may miss documents; explicitly index relevant sources rather than expanding the background scan without bounds. The version string is not externally verified.
@@ -97,16 +97,16 @@ This is the first working increment of a general-purpose **investigate → evide
 Run from the DeepThorT installation directory:
 
 ```powershell
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 inspect D:\x4mods
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 context D:\x4mods "X4 extension planning"
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 candidate x4 "Check extension metadata" "Check whether a local X4 metadata file is XML" "Locate content.xml" "Validate local XML"
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 inspect D:\ExampleProject
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 context D:\ExampleProject "desktop application planning"
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 candidate example "Check extension metadata" "Check whether a local metadata file is XML" "Locate content.xml" "Validate local XML"
 python -m deepthort_local.capability_library --db state\capabilities.sqlite3 procedures
 ```
 
 An artifact check for a candidate needs its printed ID:
 
 ```powershell
-python -m deepthort_local.capability_library --db state\capabilities.sqlite3 check-artifact 1 D:\x4mods content.xml --check xml
+python -m deepthort_local.capability_library --db state\capabilities.sqlite3 check-artifact 1 D:\ExampleProject content.xml --check xml
 ```
 
 This validates XML *syntax only*. The presence of an XML file is not evidence that X4 recognizes it. User approval still controls all project file writes and externally executed tools.

@@ -381,90 +381,55 @@ def exercise_context_compaction():
 
 
 def exercise_indexed_operations():
-    """Real correction path plus measured geometry/placement fixtures."""
+    """Verify exact section scope, saved retries, and governed recall."""
     from .indexed_memory import append,recall
     from .specification_library import SpecificationIndex,generate_indexed_plan
-    from .hierarchical_planning import HierarchicalPlanStore
-    from .x4_geometry import stage_geometry
-    from .x4_attachment import stage_attachment
-    from unittest.mock import patch
-    from types import SimpleNamespace
+    from .agent_plan import PlanError
+    original='Build a desktop app that exports validated reports. '+(
+        'Preserve the original source, report format and independently verified records.\n'*55)
     with tempfile.TemporaryDirectory(prefix='triad-indexed-ops-') as folder:
-        root=Path(folder);project=root/'x4mods';project.mkdir()
-        original=('Build an X4 Foundations mod for the Xenon PE ship. '
-                  'Keep the PE connection mapping and vanilla equipment references. '
-                  'Increase cargo storage, speed and handling, upgrade weapons and turrets, '
-                  'ensure player-owned ownership monitoring and respawn.\n'
-                  +'Important: preserve installed X4 and save compatibility.\n'*145)
+        root=Path(folder)
         index=SpecificationIndex(root/'spec.sqlite3')
-        hierarchy=HierarchicalPlanStore(root/'roadmap.sqlite3')
-        jobs=JobStore(root/'jobs.sqlite3');job=jobs.submit(str(project),'chat','plan',original)
-        jobs.remember(job,'verification','extension metadata content.xml',sha(original),sha('old'),
-                      'Earlier extension metadata content.xml check failed.')
-        council=ReasoningCouncil(root/'council.sqlite3');seen=[]
-        def provider(phase,identity,focus,section,budget,*,client=None):
-            seen.append((phase,identity,focus,section,budget,client))
-            candidates=retrieve(jobs.path,project=str(project),chat_id='chat',original=original,focus=focus)
-            return govern(jobs,council,FixtureClient([x['id'] for x in candidates if x['evidence']==sha('old')]),
-                          project=str(project),chat_id='chat',original=original,
-                          scope='ops-'+identity[:24],phase=phase,focus=focus,section=section,budget=budget)
+        seen=[]
+        def memory(row,budget):
+            seen.append((row['ordinal'],row['text'],budget))
+            from .memory_governor import INDEXED_HEADER
+            return INDEXED_HEADER+'{"finding":"retain the verification report"}'
         class Planner:
-            def __init__(self,replies):self.replies=list(replies);self.calls=[]
+            def __init__(self):self.calls=[]
             def chat(self,session,prompt,max_tokens):
-                self.calls.append((session,prompt,max_tokens));return self.replies.pop(0)
-        index.index(1,original)
-        while (row:=index.next_section(1,original)) is not None:
-            index.save_response(1,original,row['ordinal'],json.dumps({'files':[{
-                'path':f'docs/section{row["ordinal"]}.txt','description':'Unfinished reference notes'}]}),project=project)
-        correction={'files':[
-            {'path':'content.xml','description':'Create X4 extension metadata for Xenon PE based on original installed vanilla game references and ship macro connection mapping'},
-            {'path':'md/player_pe.xml','description':'Mission Director XML for Xenon PE player-owned ship ownership check, replacement respawn, and handling of existing equipment'},
-            {'path':'libraries/pe_equipment.xml','description':'Xenon PE ship equipment and cargo storage, speed and handling, forward weapon and turret upgrades using inspected vanilla definitions'}]}
-        model=Planner([json.dumps(correction)])
-        generate_indexed_plan(model,index,1,'fixture',original,project,hierarchy=hierarchy,
-                              chat_id='chat',max_rounds=3,operation_memory=provider)
-        if len(model.calls)!=1 or not seen or seen[0][0]!='indexed_roadmap_correction':
-            raise ValueError('Indexed correction did not call governed memory')
-        if seen[0][3] not in original or seen[0][3] not in model.calls[0][1]:
-            raise ValueError('Correction lost exact source section')
-        with jobs._conn() as db:
-            if not db.execute("SELECT 1 FROM task_memory_reviews WHERE phase='indexed_roadmap_correction'").fetchone():
-                raise ValueError('Correction memory receipt absent')
-        report={'game_dir':str(root),'pe_component_file':'assets/ship.xml'}
-        fit_data={'candidates':[{'component':'assets/rock.xml','roundness':0.9}],
-                  'ship':{'component':'assets/ship.xml'}}
-        measured={'vertices':4,'uniform_scale':1.0,'dimensions':[1,1,1],'sha256':sha('mesh')}
-        with patch('deepthort_local.x4_geometry.inspect_fit',return_value=fit_data),patch(
-                'deepthort_local.x4_geometry.fitted_mesh',return_value=(b'mesh',measured)):
-            model=Planner(['rock'])
-            stage_geometry(model,index,1,'fixture',original,project,report,operation_memory=provider)
-        if not any(x[0]=='indexed_geometry_selection' for x in seen) or 'rock 0.90000' not in model.calls[0][1]:
-            raise ValueError('Geometry did not consult memory or lost measured choices')
-        mock_index=SimpleNamespace(path=index.path,_db=index._db,
-            latest_mesh=lambda *a:(1,'rock','note',sha('mesh')),
-            merged_steps=lambda *a:[{'path':'assets/macros/test_ship_macro.xml'}])
-        placement=[{'offset':[0,1,2],'min_gap':1.25}]
-        with patch('deepthort_local.x4_attachment.extension_id',return_value='test'),patch(
-                'deepthort_local.x4_attachment.inspect_fit',return_value=fit_data),patch(
-                'deepthort_local.x4_attachment.fitted_mesh',return_value=(b'mesh',measured)),patch(
-                'deepthort_local.x4_attachment._catalog_key',return_value=()),patch(
-                'deepthort_local.x4_attachment.make_draft',side_effect=lambda *a,**k:b'draft' if k else placement):
-            model=Planner(['1'])
-            stage_attachment(model,mock_index,1,'fixture',original,project,report,operation_memory=provider)
-        if not any(x[0]=='indexed_attachment_selection' for x in seen) or 'clearance 1.25' not in model.calls[0][1]:
-            raise ValueError('Attachment did not consult memory or lost measured choices')
-        prompt='exact measured option'
+                self.calls.append(prompt)
+                return '{"files":[{"path":"src/report.py","description":"Implement the report receipt"}]}'
+        model=Planner()
+        reviews=[]
+        def review(steps,section):reviews.append((steps,section))
+        try:
+            generate_indexed_plan(model,index,1,'fixture',original,root,max_rounds=1,
+                                  memory_provider=memory,reviewer=review)
+        except PlanError as error:
+            if '1/2 sections reviewed' not in str(error):raise
+        else:
+            raise ValueError('A partial source must not become an approved whole plan')
+        if len(seen)!=1 or seen[0][1] not in model.calls[0] or reviews[0][1]!=seen[0][1]:
+            raise ValueError('Indexed planning lost scoped recall or exact source')
+        if index.next_section(1,original)['ordinal']!=1 or (root/'src').exists():
+            raise ValueError('Indexed planning did not save exact progress or wrote project files')
+        leases=[]
+        def provider(*args,**kwargs):
+            leases.append(kwargs.get('client'))
+            return memory({'ordinal':0,'text':original},2048)
+        prompt='authoritative exact source'
         if append(prompt,provider,phase='indexed_budget_fixture',identity='budget',
-                  focus='extension metadata content.xml',limit=len(prompt))!=prompt:
+                  focus='verification report',limit=len(prompt))!=prompt:
             raise ValueError('Memory displaced authoritative prompt')
         stopped=[False]
         def stop(*a,**k):stopped[0]=True;return ''
         try:append(prompt,stop,phase='indexed_cancel_fixture',identity='cancel',
-                   focus='clearance',cancelled=lambda:stopped[0])
+                   focus='verification report',cancelled=lambda:stopped[0])
         except ValueError:pass
         else:raise ValueError('Cancellation during indexed recall ignored')
         advisor=object()
         recall(provider,phase='indexed_recovery_fixture',identity='recovery',
-               focus='extension metadata content.xml',section=original[:100],client=advisor)
-        if seen[-1][-1] is not advisor:raise ValueError('Leased advisor was not forwarded')
-        return {'status':'passed','detail':'Indexed correction, measured geometry and attachment fixtures, scoped audit, budget deferral, cancellation and advisor forwarding passed. Scripted model only.'}
+               focus='verification report',section=original[:100],client=advisor)
+        if leases[-1] is not advisor:raise ValueError('Leased advisor was not forwarded')
+        return {'status':'passed','detail':'Indexed memory, exact independent review, persisted section progress, budget and cancellation passed. Scripted model only.'}

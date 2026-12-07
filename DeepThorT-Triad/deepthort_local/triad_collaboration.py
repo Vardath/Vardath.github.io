@@ -4,7 +4,7 @@ import json
 from .triad_acceptance import resident_roles
 from .triad_errors import error_record
 
-SPEC=("Synthetic ship manifest, not an X4 game file. Original: ship id demo_pe, "
+SPEC=("Synthetic ship manifest, not a real game file. Original: ship id demo_pe, "
       "base speed 120, multiply speed by 4, owner player, cargo 80, crew 6. "
       "Amendment: speed multiplier is now 3 instead of 4; all other requirements remain. "
       "The final manifest has exactly these keys: id, speed, owner, cargo, crew. "
