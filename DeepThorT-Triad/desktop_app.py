@@ -885,7 +885,7 @@ class DeepThorTDesktop(tk.Tk):
         workers=ttk.Frame(operative_tabs);societies=ttk.Frame(operative_tabs)
         approved=ttk.Frame(operative_tabs);messages=ttk.Frame(operative_tabs)
         assignments=ttk.Frame(operative_tabs)
-        for page,title in ((workers,'Five operatives'),(societies,'Recursive societies'),(approved,'Approved processes'),(messages,'Interface messages'),(assignments,'Assignment evidence')):
+        for page,title in ((workers,'Model status'),(societies,'Recursive societies'),(approved,'Approved processes'),(messages,'Interface messages'),(assignments,'Assignment evidence')):
             operative_tabs.add(page,text=title)
         ttk.Label(workers,text='Neural worker observations, distinct from the persistent recursive societies.',style='Muted.TLabel',wraplength=620).pack(anchor='w',pady=5)
         worker_split=ttk.Panedwindow(workers,orient='vertical');worker_split.pack(fill='both',expand=True)

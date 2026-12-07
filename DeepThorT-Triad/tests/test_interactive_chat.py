@@ -196,6 +196,24 @@ class InteractiveChatTests(unittest.TestCase):
             self.assertIn(brief,client.chat.call_args.args[1])
             self.assertEqual((project/'desktop_app.py').read_text(encoding='utf-8'),'pass')
 
+    def test_explicit_idle_chat_uses_dedicated_receptionist(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'work')
+            conv=ConversationStore(root/'conversations.sqlite3')
+            turn=conv.submit('chat',project,'chat','Receptionist, say hello')
+            ui=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                node_ready=True,node=SimpleNamespace(pid=17,poll=lambda:None),_latest_test_thread=None,
+                _quitting=False,_explicit_model_stop=False,active_conversation=None,current_chat='chat',active_job=None,
+                last_server_health={'pid':17,'receptionist_model':{'installed':True,'resident':True}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                planner_client=SimpleNamespace(chat_as=Mock(return_value='Hello.')))
+            with patch('desktop_app.STATE',root):
+                self.assertTrue(DeepThorTDesktop._interactive_chat_tick(ui,SimpleNamespace(allowed=lambda _:True)))
+            self.assertEqual(ui.events.get(timeout=3),('interactive_chat_reply',turn,'Receptionist AI: Hello.',True))
+            self.assertEqual(ui.planner_client.chat_as.call_args.args[0],'receptionist')
+            self.assertEqual(conv.get(turn)['prompt'],'Receptionist, say hello')
+
     def test_spare_worker_replies_without_touching_primary_build(self):
         from desktop_app import DeepThorTDesktop
         with tempfile.TemporaryDirectory() as folder:
