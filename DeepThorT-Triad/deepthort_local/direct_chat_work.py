@@ -189,6 +189,43 @@ def observed_rebuild(conversations,chat_id,project):
         raise
 
 
+def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24):
+    """Read bounded planning metadata, not prompts, approval, or guessed progress."""
+    import sqlite3
+    from contextlib import closing
+    args=[project,active_id]
+    with closing(sqlite3.connect(conversations.path,timeout=.15)) as db:
+        db.row_factory=sqlite3.Row
+        linked_scope=""
+        if chat_id and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='direct_rebuild_origin'").fetchone():
+            linked_scope=""" OR EXISTS(
+                SELECT 1 FROM direct_rebuild_origin l JOIN conversation_requests origin ON origin.id=l.origin_id
+                WHERE l.plan_id=c.id AND origin.project=? AND origin.chat_id=?)"""
+            args.extend((project,chat_id))
+        args.extend((active_id,limit))
+        rows=db.execute("""SELECT c.id,c.project,c.chat_id,c.mode,substr(c.detail,1,420) AS detail,c.updated_at,
+                 CASE WHEN c.state='responded' THEN 'waiting_approval' ELSE c.state END AS state
+            FROM conversation_requests c
+            WHERE (c.project=? OR c.id=?""" + linked_scope + """)
+            AND (c.mode='draft_plan' OR EXISTS(
+                SELECT 1 FROM semantic_owner_requests s WHERE s.request_id=c.id))
+            AND (c.state IN ('pending','running','waiting_sources') OR
+                 (c.mode='draft_plan' AND c.state='responded' AND EXISTS(
+                    SELECT 1 FROM project_drafts d WHERE d.request_id=c.id AND d.state='draft')))
+            AND NOT EXISTS(SELECT 1 FROM project_drafts a
+                WHERE a.request_id=c.id AND a.state='approved' AND a.queued_job_id IS NOT NULL)
+            ORDER BY CASE WHEN c.id=? THEN 0 WHEN c.state='running' THEN 1 ELSE 2 END,c.id DESC LIMIT ?""",
+            args).fetchall()
+    return [dict(row) for row in rows]
+
+
+def planning_caption(row):
+    lane='Planning' if row['mode']=='draft_plan' else 'Team request'
+    phase={'pending':'Queued','running':'In progress','waiting_sources':'Waiting for sources',
+           'waiting_approval':'Awaiting approval'}.get(row['state'],row['state'])
+    return f"{lane} #{row['id']} · {phase} · {row['detail'] or 'Saved; no stage reported yet'}"
+
+
 def rebuild_file_evidence(live,state,workspace,*,limit=16):
     """Use real project-relative source paths from the registered checkout."""
     from . import github_self_workspace as checkout

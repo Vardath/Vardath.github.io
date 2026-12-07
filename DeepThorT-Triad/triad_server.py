@@ -392,7 +392,18 @@ class Pool:
             ticket=(time.monotonic(),self.serial_sequence,slot)
             self.serial_waiters.append(ticket)
             try:
-                while not admission_ready(self.generating,self.serial_waiters,ticket,self._slots_locked(),rank,time.monotonic()):
+                while True:
+                    slots=self._slots_locked()
+                    waiters=self.serial_waiters
+                    # Leave one already-admitted slot open for the dedicated
+                    # front desk. Never add a slot or bypass protected serial
+                    # mode, measured headroom, or the shared Windows job cap.
+                    if slots>=2 and self.role_ready('receptionist'):
+                        team_active=len(self.generating-{'receptionist'})
+                        if team_active>=slots-1:
+                            waiters=[w for w in waiters if w[2]=='receptionist']
+                    if admission_ready(self.generating,waiters,ticket,slots,rank,time.monotonic()):
+                        break
                     check_waiter()
                     if not self.role_ready(role):raise WorkerFailure('worker_exit')
                     self.admission_lock.wait(.5)
