@@ -196,4 +196,16 @@ class ReceptionistInstalledAcceptanceTests(unittest.TestCase):
         self.assertEqual(receptionist_smoke(lambda:resident,ask,101,cancel)['status'],'blocked')
         ask.assert_not_called()
 
+class ActualInstalledFunctionalityTests(unittest.TestCase):
+    def test_real_temporary_scheduled_recovery_and_diagnostic_export(self):
+        from deepthort_local import installed_functionality
+        self.assertEqual(installed_functionality.scheduled_recovery()['status'],'passed')
+        self.assertEqual(installed_functionality.diagnostics_archive()['status'],'passed')
+
+    def test_real_document_round_trips_with_installed_dependencies(self):
+        from deepthort_local import installed_functionality
+        result=installed_functionality.documents()
+        if result['status']=='blocked':self.skipTest(result['detail'])
+        self.assertEqual(result['status'],'passed')
+
 if __name__=='__main__':unittest.main()

@@ -1,6 +1,6 @@
 {
   "schema": "deepthort-latest-test-v1",
-  "id": "installed-operational-diagnostics-v10",
+  "id": "installed-operational-diagnostics-v11",
   "title": "Cobble installed diagnostics: local models, workflows and recovery",
   "checks": [
     "shared_cap",
@@ -8,6 +8,7 @@
     "triad_residency",
     "receptionist",
     "triad_inference",
+    "triad_collaboration",
     "multimedia_core",
     "chat_routing",
     "intelligence_libraries",
@@ -27,6 +28,17 @@
     "video_render",
     "task_memory",
     "memory_observer",
-    "concurrent_status"
+    "concurrent_status",
+    "documents",
+    "scheduled_recovery",
+    "diagnostics_archive",
+    "portable_skills",
+    "portable_procedures",
+    "local_mcp",
+    "mcp_calls",
+    "task_mcp",
+    "mcp_stdio",
+    "delegation",
+    "team_delegation"
   ]
 }

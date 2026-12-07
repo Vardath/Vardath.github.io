@@ -38,7 +38,8 @@ class TriadTests(unittest.TestCase):
         admission(12_000_000_000,30_000_000_000,40_000_000_000,7_580_000_000)
     def test_all_models_required(self):
         p=Pool();p.ready=True
-        p.children={r:(10,'secret',i+10,lambda:True) for i,r in enumerate(PROFILES)}
+        import os
+        p.children={r:(10,'secret',os.getpid()+i+1,lambda:True) for i,r in enumerate(PROFILES)}
         self.assertTrue(p.healthy())
         h=p.status(False)
         self.assertEqual(set(h['model_smoke_generation']),{'janus','sentinel','implementation','memory','receptionist'})
@@ -52,12 +53,26 @@ class TriadTests(unittest.TestCase):
     def test_current_manifest(self):
         from deepthort_local.latest_acceptance import load_test
         m=load_test(Path(__file__).resolve().parents[1]/'LATEST_TEST.json')
-        self.assertEqual(m['id'],'installed-operational-diagnostics-v9')
-        self.assertEqual(m['title'],'Cobble installed diagnostics: unattended operation and upgrade')
-        self.assertEqual(m['checks'],['shared_cap','state_health','triad_residency','multimedia_core','chat_routing','intelligence_libraries','workflow_doctrine',
-            'project_assignment','application_workflow','source_update','janus_core',
-            'native_planning','production_review','live_memory','memory_core','memory_governance',
-            'speech_backend','visual_backend','video_render'])
+        self.assertRegex(m['id'],r'^installed-operational-diagnostics-v[0-9]+$')
+        self.assertIn('Cobble installed diagnostics',m['title'])
+        for required in ('shared_cap','state_health','triad_residency','receptionist','triad_inference',
+                         'multimedia_core','native_planning','production_review','memory_instances','live_memory',
+                         'memory_core','project_assignment','application_workflow','source_update',
+                         'intelligence_libraries','documents','scheduled_recovery','diagnostics_archive'):
+            self.assertIn(required,m['checks'])
+        for before,after in (('triad_residency','receptionist'),('triad_inference','concurrent_status'),
+                             ('live_memory','memory_core')):
+            self.assertLess(m['checks'].index(before),m['checks'].index(after))
+
+    def test_functionality_inventory_tracks_every_registered_action_without_claiming_passes(self):
+        from deepthort_local.chat_action_router import actions
+        from functional_test_inventory import build
+        report=build()
+        rows=report['operations']
+        self.assertEqual({r['operation'] for r in rows},set(actions()))
+        self.assertEqual(len(rows),len(actions()))
+        self.assertTrue(all(r['candidate_suites'] and r['status']=='design_only' for r in rows))
+        self.assertEqual(len(report['gui_tabs']),13)
 
     def test_disconnected_loopback_reply_does_not_raise_or_retry(self):
         from triad_server import handler
@@ -78,7 +93,8 @@ class TriadTests(unittest.TestCase):
     def test_loading_duration_stops_on_readiness(self):
         from unittest.mock import patch
         p=Pool();p.started=10;p.worker_commit_limit=100
-        p.children={r:(10,'secret',i+10,lambda:True) for i,r in enumerate(PROFILES)}
+        import os
+        p.children={r:(10,'secret',os.getpid()+i+1,lambda:True) for i,r in enumerate(PROFILES)}
         with patch('triad_server.time.monotonic',return_value=35):p.activate_resident_pool()
         with patch('triad_server.time.monotonic',return_value=1000):
             self.assertEqual(p.status(False)['loading_seconds'],25)

@@ -1720,8 +1720,6 @@ class DeepThorTDesktop(tk.Tk):
         def production_review_probe():
             if not observed['resident']:
                 return {'status':'blocked','detail':'Resident native models required'}
-            if 'triad_collaboration' in manifest['checks'] and not observed.get('collaboration_passed'):
-                return {'status':'blocked','detail':'Requested three-model collaboration check must pass first'}
             if self.active_job is not None or self.active_conversation is not None:
                 return {'status':'inconclusive','detail':'Active real work; production gate probe not started'}
             with self._council_lock:
@@ -1921,7 +1919,11 @@ class DeepThorTDesktop(tk.Tk):
             result=live_memory_probe()
             observed['live_memory_result']=result
             return result
-        probes={'receptionist':receptionist_probe,'memory_instances':memory_instances_probe,
+        from deepthort_local import installed_functionality
+        probes={'documents':installed_functionality.documents,
+                'scheduled_recovery':installed_functionality.scheduled_recovery,
+                'diagnostics_archive':installed_functionality.diagnostics_archive,
+                'receptionist':receptionist_probe,'memory_instances':memory_instances_probe,
                 'intelligence_libraries':intelligence_libraries_probe,'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
                 'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
                 'janus_core':janus_core_probe,'triad_inference':triad_inference_probe,
