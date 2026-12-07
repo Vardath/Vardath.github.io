@@ -17,6 +17,10 @@ class LatestTestDefinitionTests(unittest.TestCase):
         self.assertIn('native_planning',definition['checks'])
         self.assertIn('source_update',definition['checks'])
         self.assertIn('production_review',definition['checks'])
+        self.assertIn('receptionist',definition['checks'])
+        self.assertIn('memory_instances',definition['checks'])
+        self.assertLess(definition['checks'].index('triad_inference'),definition['checks'].index('concurrent_status'))
+        self.assertLess(definition['checks'].index('live_memory'),definition['checks'].index('memory_core'))
         self.assertNotIn('native_model_benchmark',definition['checks'])
         self.assertLess(definition['checks'].index('triad_residency'),definition['checks'].index('native_planning'))
 
@@ -143,5 +147,53 @@ class IntelligenceFailureEvidenceTests(unittest.TestCase):
         self.assertEqual(result['status'],'failed')
         self.assertIn('Z3 contradiction',result['detail'])
         self.assertNotIn('private',str(result))
+
+    def test_receipt_refresh_failure_names_only_registered_mode_and_phase(self):
+        import subprocess
+        from deepthort_local import intelligence_plugins
+        from intelligence_library_probe import verify_fixture_receipt
+        ensure=Mock(side_effect=[{'evidence':'new_verified_fixture'},RuntimeError('private path')])
+        with self.assertRaisesRegex(RuntimeError,'COBBLE_FIXTURE_FAILURE --unit-conversion reuse'):
+            verify_fixture_receipt(ensure,Path('.'),'--unit-conversion')
+        fail=subprocess.CalledProcessError(1,['private-argument'],stderr=
+            'private path\nRuntimeError: COBBLE_FIXTURE_FAILURE --unit-conversion reuse\n')
+        with patch.object(intelligence_plugins,'installed',return_value=True):
+            result=intelligence_plugins.acceptance_probe(run=Mock(side_effect=fail))
+        self.assertIn('unit-conversion (receipt reuse)',result['detail'])
+        self.assertNotIn('private',str(result))
+
+    def test_receipt_refresh_performs_one_native_fixture_and_reuses_it(self):
+        from intelligence_library_probe import verify_fixture_receipt
+        from deepthort_local.intelligence_mode_readiness import ensure
+        with tempfile.TemporaryDirectory() as td:
+            mode='--unit-conversion'
+            identity=lambda *_: {'mode':mode,'mock_identity':True}
+            native=Mock(return_value={'mode':mode,'status':'passed','fixture_only':True})
+            verify_fixture_receipt(lambda root,key:ensure(root,key,observe_identity=identity,fixture=native),
+                                   Path(td),mode)
+            native.assert_called_once_with(mode)
+
+class ReceptionistInstalledAcceptanceTests(unittest.TestCase):
+    def test_distinct_process_and_fresh_exact_model_reply_required(self):
+        from deepthort_local.triad_acceptance import receptionist_smoke
+        from deepthort_local.triad_profiles import PROFILES,RECEPTIONIST_PROFILE
+        resident={'pid':101,'ready':True,'offline':True,'backend':'native-openvino-ir-cpu',
+                  'models':{role:{'name':profile[0],'pid':201+i,'resident':True,'busy':True}
+                            for i,(role,profile) in enumerate(PROFILES.items())},
+                  'memory_model':{'instances':[{'pid':301},{'pid':302}]},
+                  'receptionist_model':{'name':RECEPTIONIST_PROFILE[0],'pid':400,'installed':True,'resident':True}}
+        cancel=threading.Event()
+        ask=Mock(return_value='Hello!')
+        self.assertEqual(receptionist_smoke(lambda:resident,ask,101,cancel)['status'],'passed')
+        self.assertEqual(ask.call_args.args[0],'receptionist')
+        ask.return_value='Unrelated output'
+        self.assertEqual(receptionist_smoke(lambda:resident,ask,101,cancel)['status'],'failed')
+        other=dict(resident,receptionist_model=dict(resident['receptionist_model'],pid=401))
+        health=Mock(side_effect=[resident,other])
+        self.assertEqual(receptionist_smoke(health,ask,101,cancel)['status'],'inconclusive')
+        resident['receptionist_model']['pid']=301
+        ask.reset_mock()
+        self.assertEqual(receptionist_smoke(lambda:resident,ask,101,cancel)['status'],'blocked')
+        ask.assert_not_called()
 
 if __name__=='__main__':unittest.main()

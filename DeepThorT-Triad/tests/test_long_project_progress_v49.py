@@ -74,6 +74,32 @@ class LongProjectProgressV49(unittest.TestCase):
         self.assertEqual(self.index.status(self.id, self.original)['pending'], 0)
         self.assertFalse(remaining_plan_gaps(self.index.merged_steps(self.id,self.original), self.original))
 
+    def test_installed_section_retries_are_bounded_even_after_progress_and_restart(self):
+        first=proposal(('docs/section0.txt','A concrete first section proposal.'))
+        model=Model([first]+['This is not JSON']*5)
+        with self.assertRaisesRegex(PlanError,'Section 2/.*failed after 5 proposals'):
+            self.plan(model,max_rounds=5,continuous=True,section_attempt_limit=5)
+        self.assertEqual(len(model.calls),6)
+        self.assertEqual(self.index.status(self.id,self.original)['reviewed'],1)
+        self.index=SpecificationIndex(self.db)
+        replacement=Model([])
+        with self.assertRaisesRegex(PlanError,'No build was approved'):
+            self.plan(replacement,max_rounds=5,continuous=True,section_attempt_limit=5)
+        self.assertEqual(replacement.calls,[])
+
+    def test_installed_section_output_contract_for_windows_destination(self):
+        original=r'Build a Windows app into D:\Cobbl using D:\Cobble as the existing reference.'
+        self.index.index(18,original)
+        prompt=self.index.model_prompt(18,original)
+        self.assertIn('ONE JSON object',prompt)
+        self.assertIn('Do not include a drive letter',prompt)
+        self.assertIn(original,prompt)
+        with self.assertRaises(PlanError):
+            self.index.save_response(18,original,0,proposal(('D:/Cobble/CobbleApp.cs','Entry point')),project=self.project)
+        self.assertEqual(self.index.status(18,original)['reviewed'],0)
+        self.index.save_response(18,original,0,proposal(('src/CobbleApp.cs','Windows app entry point')),project=self.project)
+        self.assertEqual(self.index.status(18,original)['reviewed'],1)
+
     def test_eight_unproductive_calls_pause_and_keep_checkpoint(self):
         self.populate_sections()
         before=self.index.merged_steps(self.id,self.original)

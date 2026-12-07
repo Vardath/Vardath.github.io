@@ -66,6 +66,16 @@ def report_dependency_observations():
         report={'audit_error':type(error).__name__+': '+str(error)}
     print('TRIAD_DEPENDENCY_OBSERVATIONS '+json.dumps(report,sort_keys=True),flush=True)
 
+def verify_fixture_receipt(ensure,root,mode):
+    # Export only the fixed mode and phase; exceptions may contain paths.
+    for phase,expected in (('refresh','new_verified_fixture'),('reuse','reused_verified_fixture')):
+        try:
+            if ensure(root,mode).get('evidence')!=expected:
+                raise ValueError('Wrong readiness evidence')
+        except Exception as error:
+            raise RuntimeError(f'COBBLE_FIXTURE_FAILURE {mode} {phase}') from error
+    print('Independent native receipt refresh and reuse verified: '+mode,flush=True)
+
 def smoke():
     report_dependency_observations()
     from importlib.metadata import version
@@ -556,19 +566,10 @@ def smoke():
         identity=scoped_identity(mode,manifest)
         assert identity['status']=='metadata_consistent', (mode,identity)
         print('Scoped dependency metadata identity verified: '+mode,flush=True)
-    from deepthort_local.intelligence_mode_fixtures import run_fixture as independent_fixture
-    # Browser readiness needs a live capped disposable browser. Aggregate
-    # package smoke may run uncapped in CI, or on an owner without Chromium.
-    # Its separate Playwright smoke ran above; mandatory capped CI dispatch
-    # verifies browser readiness and receipt reuse in ci_independent_runtime.
-    # Never fabricate a successful browser readiness receipt here.
-    for mode in MODE_ROOTS:
-        if mode=='--browser-form-replay':
-            print('Browser independent readiness deferred to capped disposable dispatch',flush=True)
-            continue
-        evidence=independent_fixture(mode)
-        assert evidence=={'mode':mode,'status':'passed','fixture_only':True}, evidence
-        print('Independent native operation fixture passed: '+mode,flush=True)
+    # Exercise each fixture once while creating a real bound receipt. A
+    # second direct run in the same interpreter can inherit native package
+    # state and adds no evidence beyond verified refresh plus receipt reuse.
+    # Browser readiness remains covered by the separate capped native probe.
     # Use a disposable binding root with actual current native package metadata
     # and fixture execution. Do not write an installed application receipt in CI.
     from deepthort_local.intelligence_mode_readiness import ensure as ensure_mode
@@ -577,7 +578,6 @@ def smoke():
     import tempfile
     import shutil
     import json
-    from pathlib import Path
     with tempfile.TemporaryDirectory() as temporary:
         fixture_root=Path(temporary)
         for name in set(COMMON).union(*(set(paths) for paths in SOURCES.values()),{'requirements-intelligence.txt'}):
@@ -590,10 +590,10 @@ def smoke():
         (fixture_root/'runtime/openvino-verified.json').write_text(
             json.dumps({'version':RUNTIME_VERSION,'fixture_only':True}),encoding='utf-8')
         for mode in MODE_ROOTS:
-            if mode=='--browser-form-replay':continue
-            assert ensure_mode(fixture_root,mode)['evidence']=='new_verified_fixture'
-            assert ensure_mode(fixture_root,mode)['evidence']=='reused_verified_fixture'
-            print('Independent native receipt refresh and reuse verified: '+mode,flush=True)
+            if mode=='--browser-form-replay':
+                print('Browser independent readiness deferred to capped disposable dispatch',flush=True)
+                continue
+            verify_fixture_receipt(ensure_mode,fixture_root,mode)
     print('All pinned intelligence library smoke fixtures executed, including Wn local lexicon import',flush=True)
 def dspy_smoke(*,formatter=None):
     import json

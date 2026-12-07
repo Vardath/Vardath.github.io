@@ -8,7 +8,7 @@ import hashlib
 import os
 import shutil
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from datetime import datetime, timezone
 
 SKIP_DIRS = frozenset({'.git', '.venv', 'venv', 'node_modules', 'models', 'dist',
@@ -47,7 +47,7 @@ def safe_target(root: str | Path, relative: str, *, must_exist: bool = False) ->
     if not isinstance(relative, str) or not relative.strip() or '\x00' in relative:
         raise WorkspaceError('A relative file path is required')
     rel = Path(relative.replace('\\', '/'))
-    if rel.is_absolute() or rel.anchor or '..' in rel.parts or '.' == relative.strip():
+    if PureWindowsPath(relative).drive or rel.is_absolute() or rel.anchor or '..' in rel.parts or '.' == relative.strip():
         raise WorkspaceError('Choose a file inside the selected project')
     base = Path(root).expanduser().resolve(strict=True)
     if not base.is_dir():

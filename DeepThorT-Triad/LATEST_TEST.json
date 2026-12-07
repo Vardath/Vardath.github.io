@@ -1,11 +1,13 @@
 {
   "schema": "deepthort-latest-test-v1",
-  "id": "installed-operational-diagnostics-v9",
-  "title": "Cobble installed diagnostics: unattended operation and upgrade",
+  "id": "installed-operational-diagnostics-v10",
+  "title": "Cobble installed diagnostics: local models, workflows and recovery",
   "checks": [
     "shared_cap",
     "state_health",
     "triad_residency",
+    "receptionist",
+    "triad_inference",
     "multimedia_core",
     "chat_routing",
     "intelligence_libraries",
@@ -16,11 +18,15 @@
     "janus_core",
     "native_planning",
     "production_review",
+    "memory_instances",
     "live_memory",
     "memory_core",
     "memory_governance",
     "speech_backend",
     "visual_backend",
-    "video_render"
+    "video_render",
+    "task_memory",
+    "memory_observer",
+    "concurrent_status"
   ]
 }
