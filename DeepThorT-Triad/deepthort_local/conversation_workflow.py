@@ -274,6 +274,8 @@ class ConversationStore:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
                 CREATE INDEX IF NOT EXISTS project_draft_thread ON project_drafts(chat_id,id);
+                CREATE TABLE IF NOT EXISTS conversation_retry_links (
+                    legacy_id INTEGER PRIMARY KEY, replacement_id INTEGER NOT NULL UNIQUE);
                 CREATE TABLE IF NOT EXISTS specification_amendments (
                     request_id INTEGER PRIMARY KEY, parent_request_id INTEGER NOT NULL,
                     root_request_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
@@ -311,7 +313,7 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
@@ -323,6 +325,18 @@ class ConversationStore:
         if type(semantic_owner) is not bool or (semantic_owner and (mode!='chat' or attachments or source_job_id is not None)):
             raise ValueError('Natural work routing requires a current dated owner chat request')
         with self._db() as db:
+            if retry_of is not None:
+                if not semantic_owner or independent:
+                    raise ValueError('A folder retry must route the same saved owner request')
+                db.execute('BEGIN IMMEDIATE')
+                previous=db.execute('SELECT replacement_id FROM conversation_retry_links WHERE legacy_id=?',
+                                    (retry_of,)).fetchone()
+                if previous:return previous[0]
+                old=db.execute("SELECT chat_id,project,prompt FROM conversation_requests "
+                               "WHERE id=? AND mode='draft_plan' AND state='failed' "
+                               "AND attachments='[]' AND source_job_id IS NULL",(retry_of,)).fetchone()
+                if not old or tuple(old)!=(chat_id,project,prompt):
+                    raise ValueError('The original failed request no longer matches this chat')
             if independent:
                 db.execute('BEGIN IMMEDIATE')
                 if db.execute('SELECT 1 FROM conversation_requests WHERE chat_id=? LIMIT 1',(chat_id,)).fetchone():
@@ -340,6 +354,8 @@ class ConversationStore:
             n=db.execute('''INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,source_job_id)
                             VALUES(?,?,?,?,?,?)''',
                             (chat_id,project,mode,prompt,json.dumps(list(attachments)),source_job_id)).lastrowid
+            if retry_of is not None:
+                db.execute('INSERT INTO conversation_retry_links VALUES (?,?)',(retry_of,n))
             if independent:db.execute('INSERT INTO independent_prompt_queue(request_id) VALUES(?)',(n,))
             if semantic_owner:
                 from .semantic_work import digest
@@ -351,6 +367,13 @@ class ConversationStore:
                prompt_characters=len(prompt),attachments=len(attachments),legacy_job=source_job_id)
         if mode=='draft_plan':self.journal(n)
         return n
+
+    def rerouted_failures(self, chat_id):
+        with self._db() as db:
+            return {row[0] for row in db.execute(
+                'SELECT legacy_id FROM conversation_retry_links '
+                'JOIN conversation_requests ON conversation_requests.id=legacy_id WHERE chat_id=?',
+                (chat_id,))}
 
     def semantic_owner(self,request):
         if not request or request.get('mode')!='chat':return False

@@ -37,7 +37,7 @@ GROUPS=[
      ('self_development_v70','self_investigation_v72','self_update_preparation_v71','reviewed_install_v38','self_installation_ability','self_regression_ability','self_rollback_ability')),
     (('application_research','technical_research','autonomous_research','multi_source_research','source_credibility','source_contradictions','research_report'),
      ('application_research_v61','technical_research_v61','multi_source_research_ability','source_credibility_ability','source_contradictions_ability','research_report_ability','source_backed_planning_v57')),
-    (('specification_library',),
+    (('specification_library','indexed_file_ownership'),
      ('hierarchical_planning_v25','source_backed_planning_v57',
       'specification_amendments_v61','mixed_roadmap_v61','roadmap_import_gate_v61',
       'roadmap_runs_v61','roadmap_tool_bridge_v61')),
@@ -823,11 +823,11 @@ DIRECT_CHAT_TESTS=frozenset({'test_direct_chat_work.py','test_interactive_chat.p
     'test_project_authority_v40.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py',
     'test_task_graph_v42.py','test_queue_auto_dispatch.py','test_interrupted_build_v61.py',
     'test_chat_startup.py','test_chat_action_router.py','test_roadmap_recipe_authority.py','test_private_trace.py',
-    'test_interface_acceptance.py','test_windows_executable.py','test_windows_python_build.py','test_windows_go_build.py','test_sentinel_rebuild_plan.py','test_specification_guard_v61.py'})
+    'test_interface_acceptance.py','test_desktop_planning_handoff.py','test_hierarchical_planning_v25.py','test_windows_executable.py','test_windows_python_build.py','test_windows_go_build.py','test_sentinel_rebuild_plan.py','test_specification_guard_v61.py'})
 DIRECT_CHAT_EDITS={
     'desktop_app.py':({'DeepThorTDesktop':{'_queue_input','_execute_job','_execute_conversation','_conversation_reply',
        '_offer_separate_rebuild','_run_github_self_update','_handle_events','_direct_chat_notice','_queue_direct_source',
-       '_commit_direct_source','_read_job_overview','_grant_project_job','_build_files_done','_job_answer','_scheduler_once',
+       '_commit_direct_source','_start_direct_source_milestone','_read_job_overview','_grant_project_job','_build_files_done','_job_answer','_scheduler_once',
        '_registered_rebuild','_sentinel_alignment','_interactive_chat_tick','_chat_work_control','_route_windows_binary','_route_owner_work','_finish_semantic_work','_run_latest_test','_process_snapshot','_reload_chat',
        '_chat_line','_transcript_row','_render_transcript',
        '_install_ai','_stop_ai','_quit','_selected_job','_job_selected','_read_task_overview',
@@ -837,7 +837,7 @@ DIRECT_CHAT_EDITS={
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
     'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),
-    'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner'}},set(),set()),
+    'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner','rerouted_failures'}},set(),set()),
     'deepthort_local/delegation.py':({'DelegationStore':{'next_interactive'}},set(),set()),
     'deepthort_local/dual_onnx.py':({}, {'council_wait_reason'},set()),
     'deepthort_local/project_authority.py':({}, {'issue_grant','authorize_verification_sources','authorize_repair','is_source_only'},set()),

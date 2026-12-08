@@ -77,6 +77,58 @@ class DesktopPlanningHandoffTests(unittest.TestCase):
                                 for c in ui._sentinel_alignment.call_args_list[30:]))
 
 
+    def test_long_direct_source_review_recovers_then_queues_exact_first_milestone(self):
+        from deepthort_local.direct_chat_work import link_origin
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            project=root/'Intended';project.mkdir()
+            sidebar=root/'Selected';sidebar.mkdir()
+            spec=''.join(f'Feature {i+1}: Implement application behavior. '
+                         + ('Detailed acceptance and behavior. '*90)+'\n\n'
+                         for i in range(23))
+            conversations=app.ConversationStore(root/'conversations.sqlite3')
+            jobs=app.JobStore(root/'jobs.sqlite3')
+            index=app.SpecificationIndex(root/'specification_index.sqlite3')
+            hierarchy=app.HierarchicalPlanStore(root/'hierarchies.sqlite3')
+            origin=conversations.submit('origin',str(sidebar),'chat',spec.strip())
+            spec=spec.strip()+'\n\nSource only; do not run generated programs.'
+            conversations.change(origin,'responded','Separate workspace result',response='Planning')
+            ident=conversations.submit('direct',str(project),'draft_plan',spec,
+                                       independent=True,direct_source=True)
+            link_origin(conversations,origin,ident)
+            conversations.change(ident,'running','Reviewing')
+            index.index(ident,spec)
+            self.assertEqual(index.status(ident,spec)['sections'],23)
+            for i in range(23):
+                step={'path':'src/main.py' if i in (0,21) else f'src/part_{i:02d}.py',
+                      'description':f'Implement feature {i+1}'}
+                index.save_response(ident,spec,i,json.dumps({'files':[step]}),project=project)
+            writer=Mock(return_value=True)
+            ui=SimpleNamespace(conversations=conversations,jobs=jobs,specifications=index,
+                hierarchies=hierarchy,mixed_roadmaps=Mock(),tool_workflows=Mock(),
+                _project_work_is_enabled=lambda:True,_grant_project_job=writer,
+                _refresh_jobs=Mock(),_reload_chat=Mock(),_set_reply_stage=Mock(),
+                _render_reply_notice=Mock(),_log=Mock(),status=Mock(),active_conversation=ident,current_chat='origin')
+            ui.mixed_roadmaps.get.return_value=None
+            ui.tool_workflows.roadmap_members.return_value=[]
+            reviewer=Mock()
+            client=SimpleNamespace(chat=Mock(return_value=json.dumps({'files':[
+                {'path':'src/feature22.py','description':'Implement feature 22'}]})))
+            result,_=app.generate_indexed_plan(client,index,ident,'fixture',spec,project,
+                                               hierarchy=hierarchy,chat_id='direct',reviewer=reviewer)
+            with patch.object(app,'ROOT',root/'Live'),patch.object(app,'STATE',root), \
+                 patch('deepthort_local.github_self_workspace.lookup',return_value=None):
+                app.DeepThorTDesktop._conversation_reply(ui,ident,result)
+            client.chat.assert_called_once()
+            reviewer.assert_called_once()
+            job,=jobs.items(str(project))
+            self.assertEqual(job['state'],'queued')
+            self.assertEqual(jobs.items(str(sidebar)),[])
+            writer.assert_called_once_with(job['id'],source_only=True)
+            self.assertIn(f'Job #{job["id"]}',conversations.get(origin)['response'])
+            self.assertEqual(hierarchy.status(index,ident,spec)['milestones_queued'],1)
+            self.assertFalse(list(project.iterdir()))
+
     def test_short_complete_game_uses_indexed_mixed_assessment_even_before_execution_enabled(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);project=root/'project';project.mkdir()
