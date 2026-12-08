@@ -335,7 +335,7 @@ class ChatWorkspaceTests(unittest.TestCase):
             store=ConversationStore(root/'requests.sqlite3')
             failed=store.submit('origin',self.sidebar,'draft_plan',self.brief)
             store.change(failed,'failed','Previously bound to the sidebar')
-            ui=SimpleNamespace(conversations=store,current_chat='origin',status=Mock(),
+            ui=SimpleNamespace(conversations=store,current_chat='origin',status=Mock(),_project_key=lambda:self.sidebar,
                 _reload_chat=Mock(),_render_reply_notice=Mock(),_auto_start_if_installed=Mock())
             with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root):
                 Desktop._retry_conversation(ui)
@@ -351,3 +351,63 @@ class ChatWorkspaceTests(unittest.TestCase):
             no_retry.assert_called_once()
             self.assertEqual(len(reopened.thread('origin')),2)
             self.assertEqual(reopened.rerouted_failures('origin'),{failed})
+
+
+    def test_retry_from_named_destination_recovers_original_chat_once(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            store=ConversationStore(root/'requests.sqlite3')
+            destination=r'D:\Cobbl'
+            prior_folder=r'D:\New folder (7)'
+            original=(r'Make the app in d:\Cobbl, the old app is in d:\Cobble, '
+                      'use it as reference material. Make it a clean source project.\n'
+                      + 'Long original requirement.\n'*2400)
+            failed=store.submit('old-chat',prior_folder,'draft_plan',original)
+            store.change(failed,'failed','Legacy indexed plan did not queue')
+            store.submit('other','(general)','draft_plan',r'Make a separate app in D:\Other.')
+            latest=store.submit('dest-chat',destination,'chat','Ready now?')
+            store.change(latest,'responded','Reply',response='Ready')
+            ui=SimpleNamespace(conversations=store,current_chat='dest-chat',status=Mock(),
+                _project_key=lambda:destination,_reload_chat=Mock(),_render_reply_notice=Mock(),
+                _auto_start_if_installed=Mock())
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root):
+                Desktop._retry_conversation(ui)
+            saved,retry=store.thread('dest-chat')
+            self.assertEqual(saved['id'],latest)
+            self.assertEqual(retry['prompt'],original)
+            self.assertEqual(retry['project'],destination)
+            self.assertTrue(store.semantic_owner(retry))
+            self.assertEqual(retry['state'],'pending')
+            self.assertEqual(store.get(failed)['state'],'failed')
+            self.assertEqual(store.rerouted_failures('old-chat'),{failed})
+            ui.conversations=ConversationStore(store.path)
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root), \
+                 patch('desktop_app.messagebox.showinfo') as no_retry:
+                Desktop._retry_conversation(ui)
+                ui.current_chat='old-chat';ui._project_key=lambda:prior_folder
+                Desktop._retry_conversation(ui)
+            self.assertEqual(no_retry.call_count,2)
+            self.assertEqual(len(store.thread('dest-chat')),2)
+            self.assertEqual(len(store.thread('old-chat')),1)
+
+    def test_retry_never_guesses_between_other_chats_or_moves_the_wrong_request(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            store=ConversationStore(root/'requests.sqlite3')
+            ids=[]
+            for i in range(2):
+                req=store.submit(f'old-{i}',r'D:\Previous','draft_plan',self.brief)
+                store.change(req,'failed','Saved failure')
+                ids.append(req)
+            ui=SimpleNamespace(conversations=store,current_chat='target',status=Mock(),
+                _project_key=lambda:self.target)
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root), \
+                 patch('desktop_app.messagebox.showinfo') as notice:
+                Desktop._retry_conversation(ui)
+            self.assertIn('More than one',notice.call_args.args[1])
+            self.assertEqual(store.thread('target'),[])
+            with self.assertRaisesRegex(ValueError,'does not uniquely name'):
+                store.submit('target',r'D:\Elsewhere','chat',self.brief,semantic_owner=True,
+                             retry_of=ids[0],retry_install_root=ROOT)

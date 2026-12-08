@@ -313,7 +313,7 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
@@ -335,8 +335,17 @@ class ConversationStore:
                 old=db.execute("SELECT chat_id,project,prompt FROM conversation_requests "
                                "WHERE id=? AND mode='draft_plan' AND state='failed' "
                                "AND attachments='[]' AND source_job_id IS NULL",(retry_of,)).fetchone()
-                if not old or tuple(old)!=(chat_id,project,prompt):
+                if not old or old['prompt']!=prompt:
                     raise ValueError('The original failed request no longer matches this chat')
+                if (old['chat_id'],old['project'])!=(chat_id,project):
+                    from .semantic_work import matches_legacy_retry_destination
+                    if (retry_install_root is None or not matches_legacy_retry_destination(
+                            prompt,retry_install_root,old['project'],project)):
+                        raise ValueError('The saved request does not uniquely name this workspace')
+                    if db.execute("SELECT 1 FROM conversation_requests WHERE chat_id=? "
+                                  "AND state IN ('pending','running','waiting_sources') LIMIT 1",
+                                  (chat_id,)).fetchone():
+                        raise ValueError('This chat is already processing a request')
             if independent:
                 db.execute('BEGIN IMMEDIATE')
                 if db.execute('SELECT 1 FROM conversation_requests WHERE chat_id=? LIMIT 1',(chat_id,)).fetchone():
@@ -367,6 +376,20 @@ class ConversationStore:
                prompt_characters=len(prompt),attachments=len(attachments),legacy_job=source_job_id)
         if mode=='draft_plan':self.journal(n)
         return n
+
+    def legacy_folder_retry_candidates(self, exclude_chat):
+        """Read the newest unrerouted failed draft per other chat, never an approved job."""
+        with self._db() as db:
+            rows=db.execute("""SELECT c.* FROM conversation_requests c
+                WHERE c.chat_id<>? AND c.mode='draft_plan' AND c.state='failed'
+                AND c.source_job_id IS NULL AND c.attachments='[]' AND length(c.prompt)<=1000000
+                AND NOT EXISTS (SELECT 1 FROM conversation_retry_links WHERE legacy_id=c.id)
+                AND NOT EXISTS (SELECT 1 FROM direct_source_requests WHERE request_id=c.id)
+                AND NOT EXISTS (SELECT 1 FROM project_drafts WHERE request_id=c.id AND queued_job_id IS NOT NULL)
+                AND NOT EXISTS (SELECT 1 FROM conversation_requests newer
+                                WHERE newer.chat_id=c.chat_id AND newer.id>c.id AND newer.mode='draft_plan')
+                ORDER BY c.id DESC LIMIT 24""",(exclude_chat,)).fetchall()
+            return [dict(row) for row in rows]
 
     def rerouted_failures(self, chat_id):
         with self._db() as db:

@@ -87,6 +87,16 @@ def scope(raw,root,project):
         return Scope(None,(),(),not paths and project in ('(general)','',None),explicit,True,references)
     return None
 
+def matches_legacy_retry_destination(raw, root, original_project, selected):
+    """Only recover another chat's draft when the whole brief names this one workspace."""
+    destination=_path(str(selected))
+    if destination is None or destination==_path(str(original_project)):
+        return False
+    context=scope(raw,root,original_project)
+    return bool(context and context.allow_project and len(context.work_paths)==1
+                and destination==_path(context.work_paths[0]))
+
+
 def folder_reply(raw):
     """Accept a bare folder or simple instruction replying to a saved question."""
     value=re.sub(r'(?i)^\s*(?:(?:please )?use |work (?:in|under) |put it in |the folder is )','',raw.strip())
