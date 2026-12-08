@@ -469,11 +469,54 @@ class SpecificationIndex:
                         'attempts':attempts,'total':len(rows),'text':original[start:end]}
         return None
 
+    def requirement_labels(self, request_id, original):
+        from .acceptance_contracts import explicit_requirement_labels
+        from .requirements_intelligence import requirement_candidates
+        rows=self._verified_rows(request_id,original)
+        return explicit_requirement_labels(original,requirement_candidates(original,rows))
+
+    def repair_saved_verification(self, request_id, original, project, reviewer, *,
+                                  labels, fixed_steps=(), stage=None, cancelled=None):
+        """Recover prior review by retiring unsupported model metadata only."""
+        from .acceptance_contracts import retire_invalid_verification
+        fixed={step['path'].casefold():step for step in fixed_steps}
+        rows=self._verified_rows(request_id,original)
+        for ordinal in range(len(rows)):
+            if cancelled and cancelled():
+                raise PlanError('Planning stopped; reviewed sections remain saved')
+            row=rows[ordinal]
+            previous=json.loads(row[5])
+            repaired=[retire_invalid_verification(step,labels) for step in previous]
+            if repaired==previous:
+                continue
+            if any(fixed.get(old['path'].casefold())==old and old!=new
+                   for old,new in zip(previous,repaired)):
+                raise PlanError('An ordinary handoff candidate has an unsupported test claim; '
+                                'its original declaration cannot be changed silently')
+            parsed=parse_build_plan(json.dumps({'files':repaired}),project,request=original,
+                                    fragment=True)
+            if parsed!=repaired:
+                raise PlanError('A test claim could not be removed without altering the file proposal')
+            if stage:
+                stage(f'Reviewing corrected test declarations in saved section {ordinal+1}/{len(rows)}')
+            reviewer(parsed,original[row[1]:row[2]])
+            if cancelled and cancelled():
+                raise PlanError('Planning stopped; reviewed sections remain saved')
+            self.replace_owner_collision(request_id,rows,row,parsed)
+            rows=self._verified_rows(request_id,original)
+            if stage:
+                stage(f'Saved section {ordinal+1}/{len(rows)} recovered; unsupported test claims '
+                      'retired, not counted as verification')
+
     def model_prompt(self, request_id: int, original: str, *, max_chars: int=7500,
-                     inspected_evidence: str='') -> str:
+                     inspected_evidence: str='', labels=None) -> str:
         row=self.next_section(request_id,original)
         if row is None:
             raise ValueError('Every section is already reviewed')
+        verification_note=(
+            'This brief has no user-labelled requirement IDs. Omit verifies clauses; describe tests in prose. '
+            if labels is not None and not labels else
+            'Only a genuine test file may use "; verifies: REQ-N", replacing REQ-N with an exact user-written ID. ')
         context=(f'PROJECT SPECIFICATION INCREMENTAL REVIEW; section {row["ordinal"]+1}/{row["total"]}. '
           f'Original {len(original):,} characters stored exactly as supplied, SHA-256 {sha(original)[:20]}. '
           'This section is NOT the entire project. All sections must be reviewed before approval. '
@@ -486,8 +529,7 @@ class SpecificationIndex:
           'If a file has a SPECIFIED, exact dependency on another source file, you may append '
           '"; depends-on: relative/other.ext" to its description; never invent dependencies. '
           'For a genuinely independent file use "; depends-on: none". Omit if unknown. A complete exact declaration map permits dependency-ready execution rather than file-list order. '
-          'When a user requirement is explicitly labelled REQ-N and you propose a genuine test file, '
-          'append "; verifies: REQ-N"; for Python API files use "; provides: Symbol" or '
+          f'{verification_note}For Python API files use "; provides: Symbol" or '
           '"; uses: path/to/provider.py::Symbol" only when this is a real intended contract. '
           'These declarations require source inspection later and never prove acceptance. '
           'No markdown, no invented source identifiers, no claims of execution. Do not modify the original specification.\n'
@@ -512,7 +554,7 @@ class SpecificationIndex:
         return prompt + (heading+'\n'.join(refs) if refs else '')
 
     def save_response(self, request_id: int, original: str, ordinal: int, response: str,
-                      *, project: str | Path, inspected_evidence: str='', reviewer=None) -> list[dict]:
+                      *, project: str | Path, inspected_evidence: str='', reviewer=None, labels=None) -> list[dict]:
         # Model-authored data only. Invalid format increments attempts but does
         # not mark the section reviewed, and can be retried safely.
         row=self.next_section(request_id,original)
@@ -521,6 +563,9 @@ class SpecificationIndex:
         parsed=None
         try:
             parsed=parse_build_plan(response,project,request=original,fragment=True,inspected_evidence=inspected_evidence)
+            if labels is not None:
+                from .acceptance_contracts import check_section_verification
+                check_section_verification(parsed,labels)
             if reviewer:reviewer(parsed,row['text'])
         finally:
             with self._db() as db:
@@ -572,6 +617,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         if inherited and stage:
             stage(f'Recovered {inherited} already reviewed large-document sections '
                   'from exact matching local historical state; not a build approval')
+    labels=index.requirement_labels(request_id,original) if hierarchy is not None else None
     transferred=[]
     if handoff_steps or index.has_handoff(request_id):
         if hierarchy is None or not reviewer:
@@ -592,7 +638,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                     if cancelled and cancelled():raise PlanError('Planning stopped; handoff remains saved')
                 index.save_response(request_id,original,row['ordinal'],
                     json.dumps({'files':transferred},ensure_ascii=False),project=project,
-                    inspected_evidence=inspected_evidence,reviewer=review_handoff)
+                    inspected_evidence=inspected_evidence,reviewer=review_handoff,labels=labels)
                 if stage:stage(f'Indexed all {len(transferred)} ordinary candidates against the exact original section')
         else:
             # Multi-section handoffs retain their candidates durably; each
@@ -621,13 +667,17 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                   f'model call {(section_calls % max_rounds)+1}/{max_rounds} in batch '
                   f'{section_batch+1} (not a file count or total-project limit)')
         dependency_contract=desktop_rebuild and dependency_section(row['text'])
-        prompt = index.model_prompt(request_id,original,inspected_evidence=inspected_evidence)
+        # Keep space to return the actual validator error before optional
+        # evidence fills the prompt. The exact section always stays intact.
+        review_budget=7100 if labels is not None else 7500
+        prompt = index.model_prompt(request_id,original,inspected_evidence=inspected_evidence,
+                                    labels=labels,max_chars=review_budget)
         if amendments:
             from .amendment_context import attach_revision_context
-            prompt=attach_revision_context(prompt,original,amendments,row['text'],max_chars=7500)
+            prompt=attach_revision_context(prompt,original,amendments,row['text'],max_chars=review_budget)
         if prior_steps:
             from .amendment_context import attach_history
-            prompt=attach_history(prompt,project,prior_steps,row['text'],max_chars=7500)
+            prompt=attach_history(prompt,project,prior_steps,row['text'],max_chars=review_budget)
         # Bind recovery to the unmodified section, current workspace, and
         # current inspected/attached planning evidence. Resume the correction
         # strategy across restarts instead of returning to the first prompt.
@@ -704,7 +754,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             options = {}
             if reviewer:options['reviewer']=reviewer
             index.save_response(request_id,original,row['ordinal'],response,project=project,
-                                inspected_evidence=inspected_evidence,**options)
+                                inspected_evidence=inspected_evidence,labels=labels,**options)
             reviewed_this_batch+=1
         except PlanError as exc:
             failures,repeats=index.reject_section(request_id,original,row,evidence,exc,response)
@@ -733,11 +783,13 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         if not chat_id:
             raise ValueError('Hierarchical planning requires a durable chat identifier')
         if reviewer and not hierarchy.has_roadmap(request_id):
+            index.repair_saved_verification(request_id,original,project,reviewer,labels=labels,
+                                            fixed_steps=transferred,stage=stage,cancelled=cancelled)
             from .indexed_file_ownership import repair
             repair(client,index,request_id,session,original,project,reviewer,
                    inspected_evidence=inspected_evidence,stage=stage,cancelled=cancelled,
                    attempt_limit=min(5,section_attempt_limit or 5),
-                   fixed_steps=transferred)
+                   fixed_steps=transferred,labels=labels)
         if transferred:
             mapped={step['path'].casefold():step for step in index.merged_steps(request_id,original)}
             missing=[step['path'] for step in transferred if mapped.get(step['path'].casefold())!=step]

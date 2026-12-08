@@ -31,7 +31,7 @@ def _conflicts(rows, root, fixed):
 
 
 def repair(client,index,request_id,session,original,project,reviewer, *,
-           inspected_evidence='',stage=None,cancelled=None,attempt_limit=5,fixed_steps=()):
+           inspected_evidence='',stage=None,cancelled=None,attempt_limit=5,fixed_steps=(),labels=None):
     """Keep clean sections; have JANUS/Granite rewrite only colliding file steps.
 
     No repair is trusted without an independent review against the exact
@@ -88,6 +88,9 @@ def repair(client,index,request_id,session,original,project,reviewer, *,
                                          inspected_evidence=inspected_evidence)
                 if any(step['path'].casefold() in paths for step in repairs):
                     raise PlanError('Replacement reused a path already planned; propose an unowned file')
+                if labels is not None:
+                    from .acceptance_contracts import check_section_verification
+                    check_section_verification([*retained,*repairs],labels)
                 reviewer([*retained,*repairs],exact)
                 if cancelled and cancelled():
                     raise PlanError('File ownership repair stopped; reviewed sections remain saved')

@@ -53,6 +53,60 @@ def explicit_requirement_labels(original: str, candidates: list[dict]) -> dict[s
     return labels
 
 
+def verification_requirement(path: str, token: str, labels: dict[str,dict]) -> str:
+    """Validate a test claim without requiring other sections' file proposals."""
+    from .agent_plan import PlanError
+    found=_REFS.fullmatch(token)
+    key=f'REQ-{int(found.group(1))}' if found else None
+    if key not in labels:
+        raise PlanError(f'{path} claims to verify missing explicit requirement {token!r}')
+    if not _TEST_PATH.search(path):
+        raise PlanError(f'{path} declares verifies: {key}, but is not a test-file path')
+    return key
+
+
+def check_section_verification(steps: list[dict], labels: dict[str,dict]) -> None:
+    """Test claims are locally checkable even before the other sections exist."""
+    for step in steps:
+        path=step['path'].replace('\\','/')
+        for kind, raw in _REQUIRES.findall(step['description']):
+            if kind.casefold()=='verifies':
+                for token in raw.split(','):
+                    verification_requirement(path,token.strip(),labels)
+
+
+def retire_invalid_verification(step: dict, labels: dict[str,dict]) -> dict:
+    """Remove only unsupported model test claims, never original source text.
+
+    This does not invent a replacement label or test. The caller must have
+    Sentinel re-review the resulting section before saving it.
+    """
+    from .agent_plan import PlanError
+    path=step['path'].replace('\\','/')
+    def checked(match):
+        if match[1].casefold()!='verifies':
+            return match[0]
+        keep=[]
+        tokens=match[2].split(',')
+        for token in tokens:
+            try:
+                verification_requirement(path,token.strip(),labels)
+            except PlanError:
+                continue
+            keep.append(token)
+        if len(keep)==len(tokens):
+            return match[0]
+        if not keep:
+            return ''
+        return match[0][:match.start(2)-match.start()]+','.join(keep)
+    description=_REQUIRES.sub(checked,step['description'])
+    if description==step['description']:
+        return step
+    if not description.strip(' ;\n\t'):
+        raise PlanError(f'{path} has no implementation description after retiring unsupported test claims')
+    return {**step,'description':description}
+
+
 def model_contracts(steps: list[dict], labels: dict[str,dict]) -> list[dict]:
     """Parse only explicitly model-declared paths/symbols/test labels.
 
@@ -86,13 +140,7 @@ def model_contracts(steps: list[dict], labels: dict[str,dict]) -> list[dict]:
                     row['provider']=canonical
                     row['symbol']=symbol
                 elif kind=='verifies':
-                    found=_REFS.fullmatch(token)
-                    key=f'REQ-{int(found.group(1))}' if found else None
-                    if key not in labels:
-                        raise PlanError(f'{path} claims to verify missing explicit requirement {token!r}')
-                    if not _TEST_PATH.search(path):
-                        raise PlanError(f'{path} declares verifies: {key}, but is not a test-file path')
-                    row['requirement']=key
+                    row['requirement']=verification_requirement(path,token,labels)
                 declarations.append(row)
     return declarations
 
