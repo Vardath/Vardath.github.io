@@ -62,6 +62,74 @@ class RoadmapCase(unittest.TestCase):
         self.jobs.change(job,'complete','Verified: test command exited 0 (approved local check)',allowed=('running',))
         return self.hierarchy.reconcile_jobs(self.index,self.req,self.original,self.jobs)
 
+    def test_invalid_requirement_claim_retries_the_current_section_before_review(self):
+        prompt='Build a small document converter.\nREQ-2: Keep text in its original order.'
+        model=Mock(spec=["chat"])
+        model.chat.side_effect=[
+            json.dumps({'files':[{'path':'src/main.py','description':'Implement the converter; verifies: REQ-1'}]}),
+            json.dumps({'files':[{'path':'tests/test_converter.py','description':'Exercise the converter with repeated lines; verifies: REQ-2'}]})]
+        review=Mock()
+        generate_indexed_plan(model,self.index,81,'req-retry',prompt,self.project,
+            hierarchy=self.hierarchy,chat_id=self.chat,reviewer=review,
+            section_attempt_limit=5)
+        self.assertEqual(model.chat.call_count,2)
+        self.assertIn("missing explicit requirement 'REQ-1'",model.chat.call_args.args[1])
+        self.assertEqual(review.call_count,1)
+        self.assertIn('verifies: REQ-2',review.call_args.args[0][0]['description'])
+        self.assertEqual(self.index.status(81,prompt)['reviewed'],1)
+        self.assertTrue(self.hierarchy.has_roadmap(81))
+
+    def test_five_invalid_references_do_not_save_or_queue_a_section(self):
+        prompt='Build a small document converter, and include its tests.'
+        model=Mock(spec=["chat"])
+        model.chat.return_value=json.dumps({'files':[{'path':'tests/test_converter.py',
+            'description':'Exercise the converter; verifies: REQ-1'}]})
+        review=Mock()
+        with self.assertRaisesRegex(PlanError,'failed after 5 proposals.*REQ-1'):
+            generate_indexed_plan(model,self.index,82,'req-five',prompt,self.project,
+                hierarchy=self.hierarchy,chat_id=self.chat,reviewer=review,
+                section_attempt_limit=5)
+        self.assertEqual(model.chat.call_count,5)
+        self.assertEqual(self.index.status(82,prompt)['reviewed'],0)
+        review.assert_not_called()
+        self.assertFalse(self.hierarchy.has_roadmap(82))
+
+    def test_saved_review_repairs_only_bad_metadata_and_can_link_first_source_job(self):
+        plans=[[{'path':'src/main.py','description':'Implement entry point; verifies: REQ-1'}]]
+        plans += [[{'path':f'src/module{i}.py','description':f'Implement module {i} with tests'}]
+                  for i in range(1,4)]
+        self._populate(plans)
+        before=self.index._verified_rows(self.req,self.original)
+        self.assertEqual(len(before),4)
+        with self.assertRaisesRegex(PlanError,'claims to verify missing explicit requirement'):
+            self.hierarchy.prepare(self.index,self.req,self.original,self.project,chat_id=self.chat)
+        review=Mock()
+        model=Mock()
+        generate_indexed_plan(model,self.index,self.req,'req-resume',self.original,self.project,
+            hierarchy=self.hierarchy,chat_id=self.chat,reviewer=review)
+        model.chat.assert_not_called()
+        after=self.index._verified_rows(self.req,self.original)
+        self.assertEqual(before[1:],after[1:])
+        self.assertEqual(before[0][:5],after[0][:5])
+        self.assertEqual(review.call_args.args[1],self.original[before[0][1]:before[0][2]])
+        self.assertEqual(json.loads(after[0][5]),[{'path':'src/main.py','description':'Implement entry point'}])
+        self.assertEqual(self.jobs.get(self._approve_first())['state'],'queued')
+
+    def test_saved_review_is_preserved_if_sentinel_rejects_the_correction(self):
+        plans=[[{'path':'src/main.py','description':'Implement entry point; verifies: REQ-1'}]]
+        plans += [[{'path':f'src/module{i}.py','description':f'Implement module {i} with tests'}]
+                  for i in range(1,4)]
+        self._populate(plans)
+        before=self.index._verified_rows(self.req,self.original)
+        model=Mock()
+        with self.assertRaisesRegex(PlanError,'Sentinel did not accept'):
+            generate_indexed_plan(model,self.index,self.req,'req-denied',self.original,self.project,
+                hierarchy=self.hierarchy,chat_id=self.chat,
+                reviewer=Mock(side_effect=PlanError('Sentinel did not accept')))
+        self.assertEqual(before,self.index._verified_rows(self.req,self.original))
+        self.assertFalse(self.hierarchy.has_roadmap(self.req))
+        model.chat.assert_not_called()
+
     def test_split_into_bounded_stages(self):
         summary=self._roadmap(max_files=2)
         self.assertEqual(summary['milestones_total'],4)
