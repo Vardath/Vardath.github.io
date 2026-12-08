@@ -411,3 +411,70 @@ class ChatWorkspaceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'does not uniquely name'):
                 store.submit('target',r'D:\Elsewhere','chat',self.brief,semantic_owner=True,
                              retry_of=ids[0],retry_install_root=ROOT)
+
+
+    def test_fresh_send_does_not_run_diagnostics_from_a_build_requirement(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        from deepthort_local.direct_chat_work import recorded_planning
+        brief=(r'Make the following in d:\Cobbl, the old app is in d:\Cobble, use it as reference material.'
+               '\n\nBuild a Windows desktop app from scratch.\n'
+               'Add a self-diagnosis panel for Cobble and native-model diagnostic profiles.\n'
+               + 'Retain each written requirement without truncation.\n'*1600)
+        self.assertFalse(Desktop._is_local_diagnostic_request(brief))
+        self.assertTrue(Desktop._is_local_diagnostic_request('Give me a self diagnosis of DeepThorT'))
+        self.assertTrue(Desktop._is_local_diagnostic_request('Please diagnose Cobble'))
+        self.assertFalse(Desktop._is_local_diagnostic_request('Add a diagnostic button to Cobble'))
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            dest=root/'Cobbl';dest.mkdir()
+            requests=ConversationStore(root/'requests.sqlite3')
+            ui=SimpleNamespace(conversations=requests,current_chat='origin',project=root/'old-sidebar',
+                input=Mock(),events=queue.Queue(),status=Mock(),attachments=[],imported_spec_source=None,
+                active_job=None,active_conversation=None,_project_key=lambda:r'D:\Old sidebar',
+                node_ready=True,node_loading=False,installing=False,_choose_project=Mock(),
+                _clear_imported_specification=Mock(),_reload_chat=Mock(),_render_reply_notice=Mock(),
+                _diagnose=Mock(),_is_local_diagnostic_request=Desktop._is_local_diagnostic_request,
+                _project_work_is_enabled=lambda:True,_queue_view=lambda:SimpleNamespace(allowed=lambda _:True),
+                chats=SimpleNamespace(create=Mock(return_value='source-chat')),
+                project_queue=SimpleNamespace(sync=Mock()),_refresh_jobs=Mock(),_auto_start_if_installed=Mock(),
+                planner_client=SimpleNamespace(chat_as=Mock(side_effect=AssertionError('explicit scope needs no model'))))
+            ui._conversation_reply=lambda i,text,detail:requests.change(i,'responded',detail,response=text)
+            ui._queue_direct_source=lambda *a,**k:Desktop._queue_direct_source(ui,*a,**k)
+            ui.input.get.return_value=brief
+            with patch('desktop_app.ROOT',ROOT),patch('desktop_app.STATE',root), \
+                 patch('deepthort_local.direct_chat_work.prepare_project_set',
+                       return_value=([(dest,'Clean source project')],'[]')) as prep:
+                Desktop._queue_input(ui,'chat')
+                origin,=requests.thread('origin')
+                self.assertEqual(origin['prompt'],brief.strip())
+                initial,=recorded_planning(requests,ui._project_key(),'origin')
+                self.assertEqual(initial['state'],'pending')
+                self.assertTrue(requests.semantic_owner(origin))
+                requests.change(origin['id'],'running','Routing')
+                ui.active_conversation=origin['id']
+                self.assertTrue(Desktop._route_owner_work(ui,requests.get(origin['id']),lambda:False))
+                self.assertEqual(ui.events.get()[0],'conversation_stage')
+                event,*args=ui.events.get()
+                self.assertEqual(event,'semantic_work_ready')
+                Desktop._finish_semantic_work(ui,*args)
+                self.assertEqual(prep.call_args.args[0][0][0][0],r'd:\Cobbl')
+                self.assertEqual(prep.call_args.args[0][1],(ROOT,))
+            plan,=requests.thread('source-chat')
+            self.assertEqual(plan['project'],str(dest))
+            self.assertTrue(plan['prompt'].startswith(brief.strip()+'\n\n'))
+            self.assertTrue(requests.direct_source(plan))
+            self.assertIn('Queued source planning',requests.get(origin['id'])['response'])
+            self.assertEqual(recorded_planning(requests,ui._project_key(),'origin')[0]['id'],plan['id'])
+            self.assertEqual(list(dest.iterdir()),[])
+            ui._diagnose.assert_not_called()
+            ui._choose_project.assert_not_called()
+            ui.planner_client.chat_as.assert_not_called()
+
+    def test_explicit_clean_room_route_does_not_guess_or_start_a_quoted_example(self):
+        cases=(r'How would I say "Make the following in D:\NewApp and build from scratch"?',
+               r'Make the following in D:\NewApp. Build an app from scratch. Plan only for now.',
+               r'Make the following in D:\NewApp and E:\Extra. Build an app from scratch.',
+               r'Make the following in D:\Cobble. Build a desktop app from scratch.')
+        for example in cases:
+            with self.subTest(example=example):
+                self.assertIsNone(work.explicit_clean_room_order(example,work.scope(example,ROOT,'(general)')))

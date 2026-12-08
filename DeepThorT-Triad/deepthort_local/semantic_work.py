@@ -87,6 +87,39 @@ def scope(raw,root,project):
         return Scope(None,(),(),not paths and project in ('(general)','',None),explicit,True,references)
     return None
 
+def explicit_clean_room_order(raw, context):
+    """Route an unambiguous build-to-folder brief without an intent-model round trip."""
+    if not context or not context.allow_project or len(context.work_paths)!=1:
+        return None
+    # Only a top-level imperative can take this path. Mentions of an app
+    # capability elsewhere in the specification are not desktop commands.
+    lead=re.match(r'(?i)^(?:please\s+)?(?:make|build|create)\s+the following\s+in\s+',raw.strip())
+    if not lead:return None
+    beginning=raw.strip()[:1600]
+    if not re.search(r'(?i)\b(?:from scratch|clean.room|independent reconstruction)\b',beginning):
+        return None
+    if re.search(r'(?i)\b(?:do not|don.t|never)\s+(?:start work|start building|begin work|begin building)|\bplan only\b',beginning):
+        return None
+    picked=context.work_paths[0]
+    hit=PATH.match(beginning,lead.end())
+    if not hit:return None
+    exact=next(x for x in hit.groups() if x is not None)
+    if hit.group('plain') and _path(exact.rstrip('.'))!=_path(picked):
+        exact=beginning[hit.start():].splitlines()[0].split(',')[0].split(';')[0].strip()
+    if _path(exact.rstrip('.'))!=_path(picked):return None
+    if hit.group('plain') and re.match(r'\w',beginning[hit.end():]):
+        return None
+    # An explicit old installation reference does not make this a checkout
+    # or replace operation; keep it outside the writable build workspace.
+    source=context.source
+    if source and any(_path(ref)==_path(source) for ref in context.reference_paths):
+        before=beginning.split('\n',1)[0]
+        if re.search(r'(?i)\b(?:as (?:a )?reference|reference material|read.only reference)\b',before):
+            return 'project_set',(((picked,'New source project described in the original brief'),),(source,))
+        return None
+    return 'project_work',picked
+
+
 def matches_legacy_retry_destination(raw, root, original_project, selected):
     """Only recover another chat's draft when the whole brief names this one workspace."""
     destination=_path(str(selected))

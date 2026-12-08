@@ -5863,10 +5863,16 @@ class DeepThorTDesktop(tk.Tk):
 
     def _route_owner_work(self,request,cancelled):
         if not self.conversations.semantic_owner(request):return False
-        from deepthort_local.semantic_work import scope,interpret
+        from deepthort_local.semantic_work import scope,interpret,explicit_clean_room_order
         context=scope(request['prompt'],ROOT,request['project'])
         if context is None:return False
         ident=request['id']
+        explicit=explicit_clean_room_order(request['prompt'],context)
+        if explicit:
+            if not cancelled():
+                self.events.put(('conversation_stage',ident,'Starting source planning for the folder named in your brief'))
+                self.events.put(('semantic_work_ready',ident,*explicit))
+            return True
         self.events.put(('conversation_stage',ident,'JANUS is identifying the requested work and workspace'))
         try:
             def ask(packet):
@@ -11241,11 +11247,16 @@ class DeepThorTDesktop(tk.Tk):
 
     @staticmethod
     def _is_local_diagnostic_request(text):
-        # Explicit app-health phrases only; general questions still go to the model.
-        text=text.casefold().strip()
-        return bool(re.search(r'\bself[- ]?diagnos(?:is|e|tic|tics)\b',text)
-            or (re.search(r'\bdiagnos(?:e|is|tic|tics)\b',text)
-                and re.search(r'\b(?:cobble|deepthortriad|deepthort|yourself|the app|the ai|this app|the model)\b',text)))
+        # A command must be the entire user turn, not a feature heading
+        # or a word buried inside a pasted development specification.
+        text=text.strip().casefold()
+        if len(text)>240 or '\n' in text or '\r' in text:return False
+        target=r'(?:cobble|deepthortriad|deepthort|yourself|the app|the ai|ai|this app|the model)'
+        prefix=r'(?:(?:please|can you|could you|would you)\s+)*'
+        command=(r'(?:diagnose\s+'+target+r'|self[- ]diagnose|'
+                 r'(?:(?:give me|show me|run|perform)\s+(?:a\s+)?)?'
+                 r'self[- ]diagnos(?:is|tic|tics)(?:\s+(?:of|for|on)\s+'+target+r')?)')
+        return bool(re.fullmatch(prefix+command+r'\s*[.!?]?',text))
 
     def _set_connection_status(self, message):
         # Health updates must not replace an active reply notification.

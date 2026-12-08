@@ -833,7 +833,7 @@ DIRECT_CHAT_EDITS={
        '_install_ai','_stop_ai','_quit','_selected_job','_job_selected','_read_task_overview',
        '_selected_task','_command_tab_changed','_refresh_command_centre','_open_command_job',
        '_visible_active_workspace_job','_folder_question','_invoke_chat_action','_retry_conversation',
-       '_conversation_error'}},set(),set()),
+       '_conversation_error','_is_local_diagnostic_request'}},set(),set()),
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
     'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),
