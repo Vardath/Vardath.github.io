@@ -71,9 +71,11 @@ class RoadmapCase(unittest.TestCase):
         review=Mock()
         generate_indexed_plan(model,self.index,81,'req-retry',prompt,self.project,
             hierarchy=self.hierarchy,chat_id=self.chat,reviewer=review,
+            inspected_evidence='\n'.join(f'evidence {i}: '+('x'*60) for i in range(150)),
             section_attempt_limit=5)
         self.assertEqual(model.chat.call_count,2)
         self.assertIn("missing explicit requirement 'REQ-1'",model.chat.call_args.args[1])
+        self.assertLessEqual(len(model.chat.call_args.args[1]),7500)
         self.assertEqual(review.call_count,1)
         self.assertIn('verifies: REQ-2',review.call_args.args[0][0]['description'])
         self.assertEqual(self.index.status(81,prompt)['reviewed'],1)

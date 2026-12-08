@@ -516,7 +516,7 @@ class SpecificationIndex:
         verification_note=(
             'This brief has no user-labelled requirement IDs. Omit verifies clauses; describe tests in prose. '
             if labels is not None and not labels else
-            'Only a genuine test file may use "; verifies: " followed by an exact user-written requirement ID. ')
+            'Only a genuine test file may use "; verifies: REQ-N", replacing REQ-N with an exact user-written ID. ')
         context=(f'PROJECT SPECIFICATION INCREMENTAL REVIEW; section {row["ordinal"]+1}/{row["total"]}. '
           f'Original {len(original):,} characters stored exactly as supplied, SHA-256 {sha(original)[:20]}. '
           'This section is NOT the entire project. All sections must be reviewed before approval. '
@@ -667,13 +667,17 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
                   f'model call {(section_calls % max_rounds)+1}/{max_rounds} in batch '
                   f'{section_batch+1} (not a file count or total-project limit)')
         dependency_contract=desktop_rebuild and dependency_section(row['text'])
-        prompt = index.model_prompt(request_id,original,inspected_evidence=inspected_evidence,labels=labels)
+        # Keep space to return the actual validator error before optional
+        # evidence fills the prompt. The exact section always stays intact.
+        review_budget=7100 if labels is not None else 7500
+        prompt = index.model_prompt(request_id,original,inspected_evidence=inspected_evidence,
+                                    labels=labels,max_chars=review_budget)
         if amendments:
             from .amendment_context import attach_revision_context
-            prompt=attach_revision_context(prompt,original,amendments,row['text'],max_chars=7500)
+            prompt=attach_revision_context(prompt,original,amendments,row['text'],max_chars=review_budget)
         if prior_steps:
             from .amendment_context import attach_history
-            prompt=attach_history(prompt,project,prior_steps,row['text'],max_chars=7500)
+            prompt=attach_history(prompt,project,prior_steps,row['text'],max_chars=review_budget)
         # Bind recovery to the unmodified section, current workspace, and
         # current inspected/attached planning evidence. Resume the correction
         # strategy across restarts instead of returning to the first prompt.
