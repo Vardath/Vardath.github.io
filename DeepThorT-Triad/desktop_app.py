@@ -4674,7 +4674,8 @@ class DeepThorTDesktop(tk.Tk):
 
     def _retry_conversation(self):
         rows=self.conversations.thread(self.current_chat)
-        failed=next((r for r in reversed(rows) if r['state']=='failed'),None)
+        rerouted=self.conversations.rerouted_failures(self.current_chat)
+        failed=next((r for r in reversed(rows) if r['state']=='failed' and r['id'] not in rerouted),None)
         if not failed:
             messagebox.showinfo('Nothing to retry','There is no failed conversation request in this chat.');return
         if failed['mode']=='draft_plan' and not self.conversations.direct_source(failed):
@@ -4687,7 +4688,8 @@ class DeepThorTDesktop(tk.Tk):
                 if previous and previous['state'] in ('pending','running'):
                     self.status.set('A retry is already in progress for this chat.')
                     return
-                ident=self.conversations.submit(failed['chat_id'],failed['project'],'chat',failed['prompt'],semantic_owner=True)
+                ident=self.conversations.submit(failed['chat_id'],failed['project'],'chat',failed['prompt'],
+                                                semantic_owner=True,retry_of=failed['id'])
                 self.conversations.change(ident,'pending','Retry from the original brief; checking its work folder.',
                                           allowed=('pending',))
                 self.reply_outcome=None
@@ -5968,7 +5970,21 @@ class DeepThorTDesktop(tk.Tk):
                     outcome=(f'ROADMAP READY — {verified["milestones_total"]} milestones, '
                              f'{verified["sections_reviewed"]} exact sections traced. '
                              'Review and approve the FIRST milestone individually. No job was queued.')
-                    self._log(f'Hierarchical roadmap request #{ident} prepared; no jobs queued.')
+                    if self.conversations.direct_source(req) and not DeepThorTDesktop._registered_rebuild(self,req):
+                        try:
+                            jobid=DeepThorTDesktop._start_direct_source_milestone(self,req,verified)
+                        except (ValueError,OSError,__import__('sqlite3').Error) as error:
+                            outcome=f'Roadmap ready, but automatic source work is blocked: {error}'
+                        else:
+                            outcome=(f'CHAT WORK QUEUED — first source milestone job #{jobid}. '
+                                     'Later milestones still require verification.')
+                            from deepthort_local.direct_chat_work import publish_origin_job
+                            try:
+                                if publish_origin_job(self.conversations,req,jobid):self._reload_chat()
+                            except (ValueError,OSError,__import__('sqlite3').Error) as error:
+                                self._log('Origin chat link unavailable: '+str(error)[:160])
+                        self.conversations.change(ident,'responded',outcome,response=answer,allowed=('responded',))
+                    self._log(f'Hierarchical roadmap request #{ident}: {outcome}')
                 else:
                     validated=parse_build_plan(answer,Path(req['project']),request=req['prompt'])
                     draft_id=self.conversations.save_draft(ident,validated)
@@ -6015,6 +6031,47 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.github_self_workspace import lookup
         try:return lookup(ROOT,STATE,request['project'],optional=True) is not None
         except (OSError,ValueError,KeyError,TypeError):return False
+
+    def _start_direct_source_milestone(self,req,verified):
+        """Honor existing direct source consent, never upgrade it to test/tool execution."""
+        from deepthort_local.direct_chat_work import preflight
+        from deepthort_local.roadmap_runs import manifest
+        from deepthort_local.roadmap_tool_bridge import gate
+        if (not self._project_work_is_enabled() or not self.conversations.direct_source(req)
+                or DeepThorTDesktop._registered_rebuild(self,req)):
+            raise PlanError('The original direct source grant is not active for this workspace')
+        if verified['next_approvable']!=1:
+            raise PlanError('The first milestone is not available; inspect Work queue')
+        code_sha=manifest(self.hierarchies,self.specifications,req)['manifest_sha256']
+        mixed=self.mixed_roadmaps.get(req['id'],code_sha)
+        if mixed:
+            from deepthort_local.mixed_roadmap import pending_task
+            task=pending_task(mixed,self.tool_workflows,1,creative=self.project_midi)
+            if task:
+                raise PlanError(f"Required artifact {task['output']} must precede source work")
+        blocked=gate(self.tool_workflows,req['id'],code_sha,1)
+        if blocked:raise PlanError(blocked)
+        milestone=self.hierarchies.milestone(self.specifications,req['id'],req['prompt'],1)
+        preflight(req['project'],milestone['steps'])
+        key=milestone['approval_key']
+        if self.jobs.by_approval_key(key):
+            raise PlanError('A first-milestone dispatch already exists; inspect Work queue')
+        jobid=self.jobs.submit_approved_milestone_build(milestone['project'],milestone['chat_id'],
+            milestone['scope_prompt'],milestone['steps'],key,master_prompt=req['prompt'],
+            master_steps=milestone['master_steps'])
+        try:
+            if not self._grant_project_job(jobid,source_only=True):
+                raise PlanError('Could not bind the first milestone to the original source scope')
+            self.hierarchies.link_job(self.specifications,req['id'],req['prompt'],1,jobid)
+        except Exception:
+            try:revoke_grant(STATE/'project-grants',jobid)
+            finally:self.jobs.change(jobid,'needs_input','Milestone blocked before any source write',
+                                     allowed=('queued',))
+            raise
+        record(STATE,'desktop','direct_chat_execution_queued',request_id=req['id'],job_id=jobid,
+               source_only=True,milestone=1)
+        self._refresh_jobs()
+        return jobid
 
     def _commit_direct_source(self,req,draft_id,steps):
         from deepthort_local.direct_chat_work import preflight

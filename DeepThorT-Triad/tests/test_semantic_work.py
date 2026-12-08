@@ -343,3 +343,11 @@ class ChatWorkspaceTests(unittest.TestCase):
             self.assertEqual(first['state'],'failed')
             self.assertTrue(store.semantic_owner(retry))
             self.assertEqual(retry['prompt'],self.brief)
+            store.change(retry['id'],'responded','Routed to the correct project once')
+            reopened=ConversationStore(store.path)
+            ui.conversations=reopened
+            with patch('desktop_app.messagebox.showinfo') as no_retry:
+                Desktop._retry_conversation(ui)
+            no_retry.assert_called_once()
+            self.assertEqual(len(reopened.thread('origin')),2)
+            self.assertEqual(reopened.rerouted_failures('origin'),{failed})

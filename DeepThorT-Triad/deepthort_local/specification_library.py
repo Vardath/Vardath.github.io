@@ -122,6 +122,11 @@ class SpecificationIndex:
                   checks_opened INTEGER NOT NULL, total_files INTEGER NOT NULL,
                   accepted INTEGER NOT NULL, made_progress INTEGER NOT NULL,
                   PRIMARY KEY(request_id,serial));
+                CREATE TABLE IF NOT EXISTS specification_owner_attempts (
+                  request_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+                  section_sha256 TEXT NOT NULL, project TEXT NOT NULL,
+                  attempts INTEGER NOT NULL,
+                  PRIMARY KEY(request_id,ordinal,section_sha256,project));
                 CREATE TABLE IF NOT EXISTS retired_section_proposals (
                   request_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
                   section_sha256 TEXT NOT NULL, steps_json TEXT NOT NULL,
@@ -407,6 +412,33 @@ class SpecificationIndex:
                 raise ValueError('Section changed during model correction; retry with current state')
         return True
 
+    def reserve_owner_attempt(self, request_id, row, project, limit):
+        """Count interrupted attempts too; Retry does not reset a bad proposal loop."""
+        key=(request_id,row[0],row[3],str(Path(project).resolve()))
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            old=db.execute('SELECT attempts FROM specification_owner_attempts '
+                           'WHERE request_id=? AND ordinal=? AND section_sha256=? AND project=?',
+                           key).fetchone()
+            attempt=(old[0] if old else 0)+1
+            if attempt>limit:return None
+            db.execute('INSERT OR REPLACE INTO specification_owner_attempts VALUES (?,?,?,?,?)',
+                       (*key,attempt))
+        return attempt
+
+    def replace_owner_collision(self, request_id, rows, row, steps):
+        """Replace only the independently checked revision and keep the prior proposal."""
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current=db.execute('SELECT ordinal,section_sha256,steps_json FROM specification_sections '
+                               'WHERE request_id=? ORDER BY ordinal',(request_id,)).fetchall()
+            if current!=[(r[0],r[3],r[5]) for r in rows]:
+                raise PlanError('Indexed proposals changed during ownership review; retry with the saved state')
+            db.execute('INSERT OR IGNORE INTO retired_section_proposals VALUES (?,?,?,?)',
+                       (request_id,row[0],row[3],row[5]))
+            db.execute('UPDATE specification_sections SET steps_json=? WHERE request_id=? AND ordinal=?',
+                       (json.dumps(steps,ensure_ascii=False),request_id,row[0]))
+
     def section_recovery(self, request_id, original, row, evidence):
         """Read only recovery associated with the exact current unreviewed section."""
         current=self.next_section(request_id,original)
@@ -446,6 +478,7 @@ class SpecificationIndex:
           f'Original {len(original):,} characters stored exactly as supplied, SHA-256 {sha(original)[:20]}. '
           'This section is NOT the entire project. All sections must be reviewed before approval. '
           'Propose 1 or 2 concrete source files relevant to ONLY the supplied section. '
+          'Use feature-specific module paths; do not repeat the global entry point for unrelated features. '
           'Return ONE JSON object, with both files in the SAME array if needed: '
           '{"files":[{"path":"relative/path.ext","description":"what this file implements"}]}. '
           'Every path is relative to the destination project. Do not include a drive letter, '
@@ -693,19 +726,25 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         raise PlanError(f'Large specification stored without truncation: {progress["reviewed"]}/{progress["sections"]} '
                         f'sections reviewed; {progress["pending"]} still require model inspection. '
                         'No complete plan or executable work approved. Retry to continue saved progress.')
-    if transferred:
-        mapped={step['path'].casefold():step for step in index.merged_steps(request_id,original)}
-        missing=[step['path'] for step in transferred if mapped.get(step['path'].casefold())!=step]
-        if missing:
-            raise PlanError(f'Indexed handoff retains {len(missing)} unresolved ordinary candidate(s); '
-                            'exact section reconciliation is required before milestone approval. '
-                            'No candidate was silently discarded.')
     # The indexed source is now a master specification, not a file-stage plan.
     # A hierarchy must be explicitly reviewed and approved one milestone at a
     # time; never bypass the old 24-stage queue by submitting one giant job.
     if hierarchy is not None:
         if not chat_id:
             raise ValueError('Hierarchical planning requires a durable chat identifier')
+        if reviewer and not hierarchy.has_roadmap(request_id):
+            from .indexed_file_ownership import repair
+            repair(client,index,request_id,session,original,project,reviewer,
+                   inspected_evidence=inspected_evidence,stage=stage,cancelled=cancelled,
+                   attempt_limit=min(5,section_attempt_limit or 5),
+                   fixed_steps=transferred)
+        if transferred:
+            mapped={step['path'].casefold():step for step in index.merged_steps(request_id,original)}
+            missing=[step['path'] for step in transferred if mapped.get(step['path'].casefold())!=step]
+            if missing:
+                raise PlanError(f'Indexed handoff retains {len(missing)} unresolved ordinary candidate(s); '
+                                'exact section reconciliation is required before milestone approval. '
+                                'No candidate was silently discarded.')
         try:
             summary=hierarchy.prepare(index,request_id,original,project,chat_id=chat_id)
         except PlanError as exc:

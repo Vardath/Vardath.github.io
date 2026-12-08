@@ -176,6 +176,62 @@ class RoadmapCase(unittest.TestCase):
         with self.assertRaisesRegex(PlanError,'Conflicting'):
             self.hierarchy.prepare(self.index,self.req,self.original,self.project,chat_id=self.chat)
 
+    def test_completed_review_repairs_overlapping_entrypoint_without_restarting(self):
+        from deepthort_local.specification_library import generate_indexed_plan
+        self._populate([
+            [{'path':'src/main.py','description':'Start the application and assemble its services'}],
+            [{'path':'src/main.py','description':'Manage conversation persistence'},
+             {'path':'src/errors.py','description':'Provide the error domain'}],
+            [{'path':'src/settings.py','description':'Implement preference changes'}],
+            [{'path':'src/commands.py','description':'Implement command dispatch'}],
+        ])
+        old=self.index._verified_rows(self.req,self.original)
+        calls=[]
+        revised={'path':'src/conversations.py','description':'Manage conversation persistence'}
+        def generate(session,prompt,*,max_tokens):
+            calls.append(prompt)
+            return json.dumps({'files':[revised]})
+        from types import SimpleNamespace
+        reviewed=[]
+        output,_=generate_indexed_plan(SimpleNamespace(chat=generate),
+            self.index,self.req,'fixture',self.original,self.project,
+            hierarchy=self.hierarchy,chat_id=self.chat,
+            reviewer=lambda files,exact:reviewed.append((files,exact)))
+        saved=self.index._verified_rows(self.req,self.original)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(saved[0],old[0])
+        self.assertEqual(saved[2:],old[2:])
+        self.assertIn('Manage conversation persistence',calls[0])
+        self.assertEqual(reviewed[0][1],self.original[old[1][1]:old[1][2]])
+        self.assertEqual(reviewed[0][0][-1],revised)
+        self.assertEqual(json.loads(output)['hierarchy_ready']['sections_reviewed'],4)
+        self.assertEqual({r['path'] for r in self.hierarchy.coverage(self.index,self.req,self.original)},
+                        {'src/main.py','src/conversations.py','src/errors.py','src/settings.py','src/commands.py'})
+        first=self._approve_first()
+        self.assertEqual(self.jobs.get(first)['state'],'queued')
+
+    def test_ownership_repair_keeps_prior_reviews_after_rejections_and_restart(self):
+        from deepthort_local.specification_library import generate_indexed_plan
+        from types import SimpleNamespace
+        self._populate([[{'path':'src/main.py','description':f'Different duties in component {i}'}]
+                        for i in range(4)])
+        old=self.index._verified_rows(self.req,self.original)
+        calls=[]
+        def generate(*args,**kwargs):
+            calls.append(args)
+            return json.dumps({'files':[{'path':'src/other.py','description':'Unknown component'}]})
+        def deny(steps,exact):
+            raise PlanError('Sentinel rejected changed requirements')
+        for _ in range(2):
+            reopened=SpecificationIndex(self.index.path)
+            with self.assertRaisesRegex(PlanError,'ownership repair exhausted'):
+                generate_indexed_plan(SimpleNamespace(chat=generate),reopened,self.req,
+                    'fixture',self.original,self.project,hierarchy=self.hierarchy,chat_id=self.chat,
+                    reviewer=deny,section_attempt_limit=2)
+            self.assertEqual(reopened._verified_rows(self.req,self.original),old)
+            self.assertFalse(self.hierarchy.has_roadmap(self.req))
+        self.assertEqual(len(calls),2)
+
     def test_shared_file_with_too_many_requirements_blocks_approval(self):
         same={'path':'src/common.py','description':'Provide shared implementation for every requirement'}
         self._populate([[same] for _ in range(4)])
