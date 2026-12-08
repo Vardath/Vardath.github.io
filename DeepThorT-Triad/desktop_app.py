@@ -4677,7 +4677,33 @@ class DeepThorTDesktop(tk.Tk):
         rerouted=self.conversations.rerouted_failures(self.current_chat)
         failed=next((r for r in reversed(rows) if r['state']=='failed' and r['id'] not in rerouted),None)
         if not failed:
-            messagebox.showinfo('Nothing to retry','There is no failed conversation request in this chat.');return
+            from deepthort_local.semantic_work import matches_legacy_retry_destination
+            project=self._project_key()
+            candidates=[] if not self.current_chat or project=='(general)' else [
+                row for row in self.conversations.legacy_folder_retry_candidates(self.current_chat)
+                if matches_legacy_retry_destination(row['prompt'],ROOT,row['project'],project)]
+            if len(candidates)==1:
+                saved=candidates[0]
+                try:
+                    ident=self.conversations.submit(self.current_chat,project,'chat',saved['prompt'],
+                        semantic_owner=True,retry_of=saved['id'],retry_install_root=ROOT)
+                except (OSError,ValueError,__import__('sqlite3').Error) as error:
+                    self.status.set('Could not retry the saved build: '+str(error))
+                    record(STATE,'desktop','conversation_retry_not_admitted',reason=type(error).__name__)
+                    return
+                self.conversations.change(ident,'pending','Recovered saved brief into the requested workspace.',
+                                          allowed=('pending',))
+                record(STATE,'desktop','conversation_retry_admitted',legacy_id=saved['id'],request_id=ident,
+                       via='named_destination')
+                self.reply_outcome=None
+                self._reload_chat();self._render_reply_notice();self._auto_start_if_installed()
+                return
+            record(STATE,'desktop','conversation_retry_not_admitted',
+                   reason='ambiguous_saved_drafts' if candidates else 'no_matching_failed_turn')
+            detail=('More than one failed brief names this folder. Open the chat with the brief you want to retry.'
+                    if candidates else 'No failed reply was found in this chat or targeting the current project. '
+                    'Open the conversation that contains the failed request and retry there.')
+            messagebox.showinfo('Nothing to retry',detail,parent=self);return
         if failed['mode']=='draft_plan' and not self.conversations.direct_source(failed):
             from deepthort_local.semantic_work import scope
             scoped=scope(failed['prompt'],ROOT,failed['project'])
@@ -4692,6 +4718,8 @@ class DeepThorTDesktop(tk.Tk):
                                                 semantic_owner=True,retry_of=failed['id'])
                 self.conversations.change(ident,'pending','Retry from the original brief; checking its work folder.',
                                           allowed=('pending',))
+                record(STATE,'desktop','conversation_retry_admitted',legacy_id=failed['id'],request_id=ident,
+                       via='original_chat')
                 self.reply_outcome=None
                 self._reload_chat();self._render_reply_notice();self._auto_start_if_installed()
                 return
@@ -5835,10 +5863,16 @@ class DeepThorTDesktop(tk.Tk):
 
     def _route_owner_work(self,request,cancelled):
         if not self.conversations.semantic_owner(request):return False
-        from deepthort_local.semantic_work import scope,interpret
+        from deepthort_local.semantic_work import scope,interpret,explicit_clean_room_order
         context=scope(request['prompt'],ROOT,request['project'])
         if context is None:return False
         ident=request['id']
+        explicit=explicit_clean_room_order(request['prompt'],context)
+        if explicit:
+            if not cancelled():
+                self.events.put(('conversation_stage',ident,'Starting source planning for the folder named in your brief'))
+                self.events.put(('semantic_work_ready',ident,*explicit))
+            return True
         self.events.put(('conversation_stage',ident,'JANUS is identifying the requested work and workspace'))
         try:
             def ask(packet):
@@ -11213,11 +11247,16 @@ class DeepThorTDesktop(tk.Tk):
 
     @staticmethod
     def _is_local_diagnostic_request(text):
-        # Explicit app-health phrases only; general questions still go to the model.
-        text=text.casefold().strip()
-        return bool(re.search(r'\bself[- ]?diagnos(?:is|e|tic|tics)\b',text)
-            or (re.search(r'\bdiagnos(?:e|is|tic|tics)\b',text)
-                and re.search(r'\b(?:cobble|deepthortriad|deepthort|yourself|the app|the ai|this app|the model)\b',text)))
+        # A command must be the entire user turn, not a feature heading
+        # or a word buried inside a pasted development specification.
+        text=text.strip().casefold()
+        if len(text)>240 or '\n' in text or '\r' in text:return False
+        target=r'(?:cobble|deepthortriad|deepthort|yourself|the app|the ai|ai|this app|the model)'
+        prefix=r'(?:(?:please|can you|could you|would you)\s+)*'
+        command=(r'(?:diagnose\s+'+target+r'|self[- ]diagnose|'
+                 r'(?:(?:give me|show me|run|perform)\s+(?:a\s+)?)?'
+                 r'self[- ]diagnos(?:is|tic|tics)(?:\s+(?:of|for|on)\s+'+target+r')?)')
+        return bool(re.fullmatch(prefix+command+r'\s*[.!?]?',text))
 
     def _set_connection_status(self, message):
         # Health updates must not replace an active reply notification.
