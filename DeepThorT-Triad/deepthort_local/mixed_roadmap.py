@@ -15,6 +15,26 @@ from .structured_source import strict_json
 from .roadmap_runs import manifest as code_manifest
 
 MAX_TASKS=80
+MAX_SECTION_PROPOSALS=5
+
+
+class ArtifactPlanExhausted(ValueError):
+    """JANUS could not produce an accepted exact-section artifact plan."""
+
+
+def _check_candidate(proposed, previous):
+    """Reject the conflicting proposal before it can become a checkpoint."""
+    merged=dict(previous)
+    for task in proposed:
+        key=task['output'].casefold()
+        old=merged.get(key)
+        if old and any(old.get(k)!=task.get(k) for k in (
+                'after','goal','output','acceptance','imports','prepare_after')):
+            raise ValueError(f'Artifact {task["output"]} already has a different accepted obligation from '
+                             f'section {old["section"]}. Keep its boundary and contract or propose a distinct output.')
+        merged[key]=old or task
+    if len(merged)>MAX_TASKS:raise ValueError('Artifact obligation count exceeds bound')
+
 
 def parse_tasks(answer,roadmap,section):
     data=strict_json(answer.strip())
@@ -61,6 +81,10 @@ class MixedRoadmaps:
               request_id INTEGER NOT NULL, code_sha TEXT NOT NULL, ordinal INTEGER NOT NULL,
               section_sha TEXT NOT NULL, tasks TEXT NOT NULL,
               PRIMARY KEY(request_id,code_sha,ordinal));
+            CREATE TABLE IF NOT EXISTS mixed_section_rejections(
+              request_id INTEGER NOT NULL, code_sha TEXT NOT NULL, ordinal INTEGER NOT NULL,
+              section_sha TEXT NOT NULL, failures INTEGER NOT NULL, reason TEXT NOT NULL,
+              PRIMARY KEY(request_id,code_sha,ordinal,section_sha));
             CREATE TABLE IF NOT EXISTS mixed_plans(
               request_id INTEGER PRIMARY KEY, code_sha TEXT NOT NULL, body TEXT NOT NULL, sha TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS mixed_requests(
@@ -77,6 +101,18 @@ class MixedRoadmaps:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('INSERT OR IGNORE INTO mixed_sections VALUES(?,?,?,?,?)',
                        (request_id,code_sha,ordinal,section_sha,json.dumps(tasks,ensure_ascii=False)))
+    def rejection(self, key):
+        with closing(sqlite3.connect(self.path)) as db:
+            return db.execute('SELECT failures,reason FROM mixed_section_rejections WHERE '
+                              'request_id=? AND code_sha=? AND ordinal=? AND section_sha=?',
+                              key).fetchone() or (0,'')
+
+    def reject(self,key,reason):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('''INSERT INTO mixed_section_rejections VALUES(?,?,?,?,1,?)
+                ON CONFLICT(request_id,code_sha,ordinal,section_sha)
+                DO UPDATE SET failures=failures+1, reason=excluded.reason''',(*key,reason[:460]))
+
     def save(self,body):
         identity=digest(body)
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -111,6 +147,7 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
     from .production_intent import requires_mixed_roadmap
     complete_project=requires_mixed_roadmap(request['prompt'])
     tasks={}
+    previous={}
     for ordinal,start,end,section_sha,_,plan_json in rows:
         if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
         prior=store.section(ident,code_sha,ordinal,section_sha)
@@ -146,28 +183,49 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                     f'Related code milestones and paths: {json.dumps(schedule,ensure_ascii=False)}\n'
                     f'EXACT USER SECTION {ordinal+1}:\n{exact}')
             if len(prompt)>7000:raise ValueError('Artifact assessment context exceeds model bound')
-            feedback=''
-            for attempt in range(2):
+            key=(ident,code_sha,ordinal,section_sha)
+            failures,feedback=store.rejection(key)
+            while failures<MAX_SECTION_PROPOSALS:
                 if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
-                query=prompt+('\nCorrect rejected assessment: '+feedback[:300] if feedback else '')
+                query=prompt
+                if feedback:
+                    query+='\nREJECTED PROPOSAL FEEDBACK (correction only; user scope unchanged): '+feedback
+                # A transport failure propagates without charging a proposal.
+                answer=council._run(client,role=f'JANUS_ARTIFACTS_{failures}',session=f'mixed-{ident}',
+                    evidence_sha=digest([code_sha,section_sha,query]),prompt=query,stage=stage)
                 try:
-                    answer=council._run(client,role=f'JANUS_ARTIFACTS_{attempt}',session=f'mixed-{ident}',
-                        evidence_sha=digest([code_sha,section_sha,query]),prompt=query,stage=stage)
                     proposed=parse_tasks(answer,roadmap,ordinal+1)
-                    review(exact,proposed,ordinal+1)
-                    if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
-                    store.save_section(ident,code_sha,ordinal,section_sha,proposed)
-                    prior=proposed
-                    break
-                except ValueError as exc:feedback=str(exc)
-            if prior is None:raise ValueError('Artifact assessment needs correction: '+feedback[:350])
+                    _check_candidate(proposed,previous)
+                except ValueError as exc:
+                    feedback='Artifact proposal validation: '+str(exc)
+                else:
+                    try:
+                        review(exact,proposed,ordinal+1)
+                    except ValueError as exc:
+                        feedback='Sentinel review: '+str(exc)
+                    else:
+                        if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
+                        store.save_section(*key,proposed)
+                        prior=proposed
+                        break
+                if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
+                store.reject(key,feedback)
+                failures,feedback=store.rejection(key)
+                if stage:stage(f'Artifact plan section {ordinal+1}/{len(rows)}: '
+                               f'proposal {failures}/{MAX_SECTION_PROPOSALS} rejected. '+feedback[:240])
+            if prior is None:
+                raise ArtifactPlanExhausted(
+                    f'Artifact plan section {ordinal+1}/{len(rows)} failed after {MAX_SECTION_PROPOSALS} proposals. '
+                    f'Last reason: {feedback}. Earlier accepted sections are kept; no build was queued.')
+        _check_candidate(prior,previous)
+        for task in prior:previous.setdefault(task['output'].casefold(),task)
         for task in prior:
             key=task['output'].casefold()
             if key in tasks:
                 old=tasks[key]
                 if any(old.get(k)!=task.get(k) for k in ('after','goal','output','acceptance','imports','prepare_after')):
                     raise ValueError('Conflicting artifact requirements; reconcile the roadmap')
-                old['sections'].append(task['section'])
+                if task['section'] not in old['sections']:old['sections'].append(task['section'])
             else:tasks[key]={k:v for k,v in task.items() if k!='section'}|{'sections':[task['section']]}
             if len(tasks)>MAX_TASKS:raise ValueError('Artifact obligation count exceeds bound')
     ordered=sorted(tasks.values(),key=lambda x:(x['after'],x['output']))

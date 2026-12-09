@@ -413,6 +413,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
     stagnant_on_focus = 0
     malformed_streak = 0
     no_progress_streak = 0
+    sentinel_rejections = 0
     from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
     for round_no in range(1, max_rounds + 1):
         if cancelled is not None and cancelled():
@@ -424,6 +425,7 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
         # Only objective validator progress resets the stall counter, not a
         # newly worded reply or a file count that closes no requirements.
         alternate = (no_progress_streak >= 2 and no_progress_streak % 4 in (2, 3)
+                     and not (failures and failures[-1].startswith('Sentinel '))
                      and callable(getattr(type(client), 'chat_as', None)))
         if stage:
             stage(f'Local model planning — pass {round_no}/{max_rounds}; '
@@ -542,6 +544,10 @@ def generate_model_plan(client, session: str, request: str, project: str | Path,
             invalid_format_answers.add(answer.strip())
         malformed_streak = malformed_streak + 1 if malformed else 0
         failures.append(finding)
+        if finding.startswith('Sentinel '):
+            sentinel_rejections+=1
+            if sentinel_rejections>=5:
+                raise PlanAttemptsExhausted(5,finding)
         gaps = remaining_plan_gaps(list(all_steps.values()), request)
         no_progress_streak = 0 if gaps_before - set(gaps) else no_progress_streak + 1
         # Only counts and bounded criteria go into diagnostics, never the

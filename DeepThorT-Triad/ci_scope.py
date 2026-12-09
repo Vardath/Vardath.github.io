@@ -599,7 +599,7 @@ def desktop_chat_only(base,head):
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
 PRODUCTION_PATHS={ROOT+'deepthort_local/production_intent.py',ROOT+'deepthort_local/mixed_roadmap.py'}
-PRODUCTION_TESTS=DESKTOP_PLANNING_TESTS|frozenset({
+PRODUCTION_TESTS=DESKTOP_PLANNING_TESTS|frozenset({'test_sentinel_revision_loop.py',
     'test_production_intent.py','test_mixed_roadmap_v61.py','test_roadmap_runs_v61.py',
     'test_roadmap_tool_bridge_v61.py','test_roadmap_import_gate_v61.py','test_conversation_workflow.py'})
 

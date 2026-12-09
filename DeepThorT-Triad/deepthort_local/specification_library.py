@@ -691,7 +691,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         dependency_contract=desktop_rebuild and dependency_section(row['text'])
         # Keep space to return the actual validator error before optional
         # evidence fills the prompt. The exact section always stays intact.
-        review_budget=7100 if labels is not None else 7500
+        review_budget=7100
         prompt = index.model_prompt(request_id,original,inspected_evidence=inspected_evidence,
                                     labels=labels,max_chars=review_budget)
         if amendments:
@@ -720,6 +720,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         alternate=(((dependency_contract and consecutive_invalid in (0,1,3)) or
                     (desktop_rebuild and not dependency_contract and consecutive_invalid in (1,2,4)) or
                     (not desktop_rebuild and consecutive_invalid>=2 and consecutive_invalid%4 in (2,3)))
+                   and not last_rejection.startswith('Sentinel ')
                    and callable(getattr(type(client),'chat_as',None)))
         if consecutive_invalid:
             recovery=('Use one JSON object and one files array. Never return drive-letter paths; use only destination-relative filenames.',
