@@ -365,6 +365,7 @@ class DeepThorTDesktop(tk.Tk):
         self._restore_project()
         self._refresh_chats()
         self._refresh_jobs()
+        self._show_restart_choices()
         self.after(125, self._handle_events)
         self.after(1000, self._scheduler)
         self.after(1700, self._automatic_tool_tick)
@@ -388,6 +389,7 @@ class DeepThorTDesktop(tk.Tk):
         self.after(3900, self._council_tick)
         self.protocol('WM_DELETE_WINDOW',self._quit)
         self._restore_display_preferences()
+        if self._restart_items():self.tabs.select(0)
         self._log('Desktop opened. Native OpenVINO text inference only. Routine catalog tool management: '+
                   ('ENABLED' if self._autonomy_policy['enabled'] else 'OFF')+
                   '; bounded project work: '+('ENABLED' if self._project_policy['enabled'] else 'OFF')+
@@ -603,6 +605,13 @@ class DeepThorTDesktop(tk.Tk):
         self.input.bind('<Button-3>',self._show_spec_import_menu)
         ca=ttk.Frame(chat);ca.pack(fill='x',pady=7)
         self.chat_actions=ca
+        self.restart_banner=ttk.Frame(ca)
+        self.restart_notice=tk.StringVar(value='')
+        ttk.Label(self.restart_banner,textvariable=self.restart_notice,style='Muted.TLabel',
+                  wraplength=420).pack(side='left',padx=4)
+        ttk.Button(self.restart_banner,text='Continue',command=lambda:self._pick_restart_choice('continue')).pack(side='left',padx=2)
+        ttk.Button(self.restart_banner,text='Cancel',command=lambda:self._pick_restart_choice('cancel')).pack(side='left',padx=2)
+        wrap_action_row(self.restart_banner)
         chat_controls=ttk.Frame(ca);chat_controls.pack(fill='x',pady=(0,3))
         plan_controls=ttk.Frame(ca);plan_controls.pack(fill='x')
         ttk.Button(chat_controls,text='Send message',command=self._send,style='Primary.TButton').pack(side='left')
@@ -3970,6 +3979,7 @@ class DeepThorTDesktop(tk.Tk):
         prompt=self.input.get('1.0','end').strip()
         from deepthort_local.large_input import attachment_presence, document_build_order
         from deepthort_local.interactive_chat import command,discussion_only
+        if mode=='chat' and DeepThorTDesktop._restart_chat_control(self,prompt):return
         if mode=='chat' and command(prompt)[0] in ('stop','stop_all','stop_plan'):
             if DeepThorTDesktop._chat_work_control(self,prompt):return
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
@@ -6298,7 +6308,9 @@ class DeepThorTDesktop(tk.Tk):
     def _refresh_jobs(self):
         import sqlite3
         if not hasattr(self,'job_tree'):return
-        try:self._read_job_overview()
+        try:
+            self._read_job_overview()
+            if hasattr(self,'restart_banner'):self._show_restart_choices()
         except (OSError,ValueError,sqlite3.Error) as exc:
             sync_table(self.job_tree,[])
             self.job_filter_count.set('Unavailable')
@@ -6472,6 +6484,101 @@ class DeepThorTDesktop(tk.Tk):
         if journal:
             try:os.startfile(str(journal.parent))
             except (OSError,AttributeError) as error:self._log('Task journal: '+str(journal))
+    def _restart_items(self):
+        return [(f'request {r["id"]}',r) for r in self.conversations.restart_choices()]+[
+            (f'job {j["id"]}',j) for j in self.jobs.restart_choices()]
+
+    def _show_restart_choices(self):
+        if not hasattr(self,'restart_banner'):return
+        rows=self._restart_items()
+        if not rows:
+            self.restart_banner.pack_forget()
+            return
+        if len(rows)==1:
+            label,item=rows[0]
+            text=f'Receptionist: {label.capitalize()} was interrupted. Continue or cancel?'
+        else:
+            text=f'Receptionist: {len(rows)} interrupted items are waiting. Continue or cancel?'
+        self.restart_notice.set(text)
+        if not self.restart_banner.winfo_manager():
+            self.restart_banner.pack(fill='x',pady=(0,3),before=self.chat_actions.winfo_children()[1])
+
+    def _pick_restart_choice(self,action):
+        rows=self._restart_items()
+        if not rows:return
+        def select(key):
+            reply=self._decide_restart(action,key)
+            self.status.set(reply)
+            self._show_restart_choices()
+            self._reload_chat()
+        if len(rows)==1:
+            select(rows[0][0])
+            return
+        SearchPicker(self,f'{action.capitalize()} interrupted work',
+            [(key,f"{key.capitalize()} · {row['project']}") for key,row in rows],select)
+
+    def _restart_chat_control(self,prompt):
+        from deepthort_local.chat_action_router import normalized
+        if len(prompt)>130:return False
+        text=normalized(prompt)
+        match=re.fullmatch(r'(?:(?:hey )?receptionist |please )?(continue|resume|cancel)'
+                           r'(?: interrupted (work|(?:job|request) [1-9][0-9]{0,11})| (the work|it))?',text)
+        if not match:return False
+        strong=bool(match[2])
+        choices=getattr(getattr(self,'conversations',None),'restart_choices',None)
+        if not callable(choices) or not hasattr(self.jobs,'restart_choices'):return False
+        rows=self._restart_items()
+        if not rows and not strong:return False
+        if not strong and (self.active_job is not None or self.active_conversation is not None):return False
+        key=match[2] if strong and match[2]!='work' else (rows[0][0] if len(rows)==1 else None)
+        action='cancel' if match[1]=='cancel' else 'continue'
+        if not rows:
+            reply='There is no interrupted work waiting for a choice.'
+        elif not key:
+            reply='More than one item was interrupted. Use Continue or Cancel in the Receptionist banner to pick one.'
+        else:reply=self._decide_restart(action,key)
+        self._direct_chat_notice(prompt,'Receptionist: '+reply)
+        return True
+
+    def _decide_restart(self,action,key):
+        row=dict(self._restart_items()).get(key)
+        if not row:return 'That interrupted item is no longer waiting.'
+        ident=row['id']
+        is_job=key.startswith('job ')
+        if action=='cancel':
+            stopped=self._cancel_id(ident,refresh=False) if is_job else self._cancel_plan_id(ident)
+            if not stopped:return 'That item could not be cancelled. Review the Work Queue.'
+            if is_job:self.jobs.clear_restart_choice(ident)
+            reply=f'{key.capitalize()} cancelled. Files, checkpoints and history were kept.'
+        elif not is_job:
+            if self.janus.action_for_conversation(ident,row['project'],row['chat_id']):
+                return 'This request has a recorded tool action. Review its receipt before trying again; no action was replayed.'
+            if not self.conversations.continue_after_restart(ident):
+                return 'This request has changed or was superseded. It was not restarted.'
+            reply=f'{key.capitalize()} is queued to continue under its original request and saved checkpoints.'
+        elif row['state'] in ('waiting_verification','waiting_repair'):
+            # Release the hold only. Normal grant, source and test checks
+            # must still approve the next action independently.
+            self.jobs.clear_restart_choice(ident)
+            reply=f'{key.capitalize()} is released. Its pending test or repair still needs the normal checks.'
+        elif row['mode']=='build':
+            from deepthort_local.interrupted_build import resume_interrupted
+            recovered=resume_interrupted(self.jobs,self.graphs,self.checkpoints,self.cycles,STATE/'project-grants',
+                enabled=self._project_work_is_enabled(),owner_choice=ident,
+                can_complete=lambda job:self._queue_view().allowed(job) and not self._superseded_build(job))
+            if not recovered:
+                return 'Cobble could not verify a safe checkpoint to continue this job. It is still stopped; review its Work Queue evidence or cancel it.'
+            self.jobs.clear_restart_choice(ident)
+            reply=(f'{key.capitalize()} was already verified before shutdown; Cobble restored the saved result.'
+                   if recovered.get('verified') else f'{key.capitalize()} was released from its last verified checkpoint.')
+        else:
+            if not self.jobs.continue_interrupted_media(ident):
+                return 'This job has no safe automatic resume path. Review its Work Queue evidence or cancel it.'
+            reply=f'{key.capitalize()} is queued. The incomplete render will be retried; saved outputs stay in place.'
+        self._log(reply)
+        self._refresh_jobs()
+        return reply
+
     def _cancel_active(self):
         if self.active_job is None:return
         self._cancel_id(self.active_job)
@@ -6615,6 +6722,9 @@ class DeepThorTDesktop(tk.Tk):
         return True
     def _resume_job(self):
         j=self._selected_job()
+        if j and self.jobs.restart_choice_pending(j['id']):
+            self.status.set(self._decide_restart('continue',f"job {j['id']}"))
+            return
         if j and (graph:=self.graphs.status(j['id'])) and graph['state']=='invalidated':
             messagebox.showwarning('Previous plan was invalidated',
                 'This source was restored or this approval was invalidated. '
@@ -7206,7 +7316,8 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.project_authority import _active
             def correction_current(item):
                 job=self.jobs.get(item['job_id'])
-                if not job or not self._queue_view().allowed(job) or self._superseded_build(job) or not self.roadmap_runs.dispatch_allowed(job):return False
+                if (not job or self.jobs.restart_choice_pending(job['id']) or not self._queue_view().allowed(job)
+                        or self._superseded_build(job) or not self.roadmap_runs.dispatch_allowed(job)):return False
                 steps=self.jobs.steps(job['id'])
                 graph=self.graphs.status(job['id'])
                 if not graph or graph['state']!='active':return False
@@ -7289,7 +7400,8 @@ class DeepThorTDesktop(tk.Tk):
         if self.node_ready and self.node and self.node.poll() is None:
             for jobid in self.cycles.pending_repairs(limit=20):
                 job=self.jobs.get(jobid)
-                if not job or not self._queue_view().allowed(job) or job['state']!='waiting_repair':
+                if (not job or self.jobs.restart_choice_pending(jobid) or not self._queue_view().allowed(job)
+                        or job['state']!='waiting_repair'):
                     continue
                 if self._block_superseded_build(job):continue
                 try:
@@ -12734,8 +12846,7 @@ class DeepThorTDesktop(tk.Tk):
         self._restart_cancelled_node_pid=None
         record(STATE,'desktop','desktop_shutdown',active_job=self.active_job,active_conversation=self.active_conversation)
         if self.active_conversation is not None:
-            self.conversations.change(self.active_conversation,'pending',
-                'Application closed; will retry when model is available',allowed=('running',))
+            self.conversations.hold_for_restart(self.active_conversation)
         if self.active_job is not None:
             self.jobs.change(self.active_job,'paused','Application closed before reply; resume to retry',allowed=('running',))
         if self._gui_test_active is not None:

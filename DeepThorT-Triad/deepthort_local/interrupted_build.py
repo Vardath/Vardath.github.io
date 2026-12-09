@@ -274,12 +274,12 @@ def reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,*,enabled):
     return closed
 
 
-def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_complete=None):
+def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_complete=None,owner_choice=None):
     """Resume one confirmed inference; leave uncertain or held work untouched.
 
     The existing desktop admission predicate also covers amendments and
-    project/task holds. Check it for every recovery projection, not just
-    already accepted verification.
+    project/task holds. Shutdown-held jobs also require an exact owner choice.
+    Resource-only deferrals may still recover as before.
     """
     if not enabled:return None
     # Scan bounded pages, rather than letting the first 40 unresolved
@@ -292,6 +292,8 @@ def resume_interrupted(jobs,graphs,checkpoints,cycles,grants,*,enabled,can_compl
         if not page:break
         for job in page:
             try:
+                if owner_choice is not None and job['id']!=owner_choice:continue
+                if jobs.restart_choice_pending(job['id']) and job['id']!=owner_choice:continue
                 if can_complete is not None and not can_complete(job):continue
                 steps=jobs.steps(job['id'])
                 cycle=cycles.get(job['id'])

@@ -374,7 +374,7 @@ class SearchPicker(tk.Toplevel):
 # Display groups only; never used for dispatch, cancellation or approval.
 STATUS_GROUPS = {
     'Active': {'queued','pending','running','approved','resuming','building','testing','repairing'},
-    'Waiting / blocked': {'waiting_approval','waiting_sources','waiting','blocked','paused','interrupted','needs_input','waiting_verification','waiting_repair'},
+    'Waiting / blocked': {'waiting_approval','waiting_sources','waiting_restart','waiting','blocked','paused','interrupted','needs_input','waiting_verification','waiting_repair'},
     'Completed / stopped': {'done','complete','completed','succeeded','failed','cancelled','stopped','responded'},
 }
 

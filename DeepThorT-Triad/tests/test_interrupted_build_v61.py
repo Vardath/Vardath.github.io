@@ -116,9 +116,11 @@ class InterruptedBuildTests(unittest.TestCase):
         with patch('deepthort_local.interrupted_build.validate_interrupted',side_effect=validate):
             self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,enabled=False))
             self.assertEqual(checked,[])
-            result=resume_interrupted(jobs,None,None,cycles,self.root,enabled=True)
+            self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,enabled=True))
+            self.assertEqual(checked,[])
+            result=resume_interrupted(jobs,None,None,cycles,self.root,enabled=True,owner_choice=current)
             self.assertEqual(result['job_id'],current)
-            self.assertEqual(checked,old+[current])
+            self.assertEqual(checked,[current])
         self.assertEqual(jobs.get(current)['state'],'queued')
         self.assertFalse(jobs.requeue_interrupted_build(current))
         self.assertEqual(jobs.get(held)['state'],'paused')
@@ -141,25 +143,25 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertFalse(jobs.requeue_interrupted_build(ident))
         with patch('deepthort_local.interrupted_build.validate_interrupted',return_value=receipt) as validate:
             self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,
-                enabled=True,can_complete=lambda job:False))
+                enabled=True,owner_choice=ident,can_complete=lambda job:False))
             validate.assert_not_called()
             allowed=iter([True,False])
             self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,
-                enabled=True,can_complete=lambda job:next(allowed)))
+                enabled=True,owner_choice=ident,can_complete=lambda job:next(allowed)))
             self.assertEqual(jobs.get(ident)['state'],'paused')
         def changed_during_validation(*args,**kwargs):
             jobs.set_step(steps[0]['id'],'failed','Concurrent uncertain outcome')
             return receipt
         with patch('deepthort_local.interrupted_build.validate_interrupted',side_effect=changed_during_validation):
             self.assertIsNone(resume_interrupted(jobs,None,None,cycles,self.root,
-                enabled=True,can_complete=lambda job:True))
+                enabled=True,owner_choice=ident,can_complete=lambda job:True))
         self.assertEqual(jobs.get(ident)['state'],'paused')
         self.assertEqual(jobs.steps(ident)[0]['state'],'failed')
         self.assertFalse(jobs.requeue_interrupted_build(ident,expected_job=job,expected_steps=steps))
         jobs.set_step(steps[0]['id'],'planned')
         with patch('deepthort_local.interrupted_build.validate_interrupted',return_value=receipt):
             self.assertEqual(resume_interrupted(jobs,None,None,cycles,self.root,
-                enabled=True,can_complete=lambda job:True),receipt)
+                enabled=True,owner_choice=ident,can_complete=lambda job:True),receipt)
         self.assertEqual(jobs.get(ident)['state'],'queued')
         self.assertEqual(jobs.get(ident)['prompt'],'Preserve original approved task')
 
@@ -195,16 +197,16 @@ class InterruptedBuildTests(unittest.TestCase):
         # Simulate the exact crash window after durable lease close, before
         # job_steps and jobs are updated. Before closing, do not infer success.
         jobs=JobStore(jobs.path)
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident))
         graphs.finish_action(lease,ident,'saved')
         target=project/'a.py';original=target.read_bytes()
         target.write_bytes(b'external change')
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident))
         target.write_bytes(original)
         jobs=JobStore(jobs.path)
         graphs=TaskGraphStore(graphs.path)
         checkpoints=SourceCheckpoints(root/'checkpoints')
-        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident)
         self.assertEqual(receipt['reconciled'],{step['id']:evidence['sha256']})
         self.assertEqual((receipt['saved'],receipt['planned']),(1,1))
         self.assertEqual(jobs.get(ident)['state'],'queued')
@@ -212,7 +214,7 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual([s['state'] for s in jobs.steps(ident)],['saved','planned'])
         self.assertEqual(target.read_bytes(),original)
         self.assertFalse((project/'b.py').exists())
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident))
 
     def test_accepted_verification_completes_queue_after_restart_without_test_replay(self):
         import json
@@ -278,17 +280,17 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual(graphs.interrupted()+assignments.recover()+cycles.interrupted(),[])
         self.assertEqual(jobs.get(ident)['state'],'paused')
         self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=False,can_complete=lambda job:True))
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:False))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident,can_complete=lambda job:False))
         dependency.write_text('value=3\n')
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident,can_complete=lambda job:True))
         dependency.write_text('value=1\n')
-        recovered=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:True)
+        recovered=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident,can_complete=lambda job:True)
         self.assertTrue(recovered['verified'])
         self.assertEqual(jobs.get(ident)['state'],'complete')
         self.assertEqual(json.loads(jobs.get(ident)['result']),snapshot)
         self.assertEqual(cycles.get(ident)['tests'],1)
         self.assertEqual(cycles.get(ident)['last_exit'],0)
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,can_complete=lambda job:True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident,can_complete=lambda job:True))
 
     def test_completed_repair_recovers_to_fresh_retest_after_restart(self):
         import sys
@@ -347,14 +349,14 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[ident])
         self.assertEqual(graphs.interrupted()+assignments.recover()+cycles.interrupted(),[])
         self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=False))
-        result=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        result=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident)
         self.assertTrue(result['retest'])
         self.assertEqual(jobs.get(ident)['state'],'waiting_verification')
         self.assertEqual(cycles.get(ident)['phase'],'repair_saved')
         self.assertEqual(cycles.get(ident)['tests'],1)
         self.assertEqual(cycles.get(ident)['repairs'],1)
         self.assertEqual(target.read_bytes(),source.encode())
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident))
         self.assertEqual(cycles.begin_test(jobs.get(ident),steps,cmd)['tests'],2)
 
     def test_startup_recovers_completed_committing_assignment_without_rewrite(self):
@@ -410,11 +412,11 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual(assignments.summary(ident)[0]['state'],'saved')
         self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[ident])
         self.assertEqual(graphs.interrupted()+assignments.recover(),[])
-        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident)
         self.assertEqual(receipt['reconciled'],{step['id']:evidence['sha256']})
         self.assertEqual(jobs.steps(ident)[0]['state'],'saved')
         self.assertEqual((project/'a.py').read_bytes(),source.encode())
-        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True))
+        self.assertIsNone(resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident))
 
     def test_startup_closes_proven_retained_source_lease_only(self):
         from deepthort_local.job_queue import JobStore
@@ -451,7 +453,7 @@ class InterruptedBuildTests(unittest.TestCase):
         self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[ident])
         self.assertEqual(graphs.interrupted()+assignments.recover(),[])
         self.assertEqual(reconcile_startup_leases(jobs,graphs,checkpoints,cycles,grants,enabled=True),[])
-        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True)
+        receipt=resume_interrupted(jobs,graphs,checkpoints,cycles,grants,enabled=True,owner_choice=ident)
         self.assertEqual(receipt['reconciled'],{step['id']:digest})
         self.assertEqual(jobs.steps(ident)[0]['state'],'saved')
         self.assertEqual(target.read_bytes(),b'answer = 42')
