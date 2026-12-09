@@ -162,13 +162,38 @@ class CloseChatGUI(unittest.TestCase):
         self.assertIs(self.app.node,newer)
         self.assertTrue(self.app.node_ready)
 
+    def test_work_queue_right_click_cancels_a_visible_planning_request(self):
+        app=self.app
+        plan=app.conversations.submit(app.current_chat,app._project_key(),'draft_plan','Build a separate sample')
+        app.conversations.change(plan,'running','Reviewing the brief')
+        app.active_conversation=plan
+        app.tabs.select(1)
+        app._refresh_jobs()
+        app.update()
+        key=f'plan:{plan}'
+        x,y,width,height=app.job_tree.bbox(key)
+        self.assertGreater(height,0)
+        import tkinter as tk
+        with patch.object(tk.Menu,'tk_popup',autospec=True) as popup:
+            app.job_tree.event_generate('<Button-3>',x=x+5,y=y+height//2)
+            app.update()
+            popup.assert_called_once()
+            menu=popup.call_args.args[0]
+            self.assertEqual(menu.entrycget(0,'label'),'Cancel planning request')
+            menu.invoke(0)
+        self.assertEqual(app.conversations.get(plan)['state'],'cancelled')
+        self.assertFalse(app.job_tree.exists(key))
+
     def test_all_controls_fit_in_original_small_window(self):
         self.app.geometry('1138x765');self.app.update()
         chat=self.app.chat_tabs.master
         buttons=[child for child in chat.winfo_children() if child.winfo_class()=='TFrame']
         top=next(frame for frame in buttons if any(w.winfo_class()=='TButton' and w.cget('text')=='+ New chat' for w in frame.winfo_children()))
-        labels=[w.cget('text') for w in top.winfo_children() if w.winfo_class()=='TButton']
-        self.assertIn('Close chat',labels)
+        conversation=next(w for w in top.winfo_children()
+                          if w.winfo_class()=='TMenubutton' and w.cget('text')=='Conversation')
+        menu=conversation.nametowidget(str(conversation.cget('menu')))
+        self.assertIn('Close chat',[menu.entrycget(i,'label') for i in range(menu.index('end')+1)])
+        self.assertTrue(conversation.winfo_ismapped())
         right=self.app.winfo_rootx()+self.app.winfo_width()
         self.assertLess(max(w.winfo_rootx()+w.winfo_width() for w in top.winfo_children() if w.winfo_class()=='TButton'),right)
         controls=[w for row in self.app.chat_actions.winfo_children() for w in row.winfo_children() if w.winfo_class()=='TButton']
