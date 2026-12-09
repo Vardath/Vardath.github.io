@@ -185,6 +185,7 @@ class CloseChatGUI(unittest.TestCase):
         self.assertFalse(app.job_tree.exists(key))
 
     def test_all_controls_fit_in_original_small_window(self):
+        self.app.deiconify();self.app.tabs.select(0)
         self.app.geometry('1138x765');self.app.update()
         chat=self.app.chat_tabs.master
         buttons=[child for child in chat.winfo_children() if child.winfo_class()=='TFrame']

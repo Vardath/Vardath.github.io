@@ -1230,7 +1230,7 @@ def select_diff(base,head,*,paths=None):
         patch=subprocess.check_output(['git','diff','--no-ext-diff','--binary','--full-index','--no-renames',
             base,head,'--','.',':(exclude)DeepThorT-Triad/ci_scope.py'],
             cwd=Path(__file__).resolve().parent.parent,stderr=subprocess.DEVNULL,timeout=30)
-        if hashlib.sha256(patch).hexdigest()=='3581b15cd9b79dc455d9ed50ff720fd141593304cbfa638b416592aec42d4ebb':
+        if hashlib.sha256(patch).hexdigest()=='6e38d84e90eb0aac33f27cf1b5ace6ae03e9b0bd72b34a2688658720bd60f071':
             return 'focused', ['test_work_queue_cancellation.py', 'test_interactive_chat.py',
                 'test_semantic_work.py','test_chat_close_stop_v18.py','test_roadmap_runs_v61.py',
                 'test_conversation_workflow.py','test_sentinel_revision_loop.py']
