@@ -15,6 +15,51 @@ from deepthort_local.specification_library import SpecificationIndex
 
 
 class DocumentBuildChat(TestCase):
+    def test_long_context_preserves_exact_section_coverage_and_retry(self):
+        import json
+        from deepthort_local.specification_library import generate_indexed_plan
+        from urllib.error import HTTPError
+        temp=TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        state=Path(temp.name)
+        self.project=state/'project'
+        self.project.mkdir()
+        self.index=SpecificationIndex(state/'specs.sqlite3')
+        self.registry=ConversationStore(state/'conversations.sqlite3')
+        class FakeModel:
+            def __init__(self):self.calls=[]
+            def chat(self,session,prompt,max_tokens):
+                self.calls.append((session,prompt,max_tokens))
+                ordinal=int(session.rsplit('-spec-',1)[1].split('-')[0])
+                return json.dumps({'files':[{'path':f'module_{ordinal}.py',
+                                             'description':f'Implement section {ordinal}'}]})
+        from io import BytesIO
+        original='Create an application.\n\n'+('Detailed source requirements. '*120)+'\nFinal revision.'
+        for case, window, overflow in (('wide',8192,False),('base',4096,False),('fallback',8192,True)):
+            with self.subTest(case=case):
+                ident=self.registry.submit(case,str(self.project),'draft_plan',original)
+                class Model(FakeModel):
+                    def document_context_tokens(self):return window
+                    def chat(self,session,prompt,max_tokens):
+                        if overflow and session.endswith('-document-context'):
+                            self.calls.append((session,prompt,max_tokens))
+                            raise HTTPError('http://127.0.0.1',500,'context limit',{},
+                                            BytesIO(b'{"code":"context_limit"}'))
+                        return super().chat(session,prompt,max_tokens)
+                model=Model()
+                reviewed=[]
+                generate_indexed_plan(model,self.index,ident,case,original,self.project,
+                                      reviewer=lambda _steps, source:reviewed.append(source))
+                self.assertEqual(''.join(reviewed),original)
+                self.assertGreater(len(reviewed),1)
+                expanded=[p for k,p,_ in model.calls if k.endswith('-document-context')]
+                self.assertEqual(len(expanded),len(reviewed) if case=='wide' else int(overflow))
+                if expanded:
+                    self.assertIn('ADJACENT SOURCE EXCERPTS',expanded[0])
+                    self.assertIn('\n'+reviewed[0]+'\nEND OF SPECIFICATION SECTION.',expanded[0])
+                    self.assertIn(reviewed[1][:100],expanded[0])
+                self.assertEqual(sum(row[4] for row in self.index._verified_rows(ident,original)),len(reviewed))
+
     def test_replay_from_composer_through_visible_persisted_index(self):
         from desktop_app import DeepThorTDesktop as UI
         with TemporaryDirectory() as temp:

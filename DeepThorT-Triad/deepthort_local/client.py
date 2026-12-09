@@ -190,6 +190,21 @@ class LocalModelClient:
         except (OSError,ValueError,TypeError,AttributeError):
             return False
 
+    def document_context_tokens(self):
+        """Use JANUS's admitted resident profile, not the model-card limit."""
+        from .kv_cache_policy import BASE_CONTEXT, valid_context
+        try:
+            req=urllib.request.Request(self.base_url+'/health',headers={
+                'Authorization':'Bearer '+os.environ.get('DEEPTHORT_TRIAD_TOKEN','')})
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=2) as reply:
+                data=json.loads(reply.read(65536))
+            if data.get('models',{}).get('janus',{}).get('resident') is True:
+                context=data.get('cache_profiles',{}).get('janus',{}).get('context_tokens')
+                if valid_context('janus',context):return context
+        except (OSError,ValueError,TypeError,AttributeError):
+            pass
+        return BASE_CONTEXT
+
     def chat_as(self,role,session_id,prompt,max_tokens=96):
         return self.chat(session_id,prompt,max_tokens=max_tokens,triad_role=role)
 

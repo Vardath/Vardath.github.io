@@ -809,6 +809,26 @@ def trace_signature(source,path,*,edits=TRACE_EDITS):
             node.body=[m for m in node.body if not isinstance(m,ast.FunctionDef) or m.name not in classes[node.name]]
     return ast.dump(tree,include_attributes=False)
 
+DOCUMENT_CONTEXT_EDITS={
+    'deepthort_local/client.py':({'LocalModelClient':{'document_context_tokens'}},set(),set()),
+    'deepthort_local/specification_library.py':({'SpecificationIndex':{'adjacent_document_context'}},{'generate_indexed_plan'},set()),
+    'deepthort_local/kv_cache_policy.py':({}, {'allocate'},set()),
+}
+DOCUMENT_CONTEXT_TESTS=frozenset({'test_document_build_chat.py','test_triad_native_memory.py',
+    'test_triad_resident.py','test_triad_inference_recovery.py','test_headless_client_ability.py',
+    'test_hierarchical_planning_v25.py','test_mixed_roadmap_v61.py','test_specification_amendments_v61.py',
+    'test_acceptance_contracts_v28.py'})
+
+def document_context_diff(base,head,path):
+    key=path.removeprefix(ROOT)
+    if key not in DOCUMENT_CONTEXT_EDITS:return False
+    try:
+        def signature(ref):
+            raw=subprocess.check_output(['git','show',ref+':'+path],stderr=subprocess.DEVNULL,timeout=30)
+            return trace_signature(raw.decode('utf-8'),key,edits=DOCUMENT_CONTEXT_EDITS)
+        return signature(base)==signature(head)
+    except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
+
 def trace_diff(base,head,path):
     key=path.removeprefix(ROOT)
     if key not in TRACE_EDITS:return False
@@ -875,7 +895,7 @@ def direct_chat_diff(base,head,path):
         return signature(base)==signature(head)
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False,cap_text_paths=(),trace_paths=(),direct_chat_paths=()):
+def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_use=False,graph_receipt=False,desktop_schedule=False,desktop_dependencies=False,desktop_planning=False,desktop_operational=False,desktop_chat=False,desktop_production=False,desktop_roadmap_authority=False,typed_preparation=False,chat_discovery=False,install_plan=False,runtime_install=False,broker_lifetime=False,creative_lifetime=(),text_lifetime=False,preflight_lifetime=False,model_smoke=False,child_cleanup=False,smoke_generation=False,broker_status=False,mathematics_routes=(),client_retry=False,desktop_queue_pause=False,desktop_startup_reconciliation=False,cap_text_paths=(),trace_paths=(),direct_chat_paths=(),document_context_paths=()):
     paths=set(paths)
     if not paths:return 'full',[]
     if paths<=DOCS:return 'docs',[]
@@ -889,6 +909,8 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
         elif path in direct_chat_paths or path in (ROOT+'deepthort_local/direct_chat_work.py',ROOT+'deepthort_local/interactive_chat.py',ROOT+'deepthort_local/semantic_work.py',ROOT+'deepthort_local/sentinel_rebuild_plan.py',ROOT+'deepthort_local/windows_executable.py',ROOT+'deepthort_local/windows_installer.py',ROOT+'deepthort_local/windows_build_router.py',ROOT+'deepthort_local/windows_python_build.py',ROOT+'deepthort_local/windows_go_build.py',ROOT+'requirements-windows-packager.txt'):
             selected.update(DIRECT_CHAT_TESTS)
+        elif path in document_context_paths:
+            selected.update(DOCUMENT_CONTEXT_TESTS)
         elif path in trace_paths or path in {ROOT+'deepthort_local/private_trace.py',ROOT+'deepthort_local/separate_rebuild.py'}:
             selected.update(TRACE_REGRESSIONS)
         elif path in cap_text_paths and path in CAP_TEXT_EDITS:
@@ -951,7 +973,7 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py','test_chat_timeline_v105.py','test_desktop.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS|TRACE_REGRESSIONS|DIRECT_CHAT_TESTS|WINDOWS_FILE_REPAIRS|MAPPING[ROOT+'deepthort_local/corrective_coordination.py']:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py','test_chat_timeline_v105.py','test_desktop.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS|TRACE_REGRESSIONS|DIRECT_CHAT_TESTS|DOCUMENT_CONTEXT_TESTS|WINDOWS_FILE_REPAIRS|MAPPING[ROOT+'deepthort_local/corrective_coordination.py']:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
@@ -1191,7 +1213,7 @@ def select_diff(base,head,*,paths=None):
     if retirement_patch_matches(base,head):return 'focused',list(RETIREMENT_REGRESSIONS)
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
-    return select(paths,direct_chat_paths={p for p in paths if direct_chat_diff(base,head,p)},trace_paths={p for p in paths if trace_diff(base,head,p)},cap_text_paths={p for p in CAP_TEXT_EDITS if p in paths and cap_text_diff(base,head,p)},desktop_branding=desktop and desktop_branding_only(base,head),desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
+    return select(paths,document_context_paths={p for p in paths if document_context_diff(base,head,p)},direct_chat_paths={p for p in paths if direct_chat_diff(base,head,p)},trace_paths={p for p in paths if trace_diff(base,head,p)},cap_text_paths={p for p in CAP_TEXT_EDITS if p in paths and cap_text_diff(base,head,p)},desktop_branding=desktop and desktop_branding_only(base,head),desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),
         mathematics_routes={path for path in (TYPED_PREPARATION_PATH,CHAT_ACTION_REGISTRY) if path in paths and mathematics_route_only(base,head,path)},
         chat_discovery=TYPED_PREPARATION_PATH in paths and functions_only(base,head,TYPED_PREPARATION_PATH,{'candidates','operation_description'}),
         install_plan=INSTALL_PLAN_PATH in paths and functions_only(base,head,INSTALL_PLAN_PATH,{'install_plan'}),

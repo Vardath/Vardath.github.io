@@ -131,6 +131,15 @@ class IndependentCacheProfilesTests(unittest.TestCase):
                          [32768,16384,8192,4096])
         self.assertTrue(all(p.context==4096 for p in allocate((8*GIB,10*GIB,40*GIB,8500),shapes,weights).values()))
         self.assertEqual(allocate((32*GIB,35*GIB,40*GIB,8500),{},weights)['janus'].context,4096)
+    def test_document_context_floor_remains_inside_measured_budget(self):
+        from deepthort_local.kv_cache_policy import allocate,GIB,TEXT_ROLES
+        weights={r:GIB for r in TEXT_ROLES}
+        profiles=allocate((32*GIB,23*GIB+300*1024**2,40*GIB,8500),
+                          {r:(32768,49152) for r in TEXT_ROLES},weights)
+        self.assertEqual(profiles['janus'].context,8192)
+        self.assertLessEqual(sum(p.estimated_extra_bytes for p in profiles.values()),300*1024**2)
+        self.assertTrue(all(profiles[r].context==4096 for r in TEXT_ROLES if r!='janus'))
+
     def test_scheduler_uses_independent_block_count(self):
         from deepthort_local.kv_cache_policy import profile
         p=profile('janus',32768)

@@ -469,6 +469,25 @@ class SpecificationIndex:
                         'attempts':attempts,'total':len(rows),'text':original[start:end]}
         return None
 
+    def adjacent_document_context(self, request_id, original, ordinal):
+        """Bounded exact excerpts, never coverage or build authority."""
+        # The active row was obtained from the full verified index. Re-read
+        # only its neighbors and check their exact hashes before reuse.
+        with self._db() as db:
+            rows=db.execute('''SELECT ordinal,start_char,end_char,section_sha256
+               FROM specification_sections WHERE request_id=? AND ordinal IN (?,?)
+               ORDER BY ordinal''',(request_id,ordinal-1,ordinal+1)).fetchall()
+        notes=[]
+        for i,start,end,digest in rows:
+            if not 0<=start<end<=len(original) or sha(original[start:end])!=digest:
+                raise ValueError('Adjacent specification section differs from stored original')
+            start,end=(max(start,end-1500),end) if i<ordinal else (start,min(end,start+1500))
+            notes.append(f'Section {i+1} (exact excerpt, chars {start}:{end}):\n'+original[start:end])
+        if not notes:return ''
+        return ('\nADJACENT SOURCE EXCERPTS (context only; propose files for the active section only. '
+                'Use explicit later corrections to interpret earlier text, not to mark either excerpt reviewed):\n'
+                + '\n\n'.join(notes)+'\nEND OF ADJACENT SOURCE EXCERPTS.\n')
+
     def requirement_labels(self, request_id, original):
         from .acceptance_contracts import explicit_requirement_labels
         from .requirements_intelligence import requirement_candidates
@@ -648,6 +667,7 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
     section_calls=0
     section_batch=0
     reviewed_this_batch=0
+    expanded=None
     while True:
         if cancelled and cancelled():
             raise PlanError('Planning stopped by user; indexed specification remains saved')
@@ -744,7 +764,32 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
             if alternate:
                 response=client.chat_as('implementation',exchange,prompt,max_tokens=budget)
             else:
-                response=client.chat(exchange,prompt,max_tokens=budget)
+                if expanded is None:
+                    probe=getattr(client,'document_context_tokens',None)
+                    window=probe() if row['total']>1 and callable(getattr(type(client),'document_context_tokens',None)) else None
+                    expanded=type(window) is int and window>=8192
+                # Never change the retry ledger key or the resumed compact
+                # exchange. Expansion is optional input, not a new proposal.
+                supplement=(index.adjacent_document_context(request_id,original,row['ordinal'])
+                            if expanded and not consecutive_invalid else '')
+                if supplement:
+                    from urllib.error import HTTPError
+                    from .triad_errors import http_failure
+                    expanded_prompt=prompt+supplement
+                    expanded_exchange=exchange+'-document-context'
+                    response=lookup(expanded_exchange,expanded_prompt) if callable(lookup) else None
+                    if response is None:
+                        try:
+                            response=client.chat(expanded_exchange,expanded_prompt,max_tokens=budget)
+                        except HTTPError as error:
+                            with error:
+                                if http_failure(error).code!='context_limit':raise
+                            if stage:stage('Document excerpts did not fit; retrying the exact section alone')
+                            expanded=False
+                    if response is not None:
+                        prompt,exchange=expanded_prompt,expanded_exchange
+                if response is None:
+                    response=client.chat(exchange,prompt,max_tokens=budget)
         if checkpoint:
             checkpoint.received(instruction, exchange, prompt, response)
         section_calls+=1
