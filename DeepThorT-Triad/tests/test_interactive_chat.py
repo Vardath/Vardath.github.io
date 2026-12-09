@@ -554,6 +554,8 @@ class InteractiveChatTests(unittest.TestCase):
             conv.change(turn,'running','Answering')
             recovered=ConversationStore(path)
             self.assertTrue(recovered.discussion_chat(turn))
+            self.assertEqual(recovered.get(turn)['state'],'waiting_restart')
+            self.assertTrue(recovered.continue_after_restart(turn))
             row=DelegationStore(path,Path(folder)).next_interactive(
                 'project','chat',priority=SimpleNamespace(allowed=lambda _:True),dedicated=True)
             self.assertEqual(row['id'],turn)

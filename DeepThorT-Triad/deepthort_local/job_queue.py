@@ -33,6 +33,7 @@ class JobStore:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
                 CREATE INDEX IF NOT EXISTS jobs_project ON jobs(project,id);
+                CREATE TABLE IF NOT EXISTS interrupted_job_choices (job_id INTEGER PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS archived_queue_jobs (job_id INTEGER PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS job_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,8 +81,12 @@ class JobStore:
             ensure_coordination(db)
             from .branch_holds import ensure_schema as ensure_holds
             ensure_holds(db)
+            from .interrupted_build import INTERRUPTED,CLOSED
             interrupted=[row[0] for row in db.execute("SELECT id FROM jobs WHERE state='running'")]
-            db.execute("UPDATE jobs SET state='paused', detail='Interrupted by previous shutdown; resume or cancel' WHERE state='running'")
+            db.execute("""INSERT OR IGNORE INTO interrupted_job_choices(job_id)
+                SELECT id FROM jobs WHERE (state IN ('running','waiting_verification','waiting_repair') OR (state='paused' AND detail IN (?,?)))
+                AND mode NOT IN ('chat','plan','edit')""",(INTERRUPTED,CLOSED))
+            db.execute("UPDATE jobs SET state='paused', detail=? WHERE state='running'",(INTERRUPTED,))
             for ident in interrupted:
                 db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,'Interrupted by previous shutdown; no completion inferred'))
         for ident in interrupted:self._journal(ident)
@@ -233,6 +238,34 @@ class JobStore:
         with self._conn() as db:
             db.row_factory=sqlite3.Row
             return [dict(r) for r in db.execute('SELECT * FROM jobs WHERE project=? ORDER BY id DESC LIMIT ?', (project,limit))]
+    def restart_choices(self):
+        with self._conn() as db:
+            db.row_factory=sqlite3.Row
+            return [dict(r) for r in db.execute("""SELECT j.id,j.project,j.chat_id,j.mode,j.state,j.detail
+                FROM interrupted_job_choices c JOIN jobs j ON j.id=c.job_id
+                WHERE j.state IN ('paused','needs_input','waiting_verification','waiting_repair') ORDER BY j.id""")]
+
+    def restart_choice_pending(self, ident):
+        with self._conn() as db:
+            return bool(db.execute("SELECT 1 FROM interrupted_job_choices WHERE job_id=?",(ident,)).fetchone())
+
+    def clear_restart_choice(self, ident):
+        with self._conn() as db:
+            db.execute("DELETE FROM interrupted_job_choices WHERE job_id=?",(ident,))
+
+    def continue_interrupted_media(self, ident):
+        """Explicitly requeue only an interrupted render, not an unverified build/test."""
+        from .interrupted_build import INTERRUPTED,CLOSED
+        with self._conn() as db:
+            changed=db.execute("""UPDATE jobs SET state='queued',
+                detail='Continue chosen after shutdown; restart incomplete rendering',updated_at=CURRENT_TIMESTAMP
+                WHERE id=? AND state='paused' AND mode IN ('vision','image') AND detail IN (?,?)
+                AND EXISTS(SELECT 1 FROM interrupted_job_choices WHERE job_id=?)""",
+                (ident,INTERRUPTED,CLOSED,ident)).rowcount
+            if changed:db.execute("DELETE FROM interrupted_job_choices WHERE job_id=?",(ident,))
+        if changed:self._journal(ident)
+        return bool(changed)
+
     def visible_items(self, project: str, limit: int = 200):
         with self._conn() as db:
             db.row_factory=sqlite3.Row
@@ -376,8 +409,8 @@ class JobStore:
         with self._conn() as db:
             db.row_factory = sqlite3.Row
             return [dict(row) for row in db.execute(
-                "SELECT * FROM jobs WHERE mode='build' AND state='waiting_verification' "
-                "ORDER BY id LIMIT ?", (limit,))]
+                "SELECT * FROM jobs j WHERE mode='build' AND state='waiting_verification' "
+                "AND NOT EXISTS(SELECT 1 FROM interrupted_job_choices c WHERE c.job_id=j.id) ORDER BY id LIMIT ?", (limit,))]
 
     def pending_conversation_jobs(self):
         """Legacy pre-approval messages for lossless, idempotent v10.4 migration."""
@@ -428,6 +461,7 @@ class JobStore:
     def cancel(self, ident: int) -> bool:
         return self.change(ident,'cancelled','Cancelled by user',allowed=('queued','running','paused','needs_input','waiting_approval','waiting_verification','waiting_repair'))
     def resume(self, ident: int) -> bool:
+        if self.restart_choice_pending(ident):return False
         return self.change(ident,'queued','Requeued by user',allowed=('paused','failed','needs_input','waiting_verification'))
     def events(self, ident: int, limit: int = 40):
         with self._conn() as db:

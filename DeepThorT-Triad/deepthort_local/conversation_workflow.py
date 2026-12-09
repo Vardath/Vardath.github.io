@@ -13,7 +13,7 @@ from .flight_recorder import record
 from .specification_library import MAX_STORED_REQUEST_CHARS
 
 VALID_MODES = {'chat', 'draft_plan'}
-VALID_STATES = {'pending', 'running', 'waiting_sources', 'responded', 'failed', 'cancelled'}
+VALID_STATES = {'pending', 'running', 'waiting_sources', 'responded', 'failed', 'cancelled', 'waiting_restart'}
 
 def observed_typed_artifact(state_root, action):
     """Read a bounded existing typed-tool receipt and compare actual output bytes.
@@ -293,9 +293,14 @@ class ConversationStore:
             if 'resource_retry_count' not in cols:db.execute('ALTER TABLE conversation_requests ADD COLUMN resource_retry_count INTEGER NOT NULL DEFAULT 0')
             from .planning_journal import ensure_schema
             ensure_schema(db)
-            interrupted=[r[0] for r in db.execute("SELECT id FROM conversation_requests WHERE state IN ('running','waiting_sources') AND mode='draft_plan'")]
-            # An interrupted model call must be visible and explicitly retryable.
-            db.execute("UPDATE conversation_requests SET state='pending', detail='Recovered after app restart; waiting for local AI' WHERE state='running'")
+            interrupted=[r[0] for r in db.execute("""SELECT id FROM conversation_requests
+                WHERE mode='draft_plan' AND state IN ('running','waiting_sources')""")]
+            # Running model/admission work and legacy graceful closes wait for the owner.
+            db.execute("""UPDATE conversation_requests SET state='waiting_restart',
+                detail='Interrupted when Cobble closed; waiting for Continue or Cancel'
+                WHERE state='running' OR (state='pending' AND detail IN
+                ('Application closed; will retry when model is available',
+                 'Recovered after app restart; waiting for local AI'))""")
             # Never silently repeat a previously approved extractor invocation.
             db.execute("UPDATE conversation_requests SET state='failed', detail='An earlier source acquisition was interrupted; retry the saved request explicitly' WHERE state='waiting_sources'")
         for ident in interrupted:self.journal(ident)
@@ -491,7 +496,7 @@ class ConversationStore:
                 "WHERE chat_id=? AND project=? AND state='draft'",(chat_id,project))
             db.execute("UPDATE conversation_requests SET state='cancelled',detail='Superseded by explicit user amendment',"
                 "updated_at=CURRENT_TIMESTAMP WHERE chat_id=? AND project=? AND mode='draft_plan' "
-                "AND id<? AND state='pending'",(chat_id,project,ident))
+                "AND id<? AND state IN ('pending','waiting_restart')",(chat_id,project,ident))
         record(self.path.parent,'conversation','specification_amended',request_id=ident,
                parent_request_id=parent['id'],root_request_id=root_id,ordinal=len(history)+1,
                amendment_sha256=sha(amendment),approval_granted=False)
@@ -524,28 +529,52 @@ class ConversationStore:
         with self._db() as db:
             ids = [int(row[0]) for row in db.execute(
                 "SELECT id FROM conversation_requests WHERE chat_id=? "
-                "AND state IN ('pending','running','waiting_sources') ORDER BY id", (chat_id,))]
+                "AND state IN ('pending','running','waiting_sources','waiting_restart') ORDER BY id", (chat_id,))]
             if ids:
                 db.execute("UPDATE conversation_requests SET state='cancelled',detail=?,"
                            "updated_at=CURRENT_TIMESTAMP WHERE chat_id=? "
-                           "AND state IN ('pending','running','waiting_sources')", (reason,chat_id))
+                           "AND state IN ('pending','running','waiting_sources','waiting_restart')", (reason,chat_id))
         for ident in ids:
             record(self.path.parent,'conversation','conversation_cancelled',request_id=ident,
                    reason=reason[:200])
         return ids
+
+    def hold_for_restart(self, ident):
+        return self.change(ident,'waiting_restart',
+            'Interrupted when Cobble closed; waiting for Continue or Cancel',allowed=('running',))
+
+    def restart_choices(self):
+        with self._db() as db:
+            return [dict(r) for r in db.execute("""SELECT id,project,chat_id,mode,detail
+                FROM conversation_requests WHERE state='waiting_restart' ORDER BY id""")]
+
+    def continue_after_restart(self, ident):
+        """Release the exact saved request; never re-submit it under a new identity."""
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            changed=db.execute("""UPDATE conversation_requests SET state='pending',
+                detail='Continue chosen; saved request and checkpoints retained',
+                resource_retry_at=0,updated_at=CURRENT_TIMESTAMP
+                WHERE id=? AND state='waiting_restart' AND approved_action_id IS NULL
+                AND NOT EXISTS(SELECT 1 FROM specification_amendments a JOIN conversation_requests c
+                    ON a.request_id=c.id, conversation_requests old
+                    WHERE old.id=? AND c.chat_id=old.chat_id AND c.project=old.project AND c.id>old.id)""",
+                (ident,ident)).rowcount
+        if changed:self.journal(ident)
+        return bool(changed)
 
     def cancel_work_request(self, ident):
         """Cancel one work request and withdraw its unapproved draft atomically."""
         with self._db() as db:
             db.execute('BEGIN IMMEDIATE')
             row=db.execute("""SELECT state FROM conversation_requests c WHERE id=?
-                AND (mode='draft_plan' OR EXISTS
+                AND (state='waiting_restart' OR mode='draft_plan' OR EXISTS
                      (SELECT 1 FROM semantic_owner_requests WHERE request_id=c.id))""",(ident,)).fetchone()
             if not row:return False
             if row['state']=='responded' and not db.execute(
                     "SELECT 1 FROM project_drafts WHERE request_id=? AND state='draft'",(ident,)).fetchone():
                 return False
-            if row['state'] not in ('pending','running','waiting_sources','responded'):return False
+            if row['state'] not in ('pending','running','waiting_sources','responded','waiting_restart'):return False
             db.execute("UPDATE project_drafts SET state='discarded',updated_at=CURRENT_TIMESTAMP "
                        "WHERE request_id=? AND state='draft'",(ident,))
             db.execute("UPDATE conversation_requests SET state='cancelled',detail='Work stopped by user',"

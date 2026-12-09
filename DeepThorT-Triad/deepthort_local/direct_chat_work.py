@@ -301,7 +301,7 @@ def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24):
             WHERE (c.project=? OR c.id=?""" + linked_scope + """)
             AND (c.mode='draft_plan' OR EXISTS(
                 SELECT 1 FROM semantic_owner_requests s WHERE s.request_id=c.id))
-            AND (c.state IN ('pending','running','waiting_sources') OR
+            AND (c.state IN ('pending','running','waiting_sources','waiting_restart') OR
                  (c.mode='draft_plan' AND c.state='responded' AND EXISTS(
                     SELECT 1 FROM project_drafts d WHERE d.request_id=c.id AND d.state='draft')))
             AND NOT EXISTS(SELECT 1 FROM project_drafts a
@@ -314,7 +314,7 @@ def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24):
 def planning_caption(row):
     lane='Planning' if row['mode']=='draft_plan' else 'Team request'
     phase={'pending':'Queued','running':'In progress','waiting_sources':'Waiting for sources',
-           'waiting_approval':'Awaiting approval'}.get(row['state'],row['state'])
+           'waiting_approval':'Awaiting approval','waiting_restart':'Waiting for Continue or Cancel'}.get(row['state'],row['state'])
     return f"{lane} #{row['id']} · {phase} · {row['detail'] or 'Saved; no stage reported yet'}"
 
 

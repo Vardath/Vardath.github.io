@@ -18,7 +18,7 @@ class ExtendedMemoryTests(unittest.TestCase):
             store.change(rid,'running','Inspect dependencies')
             store=ConversationStore(root/'conversations.sqlite3')
             journal=store.journal(rid)
-            self.assertIn('Recovered after app restart',journal.read_text('utf-8'))
+            self.assertIn('waiting for Continue or Cancel',journal.read_text('utf-8'))
             revised=store.amend_project('chat',project,'Add asteroid fields')
             self.assertIn('Add asteroid fields',store.journal(revised).read_text('utf-8'))
             self.assertIn('Superseded by explicit user amendment',store.journal(rid).read_text('utf-8'))

@@ -86,7 +86,7 @@ class DelegationStore:
                     WHERE request_id=? AND attempt=? AND state IN ('queued','running')""",(ident,attempt))
                 db.execute("""UPDATE conversation_requests SET state='failed',
                     detail='Creative task interrupted; inspect staged artifacts before explicit Retry'
-                    WHERE id=? AND state IN ('pending','running')""",(ident,))
+                    WHERE id=? AND state IN ('pending','running','waiting_restart')""",(ident,))
                 self._event(db,ident,attempt,'batch','interrupted')
             return len(rows)
     def next_candidate(self,*,exclude_chat=None,priority=None):

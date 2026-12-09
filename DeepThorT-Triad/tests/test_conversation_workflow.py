@@ -320,11 +320,14 @@ class ConversationWorkflowTests(unittest.TestCase):
         with self.assertRaises(PermissionError):ledger.add_approved_action(**dict(args,user_approved=False))
         with self.assertRaises(ValueError):ledger.add_approved_action(**dict(args,conversation_chat_id=None))
 
-    def test_pending_message_survives_restart(self):
+    def test_in_flight_message_survives_restart_but_waits_for_owner(self):
         ident=self.inbox.submit('chat-abc',str(self.project),'chat','Persist this')
         self.assertTrue(self.inbox.change(ident,'running','model busy',allowed=('pending',)))
         reopened=ConversationStore(self.root/'conversations.sqlite3')
-        self.assertEqual(reopened.get(ident)['state'],'pending')
+        self.assertEqual(reopened.get(ident)['state'],'waiting_restart')
+        self.assertIsNone(reopened.next_pending())
+        self.assertTrue(reopened.continue_after_restart(ident))
+        self.assertEqual(reopened.next_pending()['id'],ident)
         self.assertEqual(self.jobs.items(str(self.project)),[])
 
     def test_draft_plan_requires_explicit_approval(self):
