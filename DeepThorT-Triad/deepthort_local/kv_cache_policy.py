@@ -74,6 +74,16 @@ def allocate(sample, geometries, weights, memory_child_limit=3*GIB):
     baseline=sum(weights[r] for r in TEXT_ROLES)+15*GIB
     extra=max(0,min(cap,available-total//10)-baseline)
     remaining=extra
+    # One modest floor for reading adjacent document sections before dividing
+    # optional cache growth. It stays inside the same measured budget.
+    janus=geometries.get('janus')
+    if janus:
+        maximum,per_token=janus
+        if type(maximum) is int and maximum>=8192 and type(per_token) is int and per_token>0:
+            added=(8192-BASE_CONTEXT)*per_token
+            if added<=remaining:
+                out['janus']=profile('janus',8192,added)
+                remaining-=added
     for i,role in enumerate(TEXT_ROLES):
         geometry=geometries.get(role)
         if not geometry:continue
@@ -85,9 +95,11 @@ def allocate(sample, geometries, weights, memory_child_limit=3*GIB):
             share=min(share,max(0,memory_child_limit-weights[role]-2*GIB))
         for level in reversed(LEVELS):
             if level<=BASE_CONTEXT:break
+            if level<=out[role].context:break
             added=(level-BASE_CONTEXT)*per_token
-            if level<=min(maximum,TARGETS[role]) and added<=share:
-                out[role]=profile(role,level,added);remaining-=added;break
+            growth=added-out[role].estimated_extra_bytes
+            if level<=min(maximum,TARGETS[role]) and growth<=share:
+                out[role]=profile(role,level,added);remaining-=growth;break
     return out
 
 def fallback_profiles(role,selected):
