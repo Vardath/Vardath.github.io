@@ -2040,7 +2040,7 @@ class DeepThorTDesktop(tk.Tk):
         self.attachments=[];self._attachment_refresh()
     def _attachment_refresh(self):
         names=', '.join(Path(x).name for x in self.attachments)
-        self.attachment_status.set(names if names else 'No attachments; text, DOCX, PDF and images supported')
+        self.attachment_status.set(names if names else 'No attachments; text, EPUB, DOCX, PDF and images supported')
         self.media_summary.set(f'{len(self.attachments)} attached file(s). Pictures require optional local vision model for description.')
     def _display_image(self,path):
         self.image_photo=None
@@ -3978,6 +3978,19 @@ class DeepThorTDesktop(tk.Tk):
             self.input.delete('1.0','end');self._reload_chat()
             return
         document_order=(document_build_order(prompt) if mode=='chat' and not self.imported_spec_source else None)
+        from deepthort_local.book_library import intent as book_intent
+        book_turn=(mode=='chat' and not self.imported_spec_source and not document_order and
+                   book_intent(prompt,self.attachments))
+        if mode=='chat' and prompt.casefold().strip(' .!') in (
+                'stop reading','stop book analysis','cancel book analysis'):
+            running=self.conversations.get(self.active_conversation) if self.active_conversation else None
+            if (running and running['chat_id']==self.current_chat and running['mode']=='chat' and
+                book_intent(running['prompt'],json.loads(running.get('attachments') or '[]')) and
+                self.conversations.change(running['id'],'cancelled','Book analysis stopped from chat',allowed=('running',))):
+                self.active_conversation=None
+                self.reply_stage=''
+                self._direct_chat_notice(prompt,'Book analysis stopped. Indexed books and completed reading passes are kept.')
+                return
         if self.imported_spec_source:
             try:
                 prompt=resolve_import(self.imported_spec_source,prompt)
@@ -3989,7 +4002,7 @@ class DeepThorTDesktop(tk.Tk):
         if document_order and len(self.attachments)!=1:
             self._direct_chat_notice(prompt,'Attach the named UTF-8 specification by itself so I can index it and start planning.')
             return
-        if mode=='chat' and not document_order and not self.attachments and not self.imported_spec_source:
+        if mode=='chat' and not document_order and not book_turn and not self.attachments and not self.imported_spec_source:
             from deepthort_local.semantic_work import FOLDER_QUESTION,folder_reply
             answer_folder=folder_reply(prompt)
             if answer_folder:
@@ -4025,7 +4038,7 @@ class DeepThorTDesktop(tk.Tk):
             self._clear_imported_specification()
             self._amend_project_specification()
             return
-        if mode=='chat' and not document_order:
+        if mode=='chat' and not document_order and not book_turn:
             from deepthort_local.scheduled_tasks_dialog import offer_from_chat
             if offer_from_chat(self,prompt):return
             from deepthort_local.chat_action_router import resolve,actions,needs_typed_preparation,is_video_production_request
@@ -4069,7 +4082,7 @@ class DeepThorTDesktop(tk.Tk):
             elif action and not needs_typed_preparation(action,prompt):
                 self._invoke_chat_action(action,prompt)
                 return
-        if mode=='chat' and self._is_local_diagnostic_request(prompt):
+        if mode=='chat' and not book_turn and self._is_local_diagnostic_request(prompt):
             self.input.delete('1.0','end')
             self._diagnose(prompt=prompt)
             return
@@ -4149,7 +4162,7 @@ class DeepThorTDesktop(tk.Tk):
         # Large requests are persisted in full. Their section index contains
         # only offsets, SHA-256 hashes and model-authored scoped proposals.
         # It is NOT an inference truncation or an approval shortcut.
-        if not semantic and len(stored_prompt) > MAX_INFERENCE_PROMPT - 1000:
+        if not semantic and not book_turn and len(stored_prompt) > MAX_INFERENCE_PROMPT - 1000:
             try:
                 progress = self.specifications.index(ident,stored_prompt)
                 record(STATE,'desktop','large_specification_indexed',request_id=ident,
@@ -4298,6 +4311,8 @@ class DeepThorTDesktop(tk.Tk):
                                                   priority=view,dedicated=dedicated)
         if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
                 or not ordinary_advice(request['prompt'])):return False
+        from deepthort_local.book_library import intent as book_intent
+        if book_intent(request['prompt'],json.loads(request.get('attachments') or '[]')):return False
         if addressed_receptionist(request['prompt']) and role!='receptionist':
             self.conversations.change(request['id'],'responded','Dedicated receptionist model not installed',
                 response='The dedicated Receptionist model is not installed. Stop AI, click Install AI, then Start AI.',
@@ -5138,6 +5153,13 @@ class DeepThorTDesktop(tk.Tk):
                 if cancelled():return
                 original=request['prompt']
                 if DeepThorTDesktop._route_document_work(self,request,cancelled):return
+                from deepthort_local.book_library import intent as book_intent, run_turn
+                book_paths=json.loads(request.get('attachments') or '[]')
+                if request['mode']=='chat' and book_intent(original,book_paths):
+                    answer=run_turn(STATE/'book-library.sqlite3',self.planner_client,request['chat_id'],
+                        original,book_paths,cancelled,lambda stage:self.events.put(('conversation_stage',ident,stage)))
+                    if not cancelled():self.events.put(('conversation_reply',ident,answer))
+                    return
                 if DeepThorTDesktop._route_windows_binary(self,request,cancelled):return
                 if DeepThorTDesktop._route_owner_work(self,request,cancelled):return
                 from deepthort_local.team_plan import is_team_request

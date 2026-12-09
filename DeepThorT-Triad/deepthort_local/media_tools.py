@@ -49,7 +49,7 @@ def classify(path: str | Path) -> str:
     ext = Path(path).suffix.casefold()
     if ext in IMAGE_EXT: return 'image'
     if ext in TEXT_EXT: return 'text'
-    if ext in DOCUMENT_EXT: return 'document'
+    if ext in DOCUMENT_EXT or ext=='.epub': return 'document'
     return 'unsupported'
 
 
