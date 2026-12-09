@@ -110,6 +110,8 @@ def discussion_only(text, *, previous=''):
     clauses=re.split(r'[?;.!]+',lead)
     if _DISCUSSION_HOLD.match(lead) or any(_DISCUSSION_HOLD.match(p.strip()) for p in clauses[1:]):return True
     if not _DISCUSSION_LEAD.match(lead):
+        from .receptionist_guide import question as capability_question
+        if capability_question(body):return True
         return bool(_TENTATIVE_FOLLOWUP.fullmatch(lead) and previous and discussion_only(previous))
     return not any(_COMMIT_LEAD.match(part.strip()) for part in clauses[1:])
 
@@ -221,8 +223,12 @@ def advisory_packet(request, evidence, history, *, capabilities=None, job_db=Non
         if block and len(block)<=room:
             prompt += label + block
             used[label.strip().rstrip(':')] = len(block)
+    from .receptionist_guide import overview, question as capability_question
+    if capability_question(original) or discussion_only(original):
+        add('\nTeam and app capability guide:\n', 1600, lambda room:overview(original,room))
     def add_history(room):
-        room = min(room, max(0, budget-len(prompt)-800))
+        reserve=650 if capabilities is not None and request['project']!='(general)' else 0
+        room = min(room, max(0, budget-len(prompt)-reserve))
         return history(room) if callable(history) else (history if len(history)<=room else '')
     if history:
         add('\nConversation context:', 1700, add_history)

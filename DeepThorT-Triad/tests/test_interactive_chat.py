@@ -558,3 +558,62 @@ class InteractiveChatTests(unittest.TestCase):
                 'project','chat',priority=SimpleNamespace(allowed=lambda _:True),dedicated=True)
             self.assertEqual(row['id'],turn)
             self.assertFalse(recovered.semantic_owner(row))
+
+    def test_capability_guide_indexes_all_installed_actions_and_named_roles(self):
+        from deepthort_local.chat_action_router import actions
+        from deepthort_local.receptionist_guide import catalogue,overview,question
+        self.assertEqual({entry[0] for entry in catalogue()},set(actions()))
+        for text in ('Who does what?', 'What can you do?', 'What are you capable of?',
+                     'Can Cobble compile a Windows executable?'):
+            self.assertTrue(question(text),text)
+        for text in ('Can you build it?', 'Build a Windows application.',
+                     'What can Cobble do and then build it?'):
+            self.assertFalse(question(text),text)
+        result=overview('How would Cobble build a Windows executable?',1600)
+        for role in ('Receptionist','JANUS','Sentinel','Granite','Gemma','Memory'):
+            self.assertIn(role,result)
+        self.assertIn('project toolchain',result)
+        self.assertIn('not run',result)
+        self.assertLessEqual(len(result),1600)
+        result=overview('Can Cobble organise Gmail?',1600)
+        self.assertIn('sign-in',result)
+        self.assertIn('Gmail',result)
+
+    def test_receptionist_explains_a_build_directly_while_team_is_busy(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        from deepthort_local.project_queue import View
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'project')
+            conv=ConversationStore(root/'conversations.sqlite3')
+            active=conv.submit('chat',project,'draft_plan','The active unrelated build')
+            conv.change(active,'running','Working on section twelve')
+            client=SimpleNamespace(chat_as=Mock(return_value='JANUS would plan it; Granite would build it.'))
+            ui=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                active_conversation=active,active_job=None,current_chat='chat',project=root,
+                _quitting=False,_explicit_model_stop=False,
+                node=SimpleNamespace(pid=17,poll=lambda:None),node_ready=True,
+                last_server_health={'pid':17,'receptionist_model':{'installed':True,'resident':True}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                _clear_imported_specification=Mock(),_render_reply_notice=Mock(),
+                _auto_start_if_installed=Mock(),_is_local_diagnostic_request=lambda _:False,
+                attachments=[],imported_spec_source=None,input=Mock(),status=Mock(),
+                planner_client=client,_queue_direct_source=Mock(),_choose_project=Mock())
+            ui.input.get.return_value='How would Cobble build a Windows invoice app and hand me an executable?'
+            with patch('desktop_app.STATE',root):
+                Desktop._queue_input(ui,'chat')
+                row=conv.thread('chat')[-1]
+                self.assertTrue(conv.discussion_chat(row['id']))
+                self.assertFalse(conv.semantic_owner(row))
+                self.assertTrue(Desktop._interactive_chat_tick(ui,View({}, {},paused=True)))
+                _,ident,answer,ok=ui.events.get(timeout=3)
+            self.assertEqual((ident,ok),(row['id'],True))
+            self.assertIn('Receptionist AI',answer)
+            client.chat_as.assert_called_once()
+            role,_,packet=client.chat_as.call_args.args
+            self.assertEqual(role,'receptionist')
+            self.assertIn('Sentinel checks scope',packet)
+            self.assertIn('Windows executable needs a supported',packet)
+            self.assertIn('Working on section twelve',packet)
+            self.assertEqual(conv.get(active)['state'],'running')
+            ui._queue_direct_source.assert_not_called()
+            ui._choose_project.assert_not_called()

@@ -922,7 +922,7 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update(CI_TESTS)
         elif path==ROOT+'deepthort_local/conversation_workflow.py' and graph_receipt:
             selected.update({'test_conversation_workflow.py','test_chat_agent.py','test_chat_action_router.py','test_knowledge_graph_ability.py','test_api_testing_ability.py','test_scientific_computing_ability.py'})
-        elif path in direct_chat_paths or path in (ROOT+'deepthort_local/direct_chat_work.py',ROOT+'deepthort_local/interactive_chat.py',ROOT+'deepthort_local/semantic_work.py',ROOT+'deepthort_local/sentinel_rebuild_plan.py',ROOT+'deepthort_local/windows_executable.py',ROOT+'deepthort_local/windows_installer.py',ROOT+'deepthort_local/windows_build_router.py',ROOT+'deepthort_local/windows_python_build.py',ROOT+'deepthort_local/windows_go_build.py',ROOT+'requirements-windows-packager.txt'):
+        elif path in direct_chat_paths or path in (ROOT+'deepthort_local/direct_chat_work.py',ROOT+'deepthort_local/interactive_chat.py',ROOT+'deepthort_local/receptionist_guide.py',ROOT+'deepthort_local/semantic_work.py',ROOT+'deepthort_local/sentinel_rebuild_plan.py',ROOT+'deepthort_local/windows_executable.py',ROOT+'deepthort_local/windows_installer.py',ROOT+'deepthort_local/windows_build_router.py',ROOT+'deepthort_local/windows_python_build.py',ROOT+'deepthort_local/windows_go_build.py',ROOT+'requirements-windows-packager.txt'):
             selected.update(DIRECT_CHAT_TESTS)
         elif path in document_context_paths:
             selected.update(DOCUMENT_CONTEXT_TESTS)
