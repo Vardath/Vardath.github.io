@@ -119,14 +119,15 @@ class WorkQueueDesktopTests(unittest.TestCase):
         app.active_conversation=plan
         app.tabs.select(1)
         app._refresh_jobs()
-        app.update()
         key=f'plan:{plan}'
-        x,y,width,height=app.job_tree.bbox(key)
-        self.assertGreater(height,0)
+        self.assertTrue(app.job_tree.exists(key))
+        self.assertIn('_job_row_menu',app.job_tree.bind('<Button-3>'))
         import tkinter as tk
-        with patch.object(tk.Menu,'tk_popup',autospec=True) as popup:
-            app.job_tree.event_generate('<Button-3>',x=x+5,y=y+height//2)
-            app.update()
+        # Windows CI can have no mapped pixel area. Supply the clicked row
+        # rather than assuming fixed coordinates on its virtual desktop.
+        with patch.object(tk.Menu,'tk_popup',autospec=True) as popup, \
+                patch.object(app.job_tree,'identify_row',return_value=key):
+            self.assertEqual(app._job_row_menu(SimpleNamespace(y=15,x_root=0,y_root=0)),'break')
             popup.assert_called_once()
             menu=popup.call_args.args[0]
             self.assertEqual(menu.entrycget(0,'label'),'Cancel planning request')
