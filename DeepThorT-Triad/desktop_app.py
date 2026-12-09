@@ -688,6 +688,7 @@ class DeepThorTDesktop(tk.Tk):
         ttk.Button(qt,text='Resume selected',command=self._resume_job).pack(side='left',padx=3)
         ttk.Button(qt,text='Verify build',command=self._verify_build).pack(side='left',padx=3)
         action_menu(qt,'Selected job actions',[('Review legacy plan',self._approve_build_plan),('Load prompt into editor',self._load_job_prompt),
+            ('Remove finished job from queue',self._archive_selected_job),
             ('Open recorded conversation',self._open_selected_job_conversation),
             ('Open recorded approval evidence',self._open_selected_job_approval),
             ('Open recorded target in Studio',self._open_selected_job_artifact)]).pack(side='left',padx=3)
@@ -727,6 +728,7 @@ class DeepThorTDesktop(tk.Tk):
             self.job_tree.heading(column,text=title);self.job_tree.column(column,width=width,stretch=column=='detail')
         scroll_text(job_view,self.job_tree)
         self.job_tree.bind('<<TreeviewSelect>>',self._job_selected)
+        self.job_tree.bind('<Button-3>',self._job_row_menu)
         job_detail_frame=ttk.Frame(job_split);job_split.add(job_detail_frame,weight=1)
         self.job_details=self._text(job_detail_frame,readonly=True,height=10)
         scroll_text(job_detail_frame,self.job_details)
@@ -3967,7 +3969,9 @@ class DeepThorTDesktop(tk.Tk):
         """Accept conversation requests, NEVER create executable jobs here."""
         prompt=self.input.get('1.0','end').strip()
         from deepthort_local.large_input import attachment_presence, document_build_order
-        from deepthort_local.interactive_chat import discussion_only
+        from deepthort_local.interactive_chat import command,discussion_only
+        if mode=='chat' and command(prompt)[0] in ('stop','stop_all','stop_plan'):
+            if DeepThorTDesktop._chat_work_control(self,prompt):return
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
         if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments
                 and '?' in prompt and len(prompt)<=160):
@@ -4266,25 +4270,8 @@ class DeepThorTDesktop(tk.Tk):
                 self.job_tree.selection_set(ident);self.job_tree.see(ident)
                 self._job_selected()
             return True
-        if kind=='stop':
-            job=self.jobs.get(arg) if arg is not None else active
-            if job and (arg is not None or job['project']==self._project_key()) and job['mode']=='build' and job['state'] in ('queued','running','paused','needs_input','waiting_approval','waiting_verification','waiting_repair'):
-                ident=job['id']
-                if self._auto_verification_in_flight==ident:
-                    self._stopped_auto_tests.add(ident)
-                    if self.tool_process and self.tool_process.poll() is None:self.tool_process.terminate()
-                if self.jobs.cancel(ident):
-                    if self.active_job==ident:
-                        self.active_job=None
-                        self.project_assignments.abandon(self._project_attempts.pop(ident,None))
-                    reply=f'Job #{ident} cancelled. No further source will be saved by that job. Existing files and backups were kept.'
-                    self._refresh_jobs()
-                else:reply=f'Job #{ident} was no longer cancellable.'
-            elif arg is None and planning and planning['mode']=='draft_plan' and planning['project']==self._project_key():
-                self.conversations.change(planning['id'],'cancelled','Plan stopped from chat',allowed=('running',))
-                self.active_conversation=None;self.reply_stage=''
-                reply=f'Planning request #{planning["id"]} stopped. No build was queued.'
-            else:reply='No matching active build in this workspace. To stop a specific build, use Stop job followed by its number.'
+        if kind in ('stop','stop_all','stop_plan'):
+            reply=self._stop_work_from_chat(kind,arg)
             self._direct_chat_notice(prompt,reply)
             return True
         # Only explicit corrections change the specification, never casual chat.
@@ -6349,7 +6336,7 @@ class DeepThorTDesktop(tk.Tk):
             display=job_progress(active,self.jobs.steps(active['id']))
             displayed.insert(0,(f"external-job:{active['id']}",(active['state'],'Other workspace',
                 active['chat_id'][-7:],f"{display} · Workspace: {active['project']}")))
-        rows=[j for j in self.jobs.items(project) if j['mode'] not in ('chat','plan','edit')]
+        rows=[j for j in self.jobs.visible_items(project) if j['mode'] not in ('chat','plan','edit')]
         for j in rows:
             graph=self.graphs.status(j['id'])
             if graph:
@@ -6398,7 +6385,7 @@ class DeepThorTDesktop(tk.Tk):
             caption=job_progress(external,self.jobs.steps(external['id']))
             self.inspector_context.set(caption)
             self._show(self.job_details,f"{caption}\nWorkspace: {external['project']}\n"
-                       f"Read-only here. In Chats, say Open job {external['id']} to view its workspace.")
+                       f"Right-click to cancel, or say Open job {external['id']} in chat.")
             return
         plan=getattr(self,'_planning_queue_rows',{}).get(pick[0]) if pick else None
         if plan:
@@ -6407,7 +6394,7 @@ class DeepThorTDesktop(tk.Tk):
             self.inspector_context.set(detail)
             self._show(self.job_details,f"{detail}\nWorkspace: {plan['project']}\n"
                 f"Last recorded update: {plan['updated_at']} UTC\n\nThis request is not an approved build job. "
-                "Open its original chat to manage the request.")
+                "Use Cancel selected to stop this request without deleting its history.")
             return
         job=self._selected_job()
         if not job:
@@ -6488,62 +6475,144 @@ class DeepThorTDesktop(tk.Tk):
     def _cancel_active(self):
         if self.active_job is None:return
         self._cancel_id(self.active_job)
+    def _work_queue_selection(self,key):
+        key=str(key)
+        plan=getattr(self,'_planning_queue_rows',{}).get(key)
+        if plan:return 'plan',plan['id']
+        external=getattr(self,'_external_queue_job',None)
+        if external and key==f"external-job:{external['id']}":return 'job',external['id']
+        if key.isdecimal():
+            job=self.jobs.get(int(key))
+            if job and job['project']==self._project_key():return 'job',job['id']
+        return None,None
+
+    def _job_row_menu(self,event):
+        row=self.job_tree.identify_row(event.y)
+        if not row:return
+        kind,ident=self._work_queue_selection(row)
+        if kind is None:return
+        self.job_tree.selection_set(row)
+        menu=tk.Menu(self,tearoff=False)
+        if kind=='plan':
+            menu.add_command(label='Cancel planning request',command=lambda:self._cancel_queue_row(row))
+        else:
+            job=self.jobs.get(ident)
+            if job and job['state'] in ('complete','failed','cancelled','responded'):
+                menu.add_command(label='Remove from queue (keep history)',command=lambda:self._archive_queue_row(row))
+            else:
+                menu.add_command(label='Cancel job',command=lambda:self._cancel_queue_row(row))
+        try:menu.tk_popup(event.x_root,event.y_root)
+        finally:menu.grab_release()
+        return 'break'
+
     def _cancel_job(self):
-        j=self._selected_job()
-        if not j:return
-        self._cancel_id(j['id'])
-    def _cancel_id(self,ident):
+        selection=self.job_tree.selection()
+        if selection:self._cancel_queue_row(selection[0])
+
+    def _cancel_queue_row(self,row):
+        kind,ident=self._work_queue_selection(row)
+        if kind=='plan':
+            if self._cancel_plan_id(ident):
+                self.status.set(f'Work request #{ident} cancelled. History and checkpoints kept.')
+                self._refresh_jobs();self._reload_chat()
+        elif kind=='job' and self._cancel_id(ident):
+            self.status.set(f'Job #{ident} cancelled. Files and backups kept.')
+
+    def _archive_selected_job(self):
+        selection=self.job_tree.selection()
+        if selection:self._archive_queue_row(selection[0])
+
+    def _archive_queue_row(self,row):
+        kind,ident=self._work_queue_selection(row)
+        if kind=='job' and self.jobs.archive(ident):
+            self._refresh_jobs()
+            self.status.set(f'Job #{ident} removed from the queue. Its history is kept.')
+
+    def _cancel_plan_id(self,ident):
+        if not self.conversations.cancel_work_request(ident):return False
+        if self.active_conversation==ident:
+            self.active_conversation=None
+            self.reply_stage=''
+            # Do not kill a shared broker while an unrelated build is using it.
+            if self.active_job is None:self._interrupt_cancelled_inference()
+        self._log(f'Work request #{ident} cancelled; no automatic retry.')
+        return True
+
+    def _stop_work_from_chat(self,kind,arg):
+        from deepthort_local.direct_chat_work import observed_rebuild,recorded_planning
+        project=self._project_key()
+        chat=self.current_chat
+        plans=recorded_planning(self.conversations,project,chat,limit=-1)
+        linked=observed_rebuild(self.conversations,chat,project)
+        linked_id=linked.get('job_id') if linked else None
+        if kind=='stop_plan':
+            targets=[('plan',r['id']) for r in plans if r['id']==arg]
+        elif kind=='stop' and arg is not None:
+            targets=[('job',arg)]
+        else:
+            states=('queued','running','paused','needs_input','waiting_approval','waiting_verification','waiting_repair')
+            jobs=[j for j in self.jobs.items(project,limit=-1)
+                  if j['mode'] not in ('chat','plan','edit') and j['state'] in states]
+            other=self.jobs.get(linked_id) if linked_id is not None else None
+            if other and other['project']!=project and other['state'] in states:
+                jobs.insert(0,other)
+            targets=[('job',j['id']) for j in jobs]+[('plan',r['id']) for r in plans]
+            if kind=='stop':
+                preferred=[t for t in targets if t==('job',self.active_job) or
+                           t==('job',self._auto_verification_in_flight) or t==('plan',self.active_conversation)]
+                if len(preferred)==1:targets=preferred
+                elif len(targets)>1:
+                    return ('More than one work item matches. Say “cancel all jobs” for this workspace and its linked rebuild, '
+                            'or right-click the exact row in Work Queue.')
+        stopped=[]
+        # Cancel plans first so they cannot hand off more work while processing this command.
+        for lane,ident in sorted(targets,key=lambda t:t[0]!='plan'):
+            try:ok=self._cancel_plan_id(ident) if lane=='plan' else self._cancel_id(ident,refresh=False)
+            except (OSError,ValueError,sqlite3.Error) as error:
+                self._log(f'Could not cancel {lane} #{ident}: {error}')
+                continue
+            if ok:stopped.append(f'{lane} #{ident}')
+        self._refresh_jobs()
+        if not stopped:return 'No matching cancellable work stopped. Check the Work Queue or Processes for its current state.'
+        missed=len(targets)-len(stopped)
+        return ('Cancelled '+', '.join(stopped[:12])+ (f' and {len(stopped)-12} more' if len(stopped)>12 else '')
+                +'. Existing files, backups and history were kept.'
+                +(f' {missed} item(s) could not be stopped; check Processes or the Work Queue.' if missed else ''))
+
+    def _cancel_id(self,ident,*,refresh=True):
         job=self.jobs.get(ident)
         if not job or job['state'] not in (
                 'queued','running','paused','needs_input','waiting_approval',
                 'waiting_verification','waiting_repair'):
-            return
-        if job['state']=='running' and self._auto_verification_in_flight==ident:
-            if not messagebox.askyesno('Stop approved project test',
-                    'Cancel this running local project verification?\n\n'
-                    'Generated files and backups remain. The incomplete test will NOT '
-                    'start a repair automatically.',parent=self):
-                return
-            self._stopped_auto_tests.add(ident)
-            self.jobs.cancel(ident)
-            if self.tool_process and self.tool_process.poll() is None:
-                self.tool_process.terminate()
-            self._log(f'Job #{ident}: cancelled local test; local Cobble stays running.')
-        elif job['state']=='running' and self.active_job==ident:
-            if not messagebox.askyesno('Cancel local inference',
-                    'Cancel this active job? If the shared OpenVINO broker is used it may interrupt other inference; previous '
-                    'approved files and backups remain.',parent=self):
-                return
-            cycle=self.cycles.get(ident)
-            if cycle and cycle['phase']=='repairing':
-                try:self.cycles.block(ident,'User cancelled local repair before acceptance')
-                except CycleError:pass
+            return False
+        is_test=self._auto_verification_in_flight==ident
+        owns_active=self.active_job==ident
+        if job['state']=='running' and not (is_test or owns_active):
+            self.status.set(f'Job #{ident} is owned by a separate process. Use Processes to stop it.')
+            return False
+        if not self.jobs.cancel(ident):return False
+        self.roadmap_runs.pause_for_job(ident)
+        cycle=self.cycles.get(ident)
+        if cycle and cycle['phase'] in ('repair_ready','repairing','testing','repair_saved'):
+            try:self.cycles.block(ident,'User cancelled approved job')
+            except CycleError:pass
+        if is_test:self._stopped_auto_tests.add(ident)
+        if owns_active:
             lease=self._graph_repair_leases.pop(ident,None)
             if lease:
                 try:self.graphs.finish_action(lease,ident,'interrupted')
                 except GraphError:pass
-            self.jobs.cancel(ident)
             self.project_assignments.abandon(self._project_attempts.pop(ident,None))
-            if self.media_process and self.media_process.poll() is None:
-                self.media_process.terminate()
-            elif self.node and self.node.poll() is None:
-                self.node.terminate()
-                self.node_ready=False;self.node_loading=False
-                self.model_status.set('AI: stopped after cancellation')
             self.active_job=None
-            self._log(f'Job #{ident}: stopped active local inference.')
-        else:
-            if job['state']=='running':
-                messagebox.showinfo('Process still running',
-                    'Use Processes > Stop tool / install process for this running task.',parent=self)
-                return
-            cycle=self.cycles.get(ident)
-            if cycle and cycle['phase'] in ('repair_ready','repairing','testing','repair_saved'):
-                try:self.cycles.block(ident,'User cancelled approved job')
-                except CycleError:pass
-            self.jobs.cancel(ident)
-            self._log(f'Job #{ident} cancelled; approved files and backups kept.')
-        self._refresh_jobs();self._job_selected()
+        proc=self.tool_process if is_test else self.media_process if owns_active else None
+        if proc and proc.poll() is None:
+            try:proc.terminate()
+            except OSError as error:self._log(f'Job #{ident} cancelled; process stop failed: {error}')
+        elif owns_active and self.active_conversation is None:
+            self._interrupt_cancelled_inference()
+        self._log(f'Job #{ident} cancelled; approved files and backups kept.')
+        if refresh:self._refresh_jobs();self._job_selected()
+        return True
     def _resume_job(self):
         j=self._selected_job()
         if j and (graph:=self.graphs.status(j['id'])) and graph['state']=='invalidated':

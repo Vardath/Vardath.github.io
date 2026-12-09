@@ -33,6 +33,7 @@ class JobStore:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
                 CREATE INDEX IF NOT EXISTS jobs_project ON jobs(project,id);
+                CREATE TABLE IF NOT EXISTS archived_queue_jobs (job_id INTEGER PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS job_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     job_id INTEGER NOT NULL,
@@ -232,6 +233,21 @@ class JobStore:
         with self._conn() as db:
             db.row_factory=sqlite3.Row
             return [dict(r) for r in db.execute('SELECT * FROM jobs WHERE project=? ORDER BY id DESC LIMIT ?', (project,limit))]
+    def visible_items(self, project: str, limit: int = 200):
+        with self._conn() as db:
+            db.row_factory=sqlite3.Row
+            return [dict(r) for r in db.execute("""SELECT * FROM jobs j WHERE project=?
+                AND NOT EXISTS(SELECT 1 FROM archived_queue_jobs a WHERE a.job_id=j.id AND
+                    j.state IN ('complete','failed','cancelled','responded'))
+                ORDER BY id DESC LIMIT ?""", (project,limit))]
+
+    def archive(self, ident: int) -> bool:
+        """Hide a finished queue entry without deleting evidence, files or backups."""
+        with self._conn() as db:
+            return bool(db.execute("""INSERT OR IGNORE INTO archived_queue_jobs(job_id)
+                SELECT id FROM jobs WHERE id=? AND state IN ('complete','failed','cancelled','responded')""",
+                (ident,)).rowcount)
+
     def next_queued(self, project: str, skip_modes: tuple[str,...]=()):
         with self._conn() as db:
             db.row_factory=sqlite3.Row

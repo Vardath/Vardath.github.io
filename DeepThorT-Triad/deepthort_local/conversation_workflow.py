@@ -534,6 +534,26 @@ class ConversationStore:
                    reason=reason[:200])
         return ids
 
+    def cancel_work_request(self, ident):
+        """Cancel one work request and withdraw its unapproved draft atomically."""
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute("""SELECT state FROM conversation_requests c WHERE id=?
+                AND (mode='draft_plan' OR EXISTS
+                     (SELECT 1 FROM semantic_owner_requests WHERE request_id=c.id))""",(ident,)).fetchone()
+            if not row:return False
+            if row['state']=='responded' and not db.execute(
+                    "SELECT 1 FROM project_drafts WHERE request_id=? AND state='draft'",(ident,)).fetchone():
+                return False
+            if row['state'] not in ('pending','running','waiting_sources','responded'):return False
+            db.execute("UPDATE project_drafts SET state='discarded',updated_at=CURRENT_TIMESTAMP "
+                       "WHERE request_id=? AND state='draft'",(ident,))
+            db.execute("UPDATE conversation_requests SET state='cancelled',detail='Work stopped by user',"
+                       "updated_at=CURRENT_TIMESTAMP WHERE id=?",(ident,))
+        record(self.path.parent,'conversation','conversation_cancelled',request_id=ident,
+               reason='Work stopped by user')
+        return True
+
     def get(self, ident):
         with self._db() as db:
             row=db.execute('SELECT * FROM conversation_requests WHERE id=?',(ident,)).fetchone()
@@ -691,6 +711,9 @@ class ConversationStore:
         if not req or req['mode']!='draft_plan' or not steps:
             raise ValueError('Cannot save draft for non-plan conversation')
         with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current=db.execute('SELECT state FROM conversation_requests WHERE id=?',(request_id,)).fetchone()
+            if not current or current[0]=='cancelled':raise ValueError('Work request was cancelled')
             old=db.execute('SELECT id FROM project_drafts WHERE request_id=?',(request_id,)).fetchone()
             if old: return old['id']
             # Never overwrite an earlier draft silently; keep old revisions inspectable.

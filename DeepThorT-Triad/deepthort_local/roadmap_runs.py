@@ -107,6 +107,15 @@ class RoadmapRuns:
                 "WHERE approval_key=? AND state='reserved'",
                 ('ready' if ready else 'blocked',job_id,key)).rowcount)
 
+    def pause_for_job(self, job_id):
+        """Prevent an approved roadmap from dispatching more work after an owner stop."""
+        with self.db() as db:
+            return bool(db.execute("""UPDATE roadmap_runs SET state='paused',
+                detail='Owner cancelled a roadmap job',updated_at=CURRENT_TIMESTAMP
+                WHERE state='active' AND request_id IN
+                (SELECT request_id FROM roadmap_dispatch WHERE job_id=?)""",
+                (job_id,)).rowcount)
+
     def dispatch_allowed(self,job):
         with self.db() as db:
             row=db.execute('SELECT state,job_id FROM roadmap_dispatch WHERE approval_key=?',
