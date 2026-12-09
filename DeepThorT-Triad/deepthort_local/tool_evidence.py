@@ -5,13 +5,14 @@ only; it never proves an entire workflow or promotes a procedure by itself.
 """
 from __future__ import annotations
 import hashlib
-import os
 import stat
 import json
 import re
 import sqlite3
 from pathlib import Path
 from contextlib import closing
+from .action_guards import confirm_open_file
+
 def log_evidence(path,*,tail_bytes=0):
     """Hash the entire stable regular log in bounded blocks; optional diagnostic tail."""
     path=Path(path)
@@ -20,15 +21,15 @@ def log_evidence(path,*,tail_bytes=0):
     if path.is_symlink() or not stat.S_ISREG(before.st_mode):raise ValueError('Invalid process log')
     expected=identity(before);digest=hashlib.sha256();total=0;tail=b''
     with path.open('rb') as stream:
-        if identity(os.fstat(stream.fileno()))!=expected:raise ValueError('Process log changed')
+        opened=confirm_open_file(path,stream,before,'Process log changed')
         remaining=before.st_size
         while remaining:
             data=stream.read(min(1024*1024,remaining))
             if not data:raise ValueError('Process log changed')
             digest.update(data);total+=len(data);remaining-=len(data)
             if tail_bytes:tail=(tail+data)[-tail_bytes:]
-        if stream.read(1) or identity(os.fstat(stream.fileno()))!=expected:
-            raise ValueError('Process log changed')
+        if stream.read(1):raise ValueError('Process log changed')
+        confirm_open_file(path,stream,before,'Process log changed',expected=opened)
     if path.is_symlink() or identity(path.stat())!=expected:raise ValueError('Process log changed')
     return digest.hexdigest(),tail
 

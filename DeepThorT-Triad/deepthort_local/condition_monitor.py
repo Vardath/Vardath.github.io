@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import stat
+from .action_guards import confirm_open_file
 from .source_security import excluded,exclusions,linked,identity
 from .reference_learning import BLOCKED_NAMES
 from .website_monitor import epoch,scope_eligible
@@ -65,14 +66,15 @@ def observe(root,s,exclude=(),cancelled=None):
         flags=os.O_RDONLY|getattr(os,'O_BINARY',0)|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)
         fd=os.open(path,flags)
         with os.fdopen(fd,'rb') as f:
-            if identity(os.fstat(f.fileno()))!=identity(st):raise ValueError('File identity changed')
+            opened=confirm_open_file(path,f,st,'File identity changed')
             while True:
                 stop();block=f.read(65536)
                 if not block:break
                 total+=len(block)
                 if total>MAX_BYTES:raise ValueError('Hash input exceeds 16 MiB')
                 h.update(block)
-            if total!=size or identity(os.fstat(f.fileno()))!=identity(st):
+            confirm_open_file(path,f,st,'File changed during hash',expected=opened)
+            if total!=size:
                 raise ValueError('File changed during hash')
         digest=h.hexdigest()
     again,after=inspect_path(root,s['path'],exclude)

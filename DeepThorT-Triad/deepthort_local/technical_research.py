@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from contextlib import closing
 import time
 from html.parser import HTMLParser
 from pathlib import Path
@@ -106,7 +107,7 @@ class ResearchStore:
     def __init__(self,path):
         self.path=Path(path)
         self.path.parent.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             db.executescript('''
               CREATE TABLE IF NOT EXISTS docs(
                 key TEXT PRIMARY KEY,url TEXT NOT NULL,text TEXT NOT NULL,
@@ -115,15 +116,15 @@ class ResearchStore:
                 evidence TEXT PRIMARY KEY,started REAL NOT NULL,status TEXT NOT NULL);
             ''')
     def reserve(self,evidence):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             return bool(db.execute("INSERT OR IGNORE INTO research_attempts VALUES(?,?,'started')",
                                    (evidence,time.time())).rowcount)
     def finish(self,evidence,status):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             db.execute('UPDATE research_attempts SET status=? WHERE evidence=?',(status,evidence))
     def document(self,key,*,online=True,fetch=fetch_document):
         if key not in DOCS:raise ResearchError('Unknown documentation identifier')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             row=db.execute('SELECT url,text,text_sha,raw_sha,fetched FROM docs WHERE key=?',(key,)).fetchone()
         if row and row[0]==DOCS[key] and sha(row[1])==row[2] and 0<=time.time()-row[4]<MAX_AGE:
             return {'url':row[0],'text':row[1],'sha256':row[2],'raw_sha256':row[3]}
@@ -132,7 +133,7 @@ class ResearchStore:
         if not source.strip() or len(source.encode('utf-8'))>materialization_budget() or not re.fullmatch('[0-9a-f]{64}',raw_sha):
             raise ResearchError('Invalid retrieved documentation')
         digest=sha(source)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             db.execute('INSERT OR REPLACE INTO docs VALUES(?,?,?,?,?,?)',
                        (key,DOCS[key],source,digest,raw_sha,time.time()))
         return {'url':DOCS[key],'text':source,'sha256':digest,'raw_sha256':raw_sha}

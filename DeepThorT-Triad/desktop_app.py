@@ -3966,6 +3966,18 @@ class DeepThorTDesktop(tk.Tk):
     def _queue_input(self,mode):
         """Accept conversation requests, NEVER create executable jobs here."""
         prompt=self.input.get('1.0','end').strip()
+        from deepthort_local.large_input import attachment_presence, document_build_order
+        if mode=='chat' and attachment_presence(prompt):
+            names=[Path(p).name for p in self.attachments]
+            if self.imported_spec_source:names.append(Path(self.imported_spec_source['path']).name)
+            reply=('Yes. I can see '+', '.join(names)+'. I haven’t read the contents for this reply.'
+                   if names else 'I don’t see an attachment on this message. Attach the file and try again.')
+            ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt)
+            self.conversations.change(ident,'responded','Attachment metadata checked locally',
+                                      response=reply,allowed=('pending',))
+            self.input.delete('1.0','end');self._reload_chat()
+            return
+        document_order=(document_build_order(prompt) if mode=='chat' and not self.imported_spec_source else None)
         if self.imported_spec_source:
             try:
                 prompt=resolve_import(self.imported_spec_source,prompt)
@@ -3974,7 +3986,10 @@ class DeepThorTDesktop(tk.Tk):
                 return
         if not prompt:return
         semantic=None
-        if mode=='chat' and not self.attachments and not self.imported_spec_source:
+        if document_order and len(self.attachments)!=1:
+            self._direct_chat_notice(prompt,'Attach the named UTF-8 specification by itself so I can index it and start planning.')
+            return
+        if mode=='chat' and not document_order and not self.attachments and not self.imported_spec_source:
             from deepthort_local.semantic_work import FOLDER_QUESTION,folder_reply
             answer_folder=folder_reply(prompt)
             if answer_folder:
@@ -4010,7 +4025,7 @@ class DeepThorTDesktop(tk.Tk):
             self._clear_imported_specification()
             self._amend_project_specification()
             return
-        if mode=='chat':
+        if mode=='chat' and not document_order:
             from deepthort_local.scheduled_tasks_dialog import offer_from_chat
             if offer_from_chat(self,prompt):return
             from deepthort_local.chat_action_router import resolve,actions,needs_typed_preparation,is_video_production_request
@@ -4076,7 +4091,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._log(f'Continued existing specification as revision #{ident}; original requirements preserved.')
             else:
                 ident=self.conversations.submit(self.current_chat,self._project_key(),kind,prompt,
-                                                attachments=attachments,**({'semantic_owner':True} if semantic else {}))
+                                                attachments=attachments,**({'semantic_owner':True} if semantic or document_order else {}))
                 if semantic:
                     self.conversations.change(ident,'pending','Request received. JANUS will identify the work and check its scope.',
                                               allowed=('pending',))
@@ -5122,6 +5137,7 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 if cancelled():return
                 original=request['prompt']
+                if DeepThorTDesktop._route_document_work(self,request,cancelled):return
                 if DeepThorTDesktop._route_windows_binary(self,request,cancelled):return
                 if DeepThorTDesktop._route_owner_work(self,request,cancelled):return
                 from deepthort_local.team_plan import is_team_request
@@ -5819,6 +5835,34 @@ class DeepThorTDesktop(tk.Tk):
                 else:
                     self.events.put(('conversation_error',ident,conversation_failure(exc) if isinstance(exc,WorkerFailure) else str(exc)))
         threading.Thread(target=work,daemon=True,name=f'Conversation-{ident}').start()
+
+    def _route_document_work(self,request,cancelled):
+        from deepthort_local.large_input import document_build_order, document_build_brief
+        if request['mode']!='chat':return False
+        order=document_build_order(request['prompt'])
+        if not order or not self.conversations.semantic_owner(request):return False
+        ident=request['id']
+        self.events.put(('conversation_stage',ident,'Reading the attached specification for indexed source planning'))
+        target,brief=document_build_brief(order,json.loads(request.get('attachments') or '[]'),request['prompt'])
+        if not cancelled():self.events.put(('document_build_ready',ident,target,brief))
+        return True
+
+    def _finish_document_work(self,ident,target,brief):
+        from deepthort_local.direct_chat_work import named_workspace
+        from deepthort_local.large_input import document_build_order
+        request=self.conversations.get(ident)
+        if not request or request['state']!='running' or self.active_conversation!=ident:return
+        order=document_build_order(request['prompt']) if request['mode']=='chat' else None
+        if not order or order[1]!=target or not self.conversations.semantic_owner(request):return
+        if not self._project_work_is_enabled() or not self._queue_view().allowed(dict(request,project=target)):
+            return self._conversation_reply(ident,'Work is paused or disabled for that folder. No job was started.')
+        try:
+            workspace=named_workspace(target,ROOT,STATE)
+            task=self._queue_direct_source(brief,workspace,origin_id=ident,index_now=True)
+        except (OSError,ValueError,sqlite3.Error) as error:
+            return self._conversation_error(ident,'Could not queue the attached specification: '+str(error))
+        return self._conversation_reply(ident,f'Source planning #{task} is queued in {workspace}. '
+            'The full attachment was saved; no program has been built or run.',detail='Separate workspace result')
 
     def _route_windows_binary(self,request,cancelled):
         from deepthort_local import windows_executable,windows_installer,windows_build_router
@@ -11288,7 +11332,7 @@ class DeepThorTDesktop(tk.Tk):
         self.input.delete('1.0','end');self._clear_imported_specification();self._reload_chat()
         return ident
 
-    def _queue_direct_source(self,prompt,workspace,*,origin_id=None,scope_note=None):
+    def _queue_direct_source(self,prompt,workspace,*,origin_id=None,scope_note=None,index_now=False):
         project=str(Path(workspace).resolve(strict=True))
         chat=self.chats.create(project,'Chat source work')
         brief=prompt+'\n\nWork only in this project folder. Plan exact editable source files in dependency order. Preserve the original requirements; do not publish, install or run generated programs. The live installation is read-only.'
@@ -11299,6 +11343,15 @@ class DeepThorTDesktop(tk.Tk):
             try:link_origin(self.conversations,origin_id,ident)
             except Exception:
                 self.conversations.change(ident,'cancelled','Could not link the project to its initiating chat',
+                                          allowed=('pending',))
+                raise
+        if index_now and len(brief)>MAX_INFERENCE_PROMPT-1000:
+            try:
+                progress=self.specifications.index(ident,brief)
+                record(STATE,'desktop','large_specification_indexed',request_id=ident,
+                       characters=progress['characters'],sections=progress['sections'])
+            except (OSError,ValueError,sqlite3.Error):
+                self.conversations.change(ident,'failed','Could not index the full attached specification',
                                           allowed=('pending',))
                 raise
         self.project_queue.sync([(project,chat)])
@@ -11948,6 +12001,8 @@ class DeepThorTDesktop(tk.Tk):
                     self._reload_chat()
             elif kind=='semantic_work_ready':
                 self._finish_semantic_work(*event[1:])
+            elif kind=='document_build_ready':
+                self._finish_document_work(*event[1:])
             elif kind=='chat_action_selected':
                 ident,action_id,prepared,explicit=event[1:]
                 req=self.conversations.get(ident)

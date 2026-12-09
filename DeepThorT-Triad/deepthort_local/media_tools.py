@@ -57,8 +57,10 @@ def validate_attachment(path: str | Path) -> Path:
     p = Path(path).expanduser().resolve(strict=True)
     if not p.is_file(): raise ValueError('Attachment is not a regular file')
     if classify(p) == 'unsupported': raise ValueError(f'Unsupported file format: {p.suffix or "(none)"}')
-    if not 0 < p.stat().st_size <= MAX_FILE_BYTES:
-        raise ValueError('Attachment must be nonempty and no more than 24 MiB')
+    from .large_input import MAX_SPEC_SOURCE_BYTES, SPEC_FORMATS
+    limit=MAX_SPEC_SOURCE_BYTES if p.suffix.casefold() in SPEC_FORMATS else MAX_FILE_BYTES
+    if not 0 < p.stat().st_size <= limit:
+        raise ValueError(f'Attachment must be nonempty and no more than {limit:,} bytes for this format')
     return p
 
 
@@ -103,9 +105,12 @@ def extract_attachment(path: str | Path, *, char_limit: int = MAX_EXTRACT_CHARS)
     if kind == 'document':
         content = _extract_docx(p) if p.suffix.lower()=='.docx' else _extract_pdf(p)
     else:
-        content = p.read_text(encoding='utf-8-sig',errors='replace')
+        # Ordinary chat must not allocate a whole large source just to
+        # discover it needs indexed planning.
+        with p.open(encoding='utf-8-sig',errors='replace') as handle:
+            content=handle.read(MAX_EXTRACT_CHARS+1)
     if len(content)>char_limit:
-        raise ValueError(f'File {p.name} contains {len(content):,} characters; the local model cannot ingest it all in one request. Select a shorter section instead of silently truncating.')
+        raise ValueError(f'File {p.name} exceeds the {char_limit:,}-character single-turn budget. Use indexed project planning for the complete source; nothing was truncated.')
     return content
 
 

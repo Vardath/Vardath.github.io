@@ -16,6 +16,7 @@ from .reasoning_council import sha
 KINDS=('missing_dependency','interface_conflict','evidence_gap')
 WAIT='Worker dependency awaiting coordination: '
 READY='Reviewed corrective inference: '
+MAX_PROPOSAL_REJECTIONS=5
 
 def ensure_schema(db):
     db.execute("""CREATE TABLE IF NOT EXISTS corrective_assignments_v50(
@@ -23,6 +24,8 @@ def ensure_schema(db):
         contract_sha TEXT NOT NULL, proposal TEXT NOT NULL, proposal_sha TEXT NOT NULL,
         verdict TEXT, verdict_sha TEXT, state TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS corrective_proposal_rejections(
+        report_id TEXT PRIMARY KEY, attempts INTEGER NOT NULL)""")
 
 def _ensure_dispatch_schema(db):
     db.execute("""CREATE TABLE IF NOT EXISTS corrective_dispatch_v63(
@@ -93,7 +96,19 @@ def dispatch_outcome(job_db,report,dispatch):
 
 def parse(answer,*,review=False):
     if not isinstance(answer,str) or len(answer)>1800:raise ValueError('Invalid coordination response')
-    obj=strict_json(answer.strip())
+    text=answer.strip()
+    try:obj=strict_json(text)
+    except json.JSONDecodeError:
+        # A prose note may surround the result, but never a second JSON
+        # envelope. Re-parse strictly to preserve duplicate-key rejection.
+        start=text.find('{')
+        if start<0:raise
+        _,end=json.JSONDecoder().raw_decode(text,start)
+        wrapper=(text[:start],text[end:])
+        if any(part.strip() and (not part.strip()[0].isalpha() or
+                any(char in part for char in '{}[]`"')) for part in wrapper):
+            raise ValueError('Ambiguous corrective response') from None
+        obj=strict_json(text[start:end])
     fields={'decision','reason'} if review else {'decision','guidance','reason'}
     decisions=('accept','reject') if review else ('retry','hold')
     if not isinstance(obj,dict) or obj.get('decision') not in decisions:
@@ -141,6 +156,28 @@ def eligible(path,item):
                 OR (job_id=? AND step_id=? AND state IN ('queued','consumed'))""",
                 (item['receipt_sha'],item['job_id'],item['step_id'])).fetchone()
     except (sqlite3.Error,OSError):return False
+
+def proposal_retry_available(path,item):
+    """Whether JANUS can try a fresh proposal for this exact worker report."""
+    if not eligible(path,item):return False
+    try:
+        with closing(read(path)) as db:
+            row=db.execute('SELECT attempts FROM corrective_proposal_rejections WHERE report_id=?',
+                           (item['receipt_sha'],)).fetchone()
+            return row is None or row[0]<MAX_PROPOSAL_REJECTIONS
+    except (sqlite3.Error,OSError):return False
+
+def note_proposal_rejection(path,item):
+    """Count invalid proposal replies without creating execution authority."""
+    ident=item['receipt_sha']
+    with closing(write(path)) as db,db:
+        db.execute('BEGIN IMMEDIATE')
+        from .branch_holds import coordination_open
+        if not coordination_open(db,item['job_id'],ident):return 0
+        db.execute("""INSERT INTO corrective_proposal_rejections VALUES(?,1)
+                   ON CONFLICT(report_id) DO UPDATE SET attempts=attempts+1
+                   WHERE attempts<?""",(ident,MAX_PROPOSAL_REJECTIONS))
+        return db.execute('SELECT attempts FROM corrective_proposal_rejections WHERE report_id=?',(ident,)).fetchone()[0]
 
 def binding(item,decision):
     return {'report_id':item['receipt_sha'],'contract_sha':item['contract_sha'],
