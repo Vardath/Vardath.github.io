@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -96,3 +97,39 @@ class QueueCancellationTests(unittest.TestCase):
         self.assertEqual(command('Build an app that lets me stop work and cancel prior jobs.'),(None,None))
         self.assertEqual(command('Could you cancel prior jobs?'),('stop_all',None))
         self.assertEqual(command('Receptionist, please cancel planning request #12'),('stop_plan',12))
+
+
+@unittest.skipUnless(os.name=='nt' or os.environ.get('DISPLAY'),'Tk display needed')
+class WorkQueueDesktopTests(unittest.TestCase):
+    def setUp(self):
+        import desktop_app
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        for patcher in (patch.object(desktop_app,'STATE',Path(temp.name)/'state'),
+                        patch.object(DeepThorTDesktop,'_refresh_inventory',lambda self:None)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.app=DeepThorTDesktop()
+        self.addCleanup(self.app._quit)
+
+    def test_work_queue_right_click_cancels_a_visible_planning_request(self):
+        app=self.app
+        plan=app.conversations.submit(app.current_chat,app._project_key(),'draft_plan','Build a separate sample')
+        app.conversations.change(plan,'running','Reviewing the brief')
+        app.active_conversation=plan
+        app.tabs.select(1)
+        app._refresh_jobs()
+        app.update()
+        key=f'plan:{plan}'
+        x,y,width,height=app.job_tree.bbox(key)
+        self.assertGreater(height,0)
+        import tkinter as tk
+        with patch.object(tk.Menu,'tk_popup',autospec=True) as popup:
+            app.job_tree.event_generate('<Button-3>',x=x+5,y=y+height//2)
+            app.update()
+            popup.assert_called_once()
+            menu=popup.call_args.args[0]
+            self.assertEqual(menu.entrycget(0,'label'),'Cancel planning request')
+            menu.invoke(0)
+        self.assertEqual(app.conversations.get(plan)['state'],'cancelled')
+        self.assertFalse(app.job_tree.exists(key))

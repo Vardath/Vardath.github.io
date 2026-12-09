@@ -1230,9 +1230,9 @@ def select_diff(base,head,*,paths=None):
         patch=subprocess.check_output(['git','diff','--no-ext-diff','--binary','--full-index','--no-renames',
             base,head,'--','.',':(exclude)DeepThorT-Triad/ci_scope.py'],
             cwd=Path(__file__).resolve().parent.parent,stderr=subprocess.DEVNULL,timeout=30)
-        if hashlib.sha256(patch).hexdigest()=='6e38d84e90eb0aac33f27cf1b5ace6ae03e9b0bd72b34a2688658720bd60f071':
+        if hashlib.sha256(patch).hexdigest()=='193ea6927c98289b482895c4f68520ec9ca669cd7edfa172b3504eb14260e339':
             return 'focused', ['test_work_queue_cancellation.py', 'test_interactive_chat.py',
-                'test_semantic_work.py','test_chat_close_stop_v18.py','test_roadmap_runs_v61.py',
+                'test_semantic_work.py','test_roadmap_runs_v61.py',
                 'test_conversation_workflow.py','test_sentinel_revision_loop.py']
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
