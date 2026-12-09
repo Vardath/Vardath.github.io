@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from deepthort_local.agent_plan import PlanError
 from deepthort_local.hierarchical_planning import HierarchicalPlanStore
@@ -263,10 +263,14 @@ class RoadmapCase(unittest.TestCase):
             return json.dumps({'files':[revised]})
         from types import SimpleNamespace
         reviewed=[]
+        def review(files,exact):
+            if any('_section_' in f['description'] for f in files):
+                raise PlanError('Synthetic Sentinel rejects the deterministic integration')
+            reviewed.append((files,exact))
         output,_=generate_indexed_plan(SimpleNamespace(chat=generate),
             self.index,self.req,'fixture',self.original,self.project,
             hierarchy=self.hierarchy,chat_id=self.chat,
-            reviewer=lambda files,exact:reviewed.append((files,exact)))
+            reviewer=review)
         saved=self.index._verified_rows(self.req,self.original)
         self.assertEqual(len(calls),1)
         self.assertEqual(saved[0],old[0])
@@ -279,6 +283,54 @@ class RoadmapCase(unittest.TestCase):
                         {'src/main.py','src/conversations.py','src/errors.py','src/settings.py','src/commands.py'})
         first=self._approve_first()
         self.assertEqual(self.jobs.get(first)['state'],'queued')
+
+    def test_fresh_23_section_review_allocates_one_owner_and_queues_build(self):
+        import re
+        from deepthort_local.requirements_intelligence import declared_dependencies
+        prompt=''.join(f'Build software component {i}. '+('Independent functionality. '*115)+'\n'
+                       for i in range(23))
+        from deepthort_local.specification_library import sections
+        self.assertEqual(len(sections(prompt)),23)
+        work='src/worker/worker.py'
+        model=Mock(spec=['chat'])
+        def answer(session,packet,max_tokens):
+            m=re.search(r'-spec-(\d+)-',session)
+            self.assertIsNotNone(m,'Do not ask the model to fix duplicate filenames')
+            i=int(m[1])
+            file=work if i in (9,10) else f'src/unit_{i}.py'
+            return json.dumps({'files':[{'path':file,'description':f'Implement independent functionality {i}'}]})
+        model.chat.side_effect=answer
+        review=Mock()
+        for req in (37,38):
+            with patch.object(self.index,'inherit_exact_progress',side_effect=AssertionError('fresh request reuses old work')):
+                output,_=generate_indexed_plan(model,self.index,req,'fresh',prompt,self.project,
+                    hierarchy=self.hierarchy,chat_id=self.chat,reviewer=review)
+            self.assertEqual(json.loads(output)['hierarchy_ready']['sections_reviewed'],23)
+            first=self.hierarchy.milestone(self.index,req,prompt,1)
+            steps=first['master_steps']
+            self.assertEqual(len(steps),len({s['path'].casefold() for s in steps}))
+            recovered='src/worker/worker_section_11.py'
+            self.assertEqual(declared_dependencies(steps)[work],(recovered,))
+            self.assertIn('functionality 10',next(s for s in steps if s['path']==recovered)['description'])
+            job=self.jobs.submit_approved_milestone_build(first['project'],first['chat_id'],first['scope_prompt'],
+                first['steps'],first['approval_key'],master_prompt=prompt,master_steps=steps)
+            self.assertEqual(self.jobs.get(job)['state'],'queued')
+        self.assertEqual(model.chat.call_count,46)
+        self.assertEqual(review.call_count,50)
+
+    def test_deterministic_split_will_not_move_named_or_structurally_linked_file(self):
+        from deepthort_local.indexed_file_ownership import _deterministic_revisions
+        steps=[{'path':'src/shared.py','description':f'Implement duty {i}'} for i in range(2)]
+        rows=[(i,i*3200,(i+1)*3200,'digest',1,json.dumps([s])) for i,s in enumerate(steps)]
+        owners=list(zip(rows,steps))
+        paths={'src/shared.py':owners}
+        self.assertIsNone(_deterministic_revisions(owners,rows,paths,self.project,
+            'The file shall be src/shared.py.',{}))
+        self.assertIsNone(_deterministic_revisions(owners,rows,paths,self.project,
+            self.original,{'src/shared.py':steps[0]}))
+        folder=self.project/'src';folder.mkdir()
+        (folder/'shared_section_2.py').write_text('Existing work')
+        self.assertIsNone(_deterministic_revisions(owners,rows,paths,self.project,self.original,{}))
 
     def test_ownership_repair_keeps_prior_reviews_after_rejections_and_restart(self):
         from deepthort_local.specification_library import generate_indexed_plan
