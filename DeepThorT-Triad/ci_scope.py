@@ -608,7 +608,8 @@ def desktop_production_signature(source):
     if source is None:return None
     start="            action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)\n"
     candidates=("        if mode=='chat' and self._is_local_diagnostic_request(prompt):",
-                "        if mode=='chat' and not book_turn and self._is_local_diagnostic_request(prompt):")
+                "        if mode=='chat' and not book_turn and self._is_local_diagnostic_request(prompt):",
+                "        if mode=='chat' and not discussion and not book_turn and self._is_local_diagnostic_request(prompt):")
     end=next((marker for marker in candidates if marker in source),'')
     if not end:return None
     if source.count(start)!=1 or source.count(end)!=1:return None
@@ -841,7 +842,8 @@ def trace_diff(base,head,path):
         return trace_signature(read(base),key)==trace_signature(read(head),key)
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-DIRECT_CHAT_TESTS=frozenset({'test_document_build_chat.py','test_direct_chat_work.py','test_interactive_chat.py','test_semantic_work.py','test_separate_rebuild.py','test_conversation_workflow.py',
+DIRECT_CHAT_TESTS=frozenset({'test_chat_agent.py','test_delegation_v39.py','test_team_delegation_v40.py',
+    'test_intelligence_resident.py','test_document_build_chat.py','test_direct_chat_work.py','test_interactive_chat.py','test_semantic_work.py','test_separate_rebuild.py','test_conversation_workflow.py',
     'test_multimedia_core_probe.py','test_diagnostics_council_v52.py','test_triad_resident.py',
     'test_project_authority_v40.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py',
     'test_task_graph_v42.py','test_queue_auto_dispatch.py','test_interrupted_build_v61.py',
@@ -861,8 +863,10 @@ DIRECT_CHAT_EDITS={
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
     'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),
-    'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner','rerouted_failures','legacy_folder_retry_candidates'}},set(),set()),
-    'deepthort_local/delegation.py':({'DelegationStore':{'next_interactive'}},set(),set()),
+    'deepthort_local/conversation_workflow.py':({'ConversationStore':{'__init__','submit','direct_source','amend_project','semantic_owner','rerouted_failures','legacy_folder_retry_candidates','recent_chat_prompt','discussion_chat','prior_chat_exchanges'}},set(),set()),
+    'deepthort_local/delegation.py':({'DelegationStore':{'next_interactive','next_candidate','next_foreground'}},{'eligible'},set()),
+    'deepthort_local/context_compaction.py':({}, {'select_history','history_evidence'},set()),
+    'deepthort_local/intelligence_vocabulary.py':({}, {'advisory_terms'},set()),
     'deepthort_local/dual_onnx.py':({}, {'council_wait_reason'},set()),
     'deepthort_local/project_authority.py':({}, {'issue_grant','authorize_verification_sources','authorize_repair','is_source_only'},set()),
 }

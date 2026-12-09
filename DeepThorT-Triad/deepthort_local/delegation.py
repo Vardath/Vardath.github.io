@@ -19,7 +19,7 @@ from .team_plan import is_team_request,TEAM_STAGES
 MAX_PENDING=32
 STAGES=(('compose','multimedia',()),('verify','host',('compose',)))
 def eligible(row):
-    if not row or row['mode']!='chat' or not (is_midi_request(row['prompt']) or is_team_request(row['prompt'])):
+    if not row or ('discussion_chat' in row.keys() and row['discussion_chat']) or row['mode']!='chat' or not (is_midi_request(row['prompt']) or is_team_request(row['prompt'])):
         return False
     try:return len(row['prompt'])<=1400 and json.loads(row['attachments'])==[]
     except (ValueError,TypeError,KeyError):return False
@@ -93,7 +93,8 @@ class DelegationStore:
         with self.db() as db:
             # Respect chat ordering; do not overtake a preceding unresolved
             # conversation in the same thread. Other threads are independent.
-            rows=db.execute("""SELECT c.* FROM conversation_requests c
+            rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
+                WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
                 WHERE c.state='pending' AND NOT EXISTS(
                     SELECT 1 FROM conversation_requests old
                     WHERE old.chat_id=c.chat_id AND old.project=c.project
@@ -106,7 +107,8 @@ class DelegationStore:
     def next_foreground(self,*,priority=None):
         """First noncreative pending thread head; don't overtake a creative reply."""
         with self.db() as db:
-            rows=db.execute("""SELECT c.* FROM conversation_requests c
+            rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
+                WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
                 WHERE c.state='pending' AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER) AND NOT EXISTS(
                     SELECT 1 FROM conversation_requests old
                     WHERE old.chat_id=c.chat_id AND old.project=c.project
@@ -122,7 +124,8 @@ class DelegationStore:
         if dedicated and callable(getattr(priority,'is_removed',None)) and priority.is_removed(project):
             return None
         with self.db() as db:
-            rows=db.execute("""SELECT c.* FROM conversation_requests c
+            rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
+                WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
                 WHERE c.state='pending' AND c.mode='chat' AND c.project=? AND c.chat_id=?
                 AND length(c.prompt)<=3200 AND c.attachments='[]'
                 AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER)
@@ -131,6 +134,7 @@ class DelegationStore:
             for row in rows:
                 row=dict(row)
                 if not dedicated and not priority.allowed(row):return None
+                if row['discussion_chat']:return row
                 if eligible(row) or team_handoff(row['prompt']) or not ordinary_advice(row['prompt']):
                     continue
                 return row
