@@ -607,7 +607,10 @@ def desktop_production_signature(source):
     source=desktop_planning_signature(source)
     if source is None:return None
     start="            action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)\n"
-    end="        if mode=='chat' and self._is_local_diagnostic_request(prompt):"
+    candidates=("        if mode=='chat' and self._is_local_diagnostic_request(prompt):",
+                "        if mode=='chat' and not book_turn and self._is_local_diagnostic_request(prompt):")
+    end=next((marker for marker in candidates if marker in source),'')
+    if not end:return None
     if source.count(start)!=1 or source.count(end)!=1:return None
     i=source.index(start)+len(start);j=source.index(end,i)
     return source[:i]+'<complete-project-entry>\n'+source[j:]
@@ -853,7 +856,8 @@ DIRECT_CHAT_EDITS={
        '_install_ai','_stop_ai','_quit','_selected_job','_job_selected','_read_task_overview',
        '_selected_task','_command_tab_changed','_refresh_command_centre','_open_command_job',
        '_visible_active_workspace_job','_folder_question','_invoke_chat_action','_retry_conversation',
-       '_conversation_error','_is_local_diagnostic_request','_route_document_work','_finish_document_work'}},set(),set()),
+       '_conversation_error','_is_local_diagnostic_request','_route_document_work','_finish_document_work',
+       '_attachment_refresh'}},set(),set()),
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
     'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),
@@ -883,6 +887,13 @@ for module,tests in {
     path=ROOT+'deepthort_local/'+module+'.py'
     MAPPING[path]=MAPPING.get(path,frozenset())|tests
 MAPPING[ROOT+'janus_worker.py']|=MAPPING[ROOT+'deepthort_local/corrective_coordination.py']
+
+BOOK_TESTS=frozenset({'test_book_library.py','test_document_build_chat.py','test_pdf_knowledge_v61.py',
+                     'test_document_knowledge_v61.py','test_media.py','test_interactive_chat.py'})
+for module in ('book_formats','book_library','pdf_knowledge_worker','pdf_knowledge','media_tools'):
+    path=ROOT+'deepthort_local/'+module+'.py'
+    MAPPING[path]=MAPPING.get(path,frozenset())|BOOK_TESTS
+DOCS.add(ROOT+'BOOK_ANALYSIS.md')
 
 
 def direct_chat_diff(base,head,path):
@@ -973,7 +984,7 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py','test_chat_timeline_v105.py','test_desktop.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS|TRACE_REGRESSIONS|DIRECT_CHAT_TESTS|DOCUMENT_CONTEXT_TESTS|WINDOWS_FILE_REPAIRS|MAPPING[ROOT+'deepthort_local/corrective_coordination.py']:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py','test_chat_timeline_v105.py','test_desktop.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS|TRACE_REGRESSIONS|DIRECT_CHAT_TESTS|DOCUMENT_CONTEXT_TESTS|BOOK_TESTS|WINDOWS_FILE_REPAIRS|MAPPING[ROOT+'deepthort_local/corrective_coordination.py']:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need
