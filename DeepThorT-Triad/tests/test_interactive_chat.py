@@ -373,7 +373,7 @@ class InteractiveChatTests(unittest.TestCase):
             self.assertEqual(recorded_planning(conv,'source','home',noise)[0]['id'],plan)
             fixture=SimpleNamespace(conversations=conv,current_chat='home',active_conversation=plan,
                 active_job=None,queue_paused=False,_project_key=lambda:'source',project=root,
-                jobs=SimpleNamespace(items=lambda _:[],get=Mock()),tasks=SimpleNamespace(links=lambda _: {},items=lambda _: []),
+                jobs=SimpleNamespace(items=lambda _:[],visible_items=lambda _:[],get=Mock()),tasks=SimpleNamespace(links=lambda _: {},items=lambda _: []),
                 job_tree=SimpleNamespace(selection=Mock(return_value=())),job_filter=Mock(),job_query=Mock(),
                 job_filter_count=Mock(),job_details=Mock(),queue_summary=Mock(),tabs=SimpleNamespace(index=lambda _:1),
                 inspector_context=Mock(),_show=Mock(),task_tree=SimpleNamespace(selection=Mock(return_value=())),
