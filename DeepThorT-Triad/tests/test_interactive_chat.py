@@ -430,3 +430,190 @@ class InteractiveChatTests(unittest.TestCase):
             manual=conv.amend_project('other','project','Make it green',keep_direct_scope=True)
             self.assertFalse(conv.direct_source(conv.get(normal)))
             self.assertFalse(conv.direct_source(conv.get(manual)))
+
+    def test_live_receptionist_uses_shared_context_without_crossing_projects(self):
+        from desktop_app import DeepThorTDesktop
+        from deepthort_local.project_queue import View
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder); project=str(root/'work')
+            conv=ConversationStore(root/'conversations.sqlite3')
+            def complete(prompt,response,where=project,chat='chat'):
+                ident=conv.submit(chat,where,'chat',prompt)
+                conv.change(ident,'responded','Complete',response=response)
+            complete('The telemetry dashboard destination is Blue Harbor.', 'Noted, Blue Harbor.')
+            for n in range(10):
+                complete('A note about todays lunch '+str(n), 'Acknowledged lunch.')
+            complete('The telemetry destination is not this one.', 'WRONG PROJECT',str(root/'other'))
+            complete('The telemetry destination is not this one.', 'WRONG THREAD',chat='other')
+            active=conv.submit('chat',project,'draft_plan','Build the first project')
+            conv.change(active,'running','Reviewing section seven')
+            question='What did we decide about telemtry?'
+            turn=conv.submit('chat',project,'chat',question)
+            complete('The telemetry destination is not this one.', 'FUTURE REPLY')
+            client=SimpleNamespace(chat_as=Mock(return_value='Blue Harbor.'))
+            ui=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                active_conversation=active,active_job=None,current_chat='chat',
+                _quitting=False,_explicit_model_stop=False,
+                node=SimpleNamespace(pid=17,poll=lambda:None),
+                last_server_health={'pid':17,'receptionist_model':{'installed':True,'resident':True}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                planner_client=client, capabilities=SimpleNamespace(
+                    retrieval_context=Mock(return_value='Verified project context')))
+            with patch('desktop_app.STATE',root), patch('desktop_app.record') as observed, patch(
+                    'deepthort_local.intelligence_runtime.invoke',
+                    return_value={'suggestions':{'telemtry':'telemetry'}}) as native:
+                self.assertTrue(DeepThorTDesktop._interactive_chat_tick(ui,View({}, {},paused=True)))
+                self.assertEqual(ui.events.get(timeout=3),
+                    ('interactive_chat_reply',turn,'Receptionist AI: Blue Harbor.',True))
+            role,_,packet=client.chat_as.call_args.args
+            self.assertEqual(role,'receptionist')
+            for phrase in (question,'Blue Harbor','Acknowledged lunch','Reviewing section seven',
+                           'Verified project context','context only'):
+                self.assertIn(phrase,packet)
+            for phrase in ('WRONG PROJECT','WRONG THREAD','FUTURE REPLY'):
+                self.assertNotIn(phrase,packet)
+            self.assertLessEqual(len(packet),4000)
+            self.assertEqual(native.call_args.args[0],'--fuzzy-vocabulary')
+            self.assertEqual(native.call_args.kwargs['timeout'],1)
+            self.assertEqual(conv.get(active)['state'],'running')
+            self.assertTrue(any(c.args[2]=='interactive_chat_context' and
+                c.kwargs['sources']['Conversation context']>0 for c in observed.call_args_list))
+
+    def test_history_recall_keeps_recent_exchange_when_shared_library_unavailable(self):
+        from deepthort_local.interactive_chat import chat_history
+        pairs=[{'role':role,'content':value} for role,value in (
+            ('user','Set telemetry destination.'),('assistant','Blue Harbor.'),
+            ('user','Lunch first.'),('assistant','Lunch accepted.'))]
+        conv=SimpleNamespace(prior_chat_exchanges=Mock(return_value=pairs))
+        request={'prompt':'What about telemtry?','id':3}
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=ValueError('No native runtime')):
+            result=chat_history(conv,request,1200)
+        self.assertIn('Lunch accepted',result)
+        self.assertIn('context only',result)
+        conv.prior_chat_exchanges.assert_called_once_with(request,limit=32,max_exchange_chars=1200)
+
+    def test_brainstorming_and_its_follow_up_stay_in_chat_during_a_build(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        from deepthort_local.project_queue import View
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            project=r'D:\OtherProject'
+            conv=ConversationStore(root/'conversations.sqlite3')
+            active=conv.submit('chat',project,'draft_plan','An unrelated active task')
+            conv.change(active,'running','Working')
+            client=SimpleNamespace(chat_as=Mock(return_value='We can discuss the trade-offs.'))
+            ui=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                active_conversation=active,active_job=None,current_chat='chat',project=root,
+                _quitting=False,_explicit_model_stop=False,
+                node=SimpleNamespace(pid=17,poll=lambda:None),node_ready=True,
+                last_server_health={'pid':17,'receptionist_model':{'installed':True,'resident':True}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                _clear_imported_specification=Mock(),_render_reply_notice=Mock(),
+                _auto_start_if_installed=Mock(),_is_local_diagnostic_request=lambda _:False,
+                attachments=[],imported_spec_source=None,input=Mock(),status=Mock(),
+                planner_client=client,_queue_direct_source=Mock(),_choose_project=Mock())
+            idea=r'What if we build an invoice app in D:\InvoiceIdeas?'
+            follow='Receptionist, could you build it?'
+            order=r'Build the invoice app in "D:\InvoiceIdeas" now.'
+            with patch('desktop_app.STATE',root), patch('desktop_app.ROOT',r'D:\Cobble'):
+                for prompt in (idea,follow):
+                    ui.input.get.return_value=prompt
+                    Desktop._queue_input(ui,'chat')
+                    row=conv.thread('chat')[-1]
+                    self.assertTrue(conv.discussion_chat(row['id']))
+                    self.assertFalse(conv.semantic_owner(row))
+                    self.assertIsNone(ui.delegations.next_candidate())
+                    self.assertTrue(Desktop._interactive_chat_tick(ui,View({}, {},paused=True)))
+                    _,ident,answer,success=ui.events.get(timeout=3)
+                    self.assertEqual((ident,success),(row['id'],True))
+                    conv.change(ident,'responded','Replied',response=answer)
+                    ui._interactive_reply_id=None
+                self.assertIn(__import__('json').dumps(idea),client.chat_as.call_args.args[2])
+                self.assertEqual(conv.get(active)['state'],'running')
+                ui._queue_direct_source.assert_not_called()
+                ui._choose_project.assert_not_called()
+                # After explicit direction, keep the destination exact and use the team lane.
+                ui.input.get.return_value=order
+                Desktop._queue_input(ui,'chat')
+                row=conv.thread('chat')[-1]
+                self.assertFalse(conv.discussion_chat(row['id']))
+                self.assertTrue(conv.semantic_owner(row))
+                client.chat_as.return_value='{"kind":"project_work","destination":"D:/InvoiceIdeas"}'
+                self.assertTrue(Desktop._route_owner_work(ui,row,lambda:False))
+                self.assertEqual(ui.events.get()[0],'conversation_stage')
+                self.assertEqual(ui.events.get(),('semantic_work_ready',row['id'],'project_work',r'D:\InvoiceIdeas'))
+                route_packet=client.chat_as.call_args.args[2]
+                self.assertIn('Historical assistant proposals',route_packet)
+                self.assertIn('PRIOR COMPLETED CHAT EXCHANGES',route_packet)
+
+    def test_discussion_survives_interrupted_reply_without_getting_promoted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'conversations.sqlite3'
+            conv=ConversationStore(path)
+            turn=conv.submit('chat','project','chat','Receptionist, could you build it?',discussion=True)
+            conv.change(turn,'running','Answering')
+            recovered=ConversationStore(path)
+            self.assertTrue(recovered.discussion_chat(turn))
+            row=DelegationStore(path,Path(folder)).next_interactive(
+                'project','chat',priority=SimpleNamespace(allowed=lambda _:True),dedicated=True)
+            self.assertEqual(row['id'],turn)
+            self.assertFalse(recovered.semantic_owner(row))
+
+    def test_capability_guide_indexes_all_installed_actions_and_named_roles(self):
+        from deepthort_local.chat_action_router import actions
+        from deepthort_local.receptionist_guide import catalogue,overview,question
+        self.assertEqual({entry[0] for entry in catalogue()},set(actions()))
+        for text in ('Who does what?', 'What can you do?', 'What are you capable of?',
+                     'Can Cobble compile a Windows executable?'):
+            self.assertTrue(question(text),text)
+        for text in ('Can you build it?', 'Build a Windows application.',
+                     'What can Cobble do and then build it?'):
+            self.assertFalse(question(text),text)
+        result=overview('How would Cobble build a Windows executable?',1600)
+        for role in ('Receptionist','JANUS','Sentinel','Granite','Gemma','Memory'):
+            self.assertIn(role,result)
+        self.assertIn('project toolchain',result)
+        self.assertIn('not run',result)
+        self.assertLessEqual(len(result),1600)
+        result=overview('Can Cobble organise Gmail?',1600)
+        self.assertIn('sign-in',result)
+        self.assertIn('Gmail',result)
+
+    def test_receptionist_explains_a_build_directly_while_team_is_busy(self):
+        from desktop_app import DeepThorTDesktop as Desktop
+        from deepthort_local.project_queue import View
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=str(root/'project')
+            conv=ConversationStore(root/'conversations.sqlite3')
+            active=conv.submit('chat',project,'draft_plan','The active unrelated build')
+            conv.change(active,'running','Working on section twelve')
+            client=SimpleNamespace(chat_as=Mock(return_value='JANUS would plan it; Granite would build it.'))
+            ui=SimpleNamespace(conversations=conv,delegations=DelegationStore(conv.path,root),
+                active_conversation=active,active_job=None,current_chat='chat',project=root,
+                _quitting=False,_explicit_model_stop=False,
+                node=SimpleNamespace(pid=17,poll=lambda:None),node_ready=True,
+                last_server_health={'pid':17,'receptionist_model':{'installed':True,'resident':True}},
+                _project_key=lambda:project,events=queue.Queue(),_reload_chat=Mock(),
+                _clear_imported_specification=Mock(),_render_reply_notice=Mock(),
+                _auto_start_if_installed=Mock(),_is_local_diagnostic_request=lambda _:False,
+                attachments=[],imported_spec_source=None,input=Mock(),status=Mock(),
+                planner_client=client,_queue_direct_source=Mock(),_choose_project=Mock())
+            ui.input.get.return_value='How would Cobble build a Windows invoice app and hand me an executable?'
+            with patch('desktop_app.STATE',root):
+                Desktop._queue_input(ui,'chat')
+                row=conv.thread('chat')[-1]
+                self.assertTrue(conv.discussion_chat(row['id']))
+                self.assertFalse(conv.semantic_owner(row))
+                self.assertTrue(Desktop._interactive_chat_tick(ui,View({}, {},paused=True)))
+                _,ident,answer,ok=ui.events.get(timeout=3)
+            self.assertEqual((ident,ok),(row['id'],True))
+            self.assertIn('Receptionist AI',answer)
+            client.chat_as.assert_called_once()
+            role,_,packet=client.chat_as.call_args.args
+            self.assertEqual(role,'receptionist')
+            self.assertIn('Sentinel checks scope',packet)
+            self.assertIn('Windows executable needs a supported',packet)
+            self.assertIn('Working on section twelve',packet)
+            self.assertEqual(conv.get(active)['state'],'running')
+            ui._queue_direct_source.assert_not_called()
+            ui._choose_project.assert_not_called()

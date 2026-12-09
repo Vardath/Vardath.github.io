@@ -119,8 +119,19 @@ class DesktopPlanningHandoffTests(unittest.TestCase):
             with patch.object(app,'ROOT',root/'Live'),patch.object(app,'STATE',root), \
                  patch('deepthort_local.github_self_workspace.lookup',return_value=None):
                 app.DeepThorTDesktop._conversation_reply(ui,ident,result)
-            client.chat.assert_called_once()
-            reviewer.assert_called_once()
+            client.chat.assert_not_called()
+            # Both exact sections independently review the shared candidate.
+            self.assertEqual(reviewer.call_count,2)
+            from deepthort_local.specification_library import sections
+            bounds=sections(spec)
+            self.assertEqual({c.args[1] for c in reviewer.call_args_list},
+                             {spec[bounds[i][0]:bounds[i][1]] for i in (0,21)})
+            owners=[step for step in index.merged_steps(ident,spec) if step['path']=='src/main.py']
+            self.assertEqual(len(owners),1)
+            self.assertIn('Implement feature 1', owners[0]['description'])
+            self.assertIn('depends-on: src/main_section_22.py', owners[0]['description'])
+            self.assertTrue(any(step['path']=='src/main_section_22.py' and 'Implement feature 22' in step['description']
+                                for step in index.merged_steps(ident,spec)))
             job,=jobs.items(str(project))
             self.assertEqual(job['state'],'queued')
             self.assertEqual(jobs.items(str(sidebar)),[])

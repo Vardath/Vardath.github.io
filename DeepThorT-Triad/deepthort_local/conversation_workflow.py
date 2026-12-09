@@ -242,6 +242,9 @@ class ConversationStore:
                     ON conversation_requests(state,id);
                 CREATE INDEX IF NOT EXISTS conversation_thread
                     ON conversation_requests(chat_id,id);
+                CREATE TABLE IF NOT EXISTS discussion_chat_requests (
+                    request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id) ON DELETE CASCADE
+                );
                 CREATE TABLE IF NOT EXISTS semantic_owner_requests (
                     request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id),
                     project TEXT NOT NULL, chat_id TEXT NOT NULL, brief_sha TEXT NOT NULL
@@ -313,7 +316,7 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None, discussion=False):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
@@ -324,6 +327,8 @@ class ConversationStore:
             raise ValueError('Direct source work must bind a new independent local request')
         if type(semantic_owner) is not bool or (semantic_owner and (mode!='chat' or source_job_id is not None)):
             raise ValueError('Natural work routing requires a current dated owner chat request')
+        if discussion and (mode!='chat' or semantic_owner or attachments or source_job_id is not None):
+            raise ValueError('Discussion must be a read-only chat turn')
         if semantic_owner and attachments:
             from .large_input import document_build_order
             if len(attachments)!=1 or retry_of is not None or not document_build_order(prompt):
@@ -367,6 +372,10 @@ class ConversationStore:
             n=db.execute('''INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,source_job_id)
                             VALUES(?,?,?,?,?,?)''',
                             (chat_id,project,mode,prompt,json.dumps(list(attachments)),source_job_id)).lastrowid
+            if discussion:
+                from .interactive_chat import DISCUSSION_DETAIL
+                db.execute('INSERT INTO discussion_chat_requests VALUES(?)',(n,))
+                db.execute('UPDATE conversation_requests SET detail=? WHERE id=?',(DISCUSSION_DETAIL,n))
             if retry_of is not None:
                 db.execute('INSERT INTO conversation_retry_links VALUES (?,?)',(retry_of,n))
             if independent:db.execute('INSERT INTO independent_prompt_queue(request_id) VALUES(?)',(n,))
@@ -536,7 +545,21 @@ class ConversationStore:
                               ORDER BY id DESC LIMIT ?) ORDER BY id''',(chat_id,limit)).fetchall()
             return [dict(r) for r in rows]
 
-    def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None, action_recovery=None):
+    def discussion_chat(self, request_id):
+        with self._db() as db:
+            return db.execute('SELECT 1 FROM discussion_chat_requests WHERE request_id=?',(request_id,)).fetchone() is not None
+
+    def recent_chat_prompt(self, chat_id, project):
+        """Current workspace/thread's last user turn, including queued work."""
+        with self._db() as db:
+            row=db.execute("""SELECT substr(prompt,1,640) FROM conversation_requests
+                              WHERE project=? AND chat_id=? AND mode='chat'
+                              ORDER BY id DESC LIMIT 1""",(project,chat_id)).fetchone()
+        return row[0] if row else ''
+
+
+    def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None, action_recovery=None,
+                             max_exchange_chars=None):
         """Use the durable, completed chat turns in this exact project/thread.
 
         Command replies, generated artifacts and model responses use the same
@@ -548,8 +571,10 @@ class ConversationStore:
                 SELECT id,prompt,response,detail,approved_action_id FROM conversation_requests
                 WHERE chat_id=? AND project=? AND id<? AND mode='chat'
                 AND state='responded' AND response!=''
+                AND (? IS NULL OR length(prompt)+length(response)<=?)
                 ORDER BY id DESC LIMIT ?) ORDER BY id""",
-                (request['chat_id'],request['project'],request['id'],limit)).fetchall()
+                (request['chat_id'],request['project'],request['id'],
+                 max_exchange_chars,max_exchange_chars,limit)).fetchall()
         # Only the two newest linked successful actions receive file-hash
         # observations per request. Older action states remain available.
         history=[]

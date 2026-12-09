@@ -3967,7 +3967,13 @@ class DeepThorTDesktop(tk.Tk):
         """Accept conversation requests, NEVER create executable jobs here."""
         prompt=self.input.get('1.0','end').strip()
         from deepthort_local.large_input import attachment_presence, document_build_order
-        if mode=='chat' and attachment_presence(prompt):
+        from deepthort_local.interactive_chat import discussion_only
+        discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
+        if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments
+                and '?' in prompt and len(prompt)<=160):
+            discussion=discussion_only(prompt,previous=self.conversations.recent_chat_prompt(
+                self.current_chat,self._project_key()))
+        if mode=='chat' and not discussion and attachment_presence(prompt):
             names=[Path(p).name for p in self.attachments]
             if self.imported_spec_source:names.append(Path(self.imported_spec_source['path']).name)
             reply=('Yes. I can see '+', '.join(names)+'. I haven’t read the contents for this reply.'
@@ -3977,9 +3983,9 @@ class DeepThorTDesktop(tk.Tk):
                                       response=reply,allowed=('pending',))
             self.input.delete('1.0','end');self._reload_chat()
             return
-        document_order=(document_build_order(prompt) if mode=='chat' and not self.imported_spec_source else None)
+        document_order=(document_build_order(prompt) if mode=='chat' and not discussion and not self.imported_spec_source else None)
         from deepthort_local.book_library import intent as book_intent
-        book_turn=(mode=='chat' and not self.imported_spec_source and not document_order and
+        book_turn=(mode=='chat' and not discussion and not self.imported_spec_source and not document_order and
                    book_intent(prompt,self.attachments))
         if mode=='chat' and prompt.casefold().strip(' .!') in (
                 'stop reading','stop book analysis','cancel book analysis'):
@@ -4002,7 +4008,7 @@ class DeepThorTDesktop(tk.Tk):
         if document_order and len(self.attachments)!=1:
             self._direct_chat_notice(prompt,'Attach the named UTF-8 specification by itself so I can index it and start planning.')
             return
-        if mode=='chat' and not document_order and not book_turn and not self.attachments and not self.imported_spec_source:
+        if mode=='chat' and not discussion and not document_order and not book_turn and not self.attachments and not self.imported_spec_source:
             from deepthort_local.semantic_work import FOLDER_QUESTION,folder_reply
             answer_folder=folder_reply(prompt)
             if answer_folder:
@@ -4038,7 +4044,7 @@ class DeepThorTDesktop(tk.Tk):
             self._clear_imported_specification()
             self._amend_project_specification()
             return
-        if mode=='chat' and not document_order and not book_turn:
+        if mode=='chat' and not discussion and not document_order and not book_turn:
             from deepthort_local.scheduled_tasks_dialog import offer_from_chat
             if offer_from_chat(self,prompt):return
             from deepthort_local.chat_action_router import resolve,actions,needs_typed_preparation,is_video_production_request
@@ -4082,7 +4088,7 @@ class DeepThorTDesktop(tk.Tk):
             elif action and not needs_typed_preparation(action,prompt):
                 self._invoke_chat_action(action,prompt)
                 return
-        if mode=='chat' and not book_turn and self._is_local_diagnostic_request(prompt):
+        if mode=='chat' and not discussion and not book_turn and self._is_local_diagnostic_request(prompt):
             self.input.delete('1.0','end')
             self._diagnose(prompt=prompt)
             return
@@ -4104,7 +4110,8 @@ class DeepThorTDesktop(tk.Tk):
                 self._log(f'Continued existing specification as revision #{ident}; original requirements preserved.')
             else:
                 ident=self.conversations.submit(self.current_chat,self._project_key(),kind,prompt,
-                                                attachments=attachments,**({'semantic_owner':True} if semantic or document_order else {}))
+                                                attachments=attachments,**({'semantic_owner':True} if semantic or document_order else
+                                                                          {'discussion':True} if discussion else {}))
                 if semantic:
                     self.conversations.change(ident,'pending','Request received. JANUS will identify the work and check its scope.',
                                               allowed=('pending',))
@@ -4148,7 +4155,7 @@ class DeepThorTDesktop(tk.Tk):
                 self.status.set('JANUS Interface status unavailable; inspect JANUS & Sentinel.')
                 return
         busy=self.active_job is not None or self.active_conversation is not None or getattr(self,'_github_self_update_pending',False)
-        if kind=='chat' and busy:
+        if kind=='chat' and busy and not discussion:
             self.conversations.change(ident,'pending',
                 'Receptionist: Message saved for the team. The current task is still active.',
                 allowed=('pending',))
@@ -4310,7 +4317,7 @@ class DeepThorTDesktop(tk.Tk):
         request=self.delegations.next_interactive(self._project_key(),self.current_chat,
                                                   priority=view,dedicated=dedicated)
         if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
-                or not ordinary_advice(request['prompt'])):return False
+                or (not request.get('discussion_chat') and not ordinary_advice(request['prompt']))):return False
         from deepthort_local.book_library import intent as book_intent
         if book_intent(request['prompt'],json.loads(request.get('attachments') or '[]')):return False
         if addressed_receptionist(request['prompt']) and role!='receptionist':
@@ -4329,17 +4336,17 @@ class DeepThorTDesktop(tk.Tk):
                   'Work is active but no details for this chat were observed.' if busy else 'No active work is recorded.')
         capability_library=getattr(self,'capabilities',None)
         job_db=getattr(getattr(self,'jobs',None),'path',None)
-        history=[x for x in self.conversations.thread(request['chat_id'],limit=8) if x['id']<ident
-                 and x['mode']=='chat' and x['state']=='responded'][-2:]
-        context=''.join('\nEarlier chat (context only): '+x['prompt'][:300]+' / '+x['response'][:500] for x in history)
         record(STATE,'desktop','interactive_chat_dispatch',request_id=ident,role=role)
         def work():
             try:
-                from deepthort_local.interactive_chat import advisory_packet, verified_calculation
+                from deepthort_local.interactive_chat import advisory_packet, chat_history, verified_calculation
                 answer=verified_calculation(request['prompt'])
                 if answer is None:
-                    packet=advisory_packet(request,evidence,context,capabilities=capability_library,
-                        job_db=job_db,preferences_path=STATE/'personal-preferences.json')
+                    packet=advisory_packet(request,evidence,
+                        lambda room:chat_history(self.conversations,request,room),
+                        capabilities=capability_library,job_db=job_db,preferences_path=STATE/'personal-preferences.json',
+                        report=lambda **facts:record(STATE,'desktop','interactive_chat_context',
+                            request_id=ident,role=role,**facts))
                     if role!='receptionist':
                         packet=packet.replace('You are Cobble’s receptionist. ','',1)
                     answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',packet,max_tokens=256)
@@ -5152,6 +5159,18 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 if cancelled():return
                 original=request['prompt']
+                from deepthort_local.interactive_chat import discussion_only,advisory_packet,chat_history
+                if request['mode']=='chat' and not json.loads(request.get('attachments') or '[]') and (request.get('discussion_chat') or discussion_only(original) or
+                         self.conversations.discussion_chat(ident)):
+                    retryable_inference=True
+                    packet=advisory_packet(request,'Discussion only. No work was requested or queued by this message.',
+                        lambda room:chat_history(self.conversations,request,room),
+                        capabilities=getattr(self,'capabilities',None),job_db=getattr(getattr(self,'jobs',None),'path',None),
+                        preferences_path=STATE/'personal-preferences.json')
+                    answer=self.planner_client.chat(f'discussion-{ident}',packet,max_tokens=256,
+                        visible_prompt=original,cancelled=cancelled,history_rows=[])
+                    if not cancelled():self.events.put(('conversation_reply',ident,answer))
+                    return
                 if DeepThorTDesktop._route_document_work(self,request,cancelled):return
                 from deepthort_local.book_library import intent as book_intent, run_turn
                 book_paths=json.loads(request.get('attachments') or '[]')
@@ -5930,6 +5949,8 @@ class DeepThorTDesktop(tk.Tk):
     def _route_owner_work(self,request,cancelled):
         if not self.conversations.semantic_owner(request):return False
         from deepthort_local.semantic_work import scope,interpret,explicit_clean_room_order
+        from deepthort_local.interactive_chat import discussion_only
+        if discussion_only(request['prompt']):return False
         context=scope(request['prompt'],ROOT,request['project'])
         if context is None:return False
         ident=request['id']
@@ -5944,7 +5965,8 @@ class DeepThorTDesktop(tk.Tk):
             def ask(packet):
                 if cancelled():raise RuntimeError('Request cancelled')
                 return self.planner_client.chat_as('janus',f'work-intent-{ident}',packet,max_tokens=256)
-            kind,target=interpret(ask,request['prompt'],context)
+            history=self.conversations.prior_chat_exchanges(request,limit=12,max_exchange_chars=1400)
+            kind,target=interpret(ask,request['prompt'],context,history=history)
         except (OSError,RuntimeError,ValueError,TypeError) as error:
             if not cancelled():
                 record(STATE,'desktop','semantic_work_routing_failed',request_id=ident,error_type=type(error).__name__)
