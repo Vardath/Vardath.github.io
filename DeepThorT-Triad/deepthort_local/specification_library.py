@@ -427,17 +427,22 @@ class SpecificationIndex:
         return attempt
 
     def replace_owner_collision(self, request_id, rows, row, steps):
-        """Replace only the independently checked revision and keep the prior proposal."""
+        self.replace_owner_revisions(request_id,rows,{row[0]:steps})
+
+    def replace_owner_revisions(self, request_id, rows, revisions):
+        """Commit all independently checked owner changes together, or none."""
         with self._db() as db:
             db.execute('BEGIN IMMEDIATE')
             current=db.execute('SELECT ordinal,section_sha256,steps_json FROM specification_sections '
                                'WHERE request_id=? ORDER BY ordinal',(request_id,)).fetchall()
             if current!=[(r[0],r[3],r[5]) for r in rows]:
                 raise PlanError('Indexed proposals changed during ownership review; retry with the saved state')
-            db.execute('INSERT OR IGNORE INTO retired_section_proposals VALUES (?,?,?,?)',
-                       (request_id,row[0],row[3],row[5]))
-            db.execute('UPDATE specification_sections SET steps_json=? WHERE request_id=? AND ordinal=?',
-                       (json.dumps(steps,ensure_ascii=False),request_id,row[0]))
+            for ordinal,steps in revisions.items():
+                row=rows[ordinal]
+                db.execute('INSERT OR IGNORE INTO retired_section_proposals VALUES (?,?,?,?)',
+                           (request_id,ordinal,row[3],row[5]))
+                db.execute('UPDATE specification_sections SET steps_json=? WHERE request_id=? AND ordinal=?',
+                           (json.dumps(steps,ensure_ascii=False),request_id,ordinal))
 
     def section_recovery(self, request_id, original, row, evidence):
         """Read only recovery associated with the exact current unreviewed section."""
@@ -631,11 +636,8 @@ def generate_indexed_plan(client, index: SpecificationIndex, request_id: int, se
         raise ValueError('Section attempt limit must be 1..40')
     index.index(request_id,original)
     index.ensure_review_domain(request_id,original)
-    if chat_id and not handoff_steps and not index.has_handoff(request_id):
-        inherited=index.inherit_exact_progress(request_id,original,project,chat_id)
-        if inherited and stage:
-            stage(f'Recovered {inherited} already reviewed large-document sections '
-                  'from exact matching local historical state; not a build approval')
+    # Retry of this request uses its own durable rows. A newly submitted
+    # request never silently imports prior proposals just because text matches.
     labels=index.requirement_labels(request_id,original) if hierarchy is not None else None
     transferred=[]
     if handoff_steps or index.has_handoff(request_id):

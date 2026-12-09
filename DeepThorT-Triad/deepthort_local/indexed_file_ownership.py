@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath
 
 from .agent_plan import PlanError, parse_build_plan
 from .hierarchical_planning import MAX_SCOPE_SOURCE_CHARS
@@ -30,6 +31,94 @@ def _conflicts(rows, root, fixed):
     return paths,collisions
 
 
+def _plain_description(value):
+    # Structured reference clauses must be deliberately reconsidered, not
+    # moved/combined mechanically. Legacy repair still has full validation.
+    return not re.search(r'\b(?:depends-on|uses|provides|verifies)\s*:',value,re.I)
+
+
+def _deterministic_revisions(owners,rows,paths,root,original,fixed):
+    """Allocate a shared owner, or unique scoped modules when it cannot fit.
+
+    Scope hashes and behavior descriptions remain unchanged; the only new
+    duty is explicit integration into the one canonical owner. The caller
+    must review every changed proposal before the atomic commit.
+    """
+    primary=owners[0][1]
+    old_path=primary['path']
+    key=old_path.casefold()
+    if key in fixed or any(pair[1]['path']!=old_path or not _plain_description(pair[1]['description'])
+                           for pair in owners):
+        return None
+    total=sum(row[2]-row[1] for row,_ in owners)
+    if total<=MAX_SCOPE_SOURCE_CHARS:
+        combined='\n'.join(dict.fromkeys(step['description'] for _,step in owners))
+        replacements={row[0]:dict(primary,description=combined) for row,_ in owners}
+    else:
+        # Large overlap: no invented relocation of a user-named file, an
+        # existing module, or a planned import/dependency. Keep the declared
+        # original as the owner and make it explicitly integrate the new modules.
+        p=PurePosixPath(old_path)
+        if p.suffix!='.py' or safe_target(root,old_path).exists():
+            return None
+        ref=re.compile(r'(?<![\w.-])'+re.escape(p.name)+r'(?![\w-])',re.I)
+        if ref.search(original) or any(ref.search(step['description']) for row in rows
+                                      for step in json.loads(row[5])):
+            return None
+        occupied=set(paths)
+        replacements={};linked=[]
+        for row,step in owners[1:]:
+            rel=p.with_name(f'{p.stem}_section_{row[0]+1}.py').as_posix()
+            if rel.casefold() in occupied or safe_target(root,rel).exists():
+                return None
+            occupied.add(rel.casefold());linked.append(rel)
+            replacements[row[0]]={'path':rel,'description':step['description']+
+                f' Expose this behavior for {old_path} to integrate.'}
+        replacements[owners[0][0][0]]=dict(primary,description=primary['description']+
+            ' Integrate the scoped modules '+', '.join(linked)+'; depends-on: '+', '.join(linked))
+    return {row[0]:[replacements[row[0]] if step['path'].casefold()==key else step
+                    for step in json.loads(row[5])] for row,_ in owners}
+
+
+def _try_deterministic(index,request_id,rows,paths,conflicts,root,original,reviewer,fixed,
+                       *, labels,inspected_evidence,stage,cancelled,attempted):
+    for ordinal in sorted(conflicts):
+        for old,_ in conflicts[ordinal]:
+            key=old['path'].casefold()
+            if key in attempted:
+                continue
+            attempted.add(key)
+            try:
+                changes=_deterministic_revisions(paths[key],rows,paths,root,original,fixed)
+                if not changes:
+                    continue
+                if stage:
+                    stage(f'All {len(rows)} sections reviewed. Checking one owner for {old["path"]}.')
+                for i,items in changes.items():
+                    if cancelled and cancelled():
+                        raise PlanError('File ownership repair stopped; reviewed sections remain saved')
+                    row=rows[i]
+                    checked=parse_build_plan(json.dumps({'files':items},ensure_ascii=False),root,
+                                             request=original,fragment=True,
+                                             inspected_evidence=inspected_evidence)
+                    if checked!=items:
+                        raise PlanError('Ownership revision was not preserved by validation')
+                    if labels is not None:
+                        from .acceptance_contracts import check_section_verification
+                        check_section_verification(checked,labels)
+                    before=json.loads(row[5])
+                    reviewer([step for step in checked if step not in before],original[row[1]:row[2]])
+                if cancelled and cancelled():
+                    raise PlanError('File ownership repair stopped; reviewed sections remain saved')
+            except (PlanError,ValueError) as exc:
+                if cancelled and cancelled():raise
+                if stage:stage('Shared ownership proposal was not accepted; keeping the original reviews: '+str(exc)[:160])
+                continue
+            index.replace_owner_revisions(request_id,rows,changes)
+            return True
+    return False
+
+
 def repair(client,index,request_id,session,original,project,reviewer, *,
            inspected_evidence='',stage=None,cancelled=None,attempt_limit=5,fixed_steps=(),labels=None):
     """Keep clean sections; have JANUS/Granite rewrite only colliding file steps.
@@ -39,12 +128,17 @@ def repair(client,index,request_id,session,original,project,reviewer, *,
     """
     root=Path(project).resolve()
     fixed={step['path'].casefold():step for step in fixed_steps}
+    attempted=set()
     while True:
         if cancelled and cancelled():
             raise PlanError('File ownership repair stopped; reviewed sections remain saved')
         rows=index._verified_rows(request_id,original)
         paths,conflicts=_conflicts(rows,root,fixed)
         if not conflicts:return
+        if _try_deterministic(index,request_id,rows,paths,conflicts,root,original,reviewer,fixed,
+                              labels=labels,inspected_evidence=inspected_evidence,
+                              stage=stage,cancelled=cancelled,attempted=attempted):
+            continue
         ordinal=min(conflicts)
         row=rows[ordinal]
         exact=original[row[1]:row[2]]
