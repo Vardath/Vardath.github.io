@@ -4543,7 +4543,7 @@ class DeepThorTDesktop(tk.Tk):
                 focus=focus,job_id=job_id,budget=budget,cancelled=cancelled,recipient='janus')
         return ''
 
-    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None,complete_memory_context=False,plan_context=''):
+    def _sentinel_alignment(self,original,project,session,focus,proposal,*,section='',kind='plan',cancelled=None,stage=None,amendments=(),memory_job=None,memory_override=None,memory_chat=None,supervision=None,complete_memory_context=False,plan_context='',planner_revises=False):
         from deepthort_local.specification_guard import inspect_proposal, SpecificationRejected
         from deepthort_local.reasoning_council import ReasoningCouncil
         advisor=self._planning_council_client()
@@ -4609,7 +4609,7 @@ class DeepThorTDesktop(tk.Tk):
                 self.janus.recommend(evidence_key='scope-'+review['evidence_sha'][:40],
                     problem='Sentinel rejected a proposed '+kind+' against original specification',
                     proposal=review['reason'],origin='local_model')
-                if kind in ('roadmap','file_plan'):
+                if planner_revises or kind in ('roadmap','file_plan'):
                     # These rebuild stages own the bounded feedback/retry loop;
                     # don't run a second hidden planning round for each rejection.
                     raise SpecificationRejected('Sentinel rejected the plan: '+review['reason'])
@@ -5146,7 +5146,9 @@ class DeepThorTDesktop(tk.Tk):
         self._log(f'Local conversation #{ident} started ({request["mode"]}); no executable job.')
         def work():
             from deepthort_local.sentinel_rebuild_plan import RebuildPlanExhausted
+            from deepthort_local.agent_plan import PlanAttemptsExhausted
             from deepthort_local.specification_library import IndexedSectionExhausted
+            from deepthort_local.mixed_roadmap import ArtifactPlanExhausted
             retryable_inference=False
             def cancelled():
                 current=self.conversations.get(ident)
@@ -5685,7 +5687,7 @@ class DeepThorTDesktop(tk.Tk):
                             intent_focus,intent,section=section,
                             stage=lambda message:self.events.put(('conversation_stage',ident,message)),
                             cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
-                            plan_context=road_context)
+                            plan_context=road_context,planner_revises=True)
                         if not cancelled():
                             from deepthort_local.supervision_policy import record as record_intent
                             try:record_intent(STATE/'reasoning-council-v50.sqlite3',request,original,intent,intent_focus,
@@ -5723,13 +5725,13 @@ class DeepThorTDesktop(tk.Tk):
                             self._sentinel_alignment(original,request['project'],session,
                                 f'External artifact assessment section {ordinal}',json.dumps(proposed,ensure_ascii=False),
                                 section=exact,kind='plan',cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
+                                planner_revises=True,
                                 stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                         assess(self.mixed_roadmaps,self.hierarchies,self.specifications,request,
                                ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),self.client,review_artifacts,
                                cancelled=cancelled,stage=lambda message:self.events.put(('conversation_stage',ident,message)))
                     return answer, _
                 def run_ordinary():
-                    from deepthort_local.agent_plan import PlanAttemptsExhausted
                     nonlocal prompt,retryable_inference,road_context
                     retryable_inference=request['mode']=='draft_plan'
                     if request['mode']=='draft_plan':
@@ -5857,7 +5859,7 @@ class DeepThorTDesktop(tk.Tk):
                 if cancelled():return
                 self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))
                 self.events.put(('conversation_reply',ident,answer))
-            except (RebuildPlanExhausted, IndexedSectionExhausted) as exc:
+            except (RebuildPlanExhausted, IndexedSectionExhausted, ArtifactPlanExhausted, PlanAttemptsExhausted) as exc:
                 if not cancelled():self.events.put(('rebuild_plan_exhausted',ident,str(exc)))
             except Exception as exc:
                 record(STATE,'desktop','conversation_worker_exception',level='ERROR',request_id=ident,
