@@ -1,10 +1,10 @@
 """Explicit bounded media inspection; no new engine, writes, scanning or automatic playback."""
 from __future__ import annotations
 import io
-import os
 import stat
 import wave
 from pathlib import Path
+from .action_guards import confirm_open_file
 from .workspace import safe_target, WorkspaceError
 
 IMAGE_TYPES={'.png':('PNG',),'.jpg':('JPEG',),'.jpeg':('JPEG',),'.webp':('WEBP',),
@@ -34,13 +34,11 @@ def read_prefix(root,relative,limit=HEADER_BYTES):
     target=media_target(root,relative)
     before=target.stat()
     with target.open('rb') as stream:
-        opened=os.fstat(stream.fileno())
-        if not stat.S_ISREG(opened.st_mode) or identity(opened)!=identity(before):
-            raise WorkspaceError('Media file changed before inspection')
+        opened=confirm_open_file(target,stream,before,'Media file changed before inspection',
+                                 error_type=WorkspaceError)
         data=stream.read(limit)
-        after=os.fstat(stream.fileno())
-    if identity(after)!=identity(before) or identity(media_target(root,relative).stat())!=identity(before):
-        raise WorkspaceError('Media file changed during inspection')
+        confirm_open_file(media_target(root,relative),stream,before,'Media file changed during inspection',
+                          expected=opened,error_type=WorkspaceError)
     return target,before,data
 
 

@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from contextlib import closing
 import subprocess
 import threading
 from pathlib import Path
@@ -95,20 +96,20 @@ def search(query_key,*,cancelled=None):
 class DiscoveryStore:
     def __init__(self,path):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             db.execute('''CREATE TABLE IF NOT EXISTS searches(
                 evidence TEXT PRIMARY KEY,project TEXT NOT NULL,category TEXT,
                 output_sha TEXT,results TEXT,status TEXT NOT NULL)''')
     def reserve(self,evidence,project):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             return bool(db.execute("INSERT OR IGNORE INTO searches(evidence,project,status) VALUES(?,?,'started')",
                                    (evidence,str(project))).rowcount)
     def finish(self,evidence,category,output_sha,rows,status):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             db.execute('UPDATE searches SET category=?,output_sha=?,results=?,status=? WHERE evidence=?',
                        (category,output_sha,json.dumps(rows),status,evidence))
     def recent(self,project):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db,db:
             rows=db.execute("SELECT results FROM searches WHERE project=? AND status='discovered' ORDER BY rowid DESC LIMIT 10",
                             (str(project),)).fetchall()
         result={}

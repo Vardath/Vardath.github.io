@@ -322,8 +322,12 @@ class ConversationStore:
             raise ValueError('Independent task requires a new project plan conversation')
         if type(direct_source) is not bool or (direct_source and (not independent or attachments)):
             raise ValueError('Direct source work must bind a new independent local request')
-        if type(semantic_owner) is not bool or (semantic_owner and (mode!='chat' or attachments or source_job_id is not None)):
+        if type(semantic_owner) is not bool or (semantic_owner and (mode!='chat' or source_job_id is not None)):
             raise ValueError('Natural work routing requires a current dated owner chat request')
+        if semantic_owner and attachments:
+            from .large_input import document_build_order
+            if len(attachments)!=1 or retry_of is not None or not document_build_order(prompt):
+                raise ValueError('An attachment work order must bind a single document and an explicit destination')
         with self._db() as db:
             if retry_of is not None:
                 if not semantic_owner or independent:
@@ -368,7 +372,8 @@ class ConversationStore:
             if independent:db.execute('INSERT INTO independent_prompt_queue(request_id) VALUES(?)',(n,))
             if semantic_owner:
                 from .semantic_work import digest
-                db.execute('INSERT INTO semantic_owner_requests VALUES(?,?,?,?)',(n,project,chat_id,digest(prompt)))
+                binding=(prompt+'\x00'+json.dumps(list(attachments))) if attachments else prompt
+                db.execute('INSERT INTO semantic_owner_requests VALUES(?,?,?,?)',(n,project,chat_id,digest(binding)))
             if direct_source:
                 from .direct_chat_work import prompt_digest
                 db.execute('INSERT INTO direct_source_requests VALUES(?,?,?,?)',(n,project,chat_id,prompt_digest(prompt)))
@@ -404,7 +409,10 @@ class ConversationStore:
         with self._db() as db:
             row=db.execute('SELECT project,chat_id,brief_sha FROM semantic_owner_requests WHERE request_id=?',
                            (request['id'],)).fetchone()
-        return bool(row and tuple(row)==(request['project'],request['chat_id'],digest(request['prompt'])))
+        binding=request['prompt']
+        paths=json.loads(request.get('attachments') or '[]')
+        if paths:binding+='\x00'+json.dumps(paths)
+        return bool(row and tuple(row)==(request['project'],request['chat_id'],digest(binding)))
 
     def direct_source(self,request):
         if not request or request.get('mode')!='draft_plan':return False

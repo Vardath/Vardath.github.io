@@ -1,9 +1,9 @@
 """Bounded, explicit read-only Studio artifact inspection; never executes a file."""
 from __future__ import annotations
 import hashlib
-import os
 import stat
 from pathlib import Path
+from .action_guards import confirm_open_file
 from .workspace import MAX_READ_BYTES, safe_target, WorkspaceError
 
 PREVIEW_CHARS = 12000
@@ -21,16 +21,12 @@ def inspect_bytes(root, relative):
         return {'size':first.st_size,'suffix':target.suffix,'sha256':None,'preview':None,
                 'note':'File exceeds the existing gaming-safe inspection limit; no contents read.'}
     with target.open('rb') as stream:
-        start = os.fstat(stream.fileno())
-        if not stat.S_ISREG(start.st_mode) or start.st_size > MAX_READ_BYTES:
-            raise WorkspaceError('File changed before inspection')
+        opened=confirm_open_file(target,stream,first,'File changed before inspection',error_type=WorkspaceError)
         data = stream.read(MAX_READ_BYTES+1)
-        end = os.fstat(stream.fileno())
-    final = safe_target(root, relative, must_exist=True).stat()
-    def identity(value):
-        return (value.st_dev,value.st_ino,value.st_size,value.st_mtime_ns,value.st_ctime_ns)
-    if len(data)>MAX_READ_BYTES or len(data)!=start.st_size or not (
-            identity(first)==identity(start)==identity(end)==identity(final)):
+        final=safe_target(root,relative,must_exist=True)
+        confirm_open_file(final,stream,first,'File changed during inspection; refresh and inspect again',
+                          expected=opened,error_type=WorkspaceError)
+    if len(data)>MAX_READ_BYTES or len(data)!=first.st_size:
         raise WorkspaceError('File changed during inspection; refresh and inspect again')
     preview = None
     note = 'Binary or unsupported preview format; no decoding or execution.'

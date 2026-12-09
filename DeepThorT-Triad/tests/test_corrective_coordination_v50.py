@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from deepthort_local.job_queue import JobStore
 from deepthort_local.conversation_workflow import ConversationStore
 from deepthort_local.task_graph import TaskGraphStore,GraphError
@@ -10,8 +11,9 @@ from deepthort_local.project_authority import issue_grant,revoke_grant
 from deepthort_local.project_assignments import ProjectAssignments,ProjectRoleClient
 from deepthort_local.worker_reports import observe_granite_reports
 from deepthort_local.agent_contract import canonical_sha
+from janus_worker import JanusWorker
 from deepthort_local.corrective_coordination import (
-    WAIT,READY,eligible,propose,pending_review,review,approved,requeue,consume,parse,invalidate_review)
+    WAIT,READY,eligible,propose,pending_review,review,approved,requeue,consume,parse,invalidate_review,MAX_PROPOSAL_REJECTIONS,proposal_retry_available)
 
 PROPOSAL=json.dumps({'decision':'retry','guidance':'Preserve the documented owner field; use the approved serialization interface.',
                      'reason':'The approved file obligation already specifies the owner field.'})
@@ -136,5 +138,54 @@ class CorrectiveCoordinationTests(unittest.TestCase):
                     '{"decision":"retry","guidance":"x","reason":"y","command":"run"}',
                     '{"decision":"hold","guidance":"x","reason":"y"}'):
             with self.assertRaises(ValueError):parse(bad)
+
+    def test_single_wrapped_decision_preserves_strict_schema(self):
+        self.assertEqual(parse(PROPOSAL+'\nNote: The guidance is concise.'),parse(PROPOSAL))
+        self.assertEqual(parse('Decision follows:\n'+ACCEPT,review=True),parse(ACCEPT,review=True))
+        for bad in (PROPOSAL+'\nSecond decision: '+PROPOSAL,
+                    'Decisions: ['+PROPOSAL+']',
+                    PROPOSAL[:-1]+',"reason":"duplicate"}\nNote: trailing',
+                    PROPOSAL+'\nNote: no decision override '+ACCEPT):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):parse(bad)
+
+    def run_worker_advice(self,worker,response):
+        worker._last_counsel_attempt-=60
+        with patch.object(worker._counsel,'request',return_value=response) as counsel:
+            scheduled=worker._consider_worker_reports()
+            if scheduled:
+                worker._counsel_thread.join(5)
+                self.assertFalse(worker._counsel_thread.is_alive())
+            return counsel.call_count
+
+    def worker(self):
+        # Avoid installing global test-process crash hooks.
+        with patch('janus_worker.install_crash_hooks'):
+            return JanusWorker(self.root/'janus.sqlite3',self.jobs.path,self.root/'games.txt')
+
+    def test_legacy_false_marker_does_not_mask_valid_correction(self):
+        item=self.blocked();worker=self.worker()
+        key='coordination-propose-'+item['receipt_sha']
+        worker.store.recommend(evidence_key=key,problem='Dependency',proposal='Old failed answer',origin='local_model')
+        self.assertEqual(self.run_worker_advice(worker,'Malformed reply'),1)
+        self.assertIsNone(pending_review(self.jobs.path))
+        self.assertEqual(self.run_worker_advice(worker,PROPOSAL+'\nNote: Ready for review.'),1)
+        live,row=pending_review(self.jobs.path)
+        self.assertEqual(live,item)
+        self.assertEqual(approved(self.jobs.path),[])
+        self.assertTrue(review(self.jobs.path,live,row,ACCEPT+'\nNote: Scope unchanged.'))
+
+    def test_malformed_answers_do_not_mark_handled_and_retry_budget_survives_restart(self):
+        item=self.blocked()
+        for i in range(MAX_PROPOSAL_REJECTIONS):
+            worker=self.worker()
+            self.assertEqual(self.run_worker_advice(worker,'Malformed reply'),1)
+            self.assertIsNone(pending_review(self.jobs.path))
+        worker=self.worker()
+        self.assertFalse(proposal_retry_available(self.jobs.path,item))
+        self.assertEqual(self.run_worker_advice(worker,PROPOSAL),0)
+        keys={row['evidence_key'] for row in worker.store.recommendations()}
+        self.assertNotIn('coordination-propose-'+item['receipt_sha'],keys)
+        self.assertIn('coordination-exhausted-'+item['receipt_sha'],keys)
+        self.assertEqual(self.jobs.get(self.ident)['state'],'needs_input')
 
 if __name__=='__main__':unittest.main()

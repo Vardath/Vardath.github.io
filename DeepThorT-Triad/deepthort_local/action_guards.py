@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 from pathlib import Path
 
 MAX_GUARDS = 10
@@ -55,6 +56,35 @@ def _windows_handle_identity(f):
     if not any(identifier):raise ValueError('Windows file identity unavailable')
     stat=os.fstat(f.fileno())
     return (info.volume,identifier,stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
+
+
+def opened_file_identity(stream):
+    """Return an identity comparable to other open handles on this OS."""
+    if os.name=='nt':
+        return _windows_handle_identity(stream)
+    return _stat_identity(os.fstat(stream.fileno()))
+
+
+def confirm_open_file(path, stream, observed, message='File changed while open', *,
+                      expected=None, error_type=ValueError):
+    """Check a path snapshot and the live regular handle without mixing Windows IDs."""
+    descriptor=os.fstat(stream.fileno())
+    if not stat.S_ISREG(descriptor.st_mode) or descriptor.st_size!=observed.st_size:
+        raise error_type(message)
+    opened=opened_file_identity(stream)
+    if expected is not None and opened!=expected:
+        raise error_type(message)
+    if path.is_symlink():
+        raise error_type(message)
+    if os.name=='nt':
+        with path.open('rb') as probe:
+            if opened_file_identity(probe)!=opened:
+                raise error_type(message)
+    elif opened!=_stat_identity(observed):
+        raise error_type(message)
+    if path.is_symlink() or _stat_identity(path.stat())!=_stat_identity(observed):
+        raise error_type(message)
+    return opened
 
 
 def _file_digest(path: Path) -> str:

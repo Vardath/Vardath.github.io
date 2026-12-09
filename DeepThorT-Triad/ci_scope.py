@@ -818,7 +818,7 @@ def trace_diff(base,head,path):
         return trace_signature(read(base),key)==trace_signature(read(head),key)
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-DIRECT_CHAT_TESTS=frozenset({'test_direct_chat_work.py','test_interactive_chat.py','test_semantic_work.py','test_separate_rebuild.py','test_conversation_workflow.py',
+DIRECT_CHAT_TESTS=frozenset({'test_document_build_chat.py','test_direct_chat_work.py','test_interactive_chat.py','test_semantic_work.py','test_separate_rebuild.py','test_conversation_workflow.py',
     'test_multimedia_core_probe.py','test_diagnostics_council_v52.py','test_triad_resident.py',
     'test_project_authority_v40.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py',
     'test_task_graph_v42.py','test_queue_auto_dispatch.py','test_interrupted_build_v61.py',
@@ -833,7 +833,7 @@ DIRECT_CHAT_EDITS={
        '_install_ai','_stop_ai','_quit','_selected_job','_job_selected','_read_task_overview',
        '_selected_task','_command_tab_changed','_refresh_command_centre','_open_command_job',
        '_visible_active_workspace_job','_folder_question','_invoke_chat_action','_retry_conversation',
-       '_conversation_error','_is_local_diagnostic_request'}},set(),set()),
+       '_conversation_error','_is_local_diagnostic_request','_route_document_work','_finish_document_work'}},set(),set()),
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
     'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),
@@ -842,6 +842,28 @@ DIRECT_CHAT_EDITS={
     'deepthort_local/dual_onnx.py':({}, {'council_wait_reason'},set()),
     'deepthort_local/project_authority.py':({}, {'issue_grant','authorize_verification_sources','authorize_repair','is_source_only'},set()),
 }
+
+# Windows handle comparisons and SQLite closure retain coverage across
+# every touched consumer; native-only fixtures run in native-windows.
+WINDOWS_FILE_REPAIRS=frozenset({'test_delvin_windows_reliability.py','test_action_guards_v16_1.py',
+    'test_artifact_acceptance_v61.py','test_artifact_content_v61.py','test_artifact_rejection_v61.py',
+    'test_large_artifacts_v61.py','test_condition_monitor_ability.py','test_capability_library_v22.py',
+    'test_artifact_media_checks_v61.py','test_workflow_recovery_v61.py'})
+for module in ('action_guards','artifact_acceptance','condition_monitor','large_artifacts','studio_inspection','studio_media','tool_evidence'):
+    path=ROOT+'deepthort_local/'+module+'.py'
+    MAPPING[path]=MAPPING.get(path,frozenset())|WINDOWS_FILE_REPAIRS
+for module,tests in {
+    'discovery_catalog':{'test_discovery_catalog_v61.py','test_delvin_windows_reliability.py'},
+    'technical_research':{'test_delvin_windows_reliability.py'},
+    'large_input':{'test_document_build_chat.py','test_media.py'},
+    'media_tools':{'test_document_build_chat.py','test_media.py'},
+    'corrective_coordination':{'test_corrective_coordination_v50.py','test_evidence_coordination_v51.py',
+                               'test_branch_holds_v61.py','test_workflow_attention_v59.py'},
+}.items():
+    path=ROOT+'deepthort_local/'+module+'.py'
+    MAPPING[path]=MAPPING.get(path,frozenset())|tests
+MAPPING[ROOT+'janus_worker.py']|=MAPPING[ROOT+'deepthort_local/corrective_coordination.py']
+
 
 def direct_chat_diff(base,head,path):
     key=path.removeprefix(ROOT)
@@ -929,7 +951,7 @@ def select(paths,*,memory_display=False,desktop_branding=False,desktop_memory_us
             selected.update(OPERATIONAL_TESTS)
         elif path in MAPPING:
             selected.update(MAPPING[path])
-        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py','test_chat_timeline_v105.py','test_desktop.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS|TRACE_REGRESSIONS|DIRECT_CHAT_TESTS:
+        elif path.startswith(ROOT+'tests/') and path.removeprefix(ROOT+'tests/') in {'test_dependency_install.py','test_chat_timeline_v105.py','test_desktop.py'}|KNOWN_TESTS|DESKTOP_PLANNING_TESTS|OPERATIONAL_TESTS|CHAT_ROUTING_TESTS|PRODUCTION_TESTS|ROADMAP_AUTHORITY_TESTS|RESOURCE_TESTS|TRACE_REGRESSIONS|DIRECT_CHAT_TESTS|WINDOWS_FILE_REPAIRS|MAPPING[ROOT+'deepthort_local/corrective_coordination.py']:
             selected.add(path.removeprefix(ROOT+'tests/'))
         else:
             # Unknown/deleted fixtures, runtime or shared dependencies need

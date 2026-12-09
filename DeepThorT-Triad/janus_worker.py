@@ -86,12 +86,15 @@ class JanusWorker:
 
     def _consider_worker_reports(self):
         from deepthort_local.worker_reports import observe_worker_reports,still_current,counsel_fields
-        from deepthort_local.corrective_coordination import eligible,propose
+        from deepthort_local.corrective_coordination import (
+            proposal_retry_available,propose,note_proposal_rejection,MAX_PROPOSAL_REJECTIONS)
         observed=observe_worker_reports(self.jobs_db)
         reports=observed['reports']+observed['notices']
         if not reports:return False
         seen={r['evidence_key'] for r in self.store.recommendations(40)}
-        structured_report=next((r for r in reports if eligible(self.jobs_db,r) and 'coordination-propose-'+r['receipt_sha'] not in seen),None)
+        # Old installs could record the recommendation even on a failed save.
+        # Only the corrective store is authoritative for successful dedup.
+        structured_report=next((r for r in reports if proposal_retry_available(self.jobs_db,r)),None)
         pending=structured_report or next((r for r in reports if 'worker-'+r['receipt_sha'] not in seen),None)
         if not pending:return False
         if self._counsel_thread is not None and self._counsel_thread.is_alive():return True
@@ -102,16 +105,27 @@ class JanusWorker:
             if not still_current(self.jobs_db,ident):return
             try:problem,evidence=counsel_fields(pending,self.jobs_db)
             except (ValueError,OSError):return
-            structured=structured_report is not None and eligible(self.jobs_db,pending)
+            structured=structured_report is not None and proposal_retry_available(self.jobs_db,pending)
             answer=self._counsel.request(society='janus',goal=pending['focus'],problem=problem,
                                          evidence=evidence,worker_report=True,coordination='propose' if structured else '')
             if answer and not self._stopping and not self.store.status()['paused'] and still_current(self.jobs_db,ident):
                 if structured:
-                    import sqlite3
-                    try:propose(self.jobs_db,pending,answer)
-                    except (ValueError,OSError,sqlite3.Error):pass # Malformed advice never becomes an action.
-                    self.store.recommend(evidence_key='coordination-propose-'+ident,job_id=pending.get('job_id'),
-                        problem=problem,proposal=answer,origin='local_model')
+                    try:
+                        try:saved=propose(self.jobs_db,pending,answer)
+                        except ValueError:saved=False
+                        if saved:
+                            self.store.recommend(evidence_key='coordination-propose-'+ident,job_id=pending.get('job_id'),
+                                problem=problem,proposal=answer,origin='local_model')
+                        elif proposal_retry_available(self.jobs_db,pending):
+                            attempts=note_proposal_rejection(self.jobs_db,pending)
+                            record(self.store.path.parent,'janus_worker','corrective_proposal_rejected',
+                                   job_id=pending.get('job_id'),report_id=ident,attempts=attempts)
+                            if attempts==MAX_PROPOSAL_REJECTIONS:
+                                self.store.recommend(evidence_key='coordination-exhausted-'+ident,job_id=pending.get('job_id'),
+                                    problem=problem,proposal='Correction stopped after five invalid proposals. '
+                                    'The job remains blocked; no retry was authorized.',origin='janus')
+                    except (OSError,sqlite3.Error) as exc:
+                        record(self.store.path.parent,'janus_worker','corrective_proposal_deferred',error_type=type(exc).__name__)
                 self.store.recommend(evidence_key=key,job_id=pending.get('job_id'),
                      problem=problem,proposal=answer,origin='local_model')
         self._counsel_thread=threading.Thread(target=coordinate,name='JANUS-worker-coordination',daemon=True)

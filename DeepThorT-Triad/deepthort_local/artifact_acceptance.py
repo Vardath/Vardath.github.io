@@ -6,12 +6,11 @@ audibility, installability or general functional acceptance.
 from __future__ import annotations
 import hashlib
 import math
-import os
 import struct
 import zipfile
 from pathlib import Path,PurePosixPath
 from .workspace import safe_target
-from .action_guards import MAX_HASH_BYTES
+from .action_guards import MAX_HASH_BYTES,confirm_open_file
 from .large_artifacts import identity,BoundedReader,MAX_CHUNKS
 from .artifact_media_checks import unpack_at
 from .artifact_content_checks import PNG_CONTENT,OBJ_EXTENTS,png_content,obj_extents,MAX_PIXELS,MAX_COLORS
@@ -112,7 +111,7 @@ def verify(project,output,checks,structural):
         raise ValueError('Artifact size changed before acceptance')
     original=identity(before)
     with path.open('rb') as stream:
-        if identity(os.fstat(stream.fileno()))!=original:raise ValueError('Artifact changed')
+        opened=confirm_open_file(path,stream,before,'Artifact changed')
         measured=measure(BoundedReader(stream,before.st_size),stream,path.suffix.casefold(),checks)
         stream.seek(0)
         hasher=hashlib.sha256();total=0
@@ -122,7 +121,8 @@ def verify(project,output,checks,structural):
             total+=len(block)
             if total>MAX_HASH_BYTES:raise ValueError('Artifact grew beyond acceptance bound')
             hasher.update(block)
-        if identity(os.fstat(stream.fileno()))!=original or total!=before.st_size:
+        confirm_open_file(path,stream,before,'Artifact changed during acceptance',expected=opened)
+        if total!=before.st_size:
             raise ValueError('Artifact changed during acceptance')
     if path.is_symlink() or identity(path.stat())!=original or hasher.hexdigest()!=structural['sha256']:
         raise ValueError('Acceptance evidence is not the structurally checked artifact')

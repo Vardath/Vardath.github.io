@@ -5,8 +5,7 @@ can be used as the next stage's pinned input. No whole-file bytes allocation.
 """
 from __future__ import annotations
 import hashlib
-import os
-from .action_guards import MAX_HASH_BYTES
+from .action_guards import MAX_HASH_BYTES,confirm_open_file
 from . import artifact_media_checks as media
 
 BLOCK=1024*1024
@@ -43,10 +42,9 @@ def verify_large_artifact(path,archive_scope):
         raise ValueError('Artifact exceeds approved hash-check limit')
     original=identity(before)
     with path.open('rb') as stream:
+        opened=confirm_open_file(path,stream,before,'Artifact changed before verification')
         def check():
-            if identity(os.fstat(stream.fileno()))!=original:
-                raise ValueError('Artifact changed during verification')
-        check()
+            confirm_open_file(path,stream,before,'Artifact changed during verification',expected=opened)
         if suffix in ARCHIVES:
             scope=archive_scope(stream,suffix)
         else:
