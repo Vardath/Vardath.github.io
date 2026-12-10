@@ -91,6 +91,50 @@ class SentinelRevisionTests(unittest.TestCase):
                                         key).fetchone(),(5,))
         self.assertFalse((self.root/'moon.png').exists())
 
+    def test_chat_interface_replay_reconciles_only_planned_source(self):
+        # Reproduce the installed handoff shape, without the private brief.
+        from deepthort_local.reasoning_council import ReasoningCouncil
+        self.rows=self.rows[:1]
+        source={"path":"src/ui/chat_interface.py","description":"Build chat UI and its colour options"}
+        row=list(self.rows[0])
+        row[-1]=json.dumps([source])
+        self.rows=[tuple(row)]
+        approved={'manifest_sha256':self.code,'project':str(self.root),
+                  'schedule':[{'ordinal':1,'steps':[source]}]}
+        duplicate={"after":0,"goal":"Create the Nordic chat interface","output":source['path']}
+        unplanned={**duplicate,'output':'src/ui/interface_border.py'}
+        required={"after":1,"goal":"Render the requested texture","output":"assets/map.png"}
+        class Client:
+            def __init__(self):self.roles=[]
+            def chat_as(self,role,session,prompt,max_tokens):
+                self.roles.append(role)
+                entries=[duplicate,unplanned] if role=='janus' else [duplicate,required]
+                return json.dumps({'artifacts':entries})
+        c=Client()
+        reviewer=Mock()
+        with patch('deepthort_local.mixed_roadmap.code_manifest',return_value=approved):
+            plan=assess(self.store,self.hierarchy,None,self.request,
+                        ReasoningCouncil(self.root/'council.db'),c,reviewer)
+        self.assertEqual(c.roles,['janus','implementation'])
+        reviewer.assert_called_once()
+        self.assertEqual(reviewer.call_args.args[3],[source])
+        self.assertEqual([a['output'] for a in reviewer.call_args.args[1]],[required['output']])
+        self.assertEqual([a['output'] for a in plan['tasks']],[required['output']])
+        self.assertTrue(all(not (self.root/p).exists() for p in (source['path'],required['output'])))
+
+    def test_sentinel_can_reject_empty_artifacts_after_source_reconciliation(self):
+        row=list(self.rows[0])
+        row[-1]='[{"path":"src/ui.py","description":"Build UI"}]'
+        self.rows=[tuple(row)]
+        roadmap={'manifest_sha256':self.code,'project':str(self.root),
+                 'schedule':[{'ordinal':1,'steps':json.loads(row[-1])}]}
+        review=Mock(side_effect=[SpecificationRejected('A rendered PNG is explicitly required.'),None])
+        with patch('deepthort_local.mixed_roadmap.code_manifest',return_value=roadmap):
+            plan,calls=self.run_assess([artifact('src/ui.py'),artifact('texture.png')],review)
+        self.assertEqual(review.call_args_list[0].args[1],[])
+        self.assertIn('A rendered PNG is explicitly required.',calls[-1].kwargs['prompt'])
+        self.assertEqual([a['output'] for a in plan['tasks']],['texture.png'])
+
     def test_later_conflict_is_revised_before_becoming_an_accepted_checkpoint(self):
         review=Mock()
         plan,calls=self.run_assess([artifact('star.png'),

@@ -17,7 +17,7 @@ from .roadmap_runs import manifest as code_manifest
 
 MAX_TASKS=80
 MAX_SECTION_PROPOSALS=5
-ARTIFACT_PROPOSAL_PROTOCOL="single-object-v2"
+ARTIFACT_PROPOSAL_PROTOCOL="source-reconcile-v3"
 ARTIFACT_OUTPUT_TOKENS=960
 
 
@@ -54,7 +54,11 @@ def _artifact_response(answer):
         raise ArtifactReplyFormat('Return exactly one complete JSON object; no second object or commentary.') from exc
 
 
-def parse_tasks(answer,roadmap,section):
+class ArtifactSourceMismatch(ValueError):
+    """Source was proposed as native artwork instead of a distinct deliverable."""
+
+
+def parse_tasks(answer,roadmap,section,*,covered_sources=None):
     data=_artifact_response(answer)
     if not isinstance(data,dict) or set(data)!={'artifacts'} or not isinstance(data['artifacts'],list) or len(data['artifacts'])>3:
         raise ArtifactReplyFormat('Expected one JSON object with only an artifacts array of zero to three obligations')
@@ -70,12 +74,25 @@ def parse_tasks(answer,roadmap,section):
         if not isinstance(task['goal'],str) or not 5<=len(task['goal'].strip())<=300:
             raise ValueError('Artifact goal must be specific and bounded')
         output=safe_target(root,task['output']).relative_to(root).as_posix()
-        if output.casefold() in paths:raise ValueError('Artifact collides with text-source plan; reconcile the file plan')
-        if safe_target(root,output).exists():raise ValueError('Artifact already exists; do not silently replace it')
         from .artifact_types import artifact_type
         info=artifact_type(output)
+        if output.casefold() in paths:
+            # This is already a bounded source operation, not an additional
+            # artifact. Do not suppress specialized acceptance/import metadata
+            # or native artifacts. Sentinel still reviews the normalized list
+            # against the original section and the actual saved source plan.
+            if (covered_sources is not None and info['kind']=='source'
+                    and set(task)=={'after','goal','output'}):
+                covered_sources.append(output)
+                continue
+            raise ArtifactSourceMismatch(
+                f'{output} already belongs to the code plan. Do not add it as an artifact: '
+                'list only separate deliverable files not in the code plan.')
         if info['kind']=='source':
-            raise ValueError('Ordinary source belongs in the code plan, not the external artifact plan: '+output)
+            raise ArtifactSourceMismatch(
+                f'{output} is ordinary source. Leave it to source planning; '
+                'if the section needs no separate artifact, return {"artifacts":[]}.')
+        if safe_target(root,output).exists():raise ValueError('Artifact already exists; do not silently replace it')
         entry={'after':after,'goal':task['goal'].strip(),'output':output,'section':section,'artifact_type':info}
         if 'acceptance' in task:
             from .artifact_acceptance import validate
@@ -181,7 +198,8 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
         if prior is None:
             exact=request['prompt'][start:end]
             scoped=json.loads(plan_json)
-            schedule=[{'ordinal':m['ordinal'],'paths':[s['path'] for s in m['steps'] if s['path'] in {x['path'] for x in scoped}]}
+            scoped_paths={x['path'].casefold() for x in scoped}
+            schedule=[{'ordinal':m['ordinal'],'paths':[s['path'] for s in m['steps'] if s['path'].casefold() in scoped_paths]}
                       for m in roadmap['schedule']]
             schedule=[m for m in schedule if m['paths']]
             prompt=('Assess this exact specification section for required external-tool artifact work NOT '
@@ -217,10 +235,15 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                 query=prompt
                 format_repair=feedback.startswith('Artifact reply format:')
                 role=f'GRANITE_ARTIFACTS_{failures}' if format_repair and failures%2 else f'JANUS_ARTIFACTS_{failures}'
+                lane_repair=feedback.startswith('Artifact source mismatch:')
+                if lane_repair and failures%2:role=f'GRANITE_ARTIFACTS_{failures}'
                 if feedback:
                     query+=f'\nPROPOSAL {failures+1}: correct this issue without changing user scope: '+feedback
                 if format_repair:
                     query+='\nIgnore the previous malformed reply. Re-assess the exact section from scratch.'
+                if lane_repair:
+                    query+=('\nFor a user interface implemented in code, do not propose .py or other source files. '
+                            'A border implemented in code is not a texture request. Do not invent an asset to fill the array.')
                 query+=('\nReply with exactly one JSON object, then stop. Use {"artifacts":[]} if nothing separate is required. '
                         'Otherwise put all entries in that array; each needs after (integer), goal (short string), '
                         'and output (one relative filename, not a directory, drive path, or ordinary source file).')
@@ -229,15 +252,25 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                     evidence_sha=digest([ARTIFACT_PROPOSAL_PROTOCOL,code_sha,section_sha,query]),
                     prompt=query,stage=stage,max_tokens=ARTIFACT_OUTPUT_TOKENS)
                 try:
-                    proposed=parse_tasks(answer,roadmap,ordinal+1)
+                    covered_sources=[]
+                    proposed=parse_tasks(answer,roadmap,ordinal+1,covered_sources=covered_sources)
                     _check_candidate(proposed,previous)
                 except ArtifactReplyFormat as exc:
                     feedback='Artifact reply format: '+str(exc)
+                except ArtifactSourceMismatch as exc:
+                    feedback='Artifact source mismatch: '+str(exc)
                 except ValueError as exc:
                     feedback='Artifact proposal validation: '+str(exc)
                 else:
+                    # Pass the saved plan, not the model's redundant claim.
+                    # Scope the evidence to reviewed section files and exact
+                    # source duplicates. An omission can still be rejected.
+                    relevant=scoped_paths|{path.casefold() for path in covered_sources}
+                    evidence=[{'path':s['path'],'description':s.get('description','')[:220]}
+                              for m in roadmap['schedule'] for s in m['steps']
+                              if s['path'].casefold() in relevant][:8]
                     try:
-                        review(exact,proposed,ordinal+1)
+                        review(exact,proposed,ordinal+1,evidence)
                     except ValueError as exc:
                         feedback='Sentinel review: '+str(exc)
                     else:
