@@ -77,6 +77,19 @@ class QueueCancellationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'cancelled'):self.c.save_draft(plan,[{'path':'late.py'}])
         self.assertEqual(self.jobs.get(job)['state'],'queued')
 
+    def test_failed_linked_planning_stays_visible_without_interfering_with_stop(self):
+        origin=self.c.submit('this-chat','main','chat','Build elsewhere')
+        plan=self.c.submit('linked-chat','dest','draft_plan','Build elsewhere\n\nReview requirements',independent=True,direct_source=True)
+        link_origin(self.c,origin,plan)
+        self.c.change(plan,'running','Reviewing section')
+        self.c.change(plan,'failed','Artifact proposal failed. No build was queued.')
+        self.assertEqual(recorded_planning(self.c,'main','this-chat'),[])
+        row,=recorded_planning(self.c,'main','this-chat',include_failed=True)
+        self.assertEqual((row['id'],row['state']),(plan,'failed'))
+        self.assertIn('No build was queued',row['detail'])
+        self.assertEqual(recorded_planning(self.c,'main','unrelated',include_failed=True),[])
+        self.assertIn('No matching',self.ui._stop_work_from_chat('stop',None))
+
     def test_stop_running_job_and_remove_only_queue_entry(self):
         ui=self.ui
         ident=self.jobs.submit('main','this-chat','build','Build this')
@@ -111,6 +124,28 @@ class WorkQueueDesktopTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.app=DeepThorTDesktop()
         self.addCleanup(self.app._quit)
+
+    def test_work_queue_keeps_same_row_when_planning_fails(self):
+        app=self.app
+        plan=app.conversations.submit(app.current_chat,app._project_key(),'draft_plan','Build in a sample workspace')
+        app.conversations.change(plan,'running','Reviewing section')
+        app.active_conversation=plan
+        app.tabs.select(1)
+        app._refresh_jobs()
+        key=f'plan:{plan}'
+        app.job_tree.selection_set(key)
+        app.conversations.change(plan,'failed','Artifact assessment failed. No build was queued.')
+        app.active_conversation=None
+        app._refresh_jobs()
+        self.assertEqual(app.job_tree.selection(),(key,))
+        self.assertEqual(app.job_tree.item(key,'values')[0],'failed')
+        self.assertIn('No build was queued',app.job_tree.item(key,'values')[-1])
+        import tkinter as tk
+        with patch.object(tk.Menu,'tk_popup',autospec=True) as popup, \
+                patch.object(app.job_tree,'identify_row',return_value=key):
+            app._job_row_menu(SimpleNamespace(y=15,x_root=0,y_root=0))
+            menu=popup.call_args.args[0]
+            self.assertEqual(menu.entrycget(0,'label'),'Open original chat')
 
     def test_work_queue_right_click_cancels_a_visible_planning_request(self):
         app=self.app

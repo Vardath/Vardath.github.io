@@ -281,7 +281,7 @@ def observed_rebuild(conversations,chat_id,project):
         raise
 
 
-def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24):
+def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24,include_failed=False):
     """Read bounded planning metadata, not prompts, approval, or guessed progress."""
     import sqlite3
     from contextlib import closing
@@ -294,7 +294,7 @@ def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24):
                 SELECT 1 FROM direct_rebuild_origin l JOIN conversation_requests origin ON origin.id=l.origin_id
                 WHERE l.plan_id=c.id AND origin.project=? AND origin.chat_id=?)"""
             args.extend((project,chat_id))
-        args.extend((active_id,limit))
+        args.extend((include_failed,active_id,limit))
         rows=db.execute("""SELECT c.id,c.project,c.chat_id,c.mode,substr(c.detail,1,420) AS detail,c.updated_at,
                  CASE WHEN c.state='responded' THEN 'waiting_approval' ELSE c.state END AS state
             FROM conversation_requests c
@@ -302,11 +302,12 @@ def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24):
             AND (c.mode='draft_plan' OR EXISTS(
                 SELECT 1 FROM semantic_owner_requests s WHERE s.request_id=c.id))
             AND (c.state IN ('pending','running','waiting_sources','waiting_restart') OR
+                 (? AND c.state='failed') OR
                  (c.mode='draft_plan' AND c.state='responded' AND EXISTS(
                     SELECT 1 FROM project_drafts d WHERE d.request_id=c.id AND d.state='draft')))
             AND NOT EXISTS(SELECT 1 FROM project_drafts a
                 WHERE a.request_id=c.id AND a.state='approved' AND a.queued_job_id IS NOT NULL)
-            ORDER BY CASE WHEN c.id=? THEN 0 WHEN c.state='running' THEN 1 ELSE 2 END,c.id DESC LIMIT ?""",
+            ORDER BY CASE WHEN c.id=? THEN 0 WHEN c.state='running' THEN 1 WHEN c.state='failed' THEN 3 ELSE 2 END,c.id DESC LIMIT ?""",
             args).fetchall()
     return [dict(row) for row in rows]
 
@@ -314,7 +315,7 @@ def recorded_planning(conversations,project,chat_id,active_id=None,*,limit=24):
 def planning_caption(row):
     lane='Planning' if row['mode']=='draft_plan' else 'Team request'
     phase={'pending':'Queued','running':'In progress','waiting_sources':'Waiting for sources',
-           'waiting_approval':'Awaiting approval','waiting_restart':'Waiting for Continue or Cancel'}.get(row['state'],row['state'])
+           'waiting_approval':'Awaiting approval','failed':'Failed','waiting_restart':'Waiting for Continue or Cancel'}.get(row['state'],row['state'])
     return f"{lane} #{row['id']} · {phase} · {row['detail'] or 'Saved; no stage reported yet'}"
 
 

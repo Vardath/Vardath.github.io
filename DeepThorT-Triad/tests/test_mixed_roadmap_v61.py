@@ -14,9 +14,18 @@ class MixedRoadmapTests(unittest.TestCase):
             plan={'project':t,'schedule':[{'steps':[{'path':'main.py'}]}]}
             task={'after':1,'goal':'Render required texture','output':'texture.png'}
             self.assertEqual(parse_tasks(json.dumps({'artifacts':[task]}),plan,2),[dict(task,section=2,artifact_type=artifact_type('texture.png'))])
-            for change in ({'after':2},{'output':'main.py'},{'output':'../bad.png'}):
+            for change in ({'after':2},{'output':'main.py'},{'output':'ui.py'},{'output':'../bad.png'},
+                           {'output':r'D:\Source\texture.png'}):
                 with self.assertRaises(ValueError):
                     parse_tasks(json.dumps({'artifacts':[dict(task,**change)]}),plan,2)
+    def test_rejects_concatenated_objects_and_partial_answers(self):
+        with tempfile.TemporaryDirectory() as t:
+            plan={'project':t,'schedule':[]}
+            for reply in ('{"artifacts":[]}\n{"artifacts":[]}', '{"artifacts":[', '{"artifacts":[],"artifacts":[]}'):
+                with self.subTest(reply=reply), self.assertRaisesRegex(ValueError,'one complete JSON'):
+                    parse_tasks(reply,plan,1)
+            self.assertEqual(parse_tasks('```json\n{"artifacts":[]}\n```',plan,1),[])
+
     def test_durable_obligation_and_gate(self):
         with tempfile.TemporaryDirectory() as t:
             s=MixedRoadmaps(Path(t)/'mixed.sqlite')

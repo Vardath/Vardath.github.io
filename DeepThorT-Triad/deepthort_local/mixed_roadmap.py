@@ -7,6 +7,7 @@ Missing capabilities block their boundary, rather than silently disappearing.
 from __future__ import annotations
 from contextlib import closing
 import json
+import re
 import sqlite3
 from pathlib import Path
 from .workspace import safe_target
@@ -16,6 +17,8 @@ from .roadmap_runs import manifest as code_manifest
 
 MAX_TASKS=80
 MAX_SECTION_PROPOSALS=5
+ARTIFACT_PROPOSAL_PROTOCOL="single-object-v2"
+ARTIFACT_OUTPUT_TOKENS=960
 
 
 class ArtifactPlanExhausted(ValueError):
@@ -36,10 +39,25 @@ def _check_candidate(proposed, previous):
     if len(merged)>MAX_TASKS:raise ValueError('Artifact obligation count exceeds bound')
 
 
+class ArtifactReplyFormat(ValueError):
+    """The model did not deliver exactly one complete JSON response."""
+
+
+def _artifact_response(answer):
+    value=answer.strip()
+    # Accept a single complete fence, never select one JSON fragment out of several.
+    fenced=re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n```", value, re.I|re.S)
+    if fenced:value=fenced[1]
+    try:
+        return strict_json(value)
+    except ValueError as exc:
+        raise ArtifactReplyFormat('Return exactly one complete JSON object; no second object or commentary.') from exc
+
+
 def parse_tasks(answer,roadmap,section):
-    data=strict_json(answer.strip())
+    data=_artifact_response(answer)
     if not isinstance(data,dict) or set(data)!={'artifacts'} or not isinstance(data['artifacts'],list) or len(data['artifacts'])>3:
-        raise ValueError('Expected artifacts array with zero to three obligations')
+        raise ArtifactReplyFormat('Expected one JSON object with only an artifacts array of zero to three obligations')
     paths={s['path'].casefold() for m in roadmap['schedule'] for s in m['steps']}
     root=Path(roadmap['project']).resolve(strict=True)
     result=[]
@@ -55,7 +73,10 @@ def parse_tasks(answer,roadmap,section):
         if output.casefold() in paths:raise ValueError('Artifact collides with text-source plan; reconcile the file plan')
         if safe_target(root,output).exists():raise ValueError('Artifact already exists; do not silently replace it')
         from .artifact_types import artifact_type
-        entry={'after':after,'goal':task['goal'].strip(),'output':output,'section':section,'artifact_type':artifact_type(output)}
+        info=artifact_type(output)
+        if info['kind']=='source':
+            raise ValueError('Ordinary source belongs in the code plan, not the external artifact plan: '+output)
+        entry={'after':after,'goal':task['goal'].strip(),'output':output,'section':section,'artifact_type':info}
         if 'acceptance' in task:
             from .artifact_acceptance import validate
             entry['acceptance']=validate(output,task['acceptance'])
@@ -101,17 +122,23 @@ class MixedRoadmaps:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('INSERT OR IGNORE INTO mixed_sections VALUES(?,?,?,?,?)',
                        (request_id,code_sha,ordinal,section_sha,json.dumps(tasks,ensure_ascii=False)))
+    def _proposal_key(self,key):
+        # Old counters remain as history, but incompatible prompts do not exhaust
+        # the corrected protocol. Accepted section keys are unchanged.
+        ident,code_sha,ordinal,section_sha=key
+        return ident,digest([ARTIFACT_PROPOSAL_PROTOCOL,code_sha]),ordinal,section_sha
+
     def rejection(self, key):
         with closing(sqlite3.connect(self.path)) as db:
             return db.execute('SELECT failures,reason FROM mixed_section_rejections WHERE '
                               'request_id=? AND code_sha=? AND ordinal=? AND section_sha=?',
-                              key).fetchone() or (0,'')
+                              self._proposal_key(key)).fetchone() or (0,'')
 
     def reject(self,key,reason):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('''INSERT INTO mixed_section_rejections VALUES(?,?,?,?,1,?)
                 ON CONFLICT(request_id,code_sha,ordinal,section_sha)
-                DO UPDATE SET failures=failures+1, reason=excluded.reason''',(*key,reason[:460]))
+                DO UPDATE SET failures=failures+1, reason=excluded.reason''',(*self._proposal_key(key),reason[:460]))
 
     def save(self,body):
         identity=digest(body)
@@ -157,7 +184,7 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
             schedule=[{'ordinal':m['ordinal'],'paths':[s['path'] for s in m['steps'] if s['path'] in {x['path'] for x in scoped}]}
                       for m in roadmap['schedule']]
             schedule=[m for m in schedule if m['paths']]
-            prompt=('JANUS: assess this exact specification section for required external-tool artifact work NOT '
+            prompt=('Assess this exact specification section for required external-tool artifact work NOT '
                     'already represented by the code-file plan. Examples include mesh conversion, raster textures, '
                     'rendering, packaging. Do not invent requirements or treat ordinary code as an external artifact. '
                     + ('For a complete product request, consider the actual runnable or installable deliverable for the stated platform, '
@@ -165,7 +192,7 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                        'not already produced by the code plan; omit optional embellishments and existing usable assets. '
                        'Do not assume a platform, engine, format or packaging requirement that the user did not specify or that the plan does not establish. '
                        if complete_project else '')+
-                    'Return ONLY JSON {"artifacts":[{"after":0,"goal":"specific required operation","output":"relative/file"}]}. '
+                    'Write one JSON object only, without reasoning, prose, or another object. All outputs belong inside its single artifacts array. '
                     'Optional acceptance object ONLY for explicitly requested measurable properties: PNG/DDS width,height; '
                     'PNG min_visible_pixels,min_distinct_visible_colors (8-bit noninterlaced, max 1048576 pixels, distinct count capped at 256); '
                     'OBJ min_vertices,min_faces and min_extent_x,max_extent_x (also y,z; raw Cartesian units, no scene transforms); '
@@ -181,21 +208,31 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                     'Omit if any dependency is uncertain. '
                     f'Total milestones: {len(roadmap["schedule"])}. '
                     f'Related code milestones and paths: {json.dumps(schedule,ensure_ascii=False)}\n'
-                    f'EXACT USER SECTION {ordinal+1}:\n{exact}')
+                    f'EXACT USER SECTION {ordinal+1}:\n{exact}\nEND USER SECTION')
             if len(prompt)>7000:raise ValueError('Artifact assessment context exceeds model bound')
             key=(ident,code_sha,ordinal,section_sha)
             failures,feedback=store.rejection(key)
             while failures<MAX_SECTION_PROPOSALS:
                 if cancelled and cancelled():raise ValueError('Mixed roadmap assessment cancelled')
                 query=prompt
+                format_repair=feedback.startswith('Artifact reply format:')
+                role=f'GRANITE_ARTIFACTS_{failures}' if format_repair and failures%2 else f'JANUS_ARTIFACTS_{failures}'
                 if feedback:
-                    query+='\nREJECTED PROPOSAL FEEDBACK (correction only; user scope unchanged): '+feedback
+                    query+=f'\nPROPOSAL {failures+1}: correct this issue without changing user scope: '+feedback
+                if format_repair:
+                    query+='\nIgnore the previous malformed reply. Re-assess the exact section from scratch.'
+                query+=('\nReply with exactly one JSON object, then stop. Use {"artifacts":[]} if nothing separate is required. '
+                        'Otherwise put all entries in that array; each needs after (integer), goal (short string), '
+                        'and output (one relative filename, not a directory, drive path, or ordinary source file).')
                 # A transport failure propagates without charging a proposal.
-                answer=council._run(client,role=f'JANUS_ARTIFACTS_{failures}',session=f'mixed-{ident}',
-                    evidence_sha=digest([code_sha,section_sha,query]),prompt=query,stage=stage)
+                answer=council._run(client,role=role,session=f'mixed-{ident}',
+                    evidence_sha=digest([ARTIFACT_PROPOSAL_PROTOCOL,code_sha,section_sha,query]),
+                    prompt=query,stage=stage,max_tokens=ARTIFACT_OUTPUT_TOKENS)
                 try:
                     proposed=parse_tasks(answer,roadmap,ordinal+1)
                     _check_candidate(proposed,previous)
+                except ArtifactReplyFormat as exc:
+                    feedback='Artifact reply format: '+str(exc)
                 except ValueError as exc:
                     feedback='Artifact proposal validation: '+str(exc)
                 else:

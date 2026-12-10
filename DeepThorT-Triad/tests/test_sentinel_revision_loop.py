@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,6 +53,43 @@ class SentinelRevisionTests(unittest.TestCase):
         self.assertIn('Moon map needs readable labels.',calls[0].kwargs['prompt'])
         self.assertIn(self.prompt[self.rows[1][1]:],calls[0].kwargs['prompt'])
         self.assertEqual({x['output'] for x in plan['tasks']},{'star.png','moon.png'})
+
+    def test_logged_failure_shape_uses_another_model_and_keeps_reviewed_sections(self):
+        from deepthort_local.reasoning_council import ReasoningCouncil
+        from contextlib import closing
+        # Shape of the installed failure: absolute source path, another JSON
+        # object, and an incomplete tail. None can be accepted or executed.
+        bad=artifact(r'D:\Source\ui.py')+'\n'+artifact(r'D:\Source')+'\n{"artifacts":'
+        key=(7,self.code,1,self.rows[1][3])
+        with closing(sqlite3.connect(self.store.path)) as db, db:
+            db.execute('INSERT INTO mixed_section_rejections VALUES(?,?,?,?,5,?)',
+                       (*key,'Artifact proposal validation: Extra data: line 3 column 1'))
+        first=artifact('star.png')
+        from deepthort_local.mixed_roadmap import parse_tasks
+        plan={'project':str(self.root),'schedule':[]}
+        self.store.save_section(7,self.code,0,self.rows[0][3],parse_tasks(first,plan,1))
+        class Client:
+            def __init__(self):self.calls=[]
+            def chat_as(self,role,session,prompt,max_tokens):
+                self.calls.append((role,prompt,max_tokens))
+                if role=='janus':return bad
+                return '```json\n'+artifact('moon.png')+'\n```'
+        client=Client()
+        review=Mock()
+        council=ReasoningCouncil(self.root/'council.db')
+        result=assess(self.store,self.hierarchy,None,self.request,council,client,review)
+        self.assertEqual([r for r,_,_ in client.calls],['janus','implementation'])
+        self.assertTrue(all(budget>240 for _,_,budget in client.calls))
+        self.assertIn('exactly one complete JSON object',client.calls[-1][1])
+        self.assertEqual(review.call_count,1)
+        self.assertEqual(review.call_args.args[2],2)
+        self.assertEqual({item['output'] for item in result['tasks']},{'star.png','moon.png'})
+        self.assertEqual(self.store.rejection(key)[0],1)
+        with closing(sqlite3.connect(self.store.path)) as db:
+            self.assertEqual(db.execute('SELECT failures FROM mixed_section_rejections WHERE '
+                                        'request_id=? AND code_sha=? AND ordinal=? AND section_sha=?',
+                                        key).fetchone(),(5,))
+        self.assertFalse((self.root/'moon.png').exists())
 
     def test_later_conflict_is_revised_before_becoming_an_accepted_checkpoint(self):
         review=Mock()

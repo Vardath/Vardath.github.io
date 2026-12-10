@@ -35,6 +35,7 @@ def runtime_path(root=ROOT):
     return Path(root)/'runtime'/'openvino-env'/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
 def role_for_council(role):
     if role.upper()=='MEMORY_SELECT':return 'memory'
+    if role.upper().startswith('GRANITE_ARTIFACTS_'):return 'implementation'
     return 'sentinel' if role.upper().startswith('SENTINEL') else 'janus'
 def installed_files(role,root=ROOT):
     base=model_path(role,root)
