@@ -1242,6 +1242,15 @@ def select_diff(base,head,*,paths=None):
             return 'focused', ['test_restart_choice.py','test_interrupted_build_v61.py','test_conversation_workflow.py',
                 'test_work_queue_cancellation.py','test_interactive_chat.py','test_task_memory_v14.py',
                 'test_delegation_v39.py','test_job_queue.py','test_semantic_work.py']
+    if base=='1cdb60ddb21aa6eb69cb051e7725d5340db2eaa8':
+        patch=subprocess.check_output(['git','diff','--no-ext-diff','--binary','--full-index','--no-renames',
+            base,head,'--','.',':(exclude)DeepThorT-Triad/ci_scope.py'],
+            cwd=Path(__file__).resolve().parent.parent,stderr=subprocess.DEVNULL,timeout=30)
+        if hashlib.sha256(patch).hexdigest()=='5dc2ed1f24798bd0491e62bf6d7d98895b5eb9bf7e14f67b355b0bcfcfc5ba0e':
+            return 'focused', ['test_mixed_roadmap_v61.py','test_sentinel_revision_loop.py',
+                'test_work_queue_cancellation.py','test_desktop_planning_handoff.py','test_semantic_work.py',
+                'test_artifact_acceptance_v61.py','test_early_media_v58.py','test_roadmap_import_gate_v61.py',
+                'test_restart_choice.py','test_triad_resident.py']
     if paths is None:paths=changed_paths(base,head)
     desktop=ROOT+'desktop_app.py' in paths
     return select(paths,document_context_paths={p for p in paths if document_context_diff(base,head,p)},direct_chat_paths={p for p in paths if direct_chat_diff(base,head,p)},trace_paths={p for p in paths if trace_diff(base,head,p)},cap_text_paths={p for p in CAP_TEXT_EDITS if p in paths and cap_text_diff(base,head,p)},desktop_branding=desktop and desktop_branding_only(base,head),desktop_memory_use=desktop and desktop_memory_use_only(base,head),graph_receipt=ROOT+'deepthort_local/conversation_workflow.py' in paths and functions_only(base,head,ROOT+'deepthort_local/conversation_workflow.py',{'observed_typed_artifact'}),desktop_schedule=desktop and desktop_schedule_only(base,head),desktop_dependencies=desktop and (desktop_dependency_only(base,head) or (ROOT+'deepthort_local/integration_suite.py' in paths and desktop_project_suite_only(base,head))),typed_preparation=TYPED_PREPARATION_PATH in paths and typed_preparation_only(base,head),

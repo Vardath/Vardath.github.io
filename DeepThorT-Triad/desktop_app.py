@@ -3826,7 +3826,7 @@ class DeepThorTDesktop(tk.Tk):
             view=self.project_queue.snapshot()
             project=self._project_key()
             from deepthort_local.direct_chat_work import recorded_planning, planning_caption
-            planning=recorded_planning(self.conversations,project,self.current_chat,self.active_conversation)
+            planning=recorded_planning(self.conversations,project,self.current_chat,self.active_conversation,include_failed=True)
             progress=[(f"plan:{row['id']}",(f"#{row['id']}",row['state'],'Planning' if row['mode']=='draft_plan' else 'Team request',
                         row['project'],planning_caption(row))) for row in planning]
             active=DeepThorTDesktop._visible_active_workspace_job(self)
@@ -6335,7 +6335,7 @@ class DeepThorTDesktop(tk.Tk):
     def _read_job_overview(self):
         project=self._project_key()
         from deepthort_local.direct_chat_work import recorded_planning, planning_caption
-        planning=recorded_planning(self.conversations,project,self.current_chat,self.active_conversation)
+        planning=recorded_planning(self.conversations,project,self.current_chat,self.active_conversation,include_failed=True)
         self._planning_queue_rows={f"plan:{row['id']}":row for row in planning}
         displayed=[(key,(row['state'],'Planning' if row['mode']=='draft_plan' else 'Team request',
                          row['chat_id'][-7:],planning_caption(row)+
@@ -6376,7 +6376,9 @@ class DeepThorTDesktop(tk.Tk):
         count={}
         for j in rows:count[j['state']]=count.get(j['state'],0)+1
         summary='   '.join(f'{k}: {v}' for k,v in sorted(count.items())) or 'No approved jobs'
-        if planning:summary+=f'   |   Planning / team requests: {len(planning)} (not approved build jobs)'
+        failed=sum(r['state']=='failed' for r in planning)
+        if len(planning)>failed:summary+=f'   |   Planning / team requests: {len(planning)-failed}'
+        if failed:summary+=f'   |   Failed planning / team requests: {failed}'
         try:
             from deepthort_local.queued_prompt_preparation import rows as prompt_rows
             pending=sum(r['state'] in ('pending','running','waiting_sources') for r in prompt_rows(self.conversations.path,project))
@@ -6404,9 +6406,11 @@ class DeepThorTDesktop(tk.Tk):
             from deepthort_local.direct_chat_work import planning_caption
             detail=planning_caption(plan)
             self.inspector_context.set(detail)
+            next_step=('Open the original chat to inspect the failure or retry.' if plan['state']=='failed'
+                       else 'Use Cancel selected to stop this request without deleting its history.')
             self._show(self.job_details,f"{detail}\nWorkspace: {plan['project']}\n"
                 f"Last recorded update: {plan['updated_at']} UTC\n\nThis request is not an approved build job. "
-                "Use Cancel selected to stop this request without deleting its history.")
+                +next_step)
             return
         job=self._selected_job()
         if not job:
@@ -6601,7 +6605,12 @@ class DeepThorTDesktop(tk.Tk):
         self.job_tree.selection_set(row)
         menu=tk.Menu(self,tearoff=False)
         if kind=='plan':
-            menu.add_command(label='Cancel planning request',command=lambda:self._cancel_queue_row(row))
+            plan=self._planning_queue_rows[row]
+            if plan['state']=='failed':
+                menu.add_command(label='Open original chat',command=lambda:
+                                 self._navigate_recorded_chat(plan['chat_id'],self.status))
+            else:
+                menu.add_command(label='Cancel planning request',command=lambda:self._cancel_queue_row(row))
         else:
             job=self.jobs.get(ident)
             if job and job['state'] in ('complete','failed','cancelled','responded'):
@@ -9323,7 +9332,7 @@ class DeepThorTDesktop(tk.Tk):
                 label=(f"#{ident} · {record['state']}" if record else f'#{ident} · outside snapshot') if ident else 'Not linked'
                 rows.append((str(i),('Done' if done else 'Planned',title,label)))
         from deepthort_local.direct_chat_work import recorded_planning, planning_caption
-        planning=recorded_planning(self.conversations,self._project_key(),self.current_chat,self.active_conversation)
+        planning=recorded_planning(self.conversations,self._project_key(),self.current_chat,self.active_conversation,include_failed=True)
         for item in reversed(planning):
             rows.insert(0,(f"plan:{item['id']}",(item['state'],planning_caption(item),'Not a build job')))
         active=DeepThorTDesktop._visible_active_workspace_job(self)
