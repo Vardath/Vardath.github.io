@@ -5718,9 +5718,13 @@ class DeepThorTDesktop(tk.Tk):
                     if request['mode']=='draft_plan' and (complete_project or self._project_work_is_enabled()) and self.hierarchies.has_roadmap(ident):
                         from deepthort_local.mixed_roadmap import assess
                         from deepthort_local.reasoning_council import ReasoningCouncil
-                        def review_artifacts(exact,proposed,ordinal):
+                        def review_artifacts(exact,proposed,ordinal,evidence):
+                            proposal={'separate_artifacts':proposed,'saved_source_steps':evidence}
                             self._sentinel_alignment(original,request['project'],session,
-                                f'External artifact assessment section {ordinal}',json.dumps(proposed,ensure_ascii=False),
+                                f'External artifact assessment section {ordinal}: ordinary source belongs to the '
+                                'saved code plan. Check for missing separate required artifacts; an empty array '
+                                'is correct if no distinct artifact is required.',
+                                json.dumps(proposal,ensure_ascii=False),
                                 section=exact,kind='plan',cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
                                 planner_revises=True,
                                 stage=lambda message:self.events.put(('conversation_stage',ident,message)))

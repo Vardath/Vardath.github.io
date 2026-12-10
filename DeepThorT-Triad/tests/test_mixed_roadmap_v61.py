@@ -26,6 +26,18 @@ class MixedRoadmapTests(unittest.TestCase):
                     parse_tasks(reply,plan,1)
             self.assertEqual(parse_tasks('```json\n{"artifacts":[]}\n```',plan,1),[])
 
+    def test_reconciliation_never_drops_native_collisions_or_extra_checks(self):
+        with tempfile.TemporaryDirectory() as t:
+            p={'project':t,'schedule':[{'steps':[{'path':'ui.py'},{'path':'native.png'}]}]}
+            choices=({'output':'native.png'},{'output':'ui.py','imports':['Godot']},
+                     {'output':'../ui.py'},{'output':r'D:\Reference\ui.py'})
+            for change in choices:
+                covered=[]
+                task={'after':0,'output':'ui.py','goal':'Render the skin',**change}
+                with self.subTest(change=change),self.assertRaises(ValueError):
+                    parse_tasks(json.dumps({'artifacts':[task]}),p,1,covered_sources=covered)
+                self.assertFalse(covered)
+
     def test_durable_obligation_and_gate(self):
         with tempfile.TemporaryDirectory() as t:
             s=MixedRoadmaps(Path(t)/'mixed.sqlite')
