@@ -1,0 +1,57 @@
+name: Cobble native vision verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: ['.github/workflows/cobble-vision-windows.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  vision:
+    runs-on: windows-2022
+    timeout-minutes: 16
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Cobble-Fresh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve the existing clean-install baseline
+        uses: actions/download-artifact@v4
+        with:
+          run-id: '48893493235'
+          name: Cobble-Fresh-Setup-Windows
+          github-token: ${{ github.token }}
+          path: Cobble-Fresh/model-probe-input
+      - name: Install the native baseline into a new test location
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP ('cobble-vision-test-' + [Guid]::NewGuid().ToString('N'))
+          $installer = Join-Path $PWD 'model-probe-input\Cobble-Fresh-Setup.exe'
+          $expected = (Get-Content 'model-probe-input\Cobble-Fresh-Setup.exe.sha256' -Raw).Trim().ToLowerInvariant()
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Baseline installer hash mismatch' }
+          $native=Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($native.ExitCode -ne 0) { throw 'Native install failed' }
+          $runtime=Join-Path $base 'python\python.exe'
+          if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) { throw 'Native runtime was not installed' }
+          Copy-Item -LiteralPath installer/provision_model.py -Destination (Join-Path $base 'probe-model.py')
+          "COBBLE_VISION_ROOT=$base" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Run the actual local image model on installed Windows code
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $base = $env:COBBLE_VISION_ROOT
+          $runtime = Join-Path $base 'python\python.exe'
+          $data=Join-Path $base 'vision-test-data'
+          $work=Join-Path $base 'synthetic-test-workspace'
+          New-Item -ItemType Directory -Path $work | Out-Null
+          & $runtime -I (Join-Path $base 'probe-model.py') --profile vision --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows Gemma vision model provisioning failed' }
+          $image=Join-Path $work 'colors.png'
+          & $runtime -I -c 'from PIL import Image; import sys; im=Image.new("RGB",(384,256),(255,0,0)); im.paste((0,0,255),(192,0,384,256)); im.save(sys.argv[1])' $image
+          if ($LASTEXITCODE -ne 0) { throw 'Could not make the synthetic image fixture' }
+          $command = Join-Path $base 'Cobble.pyz'
+          $answer = & $runtime -I $command --state (Join-Path $data 'vision.sqlite') --workspace $work --image-file colors.png --image-question 'Which solid color is the left side, and which is the right side?'
+          if ($LASTEXITCODE -ne 0) { $answer | Write-Host; throw 'Installed Windows vision code failed' }
+          $answer | Write-Host
+          if (($answer | Out-String) -notmatch '(?is)left.{0,100}red.{0,100}right.{0,100}blue') { throw 'The Windows local visual answer did not match the known fixture positions' }
