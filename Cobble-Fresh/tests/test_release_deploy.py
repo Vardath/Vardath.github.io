@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 import hashlib,json,unittest
-from cobble.release_deploy import deploy
+from cobble.release_deploy import deploy,rollback
 
 def fixture(root,version,filename='Cobble.pyz',payload=b'portable Cobble release'):
     archive=root/(version+'.zip')
@@ -52,3 +52,28 @@ class Deploy(unittest.TestCase):
             with self.assertRaises(ValueError):
                 deploy(archive,'0'*64,root/'new',lambda *_:self.fail())
             self.assertFalse((root/'new').exists())
+
+    def test_rollback_only_switches_to_unchanged_prior_version_after_verification(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            install=root/'candidate'
+            verify=lambda launcher,stage:self.assertEqual(launcher.parent.parent,stage)
+            for version in ('0.1.0','0.1.1'):
+                package,identity=fixture(root,version)
+                deploy(package,identity,install,verify)
+            user=install/'user-data'/'projects.sqlite'
+            user.write_bytes(b'never change this')
+            previous=install/'releases'/'0.1.0'/'Cobble.pyz'
+            original=previous.read_bytes()
+            def failed(launcher,stage):
+                raise RuntimeError('Verification failed')
+            with self.assertRaises(RuntimeError):
+                rollback(install,failed)
+            self.assertEqual(json.loads((install/'cobble-install.json').read_bytes())['active'],'0.1.1')
+            previous.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'release bytes changed'):
+                rollback(install,verify)
+            previous.write_bytes(original)
+            result=rollback(install,verify)
+            self.assertEqual((result['active'],result['previous']),('0.1.0','0.1.1'))
+            self.assertEqual(user.read_bytes(),b'never change this')

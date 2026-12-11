@@ -1,0 +1,31 @@
+name: Cobble Windows portable release transaction
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/release_deploy.py'
+      - 'Cobble-Verification/prove_rollback.py'
+      - '.github/workflows/cobble-windows-rollback.yml'
+permissions:
+  contents: read
+jobs:
+  native-rollback:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stage and reopen real app, reject a failed candidate, then verify rollback
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate archive could not be built' }
+          python Cobble-Verification/prove_rollback.py Cobble.pyz native-portable-rollback.json
+          if ($LASTEXITCODE -ne 0) { throw 'Native staging or rollback receipt missing' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Windows-Rollback-Receipt
+          path: native-portable-rollback.json
+          if-no-files-found: error

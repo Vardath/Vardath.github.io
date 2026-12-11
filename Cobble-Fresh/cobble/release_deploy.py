@@ -19,6 +19,7 @@ HASH=re.compile(r'[a-f0-9]{64}\Z')
 MAX_ENTRY=256*1024*1024
 MAX_TOTAL=512*1024*1024
 MARKER='cobble-install.json'
+VERSION_RECEIPT='verified-release.json'
 RESERVED={'CON','PRN','AUX','NUL',*(f'COM{i}' for i in range(1,10)),*(f'LPT{i}' for i in range(1,10))}
 
 
@@ -64,7 +65,9 @@ def read_bundle(bundle,expected):
         version,members,launcher=(manifest[k] for k in ('version','members','launcher'))
         if not isinstance(version,str) or not VERSION.fullmatch(version) or type(members) is not dict or not members:
             raise ValueError('Release manifest version or members are invalid')
-        if launcher!='Cobble.pyz' or launcher not in members or set(by_name)!=(set(members)|{'manifest.json'}):
+        if (launcher!='Cobble.pyz' or launcher not in members or
+                any(name.casefold()==VERSION_RECEIPT for name in members) or
+                set(by_name)!=(set(members)|{'manifest.json'})):
             raise ValueError('Release must contain an exact, known launcher and no unlisted members')
         payload={}
         for filename,identity in members.items():
@@ -168,6 +171,7 @@ def deploy(bundle,expected,root,verify_launcher):
                 if digest(path.read_bytes())!=manifest['members'][name]:
                     raise OSError('Staged release member changed after writing')
             verify_launcher(payload_dir/manifest['launcher'],stage)
+            json_atomic(payload_dir/VERSION_RECEIPT,{'archive_sha256':expected,**manifest})
             releases.mkdir(exist_ok=True)
             userdata.mkdir(exist_ok=True)
             target=releases/version
@@ -178,3 +182,67 @@ def deploy(bundle,expected,root,verify_launcher):
             json_atomic(marker,new)
         return {'active':version,'previous':old['active'],'installed_sha256':expected,
                 'verified_launcher':True,'user_data_preserved':True,'native_windows_installer_verified':False}
+
+
+def rollback(root,verify_launcher):
+    """Explicitly switch to the previously verified immutable version, not to user data."""
+    base=Path(root)
+    if base.is_symlink():
+        raise ValueError('Install directory cannot be a link')
+    base=base.resolve(strict=True)
+    marker=base/MARKER
+    if not marker.is_file() or marker.is_symlink() or marker.stat().st_size>4096:
+        raise ValueError('No managed Cobble release marker exists')
+    with exclusive(base):
+        state=json.loads(marker.read_bytes(),object_pairs_hook=unique)
+        if (type(state) is not dict or set(state)!={'format','active','previous'} or
+                state['format']!=1 or
+                any(not isinstance(state[k],str) or not VERSION.fullmatch(state[k]) for k in ('previous','active')) or
+                state['previous']==state['active']):
+            raise ValueError('No prior verified release was recorded')
+        previous=state['previous']
+        releases=base/'releases'
+        selected=releases/previous
+        receipt=selected/VERSION_RECEIPT
+        if (releases.is_symlink() or selected.is_symlink() or receipt.is_symlink() or
+                not receipt.is_file() or receipt.stat().st_size>32768):
+            raise ValueError('The previous version has no trusted local verification receipt')
+        saved=json.loads(receipt.read_bytes(),object_pairs_hook=unique)
+        if (type(saved) is not dict or set(saved)!={'version','members','launcher','archive_sha256'} or
+                saved['version']!=previous or saved['launcher']!='Cobble.pyz' or
+                not isinstance(saved['archive_sha256'],str) or not HASH.fullmatch(saved['archive_sha256']) or
+                type(saved['members']) is not dict or 'Cobble.pyz' not in saved['members']):
+            raise ValueError('The prior version receipt does not match its release')
+        def verify_bytes(folder):
+            for name,wanted in saved['members'].items():
+                file=folder/checked_path(name)
+                if (not isinstance(wanted,str) or not HASH.fullmatch(wanted) or not file.is_file() or
+                        file.is_symlink() or file.resolve(strict=True)!=file or file.stat().st_size>MAX_ENTRY):
+                    raise ValueError('Invalid prior release file location or identity')
+                with file.open('rb') as source:
+                    if sha256_source(source)!=wanted:
+                        raise ValueError(f'Previous release bytes changed: {name}')
+        verify_bytes(selected)
+        with TemporaryDirectory(prefix='.rollback-check-',dir=base) as folder:
+            smoke_root=Path(folder)
+            staged=smoke_root/'payload'
+            staged.mkdir()
+            for name in saved['members']:
+                path=checked_path(name)
+                target=staged/path
+                target.parent.mkdir(exist_ok=True,parents=True)
+                with (selected/path).open('rb') as source, target.open('xb') as out:
+                    for block in iter(lambda:source.read(1024*1024),b''):
+                        out.write(block)
+            verify_bytes(staged)
+            verify_launcher(staged/saved['launcher'],smoke_root)
+        updated={'format':1,'active':previous,'previous':state['active']}
+        json_atomic(marker,updated)
+    return {'active':previous,'previous':state['active'],'user_data_preserved':True,'verified_launcher':True}
+
+
+def sha256_source(source):
+    identity=sha256()
+    while block:=source.read(1024*1024):
+        identity.update(block)
+    return identity.hexdigest()
