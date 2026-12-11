@@ -139,3 +139,65 @@ class ProjectBundle(unittest.TestCase):
                 self.assertIn('Job #2 is queued',app.submit('What is the status of job #2?').result(timeout=2))
             finally:
                 app.close()
+
+    def test_amendment_fences_an_active_plan_and_changes_only_unstarted_stages(self):
+        from threading import Event
+        from time import monotonic, sleep
+        from cobble.project_bundle import ProjectBundle
+        from cobble.reception import Reception
+        from cobble.software_work import WorkHub
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+
+        with TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            frozen=Event()
+            release=Event()
+            class HeldReport(WebReportWorker):
+                def build(self,token,source,target):
+                    if source.name=='first.csv':
+                        frozen.set()
+                        if not release.wait(8):
+                            raise RuntimeError('Test did not release first real worker')
+                    super().build(token,source,target)
+            for name,value in [('first',23),('old',33),('new',43)]:
+                (root/(name+'.csv')).write_text(f'name,value\n{name},{value}\n')
+            start=manifest(task('first','report','first.csv'),task('second','report','old.csv',['first']))
+            revised=manifest(task('first','report','first.csv'),task('second','report','new.csv',['first']))
+            forbidden=manifest(task('first','report','old.csv'),task('second','report','new.csv',['first']))
+            for file,payload in [('launch.json',start),('revision.json',revised),('forbidden.json',forbidden)]:
+                (root/file).write_text(json.dumps(payload))
+            store=State(root/'state.sqlite')
+            project=str(root)
+            reports=HeldReport(store,project,'main',root)
+            bundle=ProjectBundle(store,project,'main',root,report=reports)
+            app=Reception(store,project,'main',None,work=WorkHub(web=reports,projects=bundle))
+            try:
+                self.assertIn('Job #1',app.submit('Build a local project bundle from launch.json.').result(timeout=2))
+                self.assertTrue(frozen.wait(2))
+                blocked=app.submit('Amend job #1: use project plan forbidden.json.').result(timeout=2)
+                self.assertIn('already started',blocked)
+                self.assertIn('Amended the unstarted stages',app.submit(
+                    'Amend job #1: use project plan revision.json.').result(timeout=2))
+                release.set()
+                until=monotonic()+10
+                while monotonic()<until:
+                    current=store.latest_work(project,'main',1)
+                    if current['state'] in ('complete','failed'):
+                        break
+                    sleep(.05)
+                self.assertEqual(current['state'],'complete',current['detail'])
+                self.assertFalse((root/'old-report.html').exists())
+                with closing(sqlite3.connect(store.filename)) as db:
+                    jobs=db.execute('SELECT id,state FROM work ORDER BY id').fetchall()
+                    self.assertEqual(jobs,[(1,'complete'),(2,'complete'),(3,'complete')])
+                    additions=db.execute('SELECT body FROM amendments WHERE work_id=1').fetchall()
+                    self.assertEqual(additions,[('use project plan revision.json.',)])
+                with ZipFile(root/'submission.zip') as verified:
+                    self.assertIn(b'<td>23</td>',verified.read('first/first-report.html'))
+                    self.assertIn(b'<td>43</td>',verified.read('second/new-report.html'))
+                    evidence=json.loads(verified.read('verified-output.json'))
+                    self.assertNotEqual(evidence['original_manifest_sha256'],evidence['workflow_source_sha256'])
+            finally:
+                release.set()
+                app.close()

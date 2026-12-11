@@ -57,6 +57,9 @@ class State:
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), input_bytes BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS bundle_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), manifest BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS bundle_plan_revisions (
+                    work_id INTEGER NOT NULL REFERENCES bundle_work(work_id), sequence INTEGER NOT NULL,
+                    manifest BLOB NOT NULL, PRIMARY KEY(work_id,sequence));
                 CREATE TABLE IF NOT EXISTS bundle_frozen_inputs (
                     work_id INTEGER PRIMARY KEY REFERENCES bundle_work(work_id), input_hashes TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS bundle_children (
@@ -321,8 +324,55 @@ class State:
     def bundle_order(self,project,chat,token):
         with self.db() as db:
             return db.execute(
-                'SELECT w.state,w.saved,b.manifest FROM bundle_work b JOIN work w ON w.id=b.work_id '
+                'SELECT w.state,w.saved,b.manifest AS original_manifest,'
+                'COALESCE((SELECT r.manifest FROM bundle_plan_revisions r WHERE r.work_id=b.work_id '
+                'ORDER BY r.sequence DESC LIMIT 1),b.manifest) AS manifest '
+                'FROM bundle_work b JOIN work w ON w.id=b.work_id '
                 'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token)).fetchone()
+
+    def amend_bundle(self,project,chat,token,new_manifest,directive,review):
+        if type(new_manifest) is not bytes or not 0<len(new_manifest)<=65536 or not directive.strip():
+            raise ValueError('Invalid amended project manifest')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current=db.execute(
+                'SELECT COALESCE((SELECT r.manifest FROM bundle_plan_revisions r WHERE r.work_id=b.work_id '
+                'ORDER BY r.sequence DESC LIMIT 1),b.manifest) AS manifest '
+                'FROM bundle_work b JOIN work w ON w.id=b.work_id '
+                "WHERE w.id=? AND w.project=? AND w.chat=? AND w.state IN ('running','queued','interrupted') "
+                'AND w.saved=0',(token,project,chat)).fetchone()
+            if current is None:
+                return False
+            assigned={row['task'] for row in db.execute('SELECT task FROM bundle_children WHERE work_id=?',(token,))}
+            review(current['manifest'],assigned)
+            db.execute('INSERT INTO bundle_plan_revisions SELECT ?,COALESCE(MAX(sequence),0)+1,? '
+                       'FROM bundle_plan_revisions WHERE work_id=?',(token,new_manifest,token))
+            db.execute('INSERT INTO amendments SELECT ?,COALESCE(MAX(sequence),0)+1,? '
+                       'FROM amendments WHERE work_id=?',(token,directive,token))
+            old=db.execute('SELECT input_hashes FROM bundle_frozen_inputs WHERE work_id=?',(token,)).fetchone()
+            if old is not None:
+                retained={key:value for key,value in json.loads(old['input_hashes']).items() if key in assigned}
+                db.execute('UPDATE bundle_frozen_inputs SET input_hashes=? WHERE work_id=?',
+                           (json.dumps(retained,sort_keys=True),token))
+            db.execute('DELETE FROM work_leases WHERE work_id=?',(token,))
+            db.execute("UPDATE work SET state='queued',detail='Owner approved a revised plan for unstarted stages' "
+                       'WHERE id=?',(token,))
+            return True
+
+    def commit_bundle(self,token,lease,detail,publish):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current=db.execute(
+                "SELECT w.id FROM work w JOIN work_leases l ON l.work_id=w.id "
+                "JOIN bundle_work b ON b.work_id=w.id WHERE w.id=? AND w.state='running' "
+                "AND w.saved=0 AND w.planned=1 AND l.token=? AND l.expires>?",
+                (token,lease,time.time())).fetchone()
+            if current is None:
+                return False
+            publish()
+            db.execute("UPDATE work SET state='complete',detail=?,saved=1 WHERE id=?",(detail,token))
+            db.execute('DELETE FROM work_leases WHERE work_id=? AND token=?',(token,lease))
+            return True
 
     def bundle_children(self,project,chat,token):
         with self.db() as db:
@@ -341,7 +391,16 @@ class State:
                 raise RuntimeError('A live workflow lease is required to pin its inputs')
             stored=db.execute('SELECT input_hashes FROM bundle_frozen_inputs WHERE work_id=?',(token,)).fetchone()
             if stored is not None:
-                return json.loads(stored['input_hashes'])
+                values=json.loads(stored['input_hashes'])
+                changed=False
+                for name,digest in by_task.items():
+                    if name not in values:
+                        values[name]=digest
+                        changed=True
+                if changed:
+                    db.execute('UPDATE bundle_frozen_inputs SET input_hashes=? WHERE work_id=?',
+                               (json.dumps(values,sort_keys=True),token))
+                return values
             db.execute('INSERT INTO bundle_frozen_inputs VALUES (?,?)',(token,json.dumps(by_task,sort_keys=True)))
             return by_task
 

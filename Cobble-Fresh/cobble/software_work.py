@@ -187,6 +187,8 @@ class WorkHub:
         return None
 
     def amend(self,token,body):
+        if self.projects is not None and self.projects.owns(token):
+            return self.projects.amend(token,body)
         return (self.docs.amend(token,body) if self.docs
                 else 'No document worker is configured. No job was amended.')
 

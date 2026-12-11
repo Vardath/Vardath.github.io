@@ -19,7 +19,7 @@ SPEECH_REQUEST=re.compile(
 )
 
 
-def audiovisual_plan(root,name,*,allowed_missing_images=()):
+def audiovisual_plan(root,name,*,allowed_missing_images=(),enforce_new_outputs=True):
     source=local_file(root,name,{'.json'})
     with source.open('rb') as f:
         raw=f.read(1024*1024+1)
@@ -34,7 +34,7 @@ def audiovisual_plan(root,name,*,allowed_missing_images=()):
         if not isinstance(filename,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}',filename) or not filename.lower().endswith(suffix):
             raise ValueError('Audio and video outputs must be simple new filenames in this project')
         dest=root/filename
-        if dest.exists() or dest.is_symlink():
+        if enforce_new_outputs and (dest.exists() or dest.is_symlink()):
             raise ValueError(f'An existing output will not be overwritten: {filename}')
     local_file(root,plan['script'],{'.txt','.md'})
     if type(plan['scenes']) is not list or not plan['scenes']:

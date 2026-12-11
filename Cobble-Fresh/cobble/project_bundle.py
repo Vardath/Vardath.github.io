@@ -18,6 +18,7 @@ from .work_receipt import Submitted
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:build|make|create|package) (?:a )?(?:local )?project bundle from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
+AMEND=re.compile(r"""(?i)(?:use|switch to) (?:the )?(?:revised )?(?:project plan|manifest) ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["']?[.!]?""")
 FILE_STEM=re.compile(r'[a-z][a-z0-9_-]{0,39}')
 INPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}')
 KINDS={'formula':'.json','video':'.json','report':'.csv','card':'.json'}
@@ -93,7 +94,7 @@ class ProjectBundle:
         self.pool.submit(self._build,ident,raw,name,tasks)
         return Submitted(f'Job #{ident} will verify a build plan, run its local workers, and package their checked outputs.',ident)
 
-    def _prepare(self,tasks,completed):
+    def _prepare(self,tasks,completed,registered):
         destinations=set()
         specs={}
         planned_cards={key:tuple(completed[key]) if key in completed else (read_card(self.root,name)['file'],)
@@ -123,7 +124,8 @@ class ProjectBundle:
                 request=f'Build an integer calculator from "{name}".'
             elif kind=='video':
                 media_inputs={filename for k in prerequisites(after) for filename in planned_cards.get(k,())}
-                _,voice,clip,_,_=audiovisual_plan(self.root,name,allowed_missing_images=media_inputs)
+                _,voice,clip,_,_=audiovisual_plan(self.root,name,allowed_missing_images=media_inputs,
+                                                   enforce_new_outputs=key not in registered)
                 outputs=(voice,clip)
                 request=f'Produce a narrated video from "{name}".'
             elif kind=='card':
@@ -140,7 +142,7 @@ class ProjectBundle:
                     relative=parts[0]
                     dest=self.root/relative
                 stable=relative.casefold()
-                if stable in destinations or (key not in completed and (dest.exists() or dest.is_symlink())):
+                if stable in destinations or (key not in registered and (dest.exists() or dest.is_symlink())):
                     raise ValueError(f'Two tasks would write the same path, or it already exists: {relative}')
                 destinations.add(stable)
             specs[key]=kind,source,input_hash,after,outputs,request
@@ -171,7 +173,34 @@ class ProjectBundle:
         self.pool.submit(self._build,token,row['manifest'],name,tasks)
         return True
 
-    def _build(self,parent,raw,bundle,tasks):
+    def owns(self,token):
+        return self.store.bundle_order(self.project,self.chat,token) is not None
+
+    def amend(self,token,directive):
+        match=AMEND.fullmatch(directive.strip())
+        if match is None:
+            return 'No plan change was made. Name a revised local project plan JSON to compare with the current one.'
+        try:
+            raw=read_small(local_file(self.root,match[1],{'.json'}))
+            name,new_tasks=parse_manifest(raw)
+            if any(self.workers[kind] is None for kind,_,_ in new_tasks.values()):
+                raise ValueError('A newly requested worker is not configured')
+            def review(previous,assigned):
+                old_name,old_tasks=parse_manifest(previous)
+                if old_name!=name:
+                    raise ValueError('The output bundle cannot change while this project is in progress')
+                for job in sorted(assigned):
+                    if old_tasks.get(job)!=new_tasks.get(job):
+                        raise ValueError(f'Task {job} already started and cannot be rewritten')
+            changed=self.store.amend_bundle(self.project,self.chat,token,raw,directive,review)
+        except (OSError,ValueError,UnicodeError) as error:
+            return f'I did not amend job #{token}: {error}.'
+        if not changed:
+            return f'Job #{token} cannot be amended at its current stage. Nothing changed.'
+        self.pool.submit(self._build,token,raw,name,new_tasks,True)
+        return f'Amended the unstarted stages of job #{token}. Its original plan and existing work were kept.'
+
+    def _build(self,parent,raw,bundle,tasks,amended=False):
         lease=self.store.claim_work(parent)
         if not lease:
             return
@@ -188,7 +217,7 @@ class ProjectBundle:
             child_ids=self.store.bundle_children(self.project,self.chat,parent)
             pending={key:value for key,value in child_ids.items() if key not in done}
             self.store.detect_expired(self.project,self.chat)
-            specs=self._prepare(tasks,done)
+            specs=self._prepare(tasks,done,child_ids)
             proposed={key:fields[2] for key,fields in specs.items()}
             pinned=self.store.pin_bundle_sources(parent,lease,proposed)
             changed=next((key for key,identity in proposed.items()
@@ -197,7 +226,7 @@ class ProjectBundle:
                 raise ValueError(f'{changed}: input changed after its original review; no new work was started')
             for key,child in pending.items():
                 state=self.store.latest_work(self.project,self.chat,child)
-                if state['state'] in ('interrupted','queued'):
+                if not amended and state['state'] in ('interrupted','queued'):
                     worker=self.workers[tasks[key][0]]
                     restart=getattr(worker,'start_existing_queued' if state['state']=='queued' else 'continue_job',None)
                     if restart is None or not restart(child):
@@ -246,7 +275,9 @@ class ProjectBundle:
                 finish.wait(.25)
             with TemporaryDirectory(prefix='.verified-bundle-',dir=self.root) as temporary:
                 staged=Path(temporary)/bundle
-                rows={'workflow_source_sha256':sha256(raw).hexdigest(),'jobs':child_ids,'files':done}
+                original=self.store.bundle_order(self.project,self.chat,parent)['original_manifest']
+                rows={'workflow_source_sha256':sha256(raw).hexdigest(),
+                      'original_manifest_sha256':sha256(original).hexdigest(),'jobs':child_ids,'files':done}
                 with ZipFile(staged,'x',compression=ZIP_DEFLATED,compresslevel=3) as out:
                     out.writestr('verified-output.json',json.dumps(rows,indent=2))
                     for key, outputs in done.items():
@@ -258,16 +289,14 @@ class ProjectBundle:
                             with reopened.open(f'{key}/{item}') as segment:
                                 if sha256_stream(segment)!=expected:
                                     raise OSError(f'Packaged output changed after verification: {item}')
-                if not self.store.heartbeat(parent,lease):
+                def publish():
+                    destination=self.root/bundle
+                    os.link(staged,destination)
+                    if digest(staged)!=digest(destination):
+                        raise OSError('Reopened final bundle does not match its verified archive')
+                detail=f'Saved and reopened {bundle} from {len(done)} verified local worker results. Nothing was uploaded.'
+                if not self.store.commit_bundle(parent,lease,detail,publish):
                     return
-                destination=self.root/bundle
-                os.link(staged,destination)
-                if digest(staged)!=digest(destination):
-                    raise OSError('Reopened final bundle does not match its verified archive')
-                saved=1
-            detail=f'Saved and reopened {bundle} from {len(done)} verified local worker results. Nothing was uploaded.'
-            self.store.progress(parent,'running','waiting_verification',detail,saved,lease=lease)
-            self.store.progress(parent,'waiting_verification','complete',detail,saved)
         except Exception as error:
             try:
                 self.store.progress(parent,'running','failed',str(error)[:320],saved,lease=lease)
