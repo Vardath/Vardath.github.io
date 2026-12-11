@@ -143,7 +143,7 @@ class FormulaWorker:
         self.compiler,self.cross=compiler,cross
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-formula')
 
-    def enqueue(self,request):
+    def enqueue(self,request,*,bundle_parent=None):
         match=FILE.fullmatch(request.strip())
         if not match:
             return None
@@ -163,13 +163,13 @@ class FormulaWorker:
                 raise ValueError('Output program folder already exists')
         except (ValueError,OSError,UnicodeError) as error:
             return f'I did not queue this build. {error}.'
-        token=self.store.register_work(self.project,self.chat,request,3,formula_input=raw)
+        token=self.store.register_work(self.project,self.chat,request,3,formula_input=raw,bundle_parent=bundle_parent)
         self.pool.submit(self.run,token,name,raw,source,cases,windows)
         return Submitted(f'Job #{token} is checking the specification for {name}; ask for status while it builds.',token)
 
-    def _resume_inputs(self,token):
+    def _resume_inputs(self,token,*,states=('interrupted',)):
         order=self.store.formula_order(self.project,self.chat,token)
-        if not order or order['state']!='interrupted' or order['saved'] or not Path(self.compiler).is_file():
+        if not order or order['state'] not in states or order['saved'] or not Path(self.compiler).is_file():
             return None
         request=order['original'].strip()
         if not FILE.fullmatch(request):
@@ -195,6 +195,13 @@ class FormulaWorker:
         if inputs is None or not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
             return False
         self.pool.submit(self.run,token,*inputs)
+        return True
+
+    def start_existing_queued(self,token):
+        selected=self._resume_inputs(token,states=('queued',))
+        if selected is None:
+            return False
+        self.pool.submit(self.run,token,*selected)
         return True
 
     def run(self,token,name,raw,source,cases,windows):

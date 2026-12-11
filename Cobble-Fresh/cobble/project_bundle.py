@@ -88,17 +88,24 @@ class ProjectBundle:
                 raise ValueError('A required local worker is not configured')
         except (OSError,ValueError,UnicodeError) as err:
             return f'I did not queue the project bundle: {err}.'
-        ident=self.store.register_work(self.project,self.chat,request,1)
+        ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw)
         self.pool.submit(self._build,ident,raw,name,tasks)
         return Submitted(f'Job #{ident} will verify a build plan, run its local workers, and package their checked outputs.',ident)
 
-    def _prepare(self,tasks):
+    def _prepare(self,tasks,completed):
         destinations=set()
         specs={}
         for key,(kind,name,after) in tasks.items():
-            source=local_file(self.root,name,{KINDS[kind]})
-            input_hash=digest(source)
-            if kind=='formula':
+            source=(self.root/name) if key in completed else local_file(self.root,name,{KINDS[kind]})
+            input_hash=None if key in completed else digest(source)
+            if key in completed:
+                outputs=tuple(completed[key])
+                for item,wanted in completed[key].items():
+                    candidate=self._exact_output(item)
+                    if digest(candidate)!=wanted:
+                        raise ValueError(f'{key}: a previously verified output changed')
+                request=None
+            elif kind=='formula':
                 file,_,_=compile_spec(read_small(source))
                 outputs=(f'{file}/{native_binary_name(file)}',)
                 request=f'Build an integer calculator from "{name}".'
@@ -117,11 +124,36 @@ class ProjectBundle:
                     relative=parts[0]
                     dest=self.root/relative
                 stable=relative.casefold()
-                if stable in destinations or dest.exists() or dest.is_symlink():
+                if stable in destinations or (key not in completed and (dest.exists() or dest.is_symlink())):
                     raise ValueError(f'Two tasks would write the same path, or it already exists: {relative}')
                 destinations.add(stable)
             specs[key]=kind,source,input_hash,after,outputs,request
         return specs
+
+    def _exact_output(self,item):
+        candidate=(self.root/item).resolve(strict=True)
+        if not candidate.is_relative_to(self.root) or candidate!=(self.root/item) or not candidate.is_file():
+            raise ValueError(f'No exact, scoped output was found: {item}')
+        return candidate
+
+    def can_continue(self,token):
+        row=self.store.bundle_order(self.project,self.chat,token)
+        return bool(row and row['state']=='interrupted' and row['saved']==0)
+
+    def continue_job(self,token):
+        if not self.can_continue(token):
+            return False
+        row=self.store.bundle_order(self.project,self.chat,token)
+        try:
+            name,tasks=parse_manifest(row['manifest'])
+        except (ValueError,TypeError):
+            return False
+        if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
+            return False
+        if not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
+            return False
+        self.pool.submit(self._build,token,row['manifest'],name,tasks)
+        return True
 
     def _build(self,parent,raw,bundle,tasks):
         lease=self.store.claim_work(parent)
@@ -134,12 +166,26 @@ class ProjectBundle:
                     return
         pulse=Thread(target=beat,daemon=True)
         pulse.start()
-        pending={}
-        done={}
-        child_ids={}
         saved=0
         try:
-            specs=self._prepare(tasks)
+            done=self.store.bundle_verified_outputs(self.project,self.chat,parent)
+            child_ids=self.store.bundle_children(self.project,self.chat,parent)
+            pending={key:value for key,value in child_ids.items() if key not in done}
+            self.store.detect_expired(self.project,self.chat)
+            specs=self._prepare(tasks,done)
+            proposed={key:fields[2] for key,fields in specs.items()}
+            pinned=self.store.pin_bundle_sources(parent,lease,proposed)
+            changed=next((key for key,identity in proposed.items()
+                          if key not in done and identity!=pinned.get(key)),None)
+            if changed:
+                raise ValueError(f'{changed}: input changed after its original review; no new work was started')
+            for key,child in pending.items():
+                state=self.store.latest_work(self.project,self.chat,child)
+                if state['state'] in ('interrupted','queued'):
+                    worker=self.workers[tasks[key][0]]
+                    restart=getattr(worker,'start_existing_queued' if state['state']=='queued' else 'continue_job',None)
+                    if restart is None or not restart(child):
+                        raise ValueError(f'{key} stopped before verification and cannot safely resume yet; no replacement created')
             self.store.progress(parent,'running','running',
                 f'Checked {len(specs)} typed tasks and their independent outputs; starting ready workers.',0,lease=lease)
             while len(done)<len(specs):
@@ -150,7 +196,7 @@ class ProjectBundle:
                         continue
                     if digest(local_file(self.root,source.name,{KINDS[kind]}))!=input_hash:
                         raise ValueError(f'{key}: input changed after plan review; no child was started')
-                    dispatched=self.workers[kind].enqueue(request)
+                    dispatched=self.workers[kind].enqueue(request,bundle_parent=(parent,key,lease))
                     if not isinstance(dispatched,Submitted):
                         raise ValueError(f'{key}: {dispatched}')
                     pending[key]=child_ids[key]=dispatched.work_id
@@ -163,10 +209,8 @@ class ProjectBundle:
                         continue
                     files={}
                     for item in specs[key][4]:
-                        candidate=(self.root/item).resolve(strict=True)
-                        if not candidate.is_relative_to(self.root) or candidate!=(self.root/item) or not candidate.is_file():
-                            raise ValueError(f'{key} did not produce the exact expected output: {item}')
-                        files[item]=digest(candidate)
+                        files[item]=digest(self._exact_output(item))
+                    self.store.verify_bundle_child(parent,lease,key,files)
                     done[key]=files
                     del pending[key]
                     self.store.progress(parent,'running','running',

@@ -55,6 +55,17 @@ class State:
                 );
                 CREATE TABLE IF NOT EXISTS formula_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), input_bytes BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS bundle_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id), manifest BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS bundle_frozen_inputs (
+                    work_id INTEGER PRIMARY KEY REFERENCES bundle_work(work_id), input_hashes TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS bundle_children (
+                    work_id INTEGER NOT NULL REFERENCES bundle_work(work_id),
+                    task TEXT NOT NULL, child INTEGER NOT NULL UNIQUE REFERENCES work(id),
+                    PRIMARY KEY(work_id,task));
+                CREATE TABLE IF NOT EXISTS bundle_checked_outputs (
+                    work_id INTEGER NOT NULL REFERENCES bundle_work(work_id),
+                    task TEXT NOT NULL, file_hashes TEXT NOT NULL, PRIMARY KEY(work_id,task));
                 CREATE TABLE IF NOT EXISTS work_leases (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), token TEXT NOT NULL,
                     expires REAL NOT NULL
@@ -256,13 +267,27 @@ class State:
                 'ORDER BY id DESC LIMIT ?', (project, chat, limit)
             ).fetchall())
 
-    def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None, formula_input=None):
+    def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
+                      formula_input=None, bundle_manifest=None, bundle_parent=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if formula_input is not None and (document_name is not None or
                                           type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
             raise ValueError('Invalid durable formula input')
+        if bundle_manifest is not None and (type(bundle_manifest) is not bytes or
+                                            not 0<len(bundle_manifest)<=65536):
+            raise ValueError('Invalid durable bundle plan')
         with self.db() as db:
+            if bundle_parent is not None:
+                parent,stage,lease=bundle_parent
+                db.execute('BEGIN IMMEDIATE')
+                owner=db.execute(
+                    "SELECT w.id FROM bundle_work b JOIN work w ON w.id=b.work_id "
+                    "JOIN work_leases l ON l.work_id=w.id WHERE w.id=? AND w.project=? AND w.chat=? "
+                    "AND w.state='running' AND l.token=? AND l.expires>?",
+                    (parent,project,chat,lease,time.time())).fetchone()
+                if owner is None or not re.fullmatch(r'[a-z][a-z0-9_-]{0,39}',stage):
+                    raise RuntimeError('The parent workflow does not own this stage')
             token = db.execute(
                 "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
@@ -272,11 +297,61 @@ class State:
                 db.execute('INSERT INTO document_work VALUES (?,?)',(token,document_name))
             if formula_input is not None:
                 db.execute('INSERT INTO formula_work VALUES (?,?)',(token,formula_input))
+            if bundle_manifest is not None:
+                db.execute('INSERT INTO bundle_work VALUES (?,?)',(token,bundle_manifest))
+            if bundle_parent is not None:
+                db.execute('INSERT INTO bundle_children VALUES (?,?,?)',(parent,stage,token))
             db.executemany(
                 'INSERT INTO amendments VALUES(?,?,?)',
                 ((token, index, value) for index, value in enumerate(amendments, 1))
             )
             return token
+
+    def bundle_order(self,project,chat,token):
+        with self.db() as db:
+            return db.execute(
+                'SELECT w.state,w.saved,b.manifest FROM bundle_work b JOIN work w ON w.id=b.work_id '
+                'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token)).fetchone()
+
+    def bundle_children(self,project,chat,token):
+        with self.db() as db:
+            return {r['task']:r['child'] for r in db.execute(
+                'SELECT c.task,c.child FROM bundle_children c JOIN work w ON w.id=c.work_id '
+                'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token))}
+
+    def pin_bundle_sources(self,token,lease,by_task):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            active=db.execute(
+                "SELECT w.id FROM work w JOIN work_leases l ON l.work_id=w.id "
+                "JOIN bundle_work b ON b.work_id=w.id WHERE w.id=? AND w.state='running' "
+                "AND l.token=? AND l.expires>?",(token,lease,time.time())).fetchone()
+            if active is None:
+                raise RuntimeError('A live workflow lease is required to pin its inputs')
+            stored=db.execute('SELECT input_hashes FROM bundle_frozen_inputs WHERE work_id=?',(token,)).fetchone()
+            if stored is not None:
+                return json.loads(stored['input_hashes'])
+            db.execute('INSERT INTO bundle_frozen_inputs VALUES (?,?)',(token,json.dumps(by_task,sort_keys=True)))
+            return by_task
+
+    def bundle_verified_outputs(self,project,chat,token):
+        with self.db() as db:
+            return {r['task']:json.loads(r['file_hashes']) for r in db.execute(
+                'SELECT c.task,c.file_hashes FROM bundle_checked_outputs c JOIN work w ON w.id=c.work_id '
+                'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token))}
+
+    def verify_bundle_child(self,token,lease,task,files):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            valid=db.execute(
+                "SELECT w.id FROM work w JOIN work_leases l ON l.work_id=w.id "
+                "JOIN bundle_children c ON c.work_id=w.id JOIN work child ON child.id=c.child "
+                "WHERE w.id=? AND w.state='running' AND l.token=? AND l.expires>? "
+                "AND c.task=? AND child.state='complete'",(token,lease,time.time(),task)).fetchone()
+            if valid is None:
+                raise RuntimeError('A complete scoped child and a live parent lease are required')
+            db.execute('INSERT INTO bundle_checked_outputs VALUES (?,?,?)',
+                       (token,task,json.dumps(files,sort_keys=True)))
 
     def formula_order(self,project,chat,token):
         with self.db() as db:

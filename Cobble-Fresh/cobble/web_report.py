@@ -76,7 +76,7 @@ class WebReportWorker:
         self.store,self.project,self.chat,self.root=store,project,chat,Path(root).resolve(strict=True)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-web-report')
 
-    def enqueue(self,question):
+    def enqueue(self,question,*,bundle_parent=None):
         match=REQUEST.fullmatch(question.strip())
         if not match:
             return None
@@ -86,7 +86,7 @@ class WebReportWorker:
             return 'I did not queue a report. Choose a real CSV file in the selected workspace.'
         if target.exists() or target.is_symlink():
             return 'I did not overwrite the existing local HTML report.'
-        key=self.store.register_work(self.project,self.chat,question,1)
+        key=self.store.register_work(self.project,self.chat,question,1,bundle_parent=bundle_parent)
         self.pool.submit(self.build,key,source,target)
         return Submitted(f'Job #{key} will build a local static HTML report. It will not publish a website.',key)
 

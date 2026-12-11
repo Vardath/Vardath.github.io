@@ -55,7 +55,7 @@ class MediaWorker:
         self.ffmpeg,self.ffprobe=ffmpeg,ffprobe
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-media')
 
-    def enqueue(self,request):
+    def enqueue(self,request,*,bundle_parent=None):
         spoken=SPEECH_REQUEST.fullmatch(request.strip())
         if spoken:
             script,voice_name=spoken.groups()
@@ -79,7 +79,7 @@ class MediaWorker:
             media_tool(self.ffmpeg,'ffmpeg');media_tool(self.ffprobe,'ffprobe')
         except (OSError,ValueError,TypeError) as error:
             return f'I did not queue a production job: {error}.'
-        token=self.store.register_work(self.project,self.chat,request,2)
+        token=self.store.register_work(self.project,self.chat,request,2,bundle_parent=bundle_parent)
         self.pool.submit(self.build,token,plan)
         return Submitted(f'Job #{token} will build the local narration and video. Nothing will be uploaded.',token)
 
