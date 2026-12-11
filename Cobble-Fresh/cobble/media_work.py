@@ -19,7 +19,7 @@ SPEECH_REQUEST=re.compile(
 )
 
 
-def audiovisual_plan(root,name):
+def audiovisual_plan(root,name,*,allowed_missing_images=()):
     source=local_file(root,name,{'.json'})
     with source.open('rb') as f:
         raw=f.read(1024*1024+1)
@@ -43,7 +43,13 @@ def audiovisual_plan(root,name):
     for row in plan['scenes']:
         if type(row) is not dict or set(row)!={'image','seconds'}:
             raise ValueError('Each scene needs an approved image and duration')
-        local_file(root,row['image'],EXTENSIONS)
+        image=row['image']
+        if type(image) is not str or image not in allowed_missing_images:
+            local_file(root,image,EXTENSIONS)
+        else:
+            proposed=Path(image)
+            if proposed.name!=image or proposed.suffix.casefold() not in EXTENSIONS:
+                raise ValueError('A dependent image must be a local file declared by a producer')
         scenes.append(Scene(**row))
     duration=sum(allocate_frames(scenes))/24
     return plan['script'],*names,tuple(scenes),duration

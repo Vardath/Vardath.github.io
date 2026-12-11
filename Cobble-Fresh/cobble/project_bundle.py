@@ -12,6 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .artifact_pipeline import native_binary_name
 from .formula_build import compile_spec, unique_mapping
 from .media_work import audiovisual_plan
+from .graphic_card import read_card
 from .video import digest, local_file
 from .work_receipt import Submitted
 
@@ -19,7 +20,7 @@ REQUEST=re.compile(r'(?i)(?:please )?(?:build|make|create|package) (?:a )?(?:loc
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
 FILE_STEM=re.compile(r'[a-z][a-z0-9_-]{0,39}')
 INPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}')
-KINDS={'formula':'.json','video':'.json','report':'.csv'}
+KINDS={'formula':'.json','video':'.json','report':'.csv','card':'.json'}
 LIMIT=65536
 
 
@@ -50,7 +51,7 @@ def parse_manifest(raw):
         if type(key) is not str or not FILE_STEM.fullmatch(key) or key in tasks:
             raise ValueError('Task IDs must be simple and unique')
         if type(kind) is not str or kind not in KINDS:
-            raise ValueError('Supported bundle workers are formula, video, and report')
+            raise ValueError('Supported bundle workers are formula, card, video, and report')
         if type(source) is not str or not INPUT.fullmatch(source) or not source.lower().endswith(KINDS[kind]):
             raise ValueError('Each checked input must be named inside the selected project')
         if type(after) is not list or any(type(x) is not str or not FILE_STEM.fullmatch(x) for x in after) or len(set(after))!=len(after):
@@ -68,10 +69,10 @@ def parse_manifest(raw):
 
 
 class ProjectBundle:
-    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None):
+    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None,card=None):
         self.store,self.project,self.chat=store,project,chat
         self.root=Path(root).resolve(strict=True)
-        self.workers={'formula':formula,'video':video,'report':report}
+        self.workers={'formula':formula,'video':video,'report':report,'card':card}
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-project-bundle')
 
     def enqueue(self,request):
@@ -95,6 +96,17 @@ class ProjectBundle:
     def _prepare(self,tasks,completed):
         destinations=set()
         specs={}
+        planned_cards={key:tuple(completed[key]) if key in completed else (read_card(self.root,name)['file'],)
+                       for key,(kind,name,_) in tasks.items() if kind=='card'}
+        def prerequisites(after):
+            frontier=list(after)
+            seen=set()
+            while frontier:
+                stage=frontier.pop()
+                if stage not in seen:
+                    seen.add(stage)
+                    frontier.extend(tasks[stage][2])
+            return seen
         for key,(kind,name,after) in tasks.items():
             source=(self.root/name) if key in completed else local_file(self.root,name,{KINDS[kind]})
             input_hash=None if key in completed else digest(source)
@@ -110,9 +122,13 @@ class ProjectBundle:
                 outputs=(f'{file}/{native_binary_name(file)}',)
                 request=f'Build an integer calculator from "{name}".'
             elif kind=='video':
-                _,voice,clip,_,_=audiovisual_plan(self.root,name)
+                media_inputs={filename for k in prerequisites(after) for filename in planned_cards.get(k,())}
+                _,voice,clip,_,_=audiovisual_plan(self.root,name,allowed_missing_images=media_inputs)
                 outputs=(voice,clip)
                 request=f'Produce a narrated video from "{name}".'
+            elif kind=='card':
+                outputs=planned_cards[key]
+                request=f'Render a title card from "{name}".'
             else:
                 outputs=(source.stem+'-report.html',)
                 request=f'Build a local web report from "{name}".'
@@ -196,6 +212,18 @@ class ProjectBundle:
                         continue
                     if digest(local_file(self.root,source.name,{KINDS[kind]}))!=input_hash:
                         raise ValueError(f'{key}: input changed after plan review; no child was started')
+                    lineage=set(after)
+                    stack=list(after)
+                    while stack:
+                        dependency=stack.pop()
+                        for ancestor in specs[dependency][3]:
+                            if ancestor not in lineage:
+                                lineage.add(ancestor)
+                                stack.append(ancestor)
+                    for dependency in lineage:
+                        for item,identity in done[dependency].items():
+                            if digest(self._exact_output(item))!=identity:
+                                raise ValueError(f'{key}: verified dependency changed; no child was started')
                     dispatched=self.workers[kind].enqueue(request,bundle_parent=(parent,key,lease))
                     if not isinstance(dispatched,Submitted):
                         raise ValueError(f'{key}: {dispatched}')

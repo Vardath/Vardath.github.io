@@ -174,12 +174,12 @@ class SoftwareWorker:
 
 
 class WorkHub:
-    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None):
+    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None):
         self.docs,self.software,self.formula,self.web,self.media=docs,software,formula,web,media
-        self.projects=projects
+        self.projects,self.cards=projects,cards
 
     def enqueue(self,request):
-        for worker in (self.projects,self.formula,self.software,self.web,self.media,self.docs):
+        for worker in (self.projects,self.formula,self.software,self.web,self.media,self.cards,self.docs):
             if worker:
                 outcome=worker.enqueue(request)
                 if outcome is not None:
@@ -197,6 +197,6 @@ class WorkHub:
         return any(worker is not None and worker.continue_job(token) for worker in (self.projects,self.formula,self.docs))
 
     def close(self):
-        for worker in (self.projects,self.docs,self.software,self.formula,self.web,self.media):
+        for worker in (self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards):
             if worker:
                 worker.close()

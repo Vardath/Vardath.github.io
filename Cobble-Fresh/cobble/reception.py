@@ -104,7 +104,7 @@ class Reception:
             return '\n'.join(rows)
         work=self.work
         ready=[label for label,key in (('integer executables','formula'),('supported model-assisted coding jobs','software'),
-                ('local CSV reports','web'),('WAV narration or storyboard video with configured tools','media'),
+                ('local CSV reports','web'),('verified PNG title cards','cards'),('WAV narration or storyboard video with configured tools','media'),
                 ('verified project bundles','projects'),('new text documents','docs'))
                 if work is not None and getattr(work,key,None) is not None]
         answers=['I can answer questions, find relevant saved context, and report actual job progress.']

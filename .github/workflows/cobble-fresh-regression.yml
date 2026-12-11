@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg poppler-utils gcc
-          python -m pip install --disable-pip-version-check pycparser==2.22 reportlab
+          python -m pip install --disable-pip-version-check pycparser==2.22 reportlab 'Pillow>=12,<14'
       - name: Compile Cobble and run focused regressions
         run: |
           python -m compileall -q cobble tests

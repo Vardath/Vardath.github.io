@@ -602,10 +602,12 @@ def main(argv=None):
         from .web_report import WebReportWorker
         from .media_work import MediaWorker
         from .project_bundle import ProjectBundle
+        from .graphic_card import CardWorker
         web=WebReportWorker(store,project,args.chat,folder)
         media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
-        project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web)
-        work=WorkHub(docs,software,formula,web,media,project_builder)
+        cards=CardWorker(store,project,args.chat,folder)
+        project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web,card=cards)
+        work=WorkHub(docs,software,formula,web,media,project_builder,cards)
     from .account_registry import Accounts
     accounts=Accounts(store,project)
     from .memory_workers import RecallWorkers

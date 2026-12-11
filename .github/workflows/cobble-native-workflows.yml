@@ -43,6 +43,11 @@ jobs:
           $env:PYTHONPATH = Join-Path $PWD 'Cobble-Fresh'
           python -c 'from pathlib import Path; from cobble.tool_setup import install_video_tools; root=Path("fixture-tools"); files=install_video_tools(root); assert install_video_tools(root)==files; print(files)'
           if ($LASTEXITCODE -ne 0) { throw 'Cobble local video setup failed' }
+      - name: Prepare the same local image library used by the installer
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check 'Pillow>=12,<14'
+          if ($LASTEXITCODE -ne 0) { throw 'Local image library setup failed' }
       - name: Render and reopen an actual narrated video from a chat request
         shell: pwsh
         run: |
@@ -51,8 +56,12 @@ jobs:
           $bin = Join-Path $PWD 'fixture-tools/tools/ffmpeg-8.0.1'
           python Cobble-Verification/prove_media.py Cobble.pyz (Join-Path $bin 'ffmpeg.exe') (Join-Path $bin 'ffprobe.exe') native-media-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'Windows audiovisual proof did not pass' }
+          python Cobble-Verification/prove_creative_handoff.py Cobble.pyz (Join-Path $bin 'ffmpeg.exe') (Join-Path $bin 'ffprobe.exe') native-creative-handoff.json
+          if ($LASTEXITCODE -ne 0) { throw 'A downstream native media worker did not use the upstream asset' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Audiovisual-Receipt
-          path: native-media-receipt.json
+          path: |
+            native-media-receipt.json
+            native-creative-handoff.json
           if-no-files-found: error
