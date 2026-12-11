@@ -476,6 +476,7 @@ def main(argv=None):
     parser.add_argument('--export-diagnostics',type=Path)
     parser.add_argument('--include-conversation',action='store_true')
     parser.add_argument('--list-models',action='store_true')
+    parser.add_argument('--build-info',action='store_true',help='Show the exact packaged source identity')
     parser.add_argument('--index-document')
     parser.add_argument('--search-documents')
     parser.add_argument('--image-file')
@@ -499,6 +500,15 @@ def main(argv=None):
     parser.add_argument('--check-windows-gaming-policy',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--gui-smoke',action='store_true',help='Open the native window once in a fresh test state')
     args = parser.parse_args(argv)
+    if args.build_info:
+        from pkgutil import get_data
+        try:
+            payload=get_data('cobble','build-info.json')
+        except OSError:
+            payload=None
+        print(json.dumps(json.loads(payload) if payload else {'format':1,'source_commit':None,
+                         'app_source_sha256':None,'source_checkout':True}))
+        return 0
     if args.check_windows_resource_policy or args.check_windows_gaming_policy:
         from .windows_resources import cap_current_windows_process
         try:

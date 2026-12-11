@@ -30,5 +30,8 @@ if (-not $window.gui_verified -or $window.receipt.platform -ne 'win32') { throw 
 $prompt = 'In one sentence, tell me what a square with four equal sides and four right angles is called.'
 $chat = Invoke-Probe -Tag 'local-chat' -Tail @('--state',(Join-Path $probe 'chat.sqlite'),'--model-dir',$modelDir,'--ask',$prompt)
 if ($chat.response -notmatch '\bsquare\b') { throw 'The real local receptionist did not answer the simple chat test.' }
-$report = [ordered]@{native_windows_smoke_passed=$true;runtime=$modules;caps=$limits;gui=$window;local_chat=$chat;app_sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $app).Hash;probe_path=$probe;whole_commissioning_brief_passed=$false}
+$build = Invoke-Probe -Tag 'build-info' -Tail @('--build-info')
+if ($build.app_source_sha256 -notmatch '^[0-9a-f]{64}$' -or
+    ($env:GITHUB_SHA -and $build.source_commit -ne $env:GITHUB_SHA)) { throw 'The packaged app identity did not match this build.' }
+$report = [ordered]@{build=$build;native_windows_smoke_passed=$true;runtime=$modules;caps=$limits;gui=$window;local_chat=$chat;app_sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $app).Hash;probe_path=$probe;whole_commissioning_brief_passed=$false}
 $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $Receipt -Encoding UTF8
