@@ -14,6 +14,7 @@ class Reception:
         self.accounts = accounts
         self.storage = storage
         self._chat_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-chat')
+        self.store.prune_memory_traces(project,chat)
 
     @staticmethod
     def is_status(question):
@@ -90,6 +91,22 @@ class Reception:
             result = Future()
             result.set_result(response)
             return result
+        endorsement=re.fullmatch(r'(?i)(?:please )?mark memory #?([0-9]{1,15}) as useful[.!]?',question.strip())
+        recall_listing=re.fullmatch(r'(?i)(?:please )?show (?:the )?(?:last )?recalled memories[.!?]?',question.strip())
+        if endorsement or recall_listing:
+            if endorsement:
+                ident=int(endorsement[1])
+                response=(f'Memory #{ident} is saved as useful and will be considered first when relevant.'
+                          if self.store.endorse_memory(self.project,self.chat,token,ident)
+                          else f'Memory #{ident} was not recalled in this conversation. Nothing changed.')
+            else:
+                entries=self.store.last_memories_recalled(self.project,self.chat)
+                response=('\n'.join(f"#{r['id']}{' (useful)' if r['useful'] else ''}: {r['body']}" for r in entries)
+                          if entries else 'No memories were recalled in this conversation yet.')
+            self.store.finish_chat(token,response)
+            result=Future()
+            result.set_result(response)
+            return result
         memory = re.fullmatch(r'(?is)(?:please )?(remember for this chat|remember that) (.{2,1200})',question.strip())
         if memory:
             lane='active' if memory[1].casefold()=='remember for this chat' else 'long_term'
@@ -162,9 +179,12 @@ class Reception:
 
     def _respond(self, token, question, source_name=None):
         frames = self.store.history(self.project, self.chat, before=token)
+        used_memories=False
         try:
-            memories=tuple(dict(row) for lane in ('active','long_term')
-                           for row in self.store.recalled(self.project,self.chat,question,lane=lane))
+            memories=tuple(sorted(
+                (dict(row) for lane in ('active','long_term')
+                 for row in self.store.recalled(self.project,self.chat,question,lane=lane)),
+                key=lambda item:not item['useful']))
             if source_name is not None:
                 try:
                     indexed=self.documents.index(source_name)
@@ -175,8 +195,10 @@ class Reception:
                     if not fragments:
                         response=f'I could not find supporting passages for that question in {indexed["name"]}.'
                     else:
+                        used_memories=bool(memories)
                         response=self.model.answer(frames,question,memories=memories,documents=fragments)
             else:
+                used_memories=bool(memories)
                 response = (self.model.answer(frames, question, memories=memories)
                             if memories else self.model.answer(frames,question))
             if not response.strip():
@@ -186,6 +208,8 @@ class Reception:
             self.store.finish_chat(token, message, 'model_error')
             return message
         self.store.finish_chat(token, response)
+        if used_memories:
+            self.store.record_memory_recall(self.project,self.chat,token,[row['id'] for row in memories])
         return response
 
     def close(self):

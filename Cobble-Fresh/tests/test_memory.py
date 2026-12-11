@@ -28,3 +28,38 @@ class Memory(unittest.TestCase):
                     after.remember('project','chat',token,'The spruce artwork is a different project.',lane='long_term')
             finally:
                 app.close()
+
+    def test_owner_confirmed_recall_is_useful_first_and_cleanup_keeps_raw_history(self):
+        from datetime import datetime, timezone
+        with TemporaryDirectory() as name:
+            folder=Path(name)
+            state=State(folder/'state.sqlite')
+            class Model:
+                def answer(self,history,question,memories=()):
+                    return '|'.join(r['body'] for r in memories)
+            app=Reception(state,'project','chat',Model())
+            self.addCleanup(app.close)
+            app.submit('Remember that the orchid palette is muted.').result(timeout=2)
+            self.assertIn('Nothing changed',app.submit('Mark memory #1 as useful.').result(timeout=2))
+            self.assertIn('muted',app.submit('What was the orchid palette?').result(timeout=2))
+            self.assertIn('#1:',app.submit('Show recalled memories.').result(timeout=2))
+            self.assertIn('saved as useful',app.submit('Mark memory #1 as useful.').result(timeout=2))
+            app.submit('Remember for this chat the bright orchid palette is a separate preview.').result(timeout=2)
+            reply=app.submit('What is the bright orchid palette?').result(timeout=2)
+            self.assertTrue(reply.startswith('the orchid palette is muted.'),reply)
+            self.assertIn('separate preview',reply)
+            reopened=State(folder/'state.sqlite')
+            with reopened.db() as db:
+                db.execute('UPDATE memory_recalls SET recalled=0')
+                promoted_before=db.execute('SELECT COUNT(*) FROM memory_recalls WHERE memory=1').fetchone()[0]
+                turn_count=db.execute('SELECT COUNT(*) FROM chats').fetchone()[0]
+            clock=lambda:datetime(2027,3,31,tzinfo=timezone.utc).timestamp()
+            self.assertEqual(reopened.prune_memory_traces('other','chat',clock=clock),0)
+            self.assertEqual(reopened.prune_memory_traces('project','chat',clock=clock),1)
+            with reopened.db() as db:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memories').fetchone()[0],2)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM chats').fetchone()[0],turn_count)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM memory_recalls WHERE memory=1').fetchone()[0],promoted_before)
+            fallback=reopened.recalled('project','chat','bright preview',lane='active')
+            self.assertEqual(len(fallback),1)
+            self.assertFalse(fallback[0]['useful'])

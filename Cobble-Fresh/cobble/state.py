@@ -1,5 +1,8 @@
 """Durable state for the new Cobble; no model can mutate this directly."""
 from contextlib import contextmanager
+from calendar import monthrange
+from datetime import datetime, timezone
+from heapq import nlargest
 from pathlib import Path
 import sqlite3
 import json
@@ -37,6 +40,16 @@ class State:
                     UNIQUE(project,chat,lane,body)
                 );
                 CREATE INDEX IF NOT EXISTS memory_scope ON memories(project,chat,lane,id);
+                CREATE TABLE IF NOT EXISTS memory_recalls (
+                    memory INTEGER NOT NULL REFERENCES memories(id),
+                    answer INTEGER NOT NULL REFERENCES chats(id), recalled REAL NOT NULL,
+                    PRIMARY KEY(memory,answer));
+                CREATE INDEX IF NOT EXISTS memory_recall_age ON memory_recalls(recalled,memory);
+                CREATE TABLE IF NOT EXISTS useful_memories (
+                    memory INTEGER PRIMARY KEY REFERENCES memories(id),
+                    endorsed_by INTEGER NOT NULL REFERENCES chats(id),
+                    source_answer INTEGER NOT NULL REFERENCES chats(id));
+
                 CREATE TABLE IF NOT EXISTS document_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), filename TEXT NOT NULL
                 );
@@ -106,16 +119,69 @@ class State:
         if not query:
             return ()
         with self.db() as db:
-            rows=tuple(db.execute(
-                'SELECT body,origin,id FROM memories WHERE project=? AND chat=? AND lane=? '
-                'ORDER BY id DESC LIMIT 500',(project,chat,lane)))
-        scored=[]
-        for row in rows:
-            matches=len(query & useful_terms(row['body']))
-            if matches:
-                scored.append((matches,row['id'],row))
-        preferred=sorted(scored,key=lambda x:(x[0],x[1]),reverse=True)
-        return tuple(r for _,_,r in preferred[:maximum])
+            rows=db.execute(
+                'SELECT m.body,m.origin,m.id,u.memory IS NOT NULL AS useful '
+                'FROM memories m LEFT JOIN useful_memories u ON u.memory=m.id '
+                'WHERE m.project=? AND m.chat=? AND m.lane=?',(project,chat,lane))
+            def scored():
+                for row in rows:
+                    matches=len(query & useful_terms(row['body']))
+                    if matches:
+                        yield (bool(row['useful']),matches,row['id'],row)
+            preferred=nlargest(maximum,scored(),key=lambda x:x[:3])
+        return tuple(r for _,_,_,r in preferred)
+
+    def record_memory_recall(self, project, chat, answer, ids, *, clock=time.time):
+        # This records supplied context, not a claim that the model used it well.
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            verified=db.execute("SELECT 1 FROM chats WHERE id=? AND project=? AND chat=? AND state='answered'",
+                                (answer,project,chat)).fetchone()
+            if verified is None:
+                return
+            db.executemany(
+                'INSERT OR IGNORE INTO memory_recalls(memory,answer,recalled) '
+                'SELECT id,?,? FROM memories WHERE id=? AND project=? AND chat=?',
+                ((answer,clock(),ident,project,chat) for ident in sorted(set(ids))))
+
+    def last_memories_recalled(self,project,chat):
+        with self.db() as db:
+            return tuple(db.execute(
+                'SELECT m.id,m.body,u.memory IS NOT NULL AS useful FROM memory_recalls r '
+                'JOIN memories m ON m.id=r.memory LEFT JOIN useful_memories u ON u.memory=m.id '
+                'WHERE m.project=? AND m.chat=? AND r.answer=(SELECT MAX(r2.answer) '
+                'FROM memory_recalls r2 JOIN memories m2 ON m2.id=r2.memory WHERE m2.project=? AND m2.chat=?) '
+                'ORDER BY useful DESC,m.id',(project,chat,project,chat)))
+
+    def endorse_memory(self,project,chat,command,ident):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            actual=db.execute('SELECT request FROM chats WHERE project=? AND chat=? AND id=?',
+                              (project,chat,command)).fetchone()
+            explicit=(re.fullmatch(r'(?:please )?mark memory #?([0-9]{1,15}) as useful[.!]?',
+                                   actual['request'].strip(),re.I) if actual else None)
+            if explicit is None or int(explicit[1])!=ident:
+                return False
+            recall=db.execute(
+                'SELECT MAX(r.answer) FROM memory_recalls r JOIN memories m ON m.id=r.memory '
+                'WHERE r.memory=? AND m.project=? AND m.chat=? AND r.answer<?',
+                (ident,project,chat,command)).fetchone()[0]
+            if recall is None:
+                return False
+            db.execute('INSERT OR IGNORE INTO useful_memories VALUES (?,?,?)',(ident,command,recall))
+            return True
+
+    def prune_memory_traces(self,project,chat,*,clock=time.time):
+        # Six calendar months. Only derived recall traces may be removed.
+        now=datetime.fromtimestamp(clock(),timezone.utc)
+        year,month=divmod(now.year*12+now.month-1-6,12)
+        cutoff=now.replace(year=year,month=month+1,
+                           day=min(now.day,monthrange(year,month+1)[1])).timestamp()
+        with self.db() as db:
+            return db.execute(
+                'DELETE FROM memory_recalls WHERE recalled<? AND memory IN '
+                '(SELECT m.id FROM memories m LEFT JOIN useful_memories u ON u.memory=m.id '
+                'WHERE m.project=? AND m.chat=? AND u.memory IS NULL)',(cutoff,project,chat)).rowcount
 
     def export_diagnostics(self, project, chat, destination, *, include_conversation=False):
         """Explicit local export for only the current scope; never overwrite a destination."""
