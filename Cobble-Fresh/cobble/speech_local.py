@@ -1,0 +1,125 @@
+"""Local, synthetic narration from project text with resumable verified speech segments."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+from subprocess import run
+from tempfile import TemporaryDirectory
+import wave
+
+from .video import digest,local_file
+
+VOICES={'awb','kal','kal16','rms','slt'}
+SAMPLE_RATE=16000
+
+
+def samples(path):
+    with wave.open(str(path),'rb') as f:
+        if f.getnchannels()!=1 or f.getsampwidth()!=2 or f.getframerate()!=SAMPLE_RATE:
+            raise ValueError('Unexpected narration WAV profile')
+        frames=f.getnframes()
+        seen=0
+        voiced=False
+        while block:=f.readframes(32768):
+            seen+=len(block)//2
+            voiced|=any(block)
+    if not voiced or seen!=frames:
+        raise ValueError('Speech synthesis did not produce a complete non-silent segment')
+    return frames
+
+
+def make_sections(file):
+    with file.open('rb') as f:
+        raw=f.read(16*1024*1024+1)
+    if len(raw)>16*1024*1024:
+        raise ValueError('Split very large narrative scripts into independent production stages')
+    text=raw.decode('utf-8','strict')
+    sections=[]
+    for paragraph in re.split(r'\n\s*\n',text.strip()):
+        # Local third-party speech wants short utterances; split without truncating a script.
+        words=paragraph.split()
+        for start in range(0,len(words),85):
+            sections.append(' '.join(words[start:start+85]))
+    if not sections:
+        raise ValueError('The narration script is empty')
+    return sections,sha256(raw).hexdigest()
+
+
+def narrate(workspace,script,output,voice='slt',ffmpeg='/usr/bin/ffmpeg'):
+    root=Path(workspace).resolve(strict=True)
+    if voice not in VOICES:
+        raise ValueError('Unknown local synthetic voice')
+    tool=Path(ffmpeg)
+    if not tool.is_absolute() or not tool.is_file():
+        raise ValueError('A local FFmpeg speech provider must be configured')
+    if Path(output).name!=output or not output.lower().endswith('.wav'):
+        raise ValueError('Choose a new project WAV filename')
+    dest=root/output
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError('Narration will not overwrite an existing file')
+    source=local_file(root,script,{'.txt','.md'})
+    sections,script_hash=make_sections(source)
+    cache=root/'.cobble-speech-segments'
+    if cache.is_symlink() or (cache.exists() and not cache.is_dir()):
+        raise ValueError('Speech segment cache must be an ordinary project directory')
+    cache.mkdir(exist_ok=True)
+    verified=[]
+    reused=0
+    for text in sections:
+        key=sha256(f'flite:v1:{voice}:{SAMPLE_RATE}:{text}'.encode()).hexdigest()
+        segment=cache/(key+'.wav')
+        receipt=cache/(key+'.json')
+        if segment.is_symlink() or receipt.is_symlink():
+            raise ValueError('Speech checkpoint cannot be a link')
+        if segment.exists() and receipt.exists():
+            report=json.loads(receipt.read_bytes())
+            if digest(segment)!=report['sha256'] or samples(segment)!=report['frames']:
+                raise ValueError('Stored speech segment failed verification')
+            frames=report['frames']
+            reused+=1
+        else:
+            with TemporaryDirectory(prefix='speech-',dir=cache) as temp:
+                scope=Path(temp)
+                (scope/'script.txt').write_text(text)
+                staging=scope/'segment.wav'
+                result=run([tool,'-hide_banner','-loglevel','error','-nostdin','-n','-f','lavfi',
+                            '-i',f'flite=textfile=script.txt:voice={voice}',
+                            '-ar',str(SAMPLE_RATE),'-ac','1','-c:a','pcm_s16le',staging],
+                           cwd=scope,capture_output=True,text=True)
+                if result.returncode:
+                    raise RuntimeError('Local speech synthesis failed: '+result.stderr[:260])
+                frames=samples(staging)
+                proof={'sha256':digest(staging),'frames':frames}
+                try:
+                    os.link(staging,segment)
+                except FileExistsError:
+                    if segment.is_symlink() or digest(segment)!=proof['sha256']:
+                        raise ValueError('Existing speech checkpoint differs from verified bytes')
+                local=scope/'receipt.json'
+                local.write_text(json.dumps(proof))
+                try:
+                    os.link(local,receipt)
+                except FileExistsError:
+                    if receipt.is_symlink() or json.loads(receipt.read_bytes())!=proof:
+                        raise ValueError('Existing speech receipt differs from verified bytes')
+        verified.append((segment,frames))
+    with TemporaryDirectory(prefix='assembly-',dir=cache) as temp:
+        staging=Path(temp)/'narration.wav'
+        with wave.open(str(staging),'wb') as final:
+            final.setnchannels(1)
+            final.setsampwidth(2)
+            final.setframerate(SAMPLE_RATE)
+            for segment,_ in verified:
+                with wave.open(str(segment),'rb') as part:
+                    while block:=part.readframes(32768):
+                        final.writeframesraw(block)
+        wanted=sum(frames for _,frames in verified)
+        if samples(staging)!=wanted:
+            raise OSError('Narration length does not match verified segments')
+        identity=digest(staging)
+        os.link(staging,dest)
+        if digest(dest)!=identity:
+            raise OSError('Reopened narration changed after verification')
+    return {'artifact':dest.name,'sha256':identity,'script_sha256':script_hash,'segments':len(verified),
+            'reused_segments':reused,'actual_seconds':wanted/SAMPLE_RATE,'synthetic_voice':voice}

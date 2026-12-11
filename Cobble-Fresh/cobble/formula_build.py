@@ -1,0 +1,219 @@
+"""Build independent integer command-line tools from checked project specifications.
+
+Only the documented formula language is compiled. This path never executes arbitrary source
+or treats model output as authorization.
+"""
+from concurrent.futures import ThreadPoolExecutor
+import ast
+from dataclasses import dataclass
+from hashlib import sha256
+from itertools import product
+import json
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+
+from .artifact_pipeline import (CommandCase, build_reviewed_c, cross_compile_reviewed_windows,
+                                native_binary_name, executable_observation)
+
+MAX=10**15
+IDENTIFIER=re.compile(r'[a-z][a-z0-9_]{0,29}')
+FILE=re.compile(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?(?:windows )?(?:integer calculator|integer cli|formula executable) from ["\']?([a-z0-9][a-z0-9_. -]{0,68}\.json)["\']?[.!]?')
+WIN_NAMES={'con','prn','nul','aux',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))}
+
+
+@dataclass(frozen=True)
+class Expr:
+    code:str
+    bounds:tuple[int,int]
+    fn:object
+
+
+def expression(source,variables):
+    if not isinstance(source,str) or not 1<=len(source)<=1500:
+        raise ValueError('Formula must be a short expression')
+    try:
+        tree=ast.parse(source,mode='eval')
+    except (SyntaxError,RecursionError) as e:
+        raise ValueError('Formula is not valid') from e
+    if sum(1 for _ in ast.walk(tree))>80:
+        raise ValueError('Formula is too complex for this calculator')
+    cmp={ast.Lt:('<',lambda x,y:x<y),ast.LtE:('<=',lambda x,y:x<=y),
+         ast.Gt:('>',lambda x,y:x>y),ast.GtE:('>=',lambda x,y:x>=y),
+         ast.Eq:('==',lambda x,y:x==y),ast.NotEq:('!=',lambda x,y:x!=y)}
+    def item(n):
+        if isinstance(n,ast.Name) and n.id in variables:
+            i,lo,hi=variables[n.id]
+            return Expr(f'v{i}',(lo,hi),lambda a:a[i])
+        if isinstance(n,ast.Constant) and type(n.value) is int and abs(n.value)<=MAX:
+            return Expr(f'{n.value}LL',(n.value,n.value),lambda a:n.value)
+        if isinstance(n,ast.UnaryOp) and isinstance(n.op,ast.USub):
+            x=item(n.operand)
+            return Expr(f'(-{x.code})',(-x.bounds[1],-x.bounds[0]),lambda a:-x.fn(a))
+        if isinstance(n,ast.BinOp) and type(n.op) in (ast.Add,ast.Sub,ast.Mult):
+            x,y=item(n.left),item(n.right)
+            op,f={ast.Add:('+',lambda a,b:a+b),ast.Sub:('-',lambda a,b:a-b),ast.Mult:('*',lambda a,b:a*b)}[type(n.op)]
+            vals=tuple(f(a,b) for a in x.bounds for b in y.bounds)
+            if any(abs(v)>MAX for v in vals):
+                raise ValueError('Formula can exceed the safe integer range for declared inputs')
+            return Expr(f'({x.code}{op}{y.code})',(min(vals),max(vals)),lambda a:f(x.fn(a),y.fn(a)))
+        if isinstance(n,ast.Compare) and len(n.ops)==1 and type(n.ops[0]) in cmp:
+            x,y=item(n.left),item(n.comparators[0])
+            op,f=cmp[type(n.ops[0])]
+            return Expr(f'({x.code}{op}{y.code})',(0,1),lambda a:int(f(x.fn(a),y.fn(a))))
+        if isinstance(n,ast.IfExp):
+            c,x,y=item(n.test),item(n.body),item(n.orelse)
+            return Expr(f'({c.code}?{x.code}:{y.code})',(min(x.bounds[0],y.bounds[0]),max(x.bounds[1],y.bounds[1])),
+                        lambda a:x.fn(a) if c.fn(a) else y.fn(a))
+        raise ValueError('Only declared inputs, integers, +, -, *, comparisons and conditional expressions are supported')
+    return item(tree.body)
+
+
+def unique_mapping(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError('Duplicate JSON key')
+        result[key]=value
+    return result
+
+
+def compile_spec(data):
+    if len(data)>65536:
+        raise ValueError('Calculator specification is too large')
+    request=json.loads(data,object_pairs_hook=unique_mapping)
+    if type(request) is not dict or set(request)!={'name','inputs','formula','examples'}:
+        raise ValueError('Calculator JSON needs name, inputs, formula, and examples')
+    name=request['name']
+    if not isinstance(name,str) or not IDENTIFIER.fullmatch(name) or name in WIN_NAMES:
+        raise ValueError('Use a lowercase local program name')
+    entries=request['inputs']
+    if type(entries) is not list or not 1<=len(entries)<=6:
+        raise ValueError('Declare between one and six integer inputs')
+    variables={}
+    for i,row in enumerate(entries):
+        if type(row) is not dict or set(row)!={'name','min','max'}:
+            raise ValueError('Each input needs name, min and max')
+        k,lo,hi=row['name'],row['min'],row['max']
+        if (not isinstance(k,str) or not IDENTIFIER.fullmatch(k) or k in variables or
+                type(lo) is not int or type(hi) is not int or not -MAX<=lo<=hi<=MAX):
+            raise ValueError('Input names and integer ranges must be explicit and unique')
+        variables[k]=(i,lo,hi)
+    expr=expression(request['formula'],variables)
+    examples=request['examples']
+    if type(examples) is not list or not 1<=len(examples)<=100:
+        raise ValueError('Supply at least one independent expected input/output example')
+    checks={}
+    def check_inputs(vals):
+        return (type(vals) is list and len(vals)==len(entries) and all(
+            type(v) is int and row['min']<=v<=row['max'] for v,row in zip(vals,entries)))
+    for row in examples:
+        if type(row) is not dict or set(row)!={'args','expected'} or not check_inputs(row['args']) or type(row['expected']) is not int:
+            raise ValueError('Invalid acceptance example')
+        if expr.fn(row['args'])!=row['expected']:
+            raise ValueError(f'Acceptance example disagrees with formula for {row["args"]}')
+        checks[tuple(row['args'])]=row['expected']
+    for values in product(*(tuple(dict.fromkeys((row['min'],row['max']))) for row in entries)):
+        checks.setdefault(values,expr.fn(values))
+    cases=[CommandCase(tuple(map(str,values)),f'{answer}\n') for values,answer in checks.items()]
+    bounds=[row['min'] for row in entries]
+    cases.extend([CommandCase((),'',2,'Invalid input'),
+                  CommandCase(('invalid',*map(str,bounds[1:])),'',2,'Invalid input'),
+                  CommandCase((str(bounds[0]-1),*map(str,bounds[1:])),'',2,'Invalid input')])
+    reads='\n'.join(f' long long v{i}; if (!parse(argv[{i+1}], {lo}LL, {hi}LL, &v{i})) return fail();'
+                     for i,lo,hi in variables.values())
+    source=(
+        '#include <stdio.h>\n#include <stdlib.h>\n#include <errno.h>\n'
+        'static int fail(void){fputs("Invalid input\\n", stderr);return 2;}\n'
+        'static int parse(const char* s,long long lo,long long hi,long long* out){'
+        'char* e;errno=0;long long n=strtoll(s,&e,10);'
+        'if(errno||e==s||*e||n<lo||n>hi)return 0;*out=n;return 1;}\n'
+        f'int main(int argc,char** argv){{if(argc!={len(entries)+1})return fail();\n{reads}\n'
+        f'printf("%lld\\n",(long long)({expr.code})); return 0;}}\n')
+    return name,source,tuple(cases)
+
+
+class FormulaWorker:
+    def __init__(self,store,project,chat,root,compiler,cross=None):
+        self.store,self.project,self.chat=store,project,chat
+        self.root=Path(root).resolve(strict=True)
+        self.compiler,self.cross=compiler,cross
+        self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-formula')
+
+    def enqueue(self,request):
+        match=FILE.fullmatch(request.strip())
+        if not match:
+            return None
+        windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',request.strip()))
+        path=self.root/match[1]
+        try:
+            if not path.is_file() or path.is_symlink():
+                raise ValueError('Specification must be a real file in the selected folder')
+            with path.open('rb') as f:
+                raw=f.read(65537)
+            name,source,cases=compile_spec(raw)
+            if windows and sys.platform!='win32' and not self.cross:
+                raise ValueError('No Windows target compiler is configured')
+            if not Path(self.compiler).is_file():
+                raise ValueError('No local compiler is configured')
+            if (self.root/name).exists() or (self.root/name).is_symlink():
+                raise ValueError('Output program folder already exists')
+        except (ValueError,OSError,UnicodeError) as error:
+            return f'I did not queue this build. {error}.'
+        token=self.store.register_work(self.project,self.chat,request,3)
+        self.pool.submit(self.run,token,name,raw,source,cases,windows)
+        return f'Job #{token} is checking the specification for {name}; ask for status while it builds.'
+
+    def run(self,token,name,raw,source,cases,windows):
+        lease=self.store.claim_work(token)
+        if not lease:
+            return
+        halted=Event()
+        def renew():
+            while not halted.wait(20):
+                if not self.store.heartbeat(token,lease):
+                    return
+        worker=Thread(target=renew,daemon=True)
+        worker.start()
+        saved=0
+        try:
+            with TemporaryDirectory(prefix='.formula-build-',dir=self.root) as folder:
+                stage=Path(folder)
+                (stage/'main.c').write_bytes(source.encode())
+                proof={'main.c':sha256(source.encode()).hexdigest()}
+                native=build_reviewed_c(stage,('main.c',),native_binary_name(name),cases,
+                                       provenance=proof,cc=self.compiler)
+                cross=windows and sys.platform!='win32'
+                final=(cross_compile_reviewed_windows(stage,('main.c',),name+'.exe',provenance=proof,zig=self.cross)
+                        if cross else native)
+                if not self.store.heartbeat(token,lease):
+                    return
+                output=self.root/name
+                output.mkdir()
+                for filename,data in (('specification.json',raw),('main.c',source.encode()),(final.binary.name,final.binary.read_bytes())):
+                    target=output/filename
+                    with target.open('xb') as f:
+                        f.write(data)
+                    if target.read_bytes()!=data:
+                        raise OSError('Artifact changed after saving')
+                    if filename==final.binary.name:
+                        target.chmod(0o700)
+                    saved+=1
+                    self.store.progress(token,'running','running',f'Checked and saved {filename}.',saved,lease=lease)
+                detail=executable_observation(native.checked_cases,'windows-cross' if cross else None)
+                self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
+                if not cross:
+                    self.store.progress(token,'waiting_verification','complete',detail,saved)
+        except Exception as error:
+            try:
+                self.store.progress(token,'running','failed',str(error)[:260],saved,lease=lease)
+            except RuntimeError:
+                pass
+        finally:
+            halted.set()
+            worker.join(1)
+
+    def close(self):
+        self.pool.shutdown(wait=False)

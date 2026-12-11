@@ -1,0 +1,342 @@
+"""Durable state for the new Cobble; no model can mutate this directly."""
+from contextlib import contextmanager
+from pathlib import Path
+import sqlite3
+import json
+import re
+from zipfile import ZipFile, ZIP_DEFLATED
+import time
+from uuid import uuid4
+
+
+class State:
+    def __init__(self, filename: Path):
+        self.filename = Path(filename)
+        self.filename.parent.mkdir(parents=True, exist_ok=True)
+        with self.db() as db:
+            db.execute('PRAGMA journal_mode=WAL')
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS chats (
+                    id INTEGER PRIMARY KEY, project TEXT NOT NULL, chat TEXT NOT NULL,
+                    request TEXT NOT NULL, response TEXT, state TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS work (
+                    id INTEGER PRIMARY KEY, project TEXT NOT NULL, chat TEXT NOT NULL,
+                    original TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL,
+                    planned INTEGER NOT NULL, saved INTEGER NOT NULL,
+                    CHECK (saved >= 0 AND saved <= planned)
+                );
+                CREATE TABLE IF NOT EXISTS amendments (
+                    work_id INTEGER NOT NULL REFERENCES work(id), sequence INTEGER NOT NULL,
+                    body TEXT NOT NULL, PRIMARY KEY(work_id, sequence)
+                );
+                CREATE TABLE IF NOT EXISTS memories (
+                    id INTEGER PRIMARY KEY, project TEXT NOT NULL, chat TEXT NOT NULL,
+                    lane TEXT NOT NULL CHECK(lane IN ('active','long_term')),
+                    body TEXT NOT NULL, origin INTEGER NOT NULL REFERENCES chats(id),
+                    UNIQUE(project,chat,lane,body)
+                );
+                CREATE INDEX IF NOT EXISTS memory_scope ON memories(project,chat,lane,id);
+                CREATE TABLE IF NOT EXISTS document_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id), filename TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS work_leases (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id), token TEXT NOT NULL,
+                    expires REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS chats_scope ON chats(project, chat, id);
+                CREATE INDEX IF NOT EXISTS work_scope ON work(project, chat, id);
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY,
+                    time_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    project TEXT NOT NULL, chat TEXT NOT NULL, kind TEXT NOT NULL,
+                    record_id INTEGER NOT NULL, old_state TEXT, new_state TEXT NOT NULL,
+                    detail TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS events_scope ON events(project,chat,id);
+                CREATE TRIGGER IF NOT EXISTS chat_created AFTER INSERT ON chats BEGIN
+                    INSERT INTO events(project,chat,kind,record_id,new_state,detail)
+                    VALUES (NEW.project,NEW.chat,'chat_received',NEW.id,NEW.state,'User turn saved');
+                END;
+                CREATE TRIGGER IF NOT EXISTS chat_updated AFTER UPDATE ON chats BEGIN
+                    INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail)
+                    VALUES (NEW.project,NEW.chat,'chat_result',NEW.id,OLD.state,NEW.state,'Reply stored');
+                END;
+                CREATE TRIGGER IF NOT EXISTS work_created AFTER INSERT ON work BEGIN
+                    INSERT INTO events(project,chat,kind,record_id,new_state,detail)
+                    VALUES (NEW.project,NEW.chat,'work_created',NEW.id,NEW.state,NEW.detail);
+                END;
+                CREATE TRIGGER IF NOT EXISTS work_updated AFTER UPDATE ON work BEGIN
+                    INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail)
+                    VALUES (NEW.project,NEW.chat,'work_progress',NEW.id,OLD.state,NEW.state,NEW.detail);
+                END;
+
+            """)
+
+    @contextmanager
+    def db(self):
+        db = sqlite3.connect(self.filename, timeout=5)
+        db.row_factory = sqlite3.Row
+        try:
+            with db:
+                db.execute('PRAGMA foreign_keys=ON')
+                yield db
+        finally:
+            db.close()
+
+    def remember(self, project, chat, origin, body, *, lane):
+        if lane not in ('active','long_term') or not 2<=len(body.strip())<=1200:
+            raise ValueError('Invalid scoped memory')
+        with self.db() as db:
+            row=db.execute('SELECT request FROM chats WHERE project=? AND chat=? AND id=?',
+                           (project,chat,origin)).fetchone()
+            if not row or body not in row['request']:
+                raise ValueError('Owner-provided verbatim text in this conversation is required')
+            db.execute('INSERT OR IGNORE INTO memories(project,chat,lane,body,origin) VALUES (?,?,?,?,?)',
+                       (project,chat,lane,body,origin))
+
+    def recalled(self, project, chat, question, *, lane, maximum=4):
+        if lane not in ('active','long_term'):
+            raise ValueError('Unknown memory lane')
+        def useful_terms(text):
+            return set(re.findall(r'[a-z0-9_]{4,}',text.casefold()))-{
+                'what','which','remember','during','when','have','that','about','please','with','this','there'
+            }
+        query=useful_terms(question)
+        if not query:
+            return ()
+        with self.db() as db:
+            rows=tuple(db.execute(
+                'SELECT body,origin,id FROM memories WHERE project=? AND chat=? AND lane=? '
+                'ORDER BY id DESC LIMIT 500',(project,chat,lane)))
+        scored=[]
+        for row in rows:
+            matches=len(query & useful_terms(row['body']))
+            if matches:
+                scored.append((matches,row['id'],row))
+        preferred=sorted(scored,key=lambda x:(x[0],x[1]),reverse=True)
+        return tuple(r for _,_,r in preferred[:maximum])
+
+    def export_diagnostics(self, project, chat, destination, *, include_conversation=False):
+        """Explicit local export for only the current scope; never overwrite a destination."""
+        with self.db() as db:
+            db.execute('BEGIN')
+            entries=tuple(db.execute(
+                'SELECT id,time_utc,kind,record_id,old_state,new_state,detail FROM events '
+                'WHERE project=? AND chat=? ORDER BY id',(project,chat)))
+            work=tuple(db.execute(
+                'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=? ORDER BY id',
+                (project,chat)))
+            conversations=tuple(db.execute(
+                'SELECT id,request,response,state FROM chats WHERE project=? AND chat=? ORDER BY id',
+                (project,chat))) if include_conversation else ()
+        manifest={'format_version':1,'contains_conversation':include_conversation,'event_count':len(entries),
+                  'work_items':len(work),'conversation_turns':len(conversations)}
+        def json_lines(rows):
+            return ''.join(json.dumps(dict(row),ensure_ascii=False)+'\n' for row in rows)
+        destination=Path(destination)
+        with destination.open('xb') as file:
+            with ZipFile(file,'w',ZIP_DEFLATED) as archive:
+                archive.writestr('manifest.json',json.dumps(manifest,indent=2))
+                archive.writestr('events.jsonl',json_lines(entries))
+                archive.writestr('work.jsonl',json_lines(work))
+                if include_conversation:
+                    archive.writestr('conversations.jsonl',json_lines(conversations))
+        return manifest
+
+    def add_chat(self, project, chat, request):
+        with self.db() as db:
+            return db.execute(
+                "INSERT INTO chats(project,chat,request,state) VALUES (?,?,?,'answering')",
+                (project, chat, request),
+            ).lastrowid
+
+    def finish_chat(self, token, text, state='answered'):
+        with self.db() as db:
+            result = db.execute(
+                "UPDATE chats SET response=?, state=? WHERE id=? AND state='answering'",
+                (text, state, token),
+            )
+            if result.rowcount != 1:
+                raise RuntimeError('Chat turn already resolved or missing')
+
+    def history(self, project, chat, limit=12, before=None):
+        with self.db() as db:
+            condition = '' if before is None else ' AND id < ?'
+            params = (project, chat) if before is None else (project, chat, before)
+            rows = db.execute(
+                'SELECT request,response,state FROM chats WHERE project=? AND chat=?'
+                + condition + ' ORDER BY id DESC LIMIT ?', (*params, limit)
+            ).fetchall()
+            return tuple(reversed(rows))
+
+    def latest_work(self, project, chat, work_id=None, *, past_only=False):
+        with self.db() as db:
+            clause = '' if work_id is None else ' AND id=?'
+            if past_only:
+                clause += " AND state IN ('complete','failed','cancelled')"
+            args = (project, chat) if work_id is None else (project, chat, work_id)
+            return db.execute(
+                'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=?'
+                + clause + ' ORDER BY id DESC LIMIT 1', args
+            ).fetchone()
+
+    def list_work(self, project, chat, limit=100):
+        with self.db() as db:
+            return tuple(db.execute(
+                'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=? '
+                'ORDER BY id DESC LIMIT ?', (project, chat, limit)
+            ).fetchall())
+
+    def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None):
+        if not original.strip() or planned < 0:
+            raise ValueError('Work needs an exact original request and valid plan size')
+        with self.db() as db:
+            token = db.execute(
+                "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
+                "VALUES (?,?,?,'queued','Waiting to start',?,0)",
+                (project, chat, original, planned)
+            ).lastrowid
+            if document_name is not None:
+                db.execute('INSERT INTO document_work VALUES (?,?)',(token,document_name))
+            db.executemany(
+                'INSERT INTO amendments VALUES(?,?,?)',
+                ((token, index, value) for index, value in enumerate(amendments, 1))
+            )
+            return token
+
+    def document_order(self, project, chat, token):
+        with self.db() as db:
+            return db.execute(
+                'SELECT w.state,w.original,d.filename FROM work w '
+                'JOIN document_work d ON d.work_id=w.id WHERE w.project=? AND w.chat=? AND w.id=?',
+                (project,chat,token)
+            ).fetchone()
+
+    def amend_unwritten_document(self, project, chat, token, amendment):
+        if not amendment.strip():
+            raise ValueError('Add a specific amendment')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute(
+                "SELECT w.original,d.filename FROM work w JOIN document_work d on w.id=d.work_id "
+                "WHERE w.project=? AND w.chat=? AND w.id=? AND w.state IN ('queued','running','interrupted') AND w.saved=0",
+                (project,chat,token)).fetchone()
+            if row is None:
+                return None
+            db.execute('INSERT INTO amendments '
+                       'SELECT ?,COALESCE(MAX(sequence),0)+1,? FROM amendments WHERE work_id=?',
+                       (token,amendment,token))
+            db.execute('DELETE FROM work_leases WHERE work_id=?',(token,))
+            db.execute("UPDATE work SET state='queued',detail='Owner amended the original request; prior draft invalidated' WHERE id=?",
+                       (token,))
+            return row
+
+    def document_amendments(self, token):
+        with self.db() as db:
+            return tuple(row['body'] for row in db.execute(
+                'SELECT body FROM amendments WHERE work_id=? ORDER BY sequence',(token,)))
+
+    def commit_document(self, token, lease, detail, writer, *, clock=time.time):
+        """Fence an output write against an amendment or competing lease claim."""
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            admitted=db.execute(
+                "SELECT w.id FROM work w JOIN work_leases l on w.id=l.work_id "
+                "JOIN document_work d ON w.id=d.work_id "
+                "WHERE w.id=? AND w.state='running' AND w.saved=0 AND w.planned=1 "
+                "AND l.token=? AND l.expires>?",(token,lease,clock())
+            ).fetchone()
+            if admitted is None:
+                return False
+            writer()
+            db.execute("UPDATE work SET state='complete',detail=?,saved=1 WHERE id=?",(detail,token))
+            db.execute("DELETE FROM work_leases WHERE work_id=? AND token=?",(token,lease))
+            return True
+
+    def claim_work(self, token, ttl=120, *, clock=time.time):
+        """One lease holder at a time; expiry never launches a replacement."""
+        lease = uuid4().hex
+        now = clock()
+        if ttl <= 0:
+            raise ValueError('Lease must have positive duration')
+        with self.db() as db:
+            cursor = db.execute(
+                "UPDATE work SET state='running',detail='Worker claimed the queued job' "
+                "WHERE id=? AND state='queued' AND NOT EXISTS "
+                "(SELECT 1 FROM work_leases WHERE work_id=?)", (token, token)
+            )
+            if cursor.rowcount != 1:
+                return None
+            db.execute('INSERT INTO work_leases VALUES(?,?,?)',(token,lease,now+ttl))
+        return lease
+
+    def heartbeat(self, token, lease, ttl=120, *, clock=time.time):
+        if ttl <= 0:
+            raise ValueError('Lease must have positive duration')
+        now = clock()
+        with self.db() as db:
+            cursor=db.execute(
+                "UPDATE work_leases SET expires=? WHERE work_id=? AND token=? AND expires>? "
+                "AND EXISTS(SELECT 1 FROM work WHERE id=? AND state='running')",
+                (now+ttl, token, lease, now, token)
+            )
+            return cursor.rowcount == 1
+
+    def detect_expired(self, project, chat, *, clock=time.time):
+        """Put only expired local worker jobs on hold without deleting progress."""
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            stale=db.execute(
+                "SELECT w.id FROM work w JOIN work_leases l ON l.work_id=w.id "
+                "WHERE w.project=? AND w.chat=? AND w.state='running' AND l.expires<=?",
+                (project, chat, clock())
+            ).fetchall()
+            ids=tuple(row['id'] for row in stale)
+            db.executemany(
+                "UPDATE work SET state='interrupted',detail='Worker heartbeat expired. Choose Continue or Cancel.' WHERE id=?",
+                ((token,) for token in ids)
+            )
+            db.executemany('DELETE FROM work_leases WHERE work_id=?',((token,) for token in ids))
+            return ids
+
+    def resolve_interruption(self, project, chat, token, *, proceed):
+        if type(proceed) is not bool:
+            raise TypeError('An explicit Continue or Cancel choice is required')
+        new = 'queued' if proceed else 'cancelled'
+        detail = 'Owner continued the same job' if proceed else 'Owner cancelled the interrupted job'
+        with self.db() as db:
+            result=db.execute(
+                "UPDATE work SET state=?, detail=? WHERE project=? AND chat=? AND id=? AND state='interrupted'",
+                (new,detail,project,chat,token)
+            )
+            return result.rowcount == 1
+
+    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time):
+        permitted = {
+            'queued': {'running', 'cancelled'},
+            'running': {'running', 'waiting_verification', 'failed', 'cancelled'},
+            'waiting_verification': {'complete', 'failed', 'cancelled'},
+        }
+        if new not in permitted.get(expected, set()):
+            raise ValueError('Disallowed work state change')
+        if new in {'complete', 'waiting_verification'}:
+            extra = ' AND ?=planned'
+            params = (new, detail, saved, token, expected, saved, saved)
+        else:
+            extra, params = '', (new, detail, saved, token, expected, saved)
+        with self.db() as db:
+            if lease is None:
+                condition = ' AND NOT EXISTS(SELECT 1 FROM work_leases WHERE work_id=?)'
+                params += (token,)
+            else:
+                condition = ' AND EXISTS(SELECT 1 FROM work_leases WHERE work_id=? AND token=? AND expires>?)'
+                params += (token,lease,clock())
+            result = db.execute(
+                'UPDATE work SET state=?,detail=?,saved=? WHERE id=? AND state=? AND saved<=?'
+                + extra + condition, params
+            )
+            if result.rowcount != 1:
+                raise RuntimeError('Stale status or insufficient work evidence')
+            if new != 'running' and lease is not None:
+                db.execute('DELETE FROM work_leases WHERE work_id=? AND token=?',(token,lease))

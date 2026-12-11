@@ -1,0 +1,441 @@
+"""Clean desktop entry point, with the same reception interface for diagnostics."""
+import argparse
+import atexit
+import sys
+import sqlite3
+import json
+import os
+from pathlib import Path
+from queue import Empty, SimpleQueue
+from .state import State
+from .model_profiles import provisioned, inventory
+from .scheduled import LocalReminders
+from .reception import Reception, OpenVINOChat
+
+
+def work_queue_snapshot(controller):
+    store, project, chat = controller.store, controller.project, controller.chat
+    store.detect_expired(project, chat)
+    return store.list_work(project, chat)
+
+
+def open_queue(root, controller):
+    import tkinter as tk
+    from tkinter import ttk
+    window=tk.Toplevel(root)
+    window.title('Work Queue')
+    window.geometry('760x370')
+    fields=('Job','State','Files','Last recorded event')
+    table=ttk.Treeview(window,columns=fields,show='headings',selectmode='browse')
+    table.pack(fill='both',expand=True)
+    for name,width in zip(fields,(60,140,80,410)):
+        table.heading(name,text=name)
+        table.column(name,width=width,stretch=name=='Last recorded event')
+    feedback=tk.StringVar(window,value='')
+    footer=ttk.Frame(window)
+    footer.pack(fill='x')
+    hint=ttk.Label(footer,textvariable=feedback)
+    hint.pack(side='left',fill='x',expand=True)
+
+    def selected():
+        values=table.selection()
+        return int(values[0]) if values else None
+
+    def configure_actions(*_):
+        ident=selected()
+        record=controller.store.latest_work(controller.project,controller.chat,ident) if ident else None
+        readiness='normal' if record and record['state']=='interrupted' else 'disabled'
+        resume=(readiness=='normal' and controller.work is not None
+                and controller.work.can_continue(ident))
+        start.configure(state='normal' if resume else 'disabled')
+        cancel.configure(state=readiness)
+
+    def refresh(*_):
+        keep=selected()
+        old=set(table.get_children())
+        for row in work_queue_snapshot(controller):
+            key=str(row['id'])
+            values=tuple(row[k] for k in ('id','state'))+(
+                f"{row['saved']}/{row['planned']}" if row['planned'] else 'Not planned',row['detail']
+            )
+            if key in old:
+                table.item(key,values=values)
+                old.remove(key)
+            else:
+                table.insert('','end',iid=key,values=values)
+        if old:
+            table.delete(*old)
+        current=table.get_children()
+        for i,key in enumerate(sorted(current,key=int,reverse=True)):
+            table.move(key,'',i)
+        if keep is not None and str(keep) in current:
+            table.selection_set(str(keep))
+        configure_actions()
+
+    def choice(proceed):
+        ident=selected()
+        if ident is None:
+            return
+        if proceed:
+            changed=controller.work is not None and controller.work.continue_job(ident)
+        else:
+            changed=controller.store.resolve_interruption(controller.project,controller.chat,ident,proceed=False)
+        feedback.set(('The same job is queued to continue.' if proceed else 'Interrupted job cancelled.')
+                     if changed else 'The job changed state or has no configured worker to continue it.')
+        refresh()
+
+    start=ttk.Button(footer,text='Continue',command=lambda:choice(True),state='disabled')
+    start.pack(side='right')
+    cancel=ttk.Button(footer,text='Cancel',command=lambda:choice(False),state='disabled')
+    cancel.pack(side='right')
+    ttk.Button(footer,text='Refresh',command=refresh).pack(side='right')
+    table.bind('<<TreeviewSelect>>',configure_actions)
+    refresh()
+
+
+def launch(controller, settings_root=None, gui_smoke=False):
+    import tkinter as tk
+    from .ui.chat_interface import create_chat, dragon_mark
+    root = tk.Tk()
+    root.title('Cobble')
+    root.geometry('820x570')
+    menu=tk.Menu(root)
+    menu.add_command(label='Work Queue',command=lambda:open_queue(root,controller))
+
+    def save_diagnostics():
+        from tkinter import filedialog, messagebox
+        option = messagebox.askyesnocancel(
+            'Export diagnostics','Include private conversation text? Choose No for job and event records only.',
+            parent=root
+        )
+        if option is None:
+            return
+        where=filedialog.asksaveasfilename(
+            parent=root,defaultextension='.zip',filetypes=[('Diagnostic archive','*.zip')])
+        if not where:
+            return
+        try:
+            controller.store.export_diagnostics(controller.project,controller.chat,where,
+                                                include_conversation=option)
+        except OSError as error:
+            messagebox.showerror('Diagnostics not saved',str(error),parent=root)
+        else:
+            messagebox.showinfo('Diagnostics saved','Saved a local archive. Nothing was uploaded.',parent=root)
+
+    if settings_root is not None:
+        settings=tk.Menu(menu,tearoff=False)
+        def select_setting(key,folder=False):
+            from tkinter import filedialog,messagebox
+            from .workspace_settings import save_selected
+            item=(filedialog.askdirectory(parent=root,mustexist=True,title='Choose workspace folder') if folder
+                  else filedialog.askopenfilename(parent=root,title='Choose the compiler executable you trust'))
+            if not item:
+                return
+            try:
+                save_selected(settings_root,key,item)
+            except (OSError,ValueError) as error:
+                messagebox.showerror('Setting not saved',str(error),parent=root)
+            else:
+                messagebox.showinfo('Setting saved','Close and reopen Cobble to apply this selection.',parent=root)
+        settings.add_command(label='Choose workspace…',command=lambda:select_setting('workspace',True))
+        settings.add_command(label='Choose compiler…',command=lambda:select_setting('compiler'))
+        if sys.platform!='win32':
+            settings.add_command(label='Choose Windows cross-compiler…',command=lambda:select_setting('windows_cross_compiler'))
+        menu.add_cascade(label='Project Settings',menu=settings)
+
+    menu.add_command(label='Export Diagnostics',command=save_diagnostics)
+    root.configure(menu=menu)
+    mark = dragon_mark(root)
+    mark.pack(anchor='nw')
+    replies = SimpleQueue()
+
+    def start(question):
+        if not question.strip():
+            return
+        view.append_message('You', question)
+        controller.submit(question).add_done_callback(replies.put)
+
+    def receive():
+        try:
+            while True:
+                future = replies.get_nowait()
+                try:
+                    reply = future.result()
+                except Exception:
+                    reply = 'I could not save or load that reply. Check the local state directory.'
+                view.append_message('Receptionist', reply)
+        except Empty:
+            pass
+        root.after(35, receive)
+
+    view = create_chat(root, start)
+    view.pack(fill='both', expand=True)
+    for frame in controller.store.history(controller.project,controller.chat):
+        view.append_message('You', frame['request'])
+        if frame['response']:
+            view.append_message('Receptionist',frame['response'])
+    root.after(35, receive)
+    from concurrent.futures import ThreadPoolExecutor
+    checks=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-monitor')
+    pending=None
+
+    def inspect_monitors():
+        return ((controller.reminders.dispatch() if controller.reminders is not None else ())+
+                (controller.file_watch.check() if controller.file_watch is not None else ()))
+
+    def monitor():
+        nonlocal pending
+        if pending is not None and pending.done():
+            try:
+                for message in pending.result():
+                    view.append_message('Receptionist',message)
+            except Exception:
+                view.append_message('Receptionist','Local scheduled checks could not finish. The next poll will retry.')
+            pending=None
+        if pending is None:
+            pending=checks.submit(inspect_monitors)
+        root.after(1500,monitor)
+
+    root.after(1000,monitor)
+    receipt={}
+    if gui_smoke:
+        def iterate(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from iterate(child)
+        def start_probe():
+            try:
+                entry=next(w for w in iterate(view) if isinstance(w,tk.Entry))
+                entry.focus_force()
+                entry.insert(0,'Is the installer ready?')
+                entry.event_generate('<Return>')
+                root.after(150,finish_probe)
+            except Exception as error:
+                receipt['probe_error']=str(error)
+                root.destroy()
+        def finish_probe():
+            elements=tuple(iterate(view))
+            text=next((w.get('1.0','end') for w in elements if isinstance(w,tk.Text)),'')
+            canvases=tuple(w for w in elements if isinstance(w,tk.Canvas))
+            receipt.update(gui_event_dispatched=('No verified installer is recorded for this project.' in text),
+                           transcript_readonly=any(w['state']==tk.DISABLED for w in elements if isinstance(w,tk.Text)),
+                           lattice_canvases=len(canvases),actual_window_size=[root.winfo_width(),root.winfo_height()],
+                           no_work_queued=not bool(controller.store.list_work(controller.project,controller.chat)),
+                           platform=sys.platform)
+            root.destroy()
+        root.after(150,start_probe)
+    try:
+        root.mainloop()
+    finally:
+        checks.shutdown(wait=False,cancel_futures=True)
+    return receipt
+
+
+def default_state_root(platform=None, env=None):
+    platform = sys.platform if platform is None else platform
+    env = os.environ if env is None else env
+    candidate = env.get('LOCALAPPDATA' if platform == 'win32' else 'XDG_STATE_HOME')
+    home = Path.home()
+    root = Path(candidate).expanduser() if candidate else (
+        home/'AppData'/'Local' if platform == 'win32' else home/'.local'/'state')
+    if not root.is_absolute():
+        raise ValueError('The per-user Cobble state root must be absolute')
+    return root/'CobbleNext'
+
+
+def apply_startup_resources(platform, *, attach=None, at_exit=None):
+    """Associate the application before starting inference, workers, or the UI."""
+    if platform!='win32':
+        return None
+    if attach is None:
+        from .windows_resources import cap_current_windows_process
+        attach=cap_current_windows_process
+    keeper=attach()
+    (at_exit or atexit.register)(keeper.close)
+    return keeper
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='cobble')
+    parser.add_argument('--state', type=Path)
+    parser.add_argument('--model-dir', type=Path)
+    parser.add_argument('--project', default='local-project')
+    parser.add_argument('--chat', default='main')
+    parser.add_argument('--workspace', type=Path, help='Explicit project folder for new text documents')
+    parser.add_argument('--work-model-dir', type=Path)
+    parser.add_argument('--compiler',type=Path)
+    parser.add_argument('--windows-cross-compiler',type=Path)
+    parser.add_argument('--ask', action='append', help='Ask via the same receptionist without opening a window')
+    parser.add_argument('--export-diagnostics',type=Path)
+    parser.add_argument('--include-conversation',action='store_true')
+    parser.add_argument('--list-models',action='store_true')
+    parser.add_argument('--index-document')
+    parser.add_argument('--search-documents')
+    parser.add_argument('--image-file')
+    parser.add_argument('--image-question',default='What is shown in this image?')
+    parser.add_argument('--vision-model-dir',type=Path)
+    parser.add_argument('--render-video-manifest')
+    parser.add_argument('--video-name',default='Cobble-video.mp4')
+    parser.add_argument('--video-audio')
+    parser.add_argument('--narrate-script')
+    parser.add_argument('--narration-name',default='Cobble-narration.wav')
+    parser.add_argument('--dispatch-due',action='store_true')
+    parser.add_argument('--show-workspace-settings',action='store_true')
+    parser.add_argument('--disposable-usage',action='store_true')
+    parser.add_argument('--import-legacy-chat',type=Path)
+    parser.add_argument('--legacy-project')
+    parser.add_argument('--legacy-chat')
+    parser.add_argument('--check-windows-resource-policy',action='store_true',
+                        help='Apply and query the aggregate Windows cap for this diagnostic process')
+    parser.add_argument('--gui-smoke',action='store_true',help='Open the native window once in a fresh test state')
+    args = parser.parse_args(argv)
+    if args.check_windows_resource_policy:
+        from .windows_resources import cap_current_windows_process
+        try:
+            job=cap_current_windows_process()
+        except OSError as error:
+            print(json.dumps({'native_windows_policy_verified':False,'reason':str(error)}))
+            return 1
+        try:
+            print(json.dumps({'native_windows_policy_verified':True,'limits':job.snapshot()}))
+            return 0
+        finally:
+            job.close()
+    if args.gui_smoke and (args.state is None or args.state.exists()):
+        parser.error('GUI smoke requires an explicitly named fresh test SQLite path')
+    filename = args.state if args.state is not None else default_state_root()/'state.sqlite'
+    from .workspace_settings import effective
+    try:
+        selected=effective(filename.parent,workspace=args.workspace,compiler=args.compiler,
+                           windows_cross_compiler=args.windows_cross_compiler)
+    except (OSError,ValueError) as error:
+        parser.error(f'Cobble workspace settings could not be loaded: {error}')
+    args.workspace,args.compiler,args.windows_cross_compiler=(
+        selected[key] for key in ('workspace','compiler','windows_cross_compiler'))
+    if args.show_workspace_settings:
+        print(json.dumps({key:str(value) if value is not None else None for key,value in selected.items()}))
+        return 0
+    if args.list_models:
+        print(json.dumps(inventory(filename.parent),ensure_ascii=True,indent=2),flush=True)
+        return 0
+    try:
+        process_resource_job=apply_startup_resources(sys.platform)
+    except OSError as error:
+        print('Cobble could not apply its aggregate Windows resource policy. '
+              f'Work and models were not started: {error}',file=sys.stderr)
+        return 1
+    model = args.model_dir or provisioned(filename.parent,'receptionist')
+    store = State(filename)
+    work=None
+    project=args.project
+    documents=watcher=storage=None
+    if args.workspace is not None:
+        from .work import DocumentWorker, PlainTextModel
+        folder=args.workspace.resolve(strict=True)
+        project=str(folder)
+        from .storage import DisposableStorage
+        storage=DisposableStorage(store,project,folder)
+        from .file_watch import FileWatcher
+        watcher=FileWatcher(store,project,args.chat,folder)
+        from .document_index import DocumentIndex
+        try:
+            documents=DocumentIndex(store,project,args.chat,folder)
+        except sqlite3.OperationalError:
+            if args.index_document or args.search_documents:
+                parser.error('The local SQLite runtime does not support the document index')
+        worker_model=args.work_model_dir or provisioned(filename.parent,'technical')
+        docs=software=formula=None
+        if args.compiler is not None and (sys.platform.startswith('linux') or sys.platform=='win32'):
+            from .formula_build import FormulaWorker
+            formula=FormulaWorker(store,project,args.chat,folder,str(args.compiler),args.windows_cross_compiler)
+        if worker_model is not None:
+            if formula is not None:
+                from threading import Lock
+                from .software_work import ScalarCoder, SoftwareWorker
+                admission=Lock()
+                engine=PlainTextModel(worker_model)
+                docs=DocumentWorker(store,project,args.chat,folder,engine,admission)
+                software=SoftwareWorker(store,project,args.chat,folder,ScalarCoder(engine),str(args.compiler),
+                                        admission,args.windows_cross_compiler)
+            else:
+                docs=DocumentWorker(store,project,args.chat,folder,PlainTextModel(worker_model))
+        from .software_work import WorkHub
+        from .web_report import WebReportWorker
+        from .media_work import MediaWorker
+        work=WorkHub(docs,software,formula,WebReportWorker(store,project,args.chat,folder),
+                     MediaWorker(store,project,args.chat,folder))
+    controller = Reception(store,project,args.chat,OpenVINOChat(model),work=work,documents=documents,
+                           reminders=LocalReminders(store,project,args.chat),file_watch=watcher,storage=storage)
+    try:
+        if args.disposable_usage:
+            if storage is None:
+                parser.error('Disposable folder inspection needs a selected project')
+            print(json.dumps(storage.usage(),ensure_ascii=True))
+        elif args.import_legacy_chat:
+            if not args.legacy_project or not args.legacy_chat:
+                parser.error('Specify the one historical project and conversation to copy')
+            from .legacy_import import import_chat
+            print(json.dumps(import_chat(store,args.import_legacy_chat,old_project=args.legacy_project,
+                old_chat=args.legacy_chat,new_project=project,new_chat=args.chat),ensure_ascii=True))
+        elif args.dispatch_due:
+            print(json.dumps(controller.reminders.dispatch()+(watcher.check() if watcher else ()),ensure_ascii=True),flush=True)
+        elif args.narrate_script:
+            if args.workspace is None:
+                parser.error('Narration requires an explicit project workspace')
+            from .speech_local import narrate
+            print(json.dumps(narrate(folder,args.narrate_script,args.narration_name),ensure_ascii=True))
+        elif args.render_video_manifest:
+            if args.workspace is None:
+                parser.error('A video manifest needs an explicitly selected project workspace')
+            from .video import Scene,VideoRenderer,local_file
+            manifest=local_file(folder,args.render_video_manifest,{'.json'})
+            if manifest.stat().st_size>8*1024*1024:
+                parser.error('Split very large video manifests into stages')
+            values=json.loads(manifest.read_bytes())
+            scenes=tuple(Scene(**row) for row in values)
+            result=VideoRenderer(folder).render(scenes,args.video_name,audio=args.video_audio)
+            print(json.dumps(result,ensure_ascii=True),flush=True)
+        elif args.image_file:
+            if args.workspace is None:
+                parser.error('Local image inspection requires an explicit project workspace')
+            vision=args.vision_model_dir or provisioned(filename.parent,'vision')
+            if vision is None:
+                parser.error('No verified local image model is configured')
+            from .vision import analyze_image
+            print(json.dumps(analyze_image(folder,args.image_file,args.image_question,vision),
+                             ensure_ascii=True),flush=True)
+        elif args.index_document or args.search_documents:
+            if documents is None:
+                parser.error('Local document access needs an explicitly chosen project workspace')
+            if args.index_document:
+                print(json.dumps(documents.index(args.index_document),ensure_ascii=True),flush=True)
+            if args.search_documents:
+                query=documents.search(args.search_documents)
+                print(json.dumps(query,ensure_ascii=True),flush=True)
+        elif args.export_diagnostics:
+            report=store.export_diagnostics(project,args.chat,args.export_diagnostics,
+                                            include_conversation=args.include_conversation)
+            print(json.dumps(report,ensure_ascii=True),flush=True)
+        elif args.ask:
+            for question in args.ask:
+                response = controller.submit(question).result()
+                print(json.dumps({'request': question, 'response': response}, ensure_ascii=True), flush=True)
+        else:
+            if args.gui_smoke:
+                try:
+                    receipt=launch(controller,settings_root=None,gui_smoke=True)
+                except Exception as error:
+                    print(json.dumps({'gui_verified':False,'reason':str(error)}))
+                    return 1
+                verified=bool(receipt.get('gui_event_dispatched') and receipt.get('transcript_readonly')
+                              and receipt.get('no_work_queued') and receipt.get('lattice_canvases',0)>=3)
+                print(json.dumps({'gui_verified':verified,'receipt':receipt}))
+                return 0 if verified else 1
+            launch(controller,settings_root=filename.parent)
+    finally:
+        controller.close()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

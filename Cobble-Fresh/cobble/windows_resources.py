@@ -1,0 +1,126 @@
+"""Native Windows aggregate resource policy; never infer enforcement on Linux."""
+from dataclasses import dataclass
+import ctypes as c
+import sys
+
+CPU_INFO=15
+EXTENDED_INFO=9
+CPU_ENABLE=0x1
+CPU_HARD_CAP=0x4
+JOB_COMMIT_LIMIT=0x200
+DWORD=c.c_uint32
+BOOL=c.c_int32
+LARGE=c.c_int64
+SIZE=c.c_size_t
+UPTR=c.c_size_t
+HANDLE=c.c_void_p
+
+
+class CpuRate(c.Structure):
+    _fields_=[('control_flags',DWORD),('cpu_rate',DWORD)]
+
+
+class BasicLimits(c.Structure):
+    _fields_=[('process_time',LARGE),('job_time',LARGE),('flags',DWORD),
+              ('minimum_working_set',SIZE),('maximum_working_set',SIZE),('active_process_limit',DWORD),
+              ('affinity',UPTR),('priority',DWORD),('scheduling_class',DWORD)]
+
+
+class IoCounters(c.Structure):
+    _fields_=[(name,c.c_uint64) for name in (
+        'read_operations','write_operations','other_operations','read_bytes','write_bytes','other_bytes')]
+
+
+class ExtendedLimits(c.Structure):
+    _fields_=[('basic',BasicLimits),('io',IoCounters),('process_commit_limit',SIZE),
+              ('job_commit_limit',SIZE),('peak_process_commit',SIZE),('peak_job_commit',SIZE)]
+
+
+@dataclass(frozen=True)
+class ResourcePolicy:
+    cpu_percent:int=40
+    commit_percent:int=90
+
+    def limits(self, installed_bytes):
+        if (type(self.cpu_percent) is not int or type(self.commit_percent) is not int or
+                not 1<=self.cpu_percent<=100 or not 1<=self.commit_percent<=100
+                or type(installed_bytes) is not int or installed_bytes<1):
+            raise ValueError('The configured policy and installed RAM must be positive')
+        total=installed_bytes*self.commit_percent//100
+        if total<1 or total>(1<<(8*c.sizeof(SIZE)))-1:
+            raise ValueError('Commit limit is not representable by this process')
+        return self.cpu_percent*100,total
+
+
+def bind(kernel,name,args,returns):
+    fn=getattr(kernel,name)
+    fn.argtypes=args
+    fn.restype=returns
+    return fn
+
+
+class WindowsResourceJob:
+    def __init__(self,kernel,handle,cpu,commit,physical):
+        self._kernel,self._handle=kernel,handle
+        self.cpu_rate,self.commit_bytes,self.installed_bytes=cpu,commit,physical
+
+    def snapshot(self):
+        if not self._handle:
+            raise RuntimeError('Resource handle is closed')
+        query=bind(self._kernel,'QueryInformationJobObject',
+                   [HANDLE,DWORD,c.c_void_p,DWORD,c.POINTER(DWORD)],BOOL)
+        cpu,limits=CpuRate(),ExtendedLimits()
+        for index,item in ((CPU_INFO,cpu),(EXTENDED_INFO,limits)):
+            if not query(self._handle,index,c.byref(item),c.sizeof(item),None):
+                raise c.WinError(c.get_last_error())
+        return {'cpu_percent':cpu.cpu_rate/100,'cpu_hard_cap':bool(cpu.control_flags&CPU_HARD_CAP),
+                'job_commit_bytes':int(limits.job_commit_limit),'installed_physical_bytes':self.installed_bytes,
+                'job_commit_cap':bool(limits.basic.flags&JOB_COMMIT_LIMIT),
+                'peak_job_commit_bytes':int(limits.peak_job_commit)}
+
+    def close(self):
+        if self._handle:
+            bind(self._kernel,'CloseHandle',[HANDLE],BOOL)(self._handle)
+            self._handle=None
+
+
+def cap_current_windows_process(policy=ResourcePolicy()):
+    if sys.platform!='win32':
+        raise OSError('Native Windows Job Objects cannot be verified on this platform')
+    kernel=c.WinDLL('kernel32',use_last_error=True)
+    installed=bind(kernel,'GetPhysicallyInstalledSystemMemory',[c.POINTER(c.c_uint64)],BOOL)
+    kib=c.c_uint64()
+    if not installed(c.byref(kib)) or not kib.value:
+        raise OSError('Windows could not determine installed physical RAM')
+    physical=kib.value*1024
+    cpu,commit=policy.limits(physical)
+    create=bind(kernel,'CreateJobObjectW',[c.c_void_p,c.c_wchar_p],HANDLE)
+    handle=create(None,None)
+    if not handle:
+        raise c.WinError(c.get_last_error())
+    job=WindowsResourceJob(kernel,handle,cpu,commit,physical)
+    try:
+        set_info=bind(kernel,'SetInformationJobObject',[HANDLE,DWORD,c.c_void_p,DWORD],BOOL)
+        cpu_limit=CpuRate(CPU_ENABLE|CPU_HARD_CAP,cpu)
+        ext=ExtendedLimits()
+        ext.basic.flags=JOB_COMMIT_LIMIT
+        ext.job_commit_limit=commit
+        for cls,info in ((CPU_INFO,cpu_limit),(EXTENDED_INFO,ext)):
+            if not set_info(handle,cls,c.byref(info),c.sizeof(info)):
+                raise c.WinError(c.get_last_error())
+        settings=job.snapshot()
+        if (not settings['cpu_hard_cap'] or not settings['job_commit_cap']
+                or settings['cpu_percent']!=policy.cpu_percent or settings['job_commit_bytes']!=commit):
+            raise OSError('Windows did not retain the complete aggregate cap')
+        current=bind(kernel,'GetCurrentProcess',[],HANDLE)()
+        assign=bind(kernel,'AssignProcessToJobObject',[HANDLE,HANDLE],BOOL)
+        if not assign(handle,current):
+            raise c.WinError(c.get_last_error())
+        in_job=bind(kernel,'IsProcessInJob',[HANDLE,HANDLE,c.POINTER(BOOL)],BOOL)
+        member=BOOL()
+        if not in_job(current,handle,c.byref(member)) or not member.value:
+            raise OSError('Windows did not confirm membership in the capped job')
+        return job
+    except BaseException:
+        job.close()
+        raise

@@ -1,0 +1,100 @@
+"""Chat-to-background production for an owner-selected local audiovisual plan."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import re
+from threading import Event,Thread
+
+from .speech_local import narrate
+from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,local_file
+
+REQUEST=re.compile(r'(?i)(?:please )?(?:produce|build|make|render) (?:a )?narrated video from '
+                   r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
+
+
+def audiovisual_plan(root,name):
+    source=local_file(root,name,{'.json'})
+    with source.open('rb') as f:
+        raw=f.read(1024*1024+1)
+    if len(raw)>1024*1024:
+        raise ValueError('Split very large storyboard metadata into independent phases')
+    plan=json.loads(raw)
+    if type(plan) is not dict or set(plan)!={'script','narration','video','scenes'}:
+        raise ValueError('A plan names an approved script, narration path, video path, and scenes')
+    names=(plan['narration'],plan['video'])
+    suffixes=('.wav','.mp4')
+    for filename,suffix in zip(names,suffixes):
+        if not isinstance(filename,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}',filename) or not filename.lower().endswith(suffix):
+            raise ValueError('Audio and video outputs must be simple new filenames in this project')
+        dest=root/filename
+        if dest.exists() or dest.is_symlink():
+            raise ValueError(f'An existing output will not be overwritten: {filename}')
+    local_file(root,plan['script'],{'.txt','.md'})
+    if type(plan['scenes']) is not list or not plan['scenes']:
+        raise ValueError('A production plan requires local scenes')
+    scenes=[]
+    for row in plan['scenes']:
+        if type(row) is not dict or set(row)!={'image','seconds'}:
+            raise ValueError('Each scene needs an approved image and duration')
+        local_file(root,row['image'],EXTENSIONS)
+        scenes.append(Scene(**row))
+    duration=sum(allocate_frames(scenes))/24
+    return plan['script'],*names,tuple(scenes),duration
+
+
+class MediaWorker:
+    def __init__(self,store,project,chat,root):
+        self.store,self.project,self.chat,self.root=store,project,chat,Path(root).resolve(strict=True)
+        self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-media')
+
+    def enqueue(self,request):
+        match=REQUEST.fullmatch(request.strip())
+        if not match:
+            return None
+        try:
+            plan=audiovisual_plan(self.root,match[1])
+        except (OSError,ValueError,TypeError) as error:
+            return f'I did not queue a production job: {error}.'
+        token=self.store.register_work(self.project,self.chat,request,2)
+        self.pool.submit(self.build,token,plan)
+        return f'Job #{token} will build the local narration and video. Nothing will be uploaded.'
+
+    def build(self,token,plan):
+        lease=self.store.claim_work(token)
+        if not lease:
+            return
+        stopped=Event()
+        def renew():
+            while not stopped.wait(20):
+                if not self.store.heartbeat(token,lease):
+                    return
+        renewal=Thread(target=renew,daemon=True)
+        renewal.start()
+        script,voice_name,video_name,scenes,duration=plan
+        saved=0
+        try:
+            speech=narrate(self.root,script,voice_name)
+            saved=1
+            self.store.progress(token,'running','running',
+                                f'Verified local narration of {speech["actual_seconds"]:.3f} seconds.',saved,lease=lease)
+            if speech['actual_seconds']>duration+0.001:
+                raise ValueError('Storyboard ends before narration; the verified WAV was kept and video was not cut short')
+            if not self.store.heartbeat(token,lease):
+                return
+            video=VideoRenderer(self.root).render(scenes,video_name,audio=voice_name)
+            saved=2
+            message=(f'Local narrated video saved and checked: {video["verified_seconds"]:.3f} seconds, '
+                     f'{video["scene_count"]} scene(s), audio present. Nothing was uploaded.')
+            self.store.progress(token,'running','waiting_verification',message,saved,lease=lease)
+            self.store.progress(token,'waiting_verification','complete',message,saved)
+        except Exception as error:
+            try:
+                self.store.progress(token,'running','failed',str(error)[:260],saved,lease=lease)
+            except RuntimeError:
+                pass
+        finally:
+            stopped.set()
+            renewal.join(1)
+
+    def close(self):
+        self.pool.shutdown(wait=False)
