@@ -72,7 +72,7 @@ class WindowsResourceJob:
         cpu,limits=CpuRate(),ExtendedLimits()
         for index,item in ((CPU_INFO,cpu),(EXTENDED_INFO,limits)):
             if not query(self._handle,index,c.byref(item),c.sizeof(item),None):
-                raise c.WinError(c.get_last_error())
+                raise OSError(f'QueryInformationJobObject({index}) failed: {c.WinError(c.get_last_error())}')
         return {'cpu_percent':cpu.cpu_rate/100,'cpu_hard_cap':bool(cpu.control_flags&CPU_HARD_CAP),
                 'job_commit_bytes':int(limits.job_commit_limit),'installed_physical_bytes':self.installed_bytes,
                 'job_commit_cap':bool(limits.basic.flags&JOB_COMMIT_LIMIT),
@@ -91,13 +91,13 @@ def cap_current_windows_process(policy=ResourcePolicy()):
     installed=bind(kernel,'GetPhysicallyInstalledSystemMemory',[c.POINTER(c.c_uint64)],BOOL)
     kib=c.c_uint64()
     if not installed(c.byref(kib)) or not kib.value:
-        raise OSError('Windows could not determine installed physical RAM')
+        raise OSError(f'GetPhysicallyInstalledSystemMemory failed: {c.get_last_error()}')
     physical=kib.value*1024
     cpu,commit=policy.limits(physical)
     create=bind(kernel,'CreateJobObjectW',[c.c_void_p,c.c_wchar_p],HANDLE)
     handle=create(None,None)
     if not handle:
-        raise c.WinError(c.get_last_error())
+        raise OSError(f'CreateJobObjectW failed: {c.WinError(c.get_last_error())}')
     job=WindowsResourceJob(kernel,handle,cpu,commit,physical)
     try:
         set_info=bind(kernel,'SetInformationJobObject',[HANDLE,DWORD,c.c_void_p,DWORD],BOOL)
@@ -107,7 +107,7 @@ def cap_current_windows_process(policy=ResourcePolicy()):
         ext.job_commit_limit=commit
         for cls,info in ((CPU_INFO,cpu_limit),(EXTENDED_INFO,ext)):
             if not set_info(handle,cls,c.byref(info),c.sizeof(info)):
-                raise c.WinError(c.get_last_error())
+                raise OSError(f'SetInformationJobObject({cls}) failed: {c.WinError(c.get_last_error())}')
         settings=job.snapshot()
         if (not settings['cpu_hard_cap'] or not settings['job_commit_cap']
                 or settings['cpu_percent']!=policy.cpu_percent or settings['job_commit_bytes']!=commit):
@@ -115,7 +115,7 @@ def cap_current_windows_process(policy=ResourcePolicy()):
         current=bind(kernel,'GetCurrentProcess',[],HANDLE)()
         assign=bind(kernel,'AssignProcessToJobObject',[HANDLE,HANDLE],BOOL)
         if not assign(handle,current):
-            raise c.WinError(c.get_last_error())
+            raise OSError(f'AssignProcessToJobObject failed: {c.WinError(c.get_last_error())}')
         in_job=bind(kernel,'IsProcessInJob',[HANDLE,HANDLE,c.POINTER(BOOL)],BOOL)
         member=BOOL()
         if not in_job(current,handle,c.byref(member)) or not member.value:

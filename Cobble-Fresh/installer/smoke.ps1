@@ -18,7 +18,7 @@ function Invoke-Probe {
  param([string]$Tag,[string[]]$Tail)
  $log = Join-Path $probe ($Tag + '.stderr')
  $text = & $py -I $app @Tail 2>$log
- if ($LASTEXITCODE -ne 0) { throw "$Tag failed. Logs: $probe" }
+ if ($LASTEXITCODE -ne 0) { Write-Host ($text | Out-String); if (Test-Path $log) { Get-Content -LiteralPath $log | Write-Host }; throw "$Tag failed. Logs: $probe" }
  return ($text | Out-String | ConvertFrom-Json)
 }
 $modules = & $py -I -c 'import sys,sqlite3,tkinter,openvino_genai; print(sys.version.split()[0]); print(tkinter.TkVersion)'

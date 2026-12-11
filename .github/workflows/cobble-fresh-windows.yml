@@ -50,6 +50,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Bundled runtime imports failed' }
           & $runtimePy -I -m pip freeze | Set-Content (Join-Path $out 'dependency-versions.txt')
           Copy-Item -LiteralPath installer/provision_model.py,installer/Launch-Cobble.cmd -Destination (Join-Path $out 'payload')
+      - name: Diagnose Windows resource policy before packaging
+        run: |
+          $payload = Join-Path $PWD 'out\payload'
+          & (Join-Path $payload 'python\python.exe') -I (Join-Path $payload 'Cobble.pyz') --check-windows-resource-policy
+          if ($LASTEXITCODE -ne 0) { throw 'Native resource policy preflight failed' }
       - name: Compile the fresh user-level installer
         run: |
           $ErrorActionPreference = 'Stop'
