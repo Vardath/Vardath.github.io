@@ -104,14 +104,18 @@ jobs:
           & (Join-Path $PWD 'installer\smoke.ps1') -Payload $fresh -Model (Join-Path $data 'models\receptionist') -Receipt (Join-Path $PWD 'out\windows-install-receipt.json')
           if (-not (Test-Path 'out\windows-install-receipt.json')) { throw 'No native installation receipt' }
 
-          $workspace = Join-Path $fresh 'native-build-fixture'
-          New-Item -ItemType Directory -Path $workspace | Out-Null
-          '{"name":"native_probe","inputs":[{"name":"count","min":0,"max":12},{"name":"cost","min":1,"max":10}],"formula":"count * cost + 3","examples":[{"args":[2,5],"expected":13}]}' | Set-Content (Join-Path $workspace 'probe.json') -Encoding ascii
           $state = Join-Path $data 'installer-check.sqlite'
           $compiler = Join-Path $fresh 'toolchain\zig.exe'
+          $workspace = Join-Path $fresh 'workspace'
+          $config = & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --installed-root $fresh --show-workspace-settings
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve creative workspace and compiler from the installed defaults' }
+          $config = $config | ConvertFrom-Json
+          if ($config.compiler -ne $compiler -or $config.workspace -ne $workspace) { throw 'The installed launcher did not select its bundled compiler and workspace' }
+          if (-not (Test-Path $workspace -PathType Container)) { throw 'The installed launcher did not prepare its workspace' }
+          '{"name":"native_probe","inputs":[{"name":"count","min":0,"max":12},{"name":"cost","min":1,"max":10}],"formula":"count * cost + 3","examples":[{"args":[2,5],"expected":13}]}' | Set-Content (Join-Path $workspace 'probe.json') -Encoding ascii
           $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $fresh 'zig-verify-global-cache'
           $env:ZIG_LOCAL_CACHE_DIR = Join-Path $fresh 'zig-verify-local-cache'
-          & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --workspace $workspace --compiler $compiler --ask 'Build a Windows formula executable from probe.json.'
+          & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --installed-root $fresh --ask 'Build a Windows formula executable from probe.json.'
           if ($LASTEXITCODE -ne 0) { throw 'Packaged Cobble failed to accept a native build request' }
           $probe = Join-Path $workspace 'native_probe\native_probe.exe'
           if (-not (Test-Path $probe -PathType Leaf)) {
@@ -119,7 +123,7 @@ jobs:
             throw 'Cobble did not deliver a Windows executable; see its recorded build evidence above'
           }
           if ((& $probe 7 5 | Out-String).Trim() -ne '38' -or $LASTEXITCODE -ne 0) { throw 'The saved Windows executable did not produce the expected output' }
-          $native = @{app_built_and_reopened_windows_executable=$true;test_output=38}
+          $native = @{app_built_and_reopened_windows_executable=$true;used_out_of_box_compiler_and_workspace=$true;test_output=38}
           $native | ConvertTo-Json | Set-Content 'out\native-build-receipt.json'
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer

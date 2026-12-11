@@ -19,3 +19,26 @@ class WorkspaceSettings(unittest.TestCase):
                 save_selected(home,'compiler',chosen)
             save_selected(home,'workspace',None)
             self.assertIsNone(effective(home)['workspace'])
+
+    def test_fresh_installer_selects_its_workspace_and_compiler_without_overriding_the_owner(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            install=root/'fresh'
+            install.mkdir()
+            for name in ('Cobble.pyz','Launch-Cobble.cmd'):
+                (install/name).touch()
+            tool=install/'toolchain'/'zig.exe'
+            tool.parent.mkdir()
+            tool.touch()
+            preferences=install/'data'
+            default=effective(preferences,installed_root=install)
+            self.assertEqual(default['compiler'],tool)
+            self.assertEqual(default['workspace'],install/'workspace')
+            self.assertTrue(default['workspace'].is_dir())
+            existing=root/'existing-project'
+            existing.mkdir()
+            save_selected(preferences,'workspace',existing)
+            self.assertEqual(effective(preferences,installed_root=install)['workspace'],existing)
+            renamed=root/'other-folder'
+            renamed.mkdir()
+            self.assertEqual(effective(preferences,workspace=renamed,installed_root=install)['workspace'],renamed)

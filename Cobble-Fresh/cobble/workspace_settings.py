@@ -50,8 +50,23 @@ def save_selected(root,field,selected):
     return current
 
 
-def effective(root,*,workspace=None,compiler=None,windows_cross_compiler=None,ffmpeg=None,ffprobe=None):
+def effective(root,*,workspace=None,compiler=None,windows_cross_compiler=None,ffmpeg=None,ffprobe=None,
+              installed_root=None):
     saved=read_settings(root)
-    return {k:(given if given is not None else Path(saved[k]) if k in saved else None)
+    defaults={}
+    if installed_root is not None:
+        install=Path(installed_root).resolve(strict=True)
+        if not (install/'Cobble.pyz').is_file() or not (install/'Launch-Cobble.cmd').is_file():
+            raise ValueError('Fresh-install defaults must come from a Cobble installation')
+        if workspace is None and 'workspace' not in saved:
+            fresh=install/'workspace'
+            if fresh.is_symlink() or (fresh.exists() and not fresh.is_dir()):
+                raise ValueError('The fresh Cobble workspace must be a directory in the installation')
+            fresh.mkdir(exist_ok=True)
+            defaults['workspace']=fresh
+        built_in=install/'toolchain'/'zig.exe'
+        if built_in.is_file() and not built_in.is_symlink() and not built_in.parent.is_symlink():
+            defaults['compiler']=built_in
+    return {k:(given if given is not None else Path(saved[k]) if k in saved else defaults.get(k))
             for k,given in (('workspace',workspace),('compiler',compiler),
                             ('windows_cross_compiler',windows_cross_compiler),('ffmpeg',ffmpeg),('ffprobe',ffprobe))}

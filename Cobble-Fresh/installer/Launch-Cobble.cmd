@@ -12,7 +12,7 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-"%ROOT%python\python.exe" -I "%ROOT%Cobble.pyz" --state "%DATA%\state.sqlite"
+"%ROOT%python\python.exe" -I "%ROOT%Cobble.pyz" --state "%DATA%\state.sqlite" --installed-root "%ROOT%."
 if errorlevel 1 (
  echo Cobble did not start. The error above identifies the failed check.
  pause

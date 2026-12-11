@@ -327,6 +327,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog='cobble')
     parser.add_argument('--state', type=Path)
     parser.add_argument('--model-dir', type=Path)
+    parser.add_argument('--installed-root',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--project', default='local-project')
     parser.add_argument('--chat', default='main')
     parser.add_argument('--workspace', type=Path, help='Explicit project folder for new text documents')
@@ -377,7 +378,8 @@ def main(argv=None):
     from .workspace_settings import effective
     try:
         selected=effective(filename.parent,workspace=args.workspace,compiler=args.compiler,
-                           windows_cross_compiler=args.windows_cross_compiler,ffmpeg=args.ffmpeg,ffprobe=args.ffprobe)
+                           windows_cross_compiler=args.windows_cross_compiler,ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,
+                           installed_root=args.installed_root)
     except (OSError,ValueError) as error:
         parser.error(f'Cobble workspace settings could not be loaded: {error}')
     args.workspace,args.compiler,args.windows_cross_compiler=(
