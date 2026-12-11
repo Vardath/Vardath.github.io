@@ -49,6 +49,10 @@ for modules,tests in GROUPS:
     filenames=frozenset('test_'+name+'.py' for name in tests)
     for module in modules:MAPPING[ROOT+'deepthort_local/'+module+'.py']=filenames
 MAPPING[ROOT+'deepthort_local/project_queue_dialog.py']=frozenset({'test_project_queue.py','test_interface_acceptance.py','test_interactive_chat.py'})
+MAPPING[ROOT+'deepthort_local/role_library.py']=frozenset({
+    'test_role_library.py','test_sentinel_direct_review.py','test_intelligence_resident.py','test_interactive_chat.py',
+    'test_headless_client_ability.py','test_creative_core_v34.py','test_sentinel_revision_loop.py',
+    'test_memory_governor_v21.py'})
 # Exact known intelligence modules and their consumers. A new module must
 # receive an explicit dependency mapping; unknown/shared edits still fail closed.
 INTELLIGENCE_TESTS=frozenset({
@@ -842,7 +846,7 @@ def trace_diff(base,head,path):
         return trace_signature(read(base),key)==trace_signature(read(head),key)
     except (OSError,ValueError,SyntaxError,subprocess.SubprocessError):return False
 
-DIRECT_CHAT_TESTS=frozenset({'test_chat_agent.py','test_delegation_v39.py','test_team_delegation_v40.py',
+DIRECT_CHAT_TESTS=frozenset({'test_chat_tab_visibility.py','test_chat_close_stop_v18.py','test_chat_agent.py','test_delegation_v39.py','test_team_delegation_v40.py',
     'test_intelligence_resident.py','test_document_build_chat.py','test_direct_chat_work.py','test_interactive_chat.py','test_semantic_work.py','test_separate_rebuild.py','test_conversation_workflow.py',
     'test_multimedia_core_probe.py','test_diagnostics_council_v52.py','test_triad_resident.py',
     'test_project_authority_v40.py','test_project_assignments_v43.py','test_source_checkpoints_v42.py',
@@ -859,7 +863,9 @@ DIRECT_CHAT_EDITS={
        '_selected_task','_command_tab_changed','_refresh_command_centre','_open_command_job',
        '_visible_active_workspace_job','_folder_question','_invoke_chat_action','_retry_conversation',
        '_conversation_error','_is_local_diagnostic_request','_route_document_work','_finish_document_work',
-       '_attachment_refresh'}},set(),set()),
+       '_attachment_refresh','_pick_conversation','_refresh_chats','_show_chat_tab','_hide_chat_tab','_hide_current_chat_tab',
+       '_chat_changed','_new_chat','_rename_chat','_chat_tab_menu','_reopen_chat','_close_chat',
+       '_navigate_recorded_chat','_open_command_job','_load_job_prompt'}},set(),set()),
     'deepthort_local/typed_project_tool.py':({}, {'publish'},set()),
     'deepthort_local/specification_guard.py':({}, {'inspect_proposal'},set()),
     'deepthort_local/agent_plan.py':({}, {'generate_model_plan'},set()),

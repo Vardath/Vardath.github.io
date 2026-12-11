@@ -70,6 +70,13 @@ def main():
                 metrics.update(runtime_counts(out))
                 return out.texts[0]
         from deepthort_local.agent_doctrine import bind_creative
+        from deepthort_local.role_library import creative_turn
+        from deepthort_local import private_trace
+        bare_generate=generate
+        def generate(text):
+            return creative_turn(bare_generate,text,prompt if preparation else data['brief'],
+                report=lambda **facts:private_trace.record(
+                    ROOT/'state','role_library_operation',trace_id=folder.name,recipient='gemma',**facts))
         if preparation:
             from deepthort_local.gemma_preparation import generate_reply
             answer=generate_reply(lambda text:generate(bind_creative(text)),data)

@@ -229,9 +229,9 @@ class LocalModelClient:
         messages=[{'role':'system','content':system}, *history,{'role':'user','content':prompt}]
         if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:
             raise ValueError('Active prompt exceeds transport envelope; use indexed planning')
-        def ask_once(packet):
+        def ask_once(packet,budget):
             body={'model':MODEL_ID,'triad_role':role,'messages':packet,
-                  'max_tokens':max_tokens,'stream':False}
+                  'max_tokens':budget,'stream':False}
             # Existing asynchronous observer owns long-term research; direct
             # governed recall prefers Active Memory. Both use shared stores
             # and remain eligible for fallback to the other available worker.
@@ -247,12 +247,12 @@ class LocalModelClient:
                 headers['X-Cobble-Trace-Id']=trace_id
                 private_trace.record(self.db.parent,'client_dispatch',trace_id=trace_id,session=session_id,
                                      sender='local_client',recipient=role,endpoint=self.base_url,
-                                     budget=max_tokens,messages=packet)
+                                     budget=budget,messages=packet)
             req=urllib.request.Request(self.base_url+'/v1/chat/completions',data=payload,method='POST',headers=headers)
             opener=local_opener() if self.timeout is None else urllib.request.build_opener(urllib.request.ProxyHandler({}))
             started=time.monotonic()
             record(self.db.parent,'model_client','request_started',session_id=session_id[:36],
-                   prompt_characters=len(packet[-1]['content']),context_characters=len(payload),max_tokens=max_tokens)
+                   prompt_characters=len(packet[-1]['content']),context_characters=len(payload),max_tokens=budget)
             try:
                 with opener.open(req,timeout=self.timeout) as response:
                     reply=json.load(response)
@@ -283,10 +283,11 @@ class LocalModelClient:
             from .triad_errors import WorkerFailure
             delays=(5,15,30)
             attempt=0
+            budget=max_tokens
             while True:
                 if cancelled():
                     raise WorkerFailure('worker_busy','Local inference cancelled before retry')
-                try:return ask_once(packet)
+                try:return ask_once(packet,budget)
                 except HTTPError as error:
                     if error.code!=500 and not (self.timeout is None and error.code==503):raise
                     try:raw=error.read(4097)
@@ -294,6 +295,18 @@ class LocalModelClient:
                     try:value=json.loads(raw) if len(raw)<=4096 else None
                     except (ValueError,TypeError):value=None
                     code=value.get('code') if isinstance(value,dict) else None
+                    if error.code==500 and code=='reasoning_budget':
+                        if role=='sentinel' and budget>=512:
+                            # The broker confirmed this read-only review ended
+                            # without a final answer. <512 disables Qwen's
+                            # thinking template; keep the exact review packet.
+                            budget=480
+                            record(self.db.parent,'model_client','sentinel_direct_review_retry',
+                                   session_id=session_id[:36],role=role,budget=budget)
+                            continue
+                        raise WorkerFailure('reasoning_budget',
+                            'Sentinel could not return a verdict in either review mode; work remains unapproved.'
+                            if role=='sentinel' else 'The model did not return a final answer.') from error
                     retryable=(error.code==500 and (code in ('worker_busy','memory_pressure')
                                or (self.timeout is None and code=='worker_exit')))
                     # A 503 with this exact classification is emitted only
@@ -315,7 +328,38 @@ class LocalModelClient:
                     attempt+=1
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
-        first=ask(messages)
+        from .role_library import FINAL, guidance, is_request, literal_math, offered, run_request
+        from .triad_profiles import runtime_path
+        enabled=max_tokens>=128 and self.timeout is None and runtime_path().is_file()
+        options=offered(prompt) if enabled else ()
+        automatic=''
+        def report(**info):
+            record(self.db.parent,'model_client','role_library_operation',role=role,session_id=session_id[:36],**info)
+            private_trace.record(self.db.parent,'role_library_operation',recipient=role,session=session_id,**info)
+        def check_cancel():
+            if cancelled():
+                from .triad_errors import WorkerFailure
+                raise WorkerFailure('worker_busy','Local library request cancelled')
+        if options and sum(len(m['content']) for m in messages)<=6200:
+            check_cancel()
+            automatic=literal_math(prompt,report=report)
+            if automatic:
+                messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=automatic)}]
+                options=()
+                enhanced=messages
+            else:
+                enhanced=[{'role':'system','content':system+guidance(options)},*messages[1:]]
+        else:
+            options=()
+            enhanced=messages
+        first=ask(enhanced)
+        if options and is_request(first[0]):
+            check_cancel()
+            evidence=run_request(first[0],options,report=report)
+            messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=evidence)}]
+            first=ask(messages)
+        if (automatic or options) and is_request(first[0]):
+            raise ValueError('Model requested another library operation instead of finishing the task')
         content=first[0]
         if continue_output:
             from .response_continuation import extend_response
