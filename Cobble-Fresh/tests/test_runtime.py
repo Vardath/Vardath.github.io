@@ -97,6 +97,31 @@ class Runtime(unittest.TestCase):
         self.model.release.set()
         self.assertIn('Indigo',slow.result(timeout=2))
 
+    def test_readiness_questions_use_real_progress_when_chat_is_busy(self):
+        slow = self.front.submit('Could indigo with silver trim work?')
+        self.assertTrue(self.model.started.wait(1))
+        prompts = ('Is the build ready or are you still testing and fixing?',
+                   'Are you still building it?', 'What is blocking the build?',
+                   'Why is this job stalled?')
+        for prompt in prompts:
+            with self.subTest(prompt=prompt):
+                reply = self.front.submit(prompt).result(timeout=1)
+                self.assertIn('Job #4 is running',reply)
+                self.assertIn('rejected a placeholder border',reply)
+        self.assertFalse(slow.done())
+        self.assertEqual(len(self.store.list_work('test','main')),1)
+        self.model.release.set()
+        self.assertIn('Indigo',slow.result(timeout=2))
+
+    def test_status_reconciles_a_disconnected_worker_before_answering(self):
+        job = self.store.register_work('test','main','Disposable build',2)
+        self.assertIsNotNone(self.store.claim_work(job,ttl=1,clock=lambda:0))
+        reply = self.front.submit(f'Is job #{job} blocked?').result(timeout=1)
+        self.assertIn('interrupted',reply)
+        self.assertIn('Continue or Cancel',reply)
+        self.assertFalse(self.model.started.is_set())
+        self.assertEqual(len(self.store.list_work('test','main')),2)
+
     def test_isolation_and_no_false_success(self):
         self.assertIn("don't have a record",self.front.submit('What is the status of job #1?').result())
         with self.assertRaises(RuntimeError):

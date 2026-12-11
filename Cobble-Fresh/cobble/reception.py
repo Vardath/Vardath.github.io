@@ -27,11 +27,16 @@ class Reception:
                for part in parts):
             return False
         label = r'(?:(?:the|my|this|current|actual) )*(?:build|rebuild|work|project|installer|job(?: #?[0-9]{1,15})?|it)'
+        phase = r"(?:(?:still|actually) )?(?:(?:working|building|testing|fixing|improving)(?: it| (?:on|and) (?:it|testing|fixing|improving))?|done|ready|finished|blocked)"
         status = (
             rf"(?:status|progress|progress report|any progress|any updates|"
             rf"what(?: is|'s) (?:the )?(?:actual )?(?:status|progress)(?: (?:of|on|for) {label})?|"
             rf"how(?: is|'s) {label} (?:actually |really )?(?:going|doing|progressing|coming along)|"
-            rf"(?:is|has|did) {label} (?:still running|running|done|ready|finished|started|finish|start)|"
+            rf"(?:is|has|did) {label} (?:still running|running|done|ready|finished|started|finish|start|blocked)|"
+            rf"is {label} (?:done|ready|finished) or (?:are you|is {label}) {phase}|"
+            rf"are you {phase}|"
+            rf"(?:what's|what is) (?:holding up|blocking) {label}|"
+            rf"why (?:is|has) {label} (?:stalled|stopped|not started|blocked)|"
             rf"are you (?:still |actually )?(?:running|working)|"
             rf"what (?:are you working on|happened to (?:the |my )?(?:build|request|job))|"
             rf"(?:check|tell me) (?:the )?(?:status|progress)(?: (?:of|on|for) {label})?|"
@@ -58,6 +63,8 @@ class Reception:
         installer = target is None and bool(re.search(r'\binstaller\b',question,re.I))
         if installer:
             return 'No verified installer is recorded for this project.'
+        if not past:
+            self.store.detect_expired(self.project, self.chat)
         record = self.store.latest_work(self.project, self.chat, target, past_only=past)
         if not record:
             if target is not None:
