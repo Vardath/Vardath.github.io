@@ -145,18 +145,24 @@ class FormulaWorker:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-formula')
 
     def enqueue(self,request,*,bundle_parent=None):
-        desktop=DESKTOP.fullmatch(request.strip())
-        match=desktop or FILE.fullmatch(request.strip())
-        if not match:
-            return None
-        windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',request.strip()))
-        path=self.root/match[1]
+        from .formula_natural import natural_formula
+        stripped=request.strip()
+        desktop=bool(DESKTOP.fullmatch(stripped))
+        match=DESKTOP.fullmatch(stripped) or FILE.fullmatch(stripped)
+        windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',stripped))
         try:
-            if not path.is_file() or path.is_symlink():
-                raise ValueError('Specification must be a real file in the selected folder')
-            with path.open('rb') as f:
-                raw=f.read(65537)
-            name,source,cases=self._inputs(raw,bool(desktop))
+            if match:
+                path=self.root/match[1]
+                if not path.is_file() or path.is_symlink():
+                    raise ValueError('Specification must be a real file in the selected folder')
+                with path.open('rb') as f:
+                    raw=f.read(65537)
+            else:
+                exact=natural_formula(stripped)
+                if exact is None:
+                    return None
+                raw,windows,desktop=exact
+            name,source,cases=self._inputs(raw,desktop)
             if windows and sys.platform!='win32' and not self.cross:
                 raise ValueError('No Windows target compiler is configured')
             if not Path(self.compiler).is_file():
@@ -167,7 +173,7 @@ class FormulaWorker:
             return f'I did not queue this build. {error}.'
         token=self.store.register_work(self.project,self.chat,request,4 if desktop else 3,
                                        formula_input=raw,bundle_parent=bundle_parent)
-        self.pool.submit(self.run,token,name,raw,source,cases,windows,bool(desktop))
+        self.pool.submit(self.run,token,name,raw,source,cases,windows,desktop)
         return Submitted(f'Job #{token} is checking the specification for {name}; ask for status while it builds.',token)
 
     def _inputs(self,raw,desktop):
@@ -186,13 +192,17 @@ class FormulaWorker:
             return None
         request=order['original'].strip()
         desktop=bool(DESKTOP.fullmatch(request))
-        if not desktop and not FILE.fullmatch(request):
-            return None
         windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',request))
-        if windows and sys.platform!='win32' and not self.cross:
-            return None
         raw=order['input_bytes']
         try:
+            if not desktop and not FILE.fullmatch(request):
+                from .formula_natural import natural_formula
+                requested=natural_formula(request)
+                if requested is None or requested[0]!=raw:
+                    return None
+                _,windows,desktop=requested
+            if windows and sys.platform!='win32' and not self.cross:
+                return None
             name,source,cases=self._inputs(raw,desktop)
         except (ValueError,OSError,UnicodeError):
             return None

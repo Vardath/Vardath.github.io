@@ -107,3 +107,30 @@ class FormulaBuild(unittest.TestCase):
         self.assertIn(('55\n'),[x.stdout for x in cases if x.arguments[0]=='--gui-smoke'])
         self.assertIn(('300\n'),[x.stdout for x in cases if x.arguments[0]=='--gui-smoke'])
         self.assertNotIn('COBBLE_',form)
+
+    @unittest.skipUnless(Path('/usr/bin/gcc').is_file(),'GCC required')
+    def test_regular_chat_calculator_request_builds_without_a_json_file(self):
+        import subprocess
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            state=root/'state.sqlite'
+            request=('Build an integer calculator named Capacity. Input hours from 0 to 20. '
+                     'Formula: hours * 6 + 1. For example 4 should return 25.')
+            response=subprocess.check_output([__import__('sys').executable,'-m','cobble','--state',str(state),
+                                                        '--workspace',str(root),'--compiler','/usr/bin/gcc','--ask',request],
+                                             text=True,timeout=20)
+            self.assertIn('Job #1',json.loads(response)['response'])
+            job=State(state).latest_work(str(root),'main',1)
+            self.assertEqual(job['state'],'complete',job['detail'])
+            self.assertEqual(subprocess.check_output([root/'capacity/capacity','5'],text=True),'31\n')
+            self.assertFalse((root/'capacity.json').exists())
+
+    def test_inline_language_caps_scope_to_an_explicit_construction(self):
+        from cobble.formula_natural import natural_formula
+        self.assertIsNone(natural_formula('Could we brainstorm a desktop calculator called Quote?'))
+        request=('Build a Windows desktop calculator called Quote. Inputs: units from 1 to 20, rate from 0 to 99. '
+                 'Formula: units * rate + 5. Check: (2, 5) gives 20.')
+        raw,windows,desktop=natural_formula(request)
+        self.assertTrue(windows and desktop)
+        with self.assertRaisesRegex(ValueError,'Acceptance example disagrees'):
+            compile_spec(raw)
