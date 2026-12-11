@@ -1,6 +1,7 @@
 """Native Windows aggregate resource policy; never infer enforcement on Linux."""
 from dataclasses import dataclass
 import ctypes as c
+import mmap
 import sys
 
 CPU_INFO=15
@@ -94,6 +95,11 @@ def cap_current_windows_process(policy=ResourcePolicy()):
         raise OSError(f'GetPhysicallyInstalledSystemMemory failed: {c.get_last_error()}')
     physical=kib.value*1024
     cpu,commit=policy.limits(physical)
+    # Windows enforces committed memory in pages. Round down so the
+    # kernel's page granularity never raises the configured ceiling.
+    commit=(commit//mmap.PAGESIZE)*mmap.PAGESIZE
+    if commit<1:
+        raise ValueError('The Windows commit cap is smaller than one page')
     create=bind(kernel,'CreateJobObjectW',[c.c_void_p,c.c_wchar_p],HANDLE)
     handle=create(None,None)
     if not handle:
@@ -111,7 +117,7 @@ def cap_current_windows_process(policy=ResourcePolicy()):
         settings=job.snapshot()
         if (not settings['cpu_hard_cap'] or not settings['job_commit_cap']
                 or settings['cpu_percent']!=policy.cpu_percent or settings['job_commit_bytes']!=commit):
-            raise OSError('Windows did not retain the complete aggregate cap')
+            raise OSError(f'Windows did not retain the aggregate cap: expected CPU {policy.cpu_percent}% and {commit} bytes; observed {settings!r}')
         current=bind(kernel,'GetCurrentProcess',[],HANDLE)()
         assign=bind(kernel,'AssignProcessToJobObject',[HANDLE,HANDLE],BOOL)
         if not assign(handle,current):
