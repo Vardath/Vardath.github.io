@@ -63,7 +63,10 @@ jobs:
           $answer | Write-Host
           if ($appExit -ne 0) { throw "Installed Cobble exited with code $appExit" }
           $binary = Join-Path $work 'batch-estimator-project\batch-estimator.exe'
-          if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'The local coder did not deliver the requested Windows executable' }
+          if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
+            & $runtime -I -c 'import json,sqlite3,sys; db=sqlite3.connect(sys.argv[1]); print(json.dumps(db.execute("SELECT id,state,detail,planned,saved FROM work ORDER BY id").fetchall()))' (Join-Path $data 'state.sqlite')
+            throw 'The local coder did not deliver the requested Windows executable; see its recorded last state above'
+          }
           $first = (& $binary 3 45 | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $first -ne '2:15') { throw "Unexpected native program output: $first" }
           $second = (& $binary 9 11 | Out-String).Trim()
