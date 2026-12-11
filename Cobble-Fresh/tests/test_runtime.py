@@ -1,0 +1,184 @@
+import ast
+import os
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import unittest
+
+from cobble.__main__ import default_state_root, work_queue_snapshot
+from cobble.reception import Reception
+from cobble.state import State
+
+
+TRACE = (
+    'What is the status of job 4?',
+    'Please check progress for job #4.',
+    'Why are no files saved?',
+    'Why were no files saved?',
+    'This is not a current task, I was asking you about a past task, why were no files saved?',
+)
+
+
+class Model:
+    started = threading.Event()
+    release = threading.Event()
+
+    def answer(self, frames, question):
+        self.started.set()
+        if not self.release.wait(4):
+            raise RuntimeError('Test did not release the model')
+        self.frames = frames
+        return 'Indigo and silver can work. Use silver sparingly to keep the emphasis on the text.'
+
+
+class Runtime(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.store = State(self.root/'state.sqlite')
+        self.model = Model()
+        self.model.started.clear()
+        self.model.release.clear()
+        self.addCleanup(self.model.release.set)
+        self.front = Reception(self.store,'test','main',self.model)
+        self.addCleanup(self.front.close)
+        for i in range(3):
+            self.store.register_work('private','main','Other project private '+str(i),1)
+        self.target = self.store.register_work('test','main','Exact original request\n',1,
+                                               ['Preserve original; use plain models.'])
+        self.assertEqual(self.target,4)
+        self.store.progress(self.target,'queued','running','Last check rejected a placeholder border.',0)
+
+    def test_synthetic_status_queries_do_not_call_models_or_dispatch(self):
+        for prompt in TRACE[:3]:
+            with self.subTest(prompt=prompt):
+                reply = self.front.submit(prompt).result(timeout=1)
+                self.assertIn('0/1 planned files saved',reply)
+                self.assertIn('rejected a placeholder border',reply)
+        self.assertFalse(self.model.started.is_set())
+        with self.store.db() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM work').fetchone()[0],4)
+            self.assertEqual(db.execute('SELECT original FROM work WHERE id=4').fetchone()[0],
+                             'Exact original request\n')
+            self.assertEqual(db.execute('SELECT body FROM amendments WHERE work_id=4').fetchone()[0],
+                             'Preserve original; use plain models.')
+
+    def test_past_status_is_not_automatically_the_current_job(self):
+        self.assertIn("don't have a finished or failed run", self.front.submit(TRACE[3]).result())
+        earlier = self.store.register_work('test','main','Failed prior fixture',1)
+        self.store.progress(earlier,'queued','running','Running source check',0)
+        self.store.progress(earlier,'running','failed','Rejected broken geometry before saving.',0)
+        later = self.store.register_work('test','main','New independent request',1)
+        self.store.progress(later,'queued','running','Doing newer work now',0)
+        for prompt in TRACE[3:]:
+            with self.subTest(prompt=prompt):
+                answer=self.front.submit(prompt).result(timeout=1)
+                self.assertIn(f'job #{earlier}',answer)
+                self.assertIn('Rejected broken geometry',answer)
+                self.assertNotIn('newer work',answer)
+        self.assertFalse(self.model.started.is_set())
+
+    def test_no_installer_claim_from_recorded_chat_or_python_package(self):
+        answer=self.front.submit('Is the installer ready?').result(timeout=1)
+        self.assertEqual(answer,'No verified installer is recorded for this project.')
+        self.assertFalse(self.model.started.is_set())
+
+    def test_chat_pool_cannot_block_status(self):
+        slow = self.front.submit('Could indigo with silver trim work?')
+        self.assertTrue(self.model.started.wait(1))
+        self.assertIn('running',self.front.submit('how is job 4 going?').result(timeout=1))
+        self.assertFalse(slow.done())
+        self.model.release.set()
+        self.assertIn('Indigo',slow.result(timeout=2))
+
+    def test_isolation_and_no_false_success(self):
+        self.assertIn("don't have a record",self.front.submit('What is the status of job #1?').result())
+        with self.assertRaises(RuntimeError):
+            self.store.progress(self.target,'running','waiting_verification','No artifact.',0)
+        self.assertFalse(Reception.is_status('What is the status and then delete the app?'))
+        self.assertFalse(Reception.is_status('What is the status? Start another project.'))
+        self.assertFalse(Reception.is_status('How is the build supported on Windows?'))
+
+    def test_crash_preserves_progress_and_requires_owner_choice(self):
+        token=self.store.register_work('test','main','Exact work prompt',2)
+        lease=self.store.claim_work(token,ttl=3,clock=lambda:100)
+        self.assertIsNotNone(lease)
+        self.assertIsNone(self.store.claim_work(token,clock=lambda:101))
+        self.store.progress(token,'running','running','One verified file',1,lease=lease,clock=lambda:102)
+        self.assertEqual(self.store.detect_expired('test','other',clock=lambda:105),())
+        self.assertEqual(self.store.detect_expired('test','main',clock=lambda:102),())
+        self.assertTrue(self.store.heartbeat(token,lease,ttl=3,clock=lambda:102))
+        self.assertEqual(self.store.detect_expired('test','main',clock=lambda:104),())
+        again=State(self.store.filename)
+        self.assertEqual(again.detect_expired('test','main',clock=lambda:106),(token,))
+        state=again.latest_work('test','main',token)
+        self.assertEqual((state['saved'],state['state']),(1,'interrupted'))
+        self.assertIsNone(again.claim_work(token,clock=lambda:106))
+        self.assertFalse(again.heartbeat(token,lease,clock=lambda:106))
+        with self.assertRaises(RuntimeError):
+            again.progress(token,'running','running','Stale old worker',2,lease=lease,clock=lambda:106)
+        self.assertFalse(again.resolve_interruption('test','wrong',token,proceed=True))
+        self.assertTrue(again.resolve_interruption('test','main',token,proceed=True))
+        fresh=again.claim_work(token,clock=lambda:107)
+        self.assertNotEqual(lease,fresh)
+        self.assertEqual(again.latest_work('test','main',token)['saved'],1)
+        with again.db() as db:
+            self.assertEqual(db.execute('SELECT original FROM work WHERE id=?',(token,)).fetchone()[0],
+                             'Exact work prompt')
+        with self.assertRaises(RuntimeError):
+            again.progress(token,'running','running','Expired worker result',2,lease=lease,clock=lambda:107)
+        again.progress(token,'running','waiting_verification','Both verified',2,lease=fresh,clock=lambda:108)
+
+    def test_queue_detects_interrupted_work_without_showing_other_projects(self):
+        job=self.store.register_work('test','main','Keep me after disconnect',2)
+        self.assertIsNotNone(self.store.claim_work(job,ttl=1,clock=lambda:0))
+        items=work_queue_snapshot(self.front)
+        self.assertEqual([row['id'] for row in items],[job,4])
+        self.assertEqual(items[0]['state'],'interrupted')
+        self.assertIn('Continue or Cancel',items[0]['detail'])
+        self.assertEqual(items[1]['state'],'running')
+
+    def test_unwired_software_work_does_not_get_a_fake_queue_receipt(self):
+        answer=self.front.submit('Build me a complete Windows app.').result(timeout=1)
+        self.assertIn('No work was queued.',answer)
+        self.assertIn('cannot handle that software-build request yet',answer)
+        self.assertEqual(len(self.store.list_work('test','main')),1)
+        self.assertFalse(self.model.started.is_set())
+
+    def test_entry_point_round_trip(self):
+        self.store.progress(self.target,'running','waiting_verification','File confirmed; launch untested.',1)
+        completed = subprocess.run([
+            sys.executable,'-m','cobble','--state',str(self.store.filename),'--project','test',
+            '--ask','how is job 4 going?'
+        ],capture_output=True,text=True,check=True,timeout=10)
+        answer = json.loads(completed.stdout)['response']
+        self.assertIn('1/1 planned files saved',answer)
+        self.assertIn('launch untested',answer)
+        self.assertEqual(State(self.store.filename).history('test','main')[-1]['response'],answer)
+
+    def test_default_app_root_does_not_reuse_existing_cobble_install(self):
+        env = dict(os.environ, XDG_STATE_HOME=str(self.root))
+        completed = subprocess.run([sys.executable,'-m','cobble','--ask','Status?'],
+                                   capture_output=True,text=True,check=True,timeout=10,env=env)
+        self.assertIn('no recorded work', json.loads(completed.stdout)['response'])
+        self.assertTrue((self.root/'CobbleNext'/'state.sqlite').is_file())
+        self.assertEqual(default_state_root('win32',{'LOCALAPPDATA':str(self.root)}),
+                         self.root/'CobbleNext')
+        self.assertFalse((self.root/'Cobble').exists())
+
+    def test_ui_file_matches_independently_tested_bytes(self):
+        path = Path(__file__).resolve().parents[1]/'cobble/ui/chat_interface.py'
+        data = path.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         '9977849362ff4823771cdfc75a2782a2bd50de24ca6a92211194d7e2881906d2')
+        self.assertIn('create_chat',{n.name for n in ast.parse(data).body if isinstance(n,ast.FunctionDef)})
+
+
+if __name__ == '__main__':
+    unittest.main()

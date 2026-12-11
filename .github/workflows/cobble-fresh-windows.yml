@@ -49,8 +49,15 @@ jobs:
           & $runtimePy -I -c 'import tkinter,sqlite3,openvino_genai; print(tkinter.TkVersion)'
           if ($LASTEXITCODE -ne 0) { throw 'Bundled runtime imports failed' }
           & $runtimePy -I -m pip freeze | Set-Content (Join-Path $out 'dependency-versions.txt')
-          Copy-Item -LiteralPath installer/provision_model.py,installer/Launch-Cobble.cmd -Destination (Join-Path $out 'payload')
-      - name: Diagnose Windows resource policy before packaging
+          Copy-Item -LiteralPath installer/provision_model.py,installer/Launch-Cobble.cmd,installer/Set-Up-Local-Models.cmd -Destination (Join-Path $out 'payload')
+          $compilerZip = Join-Path $out 'zig.zip'
+          Invoke-WebRequest -Uri 'https://ziglang.org/download/0.15.2/zig-x86_64-windows-0.15.2.zip' -OutFile $compilerZip
+          if ((Get-FileHash $compilerZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c') { throw 'Pinned Zig digest did not match' }
+          Expand-Archive -LiteralPath $compilerZip -DestinationPath (Join-Path $out 'zig-unpacked')
+          $compiler = Join-Path $out 'zig-unpacked\zig-x86_64-windows-0.15.2'
+          if (-not (Test-Path (Join-Path $compiler 'zig.exe'))) { throw 'Expected native compiler missing' }
+          Move-Item -LiteralPath $compiler -Destination (Join-Path $out 'payload\toolchain')
+      - name: Confirm Windows resource policy before packaging
         run: |
           $payload = Join-Path $PWD 'out\payload'
           & (Join-Path $payload 'python\python.exe') -I (Join-Path $payload 'Cobble.pyz') --check-windows-resource-policy
@@ -82,6 +89,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The shipped model bootstrap failed on Windows' }
           & (Join-Path $PWD 'installer\smoke.ps1') -Payload $fresh -Model (Join-Path $data 'models\receptionist') -Receipt (Join-Path $PWD 'out\windows-install-receipt.json')
           if (-not (Test-Path 'out\windows-install-receipt.json')) { throw 'No native installation receipt' }
+
+          $workspace = Join-Path $fresh 'workspace'
+          New-Item -ItemType Directory -Path $workspace | Out-Null
+          '{"name":"native_probe","inputs":[{"name":"count","min":0,"max":12},{"name":"cost","min":1,"max":10}],"formula":"count * cost + 3","examples":[{"args":[2,5],"expected":13}]}' | Set-Content (Join-Path $workspace 'probe.json') -Encoding ascii
+          $state = Join-Path $data 'installer-check.sqlite'
+          $compiler = Join-Path $fresh 'toolchain\zig.exe'
+          & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --workspace $workspace --compiler $compiler --ask 'Build a Windows formula executable from probe.json.'
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged Cobble failed to accept a native build request' }
+          $probe = Join-Path $workspace 'native_probe\native_probe.exe'
+          if (-not (Test-Path $probe)) { throw 'Cobble did not deliver a Windows executable' }
+          if ((& $probe 7 5 | Out-String).Trim() -ne '38' -or $LASTEXITCODE -ne 0) { throw 'The saved Windows executable did not produce the expected output' }
+          $native = @{app_built_and_reopened_windows_executable=$true;test_output=38}
+          $native | ConvertTo-Json | Set-Content 'out\native-build-receipt.json'
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -92,4 +112,5 @@ jobs:
             Cobble-Fresh/out/Cobble-Fresh-Setup.exe.sha256
             Cobble-Fresh/out/windows-install-receipt.json
             Cobble-Fresh/out/dependency-versions.txt
+            Cobble-Fresh/out/native-build-receipt.json
           if-no-files-found: error

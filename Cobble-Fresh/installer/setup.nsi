@@ -70,6 +70,8 @@ Section "Fresh Cobble" SEC_MAIN
   ClearErrors
   SetShellVarContext current
   CreateShortCut "$SMPROGRAMS\Cobble Fresh.lnk" "$INSTDIR\Launch-Cobble.cmd"
+  IfErrors stopped
+  CreateShortCut "$SMPROGRAMS\Cobble Fresh - Set up optional models.lnk" "$INSTDIR\Set-Up-Local-Models.cmd"
   IfErrors stopped done
 stopped:
   MessageBox MB_OK|MB_ICONSTOP "Setup could not finish writing the fresh installation. No old installation was used."

@@ -31,7 +31,7 @@ GATES=(
     Gate('end_to_end_acceptance',(38,),('desktop_conversation','work_lifecycle','memory_documentation','software_and_production'),
          ('required_windows_scenario_receipts','regression_suite','reviewed_artifact_evidence')),
     Gate('windows_release',(34,),('end_to_end_acceptance',),
-         ('fresh_windows_install','verified_updater_preserves_data','installed_app_launch')),
+         ('fresh_windows_install','no_legacy_dependency','installed_app_launch')),
 )
 
 
