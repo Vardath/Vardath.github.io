@@ -51,11 +51,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Bundled runtime imports failed' }
           & $runtimePy -I -m pip freeze | Set-Content (Join-Path $out 'dependency-versions.txt')
           Copy-Item -LiteralPath installer/provision_model.py,installer/Launch-Cobble.cmd,installer/Set-Up-Local-Models.cmd -Destination (Join-Path $out 'payload')
+      - name: Stage pinned native Windows Zig compiler
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $PWD 'out'
           $compilerZip = Join-Path $out 'zig.zip'
-          Invoke-WebRequest -Uri 'https://ziglang.org/download/0.15.2/zig-x86_64-windows-0.15.2.zip' -OutFile $compilerZip
+          curl.exe --fail --location --retry 1 --connect-timeout 15 --max-time 150 --output $compilerZip 'https://ziglang.org/download/0.15.2/zig-x86_64-windows-0.15.2.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'The official Zig Windows download did not complete' }
           if ((Get-FileHash $compilerZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c') { throw 'Pinned Zig digest did not match' }
-          Expand-Archive -LiteralPath $compilerZip -DestinationPath (Join-Path $out 'zig-unpacked')
-          $compiler = Join-Path $out 'zig-unpacked\zig-x86_64-windows-0.15.2'
+          $extract = Join-Path $out 'zig-unpacked'
+          New-Item -ItemType Directory -Path $extract | Out-Null
+          tar.exe -xf $compilerZip -C $extract
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned native compiler could not be extracted' }
+          $compiler = Join-Path $extract 'zig-x86_64-windows-0.15.2'
           if (-not (Test-Path (Join-Path $compiler 'zig.exe'))) { throw 'Expected native compiler missing' }
           Move-Item -LiteralPath $compiler -Destination (Join-Path $out 'payload\toolchain')
       - name: Confirm Windows resource policy before packaging

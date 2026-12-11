@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import math
 import os
+import shutil
 from pathlib import Path
 from subprocess import run
 from tempfile import NamedTemporaryFile
@@ -53,12 +54,20 @@ def allocate_frames(scenes, fps=24):
     return tuple(output)
 
 
+def media_tool(configured, name):
+    selected=configured if configured is not None else shutil.which(name)
+    if selected is None:
+        raise ValueError(f'Configure the local {name} executable before producing media.')
+    path=Path(selected)
+    if not path.is_absolute() or not path.is_file():
+        raise ValueError(f'Configure an absolute path to a local {name} executable.')
+    return path
+
+
 class VideoRenderer:
-    def __init__(self, workspace, ffmpeg='/usr/bin/ffmpeg', ffprobe='/usr/bin/ffprobe'):
+    def __init__(self, workspace, ffmpeg=None, ffprobe=None):
         self.root=Path(workspace).resolve(strict=True)
-        self.ffmpeg,self.ffprobe=Path(ffmpeg),Path(ffprobe)
-        if not all(path.is_absolute() and path.is_file() for path in (self.ffmpeg,self.ffprobe)):
-            raise ValueError('Configure local video tools before starting the render')
+        self.ffmpeg,self.ffprobe=media_tool(ffmpeg,'ffmpeg'),media_tool(ffprobe,'ffprobe')
         self.profile='720x404:24fps:h264:v2'
         self.cache=self.root/'.cobble-video-scenes'
         self.cache.mkdir(exist_ok=True)

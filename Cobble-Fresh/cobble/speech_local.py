@@ -8,7 +8,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 import wave
 
-from .video import digest,local_file
+from .video import digest,local_file,media_tool
 
 VOICES={'awb','kal','kal16','rms','slt'}
 SAMPLE_RATE=16000
@@ -46,13 +46,11 @@ def make_sections(file):
     return sections,sha256(raw).hexdigest()
 
 
-def narrate(workspace,script,output,voice='slt',ffmpeg='/usr/bin/ffmpeg'):
+def narrate(workspace,script,output,voice='slt',ffmpeg=None):
     root=Path(workspace).resolve(strict=True)
     if voice not in VOICES:
         raise ValueError('Unknown local synthetic voice')
-    tool=Path(ffmpeg)
-    if not tool.is_absolute() or not tool.is_file():
-        raise ValueError('A local FFmpeg speech provider must be configured')
+    tool=media_tool(ffmpeg,'ffmpeg')
     if Path(output).name!=output or not output.lower().endswith('.wav'):
         raise ValueError('Choose a new project WAV filename')
     dest=root/output

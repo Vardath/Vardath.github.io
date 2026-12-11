@@ -6,7 +6,7 @@ import re
 from threading import Event,Thread
 
 from .speech_local import narrate
-from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,local_file
+from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,local_file,media_tool
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:produce|build|make|render) (?:a )?narrated video from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
@@ -43,8 +43,9 @@ def audiovisual_plan(root,name):
 
 
 class MediaWorker:
-    def __init__(self,store,project,chat,root):
+    def __init__(self,store,project,chat,root,ffmpeg=None,ffprobe=None):
         self.store,self.project,self.chat,self.root=store,project,chat,Path(root).resolve(strict=True)
+        self.ffmpeg,self.ffprobe=ffmpeg,ffprobe
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-media')
 
     def enqueue(self,request):
@@ -53,6 +54,7 @@ class MediaWorker:
             return None
         try:
             plan=audiovisual_plan(self.root,match[1])
+            media_tool(self.ffmpeg,'ffmpeg');media_tool(self.ffprobe,'ffprobe')
         except (OSError,ValueError,TypeError) as error:
             return f'I did not queue a production job: {error}.'
         token=self.store.register_work(self.project,self.chat,request,2)
@@ -73,7 +75,7 @@ class MediaWorker:
         script,voice_name,video_name,scenes,duration=plan
         saved=0
         try:
-            speech=narrate(self.root,script,voice_name)
+            speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg)
             saved=1
             self.store.progress(token,'running','running',
                                 f'Verified local narration of {speech["actual_seconds"]:.3f} seconds.',saved,lease=lease)
@@ -81,7 +83,7 @@ class MediaWorker:
                 raise ValueError('Storyboard ends before narration; the verified WAV was kept and video was not cut short')
             if not self.store.heartbeat(token,lease):
                 return
-            video=VideoRenderer(self.root).render(scenes,video_name,audio=voice_name)
+            video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(scenes,video_name,audio=voice_name)
             saved=2
             message=(f'Local narrated video saved and checked: {video["verified_seconds"]:.3f} seconds, '
                      f'{video["scene_count"]} scene(s), audio present. Nothing was uploaded.')

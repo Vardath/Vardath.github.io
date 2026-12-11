@@ -141,6 +141,8 @@ def launch(controller, settings_root=None, gui_smoke=False):
         settings.add_command(label='Choose compiler…',command=lambda:select_setting('compiler'))
         if sys.platform!='win32':
             settings.add_command(label='Choose Windows cross-compiler…',command=lambda:select_setting('windows_cross_compiler'))
+        settings.add_command(label='Choose FFmpeg…',command=lambda:select_setting('ffmpeg'))
+        settings.add_command(label='Choose FFprobe…',command=lambda:select_setting('ffprobe'))
         if controller.accounts is not None:
             def allow_repo():
                 from tkinter import simpledialog,messagebox
@@ -311,6 +313,8 @@ def main(argv=None):
     parser.add_argument('--render-video-manifest')
     parser.add_argument('--video-name',default='Cobble-video.mp4')
     parser.add_argument('--video-audio')
+    parser.add_argument('--ffmpeg',type=Path)
+    parser.add_argument('--ffprobe',type=Path)
     parser.add_argument('--narrate-script')
     parser.add_argument('--narration-name',default='Cobble-narration.wav')
     parser.add_argument('--dispatch-due',action='store_true')
@@ -341,11 +345,12 @@ def main(argv=None):
     from .workspace_settings import effective
     try:
         selected=effective(filename.parent,workspace=args.workspace,compiler=args.compiler,
-                           windows_cross_compiler=args.windows_cross_compiler)
+                           windows_cross_compiler=args.windows_cross_compiler,ffmpeg=args.ffmpeg,ffprobe=args.ffprobe)
     except (OSError,ValueError) as error:
         parser.error(f'Cobble workspace settings could not be loaded: {error}')
     args.workspace,args.compiler,args.windows_cross_compiler=(
         selected[key] for key in ('workspace','compiler','windows_cross_compiler'))
+    args.ffmpeg,args.ffprobe=selected['ffmpeg'],selected['ffprobe']
     if args.show_workspace_settings:
         print(json.dumps({key:str(value) if value is not None else None for key,value in selected.items()}))
         return 0
@@ -397,7 +402,7 @@ def main(argv=None):
         from .web_report import WebReportWorker
         from .media_work import MediaWorker
         work=WorkHub(docs,software,formula,WebReportWorker(store,project,args.chat,folder),
-                     MediaWorker(store,project,args.chat,folder))
+                     MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe))
     from .account_registry import Accounts
     accounts=Accounts(store,project)
     controller = Reception(store,project,args.chat,OpenVINOChat(model),work=work,documents=documents,
@@ -419,7 +424,7 @@ def main(argv=None):
             if args.workspace is None:
                 parser.error('Narration requires an explicit project workspace')
             from .speech_local import narrate
-            print(json.dumps(narrate(folder,args.narrate_script,args.narration_name),ensure_ascii=True))
+            print(json.dumps(narrate(folder,args.narrate_script,args.narration_name,ffmpeg=args.ffmpeg),ensure_ascii=True))
         elif args.render_video_manifest:
             if args.workspace is None:
                 parser.error('A video manifest needs an explicitly selected project workspace')
@@ -429,7 +434,7 @@ def main(argv=None):
                 parser.error('Split very large video manifests into stages')
             values=json.loads(manifest.read_bytes())
             scenes=tuple(Scene(**row) for row in values)
-            result=VideoRenderer(folder).render(scenes,args.video_name,audio=args.video_audio)
+            result=VideoRenderer(folder,args.ffmpeg,args.ffprobe).render(scenes,args.video_name,audio=args.video_audio)
             print(json.dumps(result,ensure_ascii=True),flush=True)
         elif args.image_file:
             if args.workspace is None:
