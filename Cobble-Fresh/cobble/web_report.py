@@ -1,4 +1,5 @@
 """A local static web report from one explicitly selected CSV source."""
+from .work_receipt import Submitted
 from concurrent.futures import ThreadPoolExecutor
 import csv
 from hashlib import sha256
@@ -87,7 +88,7 @@ class WebReportWorker:
             return 'I did not overwrite the existing local HTML report.'
         key=self.store.register_work(self.project,self.chat,question,1)
         self.pool.submit(self.build,key,source,target)
-        return f'Job #{key} will build a local static HTML report. It will not publish a website.'
+        return Submitted(f'Job #{key} will build a local static HTML report. It will not publish a website.',key)
 
     def build(self,key,source,target):
         lease=self.store.claim_work(key)

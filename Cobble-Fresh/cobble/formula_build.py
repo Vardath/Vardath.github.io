@@ -3,6 +3,7 @@
 Only the documented formula language is compiled. This path never executes arbitrary source
 or treats model output as authorization.
 """
+from .work_receipt import Submitted
 from concurrent.futures import ThreadPoolExecutor
 import ast
 from dataclasses import dataclass
@@ -164,7 +165,7 @@ class FormulaWorker:
             return f'I did not queue this build. {error}.'
         token=self.store.register_work(self.project,self.chat,request,3,formula_input=raw)
         self.pool.submit(self.run,token,name,raw,source,cases,windows)
-        return f'Job #{token} is checking the specification for {name}; ask for status while it builds.'
+        return Submitted(f'Job #{token} is checking the specification for {name}; ask for status while it builds.',token)
 
     def _resume_inputs(self,token):
         order=self.store.formula_order(self.project,self.chat,token)

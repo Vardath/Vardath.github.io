@@ -6,6 +6,8 @@ on:
       - '.github/workflows/cobble-formula-windows.yml'
       - 'Cobble-Fresh/cobble/artifact_pipeline.py'
       - 'Cobble-Fresh/cobble/formula_build.py'
+      - 'Cobble-Fresh/cobble/project_bundle.py'
+      - 'Cobble-Verification/prove_project_bundle.py'
 permissions:
   contents: read
 jobs:
@@ -51,8 +53,12 @@ jobs:
           $value=(& $proof 7 5 | Out-String).Trim()
           if ($value -ne '38' -or $LASTEXITCODE -ne 0) { throw 'Saved application did not produce 38' }
           [ordered]@{cold_cache_seconds=$watch.Elapsed.TotalSeconds; native_output=$value; exe_sha256=(Get-FileHash $proof -Algorithm SHA256).Hash.ToLowerInvariant(); full_product_verified=$false} | ConvertTo-Json | Set-Content native-compiler-receipt.json
+          python Cobble-Verification/prove_project_bundle.py $program $tool native-project-bundle-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'Native project bundle did not verify both worker outputs' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Clean-Compiler-Receipt
-          path: native-compiler-receipt.json
+          path: |
+            native-compiler-receipt.json
+            native-project-bundle-receipt.json
           if-no-files-found: error

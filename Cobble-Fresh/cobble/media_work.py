@@ -1,4 +1,5 @@
 """Chat-to-background production for an owner-selected local audiovisual plan."""
+from .work_receipt import Submitted
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -80,7 +81,7 @@ class MediaWorker:
             return f'I did not queue a production job: {error}.'
         token=self.store.register_work(self.project,self.chat,request,2)
         self.pool.submit(self.build,token,plan)
-        return f'Job #{token} will build the local narration and video. Nothing will be uploaded.'
+        return Submitted(f'Job #{token} will build the local narration and video. Nothing will be uploaded.',token)
 
     def build(self,token,plan):
         lease=self.store.claim_work(token)

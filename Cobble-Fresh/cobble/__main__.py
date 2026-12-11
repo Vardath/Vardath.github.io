@@ -509,8 +509,11 @@ def main(argv=None):
         from .software_work import WorkHub
         from .web_report import WebReportWorker
         from .media_work import MediaWorker
-        work=WorkHub(docs,software,formula,WebReportWorker(store,project,args.chat,folder),
-                     MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe))
+        from .project_bundle import ProjectBundle
+        web=WebReportWorker(store,project,args.chat,folder)
+        media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
+        project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web)
+        work=WorkHub(docs,software,formula,web,media,project_builder)
     from .account_registry import Accounts
     accounts=Accounts(store,project)
     controller = Reception(store,project,args.chat,OpenVINOChat(model),work=work,documents=documents,
