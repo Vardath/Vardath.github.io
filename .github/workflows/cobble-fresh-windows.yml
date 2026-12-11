@@ -11,7 +11,7 @@ permissions:
   contents: read
 concurrency:
   group: cobble-fresh-windows
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   package-and-test:
     runs-on: windows-2022
