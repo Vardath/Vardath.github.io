@@ -259,12 +259,27 @@ class AttentionTests(unittest.TestCase):
         attempt,contract=f.store.begin(f.jobs.get(f.ident),f.jobs.steps(f.ident),f.step,
             f.original,[],f.grants,enabled=True,selection=decision)
         self.assertIsNone(finish(f.jobs.path,'sentinel',old,response()))
+        from deepthort_local.development_cycle import DevelopmentCycleStore
+        from deepthort_local.interrupted_build import resume_interrupted
+        from deepthort_local.source_checkpoints import SourceCheckpoints
+        checkpoints=SourceCheckpoints(f.root/'source-checkpoints')
+        checkpoints.capture(f.jobs.get(f.ident),f.jobs.steps(f.ident),'approval_baseline',baseline=True)
+        cycles=DevelopmentCycleStore(f.root/'cycles.sqlite3')
         reopened=JobStore(f.jobs.path)
         ProjectAssignments(f.graph)
-        # Interrupted jobs pause on startup; supervision resumes only when eligible.
+        # The real restart hold requires an explicit, scoped owner choice
+        # and matching on-disk evidence. Generic queue Resume must not bypass it.
         self.assertEqual(reopened.get(f.ident)['state'],'paused')
+        self.assertTrue(reopened.restart_choice_pending(f.ident))
         self.assertIsNone(choose(reopened.path,'sentinel'))
-        self.assertTrue(reopened.resume(f.ident))
+        self.assertFalse(reopened.resume(f.ident))
+        self.assertIsNone(resume_interrupted(reopened,f.graph,checkpoints,cycles,f.grants,enabled=True))
+        receipt=resume_interrupted(reopened,f.graph,checkpoints,cycles,f.grants,
+                                   enabled=True,owner_choice=f.ident)
+        self.assertEqual(receipt,{'job_id':f.ident,'saved':0,'planned':1})
+        # The desktop clears the choice receipt only after recovery succeeds.
+        reopened.clear_restart_choice(f.ident)
+        self.assertFalse(reopened.restart_choice_pending(f.ident))
         fresh=choose(reopened.path,'sentinel')
         self.assertEqual(fresh['selections'][0]['attempt'],attempt)
         self.assertEqual(fresh['selections'][0]['choice'],decision)
