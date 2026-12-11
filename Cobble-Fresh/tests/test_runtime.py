@@ -122,6 +122,16 @@ class Runtime(unittest.TestCase):
         self.assertFalse(self.model.started.is_set())
         self.assertEqual(len(self.store.list_work('test','main')),2)
 
+    def test_capability_answer_reports_setup_without_inventing_ready_models_or_jobs(self):
+        capabilities=self.front.submit('What can Cobble do?').result(timeout=1)
+        self.assertIn('General app or game builds are not verified',capabilities)
+        self.assertNotIn('This workspace can queue',capabilities)
+        models=self.front.submit('Which AI models are installed?').result(timeout=1)
+        self.assertIn('Qwen3-4B for chat (not provisioned',models)
+        self.assertIn('no separate recall model is active',models)
+        self.assertFalse(self.model.started.is_set())
+        self.assertEqual(len(self.store.list_work('test','main')),1)
+
     def test_isolation_and_no_false_success(self):
         self.assertIn("don't have a record",self.front.submit('What is the status of job #1?').result())
         with self.assertRaises(RuntimeError):

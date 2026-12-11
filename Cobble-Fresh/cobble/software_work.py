@@ -157,7 +157,7 @@ class SoftwareWorker:
                     saved+=1
                     self.store.progress(token,'running','running',f'Checked and saved {binding}.',saved,lease=lease)
                 self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
-                if sys.platform=='win32':
+                if not (windows and sys.platform!='win32'):
                     self.store.progress(token,'waiting_verification','complete',detail,saved)
         except Exception as error:
             try:

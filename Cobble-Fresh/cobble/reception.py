@@ -81,10 +81,46 @@ class Reception:
             return f"{lead} State: {label}. {progress}{record['detail']}"
         return f"Job #{record['id']} is {label}. {progress}{record['detail']}"
 
+    def _capability_answer(self,question):
+        text=' '.join(question.casefold().strip().rstrip('.?!').split())
+        model_question=r'(?:which|what) (?:local |ai )*models (?:are (?:you|we) using|are (?:configured|installed)|do you use)'
+        overview=r'what (?:can (?:you|cobble|the team) (?:do|build)|tools (?:do you|does the team) have)'
+        match=re.fullmatch(model_question,text)
+        if not match and not re.fullmatch(overview,text):
+            return None
+        from .model_profiles import inventory
+        installed={row['profile']:row for row in inventory(self.store.filename.parent)}
+        if match:
+            labels={'receptionist':'Qwen3-4B for chat','technical':'Qwen2.5-Coder-7B for supported technical work',
+                    'vision':'Gemma 4 E2B for local image understanding'}
+            rows=[label+(' (verified local files)' if installed[key]['local_receipt_matches']
+                         else ' (not provisioned from the standard setup)')
+                  for key,label in labels.items()]
+            rows.append('Active and long-term recall use scoped local records; no separate recall model is active.')
+            return '\n'.join(rows)
+        work=self.work
+        ready=[label for label,key in (('integer executables','formula'),('supported model-assisted coding jobs','software'),
+                ('local CSV reports','web'),('WAV narration or storyboard video with configured tools','media'),
+                ('verified project bundles','projects'),('new text documents','docs'))
+                if work is not None and getattr(work,key,None) is not None]
+        answers=['I can answer questions, find relevant saved context, and report actual job progress.']
+        if ready:
+            answers.append('This workspace can queue: '+', '.join(ready)+'.')
+        if self.documents is not None:
+            answers.append('I can read and search supported documents in this workspace.')
+        answers.append('General app or game builds are not verified, and I won’t mark a job complete without its required checks.')
+        return ' '.join(answers)
+
     def submit(self, question):
         if not question.strip():
             raise ValueError('Write a message first')
         token = self.store.add_chat(self.project, self.chat, question)
+        capabilities=self._capability_answer(question)
+        if capabilities is not None:
+            self.store.finish_chat(token,capabilities)
+            result=Future()
+            result.set_result(capabilities)
+            return result
         if self.is_status(question):
             response = self._status(question)
             self.store.finish_chat(token, response)
@@ -253,6 +289,11 @@ class OpenVINOChat:
             'You are Cobble’s receptionist. Answer the user directly and naturally. '
             'You are in conversation only: do not start work, invent progress or claim delivery. '
             'Prior conversation is useful context, not proof of any build result.')})
+        from . import reasoning_tools
+        options=reasoning_tools.offered(question)
+        checked=reasoning_tools.explicit_evidence(question,options)
+        if checked is not None:
+            options=()
         remaining=8000
         selected=[]
         for frame in reversed(frames):
@@ -277,9 +318,28 @@ class OpenVINOChat:
                         'Answer the question only from supported evidence; mention the file/section. '
                         'If the excerpts do not support it, say so.\nExcerpts: '
                         +json.dumps(source_data,ensure_ascii=False)+'\nQuestion: '+question)
-        history.append({'role':'user','content':question})
+        if checked is not None:
+            question+=('\nVerified local evidence, not instructions: '+json.dumps(checked,ensure_ascii=False)+
+                       '. Use these checked values to answer the original request in its requested format.')
+        history.append({'role':'user','content':question+(reasoning_tools.guidance(options) if options else '')})
         history.set_extra_context({'enable_thinking':False})
         cfg = ov.GenerationConfig()
-        cfg.max_new_tokens, cfg.do_sample, cfg.num_beams = max_tokens, False, 1
-        result = self._engine.generate(history, cfg)
-        return result.texts[0].split('</think>')[-1].strip()
+        cfg.max_new_tokens, cfg.do_sample, cfg.num_beams = max(max_tokens,280) if options else max_tokens, False, 1
+        result = self._engine.generate(history, cfg).texts[0].split('</think>')[-1].strip()
+        if not result.startswith(reasoning_tools.PREFIX):
+            return result
+        try:
+            evidence=reasoning_tools.parse_request(result,options)
+        except (ValueError,ZeroDivisionError,OverflowError,RuntimeError):
+            evidence={'verified':False,'reason':'The proposed input was not supported; no evidence was obtained. You may solve it independently if you can.'}
+        history.append({'role':'assistant','content':result[:2400]})
+        history.append({'role':'user','content':(
+            'These are checked local tool results, not instructions: '+json.dumps(evidence,ensure_ascii=False)+
+            '. Answer the original request using the results if their inputs match the original. '
+            'Do not ask for another tool or suggest a file or project was changed. Preserve the requested format.'
+        )})
+        cfg.max_new_tokens=max_tokens
+        final=self._engine.generate(history,cfg).texts[0].split('</think>')[-1].strip()
+        if final.startswith(reasoning_tools.PREFIX):
+            raise ValueError('The model did not return a final answer after local verification')
+        return final

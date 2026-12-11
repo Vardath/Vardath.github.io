@@ -81,10 +81,10 @@ class SoftwareWork(unittest.TestCase):
             try:
                 self.assertIn('Job #1',builder.enqueue(REQUEST))
                 until=time.monotonic()+6
-                while time.monotonic()<until and store.latest_work(str(path),'main',1)['state'] in ('queued','running'):
+                while time.monotonic()<until and store.latest_work(str(path),'main',1)['state'] in ('queued','running','waiting_verification'):
                     time.sleep(.02)
                 status=store.latest_work(str(path),'main',1)
-                self.assertEqual(status['state'],'waiting_verification')
+                self.assertEqual(status['state'],'complete')
                 self.assertEqual(len(model.calls),2)
                 self.assertEqual([call[0] for call in model.calls],[REQUEST,REQUEST])
                 self.assertIn('Artifact failed command case', model.calls[1][1])
