@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 from subprocess import run
 from tempfile import TemporaryDirectory
 import wave
@@ -12,6 +13,42 @@ from .video import digest,local_file,media_tool
 
 VOICES={'awb','kal','kal16','rms','slt'}
 SAMPLE_RATE=16000
+
+# The scripts are fixed; the project text is read as data, not PowerShell source.
+SAPI_START=r"""
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Speech
+$synth=[System.Speech.Synthesis.SpeechSynthesizer]::new()
+"""
+SAPI_NAME=SAPI_START+r"""
+try { [Console]::WriteLine($synth.Voice.Name) }
+finally { $synth.Dispose() }
+"""
+SAPI_RENDER=SAPI_START+r"""
+try {
+    $format=[System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(
+        16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,
+        [System.Speech.AudioFormat.AudioChannel]::Mono)
+    $here=(Get-Location).ProviderPath
+    $synth.SetOutputToWaveFile([IO.Path]::Combine($here,'segment.wav'),$format)
+    $synth.Speak([IO.File]::ReadAllText([IO.Path]::Combine($here,'script.txt')))
+    $synth.SetOutputToNull()
+} finally { $synth.Dispose() }
+"""
+
+
+def windows_speech(script,scope):
+    root=os.environ.get('SystemRoot')
+    if not root or not Path(root).is_absolute():
+        raise ValueError('Windows speech needs the system PowerShell installation')
+    exe=Path(root)/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
+    if not exe.is_file():
+        raise ValueError('Windows system PowerShell is not installed')
+    result=run([exe,'-NoProfile','-NonInteractive','-Command',script],cwd=scope,
+               capture_output=True,text=True,errors='replace',timeout=90)
+    if result.returncode:
+        raise RuntimeError('Windows speech did not complete: '+result.stderr.strip()[:260])
+    return result.stdout.strip()
 
 
 def samples(path):
@@ -46,11 +83,14 @@ def make_sections(file):
     return sections,sha256(raw).hexdigest()
 
 
-def narrate(workspace,script,output,voice='slt',ffmpeg=None):
+def narrate(workspace,script,output,voice=None,ffmpeg=None):
     root=Path(workspace).resolve(strict=True)
-    if voice not in VOICES:
-        raise ValueError('Unknown local synthetic voice')
-    tool=media_tool(ffmpeg,'ffmpeg')
+    sapi=sys.platform=='win32' and voice is None
+    if not sapi:
+        voice='slt' if voice is None else voice
+        if voice not in VOICES:
+            raise ValueError('Unknown local synthetic voice')
+        tool=media_tool(ffmpeg,'ffmpeg')
     if Path(output).name!=output or not output.lower().endswith('.wav'):
         raise ValueError('Choose a new project WAV filename')
     dest=root/output
@@ -58,6 +98,11 @@ def narrate(workspace,script,output,voice='slt',ffmpeg=None):
         raise FileExistsError('Narration will not overwrite an existing file')
     source=local_file(root,script,{'.txt','.md'})
     sections,script_hash=make_sections(source)
+    if sapi:
+        voice=windows_speech(SAPI_NAME,root)
+        if not voice:
+            raise RuntimeError('No Windows system voice is installed')
+    backend='sapi' if sapi else 'flite'
     cache=root/'.cobble-speech-segments'
     if cache.is_symlink() or (cache.exists() and not cache.is_dir()):
         raise ValueError('Speech segment cache must be an ordinary project directory')
@@ -65,7 +110,7 @@ def narrate(workspace,script,output,voice='slt',ffmpeg=None):
     verified=[]
     reused=0
     for text in sections:
-        key=sha256(f'flite:v1:{voice}:{SAMPLE_RATE}:{text}'.encode()).hexdigest()
+        key=sha256(f'{backend}:v1:{voice}:{SAMPLE_RATE}:{text}'.encode()).hexdigest()
         segment=cache/(key+'.wav')
         receipt=cache/(key+'.json')
         if segment.is_symlink() or receipt.is_symlink():
@@ -79,14 +124,17 @@ def narrate(workspace,script,output,voice='slt',ffmpeg=None):
         else:
             with TemporaryDirectory(prefix='speech-',dir=cache) as temp:
                 scope=Path(temp)
-                (scope/'script.txt').write_text(text)
+                (scope/'script.txt').write_text(text,encoding='utf-8')
                 staging=scope/'segment.wav'
-                result=run([tool,'-hide_banner','-loglevel','error','-nostdin','-n','-f','lavfi',
-                            '-i',f'flite=textfile=script.txt:voice={voice}',
-                            '-ar',str(SAMPLE_RATE),'-ac','1','-c:a','pcm_s16le',staging],
-                           cwd=scope,capture_output=True,text=True)
-                if result.returncode:
-                    raise RuntimeError('Local speech synthesis failed: '+result.stderr[:260])
+                if sapi:
+                    windows_speech(SAPI_RENDER,scope)
+                else:
+                    result=run([tool,'-hide_banner','-loglevel','error','-nostdin','-n','-f','lavfi',
+                                '-i',f'flite=textfile=script.txt:voice={voice}',
+                                '-ar',str(SAMPLE_RATE),'-ac','1','-c:a','pcm_s16le',staging],
+                               cwd=scope,capture_output=True,text=True)
+                    if result.returncode:
+                        raise RuntimeError('Local speech synthesis failed: '+result.stderr[:260])
                 frames=samples(staging)
                 proof={'sha256':digest(staging),'frames':frames}
                 try:
@@ -120,4 +168,4 @@ def narrate(workspace,script,output,voice='slt',ffmpeg=None):
         if digest(dest)!=identity:
             raise OSError('Reopened narration changed after verification')
     return {'artifact':dest.name,'sha256':identity,'script_sha256':script_hash,'segments':len(verified),
-            'reused_segments':reused,'actual_seconds':wanted/SAMPLE_RATE,'synthetic_voice':voice}
+            'reused_segments':reused,'actual_seconds':wanted/SAMPLE_RATE,'synthetic_voice':voice,'speech_backend':backend}
