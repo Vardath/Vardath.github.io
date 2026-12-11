@@ -1,0 +1,90 @@
+name: Cobble fresh Windows installer
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/**'
+      - '.github/workflows/cobble-fresh-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cobble-fresh-windows
+  cancel-in-progress: false
+jobs:
+  package-and-test:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Cobble-Fresh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Stage pinned Windows x64 Python, Tk and application
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $out = Join-Path $PWD 'out'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $runtime = Join-Path $out 'python.tar.gz'
+          Invoke-WebRequest -Uri 'https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16%2B20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz' -OutFile $runtime
+          if ((Get-FileHash $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Pinned Python release hash did not match' }
+          $archive = Join-Path $out 'Cobble.pyz'
+          python installer/package_app.py $archive
+          if ($LASTEXITCODE -ne 0) { throw 'App archive compile failed' }
+          $digest = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          python installer/stage_runtime.py --runtime $runtime --app $archive --app-sha256 $digest --destination (Join-Path $out 'payload')
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime staging failed' }
+          $runtimePy = Join-Path $out 'payload\python\python.exe'
+          & $runtimePy -I -m ensurepip
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled pip bootstrap failed' }
+          & $runtimePy -I -m pip install --disable-pip-version-check --only-binary=:all: --no-cache-dir -r installer/requirements-windows.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Windows inference wheels failed to install' }
+          & $runtimePy -I -m pip check
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled dependency check failed' }
+          & $runtimePy -I -c 'import tkinter,sqlite3,openvino_genai; print(tkinter.TkVersion)'
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled runtime imports failed' }
+          & $runtimePy -I -m pip freeze | Set-Content (Join-Path $out 'dependency-versions.txt')
+          Copy-Item -LiteralPath installer/provision_model.py,installer/Launch-Cobble.cmd -Destination (Join-Path $out 'payload')
+      - name: Compile the fresh user-level installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS was not available' }
+          }
+          if (-not (Test-Path $nsis)) { throw 'NSIS compiler executable not found' }
+          & $nsis "/DCOBBLE_PAYLOAD=$PWD\out\payload" "$PWD\installer\setup.nsi"
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
+          Move-Item -LiteralPath installer/Cobble-Fresh-Setup.exe -Destination out/Cobble-Fresh-Setup.exe
+      - name: Native fresh install, GUI launch and local model response
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fresh = Join-Path $env:RUNNER_TEMP ('cobble-clean-' + [Guid]::NewGuid().ToString('N'))
+          $installer = Join-Path $PWD 'out\Cobble-Fresh-Setup.exe'
+          $run = Start-Process -FilePath $installer -ArgumentList "/S /D=$fresh" -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "Native installer exited $($run.ExitCode)" }
+          if (-not (Test-Path (Join-Path $fresh 'Launch-Cobble.cmd'))) { throw 'Native installer did not write launch files' }
+          $runtime = Join-Path $fresh 'python\python.exe'
+          $data = Join-Path $fresh 'data'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          & $runtime -I (Join-Path $fresh 'provision_model.py') --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'The shipped model bootstrap failed on Windows' }
+          & (Join-Path $PWD 'installer\smoke.ps1') -Payload $fresh -Model (Join-Path $data 'models\receptionist') -Receipt (Join-Path $PWD 'out\windows-install-receipt.json')
+          if (-not (Test-Path 'out\windows-install-receipt.json')) { throw 'No native installation receipt' }
+          (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
+      - name: Retain the verified installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: |
+            Cobble-Fresh/out/Cobble-Fresh-Setup.exe
+            Cobble-Fresh/out/Cobble-Fresh-Setup.exe.sha256
+            Cobble-Fresh/out/windows-install-receipt.json
+            Cobble-Fresh/out/dependency-versions.txt
+          if-no-files-found: error
