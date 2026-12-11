@@ -183,6 +183,8 @@ class FormulaWorker:
                 stage=Path(folder)
                 (stage/'main.c').write_bytes(source.encode())
                 proof={'main.c':sha256(source.encode()).hexdigest()}
+                self.store.progress(token,'running','running',
+                    'Specification validated; compiling and running executable tests.',0,lease=lease)
                 native=build_reviewed_c(stage,('main.c',),native_binary_name(name),cases,
                                        provenance=proof,cc=self.compiler)
                 cross=windows and sys.platform!='win32'

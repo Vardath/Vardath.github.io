@@ -91,7 +91,9 @@ class SoftwareWorker:
                 staging=Path(path)
                 seen=set()
                 feedback=''
+                first_failure=''
                 sources=('estimate.c','main.c')
+                result=None
                 for attempt in range(1,6):
                     if not self.store.heartbeat(token,lease):
                         return
@@ -106,19 +108,29 @@ class SoftwareWorker:
                                       else self.model.implementation(request))
                         identity=sha256(proposed.encode()).hexdigest()
                         if identity in seen:
-                            raise ValueError('Model repeated byte-identical source that already failed a check')
+                            self.store.progress(token,'running','running',
+                                'The model repeated a previously rejected source. The compiler was not run again.',
+                                0,lease=lease)
+                            if attempt==5:
+                                break
+                            continue
                         seen.add(identity)
                         inspect(proposed)
                         (stage/sources[0]).write_text(proposed.rstrip()+'\n')
                         (stage/sources[1]).write_text(DRIVER)
                         verified={name:sha256((stage/name).read_bytes()).hexdigest() for name in sources}
+                        self.store.progress(token,'running','running',
+                            'Source checks passed; compiling and running the executable tests.',0,lease=lease)
                         result=build_reviewed_c(stage,sources,native_binary_name('batch-estimator'),cases(),provenance=verified,cc=self.compiler)
                     except (ValueError,RuntimeError,TypeError) as error:
-                        feedback=str(error)[:260]
-                        if attempt==5:
-                            raise RuntimeError(f'Five different repair opportunities ended without a verified executable. Last check: {feedback}') from error
+                        feedback=str(error)[:180]
+                        if not first_failure:
+                            first_failure=feedback
                         continue
                     break
+                if result is None:
+                    raise RuntimeError(f'No verified executable after five attempts. First failure: {first_failure}. '
+                                       f'Last distinct failure: {feedback}')
                 delivery=result.binary
                 detail=f'Native Linux compiler and all {result.checked_cases} executable tests passed. Windows execution is not verified.'
                 if sys.platform=='win32':

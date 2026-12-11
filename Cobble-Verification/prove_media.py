@@ -1,5 +1,6 @@
 """An actual synthetic narrated-video acceptance on the platform running Cobble."""
 from hashlib import sha256
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -30,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix='cobble-media-proof-') as folder:
     out=run(sys.executable,archive,'--state',state,'--workspace',workspace,
             '--ffmpeg',encoder,'--ffprobe',probe,'--ask',request)
     assert 'Job #1 will build the local narration and video' in json.loads(out)['response']
-    with sqlite3.connect(state) as db:
+    with closing(sqlite3.connect(state)) as db:
         job=db.execute('SELECT original,state,planned,saved,detail FROM work').fetchone()
     assert job[:4]==(request,'complete',2,2),job
     assert 'audio present' in job[4],job

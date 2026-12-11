@@ -114,7 +114,10 @@ jobs:
           & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --workspace $workspace --compiler $compiler --ask 'Build a Windows formula executable from probe.json.'
           if ($LASTEXITCODE -ne 0) { throw 'Packaged Cobble failed to accept a native build request' }
           $probe = Join-Path $workspace 'native_probe\native_probe.exe'
-          if (-not (Test-Path $probe)) { throw 'Cobble did not deliver a Windows executable' }
+          if (-not (Test-Path $probe -PathType Leaf)) {
+            & $runtime -I -c 'import json,sqlite3,sys; db=sqlite3.connect(sys.argv[1]); print(json.dumps(db.execute("SELECT id,state,detail,planned,saved FROM work ORDER BY id").fetchall())); print(json.dumps(db.execute("SELECT record_id,old_state,new_state,detail FROM events WHERE kind=? ORDER BY id", ("work_progress",)).fetchall()))' $state
+            throw 'Cobble did not deliver a Windows executable; see its recorded build evidence above'
+          }
           if ((& $probe 7 5 | Out-String).Trim() -ne '38' -or $LASTEXITCODE -ne 0) { throw 'The saved Windows executable did not produce the expected output' }
           $native = @{app_built_and_reopened_windows_executable=$true;test_output=38}
           $native | ConvertTo-Json | Set-Content 'out\native-build-receipt.json'

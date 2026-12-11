@@ -56,7 +56,9 @@ jobs:
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
           & $runtime -I (Join-Path $base 'probe-model.py') --profile technical --data $data
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Windows coding model provisioning failed' }
-          $app = Join-Path $base 'Cobble.pyz'
+          $app = Join-Path $base 'Candidate-Cobble.pyz'
+          & $runtime -I installer/package_app.py $app
+          if ($LASTEXITCODE -ne 0) { throw 'Current candidate archive could not be packaged' }
           $request = 'Build an executable batch estimator. Report total time in H:MM from job count and minutes per job.'
           $answer = & $runtime -I $app --state (Join-Path $data 'state.sqlite') --workspace $work --compiler $compiler --ask $request
           $appExit = $LASTEXITCODE
@@ -64,14 +66,14 @@ jobs:
           if ($appExit -ne 0) { throw "Installed Cobble exited with code $appExit" }
           $binary = Join-Path $work 'batch-estimator-project\batch-estimator.exe'
           if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
-            & $runtime -I -c 'import json,sqlite3,sys; db=sqlite3.connect(sys.argv[1]); print(json.dumps(db.execute("SELECT id,state,detail,planned,saved FROM work ORDER BY id").fetchall()))' (Join-Path $data 'state.sqlite')
+            & $runtime -I -c 'import json,sqlite3,sys; db=sqlite3.connect(sys.argv[1]); print(json.dumps(db.execute("SELECT id,state,detail,planned,saved FROM work ORDER BY id").fetchall())); print(json.dumps(db.execute("SELECT record_id,old_state,new_state,detail FROM events WHERE kind=? ORDER BY id", ("work_progress",)).fetchall()))' (Join-Path $data 'state.sqlite')
             throw 'The local coder did not deliver the requested Windows executable; see its recorded last state above'
           }
           $first = (& $binary 3 45 | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $first -ne '2:15') { throw "Unexpected native program output: $first" }
           $second = (& $binary 9 11 | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $second -ne '1:39') { throw "Unexpected native program output: $second" }
-          [ordered]@{installer_baseline_run=48893493235; actual_model='Qwen2.5-Coder-7B'; windows_program_sha256=(Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant(); outputs=@($first,$second); full_commissioning_verified=$false} | ConvertTo-Json | Set-Content -LiteralPath 'native-coder-receipt.json' -Encoding utf8
+          [ordered]@{installer_runtime_baseline_run=48893493235; current_app_sha256=(Get-FileHash $app -Algorithm SHA256).Hash.ToLowerInvariant(); actual_model='Qwen2.5-Coder-7B'; windows_program_sha256=(Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant(); outputs=@($first,$second); full_commissioning_verified=$false} | ConvertTo-Json | Set-Content -LiteralPath 'native-coder-receipt.json' -Encoding utf8
       - name: Save native coding evidence
         uses: actions/upload-artifact@v4
         with:

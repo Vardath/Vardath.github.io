@@ -71,9 +71,15 @@ def build_reviewed_c(project:Path, sources:tuple[str,...], binary_name:str, case
     flags=['-std=c11','-Wall','-Wextra','-Werror','-pedantic']
     if sys.platform!='win32':
         flags+=['-fsanitize=undefined','-fno-sanitize-recover=all']
-    command=[executable,'cc'] if executable.name.casefold() in ('zig','zig.exe') else [executable]
-    tool=subprocess.run([*command,*flags,'-o',out,*inputs],cwd=root,
-                        capture_output=True,text=True,timeout=30)
+    zig=executable.name.casefold() in ('zig','zig.exe')
+    command=[executable,'cc'] if zig else [executable]
+    # The packaged Windows Zig has to build its system libraries on first use.
+    timeout=180 if zig and sys.platform=='win32' else 30
+    try:
+        tool=subprocess.run([*command,*flags,'-o',out,*inputs],cwd=root,
+                            capture_output=True,text=True,timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        raise TimeoutError(f'Local compiler did not finish within {timeout} seconds; source was not published') from error
     build_log=tool.stderr+tool.stdout
     if tool.returncode:
         raise RuntimeError('Compiler failed: '+build_log[:800])
