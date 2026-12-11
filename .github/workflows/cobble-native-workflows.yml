@@ -1,0 +1,62 @@
+name: Cobble native workflow acceptance
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Verification/prove_*.py'
+      - '.github/workflows/cobble-native-workflows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-schedule:
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify a real wall-clock reminder across fresh Windows processes
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_schedule.py Cobble.pyz recurrence-evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Schedule restart or competing-claim test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Recurring-Receipt
+          path: recurrence-evidence/receipt.json
+          if-no-files-found: error
+  real-audiovisual:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the exact Windows FFmpeg fixture tool and verify it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $uri = 'https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-full_build.zip'
+          curl.exe --fail --silent --show-error --location --max-time 150 $uri -o ffmpeg-fixture.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture download failed' }
+          if ((Get-FileHash ffmpeg-fixture.zip -Algorithm SHA256).Hash -ne '467CDE100A47ED4B03A897988AEB4A296890C1E2B2D2864204657D002BC5FB90') { throw 'FFmpeg hash mismatch' }
+          Expand-Archive -LiteralPath ffmpeg-fixture.zip -DestinationPath fixture-tools
+      - name: Render and reopen an actual narrated video from a chat request
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          $bin = Join-Path $PWD 'fixture-tools/ffmpeg-8.0.1-full_build/bin'
+          python Cobble-Verification/prove_media.py Cobble.pyz (Join-Path $bin 'ffmpeg.exe') (Join-Path $bin 'ffprobe.exe') native-media-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'Windows audiovisual proof did not pass' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Audiovisual-Receipt
+          path: native-media-receipt.json
+          if-no-files-found: error
