@@ -5,12 +5,13 @@ import json
 
 
 class Reception:
-    def __init__(self, store, project, chat, model, work=None, documents=None, reminders=None, file_watch=None, storage=None):
+    def __init__(self, store, project, chat, model, work=None, documents=None, reminders=None, file_watch=None, storage=None, accounts=None):
         self.store, self.project, self.chat, self.model = store, project, chat, model
         self.work = work
         self.documents = documents
         self.reminders = reminders
         self.file_watch = file_watch
+        self.accounts = accounts
         self.storage = storage
         self._chat_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-chat')
 
@@ -98,6 +99,23 @@ class Reception:
                 future=Future()
                 future.set_result(cleaner)
                 return future
+        if self.accounts is not None:
+            reading=self.accounts.request(question)
+            if reading is not None:
+                future=Future()
+                def completed(result):
+                    try:
+                        response=result.result()
+                    except Exception:
+                        response='The approved GitHub metadata read did not complete. No changes were made.'
+                    try:
+                        self.store.finish_chat(token,response)
+                    except Exception as error:
+                        future.set_exception(error)
+                    else:
+                        future.set_result(response)
+                reading.add_done_callback(completed)
+                return future
         if self.file_watch is not None:
             watched=self.file_watch.enqueue(question)
             if watched is not None:
@@ -165,6 +183,8 @@ class Reception:
 
     def close(self):
         self._chat_pool.shutdown(wait=False)
+        if self.accounts is not None:
+            self.accounts.close()
         if self.work is not None:
             self.work.close()
 

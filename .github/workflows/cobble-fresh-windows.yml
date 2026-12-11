@@ -63,6 +63,10 @@ jobs:
           $payload = Join-Path $PWD 'out\payload'
           & (Join-Path $payload 'python\python.exe') -I (Join-Path $payload 'Cobble.pyz') --check-windows-resource-policy
           if ($LASTEXITCODE -ne 0) { throw 'Native resource policy preflight failed' }
+      - name: Check native Windows credential vault with a synthetic secret
+        run: |
+          python -m unittest discover -s tests -p test_account_vault.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Credential guard checks failed' }
       - name: Compile the fresh user-level installer
         run: |
           $ErrorActionPreference = 'Stop'

@@ -141,6 +141,40 @@ def launch(controller, settings_root=None, gui_smoke=False):
         settings.add_command(label='Choose compiler…',command=lambda:select_setting('compiler'))
         if sys.platform!='win32':
             settings.add_command(label='Choose Windows cross-compiler…',command=lambda:select_setting('windows_cross_compiler'))
+        if controller.accounts is not None:
+            def allow_repo():
+                from tkinter import simpledialog,messagebox
+                repo=simpledialog.askstring('GitHub read permission','Exact owner/repository to allow for this project:',parent=root)
+                if not repo:
+                    return
+                if not messagebox.askyesno('Grant read access?',
+                    'Allow Cobble to request metadata for this exact GitHub repository? No file or repo changes are allowed.',
+                    parent=root):
+                    return
+                token=simpledialog.askstring('Optional private-repo credential',
+                    'Enter an optional scoped read token, or leave blank for a public, anonymous read.',
+                    parent=root,show='*')
+                if token is None:
+                    return
+                try:
+                    controller.accounts.grant(repo.strip(),token)
+                except (OSError,ValueError) as exc:
+                    messagebox.showerror('GitHub permission not saved',str(exc),parent=root)
+                else:
+                    messagebox.showinfo('GitHub read permission','Read permission recorded for this project.',parent=root)
+            def revoke_repo():
+                from tkinter import simpledialog,messagebox
+                repo=simpledialog.askstring('Revoke GitHub read permission','Exact owner/repository to revoke:',parent=root)
+                if not repo:
+                    return
+                try:
+                    controller.accounts.revoke(repo.strip())
+                except (OSError,ValueError) as exc:
+                    messagebox.showerror('GitHub permission not revoked',str(exc),parent=root)
+                else:
+                    messagebox.showinfo('GitHub read permission','Cobble no longer has that project grant.',parent=root)
+            settings.add_command(label='Allow GitHub repository metadata read…',command=allow_repo)
+            settings.add_command(label='Revoke GitHub read permission…',command=revoke_repo)
         menu.add_cascade(label='Project Settings',menu=settings)
 
     menu.add_command(label='Export Diagnostics',command=save_diagnostics)
@@ -364,8 +398,10 @@ def main(argv=None):
         from .media_work import MediaWorker
         work=WorkHub(docs,software,formula,WebReportWorker(store,project,args.chat,folder),
                      MediaWorker(store,project,args.chat,folder))
+    from .account_registry import Accounts
+    accounts=Accounts(store,project)
     controller = Reception(store,project,args.chat,OpenVINOChat(model),work=work,documents=documents,
-                           reminders=LocalReminders(store,project,args.chat),file_watch=watcher,storage=storage)
+                           reminders=LocalReminders(store,project,args.chat),file_watch=watcher,storage=storage,accounts=accounts)
     try:
         if args.disposable_usage:
             if storage is None:
