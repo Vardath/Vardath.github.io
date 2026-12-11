@@ -330,6 +330,21 @@ class State:
                 'FROM bundle_work b JOIN work w ON w.id=b.work_id '
                 'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token)).fetchone()
 
+    def record_verified_bundle_plan(self,token,lease,manifest):
+        if type(manifest) is not bytes or not 0<len(manifest)<=65536:
+            raise ValueError('Invalid checked plan bytes')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            ready=db.execute(
+                "SELECT w.id FROM work w JOIN work_leases l ON l.work_id=w.id "
+                "JOIN bundle_work b ON b.work_id=w.id WHERE w.id=? AND w.state='running' "
+                "AND l.token=? AND l.expires>? AND NOT EXISTS "
+                "(SELECT 1 FROM bundle_children c WHERE c.work_id=w.id)",(token,lease,time.time())).fetchone()
+            if ready is None:
+                raise RuntimeError('The verified plan no longer owns the workspace stage')
+            db.execute('INSERT INTO bundle_plan_revisions SELECT ?,COALESCE(MAX(sequence),0)+1,? '
+                       'FROM bundle_plan_revisions WHERE work_id=?',(token,manifest,token))
+
     def amend_bundle(self,project,chat,token,new_manifest,directive,review):
         if type(new_manifest) is not bytes or not 0<len(new_manifest)<=65536 or not directive.strip():
             raise ValueError('Invalid amended project manifest')

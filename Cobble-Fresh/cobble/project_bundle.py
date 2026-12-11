@@ -13,6 +13,7 @@ from .artifact_pipeline import native_binary_name
 from .formula_build import compile_spec, unique_mapping
 from .media_work import audiovisual_plan
 from .graphic_card import read_card
+from .plan_review import read_commission, verify_or_revise
 from .video import digest, local_file
 from .work_receipt import Submitted
 
@@ -70,11 +71,21 @@ def parse_manifest(raw):
 
 
 class ProjectBundle:
-    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None,card=None):
+    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None,card=None,planner=None,admission=None):
         self.store,self.project,self.chat=store,project,chat
         self.root=Path(root).resolve(strict=True)
         self.workers={'formula':formula,'video':video,'report':report,'card':card}
+        self.planner,self.admission=planner,admission
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-project-bundle')
+
+    @staticmethod
+    def _plan_input(raw):
+        candidate=json.loads(raw,object_pairs_hook=unique_mapping)
+        if type(candidate) is dict and 'approved_tasks' in candidate:
+            name,tasks,required,draft=read_commission(raw,parse_manifest)
+            return name,tasks,(required,draft)
+        name,tasks=parse_manifest(raw)
+        return name,tasks,None
 
     def enqueue(self,request):
         chosen=REQUEST.fullmatch(request.strip())
@@ -83,7 +94,7 @@ class ProjectBundle:
         try:
             path=local_file(self.root,chosen[1],{'.json'})
             raw=read_small(path)
-            name,tasks=parse_manifest(raw)
+            name,tasks,commission=self._plan_input(raw)
             if (self.root/name).exists() or (self.root/name).is_symlink():
                 raise ValueError('A bundle with that name already exists')
             if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
@@ -91,7 +102,7 @@ class ProjectBundle:
         except (OSError,ValueError,UnicodeError) as err:
             return f'I did not queue the project bundle: {err}.'
         ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw)
-        self.pool.submit(self._build,ident,raw,name,tasks)
+        self.pool.submit(self._build,ident,raw,name,tasks,False,commission)
         return Submitted(f'Job #{ident} will verify a build plan, run its local workers, and package their checked outputs.',ident)
 
     def _prepare(self,tasks,completed,registered):
@@ -163,14 +174,14 @@ class ProjectBundle:
             return False
         row=self.store.bundle_order(self.project,self.chat,token)
         try:
-            name,tasks=parse_manifest(row['manifest'])
+            name,tasks,commission=self._plan_input(row['manifest'])
         except (ValueError,TypeError):
             return False
         if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
             return False
         if not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
             return False
-        self.pool.submit(self._build,token,row['manifest'],name,tasks)
+        self.pool.submit(self._build,token,row['manifest'],name,tasks,False,commission)
         return True
 
     def owns(self,token):
@@ -200,7 +211,7 @@ class ProjectBundle:
         self.pool.submit(self._build,token,raw,name,new_tasks,True)
         return f'Amended the unstarted stages of job #{token}. Its original plan and existing work were kept.'
 
-    def _build(self,parent,raw,bundle,tasks,amended=False):
+    def _build(self,parent,raw,bundle,tasks,amended=False,commission=None):
         lease=self.store.claim_work(parent)
         if not lease:
             return
@@ -213,6 +224,14 @@ class ProjectBundle:
         pulse.start()
         saved=0
         try:
+            if commission is not None:
+                required,draft=commission
+                def evidence(message):
+                    self.store.progress(parent,'running','running',message,0,lease=lease)
+                tasks=verify_or_revise(tasks,required,draft,self.planner,progress=evidence,inference_lock=self.admission)
+                raw=json.dumps({'bundle':bundle,'tasks':[{'id':key,'kind':item[0],'input':item[1],'after':list(item[2])}
+                                                         for key,item in tasks.items()]},sort_keys=True).encode()
+                self.store.record_verified_bundle_plan(parent,lease,raw)
             done=self.store.bundle_verified_outputs(self.project,self.chat,parent)
             child_ids=self.store.bundle_children(self.project,self.chat,parent)
             pending={key:value for key,value in child_ids.items() if key not in done}

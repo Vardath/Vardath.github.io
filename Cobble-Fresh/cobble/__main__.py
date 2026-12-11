@@ -583,7 +583,7 @@ def main(argv=None):
             if args.index_document or args.search_documents:
                 parser.error('The local SQLite runtime does not support the document index')
         worker_model=args.work_model_dir or provisioned(filename.parent,'technical')
-        docs=software=formula=None
+        docs=software=formula=planner=admission=None
         if args.compiler is not None and (sys.platform.startswith('linux') or sys.platform=='win32'):
             from .formula_build import FormulaWorker
             formula=FormulaWorker(store,project,args.chat,folder,str(args.compiler),args.windows_cross_compiler)
@@ -597,7 +597,11 @@ def main(argv=None):
                 software=SoftwareWorker(store,project,args.chat,folder,ScalarCoder(engine),str(args.compiler),
                                         admission,args.windows_cross_compiler)
             else:
-                docs=DocumentWorker(store,project,args.chat,folder,PlainTextModel(worker_model))
+                from threading import Lock
+                admission=Lock()
+                engine=PlainTextModel(worker_model)
+                docs=DocumentWorker(store,project,args.chat,folder,engine,admission)
+            planner=engine
         from .software_work import WorkHub
         from .web_report import WebReportWorker
         from .media_work import MediaWorker
@@ -606,7 +610,8 @@ def main(argv=None):
         web=WebReportWorker(store,project,args.chat,folder)
         media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
         cards=CardWorker(store,project,args.chat,folder)
-        project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web,card=cards)
+        project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web,card=cards,
+                                      planner=planner,admission=admission)
         work=WorkHub(docs,software,formula,web,media,project_builder,cards)
     from .account_registry import Accounts
     accounts=Accounts(store,project)

@@ -2,7 +2,10 @@ name: Cobble native coding verification
 on:
   push:
     branches: [cobble-fresh-windows]
-    paths: ['.github/workflows/cobble-coder-windows.yml']
+    paths:
+      - '.github/workflows/cobble-coder-windows.yml'
+      - 'Cobble-Fresh/cobble/plan_review.py'
+      - 'Cobble-Verification/prove_plan_revision.py'
 permissions:
   contents: read
   actions: read
@@ -74,9 +77,14 @@ jobs:
           $second = (& $binary 9 11 | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $second -ne '1:39') { throw "Unexpected native program output: $second" }
           [ordered]@{installer_runtime_baseline_run=48893493235; current_app_sha256=(Get-FileHash $app -Algorithm SHA256).Hash.ToLowerInvariant(); actual_model='Qwen2.5-Coder-7B'; windows_program_sha256=(Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant(); outputs=@($first,$second); full_commissioning_verified=$false} | ConvertTo-Json | Set-Content -LiteralPath 'native-coder-receipt.json' -Encoding utf8
+          $proofScript=Join-Path $PWD '..\Cobble-Verification\prove_plan_revision.py'
+          & $runtime -I $proofScript $app (Join-Path $data 'models\technical') native-plan-review.json
+          if ($LASTEXITCODE -ne 0) { throw 'The native local model did not repair the rejected plan' }
       - name: Save native coding evidence
         uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Coder-Receipt
-          path: Cobble-Fresh/native-coder-receipt.json
+          path: |
+            Cobble-Fresh/native-coder-receipt.json
+            Cobble-Fresh/native-plan-review.json
           if-no-files-found: error
