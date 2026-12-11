@@ -45,7 +45,7 @@ class Accounts:
             db.execute('DELETE FROM account_read_grants WHERE project=? AND repo=?',(self.project,repo))
 
     def request(self, text):
-        match=READ.fullmatch(text.strip())
+        match=READ.fullmatch(text.strip().rstrip('.!?'))
         if not match:
             return None
         return self.pool.submit(self.describe,match[1])
