@@ -38,6 +38,19 @@ class MixedRoadmapTests(unittest.TestCase):
                     parse_tasks(json.dumps({'artifacts':[task]}),p,1,covered_sources=covered)
                 self.assertFalse(covered)
 
+    def test_tool_support_is_not_a_prerequisite(self):
+        with tempfile.TemporaryDirectory() as t:
+            p={'project':t,'schedule':[{'steps':[{'path':'main.py'}]}]}
+            old={'after':0,'goal':'Godot','output':'src/game_logic/glb_package.zip'}
+            exact='Support installed tools including Godot. Produce complete software and game projects.'
+            for task in (old,{**old,'goal':'Generate a Godot asset pack','source_quote':exact}):
+                with self.assertRaisesRegex(ValueError,'cannot block first source work'):
+                    parse_tasks(json.dumps({'artifacts':[task]}),p,15,exact=exact)
+            exact='Create the seed bundle before writing source code.'
+            legitimate={'after':0,'goal':'Create the seed bundle','output':'seed.zip','source_quote':exact}
+            result,=parse_tasks(json.dumps({'artifacts':[legitimate]}),p,15,exact=exact)
+            self.assertEqual(result['source_quote'],exact)
+
     def test_durable_obligation_and_gate(self):
         with tempfile.TemporaryDirectory() as t:
             s=MixedRoadmaps(Path(t)/'mixed.sqlite')
