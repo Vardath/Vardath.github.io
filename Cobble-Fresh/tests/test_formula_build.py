@@ -96,3 +96,14 @@ class FormulaBuild(unittest.TestCase):
                 self.assertEqual(run.stdout,'163\n')
             finally:
                 reception.close()
+
+    def test_desktop_source_uses_the_same_verified_expression_and_inputs(self):
+        from cobble.formula_desktop import compile_desktop_form
+        name,c,form,cases=compile_desktop_form(json.dumps(SPEC).encode())
+        self.assertEqual(name,'cost_total')
+        self.assertIn('int formula_cli',c)
+        self.assertIn('CreateWindowExA',form)
+        self.assertIn('SetWindowTextA',form)
+        self.assertIn(('55\n'),[x.stdout for x in cases if x.arguments[0]=='--gui-smoke'])
+        self.assertIn(('300\n'),[x.stdout for x in cases if x.arguments[0]=='--gui-smoke'])
+        self.assertNotIn('COBBLE_',form)

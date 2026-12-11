@@ -42,7 +42,7 @@ def executable_observation(case_count,target=None,platform=None):
 
 
 def build_reviewed_c(project:Path, sources:tuple[str,...], binary_name:str, cases:tuple[CommandCase,...],
-                     *, provenance:dict[str,str], cc='/usr/bin/gcc'):
+                     *, provenance:dict[str,str], cc='/usr/bin/gcc', windows_form=False):
     root=Path(project).resolve(strict=True)
     if not cases:
         raise ValueError('An executable requires explicit acceptance cases')
@@ -73,10 +73,13 @@ def build_reviewed_c(project:Path, sources:tuple[str,...], binary_name:str, case
         flags+=['-fsanitize=undefined','-fno-sanitize-recover=all']
     zig=executable.name.casefold() in ('zig','zig.exe')
     command=[executable,'cc'] if zig else [executable]
+    if windows_form and sys.platform!='win32':
+        raise ValueError('A native desktop form must be verified on Windows')
+    link=['-luser32','-lgdi32'] if windows_form else []
     # The packaged Windows Zig has to build its system libraries on first use.
     timeout=180 if zig and sys.platform=='win32' else 30
     try:
-        tool=subprocess.run([*command,*flags,'-o',out,*inputs],cwd=root,
+        tool=subprocess.run([*command,*flags,'-o',out,*inputs,*link],cwd=root,
                             capture_output=True,text=True,timeout=timeout)
     except subprocess.TimeoutExpired as error:
         raise TimeoutError(f'Local compiler did not finish within {timeout} seconds; source was not published') from error

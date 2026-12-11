@@ -22,6 +22,7 @@ from .artifact_pipeline import (CommandCase, build_reviewed_c, cross_compile_rev
 MAX=10**15
 IDENTIFIER=re.compile(r'[a-z][a-z0-9_]{0,29}')
 FILE=re.compile(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?(?:windows )?(?:integer calculator|integer cli|formula executable) from ["\']?([a-z0-9][a-z0-9_. -]{0,68}\.json)["\']?[.!]?')
+DESKTOP=re.compile(r'''(?ix)(?:please\ )?(?:build|make|create)\ (?:a\ |the\ )?(?:windows\ )?desktop\ calculator\ from\ ["']?([a-z0-9][a-z0-9_. -]{0,68}\.json)["']?[.!]?''')
 WIN_NAMES={'con','prn','nul','aux',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))}
 
 
@@ -144,7 +145,8 @@ class FormulaWorker:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-formula')
 
     def enqueue(self,request,*,bundle_parent=None):
-        match=FILE.fullmatch(request.strip())
+        desktop=DESKTOP.fullmatch(request.strip())
+        match=desktop or FILE.fullmatch(request.strip())
         if not match:
             return None
         windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',request.strip()))
@@ -154,7 +156,7 @@ class FormulaWorker:
                 raise ValueError('Specification must be a real file in the selected folder')
             with path.open('rb') as f:
                 raw=f.read(65537)
-            name,source,cases=compile_spec(raw)
+            name,source,cases=self._inputs(raw,bool(desktop))
             if windows and sys.platform!='win32' and not self.cross:
                 raise ValueError('No Windows target compiler is configured')
             if not Path(self.compiler).is_file():
@@ -163,29 +165,41 @@ class FormulaWorker:
                 raise ValueError('Output program folder already exists')
         except (ValueError,OSError,UnicodeError) as error:
             return f'I did not queue this build. {error}.'
-        token=self.store.register_work(self.project,self.chat,request,3,formula_input=raw,bundle_parent=bundle_parent)
-        self.pool.submit(self.run,token,name,raw,source,cases,windows)
+        token=self.store.register_work(self.project,self.chat,request,4 if desktop else 3,
+                                       formula_input=raw,bundle_parent=bundle_parent)
+        self.pool.submit(self.run,token,name,raw,source,cases,windows,bool(desktop))
         return Submitted(f'Job #{token} is checking the specification for {name}; ask for status while it builds.',token)
+
+    def _inputs(self,raw,desktop):
+        if desktop:
+            if sys.platform!='win32':
+                raise ValueError('I can verify a native desktop window only on Windows')
+            from .formula_desktop import compile_desktop_form
+            name,cli,ui,cases=compile_desktop_form(raw)
+            return name,{'main.c':cli,'form.c':ui},cases
+        name,source,cases=compile_spec(raw)
+        return name,{'main.c':source},cases
 
     def _resume_inputs(self,token,*,states=('interrupted',)):
         order=self.store.formula_order(self.project,self.chat,token)
         if not order or order['state'] not in states or order['saved'] or not Path(self.compiler).is_file():
             return None
         request=order['original'].strip()
-        if not FILE.fullmatch(request):
+        desktop=bool(DESKTOP.fullmatch(request))
+        if not desktop and not FILE.fullmatch(request):
             return None
         windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',request))
         if windows and sys.platform!='win32' and not self.cross:
             return None
         raw=order['input_bytes']
         try:
-            name,source,cases=compile_spec(raw)
+            name,source,cases=self._inputs(raw,desktop)
         except (ValueError,OSError,UnicodeError):
             return None
         target=self.root/name
         if target.exists() or target.is_symlink():
             return None
-        return name,raw,source,cases,windows
+        return name,raw,source,cases,windows,desktop
 
     def can_continue(self,token):
         return self._resume_inputs(token) is not None
@@ -204,7 +218,7 @@ class FormulaWorker:
         self.pool.submit(self.run,token,*selected)
         return True
 
-    def run(self,token,name,raw,source,cases,windows):
+    def run(self,token,name,raw,sources,cases,windows,desktop=False):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -219,20 +233,23 @@ class FormulaWorker:
         try:
             with TemporaryDirectory(prefix='.formula-build-',dir=self.root) as folder:
                 stage=Path(folder)
-                (stage/'main.c').write_bytes(source.encode())
-                proof={'main.c':sha256(source.encode()).hexdigest()}
+                proof={}
+                for path,content in sources.items():
+                    data=content.encode()
+                    (stage/path).write_bytes(data)
+                    proof[path]=sha256(data).hexdigest()
                 self.store.progress(token,'running','running',
                     'Specification validated; compiling and running executable tests.',0,lease=lease)
-                native=build_reviewed_c(stage,('main.c',),native_binary_name(name),cases,
-                                       provenance=proof,cc=self.compiler)
+                native=build_reviewed_c(stage,tuple(sources),native_binary_name(name),cases,
+                                       provenance=proof,cc=self.compiler,windows_form=desktop)
                 cross=windows and sys.platform!='win32'
-                final=(cross_compile_reviewed_windows(stage,('main.c',),name+'.exe',provenance=proof,zig=self.cross)
+                final=(cross_compile_reviewed_windows(stage,tuple(sources),name+'.exe',provenance=proof,zig=self.cross)
                         if cross else native)
                 if not self.store.heartbeat(token,lease):
                     return
                 output=self.root/name
                 output.mkdir()
-                for filename,data in (('specification.json',raw),('main.c',source.encode()),(final.binary.name,final.binary.read_bytes())):
+                for filename,data in (('specification.json',raw),*((p,s.encode()) for p,s in sources.items()),(final.binary.name,final.binary.read_bytes())):
                     target=output/filename
                     with target.open('xb') as f:
                         f.write(data)
@@ -243,6 +260,8 @@ class FormulaWorker:
                     saved+=1
                     self.store.progress(token,'running','running',f'Checked and saved {filename}.',saved,lease=lease)
                 detail=executable_observation(native.checked_cases,'windows-cross' if cross else None)
+                if desktop:
+                    detail+=' Opened and used the native Windows form in checked runs.'
                 self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
                 if not cross:
                     self.store.progress(token,'waiting_verification','complete',detail,saved)
