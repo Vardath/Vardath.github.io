@@ -37,22 +37,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Download the exact Windows FFmpeg fixture tool and verify it
+      - name: Install and reopen pinned video tools using Cobble's own setup
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $ProgressPreference = 'SilentlyContinue'
-          $uri = 'https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-full_build.zip'
-          curl.exe --fail --silent --show-error --location --max-time 150 $uri -o ffmpeg-fixture.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Fixture download failed' }
-          if ((Get-FileHash ffmpeg-fixture.zip -Algorithm SHA256).Hash -ne '467CDE100A47ED4B03A897988AEB4A296890C1E2B2D2864204657D002BC5FB90') { throw 'FFmpeg hash mismatch' }
-          Expand-Archive -LiteralPath ffmpeg-fixture.zip -DestinationPath fixture-tools
+          $env:PYTHONPATH = Join-Path $PWD 'Cobble-Fresh'
+          python -c 'from pathlib import Path; from cobble.tool_setup import install_video_tools; root=Path("fixture-tools"); files=install_video_tools(root); assert install_video_tools(root)==files; print(files)'
+          if ($LASTEXITCODE -ne 0) { throw 'Cobble local video setup failed' }
       - name: Render and reopen an actual narrated video from a chat request
         shell: pwsh
         run: |
           python Cobble-Fresh/installer/package_app.py Cobble.pyz
           if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
-          $bin = Join-Path $PWD 'fixture-tools/ffmpeg-8.0.1-full_build/bin'
+          $bin = Join-Path $PWD 'fixture-tools/tools/ffmpeg-8.0.1'
           python Cobble-Verification/prove_media.py Cobble.pyz (Join-Path $bin 'ffmpeg.exe') (Join-Path $bin 'ffprobe.exe') native-media-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'Windows audiovisual proof did not pass' }
       - uses: actions/upload-artifact@v4

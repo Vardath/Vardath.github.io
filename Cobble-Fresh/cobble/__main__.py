@@ -143,6 +143,38 @@ def launch(controller, settings_root=None, gui_smoke=False):
             settings.add_command(label='Choose Windows cross-compiler…',command=lambda:select_setting('windows_cross_compiler'))
         settings.add_command(label='Choose FFmpeg…',command=lambda:select_setting('ffmpeg'))
         settings.add_command(label='Choose FFprobe…',command=lambda:select_setting('ffprobe'))
+        if sys.platform=='win32':
+            def setup_video_tools():
+                from tkinter import messagebox
+                from threading import Thread
+                from queue import SimpleQueue, Empty
+                from .tool_setup import install_video_tools
+                if not messagebox.askyesno('Download local video tools?',
+                        'Download the pinned open-source Windows FFmpeg and FFprobe into Cobble’s data folder? '
+                        'No project files are uploaded.',parent=root):
+                    return
+                results=SimpleQueue()
+                def work():
+                    try:
+                        install_video_tools(settings_root)
+                    except Exception as error:
+                        results.put((False,str(error)))
+                    else:
+                        results.put((True,'Close and reopen Cobble to use the installed video and inspection tools.'))
+                def read_result():
+                    try:
+                        success,detail=results.get_nowait()
+                    except Empty:
+                        root.after(200,read_result)
+                        return
+                    if success:
+                        messagebox.showinfo('Video tools ready',detail,parent=root)
+                    else:
+                        messagebox.showerror('Video setup did not complete',detail,parent=root)
+                Thread(target=work,daemon=True,name='cobble-video-setup').start()
+                root.after(200,read_result)
+            settings.add_command(label='Install local video tools…',command=setup_video_tools)
+
         if controller.accounts is not None:
             def allow_repo():
                 from tkinter import simpledialog,messagebox
@@ -350,6 +382,12 @@ def main(argv=None):
         parser.error(f'Cobble workspace settings could not be loaded: {error}')
     args.workspace,args.compiler,args.windows_cross_compiler=(
         selected[key] for key in ('workspace','compiler','windows_cross_compiler'))
+    if sys.platform=='win32' and (selected['ffmpeg'] is None or selected['ffprobe'] is None):
+        from .tool_setup import installed_video_tools
+        available=installed_video_tools(filename.parent)
+        for field in ('ffmpeg','ffprobe'):
+            if selected[field] is None:
+                selected[field]=available.get(field)
     args.ffmpeg,args.ffprobe=selected['ffmpeg'],selected['ffprobe']
     if args.show_workspace_settings:
         print(json.dumps({key:str(value) if value is not None else None for key,value in selected.items()}))
