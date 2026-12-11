@@ -34,13 +34,16 @@ jobs:
           $fresh=Start-Process -FilePath $path -ArgumentList "/S /D=$target" -Wait -PassThru
           if ($fresh.ExitCode -ne 0) { throw 'Native baseline install exited unsuccessfully' }
           $python=Join-Path $target 'python/python.exe'
-          $app=Join-Path $target 'Candidate-Cobble.pyz'
-          $data=Join-Path $target 'conversation-data'
+          $candidate=Join-Path $target 'current-conversation-proof'
+          New-Item -ItemType Directory $candidate | Out-Null
+          $app=Join-Path $candidate 'Cobble.pyz'
+          $data=Join-Path $candidate 'conversation-data'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
-          & $python -I Cobble-Fresh/installer/provision_model.py --data $data --profile receptionist
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned native chat model' }
           & $python -I Cobble-Fresh/installer/package_app.py $app
           if ($LASTEXITCODE -ne 0) { throw 'Could not assemble the exact candidate' }
+          Copy-Item -LiteralPath Cobble-Fresh/installer/provision_model.py -Destination (Join-Path $candidate 'provision_model.py')
+          & $python -I (Join-Path $candidate 'provision_model.py') --data $data --profile receptionist
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned native chat model' }
           & $python -I Cobble-Verification/prove_conversation.py $app (Join-Path $data 'models/receptionist') native-conversation-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'Real native conversational replay did not pass' }
           $recall=Join-Path $target 'recall-proof'

@@ -88,6 +88,14 @@ class Reception:
         model_question=r'(?:which|what) (?:local |ai )*models (?:are (?:you|we) using|are (?:configured|installed)|do you use)'
         overview=r'what (?:can (?:you|cobble|the team) (?:do|build)|tools (?:do you|does the team) have)'
         match=re.fullmatch(model_question,text)
+        if re.fullmatch(r'(?:inspect (?:this|the) project|what (?:can|does) this (?:project|workspace) build|what build tools does this project use)',text):
+            if self.work is None or getattr(self.work,'projects',None) is None:
+                return 'No project workspace is selected. Nothing was scanned.'
+            from .project_inventory import explain_inventory
+            try:
+                return explain_inventory(self.work.projects.root)
+            except (OSError,ValueError):
+                return 'I could not read this workspace inventory. No files were changed.'
         if not match and not re.fullmatch(overview,text):
             return None
         from .model_profiles import inventory
