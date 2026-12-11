@@ -1,0 +1,58 @@
+name: Cobble quick native compiler verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - '.github/workflows/cobble-formula-windows.yml'
+      - 'Cobble-Fresh/cobble/artifact_pipeline.py'
+      - 'Cobble-Fresh/cobble/formula_build.py'
+permissions:
+  contents: read
+jobs:
+  cold-native-build:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: '0.15.2'
+          use-cache: false
+          use-tool-cache: false
+      - name: Compile with a cold cache, run, and reopen the saved program
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tool = (Get-Command zig.exe -ErrorAction Stop).Source
+          if ((& $tool version | Out-String).Trim() -ne '0.15.2' -or $LASTEXITCODE -ne 0) { throw 'Compiler version mismatch' }
+          $fixture = Join-Path $env:RUNNER_TEMP ('cobble-cold-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory $fixture | Out-Null
+          $project = Join-Path $fixture 'workspace'
+          New-Item -ItemType Directory $project | Out-Null
+          $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $fixture 'global-cache'
+          $env:ZIG_LOCAL_CACHE_DIR = Join-Path $fixture 'local-cache'
+          $program = Join-Path $fixture 'Cobble.pyz'
+          python Cobble-Fresh/installer/package_app.py $program
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          $state=Join-Path $fixture 'state.sqlite'
+          '{"name":"native_probe","inputs":[{"name":"count","min":0,"max":12},{"name":"cost","min":1,"max":10}],"formula":"count * cost + 3","examples":[{"args":[2,5],"expected":13}]}' | Set-Content (Join-Path $project 'probe.json') -Encoding ascii
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          python $program --state $state --workspace $project --compiler $tool --ask 'Build a Windows formula executable from probe.json.'
+          if ($LASTEXITCODE -ne 0) { throw 'App did not accept the compiler request' }
+          $watch.Stop()
+          $proof=Join-Path $project 'native_probe\native_probe.exe'
+          $status=python -c 'import sqlite3,json,sys; db=sqlite3.connect(sys.argv[1]); print(json.dumps(db.execute("SELECT id,state,detail,saved FROM work ORDER BY id").fetchall())); print(json.dumps(db.execute("SELECT new_state,detail FROM events WHERE kind=? ORDER BY id", ("work_progress",)).fetchall()))' $state
+          $status | Write-Host
+          if (-not (Test-Path $proof -PathType Leaf)) { throw 'The app did not save a native program' }
+          if (($status[0] | ConvertFrom-Json -NoEnumerate)[0][1] -ne 'complete') { throw 'The job was not recorded as completed' }
+          $value=(& $proof 7 5 | Out-String).Trim()
+          if ($value -ne '38' -or $LASTEXITCODE -ne 0) { throw 'Saved application did not produce 38' }
+          [ordered]@{cold_cache_seconds=$watch.Elapsed.TotalSeconds; native_output=$value; exe_sha256=(Get-FileHash $proof -Algorithm SHA256).Hash.ToLowerInvariant(); full_product_verified=$false} | ConvertTo-Json | Set-Content native-compiler-receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Clean-Compiler-Receipt
+          path: native-compiler-receipt.json
+          if-no-files-found: error
