@@ -1,0 +1,17 @@
+name: Cobble release gate tests
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Verification/**'
+      - '.github/workflows/cobble-release-gate.yml'
+permissions:
+  contents: read
+jobs:
+  acceptance-guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check full release guard with synthetic fixtures
+        working-directory: Cobble-Verification
+        run: python -m unittest discover -v
