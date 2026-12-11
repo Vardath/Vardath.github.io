@@ -4706,8 +4706,37 @@ class DeepThorTDesktop(tk.Tk):
         finally:
             if not self._quitting:self.after(3600,self._council_tick)
 
+    def _retry_artifact_prerequisite(self,rows):
+        """Explicitly revisit the old blocked artifact, never restart source review."""
+        import sqlite3
+        from deepthort_local.mixed_roadmap import blocked_artifact_path
+        from deepthort_local.roadmap_runs import manifest
+        req=next((r for r in reversed(rows) if r['mode'] in ('draft_plan','chat')),None)
+        if not req or req['mode']!='draft_plan' or req['state']!='responded':return False
+        path=blocked_artifact_path(req['detail'])
+        if not path or not self.conversations.direct_source(req):return False
+        ident=req['id']
+        try:
+            if self.roadmap_runs.get(ident) or self.conversations.amendment_supersedes(
+                    ident,req['chat_id'],req['project']):return False
+            _,_,milestones,_=self.hierarchies._checked(self.specifications,ident,req['prompt'])
+            if any(m['state']!='planned' or m['job_id'] is not None for m in milestones):return False
+            code=manifest(self.hierarchies,self.specifications,req)
+            first=self.hierarchies.milestone(self.specifications,ident,req['prompt'],1)
+            if self.jobs.by_approval_key(first['approval_key']):return False
+            if not self.mixed_roadmaps.reopen_legacy_prerequisite(ident,code['manifest_sha256'],path):return False
+            if not self.conversations.change(ident,'pending','Retry requested: reassess legacy artifact prerequisite; '
+                    'saved code roadmap is unchanged.',allowed=('responded',)):return False
+        except (OSError,ValueError,sqlite3.Error) as error:
+            self.status.set('Could not safely retry the saved artifact assessment: '+str(error)[:180])
+            return True
+        self.reply_outcome=None
+        self._reload_chat();self._render_reply_notice();self._auto_start_if_installed()
+        return True
+
     def _retry_conversation(self):
         rows=self.conversations.thread(self.current_chat)
+        if DeepThorTDesktop._retry_artifact_prerequisite(self,rows):return
         rerouted=self.conversations.rerouted_failures(self.current_chat)
         failed=next((r for r in reversed(rows) if r['state']=='failed' and r['id'] not in rerouted),None)
         if not failed:
@@ -5723,7 +5752,9 @@ class DeepThorTDesktop(tk.Tk):
                             self._sentinel_alignment(original,request['project'],session,
                                 f'External artifact assessment section {ordinal}: ordinary source belongs to the '
                                 'saved code plan. Check for missing separate required artifacts; an empty array '
-                                'is correct if no distinct artifact is required.',
+                                'is correct if no distinct artifact is required. Support for tools or sample '
+                                'projects is not a requirement to produce their outputs now. Verify any before-code '
+                                'prerequisite against the exact cited owner text.',
                                 json.dumps(proposal,ensure_ascii=False),
                                 section=exact,kind='plan',cancelled=cancelled,amendments=amendments,memory_chat=request['chat_id'],
                                 planner_revises=True,

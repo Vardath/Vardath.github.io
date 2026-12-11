@@ -79,6 +79,9 @@ class DesktopPlanningHandoffTests(unittest.TestCase):
 
     def test_long_direct_source_review_recovers_then_queues_exact_first_milestone(self):
         from deepthort_local.direct_chat_work import link_origin
+        from deepthort_local.mixed_roadmap import MixedRoadmaps,assess
+        from deepthort_local.roadmap_runs import manifest,RoadmapRuns
+        from deepthort_local.tool_workflows import digest
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder).resolve()
             project=root/'Intended';project.mkdir()
@@ -105,19 +108,48 @@ class DesktopPlanningHandoffTests(unittest.TestCase):
                 index.save_response(ident,spec,i,json.dumps({'files':[step]}),project=project)
             writer=Mock(return_value=True)
             ui=SimpleNamespace(conversations=conversations,jobs=jobs,specifications=index,
-                hierarchies=hierarchy,mixed_roadmaps=Mock(),tool_workflows=Mock(),
+                hierarchies=hierarchy,mixed_roadmaps=MixedRoadmaps(root/'mixed.sqlite3'),
+                roadmap_runs=RoadmapRuns(root/'roadmaps.sqlite3'),tool_workflows=Mock(),project_midi=None,
+                _auto_start_if_installed=Mock(),
                 _project_work_is_enabled=lambda:True,_grant_project_job=writer,
                 _refresh_jobs=Mock(),_reload_chat=Mock(),_set_reply_stage=Mock(),
                 _render_reply_notice=Mock(),_log=Mock(),status=Mock(),active_conversation=ident,current_chat='origin')
-            ui.mixed_roadmaps.get.return_value=None
             ui.tool_workflows.roadmap_members.return_value=[]
             reviewer=Mock()
             client=SimpleNamespace(chat=Mock(return_value=json.dumps({'files':[
                 {'path':'src/feature22.py','description':'Implement feature 22'}]})))
             result,_=app.generate_indexed_plan(client,index,ident,'fixture',spec,project,
                                                hierarchy=hierarchy,chat_id='direct',reviewer=reviewer)
+            req=conversations.get(ident)
+            plan=manifest(hierarchy,index,req)
+            _,indexed,_,_=hierarchy._checked(index,ident,spec)
+            legacy={'after':0,'goal':'Godot','output':'src/game_logic/glb_package.zip'}
+            key=plan['manifest_sha256']
+            for ordinal,_,_,section_sha,_,_ in indexed:
+                ui.mixed_roadmaps.save_section(ident,key,ordinal,section_sha,
+                    [dict(legacy,section=15)] if ordinal==14 else [])
+            ui.mixed_roadmaps.save({'request_id':ident,'code_sha':key,'tasks':[
+                dict(legacy,id=digest(legacy),sections=[15])]})
             with patch.object(app,'ROOT',root/'Live'),patch.object(app,'STATE',root), \
                  patch('deepthort_local.github_self_workspace.lookup',return_value=None):
+                app.DeepThorTDesktop._conversation_reply(ui,ident,result)
+                self.assertIn('glb_package.zip',conversations.get(ident)['detail'])
+                self.assertEqual(jobs.items(str(project)),[])
+                ui.current_chat='direct'
+                app.DeepThorTDesktop._retry_conversation(ui)
+                self.assertEqual(conversations.get(ident)['state'],'pending')
+                self.assertEqual(len(conversations.thread('direct')),1)
+                self.assertEqual(manifest(hierarchy,index,req)['manifest_sha256'],key)
+                model=SimpleNamespace(_run=Mock(side_effect=[
+                    json.dumps({'artifacts':[legacy]}),'{"artifacts":[]}']))
+                guard=Mock()
+                assess(ui.mixed_roadmaps,hierarchy,index,req,model,None,guard)
+                guard.assert_called_once()
+                self.assertEqual(guard.call_args.args[2],15)
+                self.assertIn('cannot block first source work',model._run.call_args.kwargs['prompt'])
+                conversations.change(ident,'running','Artifact section repaired')
+                ui.active_conversation=ident
+                ui.current_chat='origin'
                 app.DeepThorTDesktop._conversation_reply(ui,ident,result)
             client.chat.assert_not_called()
             # Both exact sections independently review the shared candidate.

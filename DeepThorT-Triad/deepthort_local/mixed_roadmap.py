@@ -17,7 +17,7 @@ from .roadmap_runs import manifest as code_manifest
 
 MAX_TASKS=80
 MAX_SECTION_PROPOSALS=5
-ARTIFACT_PROPOSAL_PROTOCOL="source-reconcile-v3"
+ARTIFACT_PROPOSAL_PROTOCOL="grounded-prerequisite-v4"
 ARTIFACT_OUTPUT_TOKENS=960
 
 
@@ -58,7 +58,27 @@ class ArtifactSourceMismatch(ValueError):
     """Source was proposed as native artwork instead of a distinct deliverable."""
 
 
-def parse_tasks(answer,roadmap,section,*,covered_sources=None):
+class ArtifactPrerequisiteMismatch(ValueError):
+    """No owner evidence permits this artifact to block first source work."""
+
+
+# A tool name or an assertion by the proposing model cannot block source
+# work. Require explicit timing in the exact owner section for boundary zero.
+_BEFORE_CODE=re.compile(
+    r"\b(?:before|prior to)\s+(?:starting\s+|writing\s+|generating\s+|any\s+|the\s+){0,4}"
+    r"(?:source(?:\s+code|\s+work)?|code|coding|implementation|first\s+milestone|"
+    r"software\s+development|development\s+starts)\b", re.I)
+
+
+def blocked_artifact_path(detail):
+    prefix='Roadmap ready, but automatic source work is blocked: Required artifact '
+    suffix=' must precede source work'
+    if isinstance(detail,str) and detail.startswith(prefix) and detail.endswith(suffix):
+        return detail[len(prefix):-len(suffix)]
+    return ''
+
+
+def parse_tasks(answer,roadmap,section,*,covered_sources=None,exact=None):
     data=_artifact_response(answer)
     if not isinstance(data,dict) or set(data)!={'artifacts'} or not isinstance(data['artifacts'],list) or len(data['artifacts'])>3:
         raise ArtifactReplyFormat('Expected one JSON object with only an artifacts array of zero to three obligations')
@@ -66,7 +86,7 @@ def parse_tasks(answer,roadmap,section,*,covered_sources=None):
     root=Path(roadmap['project']).resolve(strict=True)
     result=[]
     for task in data['artifacts']:
-        if not isinstance(task,dict) or not {'after','goal','output'}<=set(task) or set(task)-{'after','goal','output','acceptance','imports','prepare_after'}:
+        if not isinstance(task,dict) or not {'after','goal','output'}<=set(task) or set(task)-{'after','goal','output','acceptance','imports','prepare_after','source_quote'}:
             raise ValueError('Expected boundary, goal and output')
         after=task['after']
         if type(after) is not int or not 0<=after<=len(roadmap['schedule']):
@@ -93,7 +113,17 @@ def parse_tasks(answer,roadmap,section,*,covered_sources=None):
                 f'{output} is ordinary source. Leave it to source planning; '
                 'if the section needs no separate artifact, return {"artifacts":[]}.')
         if safe_target(root,output).exists():raise ValueError('Artifact already exists; do not silently replace it')
+        quote=task.get('source_quote')
+        if 'source_quote' in task and (not isinstance(quote,str) or not 12<=len(quote)<=400
+                or (exact is not None and quote not in exact)):
+            raise ArtifactPrerequisiteMismatch('source_quote must be a verbatim requirement in this exact section')
+        if exact is not None and paths and after==0 and (
+                not quote or not _BEFORE_CODE.search(quote) or len(re.findall(r'\w+',task['goal']))<3):
+            raise ArtifactPrerequisiteMismatch(
+                f'{output} cannot block first source work: cite the owner clause requiring this specific '
+                'deliverable before coding, or omit it. Tool support and examples are not deliverables.')
         entry={'after':after,'goal':task['goal'].strip(),'output':output,'section':section,'artifact_type':info}
+        if quote:entry['source_quote']=quote
         if 'acceptance' in task:
             from .artifact_acceptance import validate
             entry['acceptance']=validate(output,task['acceptance'])
@@ -125,6 +155,9 @@ class MixedRoadmaps:
               PRIMARY KEY(request_id,code_sha,ordinal,section_sha));
             CREATE TABLE IF NOT EXISTS mixed_plans(
               request_id INTEGER PRIMARY KEY, code_sha TEXT NOT NULL, body TEXT NOT NULL, sha TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS mixed_reassessment_archive(
+              request_id INTEGER NOT NULL, mixed_sha TEXT NOT NULL, body TEXT NOT NULL, sections TEXT NOT NULL,
+              PRIMARY KEY(request_id,mixed_sha));
             CREATE TABLE IF NOT EXISTS mixed_requests(
               task_id TEXT PRIMARY KEY, request_id INTEGER UNIQUE NOT NULL);
             """)
@@ -173,6 +206,35 @@ class MixedRoadmaps:
         body=json.loads(row[1])
         if row[0]!=code_sha or digest(body)!=row[2]:raise ValueError('Mixed roadmap is stale')
         return {**body,'sha':row[2]}
+    def reopen_legacy_prerequisite(self,ident,code_sha,output):
+        """Archive an ungrounded pre-code gate; preserve other section reviews."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT code_sha,body,sha FROM mixed_plans WHERE request_id=?',(ident,)).fetchone()
+            if not row:return False
+            body=json.loads(row[1])
+            if row[0]!=code_sha or digest(body)!=row[2]:return False
+            targets=[t for t in body['tasks'] if t['output']==output and t['after']==0
+                     and not t.get('source_quote')]
+            if len(targets)!=1:return False
+            if any(db.execute('SELECT 1 FROM mixed_requests WHERE task_id=?',(t['id'],)).fetchone()
+                   for t in body['tasks']):return False
+            section_rows=[]
+            for section in targets[0]['sections']:
+                saved=db.execute('SELECT ordinal,section_sha,tasks FROM mixed_sections WHERE '
+                                 'request_id=? AND code_sha=? AND ordinal=?',
+                                 (ident,code_sha,section-1)).fetchone()
+                if not saved or not any(t['output']==output and t['after']==0 and not t.get('source_quote')
+                                        for t in json.loads(saved[2])):return False
+                section_rows.append(saved)
+            if not section_rows:return False
+            db.execute('INSERT OR IGNORE INTO mixed_reassessment_archive VALUES(?,?,?,?)',
+                       (ident,row[2],row[1],json.dumps(section_rows)))
+            db.executemany('DELETE FROM mixed_sections WHERE request_id=? AND code_sha=? AND ordinal=?',
+                           ((ident,code_sha,r[0]) for r in section_rows))
+            db.execute('DELETE FROM mixed_plans WHERE request_id=? AND sha=?',(ident,row[2]))
+            return True
+
     def request_for(self,task_id):
         with closing(sqlite3.connect(self.path)) as db, db:
             row=db.execute('SELECT request_id FROM mixed_requests WHERE task_id=?',(task_id,)).fetchone()
@@ -205,6 +267,8 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
             prompt=('Assess this exact specification section for required external-tool artifact work NOT '
                     'already represented by the code-file plan. Examples include mesh conversion, raster textures, '
                     'rendering, packaging. Do not invent requirements or treat ordinary code as an external artifact. '
+                    'A capability the app must support, a list of engines or tools, and illustrative acceptance scenarios '
+                    'are not promises to produce those projects or example outputs as part of this build. '
                     + ('For a complete product request, consider the actual runnable or installable deliverable for the stated platform, '
                        'and any media, audio, data or conversion needed for the requested functionality. Include implied necessary outputs '
                        'not already produced by the code plan; omit optional embellishments and existing usable assets. '
@@ -220,7 +284,8 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                     'the artifact is intended for that application in the user specification. This requires a real '
                     'headless import smoke check before later milestones, not a rendering or gameplay test. '
                     'Use an empty array if no separate artifact is required. after=N means after verified milestone N '
-                    'and before N+1; 0 means before code. Maximum three artifacts. '
+                    'and before N+1; 0 means before code, and requires source_quote: a verbatim owner clause '
+                    'stating that this specific artifact is required before coding. Do not invent a pre-code prerequisite. Maximum three artifacts. '
                     'Only for a native MIDI whose entire brief is independent of milestone N code outputs, '
                     'you may include prepare_after:N-1 for private preparation during N; publication still waits for N verified. '
                     'Omit if any dependency is uncertain. '
@@ -235,7 +300,7 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                 query=prompt
                 format_repair=feedback.startswith('Artifact reply format:')
                 role=f'GRANITE_ARTIFACTS_{failures}' if format_repair and failures%2 else f'JANUS_ARTIFACTS_{failures}'
-                lane_repair=feedback.startswith('Artifact source mismatch:')
+                lane_repair=feedback.startswith(('Artifact source mismatch:','Artifact prerequisite mismatch:'))
                 if lane_repair and failures%2:role=f'GRANITE_ARTIFACTS_{failures}'
                 if feedback:
                     query+=f'\nPROPOSAL {failures+1}: correct this issue without changing user scope: '+feedback
@@ -253,10 +318,12 @@ def assess(store,hierarchies,index,request,council,client,review,*,cancelled=Non
                     prompt=query,stage=stage,max_tokens=ARTIFACT_OUTPUT_TOKENS)
                 try:
                     covered_sources=[]
-                    proposed=parse_tasks(answer,roadmap,ordinal+1,covered_sources=covered_sources)
+                    proposed=parse_tasks(answer,roadmap,ordinal+1,covered_sources=covered_sources,exact=exact)
                     _check_candidate(proposed,previous)
                 except ArtifactReplyFormat as exc:
                     feedback='Artifact reply format: '+str(exc)
+                except ArtifactPrerequisiteMismatch as exc:
+                    feedback='Artifact prerequisite mismatch: '+str(exc)
                 except ArtifactSourceMismatch as exc:
                     feedback='Artifact source mismatch: '+str(exc)
                 except ValueError as exc:

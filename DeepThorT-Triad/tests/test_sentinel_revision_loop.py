@@ -130,7 +130,8 @@ class SentinelRevisionTests(unittest.TestCase):
                  'schedule':[{'ordinal':1,'steps':json.loads(row[-1])}]}
         review=Mock(side_effect=[SpecificationRejected('A rendered PNG is explicitly required.'),None])
         with patch('deepthort_local.mixed_roadmap.code_manifest',return_value=roadmap):
-            plan,calls=self.run_assess([artifact('src/ui.py'),artifact('texture.png')],review)
+            plan,calls=self.run_assess([artifact('src/ui.py'),
+                '{"artifacts":[{"after":1,"goal":"Render the requested texture","output":"texture.png"}]}'],review)
         self.assertEqual(review.call_args_list[0].args[1],[])
         self.assertIn('A rendered PNG is explicitly required.',calls[-1].kwargs['prompt'])
         self.assertEqual([a['output'] for a in plan['tasks']],['texture.png'])
