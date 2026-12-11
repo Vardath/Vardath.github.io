@@ -162,9 +162,39 @@ class FormulaWorker:
                 raise ValueError('Output program folder already exists')
         except (ValueError,OSError,UnicodeError) as error:
             return f'I did not queue this build. {error}.'
-        token=self.store.register_work(self.project,self.chat,request,3)
+        token=self.store.register_work(self.project,self.chat,request,3,formula_input=raw)
         self.pool.submit(self.run,token,name,raw,source,cases,windows)
         return f'Job #{token} is checking the specification for {name}; ask for status while it builds.'
+
+    def _resume_inputs(self,token):
+        order=self.store.formula_order(self.project,self.chat,token)
+        if not order or order['state']!='interrupted' or order['saved'] or not Path(self.compiler).is_file():
+            return None
+        request=order['original'].strip()
+        if not FILE.fullmatch(request):
+            return None
+        windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',request))
+        if windows and sys.platform!='win32' and not self.cross:
+            return None
+        raw=order['input_bytes']
+        try:
+            name,source,cases=compile_spec(raw)
+        except (ValueError,OSError,UnicodeError):
+            return None
+        target=self.root/name
+        if target.exists() or target.is_symlink():
+            return None
+        return name,raw,source,cases,windows
+
+    def can_continue(self,token):
+        return self._resume_inputs(token) is not None
+
+    def continue_job(self,token):
+        inputs=self._resume_inputs(token)
+        if inputs is None or not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
+            return False
+        self.pool.submit(self.run,token,*inputs)
+        return True
 
     def run(self,token,name,raw,source,cases,windows):
         lease=self.store.claim_work(token)

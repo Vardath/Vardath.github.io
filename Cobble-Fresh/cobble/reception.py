@@ -107,6 +107,22 @@ class Reception:
             result=Future()
             result.set_result(response)
             return result
+        continuity=re.fullmatch(r'(?i)(?:please )?(continue|cancel) (?:interrupted )?job #?([0-9]{1,15})[.!]?',question.strip())
+        if continuity:
+            action,ident=continuity[1].lower(),int(continuity[2])
+            self.store.detect_expired(self.project,self.chat)
+            if action=='continue':
+                changed=self.work is not None and self.work.continue_job(ident)
+                text=(f'Continued the same job #{ident}.' if changed else
+                      f'Job #{ident} cannot be continued in this conversation. No new job was created.')
+            else:
+                changed=self.store.resolve_interruption(self.project,self.chat,ident,proceed=False)
+                text=(f'Cancelled interrupted job #{ident}.' if changed else
+                      f'No interrupted job #{ident} was cancelled in this conversation.')
+            self.store.finish_chat(token,text)
+            result=Future()
+            result.set_result(text)
+            return result
         memory = re.fullmatch(r'(?is)(?:please )?(remember for this chat|remember that) (.{2,1200})',question.strip())
         if memory:
             lane='active' if memory[1].casefold()=='remember for this chat' else 'long_term'

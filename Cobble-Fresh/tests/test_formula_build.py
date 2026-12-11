@@ -52,3 +52,47 @@ class FormulaBuild(unittest.TestCase):
                 self.assertIn('already exists',reception.submit('Build an integer calculator from fees.json.').result(timeout=2))
             finally:
                 reception.close()
+
+    @unittest.skipUnless(Path('/usr/bin/gcc').is_file(),'GCC required')
+    def test_continue_uses_original_specification_and_does_not_create_another_job(self):
+        import subprocess
+        from cobble.software_work import WorkHub
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            name='fees.json'
+            raw=json.dumps(SPEC,indent=2).encode()
+            (root/name).write_bytes(raw)
+            request='Build an integer calculator from fees.json.'
+            state=root/'state.sqlite'
+            store=State(state)
+            token=store.register_work(str(root),'local',request,3,formula_input=raw)
+            self.assertIsNotNone(store.claim_work(token,ttl=1,clock=lambda:0))
+            (root/name).write_text('This newer file is not the approved input.')
+            reopened=State(state)
+            worker=FormulaWorker(reopened,str(root),'local',root,'/usr/bin/gcc')
+            reception=Reception(reopened,str(root),'local',None,work=WorkHub(formula=worker))
+            try:
+                self.assertIn('interrupted',reception.submit('Is job #1 ready?').result(timeout=2))
+                self.assertTrue(worker.can_continue(token))
+                private=FormulaWorker(reopened,str(root),'other',root,'/usr/bin/gcc')
+                try:
+                    self.assertFalse(private.continue_job(token))
+                finally:
+                    private.close()
+                self.assertIn('Continued the same job #1',
+                              reception.submit('Continue interrupted job #1.').result(timeout=2))
+                self.assertIn('No new job was created',
+                              reception.submit('Continue job #1.').result(timeout=2))
+                end=time.monotonic()+6
+                while time.monotonic()<end:
+                    row=reopened.latest_work(str(root),'local',token)
+                    if row['state'] in ('complete','failed'):
+                        break
+                    time.sleep(.025)
+                self.assertEqual(row['state'],'complete',row['detail'])
+                self.assertEqual(len(reopened.list_work(str(root),'local')),1)
+                self.assertEqual((root/'cost_total/specification.json').read_bytes(),raw)
+                run=subprocess.run([root/'cost_total/cost_total','17','9'],capture_output=True,text=True,check=True)
+                self.assertEqual(run.stdout,'163\n')
+            finally:
+                reception.close()

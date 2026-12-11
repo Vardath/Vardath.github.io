@@ -53,6 +53,8 @@ class State:
                 CREATE TABLE IF NOT EXISTS document_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), filename TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS formula_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id), input_bytes BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS work_leases (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), token TEXT NOT NULL,
                     expires REAL NOT NULL
@@ -254,9 +256,12 @@ class State:
                 'ORDER BY id DESC LIMIT ?', (project, chat, limit)
             ).fetchall())
 
-    def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None):
+    def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None, formula_input=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
+        if formula_input is not None and (document_name is not None or
+                                          type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
+            raise ValueError('Invalid durable formula input')
         with self.db() as db:
             token = db.execute(
                 "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
@@ -265,11 +270,20 @@ class State:
             ).lastrowid
             if document_name is not None:
                 db.execute('INSERT INTO document_work VALUES (?,?)',(token,document_name))
+            if formula_input is not None:
+                db.execute('INSERT INTO formula_work VALUES (?,?)',(token,formula_input))
             db.executemany(
                 'INSERT INTO amendments VALUES(?,?,?)',
                 ((token, index, value) for index, value in enumerate(amendments, 1))
             )
             return token
+
+    def formula_order(self,project,chat,token):
+        with self.db() as db:
+            return db.execute(
+                'SELECT w.original,w.state,w.saved,f.input_bytes FROM formula_work f '
+                'JOIN work w ON w.id=f.work_id WHERE w.project=? AND w.chat=? AND w.id=?',
+                (project,chat,token)).fetchone()
 
     def document_order(self, project, chat, token):
         with self.db() as db:
