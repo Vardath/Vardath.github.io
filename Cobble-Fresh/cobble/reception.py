@@ -19,7 +19,7 @@ class Reception:
         text = ' '.join(question.casefold().replace('’', "'").split())
         text = re.sub(r'^(?:(?:hey |hi |i am asking you )?receptionist)[\s,.:!?]+', '', text)
         text = re.sub(r'^(?:(?:can|could|would) you |please )+', '', text)
-        parts = [p.strip() for p in re.split(r'[?;!]+', text) if p.strip()]
+        parts = [p.strip().rstrip('.').rstrip() for p in re.split(r'[?;!]+', text) if p.strip().rstrip('.').strip()]
         if not parts:
             return False
         if any(re.search(r'\b(?:and|then|also|now) (?:build|rebuild|start|edit|delete|write|send|install|fix|cancel)\b', part)
