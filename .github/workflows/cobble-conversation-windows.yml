@@ -1,0 +1,48 @@
+name: Cobble native conversation and reasoning verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - '.github/workflows/cobble-conversation-windows.yml'
+      - 'Cobble-Verification/prove_conversation.py'
+      - 'Cobble-Fresh/cobble/reasoning_tools.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  conversational-replay:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '48893493235'
+          name: Cobble-Fresh-Setup-Windows
+          github-token: ${{ github.token }}
+          path: installer-baseline
+      - name: Verify current conversation, amended context, and mathematical evidence on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected=(Get-Content installer-baseline/Cobble-Fresh-Setup.exe.sha256 -Raw).Trim().ToLowerInvariant()
+          $path=Join-Path $PWD 'installer-baseline/Cobble-Fresh-Setup.exe'
+          if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Baseline installer digest mismatch' }
+          $target=Join-Path $env:RUNNER_TEMP ('cobble-conversation-'+[Guid]::NewGuid().ToString('N'))
+          $fresh=Start-Process -FilePath $path -ArgumentList "/S /D=$target" -Wait -PassThru
+          if ($fresh.ExitCode -ne 0) { throw 'Native baseline install exited unsuccessfully' }
+          $python=Join-Path $target 'python/python.exe'
+          $app=Join-Path $target 'Candidate-Cobble.pyz'
+          $data=Join-Path $target 'conversation-data'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
+          & $python -I Cobble-Fresh/installer/provision_model.py --data $data --profile receptionist
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned native chat model' }
+          & $python -I Cobble-Fresh/installer/package_app.py $app
+          if ($LASTEXITCODE -ne 0) { throw 'Could not assemble the exact candidate' }
+          & $python -I Cobble-Verification/prove_conversation.py $app (Join-Path $data 'models/receptionist') native-conversation-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'Real native conversational replay did not pass' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Conversation-Receipt
+          path: native-conversation-receipt.json
+          if-no-files-found: error
