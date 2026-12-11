@@ -40,7 +40,7 @@ class FormulaBuild(unittest.TestCase):
                 until=time.monotonic()+5
                 while time.monotonic()<until:
                     row=store.latest_work(str(root),'local',1)
-                    if row['state'] not in ('queued','running'):
+                    if row['state'] in ('complete','failed','cancelled'):
                         break
                     time.sleep(.02)
                 self.assertIn('native Linux executable tests passed',row['detail'])
