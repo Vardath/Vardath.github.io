@@ -64,6 +64,7 @@ class WindowsResourceJob:
     def __init__(self,kernel,handle,cpu,commit,physical):
         self._kernel,self._handle=kernel,handle
         self.cpu_rate,self.commit_bytes,self.installed_bytes=cpu,commit,physical
+        self.active_cpu_rate=cpu
 
     def snapshot(self):
         if not self._handle:
@@ -78,6 +79,31 @@ class WindowsResourceJob:
                 'job_commit_bytes':int(limits.job_commit_limit),'installed_physical_bytes':self.installed_bytes,
                 'job_commit_cap':bool(limits.basic.flags&JOB_COMMIT_LIMIT),
                 'peak_job_commit_bytes':int(limits.peak_job_commit)}
+
+    def set_gaming_mode(self, enabled):
+        if type(enabled) is not bool or not self._handle:
+            raise ValueError('Gaming mode requires a live Windows job and a boolean choice')
+        rate=min(1200,self.cpu_rate) if enabled else self.cpu_rate
+        if rate==self.active_cpu_rate:
+            return self.snapshot()
+        before=self.active_cpu_rate
+        apply_rate=bind(self._kernel,'SetInformationJobObject',
+                        [HANDLE,DWORD,c.c_void_p,DWORD],BOOL)
+        def apply(value):
+            limit=CpuRate(CPU_ENABLE|CPU_HARD_CAP,value)
+            if not apply_rate(self._handle,CPU_INFO,c.byref(limit),c.sizeof(limit)):
+                raise OSError(f'Could not set the aggregate Windows CPU limit: {c.WinError(c.get_last_error())}')
+        apply(rate)
+        try:
+            status=self.snapshot()
+            if (status['cpu_percent']*100 != rate or not status['cpu_hard_cap'] or
+                    not status['job_commit_cap'] or status['job_commit_bytes']!=self.commit_bytes):
+                raise OSError('Windows did not confirm the selected gaming resource limits')
+        except (OSError,RuntimeError):
+            apply(before)
+            raise
+        self.active_cpu_rate=rate
+        return status
 
     def close(self):
         if self._handle:
@@ -130,3 +156,29 @@ def cap_current_windows_process(policy=ResourcePolicy()):
     except BaseException:
         job.close()
         raise
+
+
+def foreground_program():
+    # Queries only the foreground selection. No process enumeration or history.
+    if sys.platform!='win32':
+        return None
+    kernel=c.WinDLL('kernel32',use_last_error=True)
+    window=c.WinDLL('user32',use_last_error=True)
+    handle=bind(window,'GetForegroundWindow',[],HANDLE)()
+    if not handle:
+        return None
+    pid=DWORD()
+    bind(window,'GetWindowThreadProcessId',[HANDLE,c.POINTER(DWORD)],DWORD)(handle,c.byref(pid))
+    if not pid.value:
+        return None
+    process=bind(kernel,'OpenProcess',[DWORD,BOOL,DWORD],HANDLE)(0x1000,False,pid.value)
+    if not process:
+        return None
+    try:
+        names=c.create_unicode_buffer(32768)
+        count=DWORD(len(names))
+        query=bind(kernel,'QueryFullProcessImageNameW',
+                   [HANDLE,DWORD,c.POINTER(c.c_wchar),c.POINTER(DWORD)],BOOL)
+        return names.value if query(process,0,names,c.byref(count)) else None
+    finally:
+        bind(kernel,'CloseHandle',[HANDLE],BOOL)(process)

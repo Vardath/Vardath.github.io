@@ -93,7 +93,7 @@ def open_queue(root, controller):
     refresh()
 
 
-def launch(controller, settings_root=None, gui_smoke=False):
+def launch(controller, settings_root=None, gui_smoke=False, resource_job=None):
     import tkinter as tk
     from .ui.chat_interface import create_chat, dragon_mark
     root = tk.Tk()
@@ -210,6 +210,62 @@ def launch(controller, settings_root=None, gui_smoke=False):
             settings.add_command(label='Allow GitHub repository metadata read…',command=allow_repo)
             settings.add_command(label='Revoke GitHub read permission…',command=revoke_repo)
         menu.add_cascade(label='Project Settings',menu=settings)
+        if sys.platform=='win32' and resource_job is not None:
+            from tkinter import filedialog,messagebox
+            from .gaming import configured_games,gaming_for,set_game
+            from .windows_resources import foreground_program
+            gaming=tk.Menu(menu,tearoff=False)
+            manual=tk.BooleanVar(root,value=False)
+            games=()
+            active=False
+            rejected=None
+            try:
+                games=configured_games(settings_root)
+            except (OSError,ValueError) as error:
+                messagebox.showerror('Gaming list unavailable',str(error),parent=root)
+            def add_game():
+                nonlocal games
+                executable=filedialog.askopenfilename(parent=root,title='Select the game executable',
+                                                      filetypes=[('Windows application','*.exe')])
+                if not executable:
+                    return
+                try:
+                    games=set_game(settings_root,executable)
+                except (OSError,ValueError) as error:
+                    messagebox.showerror('Game not selected',str(error),parent=root)
+            def clear_games():
+                nonlocal games
+                if messagebox.askyesno('Clear automatic gaming choices?',
+                        'Cobble will no longer switch for the selected programs unless you add them again.',
+                        parent=root):
+                    try:
+                        games=set_game(settings_root)
+                    except (OSError,ValueError) as error:
+                        messagebox.showerror('List not cleared',str(error),parent=root)
+            def update_mode():
+                nonlocal active,rejected
+                desired=gaming_for(manual.get(),foreground_program() if games else None,games)
+                if desired==active:
+                    rejected=None
+                if active!=desired and rejected!=desired:
+                    try:
+                        result=resource_job.set_gaming_mode(desired)
+                    except (OSError,RuntimeError,ValueError) as error:
+                        rejected=desired
+                        messagebox.showerror('Windows resource setting did not change',str(error),parent=root)
+                        manual.set(active)
+                    else:
+                        active=desired
+                        root.title(f'Cobble • Gaming mode ({result["cpu_percent"]:g}% CPU cap)' if active else 'Cobble')
+            def tick_mode():
+                update_mode()
+                root.after(2000,tick_mode)
+            gaming.add_checkbutton(label='Limit Cobble to 12% CPU',variable=manual,command=update_mode)
+            gaming.add_command(label='Add a game for automatic foreground mode…',command=add_game)
+            gaming.add_command(label='Clear automatic gaming choices…',command=clear_games)
+            menu.add_cascade(label='Gaming',menu=gaming)
+            root.after(1000,tick_mode)
+
 
     menu.add_command(label='Export Diagnostics',command=save_diagnostics)
     root.configure(menu=menu)
@@ -358,9 +414,10 @@ def main(argv=None):
     parser.add_argument('--legacy-chat')
     parser.add_argument('--check-windows-resource-policy',action='store_true',
                         help='Apply and query the aggregate Windows cap for this diagnostic process')
+    parser.add_argument('--check-windows-gaming-policy',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--gui-smoke',action='store_true',help='Open the native window once in a fresh test state')
     args = parser.parse_args(argv)
-    if args.check_windows_resource_policy:
+    if args.check_windows_resource_policy or args.check_windows_gaming_policy:
         from .windows_resources import cap_current_windows_process
         try:
             job=cap_current_windows_process()
@@ -368,7 +425,18 @@ def main(argv=None):
             print(json.dumps({'native_windows_policy_verified':False,'reason':str(error)}))
             return 1
         try:
-            print(json.dumps({'native_windows_policy_verified':True,'limits':job.snapshot()}))
+            if args.check_windows_gaming_policy:
+                normal=job.snapshot()
+                gaming=job.set_gaming_mode(True)
+                restored=job.set_gaming_mode(False)
+                verified=(normal['cpu_percent']==40 and gaming['cpu_percent']==12 and
+                          restored['cpu_percent']==40 and
+                          normal['job_commit_bytes']==gaming['job_commit_bytes']==restored['job_commit_bytes'])
+                print(json.dumps({'native_gaming_policy_verified':verified,
+                                  'normal':normal,'gaming':gaming,'restored':restored}))
+                return 0 if verified else 1
+            else:
+                print(json.dumps({'native_windows_policy_verified':True,'limits':job.snapshot()}))
             return 0
         finally:
             job.close()
@@ -512,7 +580,7 @@ def main(argv=None):
                               and receipt.get('no_work_queued') and receipt.get('lattice_canvases',0)>=3)
                 print(json.dumps({'gui_verified':verified,'receipt':receipt}))
                 return 0 if verified else 1
-            launch(controller,settings_root=filename.parent)
+            launch(controller,settings_root=filename.parent,resource_job=process_resource_job)
     finally:
         controller.close()
     return 0

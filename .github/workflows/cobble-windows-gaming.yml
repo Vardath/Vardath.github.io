@@ -1,0 +1,38 @@
+name: Cobble Windows gaming resource verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/gaming.py'
+      - 'Cobble-Fresh/cobble/windows_resources.py'
+      - 'Cobble-Fresh/tests/test_gaming.py'
+      - '.github/workflows/cobble-windows-gaming.yml'
+permissions:
+  contents: read
+jobs:
+  native-cpu-mode:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify native 40 to 12 to 40 percent change without raising memory cap
+        shell: pwsh
+        working-directory: Cobble-Fresh
+        run: |
+          python -m unittest discover -s tests -p test_gaming.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Gaming policy matching failed' }
+          python installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate archive could not be assembled' }
+          python Cobble.pyz --check-windows-gaming-policy | Set-Content native-gaming-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'Windows Job Object CPU policy did not change as requested' }
+          $answer = Get-Content -Raw native-gaming-receipt.json | ConvertFrom-Json
+          if (-not $answer.native_gaming_policy_verified) { throw 'Unverified native gaming mode' }
+          $answer | ConvertTo-Json -Depth 8 | Write-Host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Gaming-Policy-Receipt
+          path: Cobble-Fresh/native-gaming-receipt.json
+          if-no-files-found: error
