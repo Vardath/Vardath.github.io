@@ -39,7 +39,7 @@ class Reception:
             rf"(?:what's|what is) (?:holding up|blocking) {label}|"
             rf"why (?:is|has) {label} (?:stalled|stopped|not started|blocked)|"
             rf"are you (?:still |actually )?(?:running|working)|"
-            rf"what (?:are you working on|happened to (?:the |my )?(?:build|request|job))|"
+            rf"what (?:are you (?:working on|testing now)|is the team doing(?: now)?|happened to (?:the |my )?(?:build|request|job))|"
             rf"(?:check|tell me) (?:the )?(?:status|progress)(?: (?:of|on|for) {label})?|"
             rf"where (?:is|are) (?:the |my )?(?:installer|outputs?|built files))"
         )
@@ -66,7 +66,7 @@ class Reception:
             return 'No verified installer is recorded for this project.'
         if not past:
             self.store.detect_expired(self.project, self.chat)
-        record = self.store.latest_work(self.project, self.chat, target, past_only=past)
+        record = self.store.latest_work(self.project, self.chat, target, past_only=past, top_level=True)
         if not record:
             if target is not None:
                 return f"I don't have a record of job #{target} in this conversation."

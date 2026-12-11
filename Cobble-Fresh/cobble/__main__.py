@@ -208,6 +208,88 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None):
                 else:
                     messagebox.showinfo('GitHub read permission','Cobble no longer has that project grant.',parent=root)
             settings.add_command(label='Allow GitHub repository metadata read…',command=allow_repo)
+            if sys.platform=='win32':
+                def connect_github_device():
+                    from tkinter import messagebox,simpledialog
+                    from queue import Empty,SimpleQueue
+                    from threading import Thread
+                    from .github_reader import REPO
+                    from .github_device import DeviceFlow,VERIFY_URL
+                    import webbrowser
+                    repo=simpledialog.askstring('GitHub public read authorization',
+                        'Exact owner/repository to allow for read-only public metadata:',parent=root)
+                    if not repo:
+                        return
+                    repo=repo.strip()
+                    if not REPO.fullmatch(repo) or repo.split('/')[1] in ('.','..'):
+                        messagebox.showerror('Repository not accepted','Use an exact owner/repository name.',parent=root)
+                        return
+                    client=simpledialog.askstring('GitHub OAuth Client ID',
+                        'Enter the Client ID from a GitHub OAuth app with Device Flow enabled. '
+                        'Never enter its Client Secret or a password.',parent=root)
+                    if not client:
+                        return
+                    if not messagebox.askyesno('Start public GitHub connection?',
+                        f'Cobble will request no extra GitHub scopes and will use the local credential only '
+                        f'for public metadata from {repo}. For private repositories, use a scoped read token.',
+                        parent=root):
+                        return
+                    flow=DeviceFlow()
+                    def background(step,callback,progress=None):
+                        results=SimpleQueue()
+                        def run():
+                            try:
+                                results.put((True,step()))
+                            except Exception as error:
+                                results.put((False,str(error)))
+                        def read():
+                            if progress is not None and not progress.winfo_exists():
+                                return
+                            try:
+                                success,result=results.get_nowait()
+                            except Empty:
+                                root.after(150,read)
+                                return
+                            if not success:
+                                if progress is not None:
+                                    progress.destroy()
+                                messagebox.showerror('GitHub was not connected',result,parent=root)
+                            else:
+                                callback(result)
+                        Thread(target=run,name='cobble-github-device',daemon=True).start()
+                        root.after(150,read)
+                    def show(challenge):
+                        if not messagebox.askokcancel('Authorize on GitHub',
+                            f'Open github.com/login/device and enter {challenge.user_code}. '
+                            'Approve only your own OAuth app. Cancel leaves this project unchanged.',parent=root):
+                            return
+                        webbrowser.open(VERIFY_URL)
+                        progress=tk.Toplevel(root)
+                        progress.title('Waiting for GitHub')
+                        tk.Label(progress,text=f'Waiting for GitHub approval for {repo}.').pack(padx=16,pady=12)
+                        tk.Button(progress,text='Cancel',command=progress.destroy).pack(pady=(0,12))
+                        def schedule_poll():
+                            if progress.winfo_exists():
+                                background(lambda:flow.poll(challenge),received,progress)
+                        def received(token):
+                            if not progress.winfo_exists():
+                                return
+                            if token is None:
+                                root.after(challenge.interval*1000,schedule_poll)
+                                return
+                            progress.destroy()
+                            try:
+                                controller.accounts.grant(repo,token)
+                            except (OSError,ValueError) as error:
+                                messagebox.showerror('GitHub credential not saved',str(error),parent=root)
+                            else:
+                                messagebox.showinfo('GitHub public read connection ready',
+                                    f'Cobble can now verify metadata for {repo}. No files can be changed.',
+                                    parent=root)
+                        root.after(challenge.interval*1000,schedule_poll)
+                    background(lambda:flow.begin(client.strip()),show)
+                settings.add_command(label='Connect GitHub for public reads…',command=connect_github_device)
+
             settings.add_command(label='Revoke GitHub read permission…',command=revoke_repo)
         menu.add_cascade(label='Project Settings',menu=settings)
         if sys.platform=='win32' and resource_job is not None:

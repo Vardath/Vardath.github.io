@@ -119,3 +119,23 @@ class ProjectBundle(unittest.TestCase):
                 self.assertEqual(proofs['workflow_source_sha256'],sha256(raw).hexdigest())
                 self.assertEqual(sha256(zipped.read('first/first-report.html')).hexdigest(),identity)
                 self.assertIn(b'<td>9</td>',zipped.read('second/second-report.html'))
+
+    def test_status_uses_parent_progress_without_hiding_specific_child(self):
+        from cobble.reception import Reception
+        from cobble.state import State
+        with TemporaryDirectory() as folder:
+            store=State(Path(folder)/'cobble.sqlite')
+            root='project'
+            app=Reception(store,root,'main',None)
+            try:
+                parent=store.register_work(root,'main','Build bundle.',1,
+                                           bundle_manifest=json.dumps(manifest(task('first','report','a.csv'))).encode())
+                lease=store.claim_work(parent)
+                store.progress(parent,'running','running','Starting the local report stage.',0,lease=lease)
+                child=store.register_work(root,'main','Create report.',1,bundle_parent=(parent,'first',lease))
+                self.assertEqual((parent,child),(1,2))
+                self.assertIn('Starting the local report stage',
+                              app.submit('What is the team doing now?').result(timeout=2))
+                self.assertIn('Job #2 is queued',app.submit('What is the status of job #2?').result(timeout=2))
+            finally:
+                app.close()

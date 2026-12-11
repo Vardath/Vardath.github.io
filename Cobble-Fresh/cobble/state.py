@@ -249,11 +249,13 @@ class State:
             ).fetchall()
             return tuple(reversed(rows))
 
-    def latest_work(self, project, chat, work_id=None, *, past_only=False):
+    def latest_work(self, project, chat, work_id=None, *, past_only=False, top_level=False):
         with self.db() as db:
             clause = '' if work_id is None else ' AND id=?'
             if past_only:
                 clause += " AND state IN ('complete','failed','cancelled')"
+            if top_level and work_id is None:
+                clause += " AND NOT EXISTS(SELECT 1 FROM bundle_children c WHERE c.child=work.id)"
             args = (project, chat) if work_id is None else (project, chat, work_id)
             return db.execute(
                 'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=?'
