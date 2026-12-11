@@ -1,0 +1,77 @@
+name: Cobble native coding verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: ['.github/workflows/cobble-coder-windows.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  coder:
+    runs-on: windows-2022
+    timeout-minutes: 26
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Cobble-Fresh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up the exact Windows compiler used by the installer
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: '0.15.2'
+          use-cache: false
+          use-tool-cache: false
+      - name: Retrieve the existing clean-install baseline
+        uses: actions/download-artifact@v4
+        with:
+          run-id: '48893493235'
+          name: Cobble-Fresh-Setup-Windows
+          github-token: ${{ github.token }}
+          path: Cobble-Fresh/model-probe-input
+      - name: Install the native baseline into a new test location
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP ('cobble-coder-test-' + [Guid]::NewGuid().ToString('N'))
+          $installer = Join-Path $PWD 'model-probe-input\Cobble-Fresh-Setup.exe'
+          $expected = (Get-Content 'model-probe-input\Cobble-Fresh-Setup.exe.sha256' -Raw).Trim().ToLowerInvariant()
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Baseline installer hash mismatch' }
+          $native=Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($native.ExitCode -ne 0) { throw 'Native install failed' }
+          $runtime=Join-Path $base 'python\python.exe'
+          if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) { throw 'Native runtime was not installed' }
+          Copy-Item -LiteralPath installer/provision_model.py -Destination (Join-Path $base 'probe-model.py')
+          "COBBLE_CODER_ROOT=$base" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Ask the real local coder to build and run a Windows program
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $base = $env:COBBLE_CODER_ROOT
+          $runtime = Join-Path $base 'python\python.exe'
+          $data = Join-Path $base 'technical-test-data'
+          $work = Join-Path $base 'synthetic-test-workspace'
+          $compiler = (Get-Command zig.exe -ErrorAction Stop).Source
+          if ((& $compiler version | Out-String).Trim() -ne '0.15.2' -or $LASTEXITCODE -ne 0) { throw 'Unexpected Windows compiler version' }
+          New-Item -ItemType Directory -Path $work | Out-Null
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          & $runtime -I (Join-Path $base 'probe-model.py') --profile technical --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Windows coding model provisioning failed' }
+          $app = Join-Path $base 'Cobble.pyz'
+          $request = 'Build an executable batch estimator. Report total time in H:MM from job count and minutes per job.'
+          $answer = & $runtime -I $app --state (Join-Path $data 'state.sqlite') --workspace $work --compiler $compiler --ask $request
+          $appExit = $LASTEXITCODE
+          $answer | Write-Host
+          if ($appExit -ne 0) { throw "Installed Cobble exited with code $appExit" }
+          $binary = Join-Path $work 'batch-estimator-project\batch-estimator.exe'
+          if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'The local coder did not deliver the requested Windows executable' }
+          $first = (& $binary 3 45 | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $first -ne '2:15') { throw "Unexpected native program output: $first" }
+          $second = (& $binary 9 11 | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $second -ne '1:39') { throw "Unexpected native program output: $second" }
+          [ordered]@{installer_baseline_run=48893493235; actual_model='Qwen2.5-Coder-7B'; windows_program_sha256=(Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant(); outputs=@($first,$second); full_commissioning_verified=$false} | ConvertTo-Json | Set-Content -LiteralPath 'native-coder-receipt.json' -Encoding utf8
+      - name: Save native coding evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Coder-Receipt
+          path: Cobble-Fresh/native-coder-receipt.json
+          if-no-files-found: error

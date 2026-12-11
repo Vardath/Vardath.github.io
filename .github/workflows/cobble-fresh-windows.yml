@@ -104,11 +104,13 @@ jobs:
           & (Join-Path $PWD 'installer\smoke.ps1') -Payload $fresh -Model (Join-Path $data 'models\receptionist') -Receipt (Join-Path $PWD 'out\windows-install-receipt.json')
           if (-not (Test-Path 'out\windows-install-receipt.json')) { throw 'No native installation receipt' }
 
-          $workspace = Join-Path $fresh 'workspace'
+          $workspace = Join-Path $fresh 'native-build-fixture'
           New-Item -ItemType Directory -Path $workspace | Out-Null
           '{"name":"native_probe","inputs":[{"name":"count","min":0,"max":12},{"name":"cost","min":1,"max":10}],"formula":"count * cost + 3","examples":[{"args":[2,5],"expected":13}]}' | Set-Content (Join-Path $workspace 'probe.json') -Encoding ascii
           $state = Join-Path $data 'installer-check.sqlite'
           $compiler = Join-Path $fresh 'toolchain\zig.exe'
+          $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $fresh 'zig-verify-global-cache'
+          $env:ZIG_LOCAL_CACHE_DIR = Join-Path $fresh 'zig-verify-local-cache'
           & $runtime -I (Join-Path $fresh 'Cobble.pyz') --state $state --workspace $workspace --compiler $compiler --ask 'Build a Windows formula executable from probe.json.'
           if ($LASTEXITCODE -ne 0) { throw 'Packaged Cobble failed to accept a native build request' }
           $probe = Join-Path $workspace 'native_probe\native_probe.exe'
