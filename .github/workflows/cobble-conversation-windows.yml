@@ -6,6 +6,8 @@ on:
       - '.github/workflows/cobble-conversation-windows.yml'
       - 'Cobble-Verification/prove_conversation.py'
       - 'Cobble-Fresh/cobble/reasoning_tools.py'
+      - 'Cobble-Fresh/cobble/memory_workers.py'
+      - 'Cobble-Verification/prove_recall.py'
 permissions:
   contents: read
   actions: read
@@ -41,8 +43,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not assemble the exact candidate' }
           & $python -I Cobble-Verification/prove_conversation.py $app (Join-Path $data 'models/receptionist') native-conversation-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'Real native conversational replay did not pass' }
+          $recall=Join-Path $target 'recall-proof'
+          New-Item -ItemType Directory $recall | Out-Null
+          Copy-Item -LiteralPath $app -Destination (Join-Path $recall 'Cobble.pyz')
+          Copy-Item -LiteralPath Cobble-Fresh/installer/provision_model.py -Destination (Join-Path $recall 'provision_model.py')
+          $recallData=Join-Path $recall 'data'
+          & $python -I (Join-Path $recall 'provision_model.py') --data $recallData --profile recall
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision the pinned local recall model' }
+          & $python -I Cobble-Verification/prove_recall.py (Join-Path $recall 'Cobble.pyz') $recallData native-recall-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'The independent recall workers did not both verify real model use' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Conversation-Receipt
-          path: native-conversation-receipt.json
+          path: |
+            native-conversation-receipt.json
+            native-recall-receipt.json
           if-no-files-found: error

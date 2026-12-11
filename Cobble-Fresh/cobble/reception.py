@@ -5,7 +5,7 @@ import json
 
 
 class Reception:
-    def __init__(self, store, project, chat, model, work=None, documents=None, reminders=None, file_watch=None, storage=None, accounts=None):
+    def __init__(self, store, project, chat, model, work=None, documents=None, reminders=None, file_watch=None, storage=None, accounts=None, recall_workers=None):
         self.store, self.project, self.chat, self.model = store, project, chat, model
         self.work = work
         self.documents = documents
@@ -13,7 +13,9 @@ class Reception:
         self.file_watch = file_watch
         self.accounts = accounts
         self.storage = storage
+        self.recall_workers=recall_workers
         self._chat_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-chat')
+        self._recall_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-recall-reply')
         self.store.prune_memory_traces(project,chat)
 
     @staticmethod
@@ -96,7 +98,9 @@ class Reception:
             rows=[label+(' (verified local files)' if installed[key]['local_receipt_matches']
                          else ' (not provisioned from the standard setup)')
                   for key,label in labels.items()]
-            rows.append('Active and long-term recall use scoped local records; no separate recall model is active.')
+            rows.append(('Qwen2.5-1.5B can assist both recall lanes (verified local files).'
+                         if installed['recall']['local_receipt_matches'] else
+                         'Active and long-term recall use scoped local records; no separate recall model is active.'))
             return '\n'.join(rows)
         work=self.work
         ready=[label for label,key in (('integer executables','formula'),('supported model-assisted coding jobs','software'),
@@ -159,6 +163,9 @@ class Reception:
             result=Future()
             result.set_result(text)
             return result
+        recall=re.fullmatch(r'(?is)(?:please )?(?:recall|find) (?:my |the )?(?:saved )?(?:memories|notes) (?:about|on) (.{2,1000})',question.strip())
+        if recall:
+            return self._recall_pool.submit(self._recall_verified,token,recall[1].strip())
         memory = re.fullmatch(r'(?is)(?:please )?(remember for this chat|remember that) (.{2,1200})',question.strip())
         if memory:
             lane='active' if memory[1].casefold()=='remember for this chat' else 'long_term'
@@ -229,6 +236,25 @@ class Reception:
             return self._chat_pool.submit(self._respond,token,read_match[2],read_match[1])
         return self._chat_pool.submit(self._respond, token, question)
 
+    def _recall_verified(self,token,query):
+        from .memory_workers import format_notes
+        work={}
+        if self.recall_workers:
+            future_tasks=self.recall_workers.submit(query)
+            work={lane:future.result() for lane,future in future_tasks}
+            lanes={lane:item.notes for lane,item in work.items()}
+        else:
+            lanes={lane:tuple(self.store.recalled(self.project,self.chat,query,lane=lane))
+                   for lane in ('active','long_term')}
+        answer=format_notes(lanes)
+        self.store.finish_chat(token,answer)
+        for lane,result in work.items():
+            self.store.record_recall_lane(self.project,self.chat,token,lane,result.verified_model_order)
+        ids=[r['id'] for results in lanes.values() for r in results]
+        if ids:
+            self.store.record_memory_recall(self.project,self.chat,token,ids)
+        return answer
+
     def _respond(self, token, question, source_name=None):
         frames = self.store.history(self.project, self.chat, before=token)
         used_memories=False
@@ -266,8 +292,11 @@ class Reception:
 
     def close(self):
         self._chat_pool.shutdown(wait=False)
+        self._recall_pool.shutdown(wait=False,cancel_futures=True)
         if self.accounts is not None:
             self.accounts.close()
+        if self.recall_workers is not None:
+            self.recall_workers.close()
         if self.work is not None:
             self.work.close()
 

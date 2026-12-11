@@ -63,3 +63,43 @@ class Memory(unittest.TestCase):
             fallback=reopened.recalled('project','chat','bright preview',lane='active')
             self.assertEqual(len(fallback),1)
             self.assertFalse(fallback[0]['useful'])
+
+    def test_explicit_recall_uses_two_local_lanes_without_blocking_chat_or_replacing_notes(self):
+        import threading
+        from cobble.memory_workers import RecallWorkers
+        with TemporaryDirectory() as name:
+            state=State(Path(name)/'state.sqlite')
+            entered=threading.Event()
+            release=threading.Event()
+            calls=[]
+            class Chat:
+                def answer(self,*a,**k):
+                    return 'Here is the ordinary answer.'
+            class Recall:
+                def answer(self,frames,prompt,**options):
+                    calls.append(prompt)
+                    entered.set()
+                    if not release.wait(4):
+                        raise RuntimeError('held fixture')
+                    return '[9999]'
+            worker=RecallWorkers(state,'p','c',Recall())
+            reception=Reception(state,'p','c',Chat(),recall_workers=worker)
+            try:
+                reception.submit('Remember for this chat that the orchid sample is violet.').result(timeout=2)
+                reception.submit('Remember that the orchid collection label is Series Lantern.').result(timeout=2)
+                pending=reception.submit('Recall saved notes about orchid.')
+                self.assertTrue(entered.wait(1))
+                self.assertEqual(reception.submit('An unrelated question?').result(timeout=1),
+                                 'Here is the ordinary answer.')
+                self.assertFalse(pending.done())
+                release.set()
+                answer=pending.result(timeout=5)
+                self.assertIn('Active memory:',answer)
+                self.assertIn('Long-term memory:',answer)
+                self.assertIn('is violet',answer)
+                self.assertIn('Series Lantern',answer)
+                self.assertNotIn('9999',answer)
+                self.assertEqual(len(calls),2)
+            finally:
+                release.set()
+                reception.close()

@@ -157,6 +157,15 @@ class State:
                 'SELECT id,?,? FROM memories WHERE id=? AND project=? AND chat=?',
                 ((answer,clock(),ident,project,chat) for ident in sorted(set(ids))))
 
+    def record_recall_lane(self,project,chat,answer,lane,model_order):
+        if lane not in ('active','long_term') or type(model_order) is not bool:
+            raise ValueError('Invalid recall lane evidence')
+        with self.db() as db:
+            db.execute(
+                'INSERT INTO events(project,chat,kind,record_id,new_state,detail) '
+                "SELECT project,chat,'recall_lane',id,?,? FROM chats WHERE id=? AND project=? AND chat=?",
+                ('model_order_verified' if model_order else 'scoped_retrieval',lane,answer,project,chat))
+
     def last_memories_recalled(self,project,chat):
         with self.db() as db:
             return tuple(db.execute(

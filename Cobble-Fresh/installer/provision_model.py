@@ -54,6 +54,6 @@ def setup(data, label):
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('--data',type=Path,required=True)
-    p.add_argument('--profile',choices=('receptionist','technical','vision'),default='receptionist')
+    p.add_argument('--profile',choices=tuple(PROFILES),default='receptionist')
     args=p.parse_args()
     setup(args.data,args.profile)

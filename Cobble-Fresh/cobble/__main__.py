@@ -608,8 +608,12 @@ def main(argv=None):
         work=WorkHub(docs,software,formula,web,media,project_builder)
     from .account_registry import Accounts
     accounts=Accounts(store,project)
+    from .memory_workers import RecallWorkers
+    recall_model=provisioned(filename.parent,'recall')
+    recall_workers=RecallWorkers(store,project,args.chat,OpenVINOChat(recall_model) if recall_model else None)
     controller = Reception(store,project,args.chat,OpenVINOChat(model),work=work,documents=documents,
-                           reminders=LocalReminders(store,project,args.chat),file_watch=watcher,storage=storage,accounts=accounts)
+                           reminders=LocalReminders(store,project,args.chat),file_watch=watcher,storage=storage,accounts=accounts,
+                           recall_workers=recall_workers)
     try:
         if args.disposable_usage:
             if storage is None:

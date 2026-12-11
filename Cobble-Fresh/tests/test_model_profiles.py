@@ -13,7 +13,7 @@ class Profiles(unittest.TestCase):
             self.assertEqual(len(capabilities),4)
             self.assertEqual(set(capabilities['technical']['roles']),{'document_worker','planning','implementation'})
             self.assertTrue(capabilities['vision']['wired_in_slice'])
-            self.assertFalse(capabilities['recall']['wired_in_slice'])
+            self.assertTrue(capabilities['recall']['wired_in_slice'])
             self.assertTrue(all(not row['local_receipt_matches'] for row in capabilities.values()))
             p=PROFILES['technical']
             directory=root/'models'/p.directory
