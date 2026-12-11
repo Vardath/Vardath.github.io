@@ -21,7 +21,12 @@ class QueueTests(unittest.TestCase):
         self.store.change(a,'running','active',allowed=('pending',))
         self.assertEqual(self.store.next_pending()['id'],b)
         restored=ConversationStore(self.path)
-        self.assertEqual(restored.get(a)['state'],'pending')
+        self.assertEqual(restored.get(a)['state'],'waiting_restart')
+        self.assertEqual([row['id'] for row in restored.restart_choices()],[a])
+        self.assertEqual(restored.next_pending()['id'],b)
+        self.assertTrue(restored.continue_after_restart(a))
+        self.assertEqual(restored.next_pending()['id'],a)
+        self.assertEqual(restored.get(a)['prompt'],'Make a game')
         self.assertEqual(restored.get(b)['prompt'],'Make a music player')
     def test_roles_prepare_and_consume_exactly(self):
         a=self.submit('a','First');b=self.submit('b','Second');client=Client()

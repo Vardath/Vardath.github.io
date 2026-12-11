@@ -100,10 +100,12 @@ def show(app):
         p=selected_project();c=selected_chat()
         if not p or not c:return
         if not Path(p).is_dir():messagebox.showwarning('Project unavailable',p,parent=dlg);return
-        app._set_project(Path(p))
-        if c in app.chat_ids:
-            app.current_chat=c;app.chat_tabs.select(app.chat_ids.index(c));app._reload_chat()
-        dlg.destroy()
+        if app._project_key()!=str(Path(p).resolve()):
+            if app.input.get('1.0','end-1c').strip() or app.attachments or app.imported_spec_source:
+                messagebox.showinfo('Unsent message','Send or clear the draft and attachments first.',parent=dlg)
+                return
+            app._set_project(Path(p))
+        if app._navigate_recorded_chat(c,app.queue_summary):dlg.destroy()
     def cancel_pending():
         p=selected_project();c=selected_chat()
         if not p or not c:return

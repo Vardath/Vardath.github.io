@@ -239,6 +239,7 @@ class DeepThorTDesktop(tk.Tk):
         self.imported_spec_source = None
         self.image_photo = None
         self.chat_ids = []
+        self._visible_chats = {}
         self.current_chat = None
         self.inventory = None
         self.meter=Meter()
@@ -557,7 +558,8 @@ class DeepThorTDesktop(tk.Tk):
         ttk.Button(chatbar,text='+ New chat',command=self._new_chat).pack(side='left')
         ttk.Button(chatbar,text='Find conversation…',command=self._pick_conversation).pack(side='left')
         action_menu(chatbar,'Conversation',[
-            ('Rename chat',self._rename_chat),('Close chat',self._close_chat),
+            ('Rename chat',self._rename_chat),('Close tab',self._hide_current_chat_tab),
+            ('Archive chat and stop its replies…',self._close_chat),
             ('Reopen archived chat…',self._open_archived_chat_menu),
         ]).pack(side='left',padx=4)
         ttk.Button(chatbar,text='Attach files…',command=self._add_attachments).pack(side='left',padx=5)
@@ -2994,49 +2996,92 @@ class DeepThorTDesktop(tk.Tk):
         SearchPicker(self,'Recent projects',rows,open_project)
 
     def _pick_conversation(self):
-        rows=self.chats.list(self._project_key())
         scope=self._project_key()
         def open_chat(ident):
-            if self._project_key()!=scope or ident not in self.chat_ids:return
-            self.chat_tabs.select(self.chat_ids.index(ident))
-        SearchPicker(self,'Find conversation',rows,open_chat)
+            if self._project_key()!=scope:return
+            self._navigate_recorded_chat(ident,self.reply_notice)
+        SearchPicker(self,'Find conversation',self.chats.list(scope),open_chat)
+
+    def _show_chat_tab(self,ident):
+        project=self._project_key()
+        if ident not in {key for key,_ in self.chats.list(project)}:return False
+        visible=self._visible_chats.setdefault(project,[])
+        if ident not in visible:visible.append(ident)
+        self.current_chat=ident
+        self._refresh_chats()
+        return True
 
     def _refresh_chats(self):
         project=self._project_key()
-        threads=self.chats.list(project)
-        if not threads:
-            self.current_chat=self.chats.create(project,'Chat 1');threads=self.chats.list(project)
+        threads=dict(self.chats.list(project))
+        if project not in self._visible_chats:
+            self._visible_chats[project]=[]
+            # On a genuinely new workspace provide a composer without restoring
+            # historical threads or reopening tabs closed in this session.
+            if not threads and not self.chats.closed(project):
+                ident=self.chats.create(project,'Chat 1')
+                self._visible_chats[project].append(ident)
+                threads[ident]='Chat 1'
+        visible=self._visible_chats[project]
+        visible[:]=[ident for ident in visible if ident in threads]
         old=self.current_chat
-        for tab in self.chat_tabs.tabs():self.chat_tabs.forget(tab)
-        self.chat_ids=[]
-        for ident,title in threads:
+        for tab in self.chat_tabs.tabs():
+            widget=self.chat_tabs.nametowidget(tab)
+            self.chat_tabs.forget(tab)
+            widget.destroy()
+        self.chat_ids=list(visible)
+        for ident in self.chat_ids:
             frame=ttk.Frame(self.chat_tabs)
-            self.chat_tabs.add(frame,text=title[:32]);self.chat_ids.append(ident)
-        self.current_chat = old if old in self.chat_ids else self.chat_ids[0]
-        self.chat_tabs.select(self.chat_ids.index(self.current_chat))
+            self.chat_tabs.add(frame,text=threads[ident][:32])
+        self.current_chat=old if old in visible else (visible[0] if visible else None)
+        if self.current_chat:self.chat_tabs.select(visible.index(self.current_chat))
         self._reload_chat()
+
     def _chat_changed(self,_event=None):
-        if not self.chat_ids:return
+        if not self.chat_ids or not self.chat_tabs.select():return
         idx=self.chat_tabs.index('current')
         if 0<=idx<len(self.chat_ids):
             self.current_chat=self.chat_ids[idx]
             self._reload_chat()
+
     def _new_chat(self):
-        threads=self.chats.list(self._project_key())
-        self.current_chat=self.chats.create(self._project_key(),f'Chat {len(threads)+1}')
-        self._refresh_chats();self.input.focus_set()
+        project=self._project_key()
+        threads=self.chats.list(project)
+        self._show_chat_tab(self.chats.create(project,f'Chat {len(threads)+1}'))
+        self.input.focus_set()
+
     def _rename_chat(self):
         if not self.current_chat:return
         name=simpledialog.askstring('Rename chat','New chat title:',parent=self)
         if name:
             self.chats.rename(self.current_chat,name);self._refresh_chats()
+
+    def _hide_current_chat_tab(self):
+        self._hide_chat_tab(self._project_key(),self.current_chat)
+
+    def _hide_chat_tab(self,project,ident):
+        if self._project_key()!=project or ident not in self._visible_chats.get(project,[]):return
+        if ident==self.current_chat and (self.input.get('1.0','end-1c').strip()
+                                         or self.attachments or self.imported_spec_source):
+            messagebox.showinfo('Unsent message',
+                'Send or clear the draft and attachments before closing its tab.',parent=self)
+            return
+        self._visible_chats[project].remove(ident)
+        self._refresh_chats()
+
     def _chat_tab_menu(self, event):
-        """Reopen archived chats without adding another permanently packed row."""
+        project=self._project_key()
+        target=None
+        try:
+            index=self.chat_tabs.index(f'@{event.x},{event.y}')
+            if 0<=index<len(self.chat_ids):target=self.chat_ids[index]
+        except tk.TclError:pass
         menu=tk.Menu(self,tearoff=False)
-        menu.add_command(label='Close selected chat',command=self._close_chat)
-        archived=self.chats.closed(self._project_key())
-        if archived:
+        if target is not None:
+            menu.add_command(label='Close this tab',command=lambda:self._hide_chat_tab(project,target))
             menu.add_separator()
+        menu.add_command(label='Find conversation…',command=self._pick_conversation)
+        if self.chats.closed(project):
             menu.add_command(label='Find archived conversation…',command=self._open_archived_chat_menu)
         try:menu.tk_popup(event.x_root,event.y_root)
         finally:menu.grab_release()
@@ -3054,9 +3099,11 @@ class DeepThorTDesktop(tk.Tk):
         SearchPicker(self,'Find archived conversation',[(ident,title) for ident,title in archived],reopen)
 
     def _reopen_chat(self, ident):
+        if self.input.get('1.0','end-1c').strip() or self.attachments or self.imported_spec_source:
+            messagebox.showinfo('Unsent message','Send or clear the draft and attachments first.',parent=self)
+            return
         if self.chats.reopen(ident,self._project_key()):
-            self.current_chat=ident
-            self._refresh_chats()
+            self._show_chat_tab(ident)
             self._log('Closed chat reopened; its existing history was preserved.')
 
     def _interrupt_cancelled_inference(self):
@@ -3126,11 +3173,15 @@ class DeepThorTDesktop(tk.Tk):
             self.condition_watches.cancel_chat(self._project_key(),chat_id)
             self.event_triggers.cancel_chat(self._project_key(),chat_id)
             self.current_chat=None
-            self._refresh_chats()
-            self._log('Chat tab closed; durable history retained and approved jobs untouched.')
+            remaining=self.chats.list(self._project_key())
+            if remaining:self._show_chat_tab(remaining[0][0])
+            else:self._refresh_chats()
+            self._log('Chat archived; durable history retained and approved jobs untouched.')
 
     def _reload_chat(self):
-        if not self.current_chat:return
+        if not self.current_chat:
+            self._render_transcript((self._project_key(),None),[])
+            return
         rows=[]
         def add(role,message):rows.append(self._transcript_row(role,message))
         conversation=self.conversations.thread(self.current_chat)
@@ -3860,9 +3911,6 @@ class DeepThorTDesktop(tk.Tk):
             self.command_centre.notice.set('Job is no longer in this workspace; refresh the snapshot.')
             return
         if job['mode'] in ('chat','plan','edit'):
-            if job['chat_id'] not in self.chat_ids:
-                self.command_centre.notice.set('Recorded conversation is not open. Use the existing archived conversation controls to reopen it, if available.')
-                return
             self._navigate_recorded_chat(job['chat_id'],self.command_centre.notice)
             return
         self.job_filter.set('All states');self.job_query.set('')
@@ -3877,15 +3925,18 @@ class DeepThorTDesktop(tk.Tk):
         """Navigate only to an existing exact chat; do not transfer a draft."""
         import sqlite3
         try:
-            if chat not in self.chat_ids or chat not in {ident for ident,_ in self.chats.list(self._project_key())}:
+            if chat not in {ident for ident,_ in self.chats.list(self._project_key())}:
                 notice.set('Recorded conversation is not open in this workspace; use archived conversation controls.')
                 return False
             if chat!=self.current_chat and (self.input.get('1.0','end-1c').strip() or self.attachments or self.imported_spec_source):
                 notice.set('Send or clear the unsent draft and attachments before navigating to another conversation.')
                 return False
-            self.chat_tabs.select(self.chat_ids.index(chat))
-            self.current_chat=chat
-            self._reload_chat()
+            if chat not in self.chat_ids:
+                if not self._show_chat_tab(chat):return False
+            else:
+                self.chat_tabs.select(self.chat_ids.index(chat))
+                self.current_chat=chat
+                self._reload_chat()
             self.tabs.select(0)
             return True
         except (OSError,ValueError,sqlite3.Error) as exc:
@@ -3982,6 +4033,11 @@ class DeepThorTDesktop(tk.Tk):
         if mode=='chat' and DeepThorTDesktop._restart_chat_control(self,prompt):return
         if mode=='chat' and command(prompt)[0] in ('stop','stop_all','stop_plan'):
             if DeepThorTDesktop._chat_work_control(self,prompt):return
+        # The desktop composer can submit from an empty tab view. Bind it
+        # to a new chat only when this instance owns that view.
+        if hasattr(self,'_visible_chats') and self.current_chat is None:
+            if not prompt and not self.imported_spec_source:return
+            self._new_chat()
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
         if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments
                 and '?' in prompt and len(prompt)<=160):
@@ -6779,8 +6835,11 @@ class DeepThorTDesktop(tk.Tk):
     def _load_job_prompt(self):
         j=self._selected_job()
         if j:
+            if j['chat_id'] in {ident for ident,_ in self.chats.list(self._project_key())}:
+                self._show_chat_tab(j['chat_id'])
+            elif not self.current_chat:
+                self._new_chat()
             self.input.delete('1.0','end');self.input.insert('1.0',j['prompt'])
-            if j['chat_id'] in self.chat_ids:self.chat_tabs.select(self.chat_ids.index(j['chat_id']))
             self.tabs.select(0);self.input.focus_set()
     def _approve_build_plan(self):
         j=self._selected_job()

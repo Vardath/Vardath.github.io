@@ -254,7 +254,9 @@ class IntegratedInterfaceTests(unittest.TestCase):
             with self.subTest(size=size):
                 app.geometry(size)
                 app.update()
-                buttons=[w for row in app.chat_actions.winfo_children()
+                # Continue/Cancel are intentionally hidden without an interrupted job.
+                self.assertFalse(app.restart_banner.winfo_ismapped())
+                buttons=[w for row in app.chat_actions.winfo_children() if row is not app.restart_banner
                          for w in row.winfo_children() if w.winfo_class()=='TButton']
                 labels=[b.cget('text') for b in buttons]
                 for label in ('Draft project plan','Approve plan & queue','Revise existing file'):
@@ -554,7 +556,7 @@ class IntegratedInterfaceTests(unittest.TestCase):
         app.settings_centre.render_readiness([('old',('old','old','old','old'))],[])
         with tempfile.TemporaryDirectory() as tmp:
             app.project=Path(tmp).resolve()
-            with patch.object(app.jobs,'items',side_effect=sqlite3.OperationalError('locked')), \
+            with patch.object(app.jobs,'visible_items',side_effect=sqlite3.OperationalError('locked')), \
                  patch.object(app.tasks,'links',side_effect=sqlite3.OperationalError('locked')), \
                  patch.object(app.inspection_exclusions,'filter',side_effect=ValueError('invalid exclusion')), \
                  patch('deepthort_local.readiness_inspection.model_records',side_effect=OSError('unavailable')):

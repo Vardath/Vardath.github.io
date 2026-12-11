@@ -48,7 +48,7 @@ class ReasoningCouncil:
         # Never reuse a verdict produced by an obsolete checkpoint, runtime
         # or output mode, even if the candidate and user specification match.
         prompt_hash=sha(prompt)
-        evidence_sha=sha(json.dumps({'schema':'triad-council-model-v5','prompt_sha':prompt_hash,
+        evidence_sha=sha(json.dumps({'schema':'triad-council-model-v6-tool-turn','prompt_sha':prompt_hash,
             'evidence':evidence_sha,'model':(MEMORY_PROFILE if assigned=='memory' else PROFILES[assigned])[2],
             'runtime':RUNTIME_VERSION,'tokens':max_tokens,'doctrine':fingerprint(assigned)},sort_keys=True))
         with self._db() as db:
