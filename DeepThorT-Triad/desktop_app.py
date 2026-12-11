@@ -4033,7 +4033,9 @@ class DeepThorTDesktop(tk.Tk):
         if mode=='chat' and DeepThorTDesktop._restart_chat_control(self,prompt):return
         if mode=='chat' and command(prompt)[0] in ('stop','stop_all','stop_plan'):
             if DeepThorTDesktop._chat_work_control(self,prompt):return
-        if not self.current_chat:
+        # The desktop composer can submit from an empty tab view. Bind it
+        # to a new chat only when this instance owns that view.
+        if hasattr(self,'_visible_chats') and self.current_chat is None:
             if not prompt and not self.imported_spec_source:return
             self._new_chat()
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
