@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
+import sys
 from threading import Event,Thread
 
 from .speech_local import narrate
@@ -10,6 +11,11 @@ from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,local_file,med
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:produce|build|make|render) (?:a )?narrated video from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
+
+SPEECH_REQUEST=re.compile(
+    r"""(?ix)(?:please\ )?narrate\ ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.(?:txt|md))["']?
+          \ (?:to|as)\ ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.wav)["']?[.!]?"""
+)
 
 
 def audiovisual_plan(root,name):
@@ -49,6 +55,21 @@ class MediaWorker:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-media')
 
     def enqueue(self,request):
+        spoken=SPEECH_REQUEST.fullmatch(request.strip())
+        if spoken:
+            script,voice_name=spoken.groups()
+            try:
+                local_file(self.root,script,{'.txt','.md'})
+                destination=self.root/voice_name
+                if destination.exists() or destination.is_symlink():
+                    raise ValueError('The narration output already exists and will not be overwritten')
+                if sys.platform!='win32':
+                    media_tool(self.ffmpeg,'ffmpeg')
+            except (OSError,ValueError,TypeError) as error:
+                return f'I did not queue a narration job: {error}.'
+            token=self.store.register_work(self.project,self.chat,request,1)
+            self.pool.submit(self.build,token,(script,voice_name,None,(),0))
+            return f'Job #{token} will narrate the local script. Nothing will be uploaded.'
         match=REQUEST.fullmatch(request.strip())
         if not match:
             return None
@@ -77,6 +98,12 @@ class MediaWorker:
         try:
             speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg)
             saved=1
+            if video_name is None:
+                message=(f'Local narration saved as {voice_name} and checked: '
+                         f'{speech["actual_seconds"]:.3f} seconds. Nothing was uploaded.')
+                self.store.progress(token,'running','waiting_verification',message,saved,lease=lease)
+                self.store.progress(token,'waiting_verification','complete',message,saved)
+                return
             self.store.progress(token,'running','running',
                                 f'Verified local narration of {speech["actual_seconds"]:.3f} seconds.',saved,lease=lease)
             if speech['actual_seconds']>duration+0.001:

@@ -23,3 +23,41 @@ class SpeechLocal(unittest.TestCase):
             self.assertGreater(first['actual_seconds'],1)
             self.assertEqual(first['sha256'],second['sha256'])
             self.assertGreater(samples(path/'voice.wav'),16000)
+
+    def test_chat_narration_returns_a_verified_scoped_file(self):
+        import json
+        from cobble.state import State
+        with TemporaryDirectory() as folder:
+            path=Path(folder)
+            source=path/'script with spaces.txt'
+            source.write_text('Cobble finished this narration on the local computer.',encoding='utf-8')
+            state=path/'state.sqlite'
+            result=subprocess.run([
+                sys.executable,'-m','cobble','--state',str(state),'--workspace',str(path),
+                '--ask','Narrate "script with spaces.txt" to "voice recording.wav".'
+            ],capture_output=True,text=True,check=True,timeout=30)
+            self.assertIn('Job #1 will narrate',json.loads(result.stdout)['response'])
+            with State(state).db() as db:
+                job=db.execute('SELECT state,saved,planned,detail FROM work').fetchone()
+                self.assertEqual(tuple(job)[:3],('complete',1,1),str(tuple(job)))
+                self.assertIn('voice recording.wav',job['detail'])
+            self.assertGreater(samples(path/'voice recording.wav'),16000)
+
+    def test_chat_no_overwrite_even_on_case_insensitive_windows(self):
+        from cobble.media_work import MediaWorker
+        from cobble.state import State
+        with TemporaryDirectory() as folder:
+            path=Path(folder)
+            (path/'script.txt').write_text('Fixture.',encoding='utf-8')
+            already=path/'approved.wav'
+            already.write_bytes(b'do not overwrite')
+            state=State(path/'state.sqlite')
+            worker=MediaWorker(state,'project','chat',path)
+            try:
+                output='APPROVED.wav' if sys.platform=='win32' else 'approved.wav'
+                self.assertIn('will not be overwritten',
+                              worker.enqueue(f'Narrate script.txt to {output}.'))
+                self.assertFalse(state.list_work('project','chat'))
+                self.assertEqual(already.read_bytes(),b'do not overwrite')
+            finally:
+                worker.close()
