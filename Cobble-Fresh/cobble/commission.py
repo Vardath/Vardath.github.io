@@ -25,6 +25,39 @@ RUN_MARKED='Run the marked independent deliverables now.'
 MARKED=re.compile(r'Deliverable: *(.+)')
 
 
+# Discover only independent local work, never example/reference sections.
+NON_BINDING_HEADING=re.compile(
+    r'\b(?:examples?|samples?|references?|illustrations?|appendix|glossary|scenarios?|'
+    r'acceptance(?: tests?| criteria)?)\b',re.I)
+# Treat quoted literal names as indivisible and preserve their exact spelling.
+PROSE_TOKEN=re.compile(
+    r"""(?P<literal>"[^"\r\n]*"|'[^'\r\n]*')|"""
+    r'(?P<sentence>\. +(?=(?:build|make|create|generate|prepare|render|package|zip|bundle|save)\b))',re.I)
+
+
+def ready_instruction(heading,text):
+    """Normalize direct prose for the strict typed-bundle grammar, not a command extractor."""
+    if NON_BINDING_HEADING.search(heading):
+        return None
+    content=[line for line in text.splitlines()[1:] if line.strip()]
+    if not content or any(
+            line.startswith(("\t","    ")) or FENCE.fullmatch(line) or
+            line.lstrip().startswith((">","#"))
+            for line in content):
+        return None
+    if len(content)>1 and any(
+            line.count('"')%2 or line.count("'")%2 for line in content):
+        return None  # Do not synthesize a quoted filename across line boundaries.
+    prose=' '.join(line.strip() for line in content)
+    if len(prose)>4500 or not INTENT.match(prose):
+        return None
+    # A sentence separator can coordinate explicitly stated bundle steps.
+    # No clause may be discarded, and later parsing rejects unsupported prose.
+    # Preserve the literal original separately for its section digest and audit.
+    directive=PROSE_TOKEN.sub(lambda m: ', ' if m['sentence'] else m[0],prose)
+    return directive,directive==prose and len(content)==1
+
+
 def named_deliverables(original,index):
     # Running prose or quoted examples from a pasted specification is not an
     # implicit command. The owner's first line explicitly enables this format.
@@ -185,13 +218,14 @@ class CommissionWorker:
                     skipped.append((number,'already linked'))
                     continue
                 text=raw[section['start_byte']:section['end_byte']].decode('utf-8')
-                lines=[line.strip() for line in text.splitlines()[1:] if line.strip()]
-                if len(lines)!=1 or not INTENT.match(lines[0]):
+                instruction=ready_instruction(section['heading'],text)
+                if instruction is None:
                     skipped.append((number,'not a single direct local instruction'))
                     continue
-                line=lines[0]
+                line,as_written=instruction
                 try:
-                    install=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
+                    # Prose normalization is for the fully anchored bundle parser only.
+                    install=self.app_builder.prepare_brief_installer(line) if as_written and self.app_builder is not None else None
                     result=self.bundles.prepare_named_commands(line,minimum=1) if install is None and self.bundles is not None else None
                     if result is not None:
                         bundle,tasks,check=self.bundles._plan_input(result[0])

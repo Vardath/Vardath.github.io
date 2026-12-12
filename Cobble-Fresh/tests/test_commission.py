@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from cobble.commission import CommissionWorker, RUN_MARKED, candidate, named_deliverables
+from cobble.commission import CommissionWorker, RUN_MARKED, candidate, named_deliverables, ready_instruction
 from cobble.reception import Reception
 from cobble.software_work import WorkHub
 from cobble.state import State
@@ -51,6 +51,19 @@ class CommissionTest(unittest.TestCase):
             self.assertEqual(sha256(chunk).hexdigest(),row['sha256'])
         self.assertIsNone(candidate('Make this brief shorter.\n'+BRIEF))
         self.assertIsNone(candidate('Summarize the following software build plan.\n'+BRIEF))
+
+    def test_ready_prose_reformats_only_direct_sentences_outside_literal_inputs(self):
+        heading='Daily utilisation'
+        body='## Daily utilisation\nBuild a report from "Time. Save this.csv".\n\nPackage as report.zip.'
+        self.assertEqual(ready_instruction(heading,body),
+                         ('Build a report from "Time. Save this.csv", Package as report.zip.',False))
+        self.assertIsNone(ready_instruction('Library examples',body))
+        self.assertIsNone(ready_instruction(heading,body.replace('Build','> Build')))
+        self.assertIsNone(ready_instruction(heading,body.replace('Build','    Build')))
+        self.assertIsNone(ready_instruction(heading,body.replace('Save this','Save\nthis')))
+        self.assertIsNone(ready_instruction(heading,body.replace('\nBuild','\n~~~text\nBuild')+'\n~~~'))
+        short='Build a report from inventory.csv, then package as report.zip.'
+        self.assertEqual(ready_instruction(heading,'## Daily utilisation\n'+short),(short,True))
 
     def test_only_explicitly_authorized_top_level_deliverables_start(self):
         line='Deliverable: Build a web report from data.csv and package as report.zip.'

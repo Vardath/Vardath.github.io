@@ -11,7 +11,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 archive,compiler,receipt=(Path(x).resolve() for x in sys.argv[1:4])
-ready=sys.argv[4:]==['ready']
+prose=sys.argv[4:]==['prose']
+ready=prose or sys.argv[4:]==['ready']
 assert ready or not sys.argv[4:]
 BRIEF="""Build the local Windows desktop application described below. Use actual executable tests before treating anything as ready.
 
@@ -40,6 +41,17 @@ The final Windows installer and every workflow still need native, end-to-end che
 ### Scenario A — Installation
 Install the actual app into an empty folder and reopen it.
 """
+
+if prose:
+    BRIEF=BRIEF.replace('Build an integer calculator from capacity.json, then package as calculator.zip.',
+                        'Build an integer calculator\nfrom capacity.json.\n\nPackage it as calculator.zip.')
+    BRIEF=BRIEF.replace('Create an HTML report from usage.csv, then package as usage.zip.',
+                        'Create an HTML report from usage.csv.\n\nSave the outputs as usage.zip.')
+    BRIEF=BRIEF.replace('## Complete delivery requirements',
+                        '## Example commands\n\nCreate an HTML report from usage.csv. '
+                        'Package it as not-a-deliverable.zip.\n\n'
+                        '## Risk conditions\n\nCreate an HTML report from usage.csv only after approval. '
+                        'Package it as before-approval.zip.\n\n## Complete delivery requirements')
 
 with TemporaryDirectory(prefix='cobble-selected-brief-') as folder:
     root=Path(folder).resolve()
@@ -101,14 +113,17 @@ with TemporaryDirectory(prefix='cobble-selected-brief-') as folder:
                 assert b'<td>22</td>' in z.read('step-1/usage-report.html')
     assert not (project/'example.zip').exists()
     progress=ask('What is the status of brief job #1?')
-    assert '2/4 sections have a checked milestone' in progress,progress
-    assert '2 not started' in progress and 'scenario is not verified' in progress,progress
+    assert ('2/6 sections' if prose else '2/4 sections')+' have a checked milestone' in progress,progress
+    assert ('4 not started' if prose else '2 not started') in progress and 'scenario is not verified' in progress,progress
+    if prose:
+        assert not (project/'not-a-deliverable.zip').exists()
+        assert not (project/'before-approval.zip').exists()
     if ready:
         bad=root/'conflict'
         bad.mkdir()
         for name in ('capacity.json','usage.csv'):
             (bad/name).write_bytes((project/name).read_bytes())
-        bad_brief=BRIEF.replace('package as usage.zip.', 'package as calculator.zip.')
+        bad_brief=BRIEF.replace('usage.zip.', 'calculator.zip.')
         assert 'retained the exact' in ask(bad_brief,bad)
         with closing(sqlite3.connect(state)) as db:
             bad_id=db.execute('SELECT id FROM work WHERE project=?',(str(bad),)).fetchone()[0]
@@ -117,6 +132,7 @@ with TemporaryDirectory(prefix='cobble-selected-brief-') as folder:
         assert sorted(p.name for p in bad.iterdir())==['capacity.json','usage.csv']
 result={'platform':sys.platform,'ordinary_section_selection_from_saved_brief':not ready,
         'automatic_typed_section_selection_from_saved_brief':ready,
+        'prose_sections_with_separate_archive_sentences':prose,
         'unselected_examples_not_run':True,'preflight_rejected_mixed_scope_without_partial_dispatch':True,
         'exact_original_and_section_identities_preserved':True,'actual_executable_and_html_reopened':True,
         'full_brief_not_treated_as_passed':True,'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
