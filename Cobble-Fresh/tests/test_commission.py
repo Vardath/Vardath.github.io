@@ -352,3 +352,42 @@ class CommissionTest(unittest.TestCase):
             self.assertEqual(state.cancel_work('project',winning_chat,1),(1,))
             self.assertEqual(state.register_work('project','Later','Revised fixture',1,
                                                  installer_path='BENCH/Custom.exe'),3)
+
+    def test_unclaimed_installer_can_resume_same_job_after_reopen(self):
+        from concurrent.futures import Future
+        from unittest.mock import patch
+        from cobble.python_package import PythonPackager
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            compiler=root/'compiler.exe'
+            compiler.touch()
+            state=State(root/'state.sqlite')
+            first=PythonPackager(state,'owner','main',root,compiler,root/'makensis.exe')
+            next_app=PythonPackager(state,'owner','main',root,compiler,root/'makensis.exe')
+            line='Build a Windows records app called "Stock" with text Part, integer Count (0 to 99). And make an installer.'
+            brief=BRIEF.replace('Preserve the order of weekdays. Reopening a calendar must not send reminders twice or change a saved event.',line)
+            index=candidate(brief)
+            parent=state.register_work('owner','main',brief,0,commission_index=json.dumps(index).encode())
+            link=(parent,2,index['index'][1]['sha256'])
+            try:
+                with patch('cobble.python_package.suitable_runtime',return_value=root), \
+                     patch('cobble.tool_installer.configured_nsis',return_value=root/'makensis.exe'), \
+                     patch.object(first.pool,'submit',return_value=Future()) as old, \
+                     patch.object(next_app.pool,'submit',return_value=Future()) as restarted:
+                    planned=first.prepare_brief_installer(line)
+                    task=first.enqueue_brief_installer('Build section 2.',line,planned,link)
+                    self.assertEqual(task.work_id,2)
+                    self.assertEqual(old.call_count,1)
+                    self.assertEqual(state.latest_work('owner','main',2)['state'],'queued')
+                    self.assertFalse(first.can_continue(2))
+                    self.assertTrue(next_app.can_continue(2))
+                    self.assertTrue(next_app.continue_job(2))
+                    self.assertFalse(next_app.continue_job(2))
+                    self.assertEqual(restarted.call_count,1)
+                    self.assertEqual(restarted.call_args.args[1],2)
+                    self.assertEqual(len(state.list_work('owner','main')),2)
+                    self.assertIsNotNone(state.claim_work(2))
+                    self.assertIsNone(state.claim_work(2))
+            finally:
+                first.close()
+                next_app.close()

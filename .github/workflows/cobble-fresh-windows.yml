@@ -211,6 +211,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The selected brief section did not produce its linked Windows installer' }
           & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-recovery.json') crash
           if ($LASTEXITCODE -ne 0) { throw 'The interrupted linked installer did not resume on the same job' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-preclaim.json') queued
+          if ($LASTEXITCODE -ne 0) { throw 'The queued installer did not recover after a pre-claim restart' }
           & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-marked-brief-installer.json') marked
           if ($LASTEXITCODE -ne 0) { throw 'The explicit brief did not start and finish its requested installer automatically' }
           & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-csv-records-app.json') csv
@@ -285,6 +287,7 @@ jobs:
             Cobble-Fresh/out/installed-authored-installer.json
             Cobble-Fresh/out/installed-brief-native-installer.json
             Cobble-Fresh/out/installed-brief-installer-recovery.json
+            Cobble-Fresh/out/installed-brief-installer-preclaim.json
             Cobble-Fresh/out/installed-marked-brief-installer.json
             Cobble-Fresh/out/installed-csv-records-app.json
             Cobble-Fresh/out/installed-parallel-work.json

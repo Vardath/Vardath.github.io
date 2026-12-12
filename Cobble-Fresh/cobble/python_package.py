@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Event,Thread
+from threading import Event,Lock,Thread
 from zipfile import ZIP_DEFLATED, ZipFile
 from .go_build import binary_kind, RESERVED
 from .work_receipt import Submitted
@@ -134,6 +134,27 @@ class PythonPackager:
         self.compiler=Path(compiler) if compiler else None
         self.nsis=nsis
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-python-package')
+        self.linked_lock=Lock()
+        self.linked_builds={}
+
+    def _schedule_linked(self,token,*args):
+        with self.linked_lock:
+            current=self.linked_builds.get(token)
+            if current is not None and not current.done():
+                return False
+            submitted=self.pool.submit(self.build,token,*args,True)
+            self.linked_builds[token]=submitted
+        def release(finished):
+            with self.linked_lock:
+                if self.linked_builds.get(token) is finished:
+                    self.linked_builds.pop(token,None)
+        submitted.add_done_callback(release)
+        return True
+
+    def _linked_scheduled(self,token):
+        with self.linked_lock:
+            existing=self.linked_builds.get(token)
+            return existing is not None and not existing.done()
 
     def check_new_project(self,request):
         """Only a source-free generated app may request a new empty folder."""
@@ -191,13 +212,13 @@ class PythonPackager:
                 commission_installer_plan=typed,commission_lease=brief_lease)
         except (OSError,ValueError) as error:
             return f'No installer job started: {error}.'
-        self.pool.submit(self.build,ident,name,runtime,game,records,True)
+        self._schedule_linked(ident,name,runtime,game,records)
         return Submitted(f'Job #{ident} will build and test the selected Windows installer.',ident)
 
     def _resume_brief_installer(self,token):
         from .commission import index_brief,named_deliverables
         try:
-            known=self.store.interrupted_commission_installer(self.project,self.chat,token)
+            known=self.store.pending_commission_installer(self.project,self.chat,token)
             if known is None or sha256(known['plan']).hexdigest()!=known['plan_sha256']:
                 return None
             parent=self.store.commission_order(self.project,self.chat,known['brief_id'])
@@ -231,19 +252,25 @@ class PythonPackager:
             runtime=suitable_runtime()
             if runtime is None or plan!=known['plan'] or f'{name}/{name}-Setup.exe'!=known['relative_path']:
                 return None
-            return name,runtime,game,records
+            return known['state'],(name,runtime,game,records)
         except (OSError,ValueError,TypeError):
             return None
 
     def can_continue(self,token):
-        return self._resume_brief_installer(token) is not None
+        return not self._linked_scheduled(token) and self._resume_brief_installer(token) is not None
 
     def continue_job(self,token):
-        prepared=self._resume_brief_installer(token)
-        if prepared is None or not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
+        if self._linked_scheduled(token):
             return False
-        self.pool.submit(self.build,token,*prepared,True)
-        return True
+        prepared=self._resume_brief_installer(token)
+        if prepared is None:
+            return False
+        stage,arguments=prepared
+        if stage=='interrupted' and not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
+            return False
+        # The worker claims the same durable job. In parallel processes, only
+        # the SQLite lease winner can compile or publish.
+        return self._schedule_linked(token,*arguments)
 
     def enqueue(self,request,*,original_request=None):
         suffix=INSTALL_REQUEST.search(request.strip())

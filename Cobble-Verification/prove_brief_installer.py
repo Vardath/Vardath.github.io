@@ -8,7 +8,8 @@ import json, sqlite3, subprocess, sys, time
 app,compiler,nsis,receipt=(Path(x).resolve() for x in sys.argv[1:5])
 crash_mode=sys.argv[5:]==['crash']
 marked_mode=sys.argv[5:]==['marked']
-assert len(sys.argv)==5 or crash_mode or marked_mode
+queued_mode=sys.argv[5:]==['queued']
+assert len(sys.argv)==5 or crash_mode or marked_mode or queued_mode
 assert sys.platform=='win32' and nsis.is_file()
 BRIEF=(
     'Build this local Windows desktop application. Keep the specification and require actual native outcomes.\n\n'
@@ -37,12 +38,12 @@ with TemporaryDirectory(prefix='cobble-selected-setup-') as data:
     if not marked_mode:
         assert 'No selected section started' in ask('Build sections 1 and 2 of brief job #1')
         assert not list(project.iterdir())
-    if crash_mode:
+    if crash_mode or queued_mode:
         flag=root/'ready.flag'
         checkpoint=r"""
 import sys,time
 from pathlib import Path
-app,project,state,compiler,nsis,flag,selection=sys.argv[1:]
+app,project,state,compiler,nsis,flag,selection,mode=sys.argv[1:]
 sys.path.insert(0,app)
 from cobble.__main__ import main
 from cobble import tool_installer
@@ -52,10 +53,17 @@ def verified_before_publication(*args,**kwargs):
     Path(flag).write_text('Clean installation and native controls checked; no project publication.',encoding='utf-8')
     time.sleep(300)
     return result
-tool_installer.build_checked_application_installer=verified_before_publication
+if mode=='queued':
+    from cobble.python_package import PythonPackager
+    def die_before_claim(*args,**kwargs):
+        Path(flag).write_text('Durable job is queued; no worker lease yet.',encoding='utf-8')
+        time.sleep(300)
+    PythonPackager.build=die_before_claim
+else:
+    tool_installer.build_checked_application_installer=verified_before_publication
 raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compiler,'--nsis',nsis,'--ask',selection]))
 """
-        process=subprocess.Popen([sys.executable,'-I','-c',checkpoint,app,project,state,compiler,nsis,flag,selection],
+        process=subprocess.Popen([sys.executable,'-I','-c',checkpoint,app,project,state,compiler,nsis,flag,selection,'queued' if queued_mode else 'crash'],
                                   stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8')
         try:
             deadline=time.monotonic()+160
@@ -66,7 +74,8 @@ raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compil
                 raise AssertionError(process.communicate(timeout=8))
             process.kill()
             out,err=process.communicate(timeout=12)
-            assert 'section 1 as job #2' in out,(out,err)
+            if not queued_mode:
+                assert 'section 1 as job #2' in out,(out,err)
             assert not (project/'parts_bench').exists()
         finally:
             if process.poll() is None:
@@ -74,14 +83,17 @@ raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compil
                 process.communicate(timeout=10)
         with closing(sqlite3.connect(state)) as resumed_db:
             assert resumed_db.execute('SELECT COUNT(*) FROM work').fetchone()==(2,)
-            assert resumed_db.execute('SELECT state FROM work WHERE id=2').fetchone()==('running',)
+            assert resumed_db.execute('SELECT state FROM work WHERE id=2').fetchone()==('queued' if queued_mode else 'running',)
             assert resumed_db.execute('SELECT COUNT(*) FROM work_publications WHERE work_id=2').fetchone()==(0,)
             # The actual process is gone. Expire its test lease without a two-minute idle delay.
-            resumed_db.execute('UPDATE work_leases SET expires=0 WHERE work_id=2')
-            resumed_db.commit()
-        assert 'interrupted' in ask('What is the status of job #2?')
+            if not queued_mode:
+                resumed_db.execute('UPDATE work_leases SET expires=0 WHERE work_id=2')
+                resumed_db.commit()
+            else:
+                assert resumed_db.execute('SELECT COUNT(*) FROM work_leases WHERE work_id=2').fetchone()==(0,)
+        assert ('queued' if queued_mode else 'interrupted') in ask('What is the status of job #2?')
         assert not (project/'parts_bench').exists()
-        assert 'Continued the same job #2' in ask('Continue interrupted job #2.')
+        assert 'Continued the same job #2' in ask('Continue job #2.' if queued_mode else 'Continue interrupted job #2.')
     elif not marked_mode:
         reply=ask(selection)
         assert 'section 1 as job #2' in reply and 'Other sections were not started' in reply,reply
@@ -119,6 +131,7 @@ raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compil
             'mixed_unsupported_sections_did_not_dispatch':not marked_mode,
             'opted_in_brief_started_installer_without_second_command':marked_mode,'fresh_install_reopened_real_records':True,
             'full_brief_not_treated_as_passed':True,'recovered_same_job_after_real_process_kill':crash_mode,
+            'recovered_preclaim_queue_after_real_process_kill':queued_mode,
             'setup_sha256':digest,
             'app_archive_sha256':sha256(app.read_bytes()).hexdigest()}
     receipt.write_text(json.dumps(report,indent=2),encoding='utf-8')

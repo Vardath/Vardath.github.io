@@ -52,9 +52,10 @@ def open_queue(root, controller, projects=None):
         ident=selected()
         owner=owners.get(ident)
         record=owner.store.latest_work(owner.project,owner.chat,ident) if owner else None
-        readiness='normal' if record and record['state']=='interrupted' else 'disabled'
-        resume=(readiness=='normal' and owner.work is not None
-                and owner.work.can_continue(ident))
+        packager=getattr(owner.work,'python_package',None) if owner else None
+        resume=bool(record and owner.work is not None and (
+            (record['state']=='interrupted' and owner.work.can_continue(ident)) or
+            (record['state']=='queued' and packager is not None and packager.can_continue(ident))))
         start.configure(state='normal' if resume else 'disabled')
         can_cancel=record is not None and record['state'] in ('queued','running','waiting_verification','interrupted')
         cancel.configure(state='normal' if can_cancel else 'disabled')
