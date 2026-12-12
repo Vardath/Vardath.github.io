@@ -12,6 +12,8 @@ FENCE=re.compile(r'^ {0,3}(`{3,}|~{3,})([^\r\n]*)$')
 SCENARIO=re.compile(r'^scenario\s+([a-z0-9]+)\b',re.I)
 DELIVERY=re.compile(r'\b(?:windows (?:desktop )?(?:app(?:lication)?|program)|software build|installer|executable)\b',re.I)
 EDIT_ONLY=re.compile(r'\b(?:shorter|rewrite|proofread|summary|summari[sz]e|without building)\b',re.I)
+MILESTONE=re.compile(r"(?i)(?:please )?run section ([1-9][0-9]{0,4}) of brief job #?([1-9][0-9]{0,14}) "
+                     r"using [\"']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)[\"']?[.!]?")
 MAX_BYTES=2*1024*1024
 
 
@@ -72,11 +74,15 @@ def candidate(request):
 
 
 class CommissionWorker:
-    def __init__(self,store,project,chat):
+    def __init__(self,store,project,chat,bundles=None):
         self.store,self.project,self.chat=store,project,chat
+        self.bundles=bundles
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-brief')
 
     def enqueue(self,request):
+        matched=MILESTONE.fullmatch(request.strip())
+        if matched is not None:
+            return self._enqueue_milestone(request,matched)
         try:
             result=candidate(request)
         except ValueError as error:
@@ -87,6 +93,22 @@ class CommissionWorker:
                                        commission_index=json.dumps(result,ensure_ascii=False).encode())
         self.pool.submit(self._review,ident)
         return Submitted(f'Job #{ident} retained the exact build brief for a scope check. No executable has been built.',ident)
+
+    def _enqueue_milestone(self,request,matched):
+        section,brief,filename=matched.groups()
+        section,brief=int(section),int(brief)
+        record=self.store.commission_order(self.project,self.chat,brief)
+        if record is None:
+            return f'I found no brief job #{brief} in this conversation. No milestone was started.'
+        if self.bundles is None:
+            return 'No checked project workers are available for this milestone.'
+        snapshot=json.loads(record['brief_index'])
+        if snapshot!=index_brief(record['original']):
+            return 'The brief no longer matches the original index. Nothing was started.'
+        sections=[item for item in snapshot['index'] if item['kind']=='section']
+        if section>len(sections):
+            return f'Brief job #{brief} has only {len(sections)} requirement sections. Nothing was started.'
+        return self.bundles.enqueue_plan(request,filename,brief=(brief,section,sections[section-1]['sha256']))
 
     def _review(self,ident):
         lease=self.store.claim_work(ident)
@@ -102,6 +124,7 @@ class CommissionWorker:
             scenarios=sum(item['kind']=='scenario' for item in snapshot['index'])
             description=(f'Retained {sections} original requirement sections and {scenarios} explicit acceptance scenarios. '
                          'Delivery is blocked: this build cannot turn the whole brief into executable work yet. '
+                         'A checked local plan can run a specific section separately. '
                          'No source, installer or acceptance result was generated.')
             self.store.progress(ident,'running','failed',description,0,lease=lease)
         except (ValueError,RuntimeError,TypeError) as error:

@@ -108,6 +108,14 @@ class Reception:
                     pass
             return (f"Job #{record['id']} did verify an installer, but I can't verify the saved file now. "
                     f"Recorded location: {installer_info['relative_path']}.")
+        if self.store.commission_order(self.project,self.chat,record['id']) is not None:
+            milestones=self.store.commission_milestones(self.project,self.chat,record['id'])
+            if milestones:
+                checked=sum(item['state']=='complete' for item in milestones)
+                latest=milestones[0]
+                progress=(f"{checked} linked milestone(s) have verified outputs in the latest {len(milestones)} runs. "
+                          f"Latest: section {latest['section']}, job #{latest['id']} ({latest['state']}). "
+                          "This does not verify the whole brief. ")
         label = {'waiting_verification':'waiting for verification'}.get(record['state'],record['state'])
         lead = f"The most recent ended run was job #{record['id']}." if past else f"Job #{record['id']}."
         if past:

@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from calendar import monthrange
 from datetime import datetime, timezone
+from hashlib import sha256
 from heapq import nlargest
 from pathlib import Path
 import sqlite3
@@ -36,6 +37,11 @@ class State:
                 );
                 CREATE TABLE IF NOT EXISTS commission_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), brief_index BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS commission_milestones (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    brief_id INTEGER NOT NULL REFERENCES commission_work(work_id),
+                    section INTEGER NOT NULL, section_sha256 TEXT NOT NULL, plan_sha256 TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS commission_milestone_section ON commission_milestones(brief_id,section);
                 CREATE TABLE IF NOT EXISTS work_installers (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id),
                     relative_path TEXT NOT NULL, sha256 TEXT, size_bytes INTEGER);
@@ -336,7 +342,7 @@ class State:
             ).fetchall())
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -358,6 +364,24 @@ class State:
                                             not 0<len(bundle_manifest)<=65536):
             raise ValueError('Invalid durable bundle plan')
         with self.db() as db:
+            if commission_link is not None:
+                brief,section,identity=commission_link
+                if bundle_manifest is None or type(section) is not int or section<1:
+                    raise ValueError('A milestone needs a stored project plan and a numbered brief section')
+                db.execute('BEGIN IMMEDIATE')
+                inherited=db.execute('SELECT c.brief_index FROM commission_work c JOIN work w ON c.work_id=w.id '
+                                     'WHERE w.id=? AND w.project=? AND w.chat=?', (brief,project,chat)).fetchone()
+                if inherited is None:
+                    raise ValueError('No build brief with that job number belongs to this conversation')
+                sections=[x for x in json.loads(inherited['brief_index'])['index'] if x['kind']=='section']
+                if section>len(sections) or sections[section-1]['sha256']!=identity:
+                    raise ValueError('The selected source section was not found or has changed')
+                plan_sha=sha256(bundle_manifest).hexdigest()
+                previous=db.execute('SELECT w.id,w.state FROM commission_milestones m JOIN work w ON w.id=m.work_id '
+                                    "WHERE m.brief_id=? AND m.section=? AND m.plan_sha256=? AND w.state NOT IN ('failed','cancelled') "
+                                    'ORDER BY w.id DESC LIMIT 1',(brief,section,plan_sha)).fetchone()
+                if previous is not None:
+                    raise ValueError(f'That exact milestone plan already has job #{previous["id"]} ({previous["state"]})')
             if bundle_parent is not None:
                 parent,stage,lease=bundle_parent
                 db.execute('BEGIN IMMEDIATE')
@@ -387,6 +411,8 @@ class State:
                 db.execute('INSERT INTO formula_work VALUES (?,?)',(token,formula_input))
             if bundle_manifest is not None:
                 db.execute('INSERT INTO bundle_work VALUES (?,?)',(token,bundle_manifest))
+            if commission_link is not None:
+                db.execute('INSERT INTO commission_milestones VALUES (?,?,?,?,?)',(token,*commission_link,plan_sha))
             if bundle_parent is not None:
                 db.execute('INSERT INTO bundle_children VALUES (?,?,?)',(parent,stage,token))
             db.executemany(
@@ -400,6 +426,22 @@ class State:
             return db.execute('SELECT w.state,w.original,c.brief_index FROM work w '
                               'JOIN commission_work c ON c.work_id=w.id '
                               'WHERE w.id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
+
+    def commission_milestone(self,project,chat,token):
+        with self.db() as db:
+            row=db.execute('SELECT m.brief_id,m.section,m.section_sha256,c.brief_index FROM commission_milestones m '
+                           'JOIN commission_work c ON c.work_id=m.brief_id JOIN work w ON w.id=m.work_id '
+                           'WHERE m.work_id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
+            if row is None:
+                return None
+            return {'brief_job':row['brief_id'],'section':row['section'],
+                    'section_sha256':row['section_sha256'],'brief_sha256':json.loads(row['brief_index'])['brief_sha256']}
+
+    def commission_milestones(self,project,chat,token):
+        with self.db() as db:
+            return tuple(db.execute('SELECT m.section,w.id,w.state FROM commission_milestones m '
+                                    'JOIN work w ON w.id=m.work_id WHERE m.brief_id=? AND w.project=? AND w.chat=? '
+                                    'ORDER BY w.id DESC LIMIT 12',(token,project,chat)).fetchall())
 
     def report_order(self,project,chat,token):
         with self.db() as db:

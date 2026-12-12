@@ -92,19 +92,23 @@ class ProjectBundle:
         chosen=REQUEST.fullmatch(request.strip())
         if chosen is None:
             return None
+        return self.enqueue_plan(request,chosen[1])
+
+    def enqueue_plan(self,request,filename,*,brief=None):
         try:
-            path=local_file(self.root,chosen[1],{'.json'})
+            path=local_file(self.root,filename,{'.json'})
             raw=read_small(path)
             name,tasks,commission=self._plan_input(raw)
             if (self.root/name).exists() or (self.root/name).is_symlink():
                 raise ValueError('A bundle with that name already exists')
             if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
                 raise ValueError('A required local worker is not configured')
+            ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw,commission_link=brief)
         except (OSError,ValueError,UnicodeError) as err:
             return f'I did not queue the project bundle: {err}.'
-        ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw)
         self.pool.submit(self._build,ident,raw,name,tasks,False,commission)
-        return Submitted(f'Job #{ident} will verify a build plan, run its local workers, and package their checked outputs.',ident)
+        note=f' for brief job #{brief[0]}, section {brief[1]}' if brief else ''
+        return Submitted(f'Job #{ident} will verify a build plan{note}, run its local workers, and package their checked outputs.',ident)
 
     def _prepare(self,tasks,completed,registered):
         destinations=set()
@@ -313,6 +317,9 @@ class ProjectBundle:
                 original=self.store.bundle_order(self.project,self.chat,parent)['original_manifest']
                 rows={'workflow_source_sha256':sha256(raw).hexdigest(),
                       'original_manifest_sha256':sha256(original).hexdigest(),'jobs':child_ids,'files':done}
+                brief=self.store.commission_milestone(self.project,self.chat,parent)
+                if brief is not None:
+                    rows['brief_milestone']=brief
                 with ZipFile(staged,'x',compression=ZIP_DEFLATED,compresslevel=3) as out:
                     out.writestr('verified-output.json',json.dumps(rows,indent=2))
                     for key, outputs in done.items():

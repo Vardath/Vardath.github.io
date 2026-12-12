@@ -662,7 +662,7 @@ def main(argv=None):
             dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp)
             from .commission import CommissionWorker
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
-                         commission=CommissionWorker(store,project,chat))
+                         commission=CommissionWorker(store,project,chat,project_builder))
         from .account_registry import Accounts
         accounts=Accounts(store,project)
         from .memory_workers import RecallWorkers
