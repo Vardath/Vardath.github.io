@@ -714,7 +714,8 @@ def main(argv=None):
     technical=PlainTextModel(worker_model) if worker_model is not None else None
     technical_admission=Lock()
     vision_admission=Lock()
-    chat_engine=OpenVINOChat(model)
+    from .chat_process import ChatProcess
+    chat_engine=ChatProcess(model) if sys.platform=='win32' else OpenVINOChat(model)
     recall_model=provisioned(filename.parent,'recall')
     recall_engine=OpenVINOChat(recall_model) if recall_model else None
 
@@ -861,6 +862,8 @@ def main(argv=None):
                 return 0 if verified else 1
             launch(controller,settings_root=filename.parent,resource_job=process_resource_job,projects=projects)
     finally:
+        if isinstance(chat_engine,ChatProcess):
+            chat_engine.close()
         projects.close()
     return 0
 

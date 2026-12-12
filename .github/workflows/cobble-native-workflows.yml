@@ -4,11 +4,27 @@ on:
     branches: [cobble-fresh-windows]
     paths:
       - 'Cobble-Verification/prove_*.py'
+      - 'Cobble-Fresh/cobble/chat_process.py'
+      - 'Cobble-Fresh/tests/test_chat_process.py'
       - '.github/workflows/cobble-native-workflows.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  native-chat-process:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kill a real chat process and verify honest recovery
+        shell: pwsh
+        working-directory: Cobble-Fresh
+        run: |
+          python -m unittest discover -s tests -p test_chat_process.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Local chat process isolation did not recover' }
   native-file-watch:
     runs-on: windows-2022
     timeout-minutes: 5

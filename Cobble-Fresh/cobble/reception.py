@@ -3,6 +3,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import re
 import json
 from hashlib import file_digest
+from .chat_process import ChatProcessStopped
 
 
 BRIEF_SECTION=re.compile(
@@ -445,6 +446,10 @@ class Reception:
                             if memories else self.model.answer(frames,question))
             if not response.strip():
                 raise ValueError('Empty response')
+        except ChatProcessStopped:
+            message = 'The local chat model stopped before answering. No work was queued. You can ask again without reopening Cobble.'
+            self.store.finish_chat(token, message, 'model_error')
+            return message
         except Exception:
             message = 'The local chat model could not answer. No work was queued. Check the local model setup and try again.'
             self.store.finish_chat(token, message, 'model_error')
