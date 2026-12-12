@@ -31,3 +31,26 @@ class FileWatch(unittest.TestCase):
             link=p/'link.txt'
             link.symlink_to('/tmp')
             self.assertIn('No file watch',a.enqueue('Tell me when link.txt changes.'))
+
+    def test_unavailable_watches_do_not_starve_other_files_or_lose_last_digest(self):
+        with TemporaryDirectory() as raw:
+            root=Path(raw)
+            store=State(root/'db.sqlite')
+            watcher=FileWatcher(store,'project','chat',root)
+            targets=[root/f'watch-{n:02d}.txt' for n in range(26)]
+            for path in targets:
+                path.write_text('original',encoding='ascii')
+                self.assertIn('content changes',watcher.enqueue(f'Notify me when "{path.name}" changes.'))
+            for path in targets[:24]:
+                path.unlink()
+                path.mkdir()
+            targets[-1].write_text('changed',encoding='ascii')
+            self.assertEqual(watcher.check(),())
+            self.assertEqual(watcher.check(),('File content changed: watch-25.txt.',))
+            targets[0].rmdir()
+            targets[0].write_text('now available',encoding='ascii')
+            changes=watcher.check()+watcher.check()
+            self.assertEqual(changes,('File content changed: watch-00.txt.',))
+            self.assertEqual(watcher.check()+watcher.check(),())
+            self.assertEqual([row['response'] for row in store.history('project','chat')],
+                             ['File content changed: watch-25.txt.','File content changed: watch-00.txt.'])

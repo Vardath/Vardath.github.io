@@ -22,6 +22,7 @@ on:
       - 'Cobble-Verification/prove_long_narrated_video.py'
       - 'Cobble-Verification/prove_media_restart.py'
       - 'Cobble-Verification/prove_scheduled_file_check.py'
+      - 'Cobble-Verification/prove_file_watch_fairness.py'
       - 'Cobble-Verification/prove_project_bundle.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -241,6 +242,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume its project reminders exactly once after restart' }
           & $runtime -I (Join-Path $checks 'prove_scheduled_file_check.py') $app (Join-Path $PWD 'out\installed-scheduled-file-check.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume its recurring file check once across simultaneous restarts' }
+          & $runtime -I (Join-Path $checks 'prove_file_watch_fairness.py') $app (Join-Path $PWD 'out\installed-file-watch-fairness.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Unavailable watched files blocked healthy or recovered files in the installed app' }
           & $runtime -I (Join-Path $checks 'prove_gui_named_projects.py') $app (Join-Path $PWD 'out\installed-named-gui.json') (Join-Path $data 'models\receptionist')
           if ($LASTEXITCODE -ne 0) { throw 'The actual installed window did not pass chat and Work Queue interactions' }
           $bundledNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
@@ -308,6 +311,7 @@ jobs:
             Cobble-Fresh/out/installed-named-projects.json
             Cobble-Fresh/out/installed-named-restart.json
             Cobble-Fresh/out/installed-scheduled-file-check.json
+            Cobble-Fresh/out/installed-file-watch-fairness.json
             Cobble-Fresh/out/installed-named-gui.json
             Cobble-Fresh/out/nsis-bundle-receipt.json
             Cobble-Fresh/out/installed-installer-authoring.json

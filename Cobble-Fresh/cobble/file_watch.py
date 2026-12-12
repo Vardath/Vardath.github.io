@@ -87,14 +87,22 @@ class FileWatcher:
             try:
                 probe,digest=self.sample(self.scoped(row['path']),row)
             except (OSError,ValueError):
-                continue
+                # Rotate even an unavailable target. Otherwise a full batch
+                # of unavailable paths permanently starves later watches.
+                # Preserve the last verified identity so a successful retry
+                # can still report any actual content change.
+                probe=digest=None
             with self.store.db() as db:
                 db.execute('BEGIN IMMEDIATE')
                 current=db.execute('SELECT * FROM local_file_watch WHERE id=? AND enabled=1',(row['id'],)).fetchone()
-                if current is None or current['probe']!=row['probe'] or current['identity']!=row['identity']:
+                if (current is None or current['probe']!=row['probe'] or current['identity']!=row['identity']
+                        or current['checked']!=row['checked']):
                     continue
                 streak=db.execute('SELECT COALESCE(MAX(checked),0)+1 FROM local_file_watch WHERE project=? AND chat=?',
                                   (self.project,self.chat)).fetchone()[0]
+                if probe is None:
+                    db.execute('UPDATE local_file_watch SET checked=? WHERE id=?',(streak,row['id']))
+                    continue
                 db.execute('UPDATE local_file_watch SET probe=?,identity=?,checked=? WHERE id=?',(probe,digest,streak,row['id']))
                 if current['identity']!=digest:
                     text=(f"File no longer exists: {row['path']}." if digest=='missing'
