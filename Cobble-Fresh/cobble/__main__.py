@@ -139,6 +139,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None):
                 messagebox.showinfo('Setting saved','Close and reopen Cobble to apply this selection.',parent=root)
         settings.add_command(label='Choose workspace…',command=lambda:select_setting('workspace',True))
         settings.add_command(label='Choose compiler…',command=lambda:select_setting('compiler'))
+        settings.add_command(label='Choose Go compiler…',command=lambda:select_setting('go'))
         if sys.platform!='win32':
             settings.add_command(label='Choose Windows cross-compiler…',command=lambda:select_setting('windows_cross_compiler'))
         settings.add_command(label='Choose FFmpeg…',command=lambda:select_setting('ffmpeg'))
@@ -473,6 +474,7 @@ def main(argv=None):
     parser.add_argument('--work-model-dir', type=Path)
     parser.add_argument('--compiler',type=Path)
     parser.add_argument('--nsis',type=Path)
+    parser.add_argument('--go',type=Path)
     parser.add_argument('--windows-cross-compiler',type=Path)
     parser.add_argument('--ask', action='append', help='Ask via the same receptionist without opening a window')
     parser.add_argument('--export-diagnostics',type=Path)
@@ -540,7 +542,7 @@ def main(argv=None):
     from .workspace_settings import effective
     try:
         selected=effective(filename.parent,workspace=args.workspace,compiler=args.compiler,
-                           windows_cross_compiler=args.windows_cross_compiler,ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,nsis=args.nsis,
+                           windows_cross_compiler=args.windows_cross_compiler,ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,nsis=args.nsis,go=args.go,
                            installed_root=args.installed_root)
     except (OSError,ValueError) as error:
         parser.error(f'Cobble workspace settings could not be loaded: {error}')
@@ -609,12 +611,14 @@ def main(argv=None):
         from .media_work import MediaWorker
         from .project_bundle import ProjectBundle
         from .graphic_card import CardWorker
+        from .go_build import GoWorker
         web=WebReportWorker(store,project,args.chat,folder)
         media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
         cards=CardWorker(store,project,args.chat,folder)
         project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web,card=cards,
                                       planner=planner,admission=admission)
-        work=WorkHub(docs,software,formula,web,media,project_builder,cards)
+        go=GoWorker(store,project,args.chat,folder,selected['go'])
+        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go)
     from .account_registry import Accounts
     accounts=Accounts(store,project)
     from .memory_workers import RecallWorkers

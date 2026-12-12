@@ -115,6 +115,8 @@ class Reception:
                 ('local CSV reports','web'),('verified PNG title cards','cards'),('WAV narration or storyboard video with configured tools','media'),
                 ('verified project bundles','projects'),('new text documents','docs'))
                 if work is not None and getattr(work,key,None) is not None]
+        if work is not None and getattr(getattr(work,'go',None),'compiler',None) is not None:
+            ready.append('offline executable builds of local Go modules')
         answers=['I can answer questions, find relevant saved context, and report actual job progress.']
         if ready:
             answers.append('This workspace can queue: '+', '.join(ready)+'.')

@@ -1,0 +1,38 @@
+name: Cobble Go executable verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/go_build.py'
+      - 'Cobble-Verification/prove_go_build.py'
+      - '.github/workflows/cobble-go-windows.yml'
+permissions:
+  contents: read
+jobs:
+  native-go-project:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Compile a real independent Go project via regular Cobble chat
+        shell: pwsh
+        run: |
+          $go=(Get-Command go.exe -ErrorAction Stop).Source
+          & $go version
+          if ($LASTEXITCODE -ne 0) { throw 'The official Go toolchain is unavailable' }
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'Could not assemble Cobble' }
+          python Cobble-Verification/prove_go_build.py Cobble.pyz $go native-go-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'The scoped Go project did not produce its correct Windows executable' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Go-Receipt
+          path: native-go-receipt.json
+          if-no-files-found: error
