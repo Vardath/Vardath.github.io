@@ -201,3 +201,23 @@ jobs:
           name: Cobble-Native-Ten-Hour-MP4-Fixture-Receipt
           path: native-long-video.json
           if-no-files-found: error
+  plan-refusal:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the native host rejects five bad plans and reports the cause
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_plan_refusal.py Cobble.pyz native-plan-refusal.json
+          if ($LASTEXITCODE -ne 0) { throw 'The status or no-dispatch checks for five failed plans did not pass' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Five-Plan-Refusals-Receipt
+          path: native-plan-refusal.json
+          if-no-files-found: error

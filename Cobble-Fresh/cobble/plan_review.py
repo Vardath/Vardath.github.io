@@ -4,6 +4,8 @@ import re
 
 from .formula_build import unique_mapping
 
+TASK_LABEL=re.compile(r'[a-z][a-z0-9_-]{0,39}\Z')
+
 
 def read_commission(raw,parse_plan):
     envelope=json.loads(raw,object_pairs_hook=unique_mapping)
@@ -16,7 +18,7 @@ def read_commission(raw,parse_plan):
     if (type(required) is not list or not required or any(type(t) is not str or t not in tasks for t in required) or
             len(set(required))!=len(required)):
         raise ValueError('Required tasks must be distinct approved tasks')
-    if type(draft) is not list or any(type(t) is not str for t in draft) or len(draft)>24:
+    if type(draft) is not list or any(type(t) is not str or not TASK_LABEL.fullmatch(t) for t in draft) or len(draft)>24:
         raise ValueError('A draft must be a bounded list of task IDs')
     return bundle,tasks,tuple(required),tuple(draft)
 
@@ -60,11 +62,12 @@ def required_order(tasks,required):
 
 
 def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,inference_lock=None):
-    attempted=set()
+    attempted={tuple(draft)}
     baseline=required_order(tasks,required)
     cause=''
+    parse_error=''
     for attempt in range(1,6):
-        error=missing(draft,tasks,required)
+        error='; '.join(x for x in (parse_error,missing(draft,tasks,required)) if x)
         if not error:
             progress(f'Plan {attempt} checked: all required tasks and dependencies are present.')
             return {label:tasks[label] for label in draft}
@@ -81,6 +84,17 @@ def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,in
             'Return one JSON array, without prose or paths. The host checks every requirement separately. '
             'Approved tasks: '+json.dumps(choices)+'. Concrete rejection of the prior attempt: '+error+'. '
             'Now return the repaired JSON array.')
+        if attempt>1:
+            # Make the model look at a new representation rather than ask the same question again.
+            repair_steps=(
+                'Reconstruct the minimum plan from the required dependency order. Do not edit the rejected list.',
+                'Start with its missing prerequisites, then put each required dependent directly after them.',
+                'Use the verified minimum array as the proposed plan. Do not add optional tasks this time.',
+            )
+            instruction=(repair_steps[attempt-2]+' Keep to a single JSON array. Check number '
+                         +str(attempt+1)+' of five. The checked minimum is '+json.dumps(baseline)
+                         +'. Last verified rejection: '+error+'. Approved task metadata: '+json.dumps(choices)+'.')
+            progress(f'Preparing plan {attempt+1} using a different repair approach.')
         if inference_lock is None:
             raw=model.answer((),instruction,system='Return only the inclusive list of verified task IDs.',max_tokens=150)
         else:
@@ -91,11 +105,14 @@ def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,in
                 raise ValueError('Invalid model response')
             fence=re.fullmatch(r'```(?:json)?\s*(\[.*?\])\s*```',raw.strip(),re.I|re.S)
             offered=json.loads(fence[1] if fence else raw)
-            if type(offered) is not list or len(offered)>24 or any(type(x) is not str or len(x)>40 for x in offered):
+            if type(offered) is not list or len(offered)>24 or any(
+                    type(x) is not str or not TASK_LABEL.fullmatch(x) for x in offered):
                 raise ValueError('Invalid draft')
             candidate=tuple(offered)
+            parse_error=''
         except (TypeError,ValueError,RecursionError):
             candidate=()
+            parse_error='The planning model did not return a valid JSON task list'
         if candidate in attempted:
             progress('The model repeated a rejected candidate; no work was dispatched.')
         attempted.add(candidate)

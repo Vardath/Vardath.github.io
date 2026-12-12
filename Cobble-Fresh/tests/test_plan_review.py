@@ -41,3 +41,16 @@ class PlanReview(TestCase):
         result=verify_or_revise(TASKS,REQUIRED,('export',),planner)
         self.assertEqual(tuple(result),('setup','export'))
         self.assertIn('["setup", "export"]',planner.test_input)
+
+    def test_last_error_explains_invalid_model_result_and_retries_change_method(self):
+        prompts=[]
+        class Planner:
+            def answer(self,frames,question,**kwargs):
+                prompts.append(question)
+                return 'not a JSON plan'
+        with self.assertRaisesRegex(ValueError,'Last: The planning model did not return a valid JSON task list'):
+            verify_or_revise(TASKS,REQUIRED,('setup',),Planner())
+        self.assertEqual(len(prompts),4)
+        self.assertEqual(len(set(prompts)),4)
+        self.assertIn('Reconstruct the minimum plan',prompts[1])
+        self.assertIn('missing prerequisites',prompts[2])
