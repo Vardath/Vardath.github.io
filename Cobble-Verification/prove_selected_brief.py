@@ -2,6 +2,7 @@
 from contextlib import closing
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -63,15 +64,21 @@ with TemporaryDirectory(prefix='cobble-selected-brief-') as folder:
         assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(1,)
     owner='Build sections 1 and 2 of brief job #1.'
     reply=ask(owner)
-    assert 'section 1 as job #2, section 2 as job #3' in reply,reply
-    assert 'Other sections were not started' in reply,reply
-    assert 'already has job #2' in ask('Build section 1 of brief job #1.')
+    matched=re.search(r'section 1 as job #(\d+), section 2 as job #(\d+)',reply)
+    assert matched and 'Other sections were not started' in reply,reply
+    identified=tuple(map(int,matched.groups()))
+    assert len(set(identified))==2 and all(job>1 for job in identified),identified
+    assert f'already has job #{identified[0]}' in ask('Build section 1 of brief job #1.')
     with closing(sqlite3.connect(state)) as db:
-        rows=db.execute('SELECT id,original,state FROM work ORDER BY id').fetchall()
-        links=db.execute('SELECT section,section_sha256 FROM commission_milestones ORDER BY section').fetchall()
-    assert rows[:3]==[(1,BRIEF,'failed'),(2,owner,'complete'),(3,owner,'complete')],rows
-    assert len(rows)==5 and all(row[2]=='complete' for row in rows[1:]),rows
-    assert [row[0] for row in links]==[1,2],links
+        rows={ident:(original,stage) for ident,original,stage in
+              db.execute('SELECT id,original,state FROM work')}
+        links=db.execute('SELECT section,section_sha256,work_id FROM commission_milestones ORDER BY section').fetchall()
+        children=db.execute('SELECT work_id,child FROM bundle_children ORDER BY work_id').fetchall()
+    assert rows[1]==(BRIEF,'failed') and len(rows)==5,rows
+    assert all(rows[job]==(owner,'complete') for job in identified),rows
+    assert [(row[0],row[2]) for row in links]==list(enumerate(identified,1)),links
+    assert {parent for parent,_ in children}==set(identified) and len(children)==2,children
+    assert all(rows[child][1]=='complete' for _,child in children),rows
     for i,name in enumerate(('calculator.zip','usage.zip')):
         with ZipFile(project/name) as z:
             info=json.loads(z.read('verified-output.json'))
