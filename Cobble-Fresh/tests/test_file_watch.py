@@ -54,3 +54,24 @@ class FileWatch(unittest.TestCase):
             self.assertEqual(watcher.check()+watcher.check(),())
             self.assertEqual([row['response'] for row in store.history('project','chat')],
                              ['File content changed: watch-25.txt.','File content changed: watch-00.txt.'])
+
+    def test_same_birthtime_accepts_different_ctime_but_checks_size_and_identity(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with TemporaryDirectory() as raw:
+            root=Path(raw)
+            fixture=root/'portable.txt'
+            fixture.write_text('example',encoding='ascii')
+            watch=FileWatcher(State(root/'db.sqlite'),'project','chat',root)
+            actual=fixture.stat()
+            fields=dict(st_dev=actual.st_dev,st_ino=actual.st_ino,st_size=actual.st_size,
+                        st_mtime_ns=actual.st_mtime_ns,st_birthtime_ns=actual.st_ctime_ns,st_mode=actual.st_mode)
+            named=SimpleNamespace(**fields,st_ctime_ns=100)
+            opened=SimpleNamespace(**fields,st_ctime_ns=200)
+            mismatched=SimpleNamespace(**(fields | {'st_ino':actual.st_ino+1}),st_ctime_ns=200)
+            with patch.object(Path,'stat',return_value=named):
+                with patch('cobble.file_watch.os.fstat',return_value=opened):
+                    self.assertNotEqual(watch.sample(fixture)[1],'missing')
+                with patch('cobble.file_watch.os.fstat',return_value=mismatched):
+                    with self.assertRaises(ValueError):
+                        watch.sample(fixture)

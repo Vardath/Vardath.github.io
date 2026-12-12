@@ -1,6 +1,7 @@
 """Prove the packaged app keeps checking healthy files when a full batch cannot be read."""
 from hashlib import file_digest
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -20,7 +21,17 @@ with TemporaryDirectory(prefix='cobble-watch-proof-') as data:
     targets = [root / f'progress-{num:02}.txt' for num in range(26)]
     for file in targets:
         file.write_text('First version', encoding='ascii')
-        assert 'content changes' in app('--ask', f'Notify me when "{file.name}" changes.')['response']
+        if file == targets[0]:
+            named = file.stat()
+            with file.open('rb') as stream:
+                opened = os.fstat(stream.fileno())
+            fields = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns',
+                      'st_ctime_ns', 'st_birthtime_ns')
+            print(json.dumps({'metadata_equal_by_field': {
+                field: getattr(named, field, None) == getattr(opened, field, None)
+                for field in fields}}), flush=True)
+        response = app('--ask', f'Notify me when "{file.name}" changes.')['response']
+        assert 'content changes' in response, (file.name, response)
     for file in targets[:24]:
         file.unlink()
         file.mkdir()

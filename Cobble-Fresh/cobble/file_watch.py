@@ -9,6 +9,13 @@ MONITOR=re.compile(r'(?i)(?:please )?(?:tell|notify) me when ["\']?([\w .()/-]{1
 STOP=re.compile(r'(?i)(?:please )?stop watching ["\']?([\w .()/-]{1,160}?)["\']?[.!]?')
 
 
+def file_signature(metadata):
+    # Windows can expose different ctime meanings through stat and fstat.
+    # Prefer their shared creation time when present; POSIX keeps ctime.
+    anchor=getattr(metadata,'st_birthtime_ns',metadata.st_ctime_ns)
+    return metadata.st_dev,metadata.st_ino,metadata.st_size,metadata.st_mtime_ns,anchor
+
+
 class FileWatcher:
     def __init__(self,store,project,chat,workspace):
         self.store,self.project,self.chat=store,project,chat
@@ -41,19 +48,22 @@ class FileWatcher:
             return 'missing','missing'
         if not stat.S_ISREG(meta.st_mode):
             raise ValueError('The selected watch target is not a regular file')
-        probe=':'.join(map(str,(meta.st_dev,meta.st_ino,meta.st_size,meta.st_mtime_ns,meta.st_ctime_ns)))
+        expected=file_signature(meta)
+        probe=':'.join(map(str,expected))
         if known and probe==known['probe']:
             return probe,known['identity']
         if meta.st_size>32*1024*1024:
             raise ValueError('Content verification currently supports files up to 32 MiB')
         result=sha256()
         with path.open('rb') as f:
+            before=os.fstat(f.fileno())
+            if not stat.S_ISREG(before.st_mode) or file_signature(before)!=expected:
+                raise ValueError('The watched file changed before sampling; it will be rechecked')
             while block:=f.read(1024*1024):
                 result.update(block)
-            actual=os.fstat(f.fileno())
-        if (meta.st_dev,meta.st_ino,meta.st_size,meta.st_mtime_ns,meta.st_ctime_ns)!=(
-                actual.st_dev,actual.st_ino,actual.st_size,actual.st_mtime_ns,actual.st_ctime_ns):
-            raise ValueError('The watched file changed while sampled; it will be rechecked')
+            after=os.fstat(f.fileno())
+            if file_signature(after)!=expected or file_signature(path.stat())!=expected:
+                raise ValueError('The watched file changed while sampled; it will be rechecked')
         return probe,result.hexdigest()
 
     def enqueue(self,message):

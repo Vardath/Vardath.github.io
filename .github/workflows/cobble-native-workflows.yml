@@ -9,6 +9,26 @@ on:
 permissions:
   contents: read
 jobs:
+  native-file-watch:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Register and check real local file watches across processes
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python -I Cobble-Verification/prove_file_watch_fairness.py Cobble.pyz native-file-watch-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'Native file-watch registration or recovery failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-File-Watch-Receipt
+          path: native-file-watch-receipt.json
+          if-no-files-found: error
   real-schedule:
     runs-on: windows-2022
     timeout-minutes: 7
