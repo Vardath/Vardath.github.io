@@ -16,6 +16,7 @@ class RecordAppTest(unittest.TestCase):
         self.assertEqual((name,title),('workshop_stock','Workshop Stock'))
         self.assertEqual(fields,(('text','Item',()),('integer','Quantity',(0,999)),('choice','Shelf',('Main','Overflow'))))
         self.assertIsNone(record_request('Could you tell me what a records app can do?'))
+        self.assertEqual(record_request(REQUEST+' Let me edit and remove saved records.'), (name,title,fields))
         for bad in (REQUEST.replace('Quantity (0 to 999)','Quantity'),
                     REQUEST.replace('Shelf (Main|Overflow)','Shelf (Main|main)'),
                     REQUEST.replace('Quantity (0 to 999)','Item (1 to 10)'),
@@ -51,6 +52,37 @@ assert r.find('OVERFLOW')==[['Glaze β',22,'Overflow']]
 '''
             for code in (write,read):
                 subprocess.run([sys.executable,'-I','-c',code,archive,data],timeout=15,check=True)
+
+    def test_generated_store_edits_exact_record_and_refuses_stale_delete(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            archive=root/'application.pyz'
+            data=root/'records.sqlite'
+            _,title,fields=record_request(REQUEST)
+            author_records(archive,title,fields)
+            code='''
+import runpy,sys
+from pathlib import Path
+db=Path(sys.argv[2])
+factory=runpy.run_path(sys.argv[1])['Records']
+r=factory(db)
+r.add(['First','1','Main'])
+r.add(['Second','3','Overflow'])
+ident,original=r.find_entries('First')[0]
+r.edit(ident,original,['First revised','2','Main'])
+try:
+    r.delete(ident,original)
+except ValueError:
+    pass
+else:
+    raise AssertionError('a stale view removed a revised record')
+current=factory(db)
+target,updated=current.find_entries('revised')[0]
+assert target==ident and updated==['First revised',2,'Main']
+current.delete(target,updated)
+assert factory(db).find()==[['Second',3,'Overflow']]
+'''
+            subprocess.run([sys.executable,'-I','-c',code,archive,data],timeout=15,check=True)
 
     def test_csv_to_app_preserves_cells_and_does_not_seed_twice(self):
         with TemporaryDirectory() as folder:

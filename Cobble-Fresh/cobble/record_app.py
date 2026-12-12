@@ -10,7 +10,8 @@ CSV_APP=re.compile(r"(?i)^(?:(?:please|can you|could you) )?(?:build|create|make
                    r"(?:records? app|record tracker) (?:called|named) [\"']([A-Z0-9][A-Z0-9 _-]{0,39})[\"'] "
                    r"from [\"']?([A-Z0-9][A-Z0-9 _. -]{0,100}\.csv)[\"']?[.!]?$" )
 FIELD=re.compile(r'(?i)(?:and )?(text|integer|choice) ([A-Z][A-Z0-9 _-]{0,25}?)(?:\s*\(([^()]*)\))?')
-END=re.compile(r'(?i)\s*[.!]?\s*(?:save records locally[.!]?\s*)?(?:let me search saved records[.!]?\s*)?$')
+END=re.compile(r'(?i)\s*[.!]?\s*(?:save records locally[.!]?\s*)?(?:let me search saved records[.!]?\s*)?'
+               r'(?:let me edit and (?:remove|delete) saved records[.!]?\s*)?$')
 WRITE_PASS='COBBLE_RECORDS_WRITE_PASS'
 READ_PASS='COBBLE_RECORDS_REOPEN_PASS'
 
@@ -119,7 +120,7 @@ class Records:
         self.database=database
         with closing(sqlite3.connect(database)) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            db.execute('CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS form (identity TEXT NOT NULL)')
             stamp=json.dumps(FIELDS,ensure_ascii=False,separators=(',',':'))
             stored=db.execute('SELECT identity FROM form').fetchone()
@@ -136,17 +137,42 @@ class Records:
             db.execute('INSERT INTO entries(body) VALUES (?)',(json.dumps(row,ensure_ascii=False),))
         return row
 
-    def find(self, term=''):
+    def find_entries(self, term=''):
         with closing(sqlite3.connect(self.database)) as db:
-            rows=[json.loads(row[0]) for row in db.execute('SELECT body FROM entries ORDER BY id DESC')]
-        return [row for row in rows if not term or any(term.casefold() in str(value).casefold() for value in row)]
+            rows=[(row[0],json.loads(row[1])) for row in db.execute('SELECT id,body FROM entries ORDER BY id DESC')]
+        needle=term.casefold()
+        return [(ident,row) for ident,row in rows
+                if not needle or any(needle in str(value).casefold() for value in row)]
+
+    def find(self, term=''):
+        return [row for _,row in self.find_entries(term)]
+
+    def edit(self, ident, previous, values):
+        row=validate(values)
+        with closing(sqlite3.connect(self.database)) as db, db:
+            actual=db.execute('UPDATE entries SET body=? WHERE id=? AND body=?',
+                              (json.dumps(row,ensure_ascii=False),ident,json.dumps(previous,ensure_ascii=False)))
+            if actual.rowcount!=1:
+                raise ValueError('This record changed since it was opened. Search again before editing.')
+        return row
+
+    def delete(self, ident, previous):
+        with closing(sqlite3.connect(self.database)) as db, db:
+            actual=db.execute('DELETE FROM entries WHERE id=? AND body=?',
+                              (ident,json.dumps(previous,ensure_ascii=False)))
+            if actual.rowcount!=1:
+                raise ValueError('This record changed since it was shown. Search again before removing.')
 
 
 class Window:
     def __init__(self, root, records):
         import tkinter as tk
-        from tkinter import ttk
+        from tkinter import messagebox, ttk
         self.root,self.records=root,records
+        self.entries={}
+        self.edit_target=None
+        self.confirm_remove=lambda:messagebox.askyesno(
+            'Remove this record?', 'Remove the selected record from this app?',parent=self.root)
         root.title(TITLE)
         root.minsize(440,320)
         holder=ttk.Frame(root,padding=14)
@@ -173,32 +199,79 @@ class Window:
         ttk.Label(holder,text='Search records').grid(row=n+2,column=0,sticky='w',padx=(0,10))
         ttk.Entry(holder,textvariable=self.term).grid(row=n+2,column=1,sticky='ew')
         names=tuple('field'+str(i) for i in range(n))
-        self.table=ttk.Treeview(holder,columns=names,show='headings',height=8)
+        self.table=ttk.Treeview(holder,columns=names,show='headings',height=8,selectmode='browse')
         for field,(_,label,_) in zip(names,FIELDS):
             self.table.heading(field,text=label)
             self.table.column(field,width=100,stretch=True)
         self.table.grid(row=n+3,column=0,columnspan=2,sticky='nsew',pady=(8,0))
         holder.rowconfigure(n+3,weight=1)
+        self.edit=ttk.Button(holder,text='Edit selected',command=self.begin_edit)
+        self.edit.grid(row=n+4,column=0,sticky='ew',pady=(7,0))
+        self.remove=ttk.Button(holder,text='Remove selected',command=self.remove_selected)
+        self.remove.grid(row=n+4,column=1,sticky='w',pady=(7,0))
         self.term.trace_add('write',lambda *_:self.refresh())
         self.refresh()
 
     def reset(self):
+        self.edit_target=None
+        self.save.configure(text='Save record')
         for v in self.values:
             v.set('')
 
     def refresh(self):
         for old in self.table.get_children():
             self.table.delete(old)
-        for row in self.records.find(self.term.get().strip()):
-            self.table.insert('','end',values=row)
+        self.entries={}
+        for ident,row in self.records.find_entries(self.term.get().strip()):
+            key=str(ident)
+            self.entries[key]=row
+            self.table.insert('','end',iid=key,values=row)
+
+    def selected(self):
+        chosen=self.table.selection()
+        if len(chosen)!=1 or chosen[0] not in self.entries:
+            self.notice.set('Select a record first.')
+            return None
+        return int(chosen[0]),self.entries[chosen[0]]
+
+    def begin_edit(self):
+        chosen=self.selected()
+        if chosen is None:
+            return
+        self.edit_target=chosen
+        for field,value in zip(self.values,chosen[1]):
+            field.set(str(value))
+        self.save.configure(text='Save changes')
+        self.notice.set('Editing the selected record.')
+
+    def remove_selected(self):
+        chosen=self.selected()
+        if chosen is None or not self.confirm_remove():
+            return
+        try:
+            self.records.delete(*chosen)
+        except (ValueError,sqlite3.Error) as exc:
+            self.notice.set(str(exc))
+            self.refresh()
+            return
+        if self.edit_target and self.edit_target[0]==chosen[0]:
+            self.reset()
+        self.refresh()
+        self.notice.set('Record removed.')
 
     def submit(self):
         try:
-            self.records.add([v.get() for v in self.values])
+            values=[v.get() for v in self.values]
+            if self.edit_target:
+                self.records.edit(*self.edit_target,values)
+                message='Record updated.'
+            else:
+                self.records.add(values)
+                message='Record saved.'
         except (ValueError,sqlite3.Error) as exc:
             self.notice.set(str(exc))
             return
-        self.notice.set('Record saved.')
+        self.notice.set(message)
         self.reset()
         self.refresh()
 
@@ -244,6 +317,37 @@ def exercise(app,mode):
         rows=app.table.get_children()
         assert len(rows)==1 and [str(v) for v in app.table.item(rows[0],'values')]==[str(v) for v in row]
         assert len(app.records.find())==2+len(SEED)
+        app.table.selection_set(rows[0])
+        app.edit.invoke()
+        assert app.edit_target is not None
+        field=next(i for i,(kind,_,_) in enumerate(FIELDS) if kind in ('text','csv_text'))
+        replacement=labels[0]+' edited'
+        app.values[field].set(replacement)
+        app.save.invoke()
+        assert app.notice.get()=='Record updated.'
+        observed=Records(app.records.database).find(replacement)
+        assert len(observed)==1 and replacement==observed[0][field]
+        edit_row=app.table.get_children()[0]
+        app.table.selection_set(edit_row)
+        app.edit.invoke()
+        app.values[field].set(labels[0])
+        app.save.invoke()
+        assert app.records.find()==[other,row]+previous
+        app.term.set('')
+        scratch=[labels[0]+' temporary' if kind in ('text','csv_text') else part
+                 for part,(kind,_,_) in zip(samples[0],FIELDS)]
+        for var,value in zip(app.values,scratch):
+            var.set(value)
+        app.save.invoke()
+        app.term.set(scratch[field])
+        app.table.selection_set(app.table.get_children()[0])
+        app.confirm_remove=lambda:False
+        app.remove.invoke()
+        assert len(app.records.find(scratch[field]))==1
+        app.confirm_remove=lambda:True
+        app.remove.invoke()
+        assert app.notice.get()=='Record removed.'
+        assert Records(app.records.database).find()==[other,row]+previous
         print('COBBLE_RECORDS_REOPEN_PASS')
 
 

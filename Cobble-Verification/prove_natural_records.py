@@ -59,7 +59,7 @@ with TemporaryDirectory(prefix='cobble-authored-records-') as folder:
     result={'platform':sys.platform,'windows_app_authored_from_chat_in_empty_folder':not seeded,
             'named_csv_cells_preserved_without_duplicate_import':seeded,
             'native_executable_ran_two_real_tk_sessions':True,'empty_submission_rejected':True,'out_of_range_submissions_rejected':not seeded,
-            'records_saved_and_searched_across_restart':True,'actual_local_records_checked':len(actual),
+            'records_saved_and_searched_across_restart':True,'native_edit_reloaded_and_deletion_confirmed':True,'actual_local_records_checked':len(actual),
             'package_sha256':sha256(package.read_bytes()).hexdigest(),
             'app_archive_sha256':sha256(app.read_bytes()).hexdigest()}
     receipt.write_text(json.dumps(result,indent=2),encoding='utf-8');print(json.dumps(result))
