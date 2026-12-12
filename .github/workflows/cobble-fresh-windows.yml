@@ -14,6 +14,7 @@ on:
       - 'Cobble-Verification/prove_authored_installer.py'
       - 'Cobble-Verification/prove_brief_installer.py'
       - 'Cobble-Verification/prove_installed_conversation.py'
+      - 'Cobble-Verification/prove_plan_revision.py'
       - 'Cobble-Verification/prove_project_bundle.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -314,4 +315,79 @@ jobs:
             Cobble-Fresh/out/installed-natural-project.json
             Cobble-Fresh/out/installed-natural-brief-milestone.json
             Cobble-Fresh/out/installed-selected-brief.json
+          if-no-files-found: error
+  verify-installed-technical-model:
+    needs: package-and-test
+    runs-on: windows-2022
+    timeout-minutes: 28
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the installer from this exact workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: installer-under-test
+      - name: Check rejected-plan recovery with the real installed model
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $base = Join-Path $env:RUNNER_TEMP ('cobble technical ' + [Guid]::NewGuid().ToString('N'))
+          $inputFiles = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputFiles 'Cobble-Fresh-Setup.exe'
+          $expected = (Get-Content -LiteralPath (Join-Path $inputFiles 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim().ToLowerInvariant()
+          if ($expected -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+            throw 'The current exact setup digest did not verify'
+          }
+          $chatReceipt = Get-Content -LiteralPath (Join-Path $inputFiles 'installed-conversation-receipt.json') -Raw | ConvertFrom-Json
+          if ($chatReceipt.installer_sha256 -ne $expected) { throw 'Installer and conversation receipts belong to different setups' }
+          New-Item -ItemType Directory -Path $base | Out-Null
+          $install = Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Exact installer exited $($install.ExitCode)" }
+          $runtime = Join-Path $base 'python\python.exe'
+          $app = Join-Path $base 'Cobble.pyz'
+          $archiveDigest = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($archiveDigest -ne $chatReceipt.app_archive_sha256) { throw 'The tested code differs from the exact installed archive' }
+          $data = Join-Path $base 'technical-probe-data'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          & $runtime -I (Join-Path $base 'provision_model.py') --profile technical --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installer could not provision its pinned technical model' }
+          $checks = (Resolve-Path 'Cobble-Verification').Path
+          $model = Join-Path $data 'models\technical'
+          $receiptDir = Join-Path $PWD 'exact-technical-receipts'
+          New-Item -ItemType Directory -Path $receiptDir | Out-Null
+          $revision = Join-Path $receiptDir 'native-plan-revision.json'
+          $initial = Join-Path $receiptDir 'native-initial-plan.json'
+          & $runtime -I (Join-Path $checks 'prove_plan_revision.py') $app $model $revision
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installed model did not repair the independently rejected plan' }
+          & $runtime -I (Join-Path $checks 'prove_plan_revision.py') $app $model $initial initial
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installed model did not draft an independently checked initial plan' }
+          $observedRevision = Get-Content -LiteralPath $revision -Raw | ConvertFrom-Json
+          $observedInitial = Get-Content -LiteralPath $initial -Raw | ConvertFrom-Json
+          if ($observedRevision.platform -ne 'win32' -or $observedInitial.platform -ne 'win32' -or
+              -not $observedRevision.incomplete_plan_rejected -or -not $observedRevision.model_revised_plan -or
+              -not $observedRevision.only_reviewed_tasks_dispatched -or -not $observedRevision.reopened_corrected_bundle -or
+              -not $observedInitial.initial_candidate_from_local_model -or -not $observedInitial.reopened_corrected_bundle) {
+            throw 'The native plan receipts did not demonstrate the specified behavior'
+          }
+          $modelReceipt = Get-Content -LiteralPath (Join-Path $model 'source-receipt.json') -Raw | ConvertFrom-Json
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$expected
+            app_archive_sha256=$archiveDigest
+            technical_model_repository=$modelReceipt.repo
+            technical_model_revision=$modelReceipt.revision
+            revision_receipt_sha256=(Get-FileHash -LiteralPath $revision -Algorithm SHA256).Hash.ToLowerInvariant()
+            initial_receipt_sha256=(Get-FileHash -LiteralPath $initial -Algorithm SHA256).Hash.ToLowerInvariant()
+            checked_actual_installed_plan_rejection_and_revision=$true
+            full_commissioning_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receiptDir 'exact-technical-model.json')
+      - name: Save exact installed technical-model evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Exact-Installed-Technical-Receipt
+          path: exact-technical-receipts/*.json
           if-no-files-found: error
