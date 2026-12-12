@@ -612,13 +612,15 @@ def main(argv=None):
         from .project_bundle import ProjectBundle
         from .graphic_card import CardWorker
         from .go_build import GoWorker
+        from .python_package import PythonPackager
         web=WebReportWorker(store,project,args.chat,folder)
         media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
         cards=CardWorker(store,project,args.chat,folder)
         project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web,card=cards,
                                       planner=planner,admission=admission)
         go=GoWorker(store,project,args.chat,folder,selected['go'])
-        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go)
+        python_package=PythonPackager(store,project,args.chat,folder,args.compiler)
+        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package)
     from .account_registry import Accounts
     accounts=Accounts(store,project)
     from .memory_workers import RecallWorkers

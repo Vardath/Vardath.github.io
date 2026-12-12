@@ -1,0 +1,210 @@
+"""Create an ordinary Windows launcher and ZIP for a local standard-library Python app."""
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import file_digest
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event,Thread
+from zipfile import ZIP_DEFLATED, ZipFile
+from .go_build import binary_kind, RESERVED
+from .work_receipt import Submitted
+
+REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:package|build)\ (?:this\ |the\ |my\ )?(?:local\ )?python\
+          (?:application|program)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38})\.exe["']?[.!]?''')
+LAUNCHER=r'''
+#include <stdio.h>
+#include <wchar.h>
+#include <wctype.h>
+#include <windows.h>
+
+int wmain(void) {
+    wchar_t base[32768], python[32768], program[32768], command[32768];
+    DWORD len=GetModuleFileNameW(NULL,base,32768);
+    if (len==0 || len>=32768) return 1;
+    wchar_t *filename=wcsrchr(base,L'\\');
+    if (!filename) return 1;
+    *filename=0;
+    if (swprintf(python,32768,L"%ls\\runtime\\python.exe",base)<0 ||
+        swprintf(program,32768,L"%ls\\application.pyz",base)<0) return 1;
+    const wchar_t *tail=GetCommandLineW();
+    while (iswspace(*tail)) ++tail;
+    if (*tail==L'"') {
+        ++tail;
+        while (*tail && *tail!=L'"') ++tail;
+        if (*tail) ++tail;
+    } else {
+        while (*tail && !iswspace(*tail)) ++tail;
+    }
+    while (iswspace(*tail)) ++tail;
+    if (swprintf(command,32768,L"\"%ls\" -I \"%ls\" %ls",python,program,tail)<0) return 1;
+    STARTUPINFOW si={0};
+    PROCESS_INFORMATION child={0};
+    si.cb=sizeof(si);
+    si.dwFlags=STARTF_USESTDHANDLES;
+    si.hStdInput=GetStdHandle(STD_INPUT_HANDLE);
+    si.hStdOutput=GetStdHandle(STD_OUTPUT_HANDLE);
+    si.hStdError=GetStdHandle(STD_ERROR_HANDLE);
+    if (!CreateProcessW(python,command,NULL,NULL,TRUE,0,NULL,base,&si,&child)) {
+        fwprintf(stderr,L"Could not start the packaged Python application.\n");
+        return 1;
+    }
+    CloseHandle(child.hThread);
+    DWORD status=1;
+    if (WaitForSingleObject(child.hProcess,INFINITE)==WAIT_OBJECT_0)
+        if (!GetExitCodeProcess(child.hProcess,&status)) status=1;
+    CloseHandle(child.hProcess);
+    return (int)status;
+}
+'''
+
+
+def suitable_runtime(executable=None):
+    if sys.platform!='win32':
+        return None
+    app=Path(executable or sys.executable)
+    root=app.parent
+    if (app.name.lower()!='python.exe' or not app.is_file() or
+            not (root/'Lib'/'os.py').is_file() or not (root/'DLLs').is_dir()):
+        return None
+    return root.resolve()
+
+
+def make_python_app(root,zip_path):
+    entry='__main__.py' if (root/'__main__.py').is_file() else 'main.py'
+    if not (root/entry).is_file() or (root/entry).is_symlink():
+        raise ValueError('Use an ordinary main.py or __main__.py at the workspace top level')
+    sources={}
+    total=0
+    for folder,subfolders,files in os.walk(root,followlinks=False):
+        parent=Path(folder)
+        depth=len(parent.relative_to(root).parts)
+        subfolders[:]=[x for x in sorted(subfolders)
+                       if depth<8 and not x.startswith('.') and x not in ('build','dist','__pycache__','site-packages')
+                       and not (parent/x).is_symlink() and not getattr(parent/x,'is_junction',lambda:False)()]
+        for basename in sorted(files):
+            if not basename.endswith('.py'):
+                continue
+            file=parent/basename
+            if file.is_symlink() or not file.is_file() or not file.resolve(strict=True).is_relative_to(root):
+                raise ValueError('The source package cannot include a linked Python file')
+            name=file.relative_to(root).as_posix()
+            with file.open('rb') as inp:
+                raw=inp.read(2*1024**2+1)
+            total+=len(raw)
+            if len(raw)>2*1024**2 or total>16*1024**2 or len(sources)>1000:
+                raise ValueError('Use a smaller Python application source tree')
+            compile(raw,name,'exec',dont_inherit=True)
+            sources[name]=raw
+    if entry=='main.py':
+        sources['__main__.py']=b'from runpy import run_module\nrun_module("main",run_name="__main__",alter_sys=True)\n'
+    with ZipFile(zip_path,'x',compression=ZIP_DEFLATED) as archive:
+        for name,raw in sorted(sources.items()):
+            archive.writestr(name,raw)
+    return len(sources)
+
+
+def stage_runtime(root,target):
+    target.mkdir()
+    def omitted(path,names):
+        return {n for n in names if n in ('site-packages','__pycache__','test','tests','ensurepip')
+                or (Path(path)/n).is_symlink() or getattr(Path(path)/n,'is_junction',lambda:False)()}
+    for name in ('Lib','DLLs','tcl'):
+        folder=root/name
+        if folder.is_dir() and not folder.is_symlink() and not getattr(folder,'is_junction',lambda:False)():
+            shutil.copytree(folder,target/name,ignore=omitted)
+    for item in sorted(root.iterdir()):
+        if item.is_file() and not item.is_symlink() and (item.suffix.lower()=='.dll' or item.name.casefold() in ('python.exe','license','license.txt','license.python.txt')):
+            shutil.copy2(item,target/item.name)
+
+
+class PythonPackager:
+    def __init__(self,store,project,chat,root,compiler=None):
+        self.store,self.project,self.chat=store,project,chat
+        self.root=Path(root).resolve(strict=True)
+        self.compiler=Path(compiler) if compiler else None
+        self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-python-package')
+
+    def enqueue(self,request):
+        match=REQUEST.fullmatch(request.strip())
+        if match is None:
+            return None
+        name=match[1].lower()
+        runtime=suitable_runtime()
+        if name in RESERVED:
+            return 'No job created. Use an ordinary local app name.'
+        if not runtime or self.compiler is None or not self.compiler.is_absolute() or not self.compiler.is_file():
+            return 'No job created. Windows Python packaging needs the bundled local Windows runtime and compiler.'
+        final=self.root/(name+'-windows.zip')
+        if final.exists() or final.is_symlink():
+            return 'No job created. I did not overwrite the existing Windows package.'
+        token=self.store.register_work(self.project,self.chat,request,1)
+        self.pool.submit(self.build,token,name,runtime)
+        return Submitted(f'Job #{token} will build a Windows launcher and package standard-library Python files; I will not run the application.',token)
+
+    def build(self,token,name,runtime):
+        lease=self.store.claim_work(token)
+        if not lease:
+            return
+        ended=Event()
+        def renew():
+            while not ended.wait(20):
+                if not self.store.heartbeat(token,lease):
+                    return
+        sleeper=Thread(target=renew,daemon=True)
+        sleeper.start()
+        saved=0
+        try:
+            with TemporaryDirectory(prefix='.cobble-python-',dir=self.root) as folder:
+                stage=Path(folder)
+                launch=stage/(name+'.exe')
+                archive=stage/'application.pyz'
+                count=make_python_app(self.root,archive)
+                self.store.progress(token,'running','running',
+                    f'Checked {count} Python source files; producing a native launcher without executing the project.',
+                    0,lease=lease)
+                source=stage/'launcher.c'
+                source.write_text(LAUNCHER,encoding='ascii')
+                command=[self.compiler,'cc'] if self.compiler.name.casefold()=='zig.exe' else [self.compiler]
+                result=subprocess.run([*command,'-std=c11','-Wall','-Wextra','-Werror','-municode',source,'-o',launch],
+                                      cwd=stage,capture_output=True,text=True,timeout=180)
+                if result.returncode or not launch.is_file() or binary_kind(launch,True) is None:
+                    raise RuntimeError('The native Python launcher failed to compile: '+result.stderr[:260])
+                staged_runtime=stage/'runtime'
+                stage_runtime(runtime,staged_runtime)
+                package=stage/(name+'-windows.zip')
+                with ZipFile(package,'x',compression=ZIP_DEFLATED,compresslevel=3) as target:
+                    target.write(launch,launch.name)
+                    target.write(archive,archive.name)
+                    for file in sorted(staged_runtime.rglob('*')):
+                        if file.is_file():
+                            target.write(file,file.relative_to(stage).as_posix())
+                with ZipFile(package) as check:
+                    if (check.testzip() is not None or check.read(launch.name)!=launch.read_bytes() or
+                            check.read('application.pyz')!=archive.read_bytes() or 'runtime/python.exe' not in check.namelist()):
+                        raise ValueError('Reopened package did not match the verified launcher and source archive')
+                if not self.store.heartbeat(token,lease):
+                    return
+                final=self.root/package.name
+                os.link(package,final)
+                with package.open('rb') as a, final.open('rb') as b:
+                    if file_digest(a,'sha256').digest()!=file_digest(b,'sha256').digest():
+                        raise OSError('Saved Windows package did not match the checked build')
+                saved=1
+            self.store.progress(token,'running','waiting_verification',
+                f'Saved {final.name} with a native Windows launcher and local Python runtime. '
+                'Standard-library Python only; project code was not executed.',saved,lease=lease)
+        except (OSError,ValueError,RuntimeError,SyntaxError,subprocess.SubprocessError) as error:
+            try:
+                self.store.progress(token,'running','failed',str(error)[:320],saved,lease=lease)
+            except RuntimeError:
+                pass
+        finally:
+            ended.set()
+            sleeper.join(1)
+
+    def close(self):
+        self.pool.shutdown(wait=False)

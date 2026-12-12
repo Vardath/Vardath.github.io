@@ -1,0 +1,49 @@
+name: Cobble Windows Python packaging verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/python_package.py'
+      - 'Cobble-Verification/prove_python_package.py'
+      - '.github/workflows/cobble-python-windows.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-python-project:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '48893493235'
+          name: Cobble-Fresh-Setup-Windows
+          github-token: ${{ github.token }}
+          path: installer-baseline
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: '0.15.2'
+          use-cache: false
+          use-tool-cache: false
+      - name: Package existing Python source and reopen its native launcher
+        shell: pwsh
+        run: |
+          $expected=(Get-Content installer-baseline/Cobble-Fresh-Setup.exe.sha256 -Raw).Trim().ToLowerInvariant()
+          $path=Join-Path $PWD 'installer-baseline/Cobble-Fresh-Setup.exe'
+          if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Baseline installer digest mismatch' }
+          $target=Join-Path $env:RUNNER_TEMP ('cobble-python-runtime-'+[Guid]::NewGuid().ToString('N'))
+          $fresh=Start-Process -FilePath $path -ArgumentList "/S /D=$target" -Wait -PassThru
+          if ($fresh.ExitCode -ne 0) { throw 'Native baseline install failed' }
+          $python=Join-Path $target 'python/python.exe'
+          $app=Join-Path $target 'Candidate-Cobble.pyz'
+          $compiler=(Get-Command zig.exe -ErrorAction Stop).Source
+          & $python -I Cobble-Fresh/installer/package_app.py $app
+          if ($LASTEXITCODE -ne 0) { throw 'Could not assemble the exact candidate' }
+          & $python -I Cobble-Verification/prove_python_package.py $app $compiler native-python-package.json
+          if ($LASTEXITCODE -ne 0) { throw 'The actual safe-style Python package fixture did not run on Windows' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Windows-Python-Package-Receipt
+          path: native-python-package.json
+          if-no-files-found: error

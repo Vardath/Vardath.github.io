@@ -111,12 +111,17 @@ class Reception:
                          'Active and long-term recall use scoped local records; no separate recall model is active.'))
             return '\n'.join(rows)
         work=self.work
-        ready=[label for label,key in (('integer executables','formula'),('supported model-assisted coding jobs','software'),
+        ready=[label for label,key in (('integer and Windows desktop calculator executables','formula'),('supported model-assisted coding jobs','software'),
                 ('local CSV reports','web'),('verified PNG title cards','cards'),('WAV narration or storyboard video with configured tools','media'),
                 ('verified project bundles','projects'),('new text documents','docs'))
                 if work is not None and getattr(work,key,None) is not None]
         if work is not None and getattr(getattr(work,'go',None),'compiler',None) is not None:
             ready.append('offline executable builds of local Go modules')
+        packer=getattr(work,'python_package',None) if work is not None else None
+        if packer is not None and packer.compiler is not None:
+            from .python_package import suitable_runtime
+            if suitable_runtime() is not None:
+                ready.append('Windows executable packages for standard-library Python apps')
         answers=['I can answer questions, find relevant saved context, and report actual job progress.']
         if ready:
             answers.append('This workspace can queue: '+', '.join(ready)+'.')
