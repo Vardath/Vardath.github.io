@@ -317,7 +317,7 @@ class State:
             ).fetchall()
             return tuple(reversed(rows))
 
-    def latest_work(self, project, chat, work_id=None, *, past_only=False, top_level=False, installer_only=False):
+    def latest_work(self, project, chat, work_id=None, *, past_only=False, top_level=False, installer_only=False, active_first=False):
         with self.db() as db:
             clause = '' if work_id is None else ' AND id=?'
             if past_only:
@@ -327,9 +327,11 @@ class State:
             if installer_only:
                 clause += " AND EXISTS(SELECT 1 FROM work_installers x WHERE x.work_id=work.id)"
             args = (project, chat) if work_id is None else (project, chat, work_id)
+            priority=("CASE state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, "
+                      if active_first and work_id is None and not past_only and not installer_only else '')
             return db.execute(
                 'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=?'
-                + clause + ' ORDER BY id DESC LIMIT 1', args
+                + clause + ' ORDER BY '+priority+'id DESC LIMIT 1', args
             ).fetchone()
 
     def installer_for(self, project, chat, token):

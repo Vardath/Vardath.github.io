@@ -118,6 +118,29 @@ class Runtime(unittest.TestCase):
         self.assertIn('Indigo',slow.result(timeout=2))
 
 
+    def test_ongoing_followups_use_active_job_over_newer_finished_job(self):
+        done=self.store.register_work('test','main','Newer independent work',0)
+        self.store.progress(done,'queued','running','Started newer work',0)
+        self.store.progress(done,'running','failed','Newer failure',0)
+        for prompt in ('still going?', 'are you?',
+                       'Confirm whether you are still working or not.', 'Are you still testing?'):
+            with self.subTest(prompt=prompt):
+                answer=self.front.submit(prompt).result(timeout=1)
+                self.assertIn('Job #4 is running',answer)
+                self.assertIn('rejected a placeholder border',answer)
+                self.assertNotIn('Newer failure',answer)
+        self.assertIn('Newer failure',self.front.submit(f'Is job #{done} blocked?').result(timeout=1))
+        self.assertFalse(self.model.started.is_set())
+        self.assertEqual(len(self.store.list_work('test','main')),2)
+        self.assertFalse(Reception.is_status('Still going? Please start a second build.'))
+        self.assertFalse(Reception.is_status('Are you still working and then delete the app?'))
+
+    def test_ambiguous_followup_in_unrelated_chat_is_not_interpreted_as_job_status(self):
+        self.model.release.set()
+        self.front.submit('Could indigo with silver trim work?').result(timeout=1)
+        self.assertIn('Indigo',self.front.submit('Are you?').result(timeout=1))
+        self.assertEqual(len(self.store.list_work('test','main')),1)
+
     def test_stop_revokes_publication_and_keeps_other_scopes(self):
         other=self.store.register_work('other','main','Separate job',1)
         answer=self.front.submit('Stop work and cancel prior jobs.').result(timeout=1)

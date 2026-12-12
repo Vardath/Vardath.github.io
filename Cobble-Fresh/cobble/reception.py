@@ -20,7 +20,20 @@ class Reception:
         self.store.prune_memory_traces(project,chat)
 
     @staticmethod
+    def is_ongoing_status(question):
+        text=' '.join(question.casefold().replace('’', "'").split()).rstrip('?.!')
+        text=re.sub(r'^(?:(?:hey |hi )?receptionist[,.:! ]+|(?:please |and ))+', '', text)
+        focus=r'(?:you|(?:the |my |this )?(?:build|job|project|work|app)|it)'
+        activity=r'(?:going|running|working|building|testing|fixing|improving)(?: on it)?'
+        return bool(re.fullmatch(
+            rf"still {activity}|(?:are|is) {focus} still {activity}(?: or not)?|"
+            rf"(?:confirm|tell me|check) (?:whether|if) {focus} (?:is|are) still {activity}(?: or not)?|"
+            rf"what (?:are you (?:working on|testing now)|is the team doing(?: now)?)",text))
+
+    @staticmethod
     def is_status(question):
+        if Reception.is_ongoing_status(question):
+            return True
         text = ' '.join(question.casefold().replace('’', "'").split())
         text = re.sub(r'^(?:(?:hey |hi |i am asking you )?receptionist)[\s,.:!?]+', '', text)
         text = re.sub(r'^(?:(?:can|could|would) you |please |and )+', '', text)
@@ -63,7 +76,7 @@ class Reception:
             parts[0]
         ))
 
-    def _status(self, question):
+    def _status(self, question, *, active_first=False):
         found = re.search(r'\bjob\s*#?\s*([0-9]{1,15})\b', question, re.I)
         target = int(found.group(1)) if found else None
         past = target is None and bool(re.search(
@@ -73,7 +86,7 @@ class Reception:
         if not past:
             self.store.detect_expired(self.project, self.chat)
         record = self.store.latest_work(self.project, self.chat, target, past_only=past, top_level=True,
-                                        installer_only=installer)
+                                        installer_only=installer, active_first=active_first and not (past or installer))
         if not record:
             if installer:
                 return 'No verified installer is recorded for this project.'
@@ -184,8 +197,13 @@ class Reception:
             result=Future()
             result.set_result(capabilities)
             return result
-        if self.is_status(question):
-            response = self._status(question)
+        ongoing=self.is_ongoing_status(question)
+        if not ongoing and re.fullmatch(r'(?i)(?:and )?are you[?.!]*',question.strip()):
+            recent=self.store.history(self.project,self.chat,limit=1,before=token)
+            ongoing=bool(recent and recent[0]['state']=='answered' and
+                         self.is_ongoing_status(recent[0]['request']))
+        if ongoing or self.is_status(question):
+            response = self._status(question,active_first=ongoing)
             self.store.finish_chat(token, response)
             result = Future()
             result.set_result(response)

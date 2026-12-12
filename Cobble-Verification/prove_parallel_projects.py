@@ -43,6 +43,7 @@ with TemporaryDirectory(prefix='cobble-parallel-projects-') as raw:
     ready=root/'first-report-verified'
     resume=root/'resume'
     (first/'alpha.csv').write_text('name,value\nalpha,41\n',encoding='utf-8')
+    (first/'quick.csv').write_text('name,value\nquick,103\n',encoding='utf-8')
     (first/'beta.csv').write_text('name,value\nbeta,67\n',encoding='utf-8')
     (second/'other.csv').write_text('name,value\nother,83\n',encoding='utf-8')
     spec={'bundle':'parallel.zip','tasks':[
@@ -76,10 +77,15 @@ with TemporaryDirectory(prefix='cobble-parallel-projects-') as raw:
         second_response=ask(second,'Build a local web report from other.csv.')
         print('Second project:',second_response)
         assert b'<td>83</td>' in (second/'other-report.html').read_bytes()
+        quick=ask(first,'Build a local web report from quick.csv.')
+        assert 'Job #' in quick and b'<td>103</td>' in (first/'quick-report.html').read_bytes()
+        for followup in ('still going?', 'are you?', 'Confirm whether you are still working or not.'):
+            answer=ask(first,followup)
+            assert 'Job #1 is running' in answer and '1 project stage verified' in answer,(followup,answer)
         with closing(sqlite3.connect(state)) as db:
             first_states=db.execute('SELECT state FROM work WHERE project=? ORDER BY id',(str(first),)).fetchall()
             second_states=db.execute('SELECT state FROM work WHERE project=? ORDER BY id',(str(second),)).fetchall()
-        assert first_states==[('running',),('complete',)] and second_states==[('complete',)],(first_states,second_states)
+        assert first_states==[('running',),('complete',),('complete',)] and second_states==[('complete',)],(first_states,second_states)
         assert process.poll() is None and not (first/'parallel.zip').exists()
         assert not (first/'other-report.html').exists() and not (second/'alpha-report.html').exists()
         resume.touch()
@@ -96,9 +102,9 @@ with TemporaryDirectory(prefix='cobble-parallel-projects-') as raw:
         assert b'<td>67</td>' in bundle.read('second/beta-report.html')
     with closing(sqlite3.connect(state)) as db:
         final=db.execute('SELECT state FROM work ORDER BY id').fetchall()
-    assert final==[('complete',)]*4,final
+    assert final==[('complete',)]*5,final
     result={'platform':sys.platform,'first_project_running_during_status':True,
-            'second_project_completed_before_first_resumed':True,'status_and_artifacts_isolated':True,
+            'second_project_completed_before_first_resumed':True,'short_status_followups_use_live_work_over_newer_finished_job':True,'status_and_artifacts_isolated':True,
             'both_project_outputs_reopened':True,'app_archive_sha256':sha256(archive.read_bytes()).hexdigest(),
             'test_only_checkpoint_barrier':True}
     print(json.dumps(result))
