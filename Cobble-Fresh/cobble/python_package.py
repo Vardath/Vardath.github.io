@@ -12,6 +12,7 @@ from threading import Event,Thread
 from zipfile import ZIP_DEFLATED, ZipFile
 from .go_build import binary_kind, RESERVED
 from .work_receipt import Submitted
+from .memory_game import TOKEN as GAME_SMOKE_PASS, author_game, memory_game_request
 
 REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:package|build)\ (?:this\ |the\ |my\ )?(?:local\ )?python\ 
           (?:application|program)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38})\.exe["']?[.!?]?''')
@@ -129,10 +130,14 @@ class PythonPackager:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-python-package')
 
     def enqueue(self,request,*,original_request=None):
+        try:
+            game=memory_game_request(request)
+        except ValueError as error:
+            return f"No game queued. {error}"
         match=REQUEST.fullmatch(request.strip())
-        if match is None:
+        if match is None and game is None:
             return None
-        name=match[1].lower()
+        name=game[0] if game else match[1].lower()
         runtime=suitable_runtime()
         if name in RESERVED:
             return 'No job created. Use an ordinary local app name.'
@@ -142,10 +147,12 @@ class PythonPackager:
         if final.exists() or final.is_symlink():
             return 'No job created. I did not overwrite the existing Windows package.'
         token=self.store.register_work(self.project,self.chat,original_request or request,1)
-        self.pool.submit(self.build,token,name,runtime)
+        self.pool.submit(self.build,token,name,runtime,game)
+        if game:
+            return Submitted(f"Job #{token} will author and test a Windows tile-matching game with {game[2]} pairs.",token)
         return Submitted(f'Job #{token} will build a Windows launcher and package standard-library Python files; I will not run the application.',token)
 
-    def build(self,token,name,runtime):
+    def build(self,token,name,runtime,game=None):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -162,10 +169,13 @@ class PythonPackager:
                 stage=Path(folder)
                 launch=stage/(name+'.exe')
                 archive=stage/'application.pyz'
-                count=make_python_app(self.root,archive)
-                self.store.progress(token,'running','running',
-                    f'Checked {count} Python source files; producing a native launcher without executing the project.',
-                    0,lease=lease)
+                if game:
+                    author_game(archive,game[1],game[2])
+                    detail='Authored the requested tile-matching game; building its Windows launcher.'
+                else:
+                    count=make_python_app(self.root,archive)
+                    detail=f'Checked {count} Python source files; producing a native launcher without executing the project.'
+                self.store.progress(token,'running','running',detail,0,lease=lease)
                 source=stage/'launcher.c'
                 source.write_text(LAUNCHER,encoding='ascii')
                 command=[self.compiler,'cc'] if self.compiler.name.casefold()=='zig.exe' else [self.compiler]
@@ -186,6 +196,14 @@ class PythonPackager:
                     if (check.testzip() is not None or check.read(launch.name)!=launch.read_bytes() or
                             check.read('application.pyz')!=archive.read_bytes() or 'runtime/python.exe' not in check.namelist()):
                         raise ValueError('Reopened package did not match the verified launcher and source archive')
+                if game:
+                    checked=stage/'checked-package'
+                    with ZipFile(package) as test_package:
+                        test_package.extractall(checked)
+                    smoke=subprocess.run([checked/launch.name,'--self-test'],cwd=checked,
+                                         capture_output=True,text=True,timeout=30)
+                    if smoke.returncode or smoke.stdout.strip()!=GAME_SMOKE_PASS:
+                        raise RuntimeError('The authored Windows game did not pass its real UI test: '+smoke.stderr[:220])
                 if not self.store.heartbeat(token,lease):
                     return
                 final=self.root/package.name
@@ -194,9 +212,14 @@ class PythonPackager:
                     if file_digest(a,'sha256').digest()!=file_digest(b,'sha256').digest():
                         raise OSError('Saved Windows package did not match the checked build')
                 saved=1
-            self.store.progress(token,'running','waiting_verification',
-                f'Saved {final.name} with a native Windows launcher and local Python runtime. '
-                'Standard-library Python only; project code was not executed.',saved,lease=lease)
+            if game:
+                detail=f'Saved {final.name}. The packaged Windows game passed its matching, reset and win checks.'
+            else:
+                detail=(f'Saved {final.name} with a native Windows launcher and local Python runtime. '
+                        'Standard-library Python only; project code was not executed.')
+            self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
+            if game:
+                self.store.progress(token,'waiting_verification','complete',detail,saved)
         except (OSError,ValueError,RuntimeError,SyntaxError,subprocess.SubprocessError) as error:
             try:
                 self.store.progress(token,'running','failed',str(error)[:320],saved,lease=lease)
