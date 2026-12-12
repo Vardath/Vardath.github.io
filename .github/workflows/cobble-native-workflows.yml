@@ -221,3 +221,25 @@ jobs:
           name: Cobble-Native-Five-Plan-Refusals-Receipt
           path: native-plan-refusal.json
           if-no-files-found: error
+  native-document-formats:
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the Windows PDF, Word and EPUB ingestion and restart path
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check 'pypdf==7.3.1'
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned pypdf wheel unavailable' }
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_document_formats.py Cobble.pyz native-documents.json
+          if ($LASTEXITCODE -ne 0) { throw 'Document upload-independent parsing or retained search failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Document-Formats-Receipt
+          path: native-documents.json
+          if-no-files-found: error

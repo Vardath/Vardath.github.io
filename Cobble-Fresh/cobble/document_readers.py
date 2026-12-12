@@ -114,7 +114,42 @@ def epub(archive):
     return '\n\n'.join(fragments)
 
 
+def builtin_pdf(data):
+    from pypdf import PdfReader
+    from pypdf.errors import PyPdfError
+    output=[]
+    total=0
+    try:
+        with PdfReader(BytesIO(data)) as reader:
+            if reader.is_encrypted:
+                raise ValueError('Encrypted local PDFs are not supported')
+            if len(reader.pages)>1500:
+                raise ValueError('PDF is above the current 1,500-page extraction boundary; split explicitly')
+            for number,page in enumerate(reader.pages,1):
+                content=page.get_contents()
+                if content is not None and len(content.get_data())>MAX_MEMBER:
+                    raise ValueError('A PDF page exceeds the local text extraction budget')
+                text=page.extract_text()
+                if not text or not text.strip():
+                    continue
+                fragment=f'## PDF page {number}\n{text}'
+                total+=len(fragment)+2
+                if total>MAX_TEXT:
+                    raise ValueError('Extracted PDF text exceeds the document limit')
+                output.append(fragment)
+    except (PyPdfError,RecursionError) as error:
+        raise ValueError('PDF could not be read as local text; it may be damaged or unsupported') from error
+    if not output:
+        raise ValueError('No searchable PDF text; scanned pages require OCR')
+    return '\n\n'.join(output)
+
+
 def pdf(data):
+    try:
+        return builtin_pdf(data)
+    except ModuleNotFoundError as error:
+        if error.name!='pypdf':
+            raise
     tool=shutil.which('pdftotext')
     if not tool:
         raise ValueError('Configure the local PDF text extraction tool')

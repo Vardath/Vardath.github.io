@@ -190,6 +190,8 @@ jobs:
           & $runtime -I (Join-Path $checks 'prove_natural_installer.py') $app $fresh (Join-Path $PWD 'out\installed-natural-installer.json')
           if ($LASTEXITCODE -ne 0) { throw 'A fresh named workspace did not get and reinstall its requested desktop app from chat' }
 
+          & $runtime -I (Join-Path $checks 'prove_document_formats.py') $app (Join-Path $PWD 'out\installed-documents.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed Windows app did not index and reopen its book formats' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -215,4 +217,5 @@ jobs:
             Cobble-Fresh/out/nsis-bundle-receipt.json
             Cobble-Fresh/out/installed-installer-authoring.json
             Cobble-Fresh/out/installed-natural-installer.json
+            Cobble-Fresh/out/installed-documents.json
           if-no-files-found: error

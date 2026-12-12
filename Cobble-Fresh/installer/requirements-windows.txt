@@ -5,3 +5,4 @@ numpy==2.2.6
 huggingface-hub==0.36.0
 pycparser==2.22
 Pillow>=12,<14
+pypdf==7.3.1

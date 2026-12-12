@@ -74,15 +74,26 @@ class DocumentIndex:
         if len(data)>maximum_bytes:
             raise ValueError('Document is too large for the local text index')
         digest=sha256(data).hexdigest()
+        identity=(self.project,self.chat,source.relative_to(self.workspace).as_posix())
+        def existing(db):
+            old=db.execute('SELECT id,sha256 FROM documents WHERE project=? AND chat=? AND name=?',identity).fetchone()
+            if old and old['sha256']==digest:
+                count=db.execute('SELECT COUNT(*) FROM document_passages WHERE document_id=?',(old['id'],)).fetchone()[0]
+                if count:
+                    return {'name':identity[2],'sha256':digest,'passages':count,'updated':False}
+        with self.store.db() as db:
+            current=existing(db)
+        if current is not None:
+            return current
         document=extract(data,source)
         parts=tuple(passages(document))
         if not parts:
             raise ValueError('No text to index')
-        identity=(self.project,self.chat,source.relative_to(self.workspace).as_posix())
         with self.store.db() as db:
-            old=db.execute('SELECT id,sha256 FROM documents WHERE project=? AND chat=? AND name=?',identity).fetchone()
-            if old and old['sha256']==digest:
-                return {'name':identity[2],'sha256':digest,'passages':len(parts),'updated':False}
+            db.execute('BEGIN IMMEDIATE')
+            current=existing(db)
+            if current is not None:
+                return current
             db.execute('INSERT INTO documents(project,chat,name,sha256,byte_length) VALUES (?,?,?,?,?) '
                        'ON CONFLICT(project,chat,name) DO UPDATE SET sha256=excluded.sha256,'
                        'byte_length=excluded.byte_length',(*identity,digest,len(data)))
