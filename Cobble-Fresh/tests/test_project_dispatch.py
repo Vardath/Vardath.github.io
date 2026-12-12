@@ -118,6 +118,16 @@ class NamedProjectTest(unittest.TestCase):
                 self.assertEqual(state.work_owner_instruction(str(target),'main',1),original)
                 self.assertIsNone(state.work_owner_instruction(str(home),'main',1))
                 self.assertIsNone(state.work_owner_instruction(str(target),'another chat',1))
+                # Keep the synthetic project and database alive until its real report finishes.
+                from time import monotonic, sleep
+                deadline=monotonic()+15
+                while monotonic()<deadline:
+                    job=state.latest_work(str(target),'main',1)
+                    if job['state'] in ('complete','failed','cancelled'):
+                        break
+                    sleep(.025)
+                self.assertEqual(job['state'],'complete',job['detail'])
+                self.assertIn('<td>64</td>',(target/'inventory-report.html').read_text(encoding='utf-8'))
             finally:
                 dispatch.close()
             reopened=State(state.filename)

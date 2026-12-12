@@ -292,3 +292,34 @@ class CommissionTest(unittest.TestCase):
                     self.assertEqual(state.latest_work('owner','main',1)['state'],'cancelled')
             finally:
                 owner.close()
+
+    def test_one_active_job_per_section_even_when_different_plans_race(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        with TemporaryDirectory() as folder:
+            state=State(Path(folder)/'state.sqlite')
+            snapshot=candidate(BRIEF)
+            parent=state.register_work('owner','main',BRIEF,0,commission_index=json.dumps(snapshot).encode())
+            fence=Barrier(2)
+            link=(parent,1,snapshot['index'][0]['sha256'])
+            def submit(body):
+                fence.wait(timeout=5)
+                try:
+                    return state.register_work('owner','main','Explicit test plan '+body,1,
+                                               bundle_manifest=json.dumps({'name':body}).encode(),commission_link=link)
+                except ValueError as error:
+                    return str(error)
+            with ThreadPoolExecutor(max_workers=2) as threads:
+                results=list(threads.map(submit,('first','alternative')))
+            self.assertEqual([x for x in results if isinstance(x,int)],[2])
+            other=next(x for x in results if isinstance(x,str))
+            self.assertIn('Section 1 already has job #2',other)
+            self.assertEqual(len(state.list_work('owner','main')),2)
+            self.assertEqual(state.cancel_work('owner','main',2),(2,))
+            retry=state.register_work('owner','main','New authorized plan',1,
+                                      bundle_manifest=b'{"name":"retry"}',commission_link=link)
+            self.assertEqual(retry,3)
+            self.assertEqual(state.cancel_work('owner','main',parent),(parent,))
+            with self.assertRaisesRegex(ValueError,'saved brief was cancelled'):
+                state.register_work('owner','main','Unrequested retry',1,
+                                    bundle_manifest=b'{"name":"late"}',commission_link=link)

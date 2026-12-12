@@ -429,14 +429,23 @@ class State:
                         (brief,project,chat,commission_lease,time.time())).fetchone()
                     if active_brief is None:
                         raise ValueError('The brief stopped before this work was queued')
-                inherited=db.execute('SELECT c.brief_index FROM commission_work c JOIN work w ON c.work_id=w.id '
+                inherited=db.execute('SELECT c.brief_index,w.state FROM commission_work c JOIN work w ON c.work_id=w.id '
                                      'WHERE w.id=? AND w.project=? AND w.chat=?', (brief,project,chat)).fetchone()
                 if inherited is None:
                     raise ValueError('No build brief with that job number belongs to this conversation')
+                if inherited['state']=='cancelled':
+                    raise ValueError('The saved brief was cancelled; start a fresh brief to queue new work')
                 sections=[x for x in json.loads(inherited['brief_index'])['index'] if x['kind']=='section']
                 if section>len(sections) or sections[section-1]['sha256']!=identity:
                     raise ValueError('The selected source section was not found or has changed')
                 plan_sha=sha256(bundle_manifest if bundle_manifest is not None else commission_installer_plan).hexdigest()
+                active=db.execute("SELECT w.id,w.state FROM commission_milestones m JOIN work w ON w.id=m.work_id "
+                                  "WHERE m.brief_id=? AND m.section=? "
+                                  "AND w.state IN ('queued','running','waiting_verification','interrupted') "
+                                  "ORDER BY w.id DESC LIMIT 1",(brief,section)).fetchone()
+                if active is not None:
+                    raise ValueError(f'Section {section} already has job #{active["id"]} ({active["state"]}); '
+                                     'finish or cancel it before starting a different plan')
                 previous=db.execute('SELECT w.id,w.state FROM commission_milestones m JOIN work w ON w.id=m.work_id '
                                     "WHERE m.brief_id=? AND m.section=? AND m.plan_sha256=? AND w.state NOT IN ('failed','cancelled') "
                                     'ORDER BY w.id DESC LIMIT 1',(brief,section,plan_sha)).fetchone()
