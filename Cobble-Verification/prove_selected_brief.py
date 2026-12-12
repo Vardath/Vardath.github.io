@@ -10,7 +10,9 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-archive,compiler,receipt=(Path(x).resolve() for x in sys.argv[1:])
+archive,compiler,receipt=(Path(x).resolve() for x in sys.argv[1:4])
+ready=sys.argv[4:]==['ready']
+assert ready or not sys.argv[4:]
 BRIEF="""Build the local Windows desktop application described below. Use actual executable tests before treating anything as ready.
 
 # Workshop
@@ -62,12 +64,18 @@ with TemporaryDirectory(prefix='cobble-selected-brief-') as folder:
     assert 'found no brief' in ask('Run section 1 of brief job #1.',isolated)
     with closing(sqlite3.connect(state)) as db:
         assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(1,)
-    owner='Build sections 1 and 2 of brief job #1.'
+    owner='Build the supported deliverables from brief job #1.' if ready else 'Build sections 1 and 2 of brief job #1.'
+    if ready:
+        assert 'no available brief' in ask(owner,isolated)
     reply=ask(owner)
     matched=re.search(r'section 1 as job #(\d+), section 2 as job #(\d+)',reply)
     assert matched and 'Other sections were not started' in reply,reply
     identified=tuple(map(int,matched.groups()))
     assert len(set(identified))==2 and all(job>1 for job in identified),identified
+    if ready:
+        assert 'Not queued by this request:' in reply and '3 (not a single direct local instruction)' in reply
+        second=ask(owner)
+        assert 'No new ready deliverables' in second and 'already linked' in second,second
     assert f'already has job #{identified[0]}' in ask('Build section 1 of brief job #1.')
     with closing(sqlite3.connect(state)) as db:
         rows={ident:(original,stage) for ident,original,stage in
@@ -95,7 +103,20 @@ with TemporaryDirectory(prefix='cobble-selected-brief-') as folder:
     progress=ask('What is the status of brief job #1?')
     assert '2/4 sections have a checked milestone' in progress,progress
     assert '2 not started' in progress and 'scenario is not verified' in progress,progress
-result={'platform':sys.platform,'ordinary_section_selection_from_saved_brief':True,
+    if ready:
+        bad=root/'conflict'
+        bad.mkdir()
+        for name in ('capacity.json','usage.csv'):
+            (bad/name).write_bytes((project/name).read_bytes())
+        bad_brief=BRIEF.replace('package as usage.zip.', 'package as calculator.zip.')
+        assert 'retained the exact' in ask(bad_brief,bad)
+        with closing(sqlite3.connect(state)) as db:
+            bad_id=db.execute('SELECT id FROM work WHERE project=?',(str(bad),)).fetchone()[0]
+        conflict=ask(f'Build the supported deliverables in brief job #{bad_id}.',bad)
+        assert 'would write calculator.zip' in conflict,conflict
+        assert sorted(p.name for p in bad.iterdir())==['capacity.json','usage.csv']
+result={'platform':sys.platform,'ordinary_section_selection_from_saved_brief':not ready,
+        'automatic_typed_section_selection_from_saved_brief':ready,
         'unselected_examples_not_run':True,'preflight_rejected_mixed_scope_without_partial_dispatch':True,
         'exact_original_and_section_identities_preserved':True,'actual_executable_and_html_reopened':True,
         'full_brief_not_treated_as_passed':True,'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}

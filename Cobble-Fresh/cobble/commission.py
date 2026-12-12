@@ -18,6 +18,8 @@ NATURAL=re.compile(r'(?is)(?:please )?run section ([1-9][0-9]{0,4}) of brief job
 SELECTED=re.compile(
     r'(?i)(?:please )?(?:build|run) sections? ([1-9][0-9]{0,4}'
     r'(?:(?:, *(?:and +)?| +and +)[1-9][0-9]{0,4}){0,11}) of brief job #?([1-9][0-9]{0,14})[.!]?')
+READY=re.compile(r'(?i)(?:please )?(?:build|run) (?:the )?(?:supported|ready) (?:local )?deliverables '
+                 r'(?:in|from|of) (?:saved )?brief job #?([1-9][0-9]{0,14})[.!]?')
 MAX_BYTES=2*1024*1024
 RUN_MARKED='Run the marked independent deliverables now.'
 MARKED=re.compile(r'Deliverable: *(.+)')
@@ -109,6 +111,9 @@ class CommissionWorker:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-brief')
 
     def enqueue(self,request):
+        ready=READY.fullmatch(request.strip())
+        if ready is not None:
+            return self._run_ready(request,int(ready[1]))
         selected=SELECTED.fullmatch(request.strip())
         if selected is not None:
             return self._run_selected(request,selected)
@@ -158,6 +163,71 @@ class CommissionWorker:
             proposed=self._prepare_selected(chosen)
         except (OSError,ValueError,TypeError) as error:
             return f'I did not queue the selected sections: {error}. No selected section started.'
+        return self._queue_prepared(request,brief,proposed)
+
+    def _run_ready(self,request,brief):
+        record=self.store.commission_order(self.project,self.chat,brief)
+        if record is None or record['state']=='cancelled':
+            return f'I found no available brief job #{brief} in this conversation. Nothing was queued.'
+        try:
+            index=json.loads(record['brief_index'])
+            if index!=index_brief(record['original']):
+                raise ValueError('The brief no longer matches its original index')
+            sections=[entry for entry in index['index'] if entry['kind']=='section']
+            linked=self.store.commission_status(self.project,self.chat,brief)[0]
+            raw=record['original'].encode('utf-8')
+            proposed=[]
+            occupied=set()
+            skipped=[]
+            for number,section in enumerate(sections,1):
+                _,prior=linked[number-1]
+                if prior is not None and prior['state'] not in ('failed','cancelled'):
+                    skipped.append((number,'already linked'))
+                    continue
+                text=raw[section['start_byte']:section['end_byte']].decode('utf-8')
+                lines=[line.strip() for line in text.splitlines()[1:] if line.strip()]
+                if len(lines)!=1 or not INTENT.match(lines[0]):
+                    skipped.append((number,'not a single direct local instruction'))
+                    continue
+                line=lines[0]
+                try:
+                    install=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
+                    result=self.bundles.prepare_named_commands(line,minimum=1) if install is None and self.bundles is not None else None
+                    if result is not None:
+                        bundle,tasks,check=self.bundles._plan_input(result[0])
+                        self.bundles._check_workers(tasks,check)
+                        output=self.bundles.root/bundle
+                        if output.exists() or output.is_symlink():
+                            raise ValueError('A bundle with that name already exists')
+                except (OSError,ValueError,TypeError,UnicodeError):
+                    skipped.append((number,'needs inputs or a supported plan'))
+                    continue
+                if install is not None:
+                    kind,plan,touched='installer',install,{install[0].casefold()}
+                elif result is not None:
+                    body,frozen,touched=result
+                    kind,plan='bundle',(body,frozen)
+                else:
+                    skipped.append((number,'no checked local worker matched'))
+                    continue
+                if overlap:=occupied & touched:
+                    raise ValueError(f'More than one ready section would write {min(overlap)}')
+                occupied.update(touched)
+                proposed.append((number,section['sha256'],line,kind,plan))
+                if len(proposed)>12:
+                    raise ValueError('More than twelve independent ready sections were found')
+        except (ValueError,TypeError,OSError) as error:
+            return f'I did not queue ready deliverables: {error}. No ready section started.'
+        def summary():
+            shown=', '.join(f'{number} ({reason})' for number,reason in skipped[:10])
+            if len(skipped)>10:
+                shown+=f', and {len(skipped)-10} more'
+            return f' Not queued by this request: {shown}.' if shown else ''
+        if not proposed:
+            return f'No new ready deliverables in brief job #{brief}.'+summary()+' No work was queued.'
+        return self._queue_prepared(request,brief,proposed)+summary()
+
+    def _queue_prepared(self,request,brief,proposed):
         queued=[]
         for number,identity,line,kind,plan in proposed:
             link=(brief,number,identity)

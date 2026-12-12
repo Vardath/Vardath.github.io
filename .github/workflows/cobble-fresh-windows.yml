@@ -274,6 +274,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not separate support and private diagnostic data' }
           & $runtime -I (Join-Path $checks 'prove_selected_brief.py') $app $compiler (Join-Path $PWD 'out\installed-selected-brief.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not execute the selected parts of one saved brief' }
+          & $runtime -I (Join-Path $checks 'prove_selected_brief.py') $app $compiler (Join-Path $PWD 'out\installed-ready-brief.json') ready
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not find and build the supported deliverables from the saved brief' }
           & $runtime -I (Join-Path $checks 'prove_brief_dispatch.py') $app $compiler (Join-Path $PWD 'out\installed-brief-dispatch.json')
           if ($LASTEXITCODE -ne 0) { throw 'One owner brief did not produce two verified outputs without dismissing its unfinished requirements' }
           & $runtime -I (Join-Path $checks 'prove_self_repair.py') $app (Join-Path $PWD 'out\installed-self-repair.json')
@@ -329,6 +331,7 @@ jobs:
             Cobble-Fresh/out/installed-natural-project.json
             Cobble-Fresh/out/installed-natural-brief-milestone.json
             Cobble-Fresh/out/installed-selected-brief.json
+            Cobble-Fresh/out/installed-ready-brief.json
           if-no-files-found: error
   verify-installed-technical-model:
     needs: package-and-test
