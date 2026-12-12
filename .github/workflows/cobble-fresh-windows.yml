@@ -131,6 +131,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The actual installed app did not build and exercise a verified Windows form' }
           & $runtime -I (Join-Path $checks 'prove_storage.py') $app (Join-Path $PWD 'out\windows-cleanup-receipt.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not pass its scoped Windows cleanup check' }
+          & $runtime -I (Join-Path $checks 'prove_game.py') $app $compiler (Join-Path $PWD 'out\installed-game-build.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not author and run a native game from chat' }
+          & $runtime -I (Join-Path $checks 'prove_parallel_projects.py') $app (Join-Path $PWD 'out\installed-parallel-work.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not answer status and complete independent project work' }
+          & $runtime -I (Join-Path $checks 'prove_memory_use.py') $app (Join-Path $PWD 'out\installed-memory-use.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not apply older local memory to a verified output' }
+          & $runtime -I (Join-Path $checks 'prove_project_restart.py') $app (Join-Path $PWD 'out\installed-project-restart.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not recover a checkpointed project after termination' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -145,4 +153,8 @@ jobs:
             Cobble-Fresh/out/compiler-exe.sha256
             Cobble-Fresh/out/windows-desktop-app-receipt.json
             Cobble-Fresh/out/windows-cleanup-receipt.json
+            Cobble-Fresh/out/installed-game-build.json
+            Cobble-Fresh/out/installed-parallel-work.json
+            Cobble-Fresh/out/installed-memory-use.json
+            Cobble-Fresh/out/installed-project-restart.json
           if-no-files-found: error
