@@ -20,6 +20,13 @@ class MediaWork(unittest.TestCase):
                   'scenes':[{'image':'scene.ppm','seconds':1.3}]}
             (p/'plan.json').write_text(json.dumps(plan))
             result=audiovisual_plan(p,'plan.json')
+            # CI's Windows temp root may be an alias. Also prove on every OS
+            # that a noncanonical root accepts its own files, not its siblings.
+            (p/'fixture').mkdir()
+            aliased=p/'fixture'/'..'
+            self.assertEqual(audiovisual_plan(aliased,'plan.json'),result)
+            with self.assertRaises(ValueError):
+                audiovisual_plan(aliased,'../plan.json')
             self.assertEqual(result[1:3],('voice.wav','clip.mp4'))
             self.assertEqual(result[-1],31/24)
             plan['video']='../outside.mp4'

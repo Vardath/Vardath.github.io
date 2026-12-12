@@ -32,6 +32,8 @@ def local_file(folder,relative,types):
     name=Path(relative)
     if name.is_absolute() or '..' in name.parts or name.suffix.casefold() not in types:
         raise ValueError('Media input must reference a supported file in its project')
+    # Compare canonical paths on both sides, including Windows short-name aliases.
+    folder=Path(folder).resolve(strict=True)
     path=(folder/name).resolve(strict=True)
     if not path.is_relative_to(folder) or not path.is_file():
         raise ValueError('Media input is outside the project')
