@@ -189,6 +189,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not pass its scoped Windows cleanup check' }
           & $runtime -I (Join-Path $checks 'prove_game.py') $app $compiler (Join-Path $PWD 'out\installed-game-build.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app could not author and run a native game from chat' }
+          & $runtime -I (Join-Path $checks 'prove_native_source.py') $app $compiler (Join-Path $PWD 'out\installed-plain-native-source.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not compile ordinary C and C++ projects' }
           & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-records-app.json')
           if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not author a working Windows form that reopened saved records' }
           & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-csv-records-app.json') csv

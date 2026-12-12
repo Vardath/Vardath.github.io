@@ -41,6 +41,17 @@ unless the owner has explicitly chosen different paths. Under **Project Settings
 **Install local video tools** if you want the optional pinned FFmpeg tools. The download writes
 only to the app's local data and does not upload project files.
 
+## Build trusted C or C++ source offline
+
+Point Cobble at a local project containing a conventional top-level **main.c** or
+**main.cpp** and say **Build this project as meter.exe.** If the folder contains more
+than one language, name the language, for example **Build this C++ project as meter.exe.**
+The Windows build uses the installed Zig compiler. It compiles top-level source files and
+local headers (including a flat `include` folder), without running a Makefile, installing
+dependencies, overwriting an existing program or launching compiled project code.
+The result is checked for the executable format and remains pending runtime verification.
+Complex project-specific build systems are not inferred by this route.
+
 ## Start independent deliverables from one brief
 
 In a multi-section build request, end the first line with **Run the marked independent

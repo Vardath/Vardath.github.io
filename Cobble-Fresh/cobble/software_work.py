@@ -203,6 +203,6 @@ class WorkHub:
         return any(worker is not None and worker.continue_job(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission))
 
     def close(self):
-        for worker in (self.self_repair,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision):
+        for worker in (self.self_repair,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.source_dispatch):
             if worker:
                 worker.close()

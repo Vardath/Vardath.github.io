@@ -23,3 +23,20 @@ class SourceDispatchTest(TestCase):
             self.assertIn('several local project languages',source.enqueue(user))
             self.assertIsNone(python.route)
             self.assertIsNone(csharp.route)
+
+
+    def test_conventional_cpp_routing_does_not_guess_in_mixed_project(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            (root/'main.cpp').write_text('int main() { return 0; }',encoding='utf-8')
+            class Worker:
+                def enqueue(self,request,*,original_request=None):
+                    return request,original_request
+            native=Worker()
+            route=SourceDispatch(root,go=None,csharp=None,python=None,native=native)
+            owner='Build this project as meter.exe.'
+            self.assertEqual(route.enqueue(owner),('Build this C++ project as meter.exe.',owner))
+            (root/'main.c').write_text('int main(void) { return 0; }',encoding='utf-8')
+            self.assertIn('several local project languages',route.enqueue(owner))
+            explicit='Build this C project as meter.exe.'
+            self.assertEqual(route.enqueue(explicit),(explicit,None))

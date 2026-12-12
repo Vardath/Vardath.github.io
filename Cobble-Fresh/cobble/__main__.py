@@ -727,6 +727,7 @@ def main(argv=None):
             from .go_build import GoWorker
             from .python_package import PythonPackager
             from .source_dispatch import SourceDispatch
+            from .native_source import NativeSourceWorker
             web=WebReportWorker(store,project,chat,folder)
             media=MediaWorker(store,project,chat,folder,args.ffmpeg,args.ffprobe)
             vision_model=args.vision_model_dir or provisioned(filename.parent,'vision')
@@ -737,7 +738,8 @@ def main(argv=None):
             go=GoWorker(store,project,chat,folder,selected['go'])
             python_package=PythonPackager(store,project,chat,folder,args.compiler)
             csharp=CSharpWorker(store,project,chat,folder,selected['dotnet'])
-            dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp)
+            dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp,
+                    native=NativeSourceWorker(store,project,chat,folder,args.compiler,args.windows_cross_compiler))
             from .commission import CommissionWorker
             from .self_repair_work import SelfRepairWorker
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,

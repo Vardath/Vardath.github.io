@@ -9,6 +9,8 @@ on:
       - 'Cobble-Fresh/cobble/project_bundle.py'
       - 'Cobble-Verification/prove_project_bundle.py'
       - 'Cobble-Fresh/cobble/commission.py'
+      - 'Cobble-Fresh/cobble/native_source.py'
+      - 'Cobble-Verification/prove_native_source.py'
       - 'Cobble-Verification/prove_brief_dispatch.py'
       - 'Cobble-Fresh/cobble/formula_desktop.py'
       - 'Cobble-Verification/prove_desktop.py'
@@ -19,7 +21,7 @@ permissions:
 jobs:
   cold-native-build:
     runs-on: windows-2022
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -61,6 +63,8 @@ jobs:
           [ordered]@{cold_cache_seconds=$watch.Elapsed.TotalSeconds; native_output=$value; exe_sha256=(Get-FileHash $proof -Algorithm SHA256).Hash.ToLowerInvariant(); full_product_verified=$false} | ConvertTo-Json | Set-Content native-compiler-receipt.json
           python Cobble-Verification/prove_project_bundle.py $program $tool native-project-bundle-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'Native project bundle did not verify both worker outputs' }
+          python Cobble-Verification/prove_native_source.py $program $tool native-plain-source.json
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged runtime did not build and reopen the verified C and C++ programs' }
           python Cobble-Verification/prove_brief_dispatch.py $program $tool native-brief-dispatch.json
           if ($LASTEXITCODE -ne 0) { throw 'The native app did not deliver the checked independent work from one brief' }
           python Cobble-Verification/prove_desktop.py $program $tool native-desktop-receipt.json
@@ -80,6 +84,7 @@ jobs:
             native-compiler-receipt.json
             native-project-bundle-receipt.json
             native-brief-dispatch.json
+            native-plain-source.json
             native-desktop-receipt.json
             native-generated-installer.json
           if-no-files-found: error
