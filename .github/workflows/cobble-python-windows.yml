@@ -5,6 +5,8 @@ on:
     paths:
       - 'Cobble-Fresh/cobble/python_package.py'
       - 'Cobble-Fresh/cobble/memory_game.py'
+      - 'Cobble-Fresh/cobble/record_app.py'
+      - 'Cobble-Verification/prove_natural_records.py'
       - 'Cobble-Verification/prove_game.py'
       - 'Cobble-Verification/prove_python_package.py'
       - '.github/workflows/cobble-python-windows.yml'
@@ -46,10 +48,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The actual safe-style Python package fixture did not run on Windows' }
           & $python -I Cobble-Verification/prove_game.py $app $compiler native-memory-game.json
           if ($LASTEXITCODE -ne 0) { throw 'The Windows game authored from chat did not pass its real UI checks' }
+          & $python -I Cobble-Verification/prove_natural_records.py $app $compiler native-records-app.json
+          if ($LASTEXITCODE -ne 0) { throw 'The Windows records app authored from chat did not persist and reopen its data' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Windows-Python-Package-Receipt
           path: |
             native-python-package.json
             native-memory-game.json
+            native-records-app.json
           if-no-files-found: error
