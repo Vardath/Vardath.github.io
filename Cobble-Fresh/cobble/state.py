@@ -8,7 +8,6 @@ from pathlib import Path
 import sqlite3
 import json
 import re
-from zipfile import ZipFile, ZIP_DEFLATED
 import time
 from uuid import uuid4
 
@@ -246,30 +245,9 @@ class State:
 
     def export_diagnostics(self, project, chat, destination, *, include_conversation=False):
         """Explicit local export for only the current scope; never overwrite a destination."""
+        from .diagnostics import export
         with self.db() as db:
-            db.execute('BEGIN')
-            entries=tuple(db.execute(
-                'SELECT id,time_utc,kind,record_id,old_state,new_state,detail FROM events '
-                'WHERE project=? AND chat=? ORDER BY id',(project,chat)))
-            work=tuple(db.execute(
-                'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=? ORDER BY id',
-                (project,chat)))
-            conversations=tuple(db.execute(
-                'SELECT id,request,response,state FROM chats WHERE project=? AND chat=? ORDER BY id',
-                (project,chat))) if include_conversation else ()
-        manifest={'format_version':1,'contains_conversation':include_conversation,'event_count':len(entries),
-                  'work_items':len(work),'conversation_turns':len(conversations)}
-        def json_lines(rows):
-            return ''.join(json.dumps(dict(row),ensure_ascii=False)+'\n' for row in rows)
-        destination=Path(destination)
-        with destination.open('xb') as file:
-            with ZipFile(file,'w',ZIP_DEFLATED) as archive:
-                archive.writestr('manifest.json',json.dumps(manifest,indent=2))
-                archive.writestr('events.jsonl',json_lines(entries))
-                archive.writestr('work.jsonl',json_lines(work))
-                if include_conversation:
-                    archive.writestr('conversations.jsonl',json_lines(conversations))
-        return manifest
+            return export(db,project,chat,destination,include_conversation)
 
     def conversation_index(self,project,limit=100):
         if type(limit) is not int or not 1<=limit<=200:

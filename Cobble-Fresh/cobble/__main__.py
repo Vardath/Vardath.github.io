@@ -132,7 +132,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
     def save_diagnostics():
         from tkinter import filedialog, messagebox
         option = messagebox.askyesnocancel(
-            'Export diagnostics','Include private conversation text? Choose No for job and event records only.',
+            'Export diagnostics','Include private conversation and workflow text? Choose No for a support export without message text, paths or error details. Review any private copy before sharing.',
             parent=root
         )
         if option is None:
