@@ -1,6 +1,7 @@
 """A scoped visual reviewer that passes verified file observations to project work."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ from threading import Event,Thread
 
 from .formula_build import unique_mapping,WIN_NAMES
 from .video import digest,local_file
-from .vision import FORMATS,analyze_image
+from .vision import FORMATS,analyze_image,image_source
 from .work_receipt import Submitted
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:inspect|review|analyse|analyze) (?:a |the )?(?:local )?image from '
@@ -47,7 +48,7 @@ class VisualWorker:
         self.admission=admission
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-visual-review')
 
-    def enqueue(self,request,*,bundle_parent=None):
+    def enqueue(self,request,*,bundle_parent=None,verified_inputs=None):
         match=REQUEST.fullmatch(request.strip())
         if match is None:
             return None
@@ -55,16 +56,22 @@ class VisualWorker:
             return 'No visual review queued. Set up the supported local image model first.'
         try:
             selected=visual_spec(self.root,match[1])
+            image=selected[0]
+            _,content,_=image_source(self.root,image)
+            identity=sha256(content).hexdigest()
+            expected=(verified_inputs or {}).get(image)
+            if expected is not None and expected!=identity:
+                raise ValueError('The image no longer matches the upstream verified output')
             final=self.root/selected[2]
             if final.exists() or final.is_symlink():
                 raise ValueError('An existing evidence report will not be overwritten')
         except (OSError,ValueError,UnicodeError) as error:
             return f'No visual review queued: {error}.'
         token=self.store.register_work(self.project,self.chat,request,1,bundle_parent=bundle_parent)
-        self.pool.submit(self.build,token,selected)
+        self.pool.submit(self.build,token,selected,identity)
         return Submitted(f'Job #{token} will inspect the local image and save a scoped observation.',token)
 
-    def build(self,token,spec):
+    def build(self,token,spec,identity):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -81,9 +88,9 @@ class VisualWorker:
             with self.admission if self.admission is not None else nullcontext():
                 if not self.store.heartbeat(token,lease):
                     return
-                data=analyze_image(self.root,image,question,self.checkpoint)
+                data=analyze_image(self.root,image,question,self.checkpoint,expected_sha256=identity)
             path=local_file(self.root,image,set(FORMATS))
-            if digest(path)!=data['image_sha256']:
+            if data['image_sha256']!=identity or digest(path)!=identity:
                 raise ValueError('The observed image was changed before its report could be saved')
             with TemporaryDirectory(prefix='.visual-review-',dir=self.root) as temporary:
                 staged=Path(temporary)/filename

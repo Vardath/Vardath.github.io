@@ -433,7 +433,7 @@ class ProjectBundle:
                     options={}
                     if kind=='card':
                         options['expected_source']=input_hash
-                    elif kind=='video':
+                    elif kind in ('video','vision'):
                         options['verified_inputs']={item:identity for dependency in lineage
                                                     for item,identity in done[dependency].items()
                                                     if specs[dependency][0]=='card'}
