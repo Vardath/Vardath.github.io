@@ -165,6 +165,7 @@ class Reception:
             from .python_package import suitable_runtime
             if suitable_runtime() is not None:
                 ready.append('Windows executable packages for standard-library Python apps')
+                ready.append('new Windows records apps with text, number and choice fields')
         answers=['I can answer questions, find relevant saved context, and report actual job progress.']
         if ready:
             answers.append('This workspace can queue: '+', '.join(ready)+'.')
