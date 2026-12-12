@@ -2,7 +2,10 @@ name: Cobble native vision verification
 on:
   push:
     branches: [cobble-fresh-windows]
-    paths: ['.github/workflows/cobble-vision-windows.yml']
+    paths:
+      - '.github/workflows/cobble-vision-windows.yml'
+      - 'Cobble-Fresh/cobble/vision_work.py'
+      - 'Cobble-Verification/prove_visual_worker.py'
 permissions:
   contents: read
   actions: read
@@ -55,3 +58,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $answer | Write-Host; throw 'Installed Windows vision code failed' }
           $answer | Write-Host
           if (($answer | Out-String) -notmatch '(?is)left.{0,100}red.{0,100}right.{0,100}blue') { throw 'The Windows local visual answer did not match the known fixture positions' }
+          $candidate=Join-Path $base 'Candidate-Cobble.pyz'
+          & $runtime -I installer/package_app.py $candidate
+          if ($LASTEXITCODE -ne 0) { throw 'The current archive could not be assembled' }
+          & $runtime -I ../Cobble-Verification/prove_visual_worker.py $candidate (Join-Path $data 'models\vision') native-visual-worker.json
+          if ($LASTEXITCODE -ne 0) { throw 'The actual local visual worker did not inspect the generated image' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Visual-Worker-Receipt
+          path: Cobble-Fresh/native-visual-worker.json
+          if-no-files-found: error

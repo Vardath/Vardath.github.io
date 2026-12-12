@@ -13,6 +13,7 @@ from .artifact_pipeline import native_binary_name
 from .formula_build import compile_spec, unique_mapping
 from .media_work import audiovisual_plan
 from .graphic_card import read_card
+from .vision_work import visual_spec
 from .plan_review import read_commission, verify_or_revise
 from .video import digest, local_file
 from .work_receipt import Submitted
@@ -22,7 +23,7 @@ REQUEST=re.compile(r'(?i)(?:please )?(?:build|make|create|package) (?:a )?(?:loc
 AMEND=re.compile(r"""(?i)(?:use|switch to) (?:the )?(?:revised )?(?:project plan|manifest) ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["']?[.!]?""")
 FILE_STEM=re.compile(r'[a-z][a-z0-9_-]{0,39}')
 INPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}')
-KINDS={'formula':'.json','video':'.json','report':'.csv','card':'.json'}
+KINDS={'formula':'.json','video':'.json','report':'.csv','card':'.json','vision':'.json'}
 LIMIT=65536
 
 
@@ -53,7 +54,7 @@ def parse_manifest(raw):
         if type(key) is not str or not FILE_STEM.fullmatch(key) or key in tasks:
             raise ValueError('Task IDs must be simple and unique')
         if type(kind) is not str or kind not in KINDS:
-            raise ValueError('Supported bundle workers are formula, card, video, and report')
+            raise ValueError('Supported bundle workers are formula, card, vision, video, and report')
         if type(source) is not str or not INPUT.fullmatch(source) or not source.lower().endswith(KINDS[kind]):
             raise ValueError('Each checked input must be named inside the selected project')
         if type(after) is not list or any(type(x) is not str or not FILE_STEM.fullmatch(x) for x in after) or len(set(after))!=len(after):
@@ -71,10 +72,10 @@ def parse_manifest(raw):
 
 
 class ProjectBundle:
-    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None,card=None,planner=None,admission=None):
+    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None,card=None,vision=None,planner=None,admission=None):
         self.store,self.project,self.chat=store,project,chat
         self.root=Path(root).resolve(strict=True)
-        self.workers={'formula':formula,'video':video,'report':report,'card':card}
+        self.workers={'formula':formula,'video':video,'report':report,'card':card,'vision':vision}
         self.planner,self.admission=planner,admission
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-project-bundle')
 
@@ -139,6 +140,11 @@ class ProjectBundle:
                                                    enforce_new_outputs=key not in registered)
                 outputs=(voice,clip)
                 request=f'Produce a narrated video from "{name}".'
+            elif kind=='vision':
+                media_inputs={filename for k in prerequisites(after) for filename in planned_cards.get(k,())}
+                _,_,report=visual_spec(self.root,name,allowed_missing=media_inputs)
+                outputs=(report,)
+                request=f'Inspect the local image from "{name}".'
             elif kind=='card':
                 outputs=planned_cards[key]
                 request=f'Render a title card from "{name}".'

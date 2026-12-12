@@ -614,18 +614,21 @@ def main(argv=None):
         from .media_work import MediaWorker
         from .project_bundle import ProjectBundle
         from .graphic_card import CardWorker
+        from .vision_work import VisualWorker
         from .csharp_build import CSharpWorker
         from .go_build import GoWorker
         from .python_package import PythonPackager
         web=WebReportWorker(store,project,args.chat,folder)
         media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
         cards=CardWorker(store,project,args.chat,folder)
+        vision_model=args.vision_model_dir or provisioned(filename.parent,'vision')
+        visual=VisualWorker(store,project,args.chat,folder,vision_model)
         project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web,card=cards,
-                                      planner=planner,admission=admission)
+                                      vision=visual if vision_model else None,planner=planner,admission=admission)
         go=GoWorker(store,project,args.chat,folder,selected['go'])
         python_package=PythonPackager(store,project,args.chat,folder,args.compiler)
         csharp=CSharpWorker(store,project,args.chat,folder,selected['dotnet'])
-        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp)
+        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual)
     from .account_registry import Accounts
     accounts=Accounts(store,project)
     from .memory_workers import RecallWorkers

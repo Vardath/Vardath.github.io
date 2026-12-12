@@ -119,6 +119,8 @@ class Reception:
             ready.append('offline executable builds of local Go modules')
         if work is not None and getattr(getattr(work,'csharp',None),'compiler',None) is not None:
             ready.append('Windows executable packages for standard-library C# sources')
+        if work is not None and getattr(getattr(work,'vision',None),'checkpoint',None) is not None:
+            ready.append('local visual observation reports')
         packer=getattr(work,'python_package',None) if work is not None else None
         if packer is not None and packer.compiler is not None:
             from .python_package import suitable_runtime
