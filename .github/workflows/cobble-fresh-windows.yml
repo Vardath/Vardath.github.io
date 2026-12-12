@@ -125,6 +125,12 @@ jobs:
           if ((& $probe 7 5 | Out-String).Trim() -ne '38' -or $LASTEXITCODE -ne 0) { throw 'The saved Windows executable did not produce the expected output' }
           $native = @{app_built_and_reopened_windows_executable=$true;used_out_of_box_compiler_and_workspace=$true;test_output=38}
           $native | ConvertTo-Json | Set-Content 'out\native-build-receipt.json'
+          $app=Join-Path $fresh 'Cobble.pyz'
+          $checks=(Resolve-Path '../Cobble-Verification').Path
+          & $runtime -I (Join-Path $checks 'prove_desktop.py') $app $compiler (Join-Path $PWD 'out\windows-desktop-app-receipt.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The actual installed app did not build and exercise a verified Windows form' }
+          & $runtime -I (Join-Path $checks 'prove_storage.py') $app (Join-Path $PWD 'out\windows-cleanup-receipt.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not pass its scoped Windows cleanup check' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -137,4 +143,6 @@ jobs:
             Cobble-Fresh/out/dependency-versions.txt
             Cobble-Fresh/out/native-build-receipt.json
             Cobble-Fresh/out/compiler-exe.sha256
+            Cobble-Fresh/out/windows-desktop-app-receipt.json
+            Cobble-Fresh/out/windows-cleanup-receipt.json
           if-no-files-found: error
