@@ -188,6 +188,55 @@ def deploy(bundle,expected,root,verify_launcher):
                 'verified_launcher':True,'user_data_preserved':True,'native_windows_installer_verified':False}
 
 
+def verified_version(base,version):
+    if not isinstance(version,str) or not VERSION.fullmatch(version):
+        raise ValueError('The selected version is invalid')
+    releases=base/'releases'
+    selected=releases/version
+    receipt=selected/VERSION_RECEIPT
+    if (releases.is_symlink() or selected.is_symlink() or selected.resolve()!=selected or
+            receipt.is_symlink() or not receipt.is_file() or receipt.stat().st_size>32768):
+        raise ValueError('The selected version has no trusted local verification receipt')
+    saved=json.loads(receipt.read_bytes(),object_pairs_hook=unique)
+    if (type(saved) is not dict or set(saved)!={'version','members','launcher','archive_sha256'} or
+            saved['version']!=version or saved['launcher']!='Cobble.pyz' or
+            not isinstance(saved['archive_sha256'],str) or not HASH.fullmatch(saved['archive_sha256']) or
+            type(saved['members']) is not dict or 'Cobble.pyz' not in saved['members']):
+        raise ValueError('The local verification receipt does not match its release')
+    verify_version_files(selected,saved)
+    return selected,saved
+
+
+def verify_version_files(folder,saved):
+    for name,wanted in saved['members'].items():
+        file=folder/checked_path(name)
+        if (not isinstance(wanted,str) or not HASH.fullmatch(wanted) or not file.is_file() or
+                file.is_symlink() or file.resolve(strict=True)!=file or file.stat().st_size>MAX_ENTRY):
+            raise ValueError('Invalid released file location or identity')
+        with file.open('rb') as source:
+            if sha256_source(source)!=wanted:
+                raise ValueError(f'Release bytes changed: {name}')
+
+
+def active_trial(root):
+    base=Path(root).resolve(strict=True)
+    marker=base/MARKER
+    if not marker.is_file() or marker.is_symlink() or marker.stat().st_size>4096:
+        raise ValueError('No managed Cobble release marker exists')
+    with exclusive(base):
+        current=json.loads(marker.read_bytes(),object_pairs_hook=unique)
+        if (type(current) is not dict or set(current)!={'format','active','previous'} or
+                current['format']!=1):
+            raise ValueError('The trial release marker is invalid')
+        selected,receipt=verified_version(base,current['active'])
+        data=base/'user-data'
+        state=data/'state.sqlite'
+        if (not data.is_dir() or data.is_symlink() or data.resolve()!=data or
+                any((data/('state.sqlite'+suffix)).is_symlink() for suffix in ('','-wal','-shm','-journal'))):
+            raise ValueError('The trial data folder or state file is not safe to open')
+    return selected/receipt['launcher'],state
+
+
 def rollback(root,verify_launcher):
     """Explicitly switch to the previously verified immutable version, not to user data."""
     base=Path(root)
@@ -205,28 +254,7 @@ def rollback(root,verify_launcher):
                 state['previous']==state['active']):
             raise ValueError('No prior verified release was recorded')
         previous=state['previous']
-        releases=base/'releases'
-        selected=releases/previous
-        receipt=selected/VERSION_RECEIPT
-        if (releases.is_symlink() or selected.is_symlink() or receipt.is_symlink() or
-                not receipt.is_file() or receipt.stat().st_size>32768):
-            raise ValueError('The previous version has no trusted local verification receipt')
-        saved=json.loads(receipt.read_bytes(),object_pairs_hook=unique)
-        if (type(saved) is not dict or set(saved)!={'version','members','launcher','archive_sha256'} or
-                saved['version']!=previous or saved['launcher']!='Cobble.pyz' or
-                not isinstance(saved['archive_sha256'],str) or not HASH.fullmatch(saved['archive_sha256']) or
-                type(saved['members']) is not dict or 'Cobble.pyz' not in saved['members']):
-            raise ValueError('The prior version receipt does not match its release')
-        def verify_bytes(folder):
-            for name,wanted in saved['members'].items():
-                file=folder/checked_path(name)
-                if (not isinstance(wanted,str) or not HASH.fullmatch(wanted) or not file.is_file() or
-                        file.is_symlink() or file.resolve(strict=True)!=file or file.stat().st_size>MAX_ENTRY):
-                    raise ValueError('Invalid prior release file location or identity')
-                with file.open('rb') as source:
-                    if sha256_source(source)!=wanted:
-                        raise ValueError(f'Previous release bytes changed: {name}')
-        verify_bytes(selected)
+        selected,saved=verified_version(base,previous)
         with TemporaryDirectory(prefix='.rollback-check-',dir=base) as folder:
             smoke_root=Path(folder)
             staged=smoke_root/'payload'
@@ -238,7 +266,7 @@ def rollback(root,verify_launcher):
                 with (selected/path).open('rb') as source, target.open('xb') as out:
                     for block in iter(lambda:source.read(1024*1024),b''):
                         out.write(block)
-            verify_bytes(staged)
+            verify_version_files(staged,saved)
             verify_launcher(staged/saved['launcher'],smoke_root)
         updated={'format':1,'active':previous,'previous':state['active']}
         json_atomic(marker,updated)

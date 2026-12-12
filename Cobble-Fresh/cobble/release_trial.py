@@ -5,8 +5,9 @@ import json
 import os
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
-from .release_deploy import HASH, deploy, read_bundle, rollback
+from .release_deploy import HASH, active_trial, deploy, read_bundle, rollback
 
 
 def staged_status(launcher, stage):
@@ -27,8 +28,13 @@ def staged_status(launcher, stage):
 
 
 def trial_root(path):
-    supplied=Path(path).absolute()
-    if supplied.resolve()!=supplied or not supplied.parent.is_dir():
+    requested=Path(path).absolute()
+    # Windows TEMP can use a DOS short-name alias. Normalize the existing parent
+    # before we check the final leaf or test whether this is inside a live install.
+    parent=requested.parent.resolve(strict=True)
+    supplied=parent/requested.name
+    if (not requested.name or requested.name in {'.','..'} or not parent.is_dir() or
+            supplied.is_symlink() or supplied.resolve()!=supplied):
         raise ValueError('Use a direct new trial folder path with an existing parent')
     if any((parent/'Launch-Cobble.cmd').exists() or
            (parent/'cobble-install.json').exists() for parent in supplied.parents):
@@ -46,6 +52,11 @@ def cli(argv):
     actions=parser.add_subparsers(dest='action',required=True)
     review=actions.add_parser('review',help='Read a trusted bundle manifest without executing it')
     install=actions.add_parser('install',help='Smoke-test and activate the owner-approved bundle in a trial')
+    launch=actions.add_parser('open',help='Open the active verified trial, not your regular Cobble install')
+    launch.add_argument('--trial-folder',required=True,type=Path)
+    checks=launch.add_mutually_exclusive_group()
+    checks.add_argument('--status',action='store_true',help='Ask the active trial for status without opening its window')
+    checks.add_argument('--window-check',action='store_true',help='Open and close the active trial in disposable state')
     previous=actions.add_parser('rollback',help='Return a trial to the previously smoke-tested version')
     for command in (review,install):
         command.add_argument('bundle',type=Path)
@@ -66,6 +77,17 @@ def cli(argv):
             if not HASH.fullmatch(args.sha256) or args.approve_sha256!=args.sha256:
                 raise ValueError('Approval must match the exact reviewed SHA-256')
             result=deploy(args.bundle,args.sha256,trial_root(args.trial_folder),staged_status)
+        elif args.action=='open':
+            launcher,state=active_trial(trial_root(args.trial_folder))
+            command=[sys.executable,'-I',str(launcher),'--state']
+            if args.window_check:
+                with TemporaryDirectory(prefix='cobble-trial-window-') as temp:
+                    command.extend((str(Path(temp)/'window-test.sqlite'),'--gui-smoke'))
+                    return subprocess.run(command,cwd=temp,timeout=60).returncode
+            command.append(str(state))
+            if args.status:
+                command.extend(('--ask','Status?'))
+            return subprocess.run(command,cwd=state.parent,timeout=60 if args.status else None).returncode
         else:
             result=rollback(trial_root(args.trial_folder),staged_status)
     except (ValueError,OSError,BadZipFile,subprocess.SubprocessError) as error:

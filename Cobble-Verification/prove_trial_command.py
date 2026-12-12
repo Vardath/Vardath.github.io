@@ -81,18 +81,22 @@ with TemporaryDirectory(prefix='cobble-trial-cli-') as directory:
                                text=True,encoding='utf-8',capture_output=True,timeout=25))
     assert build1['app_source_sha256']!=build2['app_source_sha256']
     assert active.read_bytes()==proposed
-    def actual_status(launcher,state_path):
-        return ready(subprocess.run(
-            [sys.executable,'-I',launcher,'--state',state_path,'--ask','Status?'],
-            text=True,encoding='utf-8',capture_output=True,timeout=60))['response']
-    assert 'candidate trial' in actual_status(active,root/'candidate-state.sqlite')
-
+    active_status=ready(invoke('open',*target,'--status'))['response']
+    assert 'candidate trial' in active_status
+    state=trial/'user-data'/'state.sqlite'
+    assert state.is_file()
+    if sys.platform=='win32':
+        assert ready(invoke('open',*target,'--window-check'))['gui_verified'] is True
+    active.write_bytes(proposed+b'modified')
+    tampered=invoke('open',*target,'--status')
+    assert tampered.returncode!=0 and 'Release bytes changed' in tampered.stderr
+    active.write_bytes(proposed)
     assert invoke('rollback',*target).returncode!=0
     assert json.loads(marker.read_bytes())['active']=='0.1.1'
     assert ready(invoke('rollback',*target,'--approve-rollback'))['active']=='0.1.0'
     assert json.loads(marker.read_bytes())['active']=='0.1.0'
-    assert 'candidate trial' not in actual_status(
-        trial/'releases'/'0.1.0'/'Cobble.pyz',root/'prior-state.sqlite')
+    assert 'candidate trial' not in ready(invoke('open',*target,'--status'))['response']
+    assert state.is_file()
     assert data.read_bytes()==b'keep these\x00 bytes'
     live=root/'Original App'
     live.mkdir()
@@ -109,6 +113,8 @@ with TemporaryDirectory(prefix='cobble-trial-cli-') as directory:
             'initial_source_sha256':build1['app_source_sha256'],'candidate_source_sha256':build2['app_source_sha256'],
             'review_did_not_execute':True,'owner_approval_bound_to_archive':True,'failed_candidate_not_activated':True,
             'installed_trial_candidate_verified':True,'rollback_verified_with_owner_approval':True,
+            'open_follows_verified_version':True,'tampered_active_release_not_opened':True,
+            'native_window_opened_from_trial':sys.platform=='win32',
             'existing_install_and_trial_state_preserved':True,'scope':'packaged CLI, separate portable trial; not live self-development'}
     receipt.write_text(json.dumps(result,indent=2),encoding='utf-8')
     print(json.dumps(result))

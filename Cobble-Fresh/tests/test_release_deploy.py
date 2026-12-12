@@ -71,7 +71,7 @@ class Deploy(unittest.TestCase):
                 rollback(install,failed)
             self.assertEqual(json.loads((install/'cobble-install.json').read_bytes())['active'],'0.1.1')
             previous.write_bytes(b'changed')
-            with self.assertRaisesRegex(ValueError,'release bytes changed'):
+            with self.assertRaisesRegex(ValueError,'(?i)release bytes changed'):
                 rollback(install,verify)
             previous.write_bytes(original)
             result=rollback(install,verify)

@@ -75,7 +75,8 @@ From a packaged Windows installation (PowerShell), set `$digest` to the publishe
 ```powershell
 .\python\python.exe -I .\Cobble.pyz --release-trial review C:\Releases\Cobble-portable.zip --sha256 $digest
 .\python\python.exe -I .\Cobble.pyz --release-trial install C:\Releases\Cobble-portable.zip --sha256 $digest --approve-sha256 $digest --trial-folder C:\CobbleTrial
+.\python\python.exe -I .\Cobble.pyz --release-trial open --trial-folder C:\CobbleTrial
 .\python\python.exe -I .\Cobble.pyz --release-trial rollback --trial-folder C:\CobbleTrial --approve-rollback
 ```
 
-Installation verifies a status reply from a separate SQLite file before changing the trial's active version. Rollback rechecks the previous version and preserves the trial's `user-data` directory. This command does not generate its own source changes or replace the regular Windows installer.
+Installation verifies a status reply from a separate SQLite file before changing the trial's active version. Open rechecks the active version and uses only the trial's data. Rollback rechecks the previous version and preserves the trial's `user-data` directory. This command does not generate its own source changes or replace the regular Windows installer.
