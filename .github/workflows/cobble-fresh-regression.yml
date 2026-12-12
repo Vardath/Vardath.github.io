@@ -9,6 +9,7 @@ on:
       - Cobble-Verification/prove_brief_dispatch.py
       - Cobble-Verification/prove_commission_milestone.py
       - Cobble-Verification/prove_diagnostics.py
+      - Cobble-Verification/prove_bundle_hold.py
       - .github/workflows/cobble-fresh-regression.yml
 permissions:
   contents: read
@@ -44,3 +45,4 @@ jobs:
           python ../Cobble-Verification/prove_commission_milestone.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/natural.json" natural
           python ../Cobble-Verification/prove_brief_dispatch.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/dispatch.json"
           python ../Cobble-Verification/prove_diagnostics.py "$tmp/Cobble.pyz" "$tmp/diagnostics.json"
+          python ../Cobble-Verification/prove_bundle_hold.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/bundle-hold.json"

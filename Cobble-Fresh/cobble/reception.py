@@ -146,6 +146,9 @@ class Reception:
                 number,row=next((n,r) for n,(_,r) in enumerate(sections,1)
                                 if r is not None and not checked_milestone(r))
                 progress+=f"Section {number}, job #{row['id']} ({row['state'].replace('_',' ')}): {row['detail']} "
+        if (record['state']=='queued' and self.store.bundles_held(self.project,self.chat)
+                and self.store.bundle_order(self.project,self.chat,record['id']) is not None):
+            return f"Job #{record['id']} is queued. New project bundles in this conversation are on hold; it has not started."
         label = {'waiting_verification':'waiting for verification'}.get(record['state'],record['state'])
         lead = f"The most recent ended run was job #{record['id']}." if past else f"Job #{record['id']}."
         if past:
@@ -263,6 +266,15 @@ class Reception:
             self.store.finish_chat(token,response)
             result=Future()
             result.set_result(response)
+            return result
+        bundle_hold=re.fullmatch(r'(?i)(?:please )?(pause|hold|resume|release) (?:new )?project bundles[.!]?',question.strip())
+        if bundle_hold:
+            worker=getattr(self.work,'projects',None)
+            text=(worker.hold_admission(bundle_hold[1].lower() in ('pause','hold'))
+                  if worker is not None else 'No project bundle queue is configured here. Nothing changed.')
+            self.store.finish_chat(token,text)
+            result=Future()
+            result.set_result(text)
             return result
         continuity=re.fullmatch(r'(?i)(?:please )?(continue|cancel|stop) (?:interrupted )?job #?([0-9]{1,15})[.!]?',question.strip())
         stop_scope=re.fullmatch(r'(?i)(?:please )?(stop (?:the )?work|(?:stop work and )?cancel (?:all|prior|previous) jobs)[.!]?',question.strip())

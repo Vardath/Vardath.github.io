@@ -63,13 +63,19 @@ def open_queue(root, controller, projects=None):
         keep=selected()
         old=set(table.get_children())
         owners.clear()
+        holds={}
         for owner,row in scoped_work_queue(controller,projects):
             ident=row['id']
             owners[ident]=owner
             key=str(ident)
             label=Path(owner.project).name or owner.project
-            values=(ident,label,row['state'],
-                    f"{row['saved']}/{row['planned']}" if row['planned'] else 'Not planned',row['detail'])
+            if owner not in holds:
+                holds[owner]=owner.store.bundles_held(owner.project,owner.chat)
+            held=(row['state']=='queued' and holds[owner] and
+                  owner.store.bundle_order(owner.project,owner.chat,ident) is not None)
+            values=(ident,label,'Queued (held)' if held else row['state'],
+                    f"{row['saved']}/{row['planned']}" if row['planned'] else 'Not planned',
+                    'New project bundles are on hold.' if held else row['detail'])
             if key in old:
                 table.item(key,values=values)
                 old.remove(key)
@@ -102,6 +108,14 @@ def open_queue(root, controller, projects=None):
     cancel=ttk.Button(footer,text='Cancel',command=lambda:choice(False),state='disabled')
     cancel.pack(side='right')
     ttk.Button(footer,text='Refresh',command=refresh).pack(side='right')
+    def bundle_admission(held):
+        owner=owners.get(selected(),controller)
+        queue=getattr(owner.work,'projects',None)
+        name=Path(owner.project).name or owner.project
+        feedback.set(f'{name}: '+(queue.hold_admission(held) if queue is not None else 'No project bundle queue is configured.'))
+        refresh()
+    ttk.Button(footer,text='Release bundles',command=lambda:bundle_admission(False)).pack(side='right')
+    ttk.Button(footer,text='Hold new bundles',command=lambda:bundle_admission(True)).pack(side='right')
     table.bind('<<TreeviewSelect>>',configure_actions)
     tick=None
     def periodic():

@@ -12,6 +12,7 @@ on:
       - 'Cobble-Fresh/cobble/native_source.py'
       - 'Cobble-Verification/prove_native_source.py'
       - 'Cobble-Verification/prove_brief_dispatch.py'
+      - 'Cobble-Verification/prove_bundle_hold.py'
       - 'Cobble-Fresh/cobble/formula_desktop.py'
       - 'Cobble-Verification/prove_desktop.py'
       - 'Cobble-Verification/prove_generated_installer.py'
@@ -65,6 +66,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native project bundle did not verify both worker outputs' }
           python Cobble-Verification/prove_native_source.py $program $tool native-plain-source.json
           if ($LASTEXITCODE -ne 0) { throw 'The packaged runtime did not build and reopen the verified C and C++ programs' }
+          python Cobble-Verification/prove_bundle_hold.py $program $tool native-bundle-hold.json
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not hold and release the same ordered local jobs' }
           python Cobble-Verification/prove_brief_dispatch.py $program $tool native-brief-dispatch.json
           if ($LASTEXITCODE -ne 0) { throw 'The native app did not deliver the checked independent work from one brief' }
           python Cobble-Verification/prove_desktop.py $program $tool native-desktop-receipt.json
@@ -84,6 +87,7 @@ jobs:
             native-compiler-receipt.json
             native-project-bundle-receipt.json
             native-brief-dispatch.json
+            native-bundle-hold.json
             native-plain-source.json
             native-desktop-receipt.json
             native-generated-installer.json

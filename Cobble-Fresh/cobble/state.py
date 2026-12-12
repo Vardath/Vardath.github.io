@@ -41,6 +41,9 @@ class State:
                     brief_id INTEGER NOT NULL REFERENCES commission_work(work_id),
                     section INTEGER NOT NULL, section_sha256 TEXT NOT NULL, plan_sha256 TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS commission_milestone_section ON commission_milestones(brief_id,section);
+                CREATE TABLE IF NOT EXISTS bundle_admission_holds (
+                    project TEXT NOT NULL, chat TEXT NOT NULL, PRIMARY KEY(project,chat)
+                );
                 CREATE TABLE IF NOT EXISTS work_installers (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id),
                     relative_path TEXT NOT NULL, sha256 TEXT, size_bytes INTEGER);
@@ -508,6 +511,26 @@ class State:
                               'FROM work w JOIN media_work m ON w.id=m.work_id '
                               'WHERE w.id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
 
+    def bundles_held(self,project,chat):
+        with self.db() as db:
+            return db.execute('SELECT 1 FROM bundle_admission_holds WHERE project=? AND chat=?',
+                              (project,chat)).fetchone() is not None
+
+    def set_bundle_hold(self,project,chat,held):
+        """Hold only new parent bundle admissions; a running lease is not revoked."""
+        if type(held) is not bool:
+            raise ValueError('Choose an explicit bundle admission state')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if held:
+                db.execute('INSERT OR IGNORE INTO bundle_admission_holds VALUES(?,?)',(project,chat))
+            else:
+                db.execute('DELETE FROM bundle_admission_holds WHERE project=? AND chat=?',(project,chat))
+            return tuple(row['id'] for row in db.execute(
+                "SELECT w.id FROM work w JOIN bundle_work b ON b.work_id=w.id "
+                "WHERE w.project=? AND w.chat=? AND w.state='queued' ORDER BY w.id",
+                (project,chat)))
+
     def bundle_order(self,project,chat,token):
         with self.db() as db:
             return db.execute(
@@ -727,7 +750,9 @@ class State:
             cursor = db.execute(
                 "UPDATE work SET state='running',detail='Worker claimed the queued job' "
                 "WHERE id=? AND state='queued' AND NOT EXISTS "
-                "(SELECT 1 FROM work_leases WHERE work_id=?)", (token, token)
+                "(SELECT 1 FROM work_leases WHERE work_id=?) "
+                "AND NOT EXISTS(SELECT 1 FROM bundle_work b JOIN bundle_admission_holds h "
+                "ON h.project=work.project AND h.chat=work.chat WHERE b.work_id=work.id)", (token, token)
             )
             if cursor.rowcount != 1:
                 return None

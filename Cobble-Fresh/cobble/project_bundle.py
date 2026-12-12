@@ -114,9 +114,40 @@ class ProjectBundle:
                                            frozen_bundle_inputs=frozen,commission_lease=brief_lease)
         except (OSError,ValueError,UnicodeError) as err:
             return f'I did not queue the project bundle: {err}.'
-        self.pool.submit(self._build,ident,raw,name,tasks,False,commission)
+        held=self.store.bundles_held(self.project,self.chat)
+        if not held:
+            self.pool.submit(self._build,ident,raw,name,tasks,False,commission)
         note=f' for brief job #{brief[0]}, section {brief[1]}' if brief else ''
+        if held:
+            return Submitted(f'Job #{ident} is queued{note}. New bundles are on hold here; no worker was started.',ident)
         return Submitted(f'Job #{ident} will verify a build plan{note}, run its local workers, and package their checked outputs.',ident)
+
+    def hold_admission(self,held):
+        queued=self.store.set_bundle_hold(self.project,self.chat,held)
+        if held:
+            return (f'New project bundles are on hold here. {len(queued)} currently queued. '
+                    'Bundles already running will continue.')
+        requested=[]
+        blocked=[]
+        for ident in queued:
+            order=self.store.bundle_order(self.project,self.chat,ident)
+            if order is None or order['state']!='queued':
+                continue
+            try:
+                name,tasks,commission=self._plan_input(order['manifest'])
+                if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
+                    raise ValueError('A required local worker is not configured')
+            except (TypeError,ValueError,UnicodeError):
+                blocked.append(f'#{ident}')
+                continue
+            self.pool.submit(self._build,ident,order['manifest'],name,tasks,False,commission)
+            requested.append(f'#{ident}')
+        summary='New project bundles can start again.'
+        if requested:
+            summary+=' Scheduled queued jobs '+', '.join(requested)+'.'
+        if blocked:
+            summary+=' Could not schedule '+', '.join(blocked)+' with the current local tools.'
+        return summary
 
     def _prepare(self,tasks,completed,registered):
         destinations=set()
