@@ -16,6 +16,16 @@ class NoRedirects(HTTPRedirectHandler):
         return None
 
 
+class GitHubReadError(RuntimeError):
+    def __init__(self, status, explanation):
+        super().__init__('GitHub read failed: '+explanation)
+        self.status=status
+
+
+class CredentialUnavailable(RuntimeError):
+    """The saved credential could not be opened; no request was sent."""
+
+
 class GitHubReader:
     def __init__(self,vault,project,approved,transport=None):
         self.vault=vault
@@ -30,14 +40,17 @@ class GitHubReader:
             raise PermissionError('This project has no approved read grant for that exact repository')
         headers={'Accept':'application/vnd.github+json','User-Agent':'Cobble','X-GitHub-Api-Version':'2022-11-28'}
         if alias is not None:
-            headers['Authorization']='Bearer '+self.vault.get(alias)
+            try:
+                headers['Authorization']='Bearer '+self.vault.get(alias)
+            except (OSError,ValueError):
+                raise CredentialUnavailable('The saved account could not be opened') from None
         try:
             with self.transport(Request('https://api.github.com/repos/'+repo,headers=headers,method='GET'),timeout=20) as result:
                 raw=result.read(131073)
         except HTTPError as error:
             # Do not expose response bodies or request headers in diagnostics.
             explanation={401:'authorization rejected',403:'read not allowed or rate limited',404:'repository unavailable or not visible'}
-            raise RuntimeError('GitHub read failed: '+explanation.get(error.code,'HTTP '+str(error.code))) from None
+            raise GitHubReadError(error.code,explanation.get(error.code,'HTTP '+str(error.code))) from None
         if len(raw)>131072:
             raise ValueError('Repository metadata exceeded the local safety limit')
         metadata=json.loads(raw)

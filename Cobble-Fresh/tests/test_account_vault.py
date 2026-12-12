@@ -72,3 +72,32 @@ class AccountTools(unittest.TestCase):
                 self.assertEqual(len(state.list_work('project','main')),0)
             finally:
                 front.close()
+
+    def test_missing_or_rejected_credential_reports_how_to_reconnect(self):
+        from urllib.error import HTTPError
+        from cobble.account_registry import Accounts
+        from cobble.reception import Reception
+        from cobble.state import State
+        with TemporaryDirectory() as p:
+            calls=[]
+            def reject(req,timeout):
+                calls.append((req.get_method(),bool(req.get_header('Authorization'))))
+                raise HTTPError(req.full_url,401,'Rejected',{},io.BytesIO(b'nonpublic upstream text'))
+            state=State(Path(p)/'state.db')
+            vault=Vault(Path(p),FixtureProtector())
+            accounts=Accounts(state,'project',vault,reject)
+            front=Reception(state,'project','main',None,accounts=accounts)
+            try:
+                accounts.grant('owner/repo','synthetic-fixture-only')
+                query='Inspect the GitHub repo owner/repo.'
+                rejected=front.submit(query).result(timeout=2)
+                self.assertIn('Reconnect in Project Settings',rejected)
+                self.assertNotIn('nonpublic upstream text',rejected)
+                self.assertEqual(calls,[('GET',True)])
+                vault.revoke(accounts.alias('owner/repo'))
+                missing=front.submit(query).result(timeout=2)
+                self.assertIn('No request was sent',missing)
+                self.assertEqual(calls,[('GET',True)])
+                self.assertEqual(len(state.list_work('project','main')),0)
+            finally:
+                front.close()

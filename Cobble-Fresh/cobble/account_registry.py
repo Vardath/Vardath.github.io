@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import re
 
 from .account_vault import Vault
-from .github_reader import GitHubReader, REPO
+from .github_reader import CredentialUnavailable, GitHubReadError, GitHubReader, REPO
 
 READ=re.compile(r'(?i)(?:please )?(?:inspect|look up|show me metadata for) (?:the )?github (?:repository|repo) ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[.!]?')
 
@@ -57,11 +57,22 @@ class Accounts:
                              (self.project,normalized)).fetchone()
         if grant is None:
             return 'No GitHub read grant for that repository. You can grant metadata access in Project Settings.'
-        if grant['vault_alias'] and not self.vault.present(grant['vault_alias']):
-            return 'The saved GitHub credential is unavailable. No request was sent. Reauthorize from Project Settings.'
         try:
             result=GitHubReader(self.vault,self.project,{(self.project,normalized,'repository_metadata_read')},
                                 self.transport).inspect(repo,alias=grant['vault_alias'])
+        except CredentialUnavailable:
+            return 'The saved GitHub credential is unavailable. No request was sent. Reauthorize from Project Settings.'
+        except GitHubReadError as error:
+            if error.status==401 and grant['vault_alias']:
+                return ('GitHub rejected the saved sign-in. Reconnect in Project Settings. '
+                        'No repository metadata was read.')
+            if error.status==404:
+                return ('GitHub could not find that repository with the current permission. '
+                        'Check its name and whether this account can read it.')
+            if error.status==403:
+                return ('GitHub refused or rate-limited that read. No repository metadata was read. '
+                        'Check the account access before retrying.')
+            return 'GitHub could not complete that repository read. No repository metadata was read.'
         except (ValueError,OSError,RuntimeError):
             return 'GitHub did not return authorized repository metadata. Check the repository identifier, connectivity and saved permission.'
         name=result['full_name']
