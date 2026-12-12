@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from csv import Error as CSVError
 from hashlib import file_digest
+import json
 import os
 from pathlib import Path
 import re
@@ -154,6 +155,43 @@ class PythonPackager:
             if configured_nsis(self.nsis) is None:
                 return 'Select a trusted local Windows installer compiler in Project Settings'
         return None
+
+    def prepare_brief_installer(self,section_line):
+        """Check a source-free app explicitly described by the selected line."""
+        stripped=section_line.strip()
+        suffix=INSTALL_REQUEST.search(stripped)
+        if suffix is None:
+            return None
+        body=stripped[:suffix.start()].strip()
+        game,records=memory_game_request(body),record_request(body)
+        if game is None and records is None:
+            return None
+        error=self.check_new_project(section_line)
+        if error:
+            raise ValueError(error)
+        name=(game or records)[0]
+        final=self.root/name
+        if final.exists() or final.is_symlink():
+            raise ValueError('An installer folder with that name already exists')
+        typed=json.dumps({'schema':1,'type':'authored-windows-installer',
+                          'game':game,'records':records,'relative_path':f'{name}/{name}-Setup.exe'},
+                         ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
+        return name,game,records,typed
+
+    def enqueue_brief_installer(self,request,line,prepared,brief):
+        try:
+            if self.prepare_brief_installer(line)!=prepared:
+                raise ValueError('The checked app order changed before it could be queued')
+            name,game,records,typed=prepared
+            runtime=suitable_runtime()
+            if runtime is None:
+                raise ValueError('The required Windows runtime is unavailable')
+            ident=self.store.register_work(self.project,self.chat,request,1,
+                installer_path=f'{name}/{name}-Setup.exe',commission_link=brief,commission_installer_plan=typed)
+        except (OSError,ValueError) as error:
+            return f'No installer job started: {error}.'
+        self.pool.submit(self.build,ident,name,runtime,game,records,True)
+        return Submitted(f'Job #{ident} will build and test the selected Windows installer.',ident)
 
     def enqueue(self,request,*,original_request=None):
         suffix=INSTALL_REQUEST.search(request.strip())

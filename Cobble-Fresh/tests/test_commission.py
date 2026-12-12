@@ -152,3 +152,51 @@ class CommissionTest(unittest.TestCase):
             finally:
                 owner.close()
                 outsider.close()
+
+    def test_selected_authored_installer_is_scoped_and_needs_a_real_receipt(self):
+        from unittest.mock import patch
+        from cobble.python_package import PythonPackager
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            compiler=root/'compiler.exe'
+            compiler.touch()
+            state=State(root/'state.sqlite')
+            app=PythonPackager(state,'owner','main',root,compiler,root/'makensis.exe')
+            brief=BRIEF.replace('## Availability\n\nPreserve the order of weekdays. Reopening a calendar must not send reminders twice or change a saved event.',
+                '## Create app\n\nBuild a Windows records app called "Stock" with text Part, integer Count (0 to 99). And make an installer.')
+            idx=candidate(brief)
+            parent=state.register_work('owner','main',brief,0,commission_index=json.dumps(idx).encode())
+            lease=state.claim_work(parent)
+            state.progress(parent,'running','failed','The complete brief was not built',0,lease=lease)
+            owner=Reception(state,'owner','main',None,work=WorkHub(
+                commission=CommissionWorker(state,'owner','main',app_builder=app),python_package=app))
+            unrelated=Reception(state,'other','main',None,work=WorkHub(
+                commission=CommissionWorker(state,'other','main',app_builder=app)))
+            try:
+                with patch('cobble.python_package.suitable_runtime',return_value=root), \
+                     patch('cobble.tool_installer.configured_nsis',return_value=root/'makensis.exe'), \
+                     patch.object(app.pool,'submit') as scheduled:
+                    self.assertIn('No selected section started',owner.submit(
+                        'Build sections 2 and 3 of brief job #1').result(timeout=5))
+                    self.assertFalse(scheduled.called)
+                    self.assertIn('found no brief',unrelated.submit('Build section 2 of brief job #1').result(timeout=5))
+                    selection='Build section 2 of brief job #1'
+                    self.assertIn('section 2 as job #2',owner.submit(selection).result(timeout=5))
+                    self.assertEqual(scheduled.call_count,1)
+                    self.assertIn('already has job #2',owner.submit(selection).result(timeout=5))
+                with state.db() as db:
+                    row=db.execute('SELECT m.section,m.section_sha256,m.plan_sha256,p.plan,i.relative_path FROM '
+                                   'commission_milestones m JOIN commission_installer_plans p ON p.work_id=m.work_id '
+                                   'JOIN work_installers i ON i.work_id=m.work_id').fetchone()
+                self.assertEqual(row['section'],2)
+                self.assertEqual(row['section_sha256'],idx['index'][1]['sha256'])
+                self.assertEqual(sha256(row['plan']).hexdigest(),row['plan_sha256'])
+                self.assertEqual(row['relative_path'],'stock/stock-Setup.exe')
+                self.assertEqual(state.work_owner_instruction('owner','main',2),selection)
+                lease=state.claim_work(2)
+                state.progress(2,'running','waiting_verification','Fixture processed',1,lease=lease)
+                state.progress(2,'waiting_verification','complete','Fixture complete without installer receipt',1)
+                self.assertIn('No checked deliverable',owner.submit('Check section 2 of brief job #1').result(timeout=5))
+            finally:
+                owner.close()
+                unrelated.close()

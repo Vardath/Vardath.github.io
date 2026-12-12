@@ -47,6 +47,9 @@ class State:
                     brief_id INTEGER NOT NULL REFERENCES commission_work(work_id),
                     section INTEGER NOT NULL, section_sha256 TEXT NOT NULL, plan_sha256 TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS commission_milestone_section ON commission_milestones(brief_id,section);
+                CREATE TABLE IF NOT EXISTS commission_installer_plans (
+                    work_id INTEGER PRIMARY KEY REFERENCES commission_milestones(work_id), plan BLOB NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS bundle_admission_holds (
                     project TEXT NOT NULL, chat TEXT NOT NULL, PRIMARY KEY(project,chat)
                 );
@@ -381,7 +384,7 @@ class State:
             return row['request'] if row is not None else None
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -407,12 +410,16 @@ class State:
         if bundle_manifest is not None and (type(bundle_manifest) is not bytes or
                                             not 0<len(bundle_manifest)<=65536):
             raise ValueError('Invalid durable bundle plan')
+        if commission_installer_plan is not None and (bundle_manifest is not None or installer_path is None
+                or commission_link is None or type(commission_installer_plan) is not bytes
+                or not 0<len(commission_installer_plan)<=65536):
+            raise ValueError('A linked installer needs its own checked plan and destination')
         with self.db() as db:
             if commission_lease is not None and commission_link is None:
                 raise ValueError('A brief worker lease requires a linked milestone')
             if commission_link is not None:
                 brief,section,identity=commission_link
-                if bundle_manifest is None or type(section) is not int or section<1:
+                if (bundle_manifest is None and commission_installer_plan is None) or type(section) is not int or section<1:
                     raise ValueError('A milestone needs a stored project plan and a numbered brief section')
                 db.execute('BEGIN IMMEDIATE')
                 if commission_lease is not None:
@@ -429,7 +436,7 @@ class State:
                 sections=[x for x in json.loads(inherited['brief_index'])['index'] if x['kind']=='section']
                 if section>len(sections) or sections[section-1]['sha256']!=identity:
                     raise ValueError('The selected source section was not found or has changed')
-                plan_sha=sha256(bundle_manifest).hexdigest()
+                plan_sha=sha256(bundle_manifest if bundle_manifest is not None else commission_installer_plan).hexdigest()
                 previous=db.execute('SELECT w.id,w.state FROM commission_milestones m JOIN work w ON w.id=m.work_id '
                                     "WHERE m.brief_id=? AND m.section=? AND m.plan_sha256=? AND w.state NOT IN ('failed','cancelled') "
                                     'ORDER BY w.id DESC LIMIT 1',(brief,section,plan_sha)).fetchone()
@@ -479,6 +486,8 @@ class State:
                 db.execute('INSERT INTO bundle_frozen_inputs VALUES (?,?)',(token,json.dumps(frozen_bundle_inputs,sort_keys=True)))
             if commission_link is not None:
                 db.execute('INSERT INTO commission_milestones VALUES (?,?,?,?,?)',(token,*commission_link,plan_sha))
+                if commission_installer_plan is not None:
+                    db.execute('INSERT INTO commission_installer_plans VALUES (?,?)',(token,commission_installer_plan))
             if bundle_parent is not None:
                 db.execute('INSERT INTO bundle_children VALUES (?,?,?)',(parent,stage,token))
             db.executemany(
@@ -515,7 +524,9 @@ class State:
             sections=[row for row in index if row['kind']=='section']
             rows=db.execute(
                 'WITH attempts AS (SELECT m.section,m.section_sha256,w.id,w.state,w.detail,w.saved,w.planned, '
-                'EXISTS(SELECT 1 FROM bundle_checked_outputs x WHERE x.work_id=w.id) AS checked_output, ROW_NUMBER() OVER(PARTITION BY m.section ORDER BY w.id DESC) AS seq '
+                '(EXISTS(SELECT 1 FROM bundle_checked_outputs x WHERE x.work_id=w.id) OR '
+                'EXISTS(SELECT 1 FROM work_installers i WHERE i.work_id=w.id AND i.sha256 IS NOT NULL '
+                'AND i.size_bytes>0)) AS checked_output, ROW_NUMBER() OVER(PARTITION BY m.section ORDER BY w.id DESC) AS seq '
                 'FROM commission_milestones m JOIN work w ON w.id=m.work_id '
                 'WHERE m.brief_id=? AND w.project=? AND w.chat=?) '
                 'SELECT * FROM attempts WHERE seq=1 ORDER BY section',(token,project,chat))

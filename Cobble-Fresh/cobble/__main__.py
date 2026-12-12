@@ -772,7 +772,7 @@ def main(argv=None):
             from .commission import CommissionWorker
             from .self_repair_work import SelfRepairWorker
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
-                         commission=CommissionWorker(store,project,chat,project_builder),
+                         commission=CommissionWorker(store,project,chat,project_builder,python_package),
                          self_repair=SelfRepairWorker(store,project,chat,folder))
         from .account_registry import Accounts
         accounts=Accounts(store,project)

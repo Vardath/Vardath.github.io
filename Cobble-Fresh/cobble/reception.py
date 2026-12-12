@@ -113,7 +113,7 @@ class Reception:
             progress=f'{verified_stages} project {noun} verified. '+progress
         installer_info=self.store.installer_for(self.project,self.chat,record['id'])
         if installer_info and (installer or target is not None):
-            tool=getattr(self.work,'formula',None)
+            tool=getattr(self.work,'formula',None) or getattr(self.work,'python_package',None)
             root=getattr(tool,'root',None)
             if root is not None:
                 expected=root/installer_info['relative_path']

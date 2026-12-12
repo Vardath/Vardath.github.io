@@ -6,6 +6,7 @@ on:
       - 'Cobble-Fresh/cobble/python_package.py'
       - 'Cobble-Fresh/cobble/tool_installer.py'
       - 'Cobble-Verification/prove_authored_installer.py'
+      - 'Cobble-Verification/prove_brief_installer.py'
       - 'Cobble-Fresh/cobble/memory_game.py'
       - 'Cobble-Fresh/cobble/record_app.py'
       - 'Cobble-Verification/prove_natural_records.py'
@@ -58,6 +59,8 @@ jobs:
           }
           & $python -I Cobble-Verification/prove_authored_installer.py $app $compiler $nsis native-authored-installer.json
           if ($LASTEXITCODE -ne 0) { throw 'The named records request did not produce a working fresh Windows installer' }
+          & $python -I Cobble-Verification/prove_brief_installer.py $app $compiler $nsis native-brief-installer.json
+          if ($LASTEXITCODE -ne 0) { throw 'The selected brief section did not produce its linked Windows installer' }
           & $python -I Cobble-Verification/prove_natural_records.py $app $compiler native-csv-records-app.json csv
           if ($LASTEXITCODE -ne 0) { throw 'The app authored from a named CSV did not preserve its original cells' }
       - uses: actions/upload-artifact@v4
@@ -68,5 +71,6 @@ jobs:
             native-memory-game.json
             native-records-app.json
             native-authored-installer.json
+            native-brief-installer.json
             native-csv-records-app.json
           if-no-files-found: error

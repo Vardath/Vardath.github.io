@@ -102,9 +102,10 @@ def candidate(request):
 
 
 class CommissionWorker:
-    def __init__(self,store,project,chat,bundles=None):
+    def __init__(self,store,project,chat,bundles=None,app_builder=None):
         self.store,self.project,self.chat=store,project,chat
         self.bundles=bundles
+        self.app_builder=app_builder
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-brief')
 
     def enqueue(self,request):
@@ -154,12 +155,17 @@ class CommissionWorker:
                 if len(lines)!=1:
                     raise ValueError(f'Section {number} is not a single local deliverable instruction; examples and other prose were not dispatched')
                 chosen.append((number,section['sha256'],lines[0]))
-            proposed=self._prepare_marked(chosen,strict=True)
+            proposed=self._prepare_selected(chosen)
         except (OSError,ValueError,TypeError) as error:
             return f'I did not queue the selected sections: {error}. No selected section started.'
         queued=[]
-        for number,identity,_,raw,frozen in proposed:
-            result=self.bundles.enqueue_data(request,raw,brief=(brief,number,identity),frozen=frozen)
+        for number,identity,line,kind,plan in proposed:
+            link=(brief,number,identity)
+            if kind=='installer':
+                result=self.app_builder.enqueue_brief_installer(request,line,plan,link)
+            else:
+                raw,frozen=plan
+                result=self.bundles.enqueue_data(request,raw,brief=link,frozen=frozen)
             if not isinstance(result,Submitted):
                 previous=', '.join(queued)
                 return ((f'Already queued {previous}. ' if previous else 'Nothing was queued. ')+
@@ -209,7 +215,7 @@ class CommissionWorker:
             if marked:
                 planned=self._prepare_marked(marked)
                 jobs=[]
-                for number,identity,request,raw,frozen in planned:
+                for number,identity,request,raw,frozen,_ in planned:
                     queued=self.bundles.enqueue_data(request,raw,brief=(ident,number,identity),
                                                      frozen=frozen,brief_lease=lease)
                     if not isinstance(queued,Submitted):
@@ -229,6 +235,25 @@ class CommissionWorker:
                 self.store.progress(ident,'running','failed',f'Brief scope verification stopped: {error}.',0,lease=lease)
             except RuntimeError:
                 pass
+
+    def _prepare_selected(self,chosen):
+        claimed=set()
+        proposed=[]
+        for number,identity,line in chosen:
+            try:
+                install=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
+                if install is None:
+                    _,_,_,raw,frozen,touched=self._prepare_marked([(number,identity,line)],strict=True)[0]
+                    kind,plan='bundle',(raw,frozen)
+                else:
+                    kind,plan,touched='installer',install,{install[0].casefold()}
+                if overlap:=claimed & touched:
+                    raise ValueError(f'Independent deliverables may not share output {min(overlap)}')
+            except (OSError,ValueError,TypeError) as error:
+                raise ValueError(f'Section {number}: {error}') from error
+            claimed.update(touched)
+            proposed.append((number,identity,line,kind,plan))
+        return proposed
 
     def _prepare_marked(self,marked,*,strict=False):
         if self.bundles is None:
@@ -255,7 +280,7 @@ class CommissionWorker:
             except (OSError,ValueError,TypeError) as error:
                 raise ValueError(f'Section {number}: {error}. No requested deliverable started') from error
             claims.update(touched)
-            planned.append((number,identity,request,raw,frozen))
+            planned.append((number,identity,request,raw,frozen,touched))
         return planned
 
     def can_continue(self,ident):
