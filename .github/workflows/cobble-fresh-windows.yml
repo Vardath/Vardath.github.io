@@ -13,6 +13,7 @@ on:
       - 'Cobble-Verification/prove_bundle_hold.py'
       - 'Cobble-Verification/prove_authored_installer.py'
       - 'Cobble-Verification/prove_brief_installer.py'
+      - 'Cobble-Verification/prove_installed_conversation.py'
       - 'Cobble-Verification/prove_project_bundle.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -191,6 +192,8 @@ jobs:
           $native | ConvertTo-Json | Set-Content 'out\native-build-receipt.json'
           $app=Join-Path $fresh 'Cobble.pyz'
           $checks=(Resolve-Path '../Cobble-Verification').Path
+          & $runtime -I (Join-Path $checks 'prove_installed_conversation.py') $fresh $installer (Join-Path $data 'models\receptionist') (Join-Path $PWD 'out\installed-conversation-receipt.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not preserve ordinary conversation or keep chat available during saved recall' }
           & $runtime -I (Join-Path $checks 'prove_desktop.py') $app $compiler (Join-Path $PWD 'out\windows-desktop-app-receipt.json')
           if ($LASTEXITCODE -ne 0) { throw 'The actual installed app did not build and exercise a verified Windows form' }
           & $runtime -I (Join-Path $checks 'prove_storage.py') $app (Join-Path $PWD 'out\windows-cleanup-receipt.json')
@@ -274,6 +277,7 @@ jobs:
             Cobble-Fresh/out/compiler-exe.sha256
             Cobble-Fresh/out/windows-desktop-app-receipt.json
             Cobble-Fresh/out/windows-cleanup-receipt.json
+            Cobble-Fresh/out/installed-conversation-receipt.json
             Cobble-Fresh/out/installed-game-build.json
             Cobble-Fresh/out/installed-records-app.json
             Cobble-Fresh/out/installed-authored-installer.json
