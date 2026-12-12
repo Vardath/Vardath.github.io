@@ -9,7 +9,8 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-archive,compiler,receipt=(Path(x).resolve() for x in sys.argv[1:])
+archive,compiler,receipt=(Path(x).resolve() for x in sys.argv[1:4])
+natural=sys.argv[4:]==['natural']
 BRIEF='''Build a local Windows desktop application and provide its eventual installer after verification.
 
 # Workshop capacity
@@ -47,12 +48,15 @@ with TemporaryDirectory(prefix='cobble-brief-milestone-') as tmp:
     write('capacity.json',{'name':'capacity','inputs':[{'name':'hours','min':1,'max':12}],
                            'formula':'hours * 6 + 1','examples':[{'args':[4],'expected':25}]})
     (project/'data.csv').write_text('hour,capacity\n4,25\n',encoding='utf-8')
-    write('launch.json',{'bundle':'milestone.zip','tasks':[
-        {'id':'native','kind':'formula','input':'capacity.json','after':[]},
-        {'id':'table','kind':'report','input':'data.csv','after':['native']}]})
+    if not natural:
+        write('launch.json',{'bundle':'milestone.zip','tasks':[
+            {'id':'native','kind':'formula','input':'capacity.json','after':[]},
+            {'id':'table','kind':'report','input':'data.csv','after':['native']}]})
     status=ask(project,BRIEF)
     assert 'Job #1' in status and 'No executable has been built' in status,status
-    owner_request='Run section 1 of brief job #1 using launch.json.'
+    owner_request=('Run section 1 of brief job #1: Build a calculator from capacity.json and make an HTML report '
+                   'from data.csv. Package their checked outputs as milestone.zip.' if natural else
+                   'Run section 1 of brief job #1 using launch.json.')
     assert 'No milestone was started' in ask(other,owner_request)
     assert 'has only 3 requirement sections' in ask(project,'Run section 99 of brief job #1 using launch.json.')
     reply=ask(project,owner_request)
@@ -65,17 +69,26 @@ with TemporaryDirectory(prefix='cobble-brief-milestone-') as tmp:
     assert rows[1][1]==owner_request,rows
     brief=BRIEF.encode()
     section=brief[brief.index(b'## Calculate'):brief.index(b'## Manage')]
-    assert link==(1,1,sha256(section).hexdigest(),sha256((project/'launch.json').read_bytes()).hexdigest())
+    assert link[:3]==(1,1,sha256(section).hexdigest())
+    if natural:
+        assert not (project/'launch.json').exists()
+        with closing(sqlite3.connect(state)) as db:
+            frozen=json.loads(db.execute('SELECT input_hashes FROM bundle_frozen_inputs WHERE work_id=2').fetchone()[0])
+        assert frozen=={label:sha256((project/name).read_bytes()).hexdigest()
+                        for label,name in [('step-1','capacity.json'),('step-2','data.csv')]}
+    else:
+        assert link[3]==sha256((project/'launch.json').read_bytes()).hexdigest()
     with ZipFile(project/'milestone.zip') as zipped:
         evidence=json.loads(zipped.read('verified-output.json'))
-        assert evidence['jobs']=={'native':3,'table':4},evidence
+        left,right=('step-1','step-2') if natural else ('native','table')
+        assert evidence['jobs']=={left:3,right:4},evidence
         assert evidence['brief_milestone']=={'brief_job':1,'section':1,'section_sha256':link[2],
                                             'brief_sha256':sha256(brief).hexdigest()},evidence
         assert evidence['original_manifest_sha256']==link[3],evidence
         name='capacity/capacity.exe' if sys.platform=='win32' else 'capacity/capacity'
-        raw=zipped.read('native/'+name)
-        assert evidence['files']['native'][name]==sha256(raw).hexdigest(),evidence
-        assert b'<td>25</td>' in zipped.read('table/data-report.html')
+        raw=zipped.read(left+'/'+name)
+        assert evidence['files'][left][name]==sha256(raw).hexdigest(),evidence
+        assert b'<td>25</td>' in zipped.read(right+'/data-report.html')
     binary=root/('exercise.exe' if sys.platform=='win32' else 'exercise')
     binary.write_bytes(raw)
     binary.chmod(0o700)
@@ -87,6 +100,7 @@ with TemporaryDirectory(prefix='cobble-brief-milestone-') as tmp:
     result={'platform':sys.platform,'original_brief_preserved':True,'approval_scoped_to_original_section':True,
             'inaccessible_from_another_project':True,'executable_and_report_reopened':True,
             'parent_status_reopened_without_claiming_complete':True,'actual_executable_result':25,
+            'no_workflow_manifest_written_by_owner':natural,
             'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
     receipt.write_text(json.dumps(result,indent=2),encoding='utf-8')
     print(json.dumps(result))

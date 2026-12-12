@@ -14,6 +14,7 @@ DELIVERY=re.compile(r'\b(?:windows (?:desktop )?(?:app(?:lication)?|program)|sof
 EDIT_ONLY=re.compile(r'\b(?:shorter|rewrite|proofread|summary|summari[sz]e|without building)\b',re.I)
 MILESTONE=re.compile(r"(?i)(?:please )?run section ([1-9][0-9]{0,4}) of brief job #?([1-9][0-9]{0,14}) "
                      r"using [\"']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)[\"']?[.!]?")
+NATURAL=re.compile(r'(?is)(?:please )?run section ([1-9][0-9]{0,4}) of brief job #?([1-9][0-9]{0,14}) *: *(.+)')
 MAX_BYTES=2*1024*1024
 
 
@@ -83,6 +84,9 @@ class CommissionWorker:
         matched=MILESTONE.fullmatch(request.strip())
         if matched is not None:
             return self._enqueue_milestone(request,matched)
+        natural=NATURAL.fullmatch(request.strip())
+        if natural is not None:
+            return self._enqueue_milestone(request,natural,natural=True)
         try:
             result=candidate(request)
         except ValueError as error:
@@ -94,7 +98,7 @@ class CommissionWorker:
         self.pool.submit(self._review,ident)
         return Submitted(f'Job #{ident} retained the exact build brief for a scope check. No executable has been built.',ident)
 
-    def _enqueue_milestone(self,request,matched):
+    def _enqueue_milestone(self,request,matched,*,natural=False):
         section,brief,filename=matched.groups()
         section,brief=int(section),int(brief)
         record=self.store.commission_order(self.project,self.chat,brief)
@@ -108,7 +112,15 @@ class CommissionWorker:
         sections=[item for item in snapshot['index'] if item['kind']=='section']
         if section>len(sections):
             return f'Brief job #{brief} has only {len(sections)} requirement sections. Nothing was started.'
-        return self.bundles.enqueue_plan(request,filename,brief=(brief,section,sections[section-1]['sha256']))
+        link=brief,section,sections[section-1]['sha256']
+        if not natural:
+            return self.bundles.enqueue_plan(request,filename,brief=link)
+        from .natural_bundle import from_owner_text
+        try:
+            raw,frozen=from_owner_text(self.bundles,filename)
+        except (OSError,ValueError,UnicodeError,TypeError) as error:
+            return f'I did not queue that milestone: {error}.'
+        return self.bundles.enqueue_data(request,raw,brief=link,frozen=frozen)
 
     def _review(self,ident):
         lease=self.store.claim_work(ident)

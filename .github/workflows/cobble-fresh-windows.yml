@@ -216,6 +216,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to resume a report from its original checked CSV' }
           & $runtime -I (Join-Path $checks 'prove_commission_milestone.py') $app $compiler (Join-Path $PWD 'out\installed-brief-milestone.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not deliver runnable work linked to a saved build brief' }
+          & $runtime -I (Join-Path $checks 'prove_commission_milestone.py') $app $compiler (Join-Path $PWD 'out\installed-natural-brief-milestone.json') natural
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not run a requested brief milestone without an owner-authored workflow manifest' }
           & $runtime -I (Join-Path $checks 'prove_creative_memory.py') $app (Join-Path $PWD 'out\installed-creative-memory.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not carry scoped memory into its packaged narrated video' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
@@ -249,4 +251,5 @@ jobs:
             Cobble-Fresh/out/installed-report-resume.json
             Cobble-Fresh/out/installed-creative-memory.json
             Cobble-Fresh/out/installed-brief-milestone.json
+            Cobble-Fresh/out/installed-natural-brief-milestone.json
           if-no-files-found: error

@@ -342,7 +342,7 @@ class State:
             ).fetchall())
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -360,6 +360,11 @@ class State:
                 raise ValueError('Invalid durable report input')
         if media_input is not None and (type(media_input) is not bytes or not 0<len(media_input)<=2097152):
             raise ValueError('Invalid durable media plan')
+        if frozen_bundle_inputs is not None and (bundle_manifest is None or type(frozen_bundle_inputs) is not dict
+                or any(not isinstance(k,str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,39}',k)
+                       or not isinstance(v,str) or not re.fullmatch(r'[0-9a-f]{64}',v)
+                       for k,v in frozen_bundle_inputs.items())):
+            raise ValueError('Invalid checked source fingerprints')
         if bundle_manifest is not None and (type(bundle_manifest) is not bytes or
                                             not 0<len(bundle_manifest)<=65536):
             raise ValueError('Invalid durable bundle plan')
@@ -411,6 +416,8 @@ class State:
                 db.execute('INSERT INTO formula_work VALUES (?,?)',(token,formula_input))
             if bundle_manifest is not None:
                 db.execute('INSERT INTO bundle_work VALUES (?,?)',(token,bundle_manifest))
+            if frozen_bundle_inputs is not None:
+                db.execute('INSERT INTO bundle_frozen_inputs VALUES (?,?)',(token,json.dumps(frozen_bundle_inputs,sort_keys=True)))
             if commission_link is not None:
                 db.execute('INSERT INTO commission_milestones VALUES (?,?,?,?,?)',(token,*commission_link,plan_sha))
             if bundle_parent is not None:
