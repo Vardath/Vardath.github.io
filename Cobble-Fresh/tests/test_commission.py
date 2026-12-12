@@ -193,6 +193,27 @@ class CommissionTest(unittest.TestCase):
                 self.assertEqual(sha256(row['plan']).hexdigest(),row['plan_sha256'])
                 self.assertEqual(row['relative_path'],'stock/stock-Setup.exe')
                 self.assertEqual(state.work_owner_instruction('owner','main',2),selection)
+                first=state.claim_work(2)
+                self.assertIsNotNone(first)
+                self.assertEqual(state.detect_expired('owner','main',clock=lambda:10**11),(2,))
+                with patch('cobble.python_package.suitable_runtime',return_value=root), \
+                     patch('cobble.tool_installer.configured_nsis',return_value=root/'makensis.exe'), \
+                     patch.object(app.pool,'submit') as restarted:
+                    (root/'stock').mkdir()
+                    self.assertFalse(app.can_continue(2))
+                    (root/'stock').rmdir()
+                    with state.db() as db:
+                        db.execute('UPDATE commission_installer_plans SET plan=? WHERE work_id=2',(b'{}',))
+                    self.assertFalse(app.can_continue(2))
+                    with state.db() as db:
+                        db.execute('UPDATE commission_installer_plans SET plan=? WHERE work_id=2',(row['plan'],))
+                    self.assertIn('interrupted',owner.submit('What is the status of job #2?').result(timeout=5))
+                    self.assertFalse(restarted.called)
+                    self.assertIn('Continued the same job #2',owner.submit(
+                        'Continue interrupted job #2.').result(timeout=5))
+                    self.assertEqual(restarted.call_count,1)
+                    self.assertEqual(restarted.call_args.args[1],2)
+                    self.assertEqual(len(state.list_work('owner','main')),2)
                 lease=state.claim_work(2)
                 state.progress(2,'running','waiting_verification','Fixture processed',1,lease=lease)
                 state.progress(2,'waiting_verification','complete','Fixture complete without installer receipt',1)

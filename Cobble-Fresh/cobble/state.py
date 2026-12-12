@@ -512,6 +512,17 @@ class State:
             return {'brief_job':row['brief_id'],'section':row['section'],
                     'section_sha256':row['section_sha256'],'brief_sha256':json.loads(row['brief_index'])['brief_sha256']}
 
+    def interrupted_commission_installer(self,project,chat,token):
+        """Only unpublished work with an exact original-section binding can resume."""
+        with self.db() as db:
+            return db.execute(
+                "SELECT p.plan,m.plan_sha256,m.section,m.section_sha256,m.brief_id,i.relative_path "
+                "FROM commission_installer_plans p JOIN commission_milestones m ON m.work_id=p.work_id "
+                "JOIN work w ON w.id=p.work_id JOIN work_installers i ON i.work_id=w.id "
+                "WHERE w.id=? AND w.project=? AND w.chat=? AND w.state='interrupted' AND w.saved=0 "
+                "AND i.sha256 IS NULL AND NOT EXISTS(SELECT 1 FROM work_publications x WHERE x.work_id=w.id)",
+                (token,project,chat)).fetchone()
+
     def commission_status(self,project,chat,token):
         """One read snapshot of the original scope and latest attempt per section."""
         with self.db() as db:

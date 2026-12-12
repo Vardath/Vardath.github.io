@@ -61,6 +61,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The named records request did not produce a working fresh Windows installer' }
           & $python -I Cobble-Verification/prove_brief_installer.py $app $compiler $nsis native-brief-installer.json
           if ($LASTEXITCODE -ne 0) { throw 'The selected brief section did not produce its linked Windows installer' }
+          & $python -I Cobble-Verification/prove_brief_installer.py $app $compiler $nsis native-brief-installer-recovery.json crash
+          if ($LASTEXITCODE -ne 0) { throw 'The interrupted linked installer did not resume on the same job' }
           & $python -I Cobble-Verification/prove_natural_records.py $app $compiler native-csv-records-app.json csv
           if ($LASTEXITCODE -ne 0) { throw 'The app authored from a named CSV did not preserve its original cells' }
       - uses: actions/upload-artifact@v4
@@ -72,5 +74,6 @@ jobs:
             native-records-app.json
             native-authored-installer.json
             native-brief-installer.json
+            native-brief-installer-recovery.json
             native-csv-records-app.json
           if-no-files-found: error

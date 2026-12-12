@@ -197,10 +197,10 @@ class WorkHub:
                 else 'No document worker is configured. No job was amended.')
 
     def can_continue(self,token):
-        return any(worker is not None and worker.can_continue(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission))
+        return any(worker is not None and worker.can_continue(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def continue_job(self,token):
-        return any(worker is not None and worker.continue_job(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission))
+        return any(worker is not None and worker.continue_job(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def close(self):
         for worker in (self.self_repair,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.source_dispatch):

@@ -3,9 +3,10 @@ from contextlib import closing
 from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import json, sqlite3, subprocess, sys
+import json, sqlite3, subprocess, sys, time
 
-app,compiler,nsis,receipt=(Path(x).resolve() for x in sys.argv[1:])
+app,compiler,nsis,receipt=(Path(x).resolve() for x in sys.argv[1:5])
+crash_mode=sys.argv[5:]==['crash']
 assert sys.platform=='win32' and nsis.is_file()
 BRIEF=(
     'Build this local Windows desktop application. Keep the specification and require actual native outcomes.\n\n'
@@ -30,8 +31,54 @@ with TemporaryDirectory(prefix='cobble-selected-setup-') as data:
     selection='Build section 1 of brief job #1'
     assert 'No selected section started' in ask('Build sections 1 and 2 of brief job #1')
     assert not list(project.iterdir())
-    reply=ask(selection)
-    assert 'section 1 as job #2' in reply and 'Other sections were not started' in reply,reply
+    if crash_mode:
+        flag=root/'ready.flag'
+        checkpoint=r"""
+import sys,time
+from pathlib import Path
+app,project,state,compiler,nsis,flag,selection=sys.argv[1:]
+sys.path.insert(0,app)
+from cobble.__main__ import main
+from cobble import tool_installer
+original=tool_installer.build_checked_application_installer
+def verified_before_publication(*args,**kwargs):
+    result=original(*args,**kwargs)
+    Path(flag).write_text('Clean installation and native controls checked; no project publication.',encoding='utf-8')
+    time.sleep(300)
+    return result
+tool_installer.build_checked_application_installer=verified_before_publication
+raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compiler,'--nsis',nsis,'--ask',selection]))
+"""
+        process=subprocess.Popen([sys.executable,'-I','-c',checkpoint,app,project,state,compiler,nsis,flag,selection],
+                                  stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8')
+        try:
+            deadline=time.monotonic()+160
+            while not flag.is_file() and process.poll() is None and time.monotonic()<deadline:
+                time.sleep(.1)
+            if not flag.is_file():
+                process.kill()
+                raise AssertionError(process.communicate(timeout=8))
+            process.kill()
+            out,err=process.communicate(timeout=12)
+            assert 'section 1 as job #2' in out,(out,err)
+            assert not (project/'parts_bench').exists()
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate(timeout=10)
+        with closing(sqlite3.connect(state)) as resumed_db:
+            assert resumed_db.execute('SELECT COUNT(*) FROM work').fetchone()==(2,)
+            assert resumed_db.execute('SELECT state FROM work WHERE id=2').fetchone()==('running',)
+            assert resumed_db.execute('SELECT COUNT(*) FROM work_publications WHERE work_id=2').fetchone()==(0,)
+            # The actual process is gone. Expire its test lease without a two-minute idle delay.
+            resumed_db.execute('UPDATE work_leases SET expires=0 WHERE work_id=2')
+            resumed_db.commit()
+        assert 'interrupted' in ask('What is the status of job #2?')
+        assert not (project/'parts_bench').exists()
+        assert 'Continued the same job #2' in ask('Continue interrupted job #2.')
+    else:
+        reply=ask(selection)
+        assert 'section 1 as job #2' in reply and 'Other sections were not started' in reply,reply
     with closing(sqlite3.connect(state)) as db:
         original,stage=db.execute('SELECT original,state FROM work WHERE id=1').fetchone()
         linked=db.execute('SELECT p.plan,m.plan_sha256,m.section,m.section_sha256,c.brief_index,'
@@ -64,7 +111,8 @@ with TemporaryDirectory(prefix='cobble-selected-setup-') as data:
     assert 'already has job #2' in ask(selection)
     report={'platform':sys.platform,'selected_installer_linked_to_preserved_incomplete_brief':True,
             'mixed_unsupported_sections_did_not_dispatch':True,'fresh_install_reopened_real_records':True,
-            'full_brief_not_treated_as_passed':True,'setup_sha256':digest,
+            'full_brief_not_treated_as_passed':True,'recovered_same_job_after_real_process_kill':crash_mode,
+            'setup_sha256':digest,
             'app_archive_sha256':sha256(app.read_bytes()).hexdigest()}
     receipt.write_text(json.dumps(report,indent=2),encoding='utf-8')
     print(json.dumps(report))

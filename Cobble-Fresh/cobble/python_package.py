@@ -1,7 +1,7 @@
 """Create an ordinary Windows launcher and ZIP for a local standard-library Python app."""
 from concurrent.futures import ThreadPoolExecutor
 from csv import Error as CSVError
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -192,6 +192,48 @@ class PythonPackager:
             return f'No installer job started: {error}.'
         self.pool.submit(self.build,ident,name,runtime,game,records,True)
         return Submitted(f'Job #{ident} will build and test the selected Windows installer.',ident)
+
+    def _resume_brief_installer(self,token):
+        from .commission import index_brief
+        try:
+            known=self.store.interrupted_commission_installer(self.project,self.chat,token)
+            if known is None or sha256(known['plan']).hexdigest()!=known['plan_sha256']:
+                return None
+            parent=self.store.commission_order(self.project,self.chat,known['brief_id'])
+            if parent is None or parent['state']=='cancelled':
+                return None
+            exact=parent['original']
+            index=json.loads(parent['brief_index'])
+            if index!=index_brief(exact):
+                return None
+            sections=[row for row in index['index'] if row['kind']=='section']
+            if not 1<=known['section']<=len(sections):
+                return None
+            section=sections[known['section']-1]
+            source=exact.encode()[section['start_byte']:section['end_byte']]
+            if sha256(source).hexdigest()!=known['section_sha256']:
+                return None
+            lines=[part.strip() for part in source.decode().splitlines()[1:] if part.strip()]
+            prepared=self.prepare_brief_installer(lines[0]) if len(lines)==1 else None
+            if prepared is None:
+                return None
+            name,game,records,plan=prepared
+            runtime=suitable_runtime()
+            if runtime is None or plan!=known['plan'] or f'{name}/{name}-Setup.exe'!=known['relative_path']:
+                return None
+            return name,runtime,game,records
+        except (OSError,ValueError,TypeError):
+            return None
+
+    def can_continue(self,token):
+        return self._resume_brief_installer(token) is not None
+
+    def continue_job(self,token):
+        prepared=self._resume_brief_installer(token)
+        if prepared is None or not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
+            return False
+        self.pool.submit(self.build,token,*prepared,True)
+        return True
 
     def enqueue(self,request,*,original_request=None):
         suffix=INSTALL_REQUEST.search(request.strip())
