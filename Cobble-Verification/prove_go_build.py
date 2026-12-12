@@ -21,6 +21,7 @@ with TemporaryDirectory(prefix='cobble-offline-go-fixture-') as folder:
     with closing(sqlite3.connect(state)) as db:
         job=db.execute('SELECT original,state,saved,detail FROM work').fetchone()
     print(json.dumps(job))
+    assert job is not None, 'No actual build job was recorded'
     assert job[:3]==(request,'waiting_verification',1),job
     assert 'Windows x64 PE' in job[3]
     assert 'did not run' in job[3]

@@ -36,3 +36,8 @@ class GoBuild(TestCase):
             struct.pack_into('<H',sample,132,0xaa64)
             target.write_bytes(sample)
             self.assertIsNone(binary_kind(target,True))
+
+    def test_natural_go_build_matches_without_matching_discussion(self):
+        from cobble.go_build import REQUEST
+        self.assertIsNotNone(REQUEST.fullmatch('Build this Go application as example.exe.'))
+        self.assertIsNone(REQUEST.fullmatch('Can we discuss building Go applications?'))

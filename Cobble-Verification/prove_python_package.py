@@ -23,6 +23,7 @@ with TemporaryDirectory(prefix='cobble-native-python-fixture-') as raw:
     with closing(sqlite3.connect(state)) as db:
         work=db.execute('SELECT original,state,saved,detail FROM work').fetchone()
     print(json.dumps(work))
+    assert work is not None, 'No actual build job was recorded'
     assert work[:3]==(request,'waiting_verification',1),work
     source=root/'example-windows.zip'
     reopened=root/'reopened app folder'

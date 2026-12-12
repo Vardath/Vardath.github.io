@@ -21,3 +21,8 @@ class PythonPackage(TestCase):
             with self.assertRaises(SyntaxError):
                 make_python_app(source,root/'rejected.pyz')
             self.assertFalse((root/'rejected.pyz').exists())
+
+    def test_normal_python_packaging_request_matches(self):
+        from cobble.python_package import REQUEST
+        self.assertIsNotNone(REQUEST.fullmatch('Package this Python application as example.exe.'))
+        self.assertIsNone(REQUEST.fullmatch('Let’s plan a Python application.'))

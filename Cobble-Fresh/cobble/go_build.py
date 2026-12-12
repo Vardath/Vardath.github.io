@@ -12,7 +12,7 @@ from threading import Event,Thread
 
 from .work_receipt import Submitted
 
-REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:build|compile)\ (?:this\ |the\ |my\ )?(?:local\ )?go\
+REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:build|compile)\ (?:this\ |the\ |my\ )?(?:local\ )?go\ 
           (?:application|program|executable)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38}(?:\.exe)?)["']?[.!]?''')
 RESERVED={'con','prn','aux','nul',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))}
 LIMIT=48*1024*1024

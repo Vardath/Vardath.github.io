@@ -13,7 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .go_build import binary_kind, RESERVED
 from .work_receipt import Submitted
 
-REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:package|build)\ (?:this\ |the\ |my\ )?(?:local\ )?python\
+REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:package|build)\ (?:this\ |the\ |my\ )?(?:local\ )?python\ 
           (?:application|program)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38})\.exe["']?[.!]?''')
 LAUNCHER=r'''
 #include <stdio.h>
