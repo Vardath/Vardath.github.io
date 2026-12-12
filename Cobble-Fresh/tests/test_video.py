@@ -35,6 +35,15 @@ class Video(unittest.TestCase):
             self.assertEqual(initial['sha256'],after['sha256'])
             with self.assertRaises(FileExistsError):
                 renderer.render(scenes,'clip.mp4')
+            target=root/'clip.mp4'
+            mark=target.stat().st_mtime_ns
+            self.assertEqual(renderer.render(scenes,'clip.mp4',recover_existing=True)['sha256'],initial['sha256'])
+            self.assertEqual(target.stat().st_mtime_ns,mark)
+            modified=target.read_bytes()+b'foreign edit'
+            target.write_bytes(modified)
+            with self.assertRaisesRegex(FileExistsError,'was not overwritten'):
+                renderer.render(scenes,'clip.mp4',recover_existing=True)
+            self.assertEqual(target.read_bytes(),modified)
 
     def test_real_soundtrack_and_silence_padding(self):
         import array

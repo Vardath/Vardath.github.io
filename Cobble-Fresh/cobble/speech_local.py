@@ -83,7 +83,7 @@ def make_sections(file):
     return sections,sha256(raw).hexdigest()
 
 
-def narrate(workspace,script,output,voice=None,ffmpeg=None):
+def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recover_existing=False):
     root=Path(workspace).resolve(strict=True)
     sapi=sys.platform=='win32' and voice is None
     if not sapi:
@@ -94,7 +94,7 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None):
     if Path(output).name!=output or not output.lower().endswith('.wav'):
         raise ValueError('Choose a new project WAV filename')
     dest=root/output
-    if dest.exists() or dest.is_symlink():
+    if dest.is_symlink() or (dest.exists() and (not recover_existing or not dest.is_file())):
         raise FileExistsError('Narration will not overwrite an existing file')
     source=local_file(root,script,{'.txt','.md'})
     sections,script_hash=make_sections(source)
@@ -109,7 +109,8 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None):
     cache.mkdir(exist_ok=True)
     verified=[]
     reused=0
-    for text in sections:
+    emit_every=max(1,len(sections)//20)
+    for segment_number,text in enumerate(sections,1):
         key=sha256(f'{backend}:v1:{voice}:{SAMPLE_RATE}:{text}'.encode()).hexdigest()
         segment=cache/(key+'.wav')
         receipt=cache/(key+'.json')
@@ -150,6 +151,10 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None):
                     if receipt.is_symlink() or json.loads(receipt.read_bytes())!=proof:
                         raise ValueError('Existing speech receipt differs from verified bytes')
         verified.append((segment,frames))
+        if progress and (segment_number==1 or segment_number%emit_every==0 or segment_number==len(sections)):
+            progress(f'Checked {segment_number}/{len(sections)} narration segments ({reused} reused).')
+    if progress:
+        progress('All narration segments verified; assembling the local WAV.')
     with TemporaryDirectory(prefix='assembly-',dir=cache) as temp:
         staging=Path(temp)/'narration.wav'
         with wave.open(str(staging),'wb') as final:
@@ -164,8 +169,12 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None):
         if samples(staging)!=wanted:
             raise OSError('Narration length does not match verified segments')
         identity=digest(staging)
-        os.link(staging,dest)
-        if digest(dest)!=identity:
+        try:
+            os.link(staging,dest)
+        except FileExistsError:
+            if not recover_existing or dest.is_symlink() or not dest.is_file() or digest(dest)!=identity:
+                raise FileExistsError('The existing narration differs from the verified job; it was not overwritten') from None
+        if dest.is_symlink() or digest(dest)!=identity:
             raise OSError('Reopened narration changed after verification')
     return {'artifact':dest.name,'sha256':identity,'script_sha256':script_hash,'segments':len(verified),
             'reused_segments':reused,'actual_seconds':wanted/SAMPLE_RATE,'synthetic_voice':voice,'speech_backend':backend}

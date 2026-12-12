@@ -156,7 +156,10 @@ class MediaWorker:
                 self.store.progress(token,'running','running','Reopened and verified the saved narration checkpoint.',
                                     saved,lease=lease)
             else:
-                speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg)
+                def speech_progress(detail):
+                    self.store.progress(token,'running','running',detail,saved,lease=lease)
+                speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg,
+                               progress=speech_progress,recover_existing=True)
                 saved=1
                 voice=local_file(self.root,voice_name,{'.wav'})
                 self.store.progress(token,'running','running',
@@ -175,7 +178,7 @@ class MediaWorker:
             def video_progress(detail):
                 self.store.progress(token,'running','running',detail,saved,lease=lease)
             video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(
-                scenes,video_name,audio=voice_name,progress=video_progress)
+                scenes,video_name,audio=voice_name,progress=video_progress,recover_existing=True)
             saved=2
             message=(f'Local narrated video saved and checked: {video["verified_seconds"]:.3f} seconds, '
                      f'{video["scene_count"]} scene(s), audio present. Nothing was uploaded.')
