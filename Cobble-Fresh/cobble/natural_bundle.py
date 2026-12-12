@@ -27,7 +27,7 @@ SHAPES={
 }
 
 
-def from_owner_text(worker,directive):
+def from_owner_text(worker,directive,*,with_claims=False):
     directive=directive.strip()
     if len(directive)>4500 or UNSAFE_SCOPE.search(directive):
         raise ValueError('Name existing files in this project directly; remote paths, exceptions and conditional execution are not supported here')
@@ -98,4 +98,13 @@ def from_owner_text(worker,directive):
     for name,(_,expected,_) in evidence.items():
         if digest(local_file(worker.root,name,{'.csv','.json'}))!=expected:
             raise ValueError(f'{name} changed while the request was checked')
-    return raw,{label:fields[2] for label,fields in actual.items()}
+    frozen={label:fields[2] for label,fields in actual.items()}
+    if not with_claims:
+        return raw,frozen
+    claimed={output[1].casefold()}
+    for _,_,_,_,names,_ in actual.values():
+        paths={name.split('/')[0].casefold() for name in names}
+        if collision:=claimed & paths:
+            raise ValueError(f'The archive or a worker would write the same path: {min(collision)}')
+        claimed.update(paths)
+    return raw,frozen,claimed

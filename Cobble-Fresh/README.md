@@ -41,6 +41,21 @@ unless the owner has explicitly chosen different paths. Under **Project Settings
 **Install local video tools** if you want the optional pinned FFmpeg tools. The download writes
 only to the app's local data and does not upload project files.
 
+## Start independent deliverables from one brief
+
+In a multi-section build request, end the first line with **Run the marked independent
+deliverables now.** Each section to start must contain only one **Deliverable:** line.
+Name existing project files and a distinct new ZIP for each section. For example:
+
+> Deliverable: Build an integer calculator from capacity.json and package as calculator.zip.
+
+The same brief can name a separate CSV report in another section. Cobble checks every
+marked section and rejects conflicting output paths before dispatch. It links each job and
+artifact to the exact source section. Fenced examples and acceptance scenarios don't start
+work. Any unmarked requirement or scenario still needs to be completed and verified; a
+finished ZIP does not make the whole brief complete. Stop the brief job to cancel its
+unfinished linked jobs without deleting saved outputs.
+
 ## Name a different project in chat
 
 An established local project folder can be named at the end of a request without switching the default

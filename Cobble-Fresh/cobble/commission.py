@@ -16,6 +16,30 @@ MILESTONE=re.compile(r"(?i)(?:please )?run section ([1-9][0-9]{0,4}) of brief jo
                      r"using [\"']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)[\"']?[.!]?")
 NATURAL=re.compile(r'(?is)(?:please )?run section ([1-9][0-9]{0,4}) of brief job #?([1-9][0-9]{0,14}) *: *(.+)')
 MAX_BYTES=2*1024*1024
+RUN_MARKED='Run the marked independent deliverables now.'
+MARKED=re.compile(r'Deliverable: *(.+)')
+
+
+def named_deliverables(original,index):
+    # Running prose or quoted examples from a pasted specification is not an
+    # implicit command. The owner's first line explicitly enables this format.
+    if not original.lstrip().splitlines()[0].endswith(' '+RUN_MARKED):
+        return []
+    source=original.encode('utf-8')
+    selected=[]
+    sections=[item for item in index if item['kind']=='section']
+    for number,item in enumerate(sections,1):
+        content=source[item['start_byte']:item['end_byte']].decode('utf-8')
+        paragraph=[line for line in content.splitlines()[1:] if line.strip()]
+        if not paragraph or not paragraph[0].startswith('Deliverable:'):
+            continue
+        match=MARKED.fullmatch(paragraph[0])
+        if len(paragraph)!=1 or match is None:
+            raise ValueError(f'Section {number} must contain only the independent deliverable line to start automatically')
+        selected.append((number,item['sha256'],match[1]))
+    if len(selected)>12:
+        raise ValueError('Start no more than twelve independent brief deliverables at once')
+    return selected
 
 
 def index_brief(text):
@@ -134,8 +158,23 @@ class CommissionWorker:
                 raise ValueError('the stored brief did not match its indexed ranges')
             sections=sum(item['kind']=='section' for item in snapshot['index'])
             scenarios=sum(item['kind']=='scenario' for item in snapshot['index'])
-            description=(f'Retained {sections} original requirement sections and {scenarios} explicit acceptance scenarios. '
-                         'Delivery is blocked: this build cannot turn the whole brief into executable work yet. '
+            description=f'Retained {sections} original requirement sections and {scenarios} explicit acceptance scenarios. '
+            marked=named_deliverables(record['original'],snapshot['index'])
+            if marked:
+                planned=self._prepare_marked(marked)
+                jobs=[]
+                for number,identity,request,raw,frozen in planned:
+                    queued=self.bundles.enqueue_data(request,raw,brief=(ident,number,identity),
+                                                     frozen=frozen,brief_lease=lease)
+                    if not isinstance(queued,Submitted):
+                        prefix=('Earlier deliverables are separately tracked as '+', '.join(jobs)+'. ' if jobs else '')
+                        raise ValueError(f'{prefix}Section {number} did not start. {queued}')
+                    jobs.append(f'#{queued.work_id}')
+                description+=('Started only the expressly named deliverables as '+', '.join(jobs)+
+                              '. The whole brief and its acceptance scenarios are not verified.')
+                self.store.progress(ident,'running','waiting_verification',description,0,lease=lease)
+                return
+            description+=('Delivery is blocked: this build cannot turn the whole brief into executable work yet. '
                          'A checked local plan can run a specific section separately. '
                          'No source, installer or acceptance result was generated.')
             self.store.progress(ident,'running','failed',description,0,lease=lease)
@@ -144,6 +183,28 @@ class CommissionWorker:
                 self.store.progress(ident,'running','failed',f'Brief scope verification stopped: {error}.',0,lease=lease)
             except RuntimeError:
                 pass
+
+    def _prepare_marked(self,marked):
+        if self.bundles is None:
+            raise ValueError('No checked project workers are available')
+        from .natural_bundle import from_owner_text
+        claims=set()
+        planned=[]
+        for number,identity,request in marked:
+            try:
+                raw,frozen,touched=from_owner_text(self.bundles,request,with_claims=True)
+                name,tasks,_=self.bundles._plan_input(raw)
+                if any(self.bundles.workers[kind] is None for kind,_,_ in tasks.values()):
+                    raise ValueError('A required local worker is not configured')
+                if (self.bundles.root/name).exists() or (self.bundles.root/name).is_symlink():
+                    raise ValueError('A bundle with that name already exists')
+                if overlap:=claims & touched:
+                    raise ValueError(f'Independent deliverables may not share output {min(overlap)}')
+            except (OSError,ValueError,TypeError) as error:
+                raise ValueError(f'Section {number}: {error}. No marked deliverable started') from error
+            claims.update(touched)
+            planned.append((number,identity,request,raw,frozen))
+        return planned
 
     def can_continue(self,ident):
         record=self.store.commission_order(self.project,self.chat,ident)
@@ -156,4 +217,4 @@ class CommissionWorker:
         return True
 
     def close(self):
-        self.pool.shutdown(wait=False)
+        self.pool.shutdown(wait=True)

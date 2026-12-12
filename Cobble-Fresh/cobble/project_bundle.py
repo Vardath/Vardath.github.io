@@ -103,7 +103,7 @@ class ProjectBundle:
             return f'I did not queue the project bundle: {err}.'
         return self.enqueue_data(request,raw,brief=brief)
 
-    def enqueue_data(self,request,raw,*,brief=None,frozen=None):
+    def enqueue_data(self,request,raw,*,brief=None,frozen=None,brief_lease=None):
         try:
             name,tasks,commission=self._plan_input(raw)
             if (self.root/name).exists() or (self.root/name).is_symlink():
@@ -111,7 +111,7 @@ class ProjectBundle:
             if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
                 raise ValueError('A required local worker is not configured')
             ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw,commission_link=brief,
-                                           frozen_bundle_inputs=frozen)
+                                           frozen_bundle_inputs=frozen,commission_lease=brief_lease)
         except (OSError,ValueError,UnicodeError) as err:
             return f'I did not queue the project bundle: {err}.'
         self.pool.submit(self._build,ident,raw,name,tasks,False,commission)

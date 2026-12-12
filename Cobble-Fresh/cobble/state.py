@@ -324,10 +324,12 @@ class State:
                 clause += " AND state IN ('complete','failed','cancelled')"
             if top_level and work_id is None:
                 clause += " AND NOT EXISTS(SELECT 1 FROM bundle_children c WHERE c.child=work.id)"
+                if not installer_only:
+                    clause += " AND NOT EXISTS(SELECT 1 FROM commission_milestones m WHERE m.work_id=work.id)"
             if installer_only:
                 clause += " AND EXISTS(SELECT 1 FROM work_installers x WHERE x.work_id=work.id)"
             args = (project, chat) if work_id is None else (project, chat, work_id)
-            priority=("CASE state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, "
+            priority=("CASE state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'waiting_verification' THEN 2 ELSE 3 END, "
                       if active_first and work_id is None and not past_only and not installer_only else '')
             return db.execute(
                 'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=?'
@@ -350,7 +352,7 @@ class State:
             ).fetchall())
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -377,11 +379,20 @@ class State:
                                             not 0<len(bundle_manifest)<=65536):
             raise ValueError('Invalid durable bundle plan')
         with self.db() as db:
+            if commission_lease is not None and commission_link is None:
+                raise ValueError('A brief worker lease requires a linked milestone')
             if commission_link is not None:
                 brief,section,identity=commission_link
                 if bundle_manifest is None or type(section) is not int or section<1:
                     raise ValueError('A milestone needs a stored project plan and a numbered brief section')
                 db.execute('BEGIN IMMEDIATE')
+                if commission_lease is not None:
+                    active_brief=db.execute(
+                        "SELECT 1 FROM work w JOIN work_leases l ON l.work_id=w.id "
+                        "WHERE w.id=? AND w.project=? AND w.chat=? AND w.state='running' AND l.token=? AND l.expires>?",
+                        (brief,project,chat,commission_lease,time.time())).fetchone()
+                    if active_brief is None:
+                        raise ValueError('The brief stopped before this work was queued')
                 inherited=db.execute('SELECT c.brief_index FROM commission_work c JOIN work w ON c.work_id=w.id '
                                      'WHERE w.id=? AND w.project=? AND w.chat=?', (brief,project,chat)).fetchone()
                 if inherited is None:
@@ -748,13 +759,16 @@ class State:
                 query=('SELECT w.id FROM work w WHERE w.project=? AND w.chat=? AND w.state IN (?,?,?,?) '
                        'AND NOT EXISTS(SELECT 1 FROM bundle_children c JOIN work p ON p.id=c.work_id '
                        'WHERE c.child=w.id AND p.state IN (?,?,?,?)) '
+                       'AND NOT EXISTS(SELECT 1 FROM commission_milestones m JOIN work p ON p.id=m.brief_id '
+                       'WHERE m.work_id=w.id AND p.state IN (?,?,?,?)) '
                        "ORDER BY CASE w.state WHEN 'running' THEN 0 WHEN 'waiting_verification' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,w.id DESC")
-                found=db.execute(query if all_jobs else query+' LIMIT 1',(project,chat,*active,*active)).fetchall()
+                found=db.execute(query if all_jobs else query+' LIMIT 1',(project,chat,*active,*active,*active)).fetchall()
             requested=tuple(row['id'] for row in found)
             for ident in requested:
                 targets=db.execute(
                     'WITH RECURSIVE family(id) AS (VALUES(?) UNION SELECT c.child FROM bundle_children c '
-                    'JOIN family f ON c.work_id=f.id) SELECT w.id FROM work w JOIN family f ON w.id=f.id '
+                    'JOIN family f ON c.work_id=f.id UNION SELECT m.work_id FROM commission_milestones m '
+                    'JOIN family f ON m.brief_id=f.id) SELECT w.id FROM work w JOIN family f ON w.id=f.id '
                     'WHERE w.project=? AND w.chat=? AND w.state IN (?,?,?,?)',
                     (ident,project,chat,*active)).fetchall()
                 for row in targets:
