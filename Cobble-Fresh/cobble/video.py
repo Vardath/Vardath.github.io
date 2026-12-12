@@ -64,10 +64,26 @@ def media_tool(configured, name):
     return path
 
 
+CHECKPOINT_FRAMES=24*120
+
+
+def checkpoint_slices(frames,maximum=CHECKPOINT_FRAMES):
+    if type(frames) is not int or frames<1 or type(maximum) is not int or maximum<1:
+        raise ValueError('A scene needs positive whole frames and a positive checkpoint size')
+    whole,remainder=divmod(frames,maximum)
+    for _ in range(whole):
+        yield maximum
+    if remainder:
+        yield remainder
+
+
 class VideoRenderer:
-    def __init__(self, workspace, ffmpeg=None, ffprobe=None):
+    def __init__(self, workspace, ffmpeg=None, ffprobe=None, *, checkpoint_frames=CHECKPOINT_FRAMES):
         self.root=Path(workspace).resolve(strict=True)
         self.ffmpeg,self.ffprobe=media_tool(ffmpeg,'ffmpeg'),media_tool(ffprobe,'ffprobe')
+        if type(checkpoint_frames) is not int or checkpoint_frames<1:
+            raise ValueError("A checkpoint must contain positive whole frames")
+        self.checkpoint_frames=checkpoint_frames
         self.profile='720x404:24fps:h264:v2'
         self.cache=self.root/'.cobble-video-scenes'
         self.cache.mkdir(exist_ok=True)
@@ -138,7 +154,7 @@ class VideoRenderer:
             temp.unlink(missing_ok=True)
         return video,False
 
-    def render(self,scenes,filename,audio=None):
+    def render(self,scenes,filename,audio=None,*,progress=None):
         base=Path(filename)
         if base.name!=filename or base.suffix.lower()!='.mp4' or not scenes:
             raise ValueError('Supply a new local MP4 filename and at least one scene')
@@ -150,15 +166,22 @@ class VideoRenderer:
         reused=0
         frame_counts=allocate_frames(scenes)
         pinned={}
+        count=sum((frames+self.checkpoint_frames-1)//self.checkpoint_frames for frames in frame_counts)
+        emit_every=max(1,count//20)
         for scene,frames in zip(scenes,frame_counts):
-            key=(scene.image,frames)
-            if key in pinned:
-                path,was_cached=pinned[key],True
-            else:
-                path,was_cached=self.render_scene(scene,frames)
-                pinned[key]=path
-            paths.append(path)
-            reused+=int(was_cached)
+            for clip_frames in checkpoint_slices(frames,self.checkpoint_frames):
+                key=(scene.image,clip_frames)
+                if key in pinned:
+                    path,was_cached=pinned[key],True
+                else:
+                    path,was_cached=self.render_scene(scene,clip_frames)
+                    pinned[key]=path
+                paths.append(path)
+                reused+=int(was_cached)
+                if progress and (len(paths)==1 or len(paths)%emit_every==0 or len(paths)==count):
+                    progress(f'Checked or reused {len(paths)}/{count} video checkpoints.')
+        if progress:
+            progress('All video checkpoints verified; assembling the final media file.')
         list_path=temp_path=None
         try:
             with NamedTemporaryFile(dir=self.cache,suffix='.txt',mode='w',delete=False,encoding='utf-8') as f:
@@ -181,7 +204,7 @@ class VideoRenderer:
             os.link(temp_path,target)
             if identity!=digest(target):
                 raise OSError('Reopened MP4 changed after verification')
-            return dict(artifact=filename,scene_count=len(paths),frames=sum(frame_counts),verified_seconds=seconds,
+            return dict(artifact=filename,scene_count=len(scenes),checkpoint_clips=len(paths),frames=sum(frame_counts),verified_seconds=seconds,
                         cached_scenes=reused,distinct_scene_clips=len(pinned),sha256=identity,has_audio=bool(soundtrack))
         finally:
             for path in (list_path,temp_path):

@@ -63,6 +63,9 @@ raise SystemExit(main(args))
 
     sys.path.insert(0,str(candidate))
     from cobble.state import State
+    from cobble.video import checkpoint_slices
+    ten_hour_layout=tuple(checkpoint_slices(24*36000))
+    assert len(ten_hour_layout)==300 and sum(ten_hour_layout)==24*36000
     store=State(state)
     assert store.detect_expired(before[1],before[2],clock=lambda:time.time()+7200)==(1,)
     out=subprocess.run([sys.executable,candidate,*args,'--ask','Continue job #1.'],capture_output=True,
@@ -78,6 +81,7 @@ raise SystemExit(main(args))
                           capture_output=True,text=True,encoding='utf-8',timeout=15,check=True)
     assert {x['codec_type'] for x in json.loads(result.stdout)['streams']}=={'video','audio'}
     data={'platform':sys.platform,'same_job_resumed':True,'narration_checkpoint_reused_unchanged':True,
-          'output_video_and_audio_verified':True,'representative_fixture_seconds':6}
+          'output_video_and_audio_verified':True,'representative_fixture_seconds':6,
+          'ten_hour_plan_checkpoint_count':300,'ten_hour_native_video_rendered':False}
     print(json.dumps(data))
     receipt.write_text(json.dumps(data,indent=2),encoding='utf-8')

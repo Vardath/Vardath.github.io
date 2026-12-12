@@ -172,7 +172,10 @@ class MediaWorker:
                 raise ValueError('Storyboard ends before narration; the verified WAV was kept and video was not cut short')
             if not self.store.heartbeat(token,lease):
                 return
-            video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(scenes,video_name,audio=voice_name)
+            def video_progress(detail):
+                self.store.progress(token,'running','running',detail,saved,lease=lease)
+            video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(
+                scenes,video_name,audio=voice_name,progress=video_progress)
             saved=2
             message=(f'Local narrated video saved and checked: {video["verified_seconds"]:.3f} seconds, '
                      f'{video["scene_count"]} scene(s), audio present. Nothing was uploaded.')

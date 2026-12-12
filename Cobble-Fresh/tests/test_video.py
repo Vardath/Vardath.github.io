@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from cobble.video import Scene, VideoRenderer, allocate_frames
+from cobble.video import Scene, VideoRenderer, allocate_frames, checkpoint_slices
 
 class Timeline(unittest.TestCase):
     def test_frame_timing_does_not_drift_across_long_video(self):
@@ -10,6 +10,10 @@ class Timeline(unittest.TestCase):
         self.assertEqual(sum(allocate_frames(many)),2400)
         ten_hours=(Scene('frame0.ppm',36000/2),Scene('frame1.ppm',36000/2))
         self.assertEqual(sum(allocate_frames(ten_hours)),24*36000)
+        checkpoints=tuple(checkpoint_slices(24*36000))
+        self.assertEqual(len(checkpoints),300)
+        self.assertEqual(set(checkpoints),{24*120})
+        self.assertEqual(sum(checkpoints),24*36000)
 
 @unittest.skipUnless(Path('/usr/bin/ffmpeg').is_file() and Path('/usr/bin/ffprobe').is_file(),'video tools unavailable')
 class Video(unittest.TestCase):
@@ -65,3 +69,18 @@ class Video(unittest.TestCase):
             self.assertFalse(resumed)
             self.assertEqual(json.loads(receipt.read_text()),expected)
             self.assertTrue(reloaded.render_scene(scene,12)[1])
+
+    def test_single_scene_reuses_its_shorter_render_checkpoints(self):
+        with TemporaryDirectory() as path:
+            root=Path(path)
+            (root/'still.ppm').write_bytes(b'P6\n8 8\n255\n'+bytes([20,40,80])*64)
+            scenes=(Scene('still.ppm',5.5),)
+            status=[]
+            options=dict(checkpoint_frames=48)
+            first=VideoRenderer(root,**options).render(scenes,'clip.mp4',progress=status.append)
+            second=VideoRenderer(root,**options).render(scenes,'again.mp4')
+            self.assertEqual(first['scene_count'],1)
+            self.assertEqual(first['checkpoint_clips'],3)
+            self.assertEqual(second['cached_scenes'],3)
+            self.assertEqual(first['sha256'],second['sha256'])
+            self.assertIn('3/3 video checkpoints',status[-2])
