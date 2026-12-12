@@ -17,8 +17,13 @@ New-Item -ItemType Directory -Path $probe | Out-Null
 function Invoke-Probe {
  param([string]$Tag,[string[]]$Tail)
  $log = Join-Path $probe ($Tag + '.stderr')
- $text = & $py -I $app @Tail 2>$log
- if ($LASTEXITCODE -ne 0) { Write-Host ($text | Out-String); if (Test-Path $log) { Get-Content -LiteralPath $log | Write-Host }; throw "$Tag failed. Logs: $probe" }
+ $text = & $py -I -X faulthandler $app @Tail 2>$log
+ $code = $LASTEXITCODE
+ if ($code -ne 0) {
+     Write-Host ($text | Out-String)
+     if (Test-Path $log) { Get-Content -LiteralPath $log | Write-Host }
+     throw "$Tag failed with native process exit $code. Logs: $probe"
+ }
  return ($text | Out-String | ConvertFrom-Json)
 }
 $modules = & $py -I -c 'import sys,sqlite3,tkinter,openvino_genai; print(sys.version.split()[0]); print(tkinter.TkVersion)'

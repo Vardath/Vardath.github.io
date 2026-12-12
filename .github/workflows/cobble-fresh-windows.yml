@@ -10,6 +10,7 @@ on:
       - 'Cobble-Verification/prove_commission_milestone.py'
       - 'Cobble-Verification/prove_diagnostics.py'
       - 'Cobble-Verification/prove_bundle_hold.py'
+      - 'Cobble-Verification/prove_project_bundle.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:
@@ -235,6 +236,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not deliver runnable work linked to a saved build brief' }
           & $runtime -I (Join-Path $checks 'prove_commission_milestone.py') $app $compiler (Join-Path $PWD 'out\installed-natural-brief-milestone.json') natural
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not run a requested brief milestone without an owner-authored workflow manifest' }
+          & $runtime -I (Join-Path $checks 'prove_project_bundle.py') $app $compiler (Join-Path $PWD 'out\installed-natural-project.json') natural
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not build and reopen the two requested local deliverables from ordinary chat' }
           & $runtime -I (Join-Path $checks 'prove_bundle_hold.py') $app $compiler (Join-Path $PWD 'out\installed-bundle-hold.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not persist a scoped bundle hold and resume the same queued jobs' }
           & $runtime -I (Join-Path $checks 'prove_diagnostics.py') $app (Join-Path $PWD 'out\installed-diagnostics.json')
@@ -283,5 +286,6 @@ jobs:
             Cobble-Fresh/out/installed-brief-milestone.json
             Cobble-Fresh/out/installed-diagnostics.json
             Cobble-Fresh/out/installed-bundle-hold.json
+            Cobble-Fresh/out/installed-natural-project.json
             Cobble-Fresh/out/installed-natural-brief-milestone.json
           if-no-files-found: error

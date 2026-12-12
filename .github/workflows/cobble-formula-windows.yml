@@ -66,6 +66,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native project bundle did not verify both worker outputs' }
           python Cobble-Verification/prove_native_source.py $program $tool native-plain-source.json
           if ($LASTEXITCODE -ne 0) { throw 'The packaged runtime did not build and reopen the verified C and C++ programs' }
+          python Cobble-Verification/prove_project_bundle.py $program $tool native-natural-project.json natural
+          if ($LASTEXITCODE -ne 0) { throw 'Ordinary chat did not route both local deliverables without a workflow manifest' }
           python Cobble-Verification/prove_bundle_hold.py $program $tool native-bundle-hold.json
           if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not hold and release the same ordered local jobs' }
           python Cobble-Verification/prove_brief_dispatch.py $program $tool native-brief-dispatch.json
@@ -88,6 +90,7 @@ jobs:
             native-project-bundle-receipt.json
             native-brief-dispatch.json
             native-bundle-hold.json
+            native-natural-project.json
             native-plain-source.json
             native-desktop-receipt.json
             native-generated-installer.json
