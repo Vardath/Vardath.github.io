@@ -14,6 +14,9 @@ on:
       - 'Cobble-Verification/prove_authored_installer.py'
       - 'Cobble-Verification/prove_brief_installer.py'
       - 'Cobble-Verification/prove_installed_conversation.py'
+      - 'Cobble-Verification/prove_conversation.py'
+      - 'Cobble-Verification/prove_recall.py'
+      - '.github/workflows/cobble-conversation-windows.yml'
       - 'Cobble-Verification/prove_installed_recall.py'
       - 'Cobble-Verification/prove_plan_revision.py'
       - 'Cobble-Verification/prove_long_narrated_video.py'
@@ -501,3 +504,9 @@ jobs:
           name: Cobble-Exact-Installed-Long-Narration
           path: exact-narration-receipts/*.json
           if-no-files-found: error
+
+  verify-installed-conversation-reasoning:
+    needs: package-and-test
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cobble-conversation-windows.yml

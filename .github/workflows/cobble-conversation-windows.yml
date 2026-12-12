@@ -1,64 +1,68 @@
 name: Cobble native conversation and reasoning verification
 on:
-  push:
-    branches: [cobble-fresh-windows]
-    paths:
-      - '.github/workflows/cobble-conversation-windows.yml'
-      - 'Cobble-Verification/prove_conversation.py'
-      - 'Cobble-Fresh/cobble/reasoning_tools.py'
-      - 'Cobble-Fresh/cobble/memory_workers.py'
-      - 'Cobble-Verification/prove_recall.py'
+  workflow_call:
 permissions:
   contents: read
-  actions: read
 jobs:
   conversational-replay:
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - name: Download the installer built and launched by the caller
+        uses: actions/download-artifact@v4
         with:
-          run-id: '48893493235'
           name: Cobble-Fresh-Setup-Windows
-          github-token: ${{ github.token }}
-          path: installer-baseline
-      - name: Verify current conversation, amended context, and mathematical evidence on Windows
+          path: installer-under-test
+      - name: Replay native conversation and singleton recall on shipping runtime
         shell: pwsh
         run: |
-          $ErrorActionPreference='Stop'
-          $expected=(Get-Content installer-baseline/Cobble-Fresh-Setup.exe.sha256 -Raw).Trim().ToLowerInvariant()
-          $path=Join-Path $PWD 'installer-baseline/Cobble-Fresh-Setup.exe'
-          if ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Baseline installer digest mismatch' }
-          $target=Join-Path $env:RUNNER_TEMP ('cobble-conversation-'+[Guid]::NewGuid().ToString('N'))
-          $fresh=Start-Process -FilePath $path -ArgumentList "/S /D=$target" -Wait -PassThru
-          if ($fresh.ExitCode -ne 0) { throw 'Native baseline install exited unsuccessfully' }
-          $python=Join-Path $target 'python/python.exe'
-          $candidate=Join-Path $target 'current-conversation-proof'
-          New-Item -ItemType Directory $candidate | Out-Null
-          $app=Join-Path $candidate 'Cobble.pyz'
-          $data=Join-Path $candidate 'conversation-data'
-          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN='1'
-          & $python -I Cobble-Fresh/installer/package_app.py $app
-          if ($LASTEXITCODE -ne 0) { throw 'Could not assemble the exact candidate' }
-          Copy-Item -LiteralPath Cobble-Fresh/installer/provision_model.py -Destination (Join-Path $candidate 'provision_model.py')
-          & $python -I (Join-Path $candidate 'provision_model.py') --data $data --profile receptionist
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned native chat model' }
-          & $python -I Cobble-Verification/prove_conversation.py $app (Join-Path $data 'models/receptionist') native-conversation-receipt.json
-          if ($LASTEXITCODE -ne 0) { throw 'Real native conversational replay did not pass' }
-          $recall=Join-Path $target 'recall-proof'
-          New-Item -ItemType Directory $recall | Out-Null
-          Copy-Item -LiteralPath $app -Destination (Join-Path $recall 'Cobble.pyz')
-          Copy-Item -LiteralPath Cobble-Fresh/installer/provision_model.py -Destination (Join-Path $recall 'provision_model.py')
-          $recallData=Join-Path $recall 'data'
-          & $python -I (Join-Path $recall 'provision_model.py') --data $recallData --profile recall
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $inputs = (Resolve-Path 'installer-under-test').Path
+          $setup = Join-Path $inputs 'Cobble-Fresh-Setup.exe'
+          $expected = (Get-Content -LiteralPath (Join-Path $inputs 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim()
+          $launch = Get-Content -LiteralPath (Join-Path $inputs 'installed-conversation-receipt.json') -Raw | ConvertFrom-Json
+          if ($expected -notmatch '^[a-f0-9]{64}$' -or $launch.installer_sha256 -ne $expected -or
+              (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+            throw 'The installer does not match this workflow launch receipt'
+          }
+          $root = Join-Path $env:RUNNER_TEMP ('cobble exact convo ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/S /D=$root" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "The current native installer exited $($install.ExitCode)" }
+          $python = Join-Path $root 'python\python.exe'
+          $app = Join-Path $root 'Cobble.pyz'
+          $appHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($appHash -ne $launch.app_archive_sha256) { throw 'The installed archive differs from the earlier launch' }
+          $checks = (Resolve-Path 'Cobble-Verification').Path
+          $receipts = Join-Path $PWD 'exact-conversation-receipts'
+          New-Item -ItemType Directory -Path $receipts | Out-Null
+          $data = Join-Path $root 'reasoning-probe-data'
+          $recall = Join-Path $root 'singleton-recall-data'
+          $conversation = Join-Path $receipts 'native-conversation-receipt.json'
+          $memory = Join-Path $receipts 'native-recall-receipt.json'
+          & $python -I (Join-Path $root 'provision_model.py') --data $recall --profile recall
           if ($LASTEXITCODE -ne 0) { throw 'Could not provision the pinned local recall model' }
-          & $python -I Cobble-Verification/prove_recall.py (Join-Path $recall 'Cobble.pyz') $recallData native-recall-receipt.json
-          if ($LASTEXITCODE -ne 0) { throw 'The independent recall workers did not both verify real model use' }
+          & $python -I (Join-Path $checks 'prove_recall.py') $app $recall $memory
+          if ($LASTEXITCODE -ne 0) { throw 'The unchanged singleton recall probe did not verify both real worker lanes' }
+          & $python -I (Join-Path $root 'provision_model.py') --data $data --profile receptionist
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision the pinned native chat model' }
+          $model = Join-Path $data 'models\receptionist'
+          & $python -I (Join-Path $checks 'prove_conversation.py') $app $model $conversation
+          if ($LASTEXITCODE -ne 0) { throw 'The unchanged native reasoning and conversation replay did not pass' }
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$expected
+            app_archive_sha256=$appHash
+            conversation_receipt_sha256=(Get-FileHash -LiteralPath $conversation -Algorithm SHA256).Hash.ToLowerInvariant()
+            singleton_recall_receipt_sha256=(Get-FileHash -LiteralPath $memory -Algorithm SHA256).Hash.ToLowerInvariant()
+            full_commissioning_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receipts 'exact-native-conversation.json')
       - uses: actions/upload-artifact@v4
         with:
-          name: Cobble-Native-Conversation-Receipt
-          path: |
-            native-conversation-receipt.json
-            native-recall-receipt.json
+          name: Cobble-Exact-Native-Conversation-Receipt
+          path: exact-conversation-receipts/*.json
           if-no-files-found: error
