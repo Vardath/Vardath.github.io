@@ -5,6 +5,7 @@ on:
     paths:
       - 'Cobble-Fresh/cobble/**'
       - 'Cobble-Fresh/installer/**'
+      - 'Cobble-Verification/prove_self_repair.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:

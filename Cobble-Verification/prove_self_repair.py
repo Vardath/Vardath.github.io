@@ -1,4 +1,5 @@
 """Ask real Cobble to prepare a scoped contrast repair; verify before and after approval."""
+from contextlib import closing
 from hashlib import sha256
 import io
 import json
@@ -74,7 +75,7 @@ with TemporaryDirectory(prefix='cobble-self-source-repair-') as folder:
     wanted='Prepare a separate trial to fix Cobble\'s dark lattice contrast as contrast.zip at version 0.2.0.'
     reply=invoke('--state',state,'--workspace',root,'--ask',wanted)
     assert 'will not install anything' in reply['response'],reply
-    with sqlite3.connect(state) as store:
+    with closing(sqlite3.connect(state)) as store:
         order=store.execute('SELECT original,state,saved FROM work').fetchone()
     assert order==(wanted,'complete',1),order
     assert app.read_bytes()==original and bundle.is_file()
