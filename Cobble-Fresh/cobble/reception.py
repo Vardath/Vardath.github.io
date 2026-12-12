@@ -23,14 +23,14 @@ class Reception:
     def is_status(question):
         text = ' '.join(question.casefold().replace('’', "'").split())
         text = re.sub(r'^(?:(?:hey |hi |i am asking you )?receptionist)[\s,.:!?]+', '', text)
-        text = re.sub(r'^(?:(?:can|could|would) you |please )+', '', text)
+        text = re.sub(r'^(?:(?:can|could|would) you |please |and )+', '', text)
         parts = [p.strip().rstrip('.').rstrip() for p in re.split(r'[?;!]+', text) if p.strip().rstrip('.').strip()]
         if not parts:
             return False
-        if any(re.search(r'\b(?:and|then|also|now) (?:build|rebuild|start|edit|delete|write|send|install|fix|cancel)\b', part)
+        if any(re.search(r'\b(?:and|then|also|now) (?:build|rebuild|start|edit|delete|write|send|install|fix|cancel|continue|resume|amend)\b', part)
                for part in parts):
             return False
-        label = r'(?:(?:the|my|this|current|actual) )*(?:build|rebuild|work|project|installer|job(?: #?[0-9]{1,15})?|it)'
+        label = r'(?:(?:the|my|this|current|actual) )*(?:build|rebuild|work|project|installer|job(?: #?[0-9]{1,15})?|it|app|cobble)'
         phase = r"(?:(?:still|actually) )?(?:(?:working|building|testing|fixing|improving)(?: it| (?:on|and) (?:it|testing|fixing|improving))?|done|ready|finished|blocked)"
         status = (
             rf"(?:status|progress|progress report|any progress|any updates|"
@@ -38,7 +38,12 @@ class Reception:
             rf"how(?: is|'s) {label} (?:actually |really )?(?:going|doing|progressing|coming along)|"
             rf"(?:is|has|did) {label} (?:still running|running|done|ready|finished|started|finish|start|blocked)|"
             rf"is {label} (?:done|ready|finished) or (?:are you|is {label}) {phase}|"
-            rf"are you {phase}|"
+            rf"are you {phase}(?: or is {label} (?:done|ready|finished|blocked))?|"
+            rf"how far (?:has {label} (?:got|gotten|progressed)|(?:is {label}|are you|are we) (?:along|through))|"
+            rf"(?:has|did) {label} (?:get|got|made it|make it) (?:past|through) (?:planning|review|testing|packaging)(?: yet)?|"
+            rf"(?:has|did) {label} (?:produced?|saved?|wrote|written|write|generated?) (?:any )?(?:files|outputs?|artifacts?)(?: yet)?|"
+            rf"how many (?:of the planned )?(?:files|outputs?|artifacts?) (?:have been|are|were) (?:written|saved|verified|produced)(?: so far| yet)?|"
+
             rf"(?:what's|what is) (?:holding up|blocking) {label}|"
             rf"why (?:is|has) {label} (?:stalled|stopped|not started|blocked)|"
             rf"are you (?:still |actually )?(?:running|working)|"

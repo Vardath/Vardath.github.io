@@ -102,7 +102,11 @@ class Runtime(unittest.TestCase):
         self.assertTrue(self.model.started.wait(1))
         prompts = ('Is the build ready or are you still testing and fixing?',
                    'Are you still building it?', 'What is blocking the build?',
-                   'Why is this job stalled?')
+                    'Why is this job stalled?',
+                   'is it ready or are you still testing and improving?',
+                   'Are you still working on it or is it finished?',
+                   'Did it get past planning yet?', 'How far has Cobble got?',
+                   'Has it produced any files yet?', 'And how many files have been saved so far?')
         for prompt in prompts:
             with self.subTest(prompt=prompt):
                 reply = self.front.submit(prompt).result(timeout=1)

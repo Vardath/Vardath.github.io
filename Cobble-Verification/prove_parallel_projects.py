@@ -66,6 +66,10 @@ with TemporaryDirectory(prefix='cobble-parallel-projects-') as raw:
         response=ask(first,'How is job #1 going?')
         print('First status:',response)
         assert '#1' in response and 'running' in response.lower() and '1 project stage verified' in response.lower(),response
+        for followup in ('is it ready or are you still testing and improving?',
+                         'Did it get past planning yet?', 'And how many files have been saved so far?'):
+            answer=ask(first,followup)
+            assert 'Job #1 is running' in answer and '1 project stage verified' in answer,(followup,answer)
         no_cross_talk=ask(second,'What is the status of job #1?')
         print('Second status before work:',no_cross_talk)
         assert "don't have a record" in no_cross_talk.lower(),no_cross_talk
