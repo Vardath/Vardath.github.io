@@ -54,8 +54,14 @@ with TemporaryDirectory(prefix='cobble-records-setup-') as data:
     assert actual==[['CobbleAlpha',0,'Main'],['CobbleBravo',50,'Overflow']],actual
     status=ask(f'Where is my installer in folder "{project}"?')
     assert 'has a verified installer' in status and 'parts_bench-Setup.exe' in status,status
-    assert 'already exists' in ask(original)
-    assert 'did not overwrite' in ask(original.replace('in a new project folder ','in folder '))
+    duplicate=ask(original)
+    assert 'already has project history' in duplicate and 'No job was started' in duplicate,duplicate
+    overwrite=ask(original.replace('in a new project folder ','in folder '))
+    assert 'did not overwrite' in overwrite,overwrite
+    with closing(sqlite3.connect(state)) as db:
+        assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(1,)
+    with setup.open('rb') as contents:
+        assert file_digest(contents,'sha256').hexdigest()==identity
     occupied=root/'occupied destination'
     occupied.mkdir()
     marker=occupied/'owner.txt'
