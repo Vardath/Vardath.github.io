@@ -8,7 +8,7 @@ import sys
 from threading import Event,Thread
 
 from .speech_local import narrate
-from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,local_file,media_tool
+from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,digest,local_file,media_tool
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:produce|build|make|render) (?:a )?narrated video from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
@@ -55,6 +55,27 @@ def audiovisual_plan(root,name,*,allowed_missing_images=(),enforce_new_outputs=T
     return plan['script'],*names,tuple(scenes),duration
 
 
+def freeze_plan(root,plan):
+    script,voice,video,scenes,duration=plan
+    inputs={script:digest(local_file(root,script,{'.txt','.md'}))}
+    for scene in scenes:
+        if scene.image not in inputs:
+            inputs[scene.image]=digest(local_file(root,scene.image,EXTENSIONS))
+    return json.dumps({'script':script,'voice':voice,'video':video,
+                       'scenes':[(scene.image,scene.seconds) for scene in scenes],
+                       'duration':duration,'inputs':inputs},sort_keys=True).encode()
+
+
+def restore_plan(root,raw):
+    snapshot=json.loads(raw)
+    for name,wanted in snapshot['inputs'].items():
+        scope={'.txt','.md'} if name==snapshot['script'] else EXTENSIONS
+        if digest(local_file(root,name,scope))!=wanted:
+            raise ValueError('A media input changed after this job was recorded; start a new job to use it')
+    return (snapshot['script'],snapshot['voice'],snapshot['video'],
+            tuple(Scene(image,seconds) for image,seconds in snapshot['scenes']),snapshot['duration'])
+
+
 class MediaWorker:
     def __init__(self,store,project,chat,root,ffmpeg=None,ffprobe=None):
         self.store,self.project,self.chat,self.root=store,project,chat,Path(root).resolve(strict=True)
@@ -72,10 +93,11 @@ class MediaWorker:
                     raise ValueError('The narration output already exists and will not be overwritten')
                 if sys.platform!='win32':
                     media_tool(self.ffmpeg,'ffmpeg')
+                frozen=freeze_plan(self.root,(script,voice_name,None,(),0))
             except (OSError,ValueError,TypeError) as error:
                 return f'I did not queue a narration job: {error}.'
-            token=self.store.register_work(self.project,self.chat,request,1)
-            self.pool.submit(self.build,token,(script,voice_name,None,(),0))
+            token=self.store.register_work(self.project,self.chat,request,1,media_input=frozen)
+            self.pool.submit(self.build,token)
             return f'Job #{token} will narrate the local script. Nothing will be uploaded.'
         match=REQUEST.fullmatch(request.strip())
         if not match:
@@ -83,13 +105,32 @@ class MediaWorker:
         try:
             plan=audiovisual_plan(self.root,match[1])
             media_tool(self.ffmpeg,'ffmpeg');media_tool(self.ffprobe,'ffprobe')
+            frozen=freeze_plan(self.root,plan)
         except (OSError,ValueError,TypeError) as error:
             return f'I did not queue a production job: {error}.'
-        token=self.store.register_work(self.project,self.chat,request,2,bundle_parent=bundle_parent)
-        self.pool.submit(self.build,token,plan)
+        token=self.store.register_work(self.project,self.chat,request,2,bundle_parent=bundle_parent,
+                                       media_input=frozen)
+        self.pool.submit(self.build,token)
         return Submitted(f'Job #{token} will build the local narration and video. Nothing will be uploaded.',token)
 
-    def build(self,token,plan):
+    def can_continue(self,token):
+        media=self.store.media_order(self.project,self.chat,token)
+        return bool(media and media['state']=='interrupted')
+
+    def continue_job(self,token):
+        if not self.can_continue(token) or not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
+            return False
+        self.pool.submit(self.build,token)
+        return True
+
+    def start_existing_queued(self,token):
+        record=self.store.media_order(self.project,self.chat,token)
+        if not record or record['state']!='queued':
+            return False
+        self.pool.submit(self.build,token)
+        return True
+
+    def build(self,token):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -100,19 +141,33 @@ class MediaWorker:
                     return
         renewal=Thread(target=renew,daemon=True)
         renewal.start()
-        script,voice_name,video_name,scenes,duration=plan
         saved=0
         try:
-            speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg)
-            saved=1
+            record=self.store.media_order(self.project,self.chat,token)
+            if record is None:
+                raise ValueError('No durable media plan exists for this job')
+            saved=record['saved']
+            script,voice_name,video_name,scenes,duration=restore_plan(self.root,record['plan'])
+            if record['voice_sha256'] is not None:
+                voice=local_file(self.root,voice_name,{'.wav'})
+                if voice!=(self.root/voice_name) or digest(voice)!=record['voice_sha256']:
+                    raise ValueError('The saved narration no longer matches its checkpoint; no files were replaced')
+                speech={'actual_seconds':record['voice_seconds']}
+                self.store.progress(token,'running','running','Reopened and verified the saved narration checkpoint.',
+                                    saved,lease=lease)
+            else:
+                speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg)
+                saved=1
+                voice=local_file(self.root,voice_name,{'.wav'})
+                self.store.progress(token,'running','running',
+                                    f'Verified local narration of {speech["actual_seconds"]:.3f} seconds.',
+                                    saved,lease=lease,narration_checkpoint=(digest(voice),speech['actual_seconds']))
             if video_name is None:
                 message=(f'Local narration saved as {voice_name} and checked: '
                          f'{speech["actual_seconds"]:.3f} seconds. Nothing was uploaded.')
                 self.store.progress(token,'running','waiting_verification',message,saved,lease=lease)
                 self.store.progress(token,'waiting_verification','complete',message,saved)
                 return
-            self.store.progress(token,'running','running',
-                                f'Verified local narration of {speech["actual_seconds"]:.3f} seconds.',saved,lease=lease)
             if speech['actual_seconds']>duration+0.001:
                 raise ValueError('Storyboard ends before narration; the verified WAV was kept and video was not cut short')
             if not self.store.heartbeat(token,lease):

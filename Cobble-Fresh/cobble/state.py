@@ -63,6 +63,9 @@ class State:
                 );
                 CREATE TABLE IF NOT EXISTS formula_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), input_bytes BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS media_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id), plan BLOB NOT NULL,
+                    voice_sha256 TEXT, voice_seconds REAL);
                 CREATE TABLE IF NOT EXISTS bundle_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), manifest BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS bundle_plan_revisions (
@@ -308,7 +311,7 @@ class State:
             ).fetchall())
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -317,6 +320,8 @@ class State:
         if formula_input is not None and (document_name is not None or
                                           type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
             raise ValueError('Invalid durable formula input')
+        if media_input is not None and (type(media_input) is not bytes or not 0<len(media_input)<=2097152):
+            raise ValueError('Invalid durable media plan')
         if bundle_manifest is not None and (type(bundle_manifest) is not bytes or
                                             not 0<len(bundle_manifest)<=65536):
             raise ValueError('Invalid durable bundle plan')
@@ -336,6 +341,8 @@ class State:
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
                 (project, chat, original, planned)
             ).lastrowid
+            if media_input is not None:
+                db.execute('INSERT INTO media_work(work_id,plan) VALUES(?,?)',(token,media_input))
             if installer_path is not None:
                 db.execute('INSERT INTO work_installers(work_id,relative_path) VALUES(?,?)',(token,installer_path))
             if document_name is not None:
@@ -351,6 +358,12 @@ class State:
                 ((token, index, value) for index, value in enumerate(amendments, 1))
             )
             return token
+
+    def media_order(self,project,chat,token):
+        with self.db() as db:
+            return db.execute('SELECT w.state,w.saved,m.plan,m.voice_sha256,m.voice_seconds '
+                              'FROM work w JOIN media_work m ON w.id=m.work_id '
+                              'WHERE w.id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
 
     def bundle_order(self,project,chat,token):
         with self.db() as db:
@@ -583,7 +596,7 @@ class State:
             )
             return result.rowcount == 1
 
-    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time, installer_receipt=None, memory_use=None):
+    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time, installer_receipt=None, memory_use=None, narration_checkpoint=None):
         permitted = {
             'queued': {'running', 'cancelled'},
             'running': {'running', 'waiting_verification', 'failed', 'cancelled'},
@@ -618,6 +631,15 @@ class State:
                                       (digest,size,token))
                 if registered.rowcount!=1:
                     raise RuntimeError('No installer was registered for this job')
+            if narration_checkpoint is not None:
+                digest,seconds=narration_checkpoint
+                if (new!='running' or saved!=1 or not re.fullmatch(r'[0-9a-f]{64}',digest)
+                        or not 0<float(seconds)<100000000):
+                    raise ValueError('Invalid narration evidence')
+                checkpoint=db.execute('UPDATE media_work SET voice_sha256=?,voice_seconds=? WHERE work_id=? '
+                                      'AND voice_sha256 IS NULL',(digest,seconds,token))
+                if checkpoint.rowcount!=1:
+                    raise RuntimeError('Narration checkpoint was not available for this job')
             if memory_use is not None:
                 memory,artifact,digest=memory_use
                 if (new!='complete' or type(memory) is not int or
