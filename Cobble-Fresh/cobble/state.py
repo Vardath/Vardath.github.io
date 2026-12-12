@@ -93,6 +93,12 @@ class State:
                     work_id INTEGER NOT NULL REFERENCES bundle_work(work_id),
                     task TEXT NOT NULL, child INTEGER NOT NULL UNIQUE REFERENCES work(id),
                     PRIMARY KEY(work_id,task));
+                CREATE TABLE IF NOT EXISTS bundle_superseded_children (
+                    work_id INTEGER NOT NULL REFERENCES bundle_work(work_id),
+                    task TEXT NOT NULL, child INTEGER NOT NULL UNIQUE REFERENCES work(id),
+                    PRIMARY KEY(work_id,task,child));
+                CREATE TABLE IF NOT EXISTS work_publications (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id));
                 CREATE TABLE IF NOT EXISTS bundle_checked_outputs (
                     work_id INTEGER NOT NULL REFERENCES bundle_work(work_id),
                     task TEXT NOT NULL, file_hashes TEXT NOT NULL, PRIMARY KEY(work_id,task));
@@ -499,20 +505,41 @@ class State:
                 'AND w.saved=0',(token,project,chat)).fetchone()
             if current is None:
                 return False
-            assigned={row['task'] for row in db.execute('SELECT task FROM bundle_children WHERE work_id=?',(token,))}
-            review(current['manifest'],assigned)
+            assigned={row['task']:row for row in db.execute(
+                'SELECT c.task,c.child,w.state,w.saved,p.work_id IS NOT NULL AS published, '
+                'o.work_id IS NOT NULL AS checked FROM bundle_children c JOIN work w ON w.id=c.child '
+                'LEFT JOIN work_publications p ON p.work_id=c.child '
+                'LEFT JOIN bundle_checked_outputs o ON o.work_id=c.work_id AND o.task=c.task '
+                'WHERE c.work_id=?',(token,))}
+            retained,replaced=review(current['manifest'],set(assigned))
+            if not set(replaced)<=assigned.keys() or set(retained)&set(replaced):
+                raise ValueError('Invalid revision scope')
+            for task in sorted(replaced):
+                child=assigned[task]
+                if (child['state'] not in ('running','queued') or child['saved'] or child['published'] or child['checked']):
+                    raise ValueError(f'Task {task} has published or finished work, or is interrupted; it was kept')
+            for task in sorted(replaced):
+                child=assigned[task]['child']
+                detail='Owner revised this task before publication. Obsolete output is not allowed to publish.'
+                db.execute('UPDATE work SET state=?,detail=? WHERE id=?',('cancelled',detail,child))
+                db.execute('DELETE FROM work_leases WHERE work_id=?',(child,))
+                db.execute('DELETE FROM bundle_children WHERE work_id=? AND task=?',(token,task))
+                db.execute('INSERT INTO bundle_superseded_children VALUES (?,?,?)',(token,task,child))
+                db.execute('INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail) '
+                           'VALUES(?,?,?,?,?,?,?)',(project,chat,'work_progress',child,assigned[task]['state'],'cancelled',detail))
             db.execute('INSERT INTO bundle_plan_revisions SELECT ?,COALESCE(MAX(sequence),0)+1,? '
                        'FROM bundle_plan_revisions WHERE work_id=?',(token,new_manifest,token))
             db.execute('INSERT INTO amendments SELECT ?,COALESCE(MAX(sequence),0)+1,? '
                        'FROM amendments WHERE work_id=?',(token,directive,token))
             old=db.execute('SELECT input_hashes FROM bundle_frozen_inputs WHERE work_id=?',(token,)).fetchone()
             if old is not None:
-                retained={key:value for key,value in json.loads(old['input_hashes']).items() if key in assigned}
+                preserved={key:value for key,value in json.loads(old['input_hashes']).items() if key in retained}
                 db.execute('UPDATE bundle_frozen_inputs SET input_hashes=? WHERE work_id=?',
-                           (json.dumps(retained,sort_keys=True),token))
+                           (json.dumps(preserved,sort_keys=True),token))
             db.execute('DELETE FROM work_leases WHERE work_id=?',(token,))
-            db.execute("UPDATE work SET state='queued',detail='Owner approved a revised plan for unstarted stages' "
-                       'WHERE id=?',(token,))
+            detail=('Owner revised the plan; outdated unpublished work was stopped' if replaced else
+                    'Owner approved a revised plan for unstarted stages')
+            db.execute("UPDATE work SET state='queued',detail=? WHERE id=?",(detail,token))
             return True
 
     def commit_bundle(self,token,lease,detail,publish):
@@ -718,6 +745,7 @@ class State:
             if current is None:
                 return False
             write()
+            db.execute('INSERT OR IGNORE INTO work_publications VALUES (?)',(token,))
             return True
 
     def resolve_interruption(self, project, chat, token, *, proceed):

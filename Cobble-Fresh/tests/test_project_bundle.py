@@ -154,12 +154,13 @@ class ProjectBundle(unittest.TestCase):
             frozen=Event()
             release=Event()
             class HeldReport(WebReportWorker):
-                def build(self,token,source,target):
-                    if source.name=='first.csv':
+                def build(self,token):
+                    order=self.store.report_order(self.project,self.chat,token)
+                    if order and order['source_name']=='first.csv':
                         frozen.set()
                         if not release.wait(8):
                             raise RuntimeError('Test did not release first real worker')
-                    super().build(token,source,target)
+                    super().build(token)
             for name,value in [('first',23),('old',33),('new',43)]:
                 (root/(name+'.csv')).write_text(f'name,value\n{name},{value}\n')
             start=manifest(task('first','report','first.csv'),task('second','report','old.csv',['first']))

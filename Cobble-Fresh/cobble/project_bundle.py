@@ -20,7 +20,7 @@ from .work_receipt import Submitted
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:build|make|create|package) (?:a )?(?:local )?project bundle from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
-AMEND=re.compile(r"""(?i)(?:use|switch to) (?:the )?(?:revised )?(?:project plan|manifest) ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["']?[.!]?""")
+AMEND=re.compile(r"""(?i)(?:use|switch to) (?:the )?(?:revised )?(?:project plan|manifest) ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["']?( and replace unpublished work)?[.!]?""")
 FILE_STEM=re.compile(r'[a-z][a-z0-9_-]{0,39}')
 INPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}')
 KINDS={'formula':'.json','video':'.json','report':'.csv','card':'.json','vision':'.json'}
@@ -216,19 +216,34 @@ class ProjectBundle:
             name,new_tasks=parse_manifest(raw)
             if any(self.workers[kind] is None for kind,_,_ in new_tasks.values()):
                 raise ValueError('A newly requested worker is not configured')
+            allow_replace=bool(match[2])
             def review(previous,assigned):
                 old_name,old_tasks=parse_manifest(previous)
                 if old_name!=name:
                     raise ValueError('The output bundle cannot change while this project is in progress')
-                for job in sorted(assigned):
-                    if old_tasks.get(job)!=new_tasks.get(job):
+                if (self.root/name).exists() or (self.root/name).is_symlink():
+                    raise ValueError('The package already exists and was not changed')
+                unchanged={job for job,item in old_tasks.items() if new_tasks.get(job)==item}
+                replaced=assigned-unchanged
+                for job in sorted(replaced):
+                    if not allow_replace:
                         raise ValueError(f'Task {job} already started and cannot be rewritten')
+                    old=old_tasks[job]
+                    if old[0]!='report' or (job in new_tasks and new_tasks[job][0]!='report'):
+                        raise ValueError(f'Task {job} already started; only unpublished local report jobs can be replaced')
+                    target=self.root/(Path(old[1]).stem+'-report.html')
+                    if target.exists() or target.is_symlink():
+                        raise ValueError(f'Task {job} already published a report, which was kept')
+                return unchanged,replaced
             changed=self.store.amend_bundle(self.project,self.chat,token,raw,directive,review)
         except (OSError,ValueError,UnicodeError) as error:
             return f'I did not amend job #{token}: {error}.'
         if not changed:
             return f'Job #{token} cannot be amended at its current stage. Nothing changed.'
         self.pool.submit(self._build,token,raw,name,new_tasks,True)
+        if match[2]:
+            return (f'Amended job #{token}. Any changed, unpublished report stage was stopped. '
+                    'The original plan and existing verified work were kept.')
         return f'Amended the unstarted stages of job #{token}. Its original plan and existing work were kept.'
 
     def _build(self,parent,raw,bundle,tasks,amended=False,commission=None):
