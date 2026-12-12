@@ -4,9 +4,10 @@ from hashlib import file_digest, sha256
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from threading import Event, Thread
 
 from .go_build import binary_kind, RESERVED
@@ -19,6 +20,8 @@ NAME=re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,94}\Z')
 REQUEST=re.compile(r'''(?i)(?:(?:please|can you|could you) )?(?:build|compile) (?:this |the |my )?'''
                    r'''(?:local )?(c\+\+|c) (?:project|application|program|executable) (?:as|into) '''
                    r'''["']?([a-z][a-z0-9_-]{0,38})(\.exe)?["']?[.!?]?''')
+VERIFY=re.compile(r'''(?i)(?:please )?(?:verify|test) native job #?([1-9][0-9]{0,14}) '''
+                  +r'''(?:returns|expecting) "([^"]{1,120})"[.!?]?''')
 MAX_SOURCE=12*1024*1024
 MAX_FILES=256
 
@@ -108,6 +111,18 @@ class NativeSourceWorker:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-native-source')
 
     def enqueue(self,request,*,original_request=None):
+        requested=VERIFY.fullmatch(request.strip())
+        if requested:
+            token=int(requested[1])
+            expected=requested[2]
+            if not expected.isprintable():
+                return 'Use a single printable expected output line. No program was run.'
+            artifact=self.store.claim_native_test(self.project,self.chat,token)
+            if artifact is None:
+                return f'No saved native executable from job #{token} is awaiting a runtime check in this conversation.'
+            lease,record=artifact
+            self.pool.submit(self.verify,token,lease,record,expected)
+            return Submitted(f'Checking the saved executable for job #{token} without arguments, as requested.',token)
         match=REQUEST.fullmatch(request.strip())
         if match is None:
             return None
@@ -174,7 +189,7 @@ class NativeSourceWorker:
                 saved=1
             self.store.progress(token,'running','waiting_verification',
                                 f'Saved {name} ({actual}, SHA-256 {identity}). Format checked; program logic was not run or certified.',
-                                saved,lease=lease)
+                                saved,lease=lease,native_receipt=(name,identity,actual))
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
             try:
                 self.store.progress(token,'running','failed',str(error)[:400],saved,lease=lease)
@@ -183,6 +198,54 @@ class NativeSourceWorker:
         finally:
             ended.set()
             timer.join(1)
+
+    def verify(self,token,lease,record,expected):
+        source=self.root/record['relative_path']
+        try:
+            allowed='Windows x64 PE' if sys.platform=='win32' else 'Linux ELF'
+            if record['format']!=allowed:
+                raise ValueError('This runtime check needs a matching native operating system')
+            if not source.is_file() or source.is_symlink() or source.resolve()!=source:
+                raise ValueError('The logged executable is missing or no longer a regular workspace file')
+            with TemporaryDirectory(prefix='cobble-native-check-') as folder:
+                cwd=Path(folder).resolve()
+                binary=cwd/source.name
+                with source.open('rb') as src,binary.open('xb') as out:
+                    shutil.copyfileobj(src,out,length=1024*1024)
+                binary.chmod(0o700)
+                with binary.open('rb') as src:
+                    if file_digest(src,'sha256').hexdigest()!=record['sha256']:
+                        raise ValueError('The saved executable changed. No program was run')
+                if not self.store.heartbeat(token,lease):
+                    return
+                env={key:value for key,value in os.environ.items()
+                     if key.upper() in {'SYSTEMROOT','SYSTEMDRIVE','WINDIR','PATH','LANG','LC_ALL'}}
+                env.update(TEMP=str(cwd),TMP=str(cwd),TMPDIR=str(cwd))
+                with TemporaryFile(dir=cwd) as output,TemporaryFile(dir=cwd) as errors:
+                    # This is a disposable working folder, not a security sandbox.
+                    # Only run a binary the owner trusts and explicitly asks to check.
+                    result=subprocess.run([binary],cwd=cwd,env=env,stdin=subprocess.DEVNULL,
+                                          stdout=output,stderr=errors,timeout=8)
+                    output.seek(0)
+                    errors.seek(0)
+                    reply=output.read(512)
+                    matched=(result.returncode==0 and not errors.read(1) and
+                             reply in (expected.encode(),expected.encode()+b'\n',expected.encode()+b'\r\n'))
+                    if not matched:
+                        raise ValueError(f'The native check did not match: exit {result.returncode}, output or stderr differed')
+            if source.is_symlink() or source.resolve()!=source:
+                raise ValueError('The original executable moved before the check could be recorded')
+            with source.open('rb') as handle:
+                if file_digest(handle,'sha256').hexdigest()!=record['sha256']:
+                    raise ValueError('The original executable changed while the check was running')
+            self.store.progress(token,'running','complete',
+                f'{source.name} passed the requested native stdout check and exited successfully. SHA-256 {record["sha256"]}.',
+                1,lease=lease,native_verification=record['sha256'])
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
+            try:
+                self.store.progress(token,'running','waiting_verification',str(error)[:400],1,lease=lease)
+            except RuntimeError:
+                pass
 
     def close(self):
         self.pool.shutdown(wait=True)

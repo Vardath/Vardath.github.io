@@ -45,6 +45,9 @@ class State:
                 CREATE TABLE IF NOT EXISTS work_installers (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id),
                     relative_path TEXT NOT NULL, sha256 TEXT, size_bytes INTEGER);
+                CREATE TABLE IF NOT EXISTS native_outputs (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    relative_path TEXT NOT NULL, sha256 TEXT NOT NULL, format TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS amendments (
                     work_id INTEGER NOT NULL REFERENCES work(id), sequence INTEGER NOT NULL,
                     body TEXT NOT NULL, PRIMARY KEY(work_id, sequence)
@@ -335,6 +338,23 @@ class State:
                 'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=?'
                 + clause + ' ORDER BY '+priority+'id DESC LIMIT 1', args
             ).fetchone()
+
+    def claim_native_test(self, project, chat, token):
+        """A same-job runtime check may only use recorded source-compiler output."""
+        now=time.time()
+        lease=uuid4().hex
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            output=db.execute(
+                'SELECT a.relative_path,a.sha256,a.format FROM native_outputs a JOIN work w ON w.id=a.work_id '
+                "WHERE w.project=? AND w.chat=? AND w.id=? AND w.saved=1 AND w.state IN ('waiting_verification','interrupted') "
+                'AND NOT EXISTS(SELECT 1 FROM work_leases l WHERE l.work_id=w.id)',(project,chat,token)).fetchone()
+            if output is None:
+                return None
+            db.execute("UPDATE work SET state='running',detail=? WHERE id=?",
+                       ('Running the explicitly requested check of the saved executable.',token))
+            db.execute('INSERT INTO work_leases VALUES(?,?,?)',(token,lease,now+120))
+            return lease,dict(output)
 
     def installer_for(self, project, chat, token):
         with self.db() as db:
@@ -803,13 +823,14 @@ class State:
             )
             return result.rowcount == 1
 
-    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time, installer_receipt=None, memory_use=None, narration_checkpoint=None):
+    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time, installer_receipt=None, memory_use=None, narration_checkpoint=None, native_receipt=None, native_verification=None):
         permitted = {
             'queued': {'running', 'cancelled'},
             'running': {'running', 'waiting_verification', 'failed', 'cancelled'},
             'waiting_verification': {'complete', 'failed', 'cancelled'},
         }
-        if new not in permitted.get(expected, set()):
+        native_finish=(native_verification is not None and expected=='running' and new=='complete' and saved==1 and lease is not None)
+        if new not in permitted.get(expected, set()) and not native_finish:
             raise ValueError('Disallowed work state change')
         if new in {'complete', 'waiting_verification'}:
             extra = ' AND ?=planned'
@@ -829,6 +850,17 @@ class State:
             )
             if result.rowcount != 1:
                 raise RuntimeError('Stale status or insufficient work evidence')
+            if native_receipt is not None:
+                filename,identity,kind=native_receipt
+                if (new!='waiting_verification' or saved!=1 or
+                        not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,38}(?:\.exe)?',filename) or
+                        not re.fullmatch(r'[0-9a-f]{64}',identity) or kind not in ('Linux ELF','Windows x64 PE')):
+                    raise ValueError('Invalid executable evidence')
+                db.execute('INSERT INTO native_outputs VALUES(?,?,?,?)',(token,filename,identity,kind))
+            if native_finish:
+                digest=db.execute('SELECT sha256 FROM native_outputs WHERE work_id=?',(token,)).fetchone()
+                if digest is None or digest['sha256']!=native_verification:
+                    raise RuntimeError('The verified executable does not match the saved job artifact')
             if installer_receipt is not None:
                 digest,size=installer_receipt
                 if (new!='complete' or not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}',digest)

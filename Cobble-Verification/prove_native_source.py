@@ -59,10 +59,30 @@ with TemporaryDirectory(prefix='cobble-native-source-') as raw:
                                        (f'Build this C project as broken{suffix}.','failed',0)],rows
     assert all('program logic was not run or certified' in row[3] for row in rows[:2])
     assert 'Native compilation failed' in rows[2][3],rows
+    assert 'No saved native executable' in ask(cpp,'Verify native job #1 returns "42".')
+    assert 'Checking the saved executable' in ask(c,'Verify native job #1 returns "41".')
+    with closing(sqlite3.connect(state)) as db:
+        mismatch=db.execute('SELECT state,detail FROM work WHERE id=1').fetchone()
+    assert mismatch[0]=='waiting_verification' and 'did not match' in mismatch[1],mismatch
+    assert 'Checking the saved executable' in ask(c,'Verify native job #1 returns "42".')
+    cpp_target=cpp/('native_cpp'+suffix)
+    untouched=cpp_target.read_bytes()
+    cpp_target.write_bytes(untouched+b'tampered')
+    assert 'Checking the saved executable' in ask(cpp,'Verify native job #2 returns "81".')
+    with closing(sqlite3.connect(state)) as db:
+        changed=db.execute('SELECT state,detail FROM work WHERE id=2').fetchone()
+    assert changed[0]=='waiting_verification' and 'No program was run' in changed[1],changed
+    cpp_target.write_bytes(untouched)
+    assert 'Checking the saved executable' in ask(cpp,'Verify native job #2 returns "81".')
+    with closing(sqlite3.connect(state)) as db:
+        completed=db.execute('SELECT id,original,state FROM work ORDER BY id').fetchall()
+    assert completed[:2]==[(1,c_request,'complete'),(2,cpp_request,'complete')],completed
+    assert len(completed)==3,completed
     data={'platform':sys.platform,'c_multiple_translation_units_reopened':True,
           'cpp_executable_reopened':True,'original_requests_preserved':True,
           'app_never_claimed_to_run_owner_code':True,'broken_source_did_not_publish':True,
-          'existing_output_not_overwritten':True,'windows_native_exe_verified':windows,
+          'existing_output_not_overwritten':True,'actual_owner_requested_runtimes_verified':True,
+          'wrong_output_and_modified_artifact_never_marked_complete':True,'windows_native_exe_verified':windows,
           'app_archive_sha256':sha256(archive.read_bytes()).hexdigest(),'c_sha256':first,'cpp_sha256':second}
     receipt.write_text(json.dumps(data,indent=2),encoding='utf-8')
     print(json.dumps(data))

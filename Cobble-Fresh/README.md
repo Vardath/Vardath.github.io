@@ -50,7 +50,11 @@ The Windows build uses the installed Zig compiler. It compiles top-level source 
 local headers (including a flat `include` folder), without running a Makefile, installing
 dependencies, overwriting an existing program or launching compiled project code.
 The result is checked for the executable format and remains pending runtime verification.
-Complex project-specific build systems are not inferred by this route.
+Complex project-specific build systems are not inferred by this route. To run one checked
+test with no arguments, explicitly ask **Verify native job #1 returns "42".** Only use this
+with code you trust. Cobble runs a separate byte-verified copy in a temporary folder, not a
+security sandbox, and checks exact output, empty errors and a successful exit. A mismatch
+or changed binary does not mark the job complete.
 
 ## Start independent deliverables from one brief
 
