@@ -48,3 +48,20 @@ workspace. For example, say `Build a local web report from sales.csv in D:\Quart
 `Check the progress in folder "D:\Quarterly Reports"`. Cobble keeps each folder's work and conversation
 records separate, and the filename is resolved inside the named project. An omitted folder keeps the
 current project. A missing folder, drive root, or network path does not start a job.
+
+### Optional Gmail subject-line access
+
+On Windows, Project Settings can connect Gmail for unread inbox subjects. Choose a
+[Google Desktop OAuth client JSON](https://developers.google.com/identity/protocols/oauth2/native-app)
+from a project that has enabled the Gmail API and configured the consent screen.
+Authorize in your browser. For an app in Google testing mode, the account must be
+an allowed test user. Cobble requests the restricted
+[Gmail metadata scope](https://developers.google.com/workspace/gmail/api/auth/scopes),
+which may require Google review before external distribution.
+
+Ask **Show unread Gmail subjects** to display up to five subject lines in this
+project's local chat. This feature does not fetch bodies or attachments, send
+mail, or change read status. The protected local sign-in can be removed in
+Project Settings. Provider grants can separately be revoked in the Google
+Account. The bundled verification uses a synthetic Google response and is not
+a live-account authorization or Google verification.

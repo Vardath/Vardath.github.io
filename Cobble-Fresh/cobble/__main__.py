@@ -321,6 +321,79 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
                     background(lambda:flow.begin(client.strip()),show)
                 settings.add_command(label='Connect GitHub for public reads…',command=connect_github_device)
 
+                active_mail=[None]
+                def connect_gmail():
+                    from tkinter import filedialog,messagebox
+                    from threading import Event, Thread
+                    from .gmail_metadata import authorize_desktop,client_values
+                    import webbrowser
+                    if active_mail[0] is not None:
+                        messagebox.showinfo('Gmail setup running','Close or finish the existing Gmail setup first.',parent=root)
+                        return
+                    file=filedialog.askopenfilename(parent=root,title='Choose Google Desktop OAuth client configuration',
+                                                    filetypes=[('Google client JSON','*.json')])
+                    if not file:
+                        return
+                    try:
+                        client=client_values(file)
+                    except (OSError,ValueError) as error:
+                        messagebox.showerror('Google client not accepted',str(error),parent=root)
+                        return
+                    if not messagebox.askyesno('Start Gmail metadata connection?',
+                        'Google will ask for Gmail metadata access. This project can show up to five unread subject lines '
+                        'in local chat when you ask. Cobble will not read bodies, send mail, or mark messages read.',parent=root):
+                        return
+                    from queue import Empty,SimpleQueue
+                    result=SimpleQueue()
+                    stop=Event();active_mail[0]=stop
+                    window=tk.Toplevel(root)
+                    window.title('Waiting for Google')
+                    tk.Label(window,text='Authorize in your browser, then return to Cobble.').pack(padx=14,pady=12)
+                    def abort():
+                        stop.set();active_mail[0]=None
+                        window.destroy()
+                    window.protocol('WM_DELETE_WINDOW',abort)
+                    tk.Button(window,text='Cancel',command=abort).pack(pady=(0,12))
+                    def run():
+                        try:
+                            result.put((True,authorize_desktop(client,webbrowser.open,stop)))
+                        except (OSError,ValueError,RuntimeError,TypeError):
+                            result.put((False,None))
+                    def poll():
+                        if stop.is_set() or not window.winfo_exists():
+                            return
+                        try:
+                            ok,item=result.get_nowait()
+                        except Empty:
+                            root.after(150,poll);return
+                        window.destroy();active_mail[0]=None
+                        if ok:
+                            try:
+                                name=controller.accounts.gmail.save(item)
+                            except (OSError,ValueError):
+                                messagebox.showerror('Gmail was not saved','Windows could not protect the Gmail credential.',parent=root)
+                            else:
+                                messagebox.showinfo('Gmail metadata connected',f'{name} is connected for this project. Try “Show unread Gmail subjects”.',parent=root)
+                        else:
+                            messagebox.showerror('Gmail was not connected',
+                                'Check the Google consent screen, test-user access, and Gmail API settings. No local grant was changed.',parent=root)
+                    Thread(target=run,name='cobble-gmail-consent',daemon=True).start()
+                    root.after(150,poll)
+                def disconnect_gmail():
+                    from tkinter import messagebox
+                    if messagebox.askyesno('Remove this local Gmail connection?',
+                        'Remove the saved credential from this project? You can also revoke the grant from your Google Account.',parent=root):
+                        if active_mail[0] is not None:
+                            messagebox.showinfo('Gmail setup running','Cancel the open Gmail setup window first.',parent=root)
+                            return
+                        try:
+                            controller.accounts.gmail.revoke()
+                        except (OSError,ValueError):
+                            messagebox.showerror('Gmail was not disconnected','The saved credential could not be removed.',parent=root)
+                settings.add_command(label='Connect Gmail for unread subjects…',command=connect_gmail)
+                settings.add_command(label='Remove local Gmail connection…',command=disconnect_gmail)
+
+
             settings.add_command(label='Revoke GitHub read permission…',command=revoke_repo)
         menu.add_cascade(label='Project Settings',menu=settings)
         if sys.platform=='win32' and resource_job is not None:

@@ -200,6 +200,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app could not recover a checkpointed project after termination' }
           & $runtime -I (Join-Path $checks 'prove_account_restart.py') $app (Join-Path $PWD 'out\installed-account-restart.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not retain and revoke its protected account across restarts' }
+          & $runtime -I (Join-Path $checks 'prove_gmail_metadata.py') $app (Join-Path $PWD 'out\installed-gmail-metadata.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not retain and revoke scoped Gmail metadata credentials across restarts' }
           & $runtime -I (Join-Path $checks 'prove_named_projects.py') $app (Join-Path $PWD 'out\installed-named-projects.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not work across named projects in the same process' }
           & $runtime -I (Join-Path $checks 'prove_named_restart.py') $app (Join-Path $PWD 'out\installed-named-restart.json')
@@ -249,6 +251,7 @@ jobs:
             Cobble-Fresh/out/installed-memory-use.json
             Cobble-Fresh/out/installed-project-restart.json
             Cobble-Fresh/out/installed-account-restart.json
+            Cobble-Fresh/out/installed-gmail-metadata.json
             Cobble-Fresh/out/installed-named-projects.json
             Cobble-Fresh/out/installed-named-restart.json
             Cobble-Fresh/out/installed-named-gui.json

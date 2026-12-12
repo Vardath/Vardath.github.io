@@ -109,10 +109,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
           python Cobble-Verification/prove_account_restart.py Cobble.pyz native-account-restart.json
           if ($LASTEXITCODE -ne 0) { throw 'The synthetic, native protected account did not pass the restart check' }
+          python Cobble-Verification/prove_gmail_metadata.py Cobble.pyz native-gmail-metadata.json
+          if ($LASTEXITCODE -ne 0) { throw 'Gmail metadata scope or protected restart failed with the synthetic provider' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Account-Restart-Receipt
-          path: native-account-restart.json
+          path: |
+            native-account-restart.json
+            native-gmail-metadata.json
           if-no-files-found: error
   named-projects:
     runs-on: windows-2022

@@ -257,7 +257,7 @@ class Reception:
                     try:
                         response=result.result()
                     except Exception:
-                        response='The approved GitHub metadata read did not complete. No changes were made.'
+                        response='The approved account metadata read did not complete. No changes were made.'
                     try:
                         self.store.finish_chat(token,response)
                     except Exception as error:

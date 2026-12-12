@@ -1,18 +1,22 @@
-"""Explicit owner UI grants for a single GitHub metadata-read operation."""
+"""Explicit owner UI grants for scoped account metadata."""
 from concurrent.futures import ThreadPoolExecutor
 import re
 
 from .account_vault import Vault
+from .gmail_metadata import GmailMetadata
 from .github_reader import CredentialUnavailable, GitHubReadError, GitHubReader, REPO
 
 READ=re.compile(r'(?i)(?:please )?(?:inspect|look up|show me metadata for) (?:the )?github (?:repository|repo) ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[.!]?')
 
+MAIL_READ=re.compile(r'(?i)(?:please )?(?:show|list) (?:me )?(?:my )?unread Gmail (?:inbox )?subjects[.!?]?')
+
 
 class Accounts:
-    def __init__(self, store, project, vault=None, transport=None):
+    def __init__(self, store, project, vault=None, transport=None, gmail_transport=None):
         self.store,self.project=store,project
         self.vault=vault or Vault(store.filename.parent)
         self.transport=transport
+        self.gmail=GmailMetadata(project,self.vault,gmail_transport)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-account')
         with store.db() as db:
             db.execute('CREATE TABLE IF NOT EXISTS account_read_grants ('
@@ -45,6 +49,8 @@ class Accounts:
             db.execute('DELETE FROM account_read_grants WHERE project=? AND repo=?',(self.project,repo))
 
     def request(self, text):
+        if MAIL_READ.fullmatch(text.strip()):
+            return self.pool.submit(self.gmail.unread_subjects)
         match=READ.fullmatch(text.strip().rstrip('.!?'))
         if not match:
             return None
