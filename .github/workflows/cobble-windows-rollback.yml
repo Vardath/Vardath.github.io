@@ -8,6 +8,9 @@ on:
       - 'Cobble-Fresh/cobble/__main__.py'
       - 'Cobble-Verification/prove_rollback.py'
       - 'Cobble-Verification/prove_trial_command.py'
+      - 'Cobble-Verification/prove_self_repair.py'
+      - 'Cobble-Fresh/cobble/self_repair_work.py'
+      - 'Cobble-Fresh/cobble/theme_repair.py'
       - '.github/workflows/cobble-windows-rollback.yml'
 permissions:
   contents: read
@@ -32,10 +35,16 @@ jobs:
         run: |
           python Cobble-Verification/prove_trial_command.py Cobble.pyz native-portable-trial.json
           if ($LASTEXITCODE -ne 0) { throw 'Packaged trial command failed' }
+      - name: Ask Cobble to prepare a contrast repair and verify all three actual Tk borders
+        shell: pwsh
+        run: |
+          python Cobble-Verification/prove_self_repair.py Cobble.pyz native-self-repair.json
+          if ($LASTEXITCODE -ne 0) { throw 'The controlled self-repair did not pass native trial and rollback' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Windows-Rollback-Receipt
           path: |
             native-portable-rollback.json
             native-portable-trial.json
+            native-self-repair.json
           if-no-files-found: error

@@ -94,4 +94,11 @@ From a packaged Windows installation (PowerShell), set `$digest` to the publishe
 .\python\python.exe -I .\Cobble.pyz --release-trial rollback --trial-folder C:\CobbleTrial --approve-rollback
 ```
 
-Installation verifies a status reply from a separate SQLite file before changing the trial's active version. Open rechecks the active version and uses only the trial's data. Rollback rechecks the previous version and preserves the trial's `user-data` directory. This command does not generate its own source changes or replace the regular Windows installer.
+Installation verifies a status reply from a separate SQLite file before changing the trial's active version. Open rechecks the active version and uses only the trial's data. Rollback rechecks the previous version and preserves the trial's `user-data` directory. This command does not replace the regular Windows installer.
+
+For one controlled self-repair, ask the packaged app **Prepare a separate trial to fix
+Cobble's dark lattice contrast as contrast.zip at version 0.2.0.** Cobble measures the current
+dark palette and, if it fails the check, prepares a separate portable candidate with only the
+startup and restored dark lattice colors changed. The source archive and regular installation
+are not changed. The trial command can then review, approve, open, and roll back that candidate
+separately. This is a bounded repair, not authorization to generate or run arbitrary source changes.

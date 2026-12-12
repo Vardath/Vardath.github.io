@@ -230,6 +230,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not run a requested brief milestone without an owner-authored workflow manifest' }
           & $runtime -I (Join-Path $checks 'prove_brief_dispatch.py') $app $compiler (Join-Path $PWD 'out\installed-brief-dispatch.json')
           if ($LASTEXITCODE -ne 0) { throw 'One owner brief did not produce two verified outputs without dismissing its unfinished requirements' }
+          & $runtime -I (Join-Path $checks 'prove_self_repair.py') $app (Join-Path $PWD 'out\installed-self-repair.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not produce and roll back a checked isolated repair' }
           & $runtime -I (Join-Path $checks 'prove_creative_memory.py') $app (Join-Path $PWD 'out\installed-creative-memory.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not carry scoped memory into its packaged narrated video' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'

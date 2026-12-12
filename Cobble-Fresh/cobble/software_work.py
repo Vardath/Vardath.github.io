@@ -177,13 +177,13 @@ class SoftwareWorker:
 
 
 class WorkHub:
-    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None,source_dispatch=None,commission=None):
+    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None,source_dispatch=None,commission=None,self_repair=None):
         self.docs,self.software,self.formula,self.web,self.media=docs,software,formula,web,media
         self.projects,self.cards,self.go,self.python_package,self.csharp,self.vision=projects,cards,go,python_package,csharp,vision
-        self.source_dispatch,self.commission=source_dispatch,commission
+        self.source_dispatch,self.commission,self.self_repair=source_dispatch,commission,self_repair
 
     def enqueue(self,request):
-        for worker in (self.commission,self.projects,self.formula,self.source_dispatch,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
+        for worker in (self.self_repair,self.commission,self.projects,self.formula,self.source_dispatch,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
             if worker:
                 outcome=worker.enqueue(request)
                 if outcome is not None:
@@ -203,6 +203,6 @@ class WorkHub:
         return any(worker is not None and worker.continue_job(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission))
 
     def close(self):
-        for worker in (self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision):
+        for worker in (self.self_repair,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision):
             if worker:
                 worker.close()
