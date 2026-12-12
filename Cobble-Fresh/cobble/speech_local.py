@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from subprocess import run
+from .media_process import run_media
 from tempfile import TemporaryDirectory
 import wave
 
@@ -38,15 +38,15 @@ try {
 """
 
 
-def windows_speech(script,scope):
+def windows_speech(script,scope,keep_running=None):
     root=os.environ.get('SystemRoot')
     if not root or not Path(root).is_absolute():
         raise ValueError('Windows speech needs the system PowerShell installation')
     exe=Path(root)/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
     if not exe.is_file():
         raise ValueError('Windows system PowerShell is not installed')
-    result=run([exe,'-NoProfile','-NonInteractive','-Command',script],cwd=scope,
-               capture_output=True,text=True,errors='replace',timeout=90)
+    result=run_media([exe,'-NoProfile','-NonInteractive','-Command',script],cwd=scope,
+                     keep_running=keep_running,timeout=90)
     if result.returncode:
         raise RuntimeError('Windows speech did not complete: '+result.stderr.strip()[:260])
     return result.stdout.strip()
@@ -67,7 +67,7 @@ def samples(path):
     return frames
 
 
-def active_audio_seconds(path):
+def active_audio_seconds(path,*,keep_running=None):
     """Estimate audible synthetic speech, excluding quiet 20 ms PCM windows.
 
     This measures signal energy, not words. It is independent of the WAV header
@@ -75,11 +75,14 @@ def active_audio_seconds(path):
     """
     window=SAMPLE_RATE//50
     threshold_squared=180**2  # roughly -45 dBFS RMS for 16-bit PCM
-    audible=seen=0
+    audible=seen=chunks=0
     with wave.open(str(path),'rb') as source:
         if (source.getnchannels(),source.getsampwidth(),source.getframerate())!=(1,2,SAMPLE_RATE):
             raise ValueError('Unexpected narration WAV profile')
         while block:=source.readframes(window*128):
+            if chunks%32==0 and keep_running is not None and not keep_running():
+                raise RuntimeError('This media job no longer owns the worker lease')
+            chunks+=1
             values=array('h')
             values.frombytes(block)
             if sys.byteorder!='little':
@@ -111,7 +114,7 @@ def make_sections(file):
     return sections,sha256(raw).hexdigest()
 
 
-def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recover_existing=False,publish=None):
+def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recover_existing=False,publish=None,keep_running=None):
     root=Path(workspace).resolve(strict=True)
     sapi=sys.platform=='win32' and voice is None
     if not sapi:
@@ -127,7 +130,7 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recov
     source=local_file(root,script,{'.txt','.md'})
     sections,script_hash=make_sections(source)
     if sapi:
-        voice=windows_speech(SAPI_NAME,root)
+        voice=windows_speech(SAPI_NAME,root,keep_running)
         if not voice:
             raise RuntimeError('No Windows system voice is installed')
     backend='sapi' if sapi else 'flite'
@@ -139,6 +142,8 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recov
     reused=0
     emit_every=max(1,len(sections)//20)
     for segment_number,text in enumerate(sections,1):
+        if keep_running is not None and not keep_running():
+            raise RuntimeError('This media job no longer owns the worker lease')
         key=sha256(f'{backend}:v1:{voice}:{SAMPLE_RATE}:{text}'.encode()).hexdigest()
         segment=cache/(key+'.wav')
         receipt=cache/(key+'.json')
@@ -156,12 +161,12 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recov
                 (scope/'script.txt').write_text(text,encoding='utf-8')
                 staging=scope/'segment.wav'
                 if sapi:
-                    windows_speech(SAPI_RENDER,scope)
+                    windows_speech(SAPI_RENDER,scope,keep_running)
                 else:
-                    result=run([tool,'-hide_banner','-loglevel','error','-nostdin','-n','-f','lavfi',
+                    result=run_media([tool,'-hide_banner','-loglevel','error','-nostdin','-n','-f','lavfi',
                                 '-i',f'flite=textfile=script.txt:voice={voice}',
                                 '-ar',str(SAMPLE_RATE),'-ac','1','-c:a','pcm_s16le',staging],
-                               cwd=scope,capture_output=True,text=True)
+                               cwd=scope,keep_running=keep_running)
                     if result.returncode:
                         raise RuntimeError('Local speech synthesis failed: '+result.stderr[:260])
                 frames=samples(staging)
@@ -190,6 +195,8 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recov
             final.setsampwidth(2)
             final.setframerate(SAMPLE_RATE)
             for segment,_ in verified:
+                if keep_running is not None and not keep_running():
+                    raise RuntimeError('This media job no longer owns the worker lease')
                 with wave.open(str(segment),'rb') as part:
                     while block:=part.readframes(32768):
                         final.writeframesraw(block)

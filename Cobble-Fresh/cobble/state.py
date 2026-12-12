@@ -884,6 +884,13 @@ class State:
             )
             return cursor.rowcount == 1
 
+    def media_lease_is_live(self,token,lease,*,clock=time.time):
+        with self.db() as db:
+            return db.execute(
+                "SELECT 1 FROM work w JOIN work_leases l ON w.id=l.work_id "
+                "WHERE w.id=? AND w.state='running' AND l.token=? AND l.expires>?",
+                (token,lease,clock())).fetchone() is not None
+
     def detect_expired(self, project, chat, *, clock=time.time):
         """Put only expired local worker jobs on hold without deleting progress."""
         with self.db() as db:

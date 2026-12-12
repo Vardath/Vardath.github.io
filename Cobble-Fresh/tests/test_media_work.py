@@ -90,3 +90,56 @@ class MediaWork(unittest.TestCase):
                 self.assertFalse((root/'clip.mp4').exists(), 'Structure verification must not claim a render')
             finally:
                 worker.close()
+
+    def test_cancel_active_encoding_reaps_child_and_keeps_verified_narration(self):
+        import subprocess
+        import sys
+        from time import monotonic,sleep
+        from threading import Event
+        from cobble.video import VideoRenderer
+        with TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            (root/'speech.txt').write_text('Short synthetic test.')
+            (root/'scene.ppm').write_bytes(b'P6\n8 8\n255\n'+bytes((20,40,80))*64)
+            (root/'plan.json').write_text(json.dumps({'script':'speech.txt','narration':'voice.wav',
+                'video':'clip.mp4','scenes':[{'image':'scene.ppm','seconds':6}]}))
+            state=State(root/'state.sqlite')
+            worker=MediaWorker(state,'project','chat',root)
+            startup=Event()
+            children=[]
+            real_popen=subprocess.Popen
+            def started(*args,**kwargs):
+                child=real_popen(*args,**kwargs)
+                children.append(child)
+                startup.set()
+                return child
+            def make_voice(*args,**options):
+                with wave.open(str(root/'voice.wav'),'wb') as sound:
+                    sound.setparams((1,2,16000,0,'NONE','not compressed'))
+                    sound.writeframes(pack('<hh',1100,-1100)*8000)
+                return {'actual_seconds':1}
+            def encode(renderer,*args,**kwargs):
+                renderer._exec([sys.executable,'-I','-c',
+                                'import pathlib,time; pathlib.Path("encoding.started").touch(); time.sleep(12)'])
+                self.fail('Encoding should have been cancelled before normal completion')
+            try:
+                with patch('cobble.media_work.media_tool'),patch('cobble.video.media_tool'), \
+                     patch('cobble.media_work.narrate',side_effect=make_voice), \
+                     patch.object(VideoRenderer,'render',encode),patch('cobble.media_process.Popen',side_effect=started):
+                    result=worker.enqueue('Produce a narrated video from plan.json.')
+                    self.assertEqual(result.work_id,1)
+                    self.assertTrue(startup.wait(3))
+                    deadline=monotonic()+3
+                    while not (root/'encoding.started').is_file() and monotonic()<deadline:
+                        sleep(.015)
+                    self.assertTrue((root/'encoding.started').is_file())
+                    self.assertEqual(state.cancel_work('project','chat',1),(1,))
+                    self.assertTrue(worker.pool.submit(lambda: True).result(timeout=3))
+                    self.assertEqual(len(children),1)
+                    self.assertIsNotNone(children[0].poll())
+                order=state.latest_work('project','chat',1)
+                self.assertEqual((order['state'],order['saved']),('cancelled',1))
+                self.assertTrue((root/'voice.wav').is_file())
+                self.assertFalse((root/'clip.mp4').exists())
+            finally:
+                worker.pool.shutdown(wait=True)

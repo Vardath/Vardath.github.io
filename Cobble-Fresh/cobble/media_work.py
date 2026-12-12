@@ -178,6 +178,8 @@ class MediaWorker:
         renewal=Thread(target=renew,daemon=True)
         renewal.start()
         saved=0
+        def still_owned():
+            return self.store.media_lease_is_live(token,lease)
         def publish(operation):
             return self.store.publish_work(token,lease,operation)
         try:
@@ -202,7 +204,7 @@ class MediaWorker:
                 def speech_progress(detail):
                     self.store.progress(token,'running','running',detail,saved,lease=lease)
                 speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg,
-                               progress=speech_progress,recover_existing=True,publish=publish)
+                               progress=speech_progress,recover_existing=True,publish=publish,keep_running=still_owned)
                 saved=1
                 voice=local_file(self.root,voice_name,{'.wav'})
                 self.store.progress(token,'running','running',
@@ -216,7 +218,7 @@ class MediaWorker:
                 return
             measured=None
             if contract is not None:
-                measured=active_audio_seconds(self.root/voice_name)
+                measured=active_audio_seconds(self.root/voice_name,keep_running=still_owned)
                 if measured<contract['minimum_measured_speech_seconds']:
                     raise ValueError(f'The verified WAV has {measured:.3f} seconds of audible narration; '
                                      f'the plan requires at least {contract["minimum_measured_speech_seconds"]:g}. '
@@ -228,7 +230,7 @@ class MediaWorker:
             def video_progress(detail):
                 self.store.progress(token,'running','running',detail,saved,lease=lease)
             restore_plan(self.root,record['plan'])
-            video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(
+            video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe,keep_running=still_owned).render(
                 scenes,video_name,audio=voice_name,progress=video_progress,recover_existing=True,publish=publish)
             saved=2
             audible=(f'{measured:.3f} seconds of audible narration and '

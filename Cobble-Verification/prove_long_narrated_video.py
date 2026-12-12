@@ -19,6 +19,8 @@ parser.add_argument('receipt',type=Path)
 parser.add_argument('--duration',type=int,default=36000)
 parser.add_argument('--tools',type=Path,nargs=2,metavar=('FFMPEG','FFPROBE'))
 parser.add_argument('--job-timeout',type=int,default=6000)
+parser.add_argument('--require-native-restart-receipt',type=Path,
+                    help='Prove real shorter output and same-job restart before measuring a long output')
 args=parser.parse_args()
 archive,receipt=(x.resolve() for x in (args.archive,args.receipt))
 duration=args.duration
@@ -61,6 +63,22 @@ with TemporaryDirectory(prefix='cobble-long-voice-') as folder:
     else:
         tools=install_video_tools(root/'verified-tools')
         ffmpeg,ffprobe=tools['ffmpeg'],tools['ffprobe']
+    restart_sha=None
+    if args.require_native_restart_receipt is not None:
+        restart=args.require_native_restart_receipt.resolve()
+        if restart.exists() or restart.is_symlink():
+            raise FileExistsError('Restart evidence needs a fresh output path')
+        proof_script=Path(__file__).with_name('prove_media_restart.py')
+        output=run(sys.executable,'-I',proof_script,archive,ffmpeg,ffprobe,restart,timeout=220)
+        print(output.decode('utf-8',errors='replace').strip(),flush=True)
+        proof=json.loads(restart.read_bytes())
+        if (proof.get('platform')!=sys.platform or proof.get('ten_hour_plan_checkpoint_count')!=300
+                or proof.get('representative_fixture_seconds')!=6
+                or any(proof.get(k) is not True for k in ('same_job_resumed',
+                        'narration_checkpoint_reused_unchanged','output_video_and_audio_verified',
+                        'timed_speech_threshold_rechecked_on_resume'))):
+            raise RuntimeError('The shorter fixture did not prove same-job recovery and a valid long plan')
+        restart_sha=digest(restart)
     with TemporaryDirectory(prefix='calibrate-',dir=root) as data:
         sample=Path(data)
         (sample/'script.txt').write_text(script(8),encoding='utf-8')
@@ -121,6 +139,7 @@ with TemporaryDirectory(prefix='cobble-long-voice-') as folder:
         assert len(pixel)==3 and pixel[channel]-max(q for i,q in enumerate(pixel) if i!=channel)>60
     result={'platform':sys.platform,'duration_seconds':duration,'frames':duration*24,
             'synthetic_speech_backend':calibration['speech_backend'],'synthesized_wav_seconds':voice[1],
+            'same_archive_restart_receipt_sha256':restart_sha,
             'required_audible_seconds':duration*.5,'measured_audible_seconds':measured_audible,'decoded_audio_seek_rms':sampled,
             'video_sha256':digest(video),'voice_sha256':voice[0],'app_archive_sha256':digest(archive),
             'fixture_scope':'synthetic long media mechanics; not creative quality or whole app acceptance'}

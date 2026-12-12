@@ -4,6 +4,10 @@ on:
     branches: [cobble-fresh-windows]
     paths:
       - 'Cobble-Fresh/cobble/speech_local.py'
+      - 'Cobble-Fresh/cobble/media_process.py'
+      - 'Cobble-Fresh/cobble/media_work.py'
+      - 'Cobble-Fresh/cobble/video.py'
+      - 'Cobble-Fresh/tests/test_media_work.py'
       - 'Cobble-Fresh/tests/test_speech_local.py'
       - '.github/workflows/cobble-narration-windows.yml'
 permissions:
@@ -25,3 +29,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_speech_local.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Native narration or byte-verified resume failed' }
+      - name: Stop an active media process without dropping its verified checkpoint
+        run: |
+          python -m unittest discover -s tests -p test_media_work.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native media ownership or child-process stop failed' }

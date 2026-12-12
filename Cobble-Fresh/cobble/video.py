@@ -7,7 +7,7 @@ import math
 import os
 import shutil
 from pathlib import Path
-from subprocess import run
+from .media_process import run_media
 from tempfile import NamedTemporaryFile
 
 
@@ -78,12 +78,13 @@ def checkpoint_slices(frames,maximum=CHECKPOINT_FRAMES):
 
 
 class VideoRenderer:
-    def __init__(self, workspace, ffmpeg=None, ffprobe=None, *, checkpoint_frames=CHECKPOINT_FRAMES):
+    def __init__(self, workspace, ffmpeg=None, ffprobe=None, *, checkpoint_frames=CHECKPOINT_FRAMES, keep_running=None):
         self.root=Path(workspace).resolve(strict=True)
         self.ffmpeg,self.ffprobe=media_tool(ffmpeg,'ffmpeg'),media_tool(ffprobe,'ffprobe')
         if type(checkpoint_frames) is not int or checkpoint_frames<1:
             raise ValueError("A checkpoint must contain positive whole frames")
         self.checkpoint_frames=checkpoint_frames
+        self.keep_running=keep_running
         self.profile='720x404:24fps:h264:v2'
         self.cache=self.root/'.cobble-video-scenes'
         self.cache.mkdir(exist_ok=True)
@@ -91,7 +92,7 @@ class VideoRenderer:
             raise ValueError('Scene cache must stay inside the project')
 
     def _exec(self,args):
-        return run(args,check=True,cwd=self.root,capture_output=True,text=True)
+        return run_media(args,check=True,cwd=self.root,keep_running=self.keep_running)
 
     def _inspect(self,path,seconds,expect_audio=False):
         details=json.loads(self._exec([

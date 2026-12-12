@@ -20,6 +20,7 @@ on:
       - 'Cobble-Verification/prove_installed_recall.py'
       - 'Cobble-Verification/prove_plan_revision.py'
       - 'Cobble-Verification/prove_long_narrated_video.py'
+      - 'Cobble-Verification/prove_media_restart.py'
       - 'Cobble-Verification/prove_project_bundle.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -479,13 +480,15 @@ jobs:
           $receipts = Join-Path $PWD 'exact-narration-receipts'
           New-Item -ItemType Directory -Path $receipts | Out-Null
           $proof = Join-Path $receipts 'native-ten-hour-speech.json'
-          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof
+          $restart = Join-Path $receipts 'native-media-restart.json'
+          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof --require-native-restart-receipt $restart
           if ($LASTEXITCODE -ne 0) { throw 'Ten-hour installed narrated production did not pass' }
           $check = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
           if ($check.platform -ne 'win32' -or $check.synthetic_speech_backend -ne 'sapi' -or
               $check.app_archive_sha256 -ne $appHash -or $check.duration_seconds -ne 36000 -or
               $check.frames -ne 864000 -or $check.measured_audible_seconds -lt 18000 -or
-              $check.decoded_audio_seek_rms.Count -ne 4) {
+              $check.decoded_audio_seek_rms.Count -ne 4 -or
+              (Get-FileHash -LiteralPath $restart -Algorithm SHA256).Hash.ToLowerInvariant() -ne $check.same_archive_restart_receipt_sha256) {
             throw 'Native proof does not establish a ten-hour video with independently reopened speech'
           }
           [ordered]@{
@@ -494,6 +497,7 @@ jobs:
             installer_sha256=$checksum
             app_archive_sha256=$appHash
             narration_receipt_sha256=(Get-FileHash -LiteralPath $proof -Algorithm SHA256).Hash.ToLowerInvariant()
+            same_archive_restart_receipt_sha256=$check.same_archive_restart_receipt_sha256
             runtime_seconds=$check.duration_seconds
             measured_audible_seconds=$check.measured_audible_seconds
             full_commissioning_verified=$false

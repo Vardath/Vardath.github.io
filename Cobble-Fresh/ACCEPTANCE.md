@@ -16,10 +16,11 @@ Still required before calling this a finished release: end-to-end Windows scenar
 | Mixed project work | [Windows run 48898925017](https://github.com/Vardath/Vardath.github.io/actions/runs/48898925017) ran independent native software and report stages, then reopened and ran the executable from the deliverable ZIP. |
 | Local image understanding | [Windows run 48896071250](https://github.com/Vardath/Vardath.github.io/actions/runs/48896071250) installed the baseline and correctly interpreted both sides of a synthetic image through the local Gemma model. |
 | Narrated video and schedule | [Windows run 48899264499](https://github.com/Vardath/Vardath.github.io/actions/runs/48899264499) reopened six seconds of synthesized narration and video, checked 144 frames, and separately confirmed one actual reminder delivery across a process restart. |
+| Ten-hour narrated native render | [Exact fresh Windows run 48990738054](https://github.com/Vardath/Vardath.github.io/actions/runs/48990738054) independently reopened the full 36,000-second video with 864,000 frames, a complete audio stream and 19,015.260 seconds of measured audible narration. This synthetic fixture tested rendering mechanics, not creative quality. |
 | Gaming resource policy | [Windows run 48898512303](https://github.com/Vardath/Vardath.github.io/actions/runs/48898512303) changed the native job CPU cap from 40% to 12% and back, without changing its memory cap. No actual game was part of that check. |
 | Portable rollback | [Windows run 48899264433](https://github.com/Vardath/Vardath.github.io/actions/runs/48899264433) reopened the staged app, rejected a designated failed version, switched versions, and rolled back without changing the test database. This was not the installed app’s updater. |
 
-These runs cover their named fixtures and platform only. In particular, they do not verify a
-ten-hour narrated production, the owner's accounts, every historical tool, or any requested
+These runs cover their named fixtures and platform only. In particular, they do not verify
+the owner's accounts, every historical tool, or an arbitrary requested
 application beyond the tested typed software and project paths. Check the exact installer receipt
 separately; do not combine native test results from different packages into a finished release.
