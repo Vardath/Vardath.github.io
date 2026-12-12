@@ -780,7 +780,7 @@ def main(argv=None):
         from .memory_workers import RecallWorkers
         recall_workers=RecallWorkers(store,project,chat,recall_engine)
         controller = Reception(store,project,chat,chat_engine,work=work,documents=documents,
-                               reminders=LocalReminders(store,project,chat),file_watch=watcher,storage=storage,accounts=accounts,
+                               reminders=LocalReminders(store,project,chat,workspace=folder),file_watch=watcher,storage=storage,accounts=accounts,
                                recall_workers=recall_workers)
         return controller,folder,project,documents,watcher,storage
 

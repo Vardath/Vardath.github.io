@@ -53,3 +53,43 @@ class Scheduled(unittest.TestCase):
             with State(db).db() as conn:
                 self.assertEqual([r['ordinal'] for r in conn.execute(
                     'SELECT ordinal FROM recurring_reminder_occurrences ORDER BY ordinal')],[0,1,2,7])
+
+    def test_recurring_file_check_reads_current_file_without_inventing_missed_observations(self):
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            project=root/'workspace'
+            project.mkdir()
+            path=project/'progress.csv'
+            path.write_text('first',encoding='ascii')
+            database=root/'state.sqlite'
+            service=LocalReminders(State(database),'project','main',workspace=project)
+            start=datetime(2027,1,2,tzinfo=timezone.utc).timestamp()
+            syntax='Check local file "{}" every day starting 2027-01-02 00:00 UTC.'
+            self.assertIn('No file check',service.enqueue(syntax.format('../outside.txt'),clock=lambda:start-1))
+            self.assertIn('No file check',service.enqueue(syntax.format('NUL.txt'),clock=lambda:start-1))
+            self.assertIn('file check #1 saved',service.enqueue(syntax.format('progress.csv'),clock=lambda:start-1))
+            self.assertEqual(service.dispatch(clock=lambda:start-1),())
+            other=LocalReminders(State(database),'other','main',workspace=project)
+            self.assertEqual(other.dispatch(clock=lambda:start),())
+            self.assertIn('No matching',other.enqueue('Cancel recurring file check #1.'))
+            self.assertIn('No matching',service.enqueue('Cancel recurring reminder #1.'))
+            reopened=LocalReminders(State(database),'project','main',workspace=project)
+            self.assertIn('5 bytes',reopened.dispatch(clock=lambda:start)[0])
+            self.assertEqual(service.dispatch(clock=lambda:start+20),())
+            path.write_text('second case',encoding='ascii')
+            catch_up=start+86400*4
+            output=reopened.dispatch(clock=lambda:catch_up)
+            self.assertEqual(len(output),1)
+            self.assertIn('11 bytes',output[0])
+            self.assertEqual(service.dispatch(clock=lambda:catch_up+20),())
+            self.assertIn('paused',reopened.enqueue('Pause recurring file check #1.',clock=lambda:catch_up))
+            self.assertEqual(reopened.dispatch(clock=lambda:catch_up+86400),())
+            self.assertIn('active',reopened.enqueue('Resume recurring file check #1.',clock=lambda:catch_up+86400))
+            path.unlink()
+            self.assertIn('is missing',reopened.dispatch(clock=lambda:catch_up+86400*2)[0])
+            self.assertIn('cancelled',reopened.enqueue('Cancel recurring file check #1.'))
+            self.assertEqual(reopened.dispatch(clock=lambda:catch_up+86400*3),())
+            with State(database).db() as conn:
+                self.assertEqual([r['ordinal'] for r in conn.execute(
+                    'SELECT ordinal FROM recurring_reminder_occurrences ORDER BY ordinal')],[0,4,6])
+                self.assertEqual(conn.execute("SELECT count(*) FROM chats WHERE request='Scheduled file check'").fetchone()[0],3)
