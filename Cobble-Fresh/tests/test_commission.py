@@ -221,3 +221,74 @@ class CommissionTest(unittest.TestCase):
             finally:
                 owner.close()
                 unrelated.close()
+
+    def test_explicit_marked_installer_can_start_and_continue_without_a_second_command(self):
+        from unittest.mock import patch
+        from cobble.python_package import PythonPackager
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            compiler=root/'compiler.exe'
+            compiler.touch()
+            state=State(root/'state.sqlite')
+            app=PythonPackager(state,'owner','main',root,compiler,root/'makensis.exe')
+            commissioner=CommissionWorker(state,'owner','main',app_builder=app)
+            owner=Reception(state,'owner','main',None,work=WorkHub(commission=commissioner,python_package=app))
+            first='Preserve the order of weekdays. Reopening a calendar must not send reminders twice or change a saved event.'
+            line='Build a Windows records app called "Stock" with text Part, integer Count (0 to 99). And make an installer.'
+            base=BRIEF.replace('Keep this exact request.','Keep this exact request. '+RUN_MARKED)
+            marked=base.replace(first,'Deliverable: '+line)
+            try:
+                with patch('cobble.python_package.suitable_runtime',return_value=root), \
+                     patch('cobble.tool_installer.configured_nsis',return_value=root/'makensis.exe'), \
+                     patch.object(app.pool,'submit') as scheduled:
+                    rejected=marked.replace('## Tests and release','## Unavailable\n\nDeliverable: Upload all unrelated files.\n\n## Tests and release')
+                    self.assertIn('Job #1',owner.submit(rejected).result(timeout=5))
+                    commissioner.pool.submit(lambda:None).result(timeout=5)
+                    self.assertEqual(state.latest_work('owner','main',1)['state'],'failed')
+                    self.assertFalse(scheduled.called)
+                    self.assertIn('Job #2',owner.submit(marked).result(timeout=5))
+                    commissioner.pool.submit(lambda:None).result(timeout=5)
+                    self.assertEqual(scheduled.call_count,1)
+                    self.assertEqual(scheduled.call_args.args[1],3)
+                    self.assertEqual(state.commission_order('owner','main',2)['original'],marked)
+                    self.assertEqual(state.latest_work('owner','main',2)['state'],'waiting_verification')
+                    self.assertEqual(state.commission_milestone('owner','main',3)['section'],2)
+                    self.assertIsNotNone(state.claim_work(3))
+                    self.assertEqual(state.detect_expired('owner','main',clock=lambda:10**11),(3,))
+                    self.assertTrue(app.continue_job(3))
+                    self.assertEqual(scheduled.call_count,2)
+                    self.assertEqual(scheduled.call_args.args[1],3)
+                    self.assertEqual(len(state.list_work('owner','main')),3)
+            finally:
+                owner.close()
+
+    def test_marked_installer_respects_parent_cancellation_between_preflight_and_queue(self):
+        from unittest.mock import patch
+        from cobble.python_package import PythonPackager
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            compiler=root/'compiler.exe'
+            compiler.touch()
+            state=State(root/'state.sqlite')
+            app=PythonPackager(state,'owner','main',root,compiler,root/'makensis.exe')
+            commissioner=CommissionWorker(state,'owner','main',app_builder=app)
+            owner=Reception(state,'owner','main',None,work=WorkHub(commission=commissioner,python_package=app))
+            first='Preserve the order of weekdays. Reopening a calendar must not send reminders twice or change a saved event.'
+            text=BRIEF.replace('Keep this exact request.','Keep this exact request. '+RUN_MARKED).replace(first,
+                'Deliverable: Build a Windows records app called "Stock" with text Part, integer Count (0 to 99). And make an installer.')
+            enqueue=app.enqueue_brief_installer
+            def cancel_then_enqueue(request,line,plan,link,*,brief_lease):
+                self.assertEqual(state.cancel_work('owner','main',link[0]),(link[0],))
+                return enqueue(request,line,plan,link,brief_lease=brief_lease)
+            try:
+                with patch('cobble.python_package.suitable_runtime',return_value=root), \
+                     patch('cobble.tool_installer.configured_nsis',return_value=root/'makensis.exe'), \
+                     patch.object(app,'enqueue_brief_installer',side_effect=cancel_then_enqueue), \
+                     patch.object(app.pool,'submit') as scheduled:
+                    self.assertIn('Job #1',owner.submit(text).result(timeout=5))
+                    commissioner.pool.submit(lambda:None).result(timeout=5)
+                    self.assertFalse(scheduled.called)
+                    self.assertEqual(len(state.list_work('owner','main')),1)
+                    self.assertEqual(state.latest_work('owner','main',1)['state'],'cancelled')
+            finally:
+                owner.close()

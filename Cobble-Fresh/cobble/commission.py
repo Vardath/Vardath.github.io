@@ -213,11 +213,15 @@ class CommissionWorker:
             description=f'Retained {sections} original requirement sections and {scenarios} explicit acceptance scenarios. '
             marked=named_deliverables(record['original'],snapshot['index'])
             if marked:
-                planned=self._prepare_marked(marked)
+                planned=self._prepare_selected(marked,strict=False)
                 jobs=[]
-                for number,identity,request,raw,frozen,_ in planned:
-                    queued=self.bundles.enqueue_data(request,raw,brief=(ident,number,identity),
-                                                     frozen=frozen,brief_lease=lease)
+                for number,identity,request,kind,plan in planned:
+                    link=(ident,number,identity)
+                    if kind=='installer':
+                        queued=self.app_builder.enqueue_brief_installer(request,request,plan,link,brief_lease=lease)
+                    else:
+                        raw,frozen=plan
+                        queued=self.bundles.enqueue_data(request,raw,brief=link,frozen=frozen,brief_lease=lease)
                     if not isinstance(queued,Submitted):
                         prefix=('Earlier deliverables are separately tracked as '+', '.join(jobs)+'. ' if jobs else '')
                         raise ValueError(f'{prefix}Section {number} did not start. {queued}')
@@ -230,20 +234,20 @@ class CommissionWorker:
                          'A checked local plan can run a specific section separately. '
                          'No source, installer or acceptance result was generated.')
             self.store.progress(ident,'running','failed',description,0,lease=lease)
-        except (ValueError,RuntimeError,TypeError) as error:
+        except (OSError,ValueError,RuntimeError,TypeError) as error:
             try:
                 self.store.progress(ident,'running','failed',f'Brief scope verification stopped: {error}.',0,lease=lease)
             except RuntimeError:
                 pass
 
-    def _prepare_selected(self,chosen):
+    def _prepare_selected(self,chosen,*,strict=True):
         claimed=set()
         proposed=[]
         for number,identity,line in chosen:
             try:
                 install=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
                 if install is None:
-                    _,_,_,raw,frozen,touched=self._prepare_marked([(number,identity,line)],strict=True)[0]
+                    _,_,_,raw,frozen,touched=self._prepare_marked([(number,identity,line)],strict=strict)[0]
                     kind,plan='bundle',(raw,frozen)
                 else:
                     kind,plan,touched='installer',install,{install[0].casefold()}

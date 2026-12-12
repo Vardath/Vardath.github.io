@@ -7,6 +7,8 @@ import json, sqlite3, subprocess, sys, time
 
 app,compiler,nsis,receipt=(Path(x).resolve() for x in sys.argv[1:5])
 crash_mode=sys.argv[5:]==['crash']
+marked_mode=sys.argv[5:]==['marked']
+assert len(sys.argv)==5 or crash_mode or marked_mode
 assert sys.platform=='win32' and nsis.is_file()
 BRIEF=(
     'Build this local Windows desktop application. Keep the specification and require actual native outcomes.\n\n'
@@ -17,6 +19,9 @@ BRIEF=(
     '## Future work\n\nKeep the supplied scope and only work on expressly selected deliverables.\n\n'
     '## Release checks\n\n### Scenario A — Full native acceptance\n'
     'Do not mark the whole brief complete from one artifact.\n')
+if marked_mode:
+    BRIEF=BRIEF.replace('outcomes.','outcomes. Run the marked independent deliverables now.',1)
+    BRIEF=BRIEF.replace('Build a Windows records app','Deliverable: Build a Windows records app',1)
 with TemporaryDirectory(prefix='cobble-selected-setup-') as data:
     root=Path(data).resolve()
     project=root/'empty project'
@@ -29,8 +34,9 @@ with TemporaryDirectory(prefix='cobble-selected-setup-') as data:
         return json.loads(result.stdout)['response']
     assert 'retained the exact build brief' in ask(BRIEF)
     selection='Build section 1 of brief job #1'
-    assert 'No selected section started' in ask('Build sections 1 and 2 of brief job #1')
-    assert not list(project.iterdir())
+    if not marked_mode:
+        assert 'No selected section started' in ask('Build sections 1 and 2 of brief job #1')
+        assert not list(project.iterdir())
     if crash_mode:
         flag=root/'ready.flag'
         checkpoint=r"""
@@ -76,7 +82,7 @@ raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compil
         assert 'interrupted' in ask('What is the status of job #2?')
         assert not (project/'parts_bench').exists()
         assert 'Continued the same job #2' in ask('Continue interrupted job #2.')
-    else:
+    elif not marked_mode:
         reply=ask(selection)
         assert 'section 1 as job #2' in reply and 'Other sections were not started' in reply,reply
     with closing(sqlite3.connect(state)) as db:
@@ -87,7 +93,7 @@ raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compil
                           'JOIN work_installers i ON i.work_id=p.work_id JOIN work w ON w.id=p.work_id '
                           'JOIN commission_work c ON c.work_id=m.brief_id').fetchone()
         assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(2,)
-    assert (original,stage)==(BRIEF,'failed')
+    assert (original,stage)==(BRIEF,'waiting_verification' if marked_mode else 'failed')
     plan,plan_sha,section,section_sha,index,relative,digest,size,stage,saved=linked
     assert (sha256(plan).hexdigest(),section,section_sha)==(plan_sha,1,json.loads(index)['index'][0]['sha256'])
     assert json.loads(index)['brief_sha256']==sha256(BRIEF.encode()).hexdigest()
@@ -110,7 +116,8 @@ raise SystemExit(main(['--workspace',project,'--state',state,'--compiler',compil
     assert 'recorded a checked deliverable' in section_status and 'does not verify the entire section' in section_status,section_status
     assert 'already has job #2' in ask(selection)
     report={'platform':sys.platform,'selected_installer_linked_to_preserved_incomplete_brief':True,
-            'mixed_unsupported_sections_did_not_dispatch':True,'fresh_install_reopened_real_records':True,
+            'mixed_unsupported_sections_did_not_dispatch':not marked_mode,
+            'opted_in_brief_started_installer_without_second_command':marked_mode,'fresh_install_reopened_real_records':True,
             'full_brief_not_treated_as_passed':True,'recovered_same_job_after_real_process_kill':crash_mode,
             'setup_sha256':digest,
             'app_archive_sha256':sha256(app.read_bytes()).hexdigest()}

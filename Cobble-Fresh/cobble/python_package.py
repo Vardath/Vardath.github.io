@@ -178,7 +178,7 @@ class PythonPackager:
                          ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
         return name,game,records,typed
 
-    def enqueue_brief_installer(self,request,line,prepared,brief):
+    def enqueue_brief_installer(self,request,line,prepared,brief,*,brief_lease=None):
         try:
             if self.prepare_brief_installer(line)!=prepared:
                 raise ValueError('The checked app order changed before it could be queued')
@@ -187,14 +187,15 @@ class PythonPackager:
             if runtime is None:
                 raise ValueError('The required Windows runtime is unavailable')
             ident=self.store.register_work(self.project,self.chat,request,1,
-                installer_path=f'{name}/{name}-Setup.exe',commission_link=brief,commission_installer_plan=typed)
+                installer_path=f'{name}/{name}-Setup.exe',commission_link=brief,
+                commission_installer_plan=typed,commission_lease=brief_lease)
         except (OSError,ValueError) as error:
             return f'No installer job started: {error}.'
         self.pool.submit(self.build,ident,name,runtime,game,records,True)
         return Submitted(f'Job #{ident} will build and test the selected Windows installer.',ident)
 
     def _resume_brief_installer(self,token):
-        from .commission import index_brief
+        from .commission import index_brief,named_deliverables
         try:
             known=self.store.interrupted_commission_installer(self.project,self.chat,token)
             if known is None or sha256(known['plan']).hexdigest()!=known['plan_sha256']:
@@ -214,7 +215,16 @@ class PythonPackager:
             if sha256(source).hexdigest()!=known['section_sha256']:
                 return None
             lines=[part.strip() for part in source.decode().splitlines()[1:] if part.strip()]
-            prepared=self.prepare_brief_installer(lines[0]) if len(lines)==1 else None
+            if len(lines)!=1:
+                return None
+            line=lines[0]
+            # Only the original owner's opt-in turns a marker into an instruction.
+            if line.startswith('Deliverable:'):
+                marked={(number,digest):body for number,digest,body in named_deliverables(exact,index['index'])}
+                line=marked.get((known['section'],known['section_sha256']))
+                if line is None:
+                    return None
+            prepared=self.prepare_brief_installer(line)
             if prepared is None:
                 return None
             name,game,records,plan=prepared
