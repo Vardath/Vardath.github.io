@@ -45,7 +45,11 @@ with TemporaryDirectory(prefix='cobble-real-plan-revision-') as folder:
         assert b'<td>17</td>' in archive.read('checks/checks-report.html')
         assert 'optional' not in json.loads(archive.read('verified-output.json'))['jobs']
     report={'platform':sys.platform,'initial_candidate_from_local_model':initial,
-            'incomplete_plan_rejected':not initial,'unrequested_task_rejected':not initial,
+            'incomplete_plan_rejected':any('Required task missing:' in row[0] or
+                                           ' missing:' in row[0] and 'Dependency of ' in row[0]
+                                           for row in events),
+            'unrequested_task_rejected':any('Task is not needed for the requested result:' in row[0]
+                                            for row in events),
             'model_revised_plan':any('Plan 2 checked' in row[0] or 'Plan 3 checked' in row[0] or
                                      'Plan 4 checked' in row[0] or 'Plan 5 checked' in row[0]
                                      for row in events),

@@ -11,6 +11,7 @@ on:
       - Cobble-Verification/prove_diagnostics.py
       - Cobble-Verification/prove_bundle_hold.py
       - Cobble-Verification/prove_project_bundle.py
+      - Cobble-Verification/prove_native_source.py
       - .github/workflows/cobble-fresh-regression.yml
 permissions:
   contents: read
@@ -48,3 +49,4 @@ jobs:
           python ../Cobble-Verification/prove_diagnostics.py "$tmp/Cobble.pyz" "$tmp/diagnostics.json"
           python ../Cobble-Verification/prove_bundle_hold.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/bundle-hold.json"
           python ../Cobble-Verification/prove_project_bundle.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/natural-project.json" natural
+          python ../Cobble-Verification/prove_native_source.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/native-source.json"

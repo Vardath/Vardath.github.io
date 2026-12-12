@@ -61,30 +61,76 @@ def choose_compiler(language, configured, cross, windows):
     return None
 
 
+def linked(path):
+    return path.is_symlink() or (hasattr(path,'is_junction') and path.is_junction())
+
+
+def ordinary_directory(path):
+    if not path.is_dir() or linked(path) or path.resolve()!=path:
+        raise ValueError('Source and include directories must be ordinary folders inside the project')
+    return path
+
+
+def native_entries(root,language):
+    """Find conventional entry points without following a linked source folder."""
+    names=ENTRY[language]
+    directories=[root]
+    src=root/'src'
+    if src.exists() or linked(src):
+        if src.is_dir() and not linked(src) and src.resolve()==src:
+            directories.append(src)
+    entries=[]
+    for directory in directories:
+        for at,path in enumerate(directory.iterdir(),1):
+            if at>800:
+                raise ValueError('Too many entries to find a conventional native project unambiguously')
+            if (path.name.casefold() in names and path.is_file() and not linked(path)
+                    and path.resolve()==path):
+                entries.append(path)
+    return tuple(entries)
+
+
 def snapshot(root,target,language):
     suffixes={'.c'} if language=='C' else CXX
-    directories=[root]
+    entries=native_entries(root,language)
+    if len(entries)!=1:
+        raise ValueError('Choose exactly one conventional main source in the project root or src')
+    source_dir=entries[0].parent
+    scopes=[(source_dir,source_dir!=root,True)]
     header_dir=root/'include'
-    if header_dir.exists() or header_dir.is_symlink():
-        if not header_dir.is_dir() or header_dir.is_symlink() or header_dir.resolve()!=header_dir:
-            raise ValueError('Use an ordinary project include directory')
-        directories.append(header_dir)
+    if header_dir.exists() or linked(header_dir):
+        scopes.append((ordinary_directory(header_dir),True,False))
+    if source_dir!=root:
+        scopes.append((root,False,False)) # local root headers, not root translation units
     compiled=[]
     bytes_left=MAX_SOURCE
     seen=set()
+    directories_seen=set()
     identities={}
-    for directory in directories:
+    scanned=0
+    while scopes:
+        directory,descend,compile_sources=scopes.pop(0)
+        if directory in directories_seen:
+            raise ValueError('Ambiguous source directory layout')
+        directories_seen.add(directory)
         for path in sorted(directory.iterdir()):
-            extension=path.suffix.casefold()
-            if extension not in HEADERS and not (directory==root and extension in suffixes):
-                continue
+            scanned+=1
+            if scanned>2048:
+                raise ValueError('Too many filesystem entries in the conventional source layout')
             relative=path.relative_to(root)
+            if descend and (path.is_dir() or linked(path)):
+                if len(relative.parts)>5 or not NAME.fullmatch(path.name):
+                    raise ValueError('A source subdirectory is too deep or is not conventionally named')
+                scopes.append((ordinary_directory(path),True,compile_sources))
+                continue
+            extension=path.suffix.casefold()
+            if extension not in HEADERS and not (compile_sources and extension in suffixes):
+                continue
             key=relative.as_posix().casefold()
             if key in seen or len(seen)>=MAX_FILES:
                 raise ValueError('Too many inputs or ambiguous Windows source names')
             seen.add(key)
-            if (not NAME.fullmatch(path.name) or not path.is_file() or path.is_symlink() or
-                    path.resolve()!=path):
+            if (not NAME.fullmatch(path.name) or not path.is_file() or linked(path) or path.resolve()!=path):
                 raise ValueError('Project inputs must be ordinary, safely named files inside the workspace')
             with path.open('rb') as source:
                 data=source.read(bytes_left+1)
@@ -96,10 +142,10 @@ def snapshot(root,target,language):
             with new.open('xb') as output:
                 output.write(data)
             identities[relative.as_posix()]=sha256(data).hexdigest()
-            if extension in suffixes:
+            if compile_sources and extension in suffixes:
                 compiled.append(new)
-    if not any(path.name.casefold() in ENTRY[language] for path in compiled):
-        raise ValueError('Name the primary source main.c, main.cc, main.cpp or main.cxx for this conventional build')
+    if target/entries[0].relative_to(root) not in compiled:
+        raise ValueError('The native entry point changed while its source was collected')
     return compiled,identities
 
 
@@ -137,8 +183,12 @@ class NativeSourceWorker:
             return 'No native build was queued. Choose a non-reserved executable name.'
         if (self.root/name).exists() or (self.root/name).is_symlink():
             return f'I did not overwrite the existing output {name}.'
-        if not any((self.root/entry).is_file() for entry in ENTRY[language]):
-            return f'No {language} build was queued. This route needs a conventional main source in the project root.'
+        try:
+            entries=native_entries(self.root,language)
+        except (OSError,ValueError) as error:
+            return f'No {language} build was queued: {error}.'
+        if len(entries)!=1:
+            return f'No {language} build was queued. Use exactly one conventional main source in the project root or src.'
         token=self.store.register_work(self.project,self.chat,original_request or request,1)
         self.pool.submit(self.build,token,language,name,windows,compiler)
         return Submitted(f'Job #{token} will build the local {language} project without fetching dependencies or launching the output.',token)
@@ -170,7 +220,8 @@ class NativeSourceWorker:
                     env.pop(key,None)
                 self.store.progress(token,'running','running',
                                     f'Captured {len(observed)} scoped build files for the local compiler.',0,lease=lease)
-                result=subprocess.run([*compiler,f'-std={standard}','-I',scope/'include','-o',target,*sources],
+                result=subprocess.run([*compiler,f'-std={standard}','-I',scope/'include','-I',scope/'src',
+                                       '-I',scope,'-o',target,*sources],
                                       cwd=scope,env=env,capture_output=True,text=True,errors='replace',timeout=300)
                 if result.returncode or not target.is_file():
                     detail=(result.stderr or result.stdout).strip().replace(str(scope),'.').replace(str(stage),'.')

@@ -22,9 +22,16 @@ with TemporaryDirectory(prefix='cobble-native-source-') as raw:
                            'int main(void) { printf("%d\\n", score(6)); return 0; }\n',encoding='ascii')
     (c/'score.c').write_text('#include "calc.h"\nint score(int value) { return 7 * value; }\n',encoding='ascii')
     (c/'Makefile').write_text('all:\n\t@echo never execute project build scripts\n',encoding='ascii')
-    (cpp/'main.cpp').write_text('extern "C" int printf(const char *, ...);\n'
-                               'template<int N> constexpr int square() { return N*N; }\n'
-                               'int main() { return printf("%d\\n", square<9>())<0; }\n',encoding='ascii')
+    (cpp/'src'/'math').mkdir(parents=True)
+    (cpp/'include'/'math').mkdir(parents=True)
+    (cpp/'include'/'math'/'scores.hpp').write_text('int square_score(int value);\n',encoding='ascii')
+    (cpp/'src'/'math'/'scores.cpp').write_text('#include "math/scores.hpp"\n'
+                                             'int square_score(int value) { return value*value; }\n',encoding='ascii')
+    (cpp/'src'/'main.cpp').write_text('#include "math/scores.hpp"\n'
+                                     'extern "C" int printf(const char *, ...);\n'
+                                     'int main() { return printf("%d\\n", square_score(9))<0; }\n',encoding='ascii')
+    (cpp/'example.cpp').write_text('a source outside src must not be included',encoding='ascii')
+    (cpp/'CMakeLists.txt').write_text('message(FATAL_ERROR "Must not run a project script")\n',encoding='ascii')
     state=root/'test-state.sqlite'
     def ask(scope,question):
         result=subprocess.run([sys.executable,'-I',archive,'--state',state,'--workspace',scope,
@@ -43,9 +50,14 @@ with TemporaryDirectory(prefix='cobble-native-source-') as raw:
         assert not tuple(source.glob('.cobble-native-source-*'))
         return digest
     c_request=('Build this project as native_c.exe.' if windows else 'Build this C project as native_c.')
-    cpp_request=f'Can you build this C++ project as native_cpp{suffix}?'
+    cpp_request=('Can you build this project as native_cpp.exe?' if windows else
+                 'Can you build this C++ project as native_cpp?')
     first=package(c,c_request,'native_c','42')
     second=package(cpp,cpp_request,'native_cpp','81')
+    (cpp/'main.cpp').write_text('int main() { return 0; }',encoding='ascii')
+    assert 'exactly one conventional main' in ask(cpp,f'Build this C++ project as ambiguous{suffix}.')
+    assert not (cpp/('ambiguous'+suffix)).exists()
+    (cpp/'main.cpp').unlink()
     protected=b'do not overwrite this executable'
     (c/('protected'+suffix)).write_bytes(protected)
     assert 'did not overwrite' in ask(c,f'Build this C project as protected{suffix}.')
@@ -79,7 +91,8 @@ with TemporaryDirectory(prefix='cobble-native-source-') as raw:
     assert completed[:2]==[(1,c_request,'complete'),(2,cpp_request,'complete')],completed
     assert len(completed)==3,completed
     data={'platform':sys.platform,'c_multiple_translation_units_reopened':True,
-          'cpp_executable_reopened':True,'original_requests_preserved':True,
+          'cpp_executable_reopened':True,'nested_src_and_include_compiled':True,
+          'ambiguous_entrypoints_refused':True,'original_requests_preserved':True,
           'app_never_claimed_to_run_owner_code':True,'broken_source_did_not_publish':True,
           'existing_output_not_overwritten':True,'actual_owner_requested_runtimes_verified':True,
           'wrong_output_and_modified_artifact_never_marked_complete':True,'windows_native_exe_verified':windows,
