@@ -8,6 +8,8 @@ on:
       - 'Cobble-Fresh/cobble/formula_build.py'
       - 'Cobble-Fresh/cobble/project_bundle.py'
       - 'Cobble-Verification/prove_project_bundle.py'
+      - 'Cobble-Fresh/cobble/commission.py'
+      - 'Cobble-Verification/prove_brief_dispatch.py'
       - 'Cobble-Fresh/cobble/formula_desktop.py'
       - 'Cobble-Verification/prove_desktop.py'
       - 'Cobble-Verification/prove_generated_installer.py'
@@ -59,6 +61,8 @@ jobs:
           [ordered]@{cold_cache_seconds=$watch.Elapsed.TotalSeconds; native_output=$value; exe_sha256=(Get-FileHash $proof -Algorithm SHA256).Hash.ToLowerInvariant(); full_product_verified=$false} | ConvertTo-Json | Set-Content native-compiler-receipt.json
           python Cobble-Verification/prove_project_bundle.py $program $tool native-project-bundle-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'Native project bundle did not verify both worker outputs' }
+          python Cobble-Verification/prove_brief_dispatch.py $program $tool native-brief-dispatch.json
+          if ($LASTEXITCODE -ne 0) { throw 'The native app did not deliver the checked independent work from one brief' }
           python Cobble-Verification/prove_desktop.py $program $tool native-desktop-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'The generated Windows desktop application failed its native form test' }
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
@@ -75,6 +79,7 @@ jobs:
           path: |
             native-compiler-receipt.json
             native-project-bundle-receipt.json
+            native-brief-dispatch.json
             native-desktop-receipt.json
             native-generated-installer.json
           if-no-files-found: error

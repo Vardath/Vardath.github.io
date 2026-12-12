@@ -1,4 +1,5 @@
 """Local, synthetic narration from project text with resumable verified speech segments."""
+from array import array
 from hashlib import sha256
 import json
 import os
@@ -64,6 +65,33 @@ def samples(path):
     if not voiced or seen!=frames:
         raise ValueError('Speech synthesis did not produce a complete non-silent segment')
     return frames
+
+
+def active_audio_seconds(path):
+    """Estimate audible synthetic speech, excluding quiet 20 ms PCM windows.
+
+    This measures signal energy, not words. It is independent of the WAV header
+    duration and runs in bounded memory even for a long narration.
+    """
+    window=SAMPLE_RATE//50
+    threshold_squared=180**2  # roughly -45 dBFS RMS for 16-bit PCM
+    audible=seen=0
+    with wave.open(str(path),'rb') as source:
+        if (source.getnchannels(),source.getsampwidth(),source.getframerate())!=(1,2,SAMPLE_RATE):
+            raise ValueError('Unexpected narration WAV profile')
+        while block:=source.readframes(window*128):
+            values=array('h')
+            values.frombytes(block)
+            if sys.byteorder!='little':
+                values.byteswap()
+            seen+=len(values)
+            for start in range(0,len(values),window):
+                packet=values[start:start+window]
+                if sum(value*value for value in packet)>=len(packet)*threshold_squared:
+                    audible+=len(packet)
+        if seen!=source.getnframes():
+            raise ValueError('The narration is missing PCM samples')
+    return audible/SAMPLE_RATE
 
 
 def make_sections(file):

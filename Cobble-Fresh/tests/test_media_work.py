@@ -1,7 +1,10 @@
+from hashlib import sha256
 from pathlib import Path
+from struct import pack
 from tempfile import TemporaryDirectory
 import json
 import unittest
+import wave
 from unittest.mock import patch
 from cobble.media_work import audiovisual_plan, MediaWorker
 from cobble.state import State
@@ -23,6 +26,34 @@ class MediaWork(unittest.TestCase):
             (p/'plan.json').write_text(json.dumps(plan))
             with self.assertRaises(ValueError):
                 audiovisual_plan(p,'plan.json')
+
+    def test_resumed_timed_video_rechecks_audible_length_of_saved_wav(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            (root/'speech.txt').write_text('Short fixed test.')
+            (root/'scene.ppm').write_bytes(b'P6\n8 8\n255\n'+bytes((20,40,80))*64)
+            (root/'plan.json').write_text(json.dumps({'script':'speech.txt','narration':'voice.wav',
+                'video':'clip.mp4','scenes':[{'image':'scene.ppm','seconds':6}]}))
+            state=State(root/'state.sqlite')
+            worker=MediaWorker(state,'project','chat',root)
+            self.addCleanup(worker.close)
+            with patch('cobble.media_work.media_tool'),patch.object(worker.pool,'submit'):
+                worker.enqueue('Produce a 6-second narrated video from plan.json requiring at least 3 seconds of speech.')
+            wav=root/'voice.wav'
+            with wave.open(str(wav),'wb') as sound:
+                sound.setparams((1,2,16000,0,'NONE','not compressed'))
+                sound.writeframes(pack('<hh',1100,-1100)*4000 + bytes(16000*2*5))
+            digest=sha256(wav.read_bytes()).hexdigest()
+            lease=state.claim_work(1)
+            state.progress(1,'running','running','Completed WAV',1,lease=lease,narration_checkpoint=(digest,5.5))
+            self.assertEqual(state.detect_expired('project','chat',clock=lambda: 1e10),(1,))
+            self.assertTrue(worker.continue_job(1))
+            worker.pool.shutdown(wait=True)
+            order=state.latest_work('project','chat',1)
+            self.assertEqual((order['state'],order['saved']),('failed',1))
+            self.assertIn('0.500 seconds of audible narration',order['detail'])
+            self.assertEqual(sha256(wav.read_bytes()).hexdigest(),digest)
+            self.assertFalse((root/'clip.mp4').exists())
 
     def test_ten_hour_narrated_request_has_durable_measurable_production_contract(self):
         with TemporaryDirectory() as directory:

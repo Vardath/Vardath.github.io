@@ -1,14 +1,29 @@
 import shutil
+from struct import pack
+import wave
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from cobble.speech_local import narrate,samples
+from cobble.speech_local import SAMPLE_RATE,active_audio_seconds,narrate,samples
 
 FFMPEG=shutil.which('ffmpeg')
 SUPPORT=sys.platform=='win32' or bool(FFMPEG and 'Synthesize voice from text' in subprocess.check_output(
     [FFMPEG,'-hide_banner','-filters'],text=True))
+
+class ActiveAudio(unittest.TestCase):
+    def test_valid_wav_duration_does_not_count_padded_or_near_silent_samples(self):
+        with TemporaryDirectory() as folder:
+            target=Path(folder)/'padded.wav'
+            with wave.open(str(target),'wb') as sound:
+                sound.setparams((1,2,SAMPLE_RATE,0,'NONE','not compressed'))
+                sound.writeframes(pack('<hh',1200,-1200)*(SAMPLE_RATE//8))
+                sound.writeframes(pack('<hh',25,-25)*(3*SAMPLE_RATE//2))
+                sound.writeframes(b'\0\0'*SAMPLE_RATE*3+pack('<h',80)*40)
+            self.assertGreater(samples(target)/SAMPLE_RATE,6)
+            self.assertAlmostEqual(active_audio_seconds(target),.26,delta=.001)
+
 
 @unittest.skipUnless(SUPPORT,'No supported local speech backend in this environment')
 class SpeechLocal(unittest.TestCase):

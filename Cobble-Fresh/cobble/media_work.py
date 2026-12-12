@@ -8,7 +8,7 @@ import re
 import sys
 from threading import Event,Thread
 
-from .speech_local import narrate, make_sections
+from .speech_local import active_audio_seconds, narrate, make_sections
 from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,digest,local_file,media_tool
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:produce|build|make|render) (?:a )?narrated video from '
@@ -214,10 +214,13 @@ class MediaWorker:
                 self.store.progress(token,'running','waiting_verification',message,saved,lease=lease)
                 self.store.progress(token,'waiting_verification','complete',message,saved)
                 return
-            if contract is not None and speech['actual_seconds']+.001<contract['minimum_measured_speech_seconds']:
-                raise ValueError(f'The verified WAV has {speech["actual_seconds"]:.3f} seconds of speech; '
-                                 f'the plan requires at least {contract["minimum_measured_speech_seconds"]:g}. '
-                                 'The WAV was kept; no video was filled out with silence.')
+            measured=None
+            if contract is not None:
+                measured=active_audio_seconds(self.root/voice_name)
+                if measured<contract['minimum_measured_speech_seconds']:
+                    raise ValueError(f'The verified WAV has {measured:.3f} seconds of audible narration; '
+                                     f'the plan requires at least {contract["minimum_measured_speech_seconds"]:g}. '
+                                     'The WAV was kept; no video was filled out with silence.')
             if speech['actual_seconds']>duration+0.001:
                 raise ValueError('Storyboard ends before narration; the verified WAV was kept and video was not cut short')
             if not self.store.heartbeat(token,lease):
@@ -228,8 +231,11 @@ class MediaWorker:
             video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(
                 scenes,video_name,audio=voice_name,progress=video_progress,recover_existing=True,publish=publish)
             saved=2
+            audible=(f'{measured:.3f} seconds of audible narration and '
+                     if measured is not None else '')
             message=(f'Local narrated video saved and checked: {video["verified_seconds"]:.3f} seconds, '
-                     f'{video["scene_count"]} scene(s), audio present, {speech["actual_seconds"]:.3f} seconds of measured narration. Nothing was uploaded.')
+                     f'{video["scene_count"]} scene(s), audio present, {audible}'
+                     f'{speech["actual_seconds"]:.3f} seconds total narration WAV. Nothing was uploaded.')
             self.store.progress(token,'running','waiting_verification',message,saved,lease=lease)
             self.store.progress(token,'waiting_verification','complete',message,saved)
         except Exception as error:

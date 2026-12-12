@@ -38,7 +38,7 @@ raise SystemExit(main(args))
 """
     args=['--state',str(state),'--workspace',str(root),'--ffmpeg',str(ffmpeg),'--ffprobe',str(ffprobe)]
     live=subprocess.Popen([sys.executable,'-c',bootstrap,str(candidate),str(mark),*args,
-                           '--ask','Produce a narrated video from plan.json.'],
+                           '--ask','Produce a 6-second narrated video from plan.json requiring at least 1 second of speech.'],
                           stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
         stop=time.monotonic()+35
@@ -54,8 +54,10 @@ raise SystemExit(main(args))
             live.communicate(timeout=10)
     with closing(sqlite3.connect(state)) as db:
         before=db.execute('SELECT id,project,chat,state,saved FROM work').fetchone()
-        saved_digest=db.execute('SELECT voice_sha256 FROM media_work WHERE work_id=1').fetchone()[0]
+        saved_digest,stored=db.execute('SELECT voice_sha256,plan FROM media_work WHERE work_id=1').fetchone()
     assert before[0]==1 and before[3:]==('running',1),before
+    contract=json.loads(stored)['production_contract']
+    assert contract['minimum_measured_speech_seconds']==1 and contract['verified_frame_budget']==144,contract
     wav=root/'voice.wav'
     wav_hash=sha256(wav.read_bytes()).hexdigest()
     assert saved_digest==wav_hash
@@ -74,14 +76,16 @@ raise SystemExit(main(args))
     assert 'Continuing job #1' in out.stdout or 'continue' in out.stdout.lower(),out.stdout
     after=store.latest_work(before[1],before[2],1)
     assert after['state']=='complete' and after['saved']==2,dict(after)
+    assert 'audible narration' in after['detail'],dict(after)
     assert len(store.list_work(before[1],before[2]))==1
     assert sha256(wav.read_bytes()).hexdigest()==wav_hash and wav.stat().st_mtime_ns==before_write
     render=root/'complete.mp4'
-    result=subprocess.run([ffprobe,'-v','error','-show_entries','stream=codec_type','-of','json',render],
+    result=subprocess.run([ffprobe,'-v','error','-show_entries','stream=codec_type,nb_read_frames','-count_frames','-of','json',render],
                           capture_output=True,text=True,encoding='utf-8',timeout=15,check=True)
     assert {x['codec_type'] for x in json.loads(result.stdout)['streams']}=={'video','audio'}
+    assert any(str(x.get('nb_read_frames'))=='144' for x in json.loads(result.stdout)['streams'] if x['codec_type']=='video')
     data={'platform':sys.platform,'same_job_resumed':True,'narration_checkpoint_reused_unchanged':True,
-          'output_video_and_audio_verified':True,'representative_fixture_seconds':6,
+          'output_video_and_audio_verified':True,'timed_speech_threshold_rechecked_on_resume':True,'representative_fixture_seconds':6,
           'ten_hour_plan_checkpoint_count':300,'ten_hour_native_video_rendered':False}
     print(json.dumps(data))
     receipt.write_text(json.dumps(data,indent=2),encoding='utf-8')
