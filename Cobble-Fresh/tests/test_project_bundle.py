@@ -202,3 +202,34 @@ class ProjectBundle(unittest.TestCase):
             finally:
                 release.set()
                 app.close()
+
+    def test_report_crash_before_claim_does_not_leave_project_waiting_forever(self):
+        from time import monotonic, sleep
+        from cobble.project_bundle import ProjectBundle
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+        class CrashingReport(WebReportWorker):
+            def build(self,token):
+                raise RuntimeError('known fixture crash before claim')
+        with TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            store=State(root/'state.sqlite')
+            source=root/'first.csv'
+            source.write_text('name,value\na,5\n')
+            (root/'launch.json').write_text(json.dumps(manifest(task('first','report',source.name))))
+            reports=CrashingReport(store,'project','chat',root)
+            bundle=ProjectBundle(store,'project','chat',root,report=reports)
+            try:
+                bundle.enqueue('Build a local project bundle from launch.json.')
+                deadline=monotonic()+4
+                while monotonic()<deadline:
+                    parent=store.latest_work('project','chat',1)
+                    if parent['state']=='failed':
+                        break
+                    sleep(.05)
+                self.assertEqual(parent['state'],'failed')
+                self.assertIn('known fixture crash before claim',parent['detail'])
+                self.assertFalse((root/'submission.zip').exists())
+            finally:
+                store.cancel_work('project','chat',1)
+                bundle.close();reports.close()

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
+from time import monotonic
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from .artifact_pipeline import native_binary_name
@@ -287,9 +288,13 @@ class ProjectBundle:
                         raise ValueError(f'{key} stopped before verification and cannot safely resume yet; no replacement created')
             self.store.progress(parent,'running','running',
                 f'Checked {len(specs)} typed tasks and their independent outputs; starting ready workers.',0,lease=lease)
+            next_lease_check=monotonic()+1
             while len(done)<len(specs):
                 if not self.store.heartbeat(parent,lease):
                     return
+                if pending and monotonic()>=next_lease_check:
+                    self.store.detect_expired(self.project,self.chat)
+                    next_lease_check=monotonic()+1
                 for key,(kind,source,input_hash,after,outputs,request) in specs.items():
                     if key in child_ids or not set(after)<=done.keys():
                         continue
@@ -320,7 +325,13 @@ class ProjectBundle:
                     pending[key]=child_ids[key]=dispatched.work_id
                 for key,child in tuple(pending.items()):
                     record=self.store.latest_work(self.project,self.chat,child)
-                    if record is None or record['state'] in ('failed','cancelled','interrupted'):
+                    if record is not None and record['state']=='interrupted':
+                        detail=f'{key} (job #{child}) stopped responding. Checked output was kept. Choose Continue or Cancel.'
+                        if self.store.pause_bundle_for_interrupted_child(parent,lease,child,detail):
+                            return
+                        # A competing owner action may have moved the job after the read.
+                        continue
+                    if record is None or record['state'] in ('failed','cancelled'):
                         detail=record['detail'] if record else 'No job record'
                         raise ValueError(f'{key} (job #{child}) did not finish safely: {detail}')
                     if record['state']!='complete':

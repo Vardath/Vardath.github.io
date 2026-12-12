@@ -216,6 +216,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to stop an active workflow without late publication' }
           & $runtime -I (Join-Path $checks 'prove_replace_active.py') $app (Join-Path $PWD 'out\installed-active-amendment.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not replace an unpublished active report safely' }
+          & $runtime -I (Join-Path $checks 'prove_child_lease_recovery.py') $app (Join-Path $PWD 'out\installed-child-lease-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume the same inspected project after child lease loss' }
           & $runtime -I (Join-Path $checks 'prove_report_resume.py') $app (Join-Path $PWD 'out\installed-report-resume.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to resume a report from its original checked CSV' }
           & $runtime -I (Join-Path $checks 'prove_commission_milestone.py') $app $compiler (Join-Path $PWD 'out\installed-brief-milestone.json')
@@ -255,6 +257,7 @@ jobs:
             Cobble-Fresh/out/installed-job-cancellation.json
             Cobble-Fresh/out/installed-active-amendment.json
             Cobble-Fresh/out/installed-report-resume.json
+            Cobble-Fresh/out/installed-child-lease-recovery.json
             Cobble-Fresh/out/installed-creative-memory.json
             Cobble-Fresh/out/installed-brief-milestone.json
             Cobble-Fresh/out/installed-natural-brief-milestone.json

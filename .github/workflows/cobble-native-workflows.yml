@@ -260,6 +260,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Stopping work failed to protect either committed or unrelated output' }
           python Cobble-Verification/prove_replace_active.py Cobble.pyz native-active-amendment.json
           if ($LASTEXITCODE -ne 0) { throw 'An amended running report did not fence the obsolete output' }
+          python Cobble-Verification/prove_child_lease_recovery.py Cobble.pyz native-child-lease-recovery.json
+          if ($LASTEXITCODE -ne 0) { throw 'The live parent did not hold and resume a project after child lease loss' }
           python Cobble-Verification/prove_report_resume.py Cobble.pyz native-report-resume.json
           if ($LASTEXITCODE -ne 0) { throw 'The real report could not preserve its checked input after process death' }
       - uses: actions/upload-artifact@v4
@@ -269,4 +271,5 @@ jobs:
             native-job-cancellation.json
             native-active-amendment.json
             native-report-resume.json
+            native-child-lease-recovery.json
           if-no-files-found: error

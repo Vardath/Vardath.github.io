@@ -462,6 +462,18 @@ class State:
                               'FROM work w JOIN report_work r ON w.id=r.work_id '
                               'WHERE w.id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
 
+    def fail_unclaimed_report(self,project,chat,token,detail):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            changed=db.execute("UPDATE work SET state='failed',detail=? WHERE id=? AND project=? AND chat=? "
+                               "AND state='queued' AND EXISTS(SELECT 1 FROM report_work r WHERE r.work_id=work.id) "
+                               "AND NOT EXISTS(SELECT 1 FROM work_leases l WHERE l.work_id=work.id)",
+                               (detail,token,project,chat)).rowcount
+            if changed:
+                db.execute('INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail) '
+                           'VALUES(?,?,?,?,?,?,?)',(project,chat,'work_progress',token,'queued','failed',detail))
+            return bool(changed)
+
     def media_order(self,project,chat,token):
         with self.db() as db:
             return db.execute('SELECT w.state,w.saved,m.plan,m.voice_sha256,m.voice_seconds '
@@ -592,6 +604,21 @@ class State:
             return {r['task']:json.loads(r['file_hashes']) for r in db.execute(
                 'SELECT c.task,c.file_hashes FROM bundle_checked_outputs c JOIN work w ON w.id=c.work_id '
                 'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token))}
+
+    def pause_bundle_for_interrupted_child(self,token,lease,child,detail):
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            owner=db.execute('SELECT w.project,w.chat FROM work w JOIN work_leases l ON l.work_id=w.id '
+                             'JOIN bundle_children b ON b.work_id=w.id JOIN work c ON c.id=b.child '
+                             "WHERE w.id=? AND w.state='running' AND l.token=? AND l.expires>? "
+                             "AND c.id=? AND c.state='interrupted'",(token,lease,time.time(),child)).fetchone()
+            if owner is None:
+                return False
+            db.execute("UPDATE work SET state='interrupted',detail=? WHERE id=?",(detail,token))
+            db.execute('DELETE FROM work_leases WHERE work_id=?',(token,))
+            db.execute('INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail) '
+                       'VALUES(?,?,?,?,?,?,?)',(owner['project'],owner['chat'],'work_progress',token,'running','interrupted',detail))
+            return True
 
     def verify_bundle_child(self,token,lease,task,files):
         with self.db() as db:

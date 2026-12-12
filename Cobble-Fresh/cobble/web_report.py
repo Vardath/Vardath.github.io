@@ -101,8 +101,20 @@ class WebReportWorker:
             return f'I did not queue the local report: {error}.'
         key=self.store.register_work(self.project,self.chat,question,1,bundle_parent=bundle_parent,
                                      report_input=(source.name,expected))
-        self.pool.submit(self.build,key)
+        self._run_in_pool(key)
         return Submitted(f'Job #{key} will build a local static HTML report. It will not publish a website.',key)
+
+    def _run_in_pool(self,key):
+        task=self.pool.submit(self.build,key)
+        def observe(done):
+            problem=('Report worker cancelled before it started.' if done.cancelled() else None)
+            if problem is None:
+                error=done.exception()
+                if error is not None:
+                    problem=f'Report worker could not start: {type(error).__name__}: {str(error)[:180]}'
+            if problem is not None:
+                self.store.fail_unclaimed_report(self.project,self.chat,key,problem)
+        task.add_done_callback(observe)
 
     def can_continue(self,key):
         order=self.store.report_order(self.project,self.chat,key)
@@ -111,14 +123,14 @@ class WebReportWorker:
     def continue_job(self,key):
         if not self.can_continue(key) or not self.store.resolve_interruption(self.project,self.chat,key,proceed=True):
             return False
-        self.pool.submit(self.build,key)
+        self._run_in_pool(key)
         return True
 
     def start_existing_queued(self,key):
         order=self.store.report_order(self.project,self.chat,key)
         if order is None or order['state']!='queued' or order['saved']!=0:
             return False
-        self.pool.submit(self.build,key)
+        self._run_in_pool(key)
         return True
 
     def build(self,key):
