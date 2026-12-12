@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+from threading import Event, Thread
+from contextlib import nullcontext
 
 from .formula_build import unique_mapping
 from .video import local_file
@@ -17,6 +19,8 @@ MEMORY_REQUEST=re.compile(r'(?i)(?:please )?(?:make|create|render|design) (?:a )
                           r'(?:using|with) (?:my )?saved palette ([A-Za-z][A-Za-z0-9_-]{3,39}), '
                           r'titled ["\']?([A-Za-z0-9 _-]{1,100}?)["\']? as ([A-Za-z0-9_-]{1,53}\.png)[.!?]?')
 PALETTE=re.compile(r'(?i)palette ([A-Za-z][A-Za-z0-9_-]{3,39}) uses background (#[0-9a-f]{6}) and accent (#[0-9a-f]{6})[.!]?')
+LANDSCAPE_REQUEST=re.compile(r"(?is)(?:please )?(?:draw|illustrate|create) (?:a )?(?:local )?landscape "
+                             r"[\"'](.{10,900})[\"'] as ([A-Za-z0-9_-]{1,53}\.png)[.!]?")
 PALETTE_NAME=re.compile(r'[A-Za-z][A-Za-z0-9_-]{3,39}\Z')
 OUTPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,52}\.png\Z',re.I)
 COLOR=re.compile(r'#[0-9a-f]{6}\Z',re.I)
@@ -51,9 +55,21 @@ def read_card(root,name):
     return checked_card(_read_card(root,name)[1])
 
 
+def landscape_spec(spec):
+    if (type(spec) is not dict or set(spec)!={'file','landscape'} or type(spec['landscape']) is not str
+            or not 10<=len(spec['landscape'].strip())<=900 or not spec['landscape'].isprintable()
+            or type(spec['file']) is not str or not OUTPUT.fullmatch(spec['file'])
+            or spec['file'].split('.')[0].casefold() in RESERVED):
+        raise ValueError('A landscape needs a short description and a new local PNG name')
+    from .local_landscape import WIDTH, HEIGHT
+    return dict(spec,width=WIDTH,height=HEIGHT)
+
+
 def prepare_card(store,project,chat,root,name):
     raw,spec=_read_card(root,name)
     memory=None
+    if isinstance(spec,dict) and 'landscape' in spec:
+        return landscape_spec(spec),None,sha256(raw).hexdigest()
     if isinstance(spec,dict) and 'palette' in spec:
         if (set(spec)!={'palette','title','file'} or type(spec['palette']) is not str
                 or not PALETTE_NAME.fullmatch(spec['palette'])):
@@ -115,23 +131,29 @@ def draw_card(spec,path):
 
 
 class CardWorker:
-    def __init__(self,store,project,chat,root):
+    def __init__(self,store,project,chat,root,checkpoint=None,admission=None):
         self.store,self.project,self.chat,self.root=store,project,chat,Path(root).resolve(strict=True)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-card')
+        self.checkpoint,self.admission=checkpoint,admission
 
     def enqueue(self,request,*,bundle_parent=None,expected_source=None):
         match=REQUEST.fullmatch(request.strip())
         saved=MEMORY_REQUEST.fullmatch(request.strip())
-        if match is None and saved is None:
+        landscape=LANDSCAPE_REQUEST.fullmatch(request.strip())
+        if match is None and saved is None and landscape is None:
             return None
         memory=None
         try:
-            if saved:
+            if landscape:
+                spec=landscape_spec({'landscape':landscape[1],'file':landscape[2]})
+            elif saved:
                 spec,memory=from_palette(self.store,self.project,self.chat,*saved.groups())
             else:
                 spec,memory,identity=prepare_card(self.store,self.project,self.chat,self.root,match[1])
                 if expected_source is not None and identity!=expected_source:
                     raise ValueError('The card specification or saved palette changed after review')
+            if 'landscape' in spec and (self.checkpoint is None or not Path(self.checkpoint).is_dir()):
+                raise ValueError('Set up the optional local vision/illustration model for landscapes')
             if (self.root/spec['file']).exists() or (self.root/spec['file']).is_symlink():
                 raise ValueError('The target PNG already exists; it was not overwritten')
         except (OSError,ValueError,UnicodeError) as error:
@@ -139,7 +161,8 @@ class CardWorker:
         token=self.store.register_work(self.project,self.chat,request,1,bundle_parent=bundle_parent)
         self.pool.submit(self.build,token,spec,memory)
         note=f' using saved palette memory #{memory}' if memory is not None else ''
-        return Submitted(f'Job #{token} will render and verify the local PNG card{note}.',token,
+        task='landscape with the local model' if 'landscape' in spec else 'card'+note
+        return Submitted(f'Job #{token} will render and verify the local PNG {task}.',token,
                          recalled_memories=(memory,) if memory is not None else ())
 
     def build(self,token,spec,memory=None):
@@ -147,10 +170,30 @@ class CardWorker:
         if not lease:
             return
         saved=0
+        done=Event()
+        pulse=None
+        if 'landscape' in spec:
+            def renew():
+                while not done.wait(20):
+                    if not self.store.heartbeat(token,lease):
+                        return
+            pulse=Thread(target=renew,daemon=True)
+            pulse.start()
         try:
             with TemporaryDirectory(prefix='.card-',dir=self.root) as part:
                 stage=Path(part)/spec['file']
-                draw_card(spec,stage)
+                if 'landscape' in spec:
+                    from .local_landscape import illustrate
+                    def revision(reason):
+                        self.store.progress(token,'running','running','Local model revising illustration: '+reason,0,lease=lease)
+                    self.store.progress(token,'running','running','Composing a local illustration.',0,lease=lease)
+                    with self.admission if self.admission is not None else nullcontext():
+                        if not self.store.heartbeat(token,lease):
+                            return
+                        illustrate(self.checkpoint,spec['landscape'],stage,on_revision=revision,
+                                   active=lambda:self.store.heartbeat(token,lease))
+                else:
+                    draw_card(spec,stage)
                 identity=sha256(stage.read_bytes()).digest()
                 if not self.store.heartbeat(token,lease):
                     return
@@ -169,6 +212,11 @@ class CardWorker:
                 self.store.progress(token,'running','failed',str(error)[:240],saved,lease=lease)
             except RuntimeError:
                 pass
+
+        finally:
+            done.set()
+            if pulse is not None:
+                pulse.join(1)
 
     def close(self):
         self.pool.shutdown(wait=False)

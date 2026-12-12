@@ -1,5 +1,6 @@
 """A scoped visual reviewer that passes verified file observations to project work."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -39,10 +40,11 @@ def visual_spec(root,file,*,allowed_missing=()):
 
 
 class VisualWorker:
-    def __init__(self,store,project,chat,root,checkpoint=None):
+    def __init__(self,store,project,chat,root,checkpoint=None,admission=None):
         self.store,self.project,self.chat=store,project,chat
         self.root=Path(root).resolve(strict=True)
         self.checkpoint=Path(checkpoint) if checkpoint is not None else None
+        self.admission=admission
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-visual-review')
 
     def enqueue(self,request,*,bundle_parent=None):
@@ -76,7 +78,10 @@ class VisualWorker:
         saved=0
         image,question,filename=spec
         try:
-            data=analyze_image(self.root,image,question,self.checkpoint)
+            with self.admission if self.admission is not None else nullcontext():
+                if not self.store.heartbeat(token,lease):
+                    return
+                data=analyze_image(self.root,image,question,self.checkpoint)
             path=local_file(self.root,image,set(FORMATS))
             if digest(path)!=data['image_sha256']:
                 raise ValueError('The observed image was changed before its report could be saved')

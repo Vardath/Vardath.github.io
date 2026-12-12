@@ -29,7 +29,7 @@ PROFILES={
         'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686',909864660,('active','long_term'),True),
     'vision': ModelProfile(
         'vision','OpenVINO/gemma-4-E2B-it-int4-ov',
-        '81a7dc381261ebcea9aac4849aac35496475b389',None,('image_understanding',),True),
+        '81a7dc381261ebcea9aac4849aac35496475b389',None,('image_understanding','local_illustration'),True),
 }
 
 

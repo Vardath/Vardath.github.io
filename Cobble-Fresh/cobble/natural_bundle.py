@@ -12,13 +12,14 @@ FILES=re.compile(r'''(?ix)["']([a-z0-9][a-z0-9_. -]{0,100}\.(?:json|csv))["']
                      |(?<![\w./\\:-])([a-z0-9][a-z0-9_.-]{0,100}\.(?:json|csv))(?![\w/\\]|\.[\w.])''')
 UNSAFE_SCOPE=re.compile(r'[/\\]|\b(?:do not|don.t|never|instead of|if .* then|only after)\b',re.I)
 INTENTS={
-    'report':r'\b(?:report|html table)\b', 'card':r'\b(?:title|cover) card\b',
+    'report':r'\b(?:report|html table)\b', 'card':r'\b(?:(?:title|cover) card|landscape)\b',
     'video':r'\b(?:narrated video|video with narration)\b',
     'formula':r'\b(?:calculator|formula executable)\b',
     'vision':r'\b(?:inspect|review|analy[sz]e)\b.{0,45}\bimage\b',
 }
 SHAPES={
     frozenset(('palette','title','file')):'card',
+    frozenset(('landscape','file')):'card',
     frozenset(('file','width','height','title','background','accent')):'card',
     frozenset(('script','narration','video','scenes')):'video',
     frozenset(('name','inputs','formula','examples')):'formula',
@@ -55,6 +56,8 @@ def from_owner_text(worker,directive):
             kind=SHAPES.get(frozenset(contents)) if type(contents) is dict else None
         if kind is None or not re.search(INTENTS[kind],before,re.I):
             raise ValueError(f'No supported requested operation matched {name}')
+        if kind=='card' and 'landscape' in contents and not re.search(r'\blandscape\b',before,re.I):
+            raise ValueError(f'{name} is a landscape specification; ask for a landscape explicitly')
         evidence[name]=kind,identity,contents
         if kind=='card':
             spec,_,_=prepare_card(worker.store,worker.project,worker.chat,worker.root,name)

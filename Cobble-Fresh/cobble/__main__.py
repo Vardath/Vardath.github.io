@@ -606,6 +606,7 @@ def main(argv=None):
     worker_model=args.work_model_dir or provisioned(filename.parent,'technical')
     technical=PlainTextModel(worker_model) if worker_model is not None else None
     technical_admission=Lock()
+    vision_admission=Lock()
     chat_engine=OpenVINOChat(model)
     recall_model=provisioned(filename.parent,'recall')
     recall_engine=OpenVINOChat(recall_model) if recall_model else None
@@ -651,9 +652,9 @@ def main(argv=None):
             from .source_dispatch import SourceDispatch
             web=WebReportWorker(store,project,chat,folder)
             media=MediaWorker(store,project,chat,folder,args.ffmpeg,args.ffprobe)
-            cards=CardWorker(store,project,chat,folder)
             vision_model=args.vision_model_dir or provisioned(filename.parent,'vision')
-            visual=VisualWorker(store,project,chat,folder,vision_model)
+            cards=CardWorker(store,project,chat,folder,vision_model,vision_admission)
+            visual=VisualWorker(store,project,chat,folder,vision_model,vision_admission)
             project_builder=ProjectBundle(store,project,chat,folder,formula=formula,video=media,report=web,card=cards,
                                           vision=visual if vision_model else None,planner=planner,admission=admission)
             go=GoWorker(store,project,chat,folder,selected['go'])
