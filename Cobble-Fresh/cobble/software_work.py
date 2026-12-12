@@ -177,13 +177,13 @@ class SoftwareWorker:
 
 
 class WorkHub:
-    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None,source_dispatch=None):
+    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None,source_dispatch=None,commission=None):
         self.docs,self.software,self.formula,self.web,self.media=docs,software,formula,web,media
         self.projects,self.cards,self.go,self.python_package,self.csharp,self.vision=projects,cards,go,python_package,csharp,vision
-        self.source_dispatch=source_dispatch
+        self.source_dispatch,self.commission=source_dispatch,commission
 
     def enqueue(self,request):
-        for worker in (self.projects,self.formula,self.source_dispatch,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
+        for worker in (self.commission,self.projects,self.formula,self.source_dispatch,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
             if worker:
                 outcome=worker.enqueue(request)
                 if outcome is not None:
@@ -197,12 +197,12 @@ class WorkHub:
                 else 'No document worker is configured. No job was amended.')
 
     def can_continue(self,token):
-        return any(worker is not None and worker.can_continue(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web))
+        return any(worker is not None and worker.can_continue(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission))
 
     def continue_job(self,token):
-        return any(worker is not None and worker.continue_job(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web))
+        return any(worker is not None and worker.continue_job(token) for worker in (self.projects,self.formula,self.media,self.docs,self.web,self.commission))
 
     def close(self):
-        for worker in (self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision):
+        for worker in (self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.commission):
             if worker:
                 worker.close()

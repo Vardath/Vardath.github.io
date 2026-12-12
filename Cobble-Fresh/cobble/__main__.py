@@ -660,7 +660,9 @@ def main(argv=None):
             python_package=PythonPackager(store,project,chat,folder,args.compiler)
             csharp=CSharpWorker(store,project,chat,folder,selected['dotnet'])
             dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp)
-            work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch)
+            from .commission import CommissionWorker
+            work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
+                         commission=CommissionWorker(store,project,chat))
         from .account_registry import Accounts
         accounts=Accounts(store,project)
         from .memory_workers import RecallWorkers

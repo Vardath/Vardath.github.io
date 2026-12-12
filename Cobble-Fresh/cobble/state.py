@@ -34,6 +34,8 @@ class State:
                     planned INTEGER NOT NULL, saved INTEGER NOT NULL,
                     CHECK (saved >= 0 AND saved <= planned)
                 );
+                CREATE TABLE IF NOT EXISTS commission_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id), brief_index BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS work_installers (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id),
                     relative_path TEXT NOT NULL, sha256 TEXT, size_bytes INTEGER);
@@ -334,7 +336,7 @@ class State:
             ).fetchall())
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -343,6 +345,8 @@ class State:
         if formula_input is not None and (document_name is not None or
                                           type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
             raise ValueError('Invalid durable formula input')
+        if commission_index is not None and (type(commission_index) is not bytes or not 0<len(commission_index)<=2097152):
+            raise ValueError('Invalid durable build brief index')
         if report_input is not None:
             source_name,identity=report_input
             if (not isinstance(source_name,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.csv',source_name,re.I)
@@ -371,6 +375,8 @@ class State:
             ).lastrowid
             if report_input is not None:
                 db.execute('INSERT INTO report_work VALUES (?,?,?)',(token,*report_input))
+            if commission_index is not None:
+                db.execute('INSERT INTO commission_work VALUES (?,?)',(token,commission_index))
             if media_input is not None:
                 db.execute('INSERT INTO media_work(work_id,plan) VALUES(?,?)',(token,media_input))
             if installer_path is not None:
@@ -388,6 +394,12 @@ class State:
                 ((token, index, value) for index, value in enumerate(amendments, 1))
             )
             return token
+
+    def commission_order(self,project,chat,token):
+        with self.db() as db:
+            return db.execute('SELECT w.state,w.original,c.brief_index FROM work w '
+                              'JOIN commission_work c ON c.work_id=w.id '
+                              'WHERE w.id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
 
     def report_order(self,project,chat,token):
         with self.db() as db:

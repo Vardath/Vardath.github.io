@@ -1,0 +1,124 @@
+"""Retain long build requests without reducing them to conversational prompts."""
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import json
+import re
+
+from .work_receipt import Submitted
+
+INTENT=re.compile(r'^\s*(?:(?:please|can you|could you)\s+)?(?:build|make|create|develop|implement)\b',re.I)
+HEADING=re.compile(r'^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$')
+FENCE=re.compile(r'^ {0,3}(`{3,}|~{3,})([^\r\n]*)$')
+SCENARIO=re.compile(r'^scenario\s+([a-z0-9]+)\b',re.I)
+DELIVERY=re.compile(r'\b(?:windows (?:desktop )?(?:app(?:lication)?|program)|software build|installer|executable)\b',re.I)
+EDIT_ONLY=re.compile(r'\b(?:shorter|rewrite|proofread|summary|summari[sz]e|without building)\b',re.I)
+MAX_BYTES=2*1024*1024
+
+
+def index_brief(text):
+    """Return navigable ranges and byte identities, never inferred requirements."""
+    raw=text.encode('utf-8')
+    if len(raw)>MAX_BYTES or '\x00' in text:
+        raise ValueError('The build brief must be valid local text no larger than 2 MiB')
+    lines=raw.splitlines(keepends=True)
+    headings=[]
+    cursor=0
+    fence=None
+    for line_number,rawline in enumerate(lines,1):
+        line=rawline.decode('utf-8').rstrip('\r\n')
+        delimiter=FENCE.fullmatch(line)
+        if delimiter:
+            marker,tail=delimiter.groups()
+            if fence is None:
+                fence=(marker[0],len(marker))
+            elif marker[0]==fence[0] and len(marker)>=fence[1] and not tail.strip():
+                fence=None
+        elif fence is None:
+            match=HEADING.fullmatch(line)
+            if match:
+                level,label=len(match[1]),match[2].strip()
+                if label:
+                    headings.append((level,label,cursor,line_number))
+        cursor+=len(rawline)
+    if len(headings)<3:
+        return None
+    counts={level:sum(item[0]==level for item in headings) for level in range(1,7)}
+    section_level=next((level for level in range(1,7) if counts[level]>=3),None)
+    if section_level is None:
+        return None
+    selected=[list(row)+['section'] for row in headings if row[0]==section_level]
+    scenarios=[list(row)+['scenario'] for row in headings if row[0]>section_level and SCENARIO.match(row[1])]
+    ends={}
+    following=[]
+    for level,_,start,_ in headings:
+        while following and following[-1][0]>=level:
+            _, previous=following.pop()
+            ends[previous]=start
+        following.append((level,start))
+    index=[]
+    for level,label,start,line_number,kind in sorted(selected+scenarios,key=lambda row:row[2]):
+        end=ends.get(start,len(raw))
+        index.append({'kind':kind,'heading':label,'line':line_number,'start_byte':start,
+                      'end_byte':end,'sha256':sha256(raw[start:end]).hexdigest()})
+    return {'version':1,'brief_sha256':sha256(raw).hexdigest(),'bytes':len(raw),'index':index}
+
+
+def candidate(request):
+    lead=request.lstrip().partition('\n')[0]
+    if (not INTENT.match(request) or len(request)<350 or request.count('\n')<8
+            or not DELIVERY.search(request[:2400]) or EDIT_ONLY.search(lead)):
+        return None
+    return index_brief(request)
+
+
+class CommissionWorker:
+    def __init__(self,store,project,chat):
+        self.store,self.project,self.chat=store,project,chat
+        self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-brief')
+
+    def enqueue(self,request):
+        try:
+            result=candidate(request)
+        except ValueError as error:
+            return f'I could not read that build brief: {error}. No delivery was started.'
+        if result is None:
+            return None
+        ident=self.store.register_work(self.project,self.chat,request,0,
+                                       commission_index=json.dumps(result,ensure_ascii=False).encode())
+        self.pool.submit(self._review,ident)
+        return Submitted(f'Job #{ident} retained the exact build brief for a scope check. No executable has been built.',ident)
+
+    def _review(self,ident):
+        lease=self.store.claim_work(ident)
+        if lease is None:
+            return
+        record=self.store.commission_order(self.project,self.chat,ident)
+        try:
+            snapshot=json.loads(record['brief_index'])
+            rebuilt=index_brief(record['original'])
+            if snapshot!=rebuilt:
+                raise ValueError('the stored brief did not match its indexed ranges')
+            sections=sum(item['kind']=='section' for item in snapshot['index'])
+            scenarios=sum(item['kind']=='scenario' for item in snapshot['index'])
+            description=(f'Retained {sections} original requirement sections and {scenarios} explicit acceptance scenarios. '
+                         'Delivery is blocked: this build cannot turn the whole brief into executable work yet. '
+                         'No source, installer or acceptance result was generated.')
+            self.store.progress(ident,'running','failed',description,0,lease=lease)
+        except (ValueError,RuntimeError,TypeError) as error:
+            try:
+                self.store.progress(ident,'running','failed',f'Brief scope verification stopped: {error}.',0,lease=lease)
+            except RuntimeError:
+                pass
+
+    def can_continue(self,ident):
+        record=self.store.commission_order(self.project,self.chat,ident)
+        return bool(record and record['state']=='interrupted')
+
+    def continue_job(self,ident):
+        if not self.can_continue(ident) or not self.store.resolve_interruption(self.project,self.chat,ident,proceed=True):
+            return False
+        self.pool.submit(self._review,ident)
+        return True
+
+    def close(self):
+        self.pool.shutdown(wait=False)
