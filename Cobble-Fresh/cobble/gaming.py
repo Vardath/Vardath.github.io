@@ -11,7 +11,22 @@ def _key(path):
 
 
 def gaming_for(manual,foreground,selected):
-    return bool(manual or (foreground and _key(foreground) in {_key(s) for s in selected}))
+    if manual:
+        return True
+    if not foreground:
+        return False
+    foreground_key=_key(foreground)
+    for game in selected:
+        if foreground_key==_key(game):
+            return True
+        # An owner-selected Cobble game launcher delegates its window to the bundled
+        # runtime. Never match system Python or unrelated executables by basename.
+        launch=Path(game)
+        runtime=launch.parent/'runtime'/'python.exe'
+        if (foreground_key==_key(str(runtime)) and launch.is_file()
+                and runtime.is_file() and (launch.parent/'application.pyz').is_file()):
+            return True
+    return False
 
 
 def configured_games(root):

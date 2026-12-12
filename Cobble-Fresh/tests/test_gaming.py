@@ -18,3 +18,16 @@ class Gaming(TestCase):
             (root/'gaming-programs.json').write_text('["relative.exe"]')
             with self.assertRaises(ValueError):
                 configured_games(root)
+
+    def test_selected_game_can_have_its_own_bundled_window_process(self):
+        with TemporaryDirectory() as directory:
+            home=Path(directory)
+            launcher=home/'game.exe'
+            launcher.touch()
+            runtime=home/'runtime'/'python.exe'
+            runtime.parent.mkdir()
+            runtime.touch()
+            self.assertFalse(gaming_for(False,str(runtime),(str(launcher),)))
+            (home/'application.pyz').touch()
+            self.assertTrue(gaming_for(False,str(runtime),(str(launcher),)))
+            self.assertFalse(gaming_for(False,r'C:\Python\python.exe',(str(launcher),)))
