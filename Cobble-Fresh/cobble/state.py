@@ -19,6 +19,11 @@ class State:
         with self.db() as db:
             db.execute('PRAGMA journal_mode=WAL')
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS named_projects (
+                    home_project TEXT NOT NULL, home_chat TEXT NOT NULL, target_path TEXT NOT NULL,
+                    device_id TEXT NOT NULL, directory_id TEXT NOT NULL,
+                    PRIMARY KEY(home_project,home_chat,target_path)
+                );
                 CREATE TABLE IF NOT EXISTS chats (
                     id INTEGER PRIMARY KEY, project TEXT NOT NULL, chat TEXT NOT NULL,
                     request TEXT NOT NULL, response TEXT, state TEXT NOT NULL
@@ -253,6 +258,21 @@ class State:
             return tuple(db.execute(
                 'SELECT chat,MAX(id) AS latest,COUNT(*) AS turns FROM chats WHERE project=? '
                 'GROUP BY chat ORDER BY latest DESC LIMIT ?',(project,limit)))
+
+    def register_named_project(self,home_project,home_chat,target,identity):
+        with self.db() as db:
+            db.execute('INSERT OR IGNORE INTO named_projects VALUES (?,?,?,?,?)',
+                       (home_project,home_chat,target,*identity))
+            stored=db.execute('SELECT device_id,directory_id FROM named_projects '
+                              'WHERE home_project=? AND home_chat=? AND target_path=?',
+                              (home_project,home_chat,target)).fetchone()
+            return stored is not None and tuple(stored)==identity
+
+    def named_projects(self,home_project,home_chat):
+        with self.db() as db:
+            return tuple(db.execute('SELECT target_path,device_id,directory_id FROM named_projects '
+                                    'WHERE home_project=? AND home_chat=? ORDER BY target_path',
+                                    (home_project,home_chat)).fetchall())
 
     def add_chat(self, project, chat, request):
         with self.db() as db:

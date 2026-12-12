@@ -143,6 +143,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not retain and revoke its protected account across restarts' }
           & $runtime -I (Join-Path $checks 'prove_named_projects.py') $app (Join-Path $PWD 'out\installed-named-projects.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not work across named projects in the same process' }
+          & $runtime -I (Join-Path $checks 'prove_named_restart.py') $app (Join-Path $PWD 'out\installed-named-restart.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume its project reminders exactly once after restart' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -163,4 +165,5 @@ jobs:
             Cobble-Fresh/out/installed-project-restart.json
             Cobble-Fresh/out/installed-account-restart.json
             Cobble-Fresh/out/installed-named-projects.json
+            Cobble-Fresh/out/installed-named-restart.json
           if-no-files-found: error

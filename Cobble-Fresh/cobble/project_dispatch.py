@@ -1,6 +1,7 @@
 """Route an explicitly named local project without changing any active workspace."""
 from concurrent.futures import Future
 from pathlib import Path
+from stat import S_ISDIR
 import re
 from threading import RLock
 
@@ -14,11 +15,42 @@ def finished(message):
 
 
 class ProjectDispatch:
-    def __init__(self, home, create):
+    def __init__(self, home, create, registry=None):
         self.home=home
         self._create=create
+        self._registry=registry
         self._children={}
+        self._identities={}
         self._lock=RLock()
+
+    @staticmethod
+    def identify(target):
+        entry=target.stat()
+        if not S_ISDIR(entry.st_mode):
+            raise ValueError('Expected a directory')
+        return (str(entry.st_dev),str(entry.st_ino)) if entry.st_ino else None
+
+    def restore(self):
+        if self._registry is None:
+            return ()
+        with self._lock:
+            for row in self._registry.named_projects(self.home.project,self.home.chat):
+                raw=row['target_path']
+                try:
+                    path=Path(raw)
+                    if not path.is_absolute() or raw.startswith(('\\\\','//')) or path==Path(path.anchor):
+                        continue
+                    target=path.resolve(strict=True)
+                    if target!=path or str(target).startswith(('\\\\','//')):
+                        continue
+                    if self.identify(target)!=(row['device_id'],row['directory_id']):
+                        continue
+                    if target not in self._children:
+                        self._children[target]=self._create(target)
+                        self._identities[target]=(row['device_id'],row['directory_id'])
+                except (OSError,ValueError,RuntimeError):
+                    continue
+            return tuple(self._children)
 
     def submit(self, text):
         match=TARGET.fullmatch(text.strip())
@@ -42,10 +74,15 @@ class ProjectDispatch:
                 if self.home.project==str(target):
                     controller=self.home
                 else:
+                    identity=self.identify(target)
+                    if (self._registry is not None and identity is not None
+                        and not self._registry.register_named_project(self.home.project,self.home.chat,str(target),identity)):
+                        return finished('That folder has changed identity since it was named. Cobble did not reopen its previous jobs or monitoring.')
                     controller=self._children.get(target)
                     if controller is None:
                         controller=self._create(target)
                         self._children[target]=controller
+                        self._identities[target]=identity
             queued=controller.submit(local_body,original=text)
         except (OSError,ValueError):
             return finished('I could not open that local project folder. No job was started.')
@@ -58,13 +95,29 @@ class ProjectDispatch:
         queued.add_done_callback(answer)
         return output
 
+    def inspect_monitors(self):
+        events=[]
+        for owner in self.controllers():
+            current=((owner.reminders.dispatch() if owner.reminders is not None else ())+
+                     (owner.file_watch.check() if owner.file_watch is not None else ()))
+            events.extend(current if owner is self.home else (f'In {owner.project}: {event}' for event in current))
+        return tuple(events)
+
     def controllers(self):
         with self._lock:
-            return (self.home,*self._children.values())
+            active=[]
+            for target,controller in self._children.items():
+                try:
+                    if target.resolve(strict=True)==target and self.identify(target)==self._identities[target]:
+                        active.append(controller)
+                except (OSError,ValueError,RuntimeError):
+                    continue
+            return (self.home,*active)
 
     def close(self):
         with self._lock:
             controllers=(self.home,*self._children.values())
             self._children.clear()
+            self._identities.clear()
         for controller in controllers:
             controller.close()

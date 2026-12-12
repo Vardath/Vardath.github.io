@@ -416,13 +416,10 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
     pending=None
 
     def inspect_monitors():
-        scopes=projects.controllers() if projects is not None else (controller,)
-        events=[]
-        for owner in scopes:
-            current=((owner.reminders.dispatch() if owner.reminders is not None else ())+
-                     (owner.file_watch.check() if owner.file_watch is not None else ()))
-            events.extend(current if owner is controller else (f'In {owner.project}: {event}' for event in current))
-        return tuple(events)
+        if projects is not None:
+            return projects.inspect_monitors()
+        return ((controller.reminders.dispatch() if controller.reminders is not None else ())+
+                (controller.file_watch.check() if controller.file_watch is not None else ()))
 
     def monitor():
         nonlocal pending
@@ -674,7 +671,12 @@ def main(argv=None):
 
     controller,folder,project,documents,watcher,storage=make_reception(args.workspace,args.project,args.chat)
     from .project_dispatch import ProjectDispatch
-    projects=ProjectDispatch(controller,lambda target:make_reception(target,str(target),args.chat)[0])
+    projects=ProjectDispatch(controller,lambda target:make_reception(target,str(target),args.chat)[0],registry=store)
+    if args.dispatch_due or (not args.ask and not any((
+        args.disposable_usage,args.import_legacy_chat,args.narrate_script,args.render_video_manifest,
+        args.image_file,args.index_document,args.search_documents,args.export_diagnostics,args.gui_smoke,
+    ))):
+        projects.restore()
     try:
         if args.disposable_usage:
             if storage is None:
@@ -687,7 +689,7 @@ def main(argv=None):
             print(json.dumps(import_chat(store,args.import_legacy_chat,old_project=args.legacy_project,
                 old_chat=args.legacy_chat,new_project=project,new_chat=args.chat),ensure_ascii=True))
         elif args.dispatch_due:
-            print(json.dumps(controller.reminders.dispatch()+(watcher.check() if watcher else ()),ensure_ascii=True),flush=True)
+            print(json.dumps(projects.inspect_monitors(),ensure_ascii=True),flush=True)
         elif args.narrate_script:
             if args.workspace is None:
                 parser.error('Narration requires an explicit project workspace')

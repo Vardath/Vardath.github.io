@@ -131,3 +131,23 @@ jobs:
           name: Cobble-Native-Named-Projects-Receipt
           path: native-named-projects.json
           if-no-files-found: error
+  named-project-restart:
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore a named project's recurring reminder after Windows app restart
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_named_restart.py Cobble.pyz native-named-restart.json
+          if ($LASTEXITCODE -ne 0) { throw 'The named project reminder was lost or dispatched more than once' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Named-Project-Restart-Receipt
+          path: native-named-restart.json
+          if-no-files-found: error
