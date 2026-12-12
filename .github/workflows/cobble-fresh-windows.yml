@@ -214,6 +214,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to stop an active workflow without late publication' }
           & $runtime -I (Join-Path $checks 'prove_report_resume.py') $app (Join-Path $PWD 'out\installed-report-resume.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to resume a report from its original checked CSV' }
+          & $runtime -I (Join-Path $checks 'prove_creative_memory.py') $app (Join-Path $PWD 'out\installed-creative-memory.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not carry scoped memory into its packaged narrated video' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -243,4 +245,5 @@ jobs:
             Cobble-Fresh/out/install-target-policy.json
             Cobble-Fresh/out/installed-job-cancellation.json
             Cobble-Fresh/out/installed-report-resume.json
+            Cobble-Fresh/out/installed-creative-memory.json
           if-no-files-found: error

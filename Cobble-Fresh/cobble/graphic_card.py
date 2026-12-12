@@ -17,6 +17,7 @@ MEMORY_REQUEST=re.compile(r'(?i)(?:please )?(?:make|create|render|design) (?:a )
                           r'(?:using|with) (?:my )?saved palette ([A-Za-z][A-Za-z0-9_-]{3,39}), '
                           r'titled ["\']?([A-Za-z0-9 _-]{1,100}?)["\']? as ([A-Za-z0-9_-]{1,53}\.png)[.!?]?')
 PALETTE=re.compile(r'(?i)palette ([A-Za-z][A-Za-z0-9_-]{3,39}) uses background (#[0-9a-f]{6}) and accent (#[0-9a-f]{6})[.!]?')
+PALETTE_NAME=re.compile(r'[A-Za-z][A-Za-z0-9_-]{3,39}\Z')
 OUTPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,52}\.png\Z',re.I)
 COLOR=re.compile(r'#[0-9a-f]{6}\Z',re.I)
 RESERVED={'con','prn','nul','aux',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))}
@@ -37,14 +38,31 @@ def checked_card(spec):
     return spec
 
 
-def read_card(root,name):
+def _read_card(root,name):
     source=local_file(root,name,{'.json'})
     with source.open('rb') as f:
         raw=f.read(8193)
     if len(raw)>8192:
         raise ValueError('The local cover card specification is larger than 8 KiB')
-    spec=json.loads(raw,object_pairs_hook=unique_mapping)
-    return checked_card(spec)
+    return raw,json.loads(raw,object_pairs_hook=unique_mapping)
+
+
+def read_card(root,name):
+    return checked_card(_read_card(root,name)[1])
+
+
+def prepare_card(store,project,chat,root,name):
+    raw,spec=_read_card(root,name)
+    memory=None
+    if isinstance(spec,dict) and 'palette' in spec:
+        if (set(spec)!={'palette','title','file'} or type(spec['palette']) is not str
+                or not PALETTE_NAME.fullmatch(spec['palette'])):
+            raise ValueError('A saved-palette card needs palette, title, and file')
+        spec,memory=from_palette(store,project,chat,spec['palette'],spec['title'],spec['file'])
+    if memory is None:
+        return checked_card(spec),None,sha256(raw).hexdigest()
+    snapshot=json.dumps([spec,memory],sort_keys=True).encode()
+    return spec,memory,sha256(sha256(raw).digest()+snapshot).hexdigest()
 
 
 def from_palette(store, project, chat, palette, title, filename):
@@ -101,7 +119,7 @@ class CardWorker:
         self.store,self.project,self.chat,self.root=store,project,chat,Path(root).resolve(strict=True)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-card')
 
-    def enqueue(self,request,*,bundle_parent=None):
+    def enqueue(self,request,*,bundle_parent=None,expected_source=None):
         match=REQUEST.fullmatch(request.strip())
         saved=MEMORY_REQUEST.fullmatch(request.strip())
         if match is None and saved is None:
@@ -111,7 +129,9 @@ class CardWorker:
             if saved:
                 spec,memory=from_palette(self.store,self.project,self.chat,*saved.groups())
             else:
-                spec=read_card(self.root,match[1])
+                spec,memory,identity=prepare_card(self.store,self.project,self.chat,self.root,match[1])
+                if expected_source is not None and identity!=expected_source:
+                    raise ValueError('The card specification or saved palette changed after review')
             if (self.root/spec['file']).exists() or (self.root/spec['file']).is_symlink():
                 raise ValueError('The target PNG already exists; it was not overwritten')
         except (OSError,ValueError,UnicodeError) as error:

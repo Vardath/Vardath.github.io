@@ -82,7 +82,7 @@ class MediaWorker:
         self.ffmpeg,self.ffprobe=ffmpeg,ffprobe
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-media')
 
-    def enqueue(self,request,*,bundle_parent=None):
+    def enqueue(self,request,*,bundle_parent=None,verified_inputs=None):
         spoken=SPEECH_REQUEST.fullmatch(request.strip())
         if spoken:
             script,voice_name=spoken.groups()
@@ -106,6 +106,9 @@ class MediaWorker:
             plan=audiovisual_plan(self.root,match[1])
             media_tool(self.ffmpeg,'ffmpeg');media_tool(self.ffprobe,'ffprobe')
             frozen=freeze_plan(self.root,plan)
+            inputs=json.loads(frozen)['inputs']
+            if any(inputs[name]!=identity for name,identity in (verified_inputs or {}).items() if name in inputs):
+                raise ValueError('A verified creative input changed before the video job was recorded')
         except (OSError,ValueError,TypeError) as error:
             return f'I did not queue a production job: {error}.'
         token=self.store.register_work(self.project,self.chat,request,2,bundle_parent=bundle_parent,
@@ -179,6 +182,7 @@ class MediaWorker:
                 return
             def video_progress(detail):
                 self.store.progress(token,'running','running',detail,saved,lease=lease)
+            restore_plan(self.root,record['plan'])
             video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(
                 scenes,video_name,audio=voice_name,progress=video_progress,recover_existing=True,publish=publish)
             saved=2

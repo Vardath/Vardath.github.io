@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .artifact_pipeline import native_binary_name
 from .formula_build import compile_spec, unique_mapping
 from .media_work import audiovisual_plan
-from .graphic_card import read_card
+from .graphic_card import prepare_card
 from .vision_work import visual_spec
 from .plan_review import read_commission, verify_or_revise
 from .video import digest, local_file
@@ -109,8 +109,10 @@ class ProjectBundle:
     def _prepare(self,tasks,completed,registered):
         destinations=set()
         specs={}
-        planned_cards={key:tuple(completed[key]) if key in completed else (read_card(self.root,name)['file'],)
-                       for key,(kind,name,_) in tasks.items() if kind=='card'}
+        card_orders={key:prepare_card(self.store,self.project,self.chat,self.root,name)
+                     for key,(kind,name,_) in tasks.items() if kind=='card' and key not in completed}
+        planned_cards={key:tuple(completed[key]) if key in completed else (card_orders[key][0]['file'],)
+                       for key,(kind,_,_) in tasks.items() if kind=='card'}
         def prerequisites(after):
             frontier=list(after)
             seen=set()
@@ -147,6 +149,7 @@ class ProjectBundle:
                 request=f'Inspect the local image from "{name}".'
             elif kind=='card':
                 outputs=planned_cards[key]
+                input_hash=card_orders[key][2]
                 request=f'Render a title card from "{name}".'
             else:
                 outputs=(source.stem+'-report.html',)
@@ -264,7 +267,7 @@ class ProjectBundle:
                 for key,(kind,source,input_hash,after,outputs,request) in specs.items():
                     if key in child_ids or not set(after)<=done.keys():
                         continue
-                    if digest(local_file(self.root,source.name,{KINDS[kind]}))!=input_hash:
+                    if kind!='card' and digest(local_file(self.root,source.name,{KINDS[kind]}))!=input_hash:
                         raise ValueError(f'{key}: input changed after plan review; no child was started')
                     lineage=set(after)
                     stack=list(after)
@@ -278,7 +281,14 @@ class ProjectBundle:
                         for item,identity in done[dependency].items():
                             if digest(self._exact_output(item))!=identity:
                                 raise ValueError(f'{key}: verified dependency changed; no child was started')
-                    dispatched=self.workers[kind].enqueue(request,bundle_parent=(parent,key,lease))
+                    options={}
+                    if kind=='card':
+                        options['expected_source']=input_hash
+                    elif kind=='video':
+                        options['verified_inputs']={item:identity for dependency in lineage
+                                                    for item,identity in done[dependency].items()
+                                                    if specs[dependency][0]=='card'}
+                    dispatched=self.workers[kind].enqueue(request,bundle_parent=(parent,key,lease),**options)
                     if not isinstance(dispatched,Submitted):
                         raise ValueError(f'{key}: {dispatched}')
                     pending[key]=child_ids[key]=dispatched.work_id
