@@ -428,8 +428,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
         menu.add_cascade(label='Project Settings',menu=settings)
         if sys.platform=='win32' and resource_job is not None:
             from tkinter import filedialog,messagebox
-            from .gaming import configured_games,gaming_for,set_game
-            from .windows_resources import foreground_program
+            from .gaming import configured_games,set_game,wanted_game_mode
             gaming=tk.Menu(menu,tearoff=False)
             manual=tk.BooleanVar(root,value=False)
             games=()
@@ -460,7 +459,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
                         messagebox.showerror('List not cleared',str(error),parent=root)
             def update_mode():
                 nonlocal active,rejected
-                desired=gaming_for(manual.get(),foreground_program() if games else None,games)
+                desired=wanted_game_mode(manual.get(),games,active)
                 if desired==active:
                     rejected=None
                 if active!=desired and rejected!=desired:
@@ -477,7 +476,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
                 update_mode()
                 root.after(2000,tick_mode)
             gaming.add_checkbutton(label='Limit Cobble to 12% CPU',variable=manual,command=update_mode)
-            gaming.add_command(label='Add a game for automatic foreground mode…',command=add_game)
+            gaming.add_command(label='Add a game for automatic gaming mode…',command=add_game)
             gaming.add_command(label='Clear automatic gaming choices…',command=clear_games)
             menu.add_cascade(label='Gaming',menu=gaming)
             root.after(1000,tick_mode)

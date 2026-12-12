@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import ctypes as c
 import mmap
+import ntpath
 import sys
 
 CPU_INFO=15
@@ -158,27 +159,50 @@ def cap_current_windows_process(policy=ResourcePolicy()):
         raise
 
 
-def foreground_program():
-    # Queries only the foreground selection. No process enumeration or history.
+def selected_game_window(executable_keys):
+    """Match a visible or minimized top-level window in this desktop session.
+
+    Window titles, process arguments and identities of nonmatches are not kept.
+    Return None for unavailable observation rather than undoing an active cap.
+    """
+    if not executable_keys:
+        return False
     if sys.platform!='win32':
         return None
     kernel=c.WinDLL('kernel32',use_last_error=True)
-    window=c.WinDLL('user32',use_last_error=True)
-    handle=bind(window,'GetForegroundWindow',[],HANDLE)()
-    if not handle:
-        return None
-    pid=DWORD()
-    bind(window,'GetWindowThreadProcessId',[HANDLE,c.POINTER(DWORD)],DWORD)(handle,c.byref(pid))
-    if not pid.value:
-        return None
-    process=bind(kernel,'OpenProcess',[DWORD,BOOL,DWORD],HANDLE)(0x1000,False,pid.value)
-    if not process:
-        return None
-    try:
-        names=c.create_unicode_buffer(32768)
-        count=DWORD(len(names))
-        query=bind(kernel,'QueryFullProcessImageNameW',
-                   [HANDLE,DWORD,c.POINTER(c.c_wchar),c.POINTER(DWORD)],BOOL)
-        return names.value if query(process,0,names,c.byref(count)) else None
-    finally:
-        bind(kernel,'CloseHandle',[HANDLE],BOOL)(process)
+    user=c.WinDLL('user32',use_last_error=True)
+    get_pid=bind(user,'GetWindowThreadProcessId',[HANDLE,c.POINTER(DWORD)],DWORD)
+    visible=bind(user,'IsWindowVisible',[HANDLE],BOOL)
+    minimized=bind(user,'IsIconic',[HANDLE],BOOL)
+    open_process=bind(kernel,'OpenProcess',[DWORD,BOOL,DWORD],HANDLE)
+    query=bind(kernel,'QueryFullProcessImageNameW',[HANDLE,DWORD,c.POINTER(c.c_wchar),c.POINTER(DWORD)],BOOL)
+    close=bind(kernel,'CloseHandle',[HANDLE],BOOL)
+    callback_type=c.WINFUNCTYPE(BOOL,HANDLE,c.c_ssize_t)
+    enumerate_windows=bind(user,'EnumWindows',[callback_type,c.c_ssize_t],BOOL)
+    visited=set()
+    found=False
+    names=c.create_unicode_buffer(32768)
+    @callback_type
+    def examine(handle,_):
+        nonlocal found
+        if not (visible(handle) or minimized(handle)):
+            return 1
+        pid=DWORD()
+        if not get_pid(handle,c.byref(pid)) or not pid.value or pid.value in visited:
+            return 1
+        visited.add(pid.value)
+        process=open_process(0x1000,False,pid.value)
+        if not process:
+            return 1
+        try:
+            count=DWORD(len(names))
+            if query(process,0,names,c.byref(count)):
+                value=ntpath.normcase(ntpath.normpath(names.value))
+                if value in executable_keys:
+                    found=True
+                    return 0
+        finally:
+            close(process)
+        return 1
+    complete=enumerate_windows(examine,0)
+    return True if found else False if complete else None

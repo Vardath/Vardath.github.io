@@ -45,6 +45,12 @@ with TemporaryDirectory(prefix='cobble-native-game-') as raw:
     find_window.restype=ctypes.c_void_p
     close_window=ctypes.windll.user32.PostMessageW
     close_window.argtypes=(ctypes.c_void_p,ctypes.c_uint,ctypes.c_size_t,ctypes.c_ssize_t)
+    minimize=ctypes.windll.user32.ShowWindowAsync
+    minimize.argtypes=(ctypes.c_void_p,ctypes.c_int)
+    minimize.restype=ctypes.c_int
+    is_iconic=ctypes.windll.user32.IsIconic
+    is_iconic.argtypes=(ctypes.c_void_p,)
+    is_iconic.restype=ctypes.c_int
     window=None
     cap=None
     controller=None
@@ -57,17 +63,28 @@ with TemporaryDirectory(prefix='cobble-native-game-') as raw:
             time.sleep(.10)
         assert window and player.poll() is None,'The standalone game window did not start'
         sys.path.insert(0,str(archive))
-        from cobble.gaming import gaming_for
+        from cobble.gaming import configured_games, set_game, wanted_game_mode
         from cobble.reception import Reception
         from cobble.software_work import WorkHub
         from cobble.state import State
         from cobble.web_report import WebReportWorker
         from cobble.windows_resources import cap_current_windows_process
 
-        assert gaming_for(False,str(unpack/'runtime'/'python.exe'),(str(unpack/'orchid-tiles.exe'),))
+        preferences=root/'game-settings'
+        selected=set_game(preferences,unpack/'orchid-tiles.exe')
+        assert configured_games(preferences)==selected
+        assert wanted_game_mode(False,selected,False), 'The actual configured game window was not detected'
+        assert not wanted_game_mode(False,(str(root/'different'/'orchid-tiles.exe'),),False)
+        assert minimize(window,6), 'Could not request minimizing the separate game window'
+        ends=time.monotonic()+8
+        while not is_iconic(window) and time.monotonic()<ends:
+            time.sleep(.05)
+        assert is_iconic(window), 'The game window did not minimize'
         cap=cap_current_windows_process()
         before=cap.snapshot()
-        mode=cap.set_gaming_mode(True)
+        automatic=wanted_game_mode(False,selected,False)
+        assert automatic, 'The game must still be recognized when minimized'
+        mode=cap.set_gaming_mode(automatic)
         assert before['cpu_percent']==40 and mode['cpu_percent']==12
         assert mode['cpu_hard_cap'] and mode['job_commit_cap']
         assert mode['job_commit_bytes']==before['job_commit_bytes']
@@ -88,7 +105,13 @@ with TemporaryDirectory(prefix='cobble-native-game-') as raw:
         assert item['state']=='complete',item
         assert player.poll() is None
         assert '<td>7</td>' in (active/'numbers-report.html').read_text(encoding='utf-8')
-        assert cap.set_gaming_mode(False)['cpu_percent']==40
+        assert close_window(window,0x0010,0,0), 'Could not close the test game normally'
+        player.wait(10)
+        window=None
+        automatic=wanted_game_mode(False,selected,True)
+        assert not automatic, 'The game exit did not clear automatic mode'
+        restored=cap.set_gaming_mode(automatic)
+        assert restored['cpu_percent']==40 and restored['job_commit_bytes']==before['job_commit_bytes']
     finally:
         if controller is not None:
             controller.close()
@@ -109,6 +132,8 @@ with TemporaryDirectory(prefix='cobble-native-game-') as raw:
     evidence={'platform':sys.platform,'game_authored_from_chat_without_input_source':True,'pairs':6,
               'packaged_game_reopened':True,'actual_tk_buttons_checked':True,'package_sha256':digest,
               'separate_game_window_remained_live_under_cobble_gaming_cap':True,
-              'durable_report_completed_while_cobble_was_capped_at_12_percent':True}
+              'durable_report_completed_while_cobble_was_capped_at_12_percent':True,
+              'actual_window_detected_from_saved_exact_path':True,
+              'minimized_game_kept_automatic_cap':True,'normal_cap_restored_after_game_exit':True}
     receipt.write_text(json.dumps(evidence,indent=2),encoding='utf-8')
     print(json.dumps(evidence))

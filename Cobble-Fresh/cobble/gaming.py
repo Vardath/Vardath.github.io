@@ -10,23 +10,34 @@ def _key(path):
     return ntpath.normcase(ntpath.normpath(path))
 
 
-def gaming_for(manual,foreground,selected):
-    if manual:
-        return True
-    if not foreground:
-        return False
-    foreground_key=_key(foreground)
+def executable_keys(selected):
+    keys=set()
     for game in selected:
-        if foreground_key==_key(game):
-            return True
-        # An owner-selected Cobble game launcher delegates its window to the bundled
-        # runtime. Never match system Python or unrelated executables by basename.
+        keys.add(_key(game))
+        # The generated game opens its window in a private bundled runtime,
+        # not in the system Python executable or any similarly named process.
         launch=Path(game)
         runtime=launch.parent/'runtime'/'python.exe'
-        if (foreground_key==_key(str(runtime)) and launch.is_file()
-                and runtime.is_file() and (launch.parent/'application.pyz').is_file()):
-            return True
-    return False
+        if launch.is_file() and runtime.is_file() and (launch.parent/'application.pyz').is_file():
+            keys.add(_key(str(runtime)))
+    return keys
+
+
+def gaming_for(manual,foreground,selected):
+    return manual or bool(foreground and _key(foreground) in executable_keys(selected))
+
+
+def wanted_game_mode(manual,selected,current,observe=None):
+    """Use exact configured executable paths; keep the cap if observation fails."""
+    if manual:
+        return True
+    if not selected:
+        return False
+    if observe is None:
+        from .windows_resources import selected_game_window
+        observe=selected_game_window
+    match=observe(executable_keys(selected))
+    return current if match is None else match
 
 
 def configured_games(root):

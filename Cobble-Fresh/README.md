@@ -86,6 +86,15 @@ workspace. For example, say `Build a local web report from sales.csv in D:\Quart
 records separate, and the filename is resolved inside the named project. An omitted folder keeps the
 current project. A missing folder, drive root, or network path does not start a job.
 
+### Automatic gaming mode
+
+On Windows, choose **Gaming → Add a game for automatic gaming mode…** and select
+the game's actual executable. Cobble lowers its aggregate CPU cap to 12% while
+that program's window is open, including when minimized. It restores the normal
+40% cap after the last selected game window closes. Cobble does not stop the game
+or its own jobs. Games without an accessible desktop window may require the
+manual **Limit Cobble to 12% CPU** option. Nothing is sent off the computer.
+
 ### Optional Gmail subject-line access
 
 On Windows, Project Settings can connect Gmail for unread inbox subjects. Choose a
