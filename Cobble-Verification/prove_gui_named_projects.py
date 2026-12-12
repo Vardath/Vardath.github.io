@@ -9,14 +9,15 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-archive,receipt=(Path(x).resolve() for x in sys.argv[1:])
+archive,receipt=(Path(x).resolve() for x in sys.argv[1:3])
+model=Path(sys.argv[3]).resolve(strict=True) if len(sys.argv)==4 else None
 bootstrap=r"""
 import json,sys,threading,time,traceback
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
-archive,first,second,state,probe=sys.argv[1:]
+archive,first,second,state,probe,model=sys.argv[1:]
 sys.path.insert(0,archive)
 from cobble.state import State
 from cobble.__main__ import main
@@ -29,7 +30,7 @@ def checkpoint(self,token,lease,name,files):
     verified(self,token,lease,name,files)
     if name=='alpha':
         stage.set()
-        if not release.wait(38):
+        if not release.wait(170 if model else 38):
             raise AssertionError('Probe did not release the verified starting stage')
 State.verify_bundle_child=checkpoint
 
@@ -53,7 +54,7 @@ class ProbeRoot(tk.Tk):
         assert entry.get()=='','The real chat Enter binding did not clear the submitted entry'
     def inspect(self):
         try:
-            if time.monotonic()-self.start>32:
+            if time.monotonic()-self.start>(155 if model else 32):
                 raise AssertionError('GUI evidence did not reach step '+str(self.step))
             if self.step==0:
                 self.send('Build a local project bundle from launch.json.')
@@ -65,6 +66,17 @@ class ProbeRoot(tk.Tk):
                 text=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
                 if 'Job #1 is running. 1 project stage verified.' in text:
                     self.note['live_status_visible']=True
+                    if model:
+                        self.send('I am comparing Amber at $61 and Cedar at $49. Which costs less and by how much?')
+                        self.step=21
+                    else:
+                        self.send('Build a local web report from other.csv in '+str(second)+'.')
+                        self.step=3
+            elif self.step==21:
+                text=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
+                answer=text.rsplit('Receptionist:',1)[-1]
+                if 'Cedar' in answer and '12' in answer and 'You:' not in answer:
+                    self.note['ordinary_local_model_reply_during_work']=True
                     self.send('Build a local web report from other.csv in '+str(second)+'.')
                     self.step=3
             elif self.step==3 and (second/'other-report.html').is_file():
@@ -94,7 +106,7 @@ class ProbeRoot(tk.Tk):
             self.destroy()
 
 tk.Tk=ProbeRoot
-raise SystemExit(main(['--state',state,'--workspace',str(first)]))
+raise SystemExit(main(['--state',state,'--workspace',str(first)]+(['--model-dir',model] if model else [])))
 """
 assert sys.platform=='win32','The actual Windows Tk receipt requires a Windows runner'
 with TemporaryDirectory(prefix='cobble-visible-named-projects-') as scratch:
@@ -109,12 +121,15 @@ with TemporaryDirectory(prefix='cobble-visible-named-projects-') as scratch:
         {'id':'alpha','kind':'report','input':'source.csv','after':[]}]}),encoding='utf-8')
     (first/'source.csv').write_text('name,value\nfirst,29\n',encoding='utf-8')
     (second/'other.csv').write_text('name,value\nsecond,71\n',encoding='utf-8')
-    output=subprocess.run([sys.executable,'-I','-c',bootstrap,archive,first,second,state,marker],
-                          capture_output=True,encoding='utf-8',check=False,timeout=65)
+    output=subprocess.run([sys.executable,'-I','-c',bootstrap,archive,first,second,state,marker,str(model) if model else ''],
+                          capture_output=True,encoding='utf-8',check=False,timeout=205 if model else 65)
     assert output.returncode==0 and marker.is_file(),(output.stdout,output.stderr)
     observed=json.loads(marker.read_bytes())
-    assert observed=={'live_status_visible':True,'queue_visible_for_both_projects':True,
-                       'second_completed_before_first':True,'first_output_exists':True},observed
+    expected={'live_status_visible':True,'queue_visible_for_both_projects':True,
+              'second_completed_before_first':True,'first_output_exists':True}
+    if model:
+        expected['ordinary_local_model_reply_during_work']=True
+    assert observed==expected,observed
     with ZipFile(first/'submission.zip') as bundle:
         assert b'<td>29</td>' in bundle.read('alpha/source-report.html')
     assert b'<td>71</td>' in (second/'other-report.html').read_bytes()

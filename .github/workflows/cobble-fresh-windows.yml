@@ -200,7 +200,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not work across named projects in the same process' }
           & $runtime -I (Join-Path $checks 'prove_named_restart.py') $app (Join-Path $PWD 'out\installed-named-restart.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume its project reminders exactly once after restart' }
-          & $runtime -I (Join-Path $checks 'prove_gui_named_projects.py') $app (Join-Path $PWD 'out\installed-named-gui.json')
+          & $runtime -I (Join-Path $checks 'prove_gui_named_projects.py') $app (Join-Path $PWD 'out\installed-named-gui.json') (Join-Path $data 'models\receptionist')
           if ($LASTEXITCODE -ne 0) { throw 'The actual installed window did not pass chat and Work Queue interactions' }
           $bundledNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
           & $runtime -I (Join-Path $checks 'prove_generated_installer.py') $app $compiler $bundledNsis (Join-Path $PWD 'out\installed-installer-authoring.json') $fresh
