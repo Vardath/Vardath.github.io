@@ -74,15 +74,19 @@ jobs:
           $expected = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
           $verified = $false
           foreach ($uri in @(
+            'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip',
             'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip',
             'https://master.dl.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip?viasf=1'
           )) {
             try {
               Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 45 -OutFile $zip
-              if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -eq $expected) {
+              $received = Get-Item -LiteralPath $zip
+              $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($hash -eq $expected) {
                 $verified = $true
                 break
               }
+              Write-Warning "NSIS mirror returned $($received.Length) bytes with SHA256 $hash; rejected."
             } catch {
               Write-Warning 'The official archive mirror did not return the expected release.'
             }
