@@ -28,3 +28,16 @@ class PlanReview(TestCase):
         self.assertEqual(len([line for line in logs if 'rejected:' in line]),5)
         self.assertFalse(any('checked:' in line for line in logs))
         self.assertIn('not approved',missing(('outside',),TASKS,REQUIRED))
+
+    def test_checked_dependency_order_helps_the_model_and_fenced_json_stays_data_only(self):
+        import json
+        from cobble.plan_review import required_order
+        self.assertEqual(required_order(TASKS,REQUIRED),('setup','export'))
+        class Planner:
+            def answer(self,frames,text,**settings):
+                self.test_input=text
+                return '```json\n'+json.dumps(['setup','export'])+'\n```'
+        planner=Planner()
+        result=verify_or_revise(TASKS,REQUIRED,('export',),planner)
+        self.assertEqual(tuple(result),('setup','export'))
+        self.assertIn('["setup", "export"]',planner.test_input)

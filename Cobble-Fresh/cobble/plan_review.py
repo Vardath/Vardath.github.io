@@ -1,5 +1,6 @@
 """Independent checks for a direct model’s bounded project plan, with repair feedback."""
 import json
+import re
 
 from .formula_build import unique_mapping
 
@@ -38,8 +39,29 @@ def missing(draft,tasks,required):
     return '; '.join(defects)
 
 
+def required_order(tasks,required):
+    output=[]
+    seen=set()
+    active=set()
+    def visit(name):
+        if name in seen:
+            return
+        if name in active:
+            raise ValueError('The approved tasks have a cyclic dependency')
+        active.add(name)
+        for parent in tasks[name][2]:
+            visit(parent)
+        active.remove(name)
+        seen.add(name)
+        output.append(name)
+    for entry in required:
+        visit(entry)
+    return tuple(output)
+
+
 def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,inference_lock=None):
     attempted=set()
+    baseline=required_order(tasks,required)
     cause=''
     for attempt in range(1,6):
         error=missing(draft,tasks,required)
@@ -53,20 +75,22 @@ def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,in
             raise ValueError(error+'; no local planning model is configured to revise the draft')
         if attempt==5:
             raise ValueError('Five plan checks failed. First: '+cause+'. Last: '+error)
-        old=json.dumps(list(draft))
         choices={label:{'kind':entry[0],'after':entry[2]} for label,entry in tasks.items()}
-        instruction=('Repair this project plan. The host, not the model, decides which proposal is valid. '
-            'Output only a JSON list of known IDs. Include every required ID and every dependency they need. '
-            'No paths, commands, prose, or invented IDs. '
-            'Approved IDs and dependencies: '+json.dumps(choices)+'; required IDs: '+json.dumps(required)+
-            '; rejected draft: '+old+'; concrete rejection: '+error)
+        instruction=('Repair the project plan. The verified dependency calculation requires these IDs in this order: '
+            +json.dumps(baseline)+'. Include each of them in the array. '
+            'Return one JSON array, without prose or paths. The host checks every requirement separately. '
+            'Approved tasks: '+json.dumps(choices)+'. Concrete rejection of the prior attempt: '+error+'. '
+            'Now return the repaired JSON array.')
         if inference_lock is None:
             raw=model.answer((),instruction,system='Return only the inclusive list of verified task IDs.',max_tokens=150)
         else:
             with inference_lock:
                 raw=model.answer((),instruction,system='Return only the inclusive list of verified task IDs.',max_tokens=150)
         try:
-            offered=json.loads(raw)
+            if not isinstance(raw,str) or len(raw)>2400:
+                raise ValueError('Invalid model response')
+            fence=re.fullmatch(r'```(?:json)?\s*(\[.*?\])\s*```',raw.strip(),re.I|re.S)
+            offered=json.loads(fence[1] if fence else raw)
             if type(offered) is not list or len(offered)>24 or any(type(x) is not str or len(x)>40 for x in offered):
                 raise ValueError('Invalid draft')
             candidate=tuple(offered)
