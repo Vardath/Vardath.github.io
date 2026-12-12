@@ -258,8 +258,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
           python Cobble-Verification/prove_cancel_inflight.py Cobble.pyz native-job-cancellation.json
           if ($LASTEXITCODE -ne 0) { throw 'Stopping work failed to protect either committed or unrelated output' }
+          python Cobble-Verification/prove_report_resume.py Cobble.pyz native-report-resume.json
+          if ($LASTEXITCODE -ne 0) { throw 'The real report could not preserve its checked input after process death' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Active-Job-Cancellation-Receipt
-          path: native-job-cancellation.json
+          path: |
+            native-job-cancellation.json
+            native-report-resume.json
           if-no-files-found: error

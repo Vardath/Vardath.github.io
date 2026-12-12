@@ -210,6 +210,10 @@ jobs:
 
           & $runtime -I (Join-Path $checks 'prove_document_formats.py') $app (Join-Path $PWD 'out\installed-documents.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed Windows app did not index and reopen its book formats' }
+          & $runtime -I (Join-Path $checks 'prove_cancel_inflight.py') $app (Join-Path $PWD 'out\installed-job-cancellation.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to stop an active workflow without late publication' }
+          & $runtime -I (Join-Path $checks 'prove_report_resume.py') $app (Join-Path $PWD 'out\installed-report-resume.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to resume a report from its original checked CSV' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -237,4 +241,6 @@ jobs:
             Cobble-Fresh/out/installed-natural-installer.json
             Cobble-Fresh/out/installed-documents.json
             Cobble-Fresh/out/install-target-policy.json
+            Cobble-Fresh/out/installed-job-cancellation.json
+            Cobble-Fresh/out/installed-report-resume.json
           if-no-files-found: error

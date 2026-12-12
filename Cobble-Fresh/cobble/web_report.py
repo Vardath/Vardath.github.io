@@ -76,6 +76,15 @@ class WebReportWorker:
         self.store,self.project,self.chat,self.root=store,project,chat,Path(root).resolve(strict=True)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-web-report')
 
+    def source_bytes(self,source):
+        if source.is_symlink() or not source.resolve(strict=True).is_relative_to(self.root):
+            raise ValueError('Report source moved outside the selected project')
+        with source.open('rb') as f:
+            data=f.read(2*1024*1024+1)
+        if len(data)>2*1024*1024:
+            raise ValueError('Split very large CSVs before building this report')
+        return data
+
     def enqueue(self,question,*,bundle_parent=None):
         match=REQUEST.fullmatch(question.strip())
         if not match:
@@ -86,33 +95,64 @@ class WebReportWorker:
             return 'I did not queue a report. Choose a real CSV file in the selected workspace.'
         if target.exists() or target.is_symlink():
             return 'I did not overwrite the existing local HTML report.'
-        key=self.store.register_work(self.project,self.chat,question,1,bundle_parent=bundle_parent)
-        self.pool.submit(self.build,key,source,target)
+        try:
+            expected=sha256(self.source_bytes(source)).hexdigest()
+        except (OSError,ValueError) as error:
+            return f'I did not queue the local report: {error}.'
+        key=self.store.register_work(self.project,self.chat,question,1,bundle_parent=bundle_parent,
+                                     report_input=(source.name,expected))
+        self.pool.submit(self.build,key)
         return Submitted(f'Job #{key} will build a local static HTML report. It will not publish a website.',key)
 
-    def build(self,key,source,target):
+    def can_continue(self,key):
+        order=self.store.report_order(self.project,self.chat,key)
+        return bool(order and order['state']=='interrupted' and order['saved']==0)
+
+    def continue_job(self,key):
+        if not self.can_continue(key) or not self.store.resolve_interruption(self.project,self.chat,key,proceed=True):
+            return False
+        self.pool.submit(self.build,key)
+        return True
+
+    def start_existing_queued(self,key):
+        order=self.store.report_order(self.project,self.chat,key)
+        if order is None or order['state']!='queued' or order['saved']!=0:
+            return False
+        self.pool.submit(self.build,key)
+        return True
+
+    def build(self,key):
         lease=self.store.claim_work(key)
         if not lease:
             return
         temp=None
         saved=0
         try:
-            if source.is_symlink() or not source.resolve(strict=True).is_relative_to(self.root):
-                raise ValueError('Report source moved outside the selected project')
-            with source.open('rb') as f:
-                data=f.read(2*1024*1024+1)
-            if len(data)>2*1024*1024:
-                raise ValueError('Split very large CSVs before building this report')
+            order=self.store.report_order(self.project,self.chat,key)
+            if order is None:
+                raise ValueError('The report has no persisted, verified input to resume')
+            source=self.root/order['source_name']
+            target=self.root/(source.stem+'-report.html')
+            data=self.source_bytes(source)
+            if sha256(data).hexdigest()!=order['source_sha256']:
+                raise ValueError('The CSV changed after submission. The previous report was not replaced')
             html,total=report(data,source.name)
             with NamedTemporaryFile(prefix='.cobble-report-',suffix='.html',dir=self.root,delete=False) as f:
                 temp=Path(f.name)
                 f.write(html)
             if not self.store.heartbeat(key,lease):
                 return
-            if not self.store.publish_work(key,lease,lambda:os.link(temp,target)):
+            verified=sha256(html).digest()
+            def publish():
+                try:
+                    os.link(temp,target)
+                except FileExistsError:
+                    if target.is_symlink() or not target.is_file() or sha256(target.read_bytes()).digest()!=verified:
+                        raise ValueError('The existing HTML differs from the checked report and was not overwritten') from None
+                if target.is_symlink() or sha256(target.read_bytes()).digest()!=verified:
+                    raise ValueError('Saved HTML does not match the checked report')
+            if not self.store.publish_work(key,lease,publish):
                 return
-            if sha256(target.read_bytes()).digest()!=sha256(html).digest():
-                raise ValueError('Saved HTML does not match the checked report')
             saved=1
             self.store.progress(key,'running','waiting_verification',
                  f'Local HTML report saved and structurally checked against {total} source data rows.',saved,lease=lease)

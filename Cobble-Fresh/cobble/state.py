@@ -68,6 +68,9 @@ class State:
                 );
                 CREATE TABLE IF NOT EXISTS formula_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), input_bytes BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS report_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    source_name TEXT NOT NULL, source_sha256 TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS media_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), plan BLOB NOT NULL,
                     voice_sha256 TEXT, voice_seconds REAL);
@@ -331,7 +334,7 @@ class State:
             ).fetchall())
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -340,6 +343,11 @@ class State:
         if formula_input is not None and (document_name is not None or
                                           type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
             raise ValueError('Invalid durable formula input')
+        if report_input is not None:
+            source_name,identity=report_input
+            if (not isinstance(source_name,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.csv',source_name,re.I)
+                or not isinstance(identity,str) or not re.fullmatch(r'[0-9a-f]{64}',identity)):
+                raise ValueError('Invalid durable report input')
         if media_input is not None and (type(media_input) is not bytes or not 0<len(media_input)<=2097152):
             raise ValueError('Invalid durable media plan')
         if bundle_manifest is not None and (type(bundle_manifest) is not bytes or
@@ -361,6 +369,8 @@ class State:
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
                 (project, chat, original, planned)
             ).lastrowid
+            if report_input is not None:
+                db.execute('INSERT INTO report_work VALUES (?,?,?)',(token,*report_input))
             if media_input is not None:
                 db.execute('INSERT INTO media_work(work_id,plan) VALUES(?,?)',(token,media_input))
             if installer_path is not None:
@@ -378,6 +388,12 @@ class State:
                 ((token, index, value) for index, value in enumerate(amendments, 1))
             )
             return token
+
+    def report_order(self,project,chat,token):
+        with self.db() as db:
+            return db.execute('SELECT w.state,w.saved,r.source_name,r.source_sha256 '
+                              'FROM work w JOIN report_work r ON w.id=r.work_id '
+                              'WHERE w.id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
 
     def media_order(self,project,chat,token):
         with self.db() as db:
