@@ -15,6 +15,7 @@ on:
       - 'Cobble-Verification/prove_brief_installer.py'
       - 'Cobble-Verification/prove_installed_conversation.py'
       - 'Cobble-Verification/prove_plan_revision.py'
+      - 'Cobble-Verification/prove_long_narrated_video.py'
       - 'Cobble-Verification/prove_project_bundle.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -390,4 +391,68 @@ jobs:
         with:
           name: Cobble-Exact-Installed-Technical-Receipt
           path: exact-technical-receipts/*.json
+          if-no-files-found: error
+  verify-installed-long-narration:
+    needs: package-and-test
+    runs-on: windows-2022
+    timeout-minutes: 115
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the installer from this exact workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: installer-under-test
+      - name: Synthesize and reopen ten-hour media from the exact installed app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $inputs = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputs 'Cobble-Fresh-Setup.exe'
+          $checksum = (Get-Content -LiteralPath (Join-Path $inputs 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim()
+          $conversation = Get-Content -LiteralPath (Join-Path $inputs 'installed-conversation-receipt.json') -Raw | ConvertFrom-Json
+          if ($checksum -notmatch '^[a-f0-9]{64}$' -or
+              $conversation.installer_sha256 -ne $checksum -or
+              (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $checksum) {
+            throw 'The current exact setup does not match the install and launch evidence'
+          }
+          $base = Join-Path $env:RUNNER_TEMP ('cobble narration ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $base | Out-Null
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Exact installer exited $($setup.ExitCode)" }
+          $runtime = Join-Path $base 'python\python.exe'
+          $app = Join-Path $base 'Cobble.pyz'
+          $appHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($appHash -ne $conversation.app_archive_sha256) { throw 'The installed archive differs from the tested archive' }
+          $checks = (Resolve-Path 'Cobble-Verification').Path
+          $receipts = Join-Path $PWD 'exact-narration-receipts'
+          New-Item -ItemType Directory -Path $receipts | Out-Null
+          $proof = Join-Path $receipts 'native-ten-hour-speech.json'
+          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Ten-hour installed narrated production did not pass' }
+          $check = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($check.platform -ne 'win32' -or $check.synthetic_speech_backend -ne 'sapi' -or
+              $check.app_archive_sha256 -ne $appHash -or $check.duration_seconds -ne 36000 -or
+              $check.frames -ne 864000 -or $check.measured_audible_seconds -lt 18000 -or
+              $check.decoded_audio_seek_rms.Count -ne 4) {
+            throw 'Native proof does not establish a ten-hour video with independently reopened speech'
+          }
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$checksum
+            app_archive_sha256=$appHash
+            narration_receipt_sha256=(Get-FileHash -LiteralPath $proof -Algorithm SHA256).Hash.ToLowerInvariant()
+            runtime_seconds=$check.duration_seconds
+            measured_audible_seconds=$check.measured_audible_seconds
+            full_commissioning_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receipts 'exact-native-long-narration.json')
+      - name: Save exact installed narration evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Exact-Installed-Long-Narration
+          path: exact-narration-receipts/*.json
           if-no-files-found: error
