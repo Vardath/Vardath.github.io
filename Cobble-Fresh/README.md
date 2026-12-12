@@ -65,3 +65,17 @@ mail, or change read status. The protected local sign-in can be removed in
 Project Settings. Provider grants can separately be revoked in the Google
 Account. The bundled verification uses a synthetic Google response and is not
 a live-account authorization or Google verification.
+
+### Test a trusted release in a separate folder
+
+The packaged command can inspect a local portable release without executing it, then stage and smoke-test an explicitly approved version in a separate directory. It does not update a regular Cobble installation or its settings. A matching SHA-256 checks identity, not publisher trust; use only a bundle from a publisher you trust and obtain the digest independently. A trial uses fresh state, not a security sandbox. It must not be used for untrusted Python code.
+
+From a packaged Windows installation (PowerShell), set `$digest` to the publisher's exact SHA-256 and review before approving:
+
+```powershell
+.\python\python.exe -I .\Cobble.pyz --release-trial review C:\Releases\Cobble-portable.zip --sha256 $digest
+.\python\python.exe -I .\Cobble.pyz --release-trial install C:\Releases\Cobble-portable.zip --sha256 $digest --approve-sha256 $digest --trial-folder C:\CobbleTrial
+.\python\python.exe -I .\Cobble.pyz --release-trial rollback --trial-folder C:\CobbleTrial --approve-rollback
+```
+
+Installation verifies a status reply from a separate SQLite file before changing the trial's active version. Rollback rechecks the previous version and preserves the trial's `user-data` directory. This command does not generate its own source changes or replace the regular Windows installer.

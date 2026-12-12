@@ -136,10 +136,13 @@ def deploy(bundle,expected,root,verify_launcher):
     root.mkdir(exist_ok=True)
     root=root.resolve(strict=True)
     marker=root/MARKER
-    # An existing installation of another program is not a valid upgrade target.
     if not marker.exists() and any(p.name!='.deploy.lock' for p in root.iterdir()):
         raise ValueError('Refusing to change a non-empty unmanaged installation')
     with exclusive(root):
+        # Check again against the current contents after acquiring the trial lock.
+        # An existing installation of another program is not a valid upgrade target.
+        if not marker.exists() and any(p.name!='.deploy.lock' for p in root.iterdir()):
+            raise ValueError('Refusing to change a non-empty unmanaged installation')
         old={'format':1,'active':None,'previous':None}
         if marker.is_symlink():
             raise ValueError('Install stamp must not be a symbolic link')
@@ -153,7 +156,8 @@ def deploy(bundle,expected,root,verify_launcher):
         releases=root/'releases'
         userdata=root/'user-data'
         for directory in (releases,userdata):
-            if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+            if (directory.is_symlink() or directory.resolve()!=directory or
+                    (directory.exists() and not directory.is_dir())):
                 raise ValueError('Managed staging locations must be ordinary directories')
         version=manifest['version']
         if old['active']==version:

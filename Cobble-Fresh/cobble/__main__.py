@@ -568,7 +568,11 @@ def apply_startup_resources(platform, *, attach=None, at_exit=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='cobble')
+    argv=sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0]=='--release-trial':
+        from .release_trial import cli
+        return cli(argv[1:])
+    parser = argparse.ArgumentParser(prog='cobble',epilog='Use --release-trial --help for owner-approved portable trials.')
     parser.add_argument('--state', type=Path)
     parser.add_argument('--model-dir', type=Path)
     parser.add_argument('--installed-root',type=Path,help=argparse.SUPPRESS)

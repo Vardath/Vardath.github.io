@@ -4,7 +4,10 @@ on:
     branches: [cobble-fresh-windows]
     paths:
       - 'Cobble-Fresh/cobble/release_deploy.py'
+      - 'Cobble-Fresh/cobble/release_trial.py'
+      - 'Cobble-Fresh/cobble/__main__.py'
       - 'Cobble-Verification/prove_rollback.py'
+      - 'Cobble-Verification/prove_trial_command.py'
       - '.github/workflows/cobble-windows-rollback.yml'
 permissions:
   contents: read
@@ -24,8 +27,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Candidate archive could not be built' }
           python Cobble-Verification/prove_rollback.py Cobble.pyz native-portable-rollback.json
           if ($LASTEXITCODE -ne 0) { throw 'Native staging or rollback receipt missing' }
+      - name: Test approval and rollback through the packaged command
+        shell: pwsh
+        run: |
+          python Cobble-Verification/prove_trial_command.py Cobble.pyz native-portable-trial.json
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged trial command failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Windows-Rollback-Receipt
-          path: native-portable-rollback.json
+          path: |
+            native-portable-rollback.json
+            native-portable-trial.json
           if-no-files-found: error
