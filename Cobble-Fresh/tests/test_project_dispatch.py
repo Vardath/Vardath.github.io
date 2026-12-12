@@ -131,3 +131,37 @@ class NamedProjectTest(unittest.TestCase):
                 self.assertEqual(len(reopened.list_work(str(target),'main')),1)
             finally:
                 follow.close()
+
+    def test_new_project_creates_only_explicit_single_leaf_after_preflight(self):
+        with TemporaryDirectory() as data:
+            root=Path(data).resolve()
+            home=FakeReception(root)
+            seen=[]
+            def create(path):
+                child=FakeReception(path)
+                seen.append(child)
+                return child
+            check=lambda body: None if body=='Build the supported app' else 'Unsupported new project'
+            dispatch=ProjectDispatch(home,create,check_new=check)
+            try:
+                def start(path,body='Build the supported app'):
+                    return dispatch.submit(f'{body} in a new project folder "{path}".').result()
+                folder=root/'My New Project'
+                self.assertIn('Unsupported new project',start(folder,'Send a response'))
+                self.assertFalse(folder.exists())
+                self.assertIn('No job was started',start(root/'missing parent'/'child'))
+                self.assertFalse((root/'missing parent').exists())
+                self.assertIn('No job was started',start('relative child'))
+                self.assertIn('No job was started',start(root/'NUL.txt'))
+                self.assertIn(str(folder),start(folder))
+                self.assertEqual(len(seen),1)
+                self.assertEqual(seen[0].messages,[('Build the supported app',
+                    f'Build the supported app in a new project folder "{folder}".')])
+                self.assertTrue(folder.is_dir())
+                (folder/'existing.txt').write_text('keep',encoding='utf-8')
+                self.assertIn('already exists',start(folder))
+                self.assertEqual((folder/'existing.txt').read_text(encoding='utf-8'),'keep')
+                self.assertEqual(len(seen[0].messages),1)
+                self.assertEqual(home.messages,[])
+            finally:
+                dispatch.close()

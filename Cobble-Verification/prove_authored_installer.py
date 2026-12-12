@@ -14,7 +14,6 @@ with TemporaryDirectory(prefix='cobble-records-setup-') as data:
     root=Path(data).resolve()
     home,project=root/'home',root/'empty records project'
     home.mkdir()
-    project.mkdir()
     state=root/'state.sqlite'
     command=[sys.executable,'-I',app,'--state',state,'--workspace',home,'--compiler',compiler,'--nsis',nsis]
     def ask(request):
@@ -25,7 +24,7 @@ with TemporaryDirectory(prefix='cobble-records-setup-') as data:
           'and choice Shelf (Main|Overflow). Save records locally. Let me search saved records. '
           'Let me edit and delete saved records.')
     # The typed request describes the product rather than supplying source code.
-    original=f'{body} And make an installer in folder "{project}".'
+    original=f'{body} And make an installer in a new project folder "{project}".'
     response=ask(original)
     assert response.startswith(f'In {project}: Job #1 will build the Windows app'),response
     with closing(sqlite3.connect(state)) as db:
@@ -55,14 +54,15 @@ with TemporaryDirectory(prefix='cobble-records-setup-') as data:
     assert actual==[['CobbleAlpha',0,'Main'],['CobbleBravo',50,'Overflow']],actual
     status=ask(f'Where is my installer in folder "{project}"?')
     assert 'has a verified installer' in status and 'parts_bench-Setup.exe' in status,status
-    assert 'did not overwrite' in ask(original)
+    assert 'already exists' in ask(original)
+    assert 'did not overwrite' in ask(original.replace('in a new project folder ','in folder '))
     occupied=root/'occupied destination'
     occupied.mkdir()
     marker=occupied/'owner.txt'
     marker.write_bytes(b'original')
     refused=subprocess.run(f'"{setup}" /S /D={occupied}',executable=setup,capture_output=True,timeout=60)
     assert refused.returncode!=0 and marker.read_bytes()==b'original' and set(occupied.iterdir())=={marker}
-    report={'platform':sys.platform,'single_named_chat_request':True,'no_source_supplied':True,
+    report={'platform':sys.platform,'single_named_chat_request':True,'created_only_the_named_project_folder':True,'no_source_supplied':True,
             'work_receipt_contains_original_and_setup_digest':True,'fresh_install_reopened_real_records':True,
             'nonempty_folder_not_overwritten':True,'setup_sha256':identity}
     receipt.write_text(json.dumps(report,indent=2),encoding='utf-8')

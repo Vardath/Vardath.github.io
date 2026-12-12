@@ -785,7 +785,9 @@ def main(argv=None):
 
     controller,folder,project,documents,watcher,storage=make_reception(args.workspace,args.project,args.chat)
     from .project_dispatch import ProjectDispatch
-    projects=ProjectDispatch(controller,lambda target:make_reception(target,str(target),args.chat)[0],registry=store)
+    current_packager=getattr(controller.work,'python_package',None)
+    projects=ProjectDispatch(controller,lambda target:make_reception(target,str(target),args.chat)[0],
+                             registry=store,check_new=current_packager.check_new_project if current_packager else None)
     if args.dispatch_due or (not args.ask and not any((
         args.disposable_usage,args.import_legacy_chat,args.narrate_script,args.render_video_manifest,
         args.image_file,args.index_document,args.search_documents,args.export_diagnostics,args.gui_smoke,

@@ -68,8 +68,10 @@ or changed binary does not mark the job complete.
 For a Cobble-authored records app or matching game, add **And make an installer**
 to the build request. For example: **Build a Windows records app called
 "Workshop Stock" with text Item, integer Quantity (0 to 999), and choice Shelf
-(Main|Overflow). And make an installer.** Name an existing empty project folder
-in chat if you want the output kept apart from your current work.
+(Main|Overflow). And make an installer.** You can name an existing empty
+project folder or say **in a new project folder "D:\Projects\Workshop"**.
+For a new folder, only its last directory may be missing. Cobble checks the
+request and tools first, and does not reopen or overwrite an existing project.
 
 Cobble verifies the authored app, creates a user-level setup executable with
 the local NSIS compiler, and tests a clean installation and the installed app.

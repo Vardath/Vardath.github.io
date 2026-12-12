@@ -134,6 +134,27 @@ class PythonPackager:
         self.nsis=nsis
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-python-package')
 
+    def check_new_project(self,request):
+        """Only a source-free generated app may request a new empty folder."""
+        stripped=request.strip()
+        suffix=INSTALL_REQUEST.search(stripped)
+        body=stripped[:suffix.start()].strip() if suffix else stripped
+        try:
+            described=memory_game_request(body) or record_request(body)
+        except ValueError as error:
+            return str(error)
+        if described is None:
+            return 'A new empty project folder needs an explicit source-free records app or matching game request'
+        if described[0] in RESERVED:
+            return 'Use an ordinary local app name'
+        if not suitable_runtime() or self.compiler is None or not self.compiler.is_absolute() or not self.compiler.is_file():
+            return 'Windows app building needs the bundled local runtime and compiler'
+        if suffix:
+            from .tool_installer import configured_nsis
+            if configured_nsis(self.nsis) is None:
+                return 'Select a trusted local Windows installer compiler in Project Settings'
+        return None
+
     def enqueue(self,request,*,original_request=None):
         suffix=INSTALL_REQUEST.search(request.strip())
         body=request.strip()[:suffix.start()].strip() if suffix else request

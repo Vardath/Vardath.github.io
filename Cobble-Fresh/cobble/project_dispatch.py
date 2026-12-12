@@ -5,7 +5,10 @@ from stat import S_ISDIR
 import re
 from threading import RLock
 
-TARGET=re.compile(r'(?i)^(?P<request>.+?)\s+(?:in|inside)\s+(?:(?:the\s+)?(?:project\s+)?folder\s+)?(?:(?P<quote>["\x27])(?P<quoted>[^\r\n]+)(?P=quote)|(?P<drive>[A-Z]:[\\/][^?\r\n]+?))\s*[.!?]?$')
+TARGET=re.compile(r'(?i)^(?P<request>.+?)\s+(?:in|inside)\s+'
+                  r'(?:(?P<new>(?:a\s+)?new\s+(?:project\s+)?folder\s+)|(?:(?:the\s+)?(?:project\s+)?folder\s+))?'
+                  r'(?:(?P<quote>["\x27])(?P<quoted>[^\r\n]+)(?P=quote)|(?P<drive>[A-Z]:[\\/][^?\r\n]+?))\s*[.!?]?$')
+NEW_FOLDER=re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9_. -]{0,78}[A-Za-z0-9_-])?')
 
 
 def finished(message):
@@ -15,10 +18,11 @@ def finished(message):
 
 
 class ProjectDispatch:
-    def __init__(self, home, create, registry=None):
+    def __init__(self, home, create, registry=None, check_new=None):
         self.home=home
         self._create=create
         self._registry=registry
+        self._check_new=check_new
         self._children={}
         self._identities={}
         self._lock=RLock()
@@ -52,6 +56,30 @@ class ProjectDispatch:
                     continue
             return tuple(self._children)
 
+    def _new_project(self,path,local_body):
+        if self._check_new is None:
+            raise ValueError('This Cobble session is not configured to start a new project folder')
+        rejection=self._check_new(local_body)
+        if rejection:
+            raise ValueError(rejection)
+        from .go_build import RESERVED
+        if (path==Path(path.anchor) or '..' in path.parts or not NEW_FOLDER.fullmatch(path.name)
+                or path.name.partition('.')[0].casefold() in RESERVED):
+            raise ValueError('Name a simple Windows folder under an existing local directory')
+        parent=path.parent.resolve(strict=True)
+        if parent!=path.parent or not parent.is_dir():
+            raise ValueError('Choose an existing local parent directory, not a linked folder')
+        if self._registry is not None and any(Path(row['target_path'])==path for row in
+                self._registry.named_projects(self.home.project,self.home.chat)):
+            raise ValueError('This path already has project history; choose a new name')
+        try:
+            path.mkdir(exist_ok=False)
+        except FileExistsError as error:
+            raise ValueError('That new project folder already exists; choose another name') from error
+        if path.resolve(strict=True)!=path:
+            raise ValueError('The new path did not resolve to the requested folder')
+        return path
+
     def submit(self, text):
         match=TARGET.fullmatch(text.strip())
         if match is None:
@@ -60,17 +88,25 @@ class ProjectDispatch:
         path=Path(raw)
         # Relative names stay with normal language chat; never guess a destination.
         if not path.is_absolute():
+            if match['new']:
+                return finished('Use an absolute local path for the new project folder. No job was started.')
             if raw.startswith(('\\\\','//')):
                 return finished('Choose an existing local project folder, not a network folder. No job was started.')
             return self.home.submit(text)
         if raw.startswith(('\\\\','//')):
             return finished('Choose an existing local project folder, not a network folder. No job was started.')
+        local_body=match['request']
         try:
-            target=path.resolve(strict=True)
-            if not target.is_dir() or target==Path(target.anchor) or str(target).startswith(('\\\\','//')):
-                return finished('Choose an existing local project folder, not a drive root or network folder. No job was started.')
-            local_body=match['request']
             with self._lock:
+                if match['new']:
+                    try:
+                        target=self._new_project(path,local_body)
+                    except ValueError as error:
+                        return finished(f'{error}. No job was started.')
+                else:
+                    target=path.resolve(strict=True)
+                if not target.is_dir() or target==Path(target.anchor) or str(target).startswith(('\\\\','//')):
+                    return finished('Choose an existing local project folder, not a drive root or network folder. No job was started.')
                 if self.home.project==str(target):
                     controller=self.home
                 else:
