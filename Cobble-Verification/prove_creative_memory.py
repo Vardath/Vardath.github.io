@@ -9,7 +9,8 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-archive,receipt=(Path(x).resolve() for x in sys.argv[1:])
+archive,receipt=(Path(x).resolve() for x in sys.argv[1:3])
+local_tools=[Path(x).resolve() for x in sys.argv[3:]]
 sys.path.insert(0,str(archive))
 from cobble.tool_setup import install_video_tools
 
@@ -17,7 +18,7 @@ with TemporaryDirectory(prefix='cobble-creativity-with-memory-') as folder:
     root=Path(folder).resolve()
     data=root/'data'
     state=data/'state.sqlite'
-    tools=install_video_tools(data)
+    tools=dict(zip(('ffmpeg','ffprobe'),local_tools)) if local_tools else install_video_tools(data)
     project=root/'owner project'
     project.mkdir()
     other=root/'separate project'
@@ -26,7 +27,8 @@ with TemporaryDirectory(prefix='cobble-creativity-with-memory-') as folder:
         (where/name).write_text(json.dumps(value),encoding='utf-8')
     def ask(where,scope,request):
         out=subprocess.run([sys.executable,'-I',str(archive),'--state',str(state),'--workspace',str(where),
-                            '--project',scope,'--ask',request],
+                            '--project',scope,'--ffmpeg',str(tools['ffmpeg']),'--ffprobe',str(tools['ffprobe']),
+                            '--ask',request],
                            capture_output=True,encoding='utf-8',timeout=160)
         if out.returncode:
             raise RuntimeError(out.stderr)
@@ -76,9 +78,34 @@ with TemporaryDirectory(prefix='cobble-creativity-with-memory-') as folder:
     streams=json.loads(subprocess.check_output([tools['ffprobe'],'-v','error','-show_streams',
                                                '-of','json',observed],timeout=25))['streams']
     assert {r['codec_type'] for r in streams}=={'video','audio'}
+    timed={'script':'script.txt','narration':'timed-voice.wav','video':'timed.mp4',
+           'scenes':[{'image':'generated-cover.png','seconds':6}]}
+    write(project,'timed-story.json',timed)
+    request='Produce a 6-second narrated video from timed-story.json requiring at least 1 second of speech.'
+    assert '6-second resumable plan' in ask(project,'owner',request)
+    with closing(sqlite3.connect(state)) as db:
+        duration=db.execute('SELECT voice_seconds,plan FROM media_work WHERE work_id=5').fetchone()
+        status=db.execute('SELECT original,state,saved FROM work WHERE id=5').fetchone()
+    assert status==(request,'complete',2),status
+    assert 1<=duration[0]<=6
+    contract=json.loads(duration[1])['production_contract']
+    assert contract['verified_frame_budget']==144 and contract['minimum_measured_speech_seconds']==1,contract
+    measured=json.loads(subprocess.check_output([tools['ffprobe'],'-v','error','-count_frames','-show_streams',
+                                                '-show_format','-of','json',project/'timed.mp4'],timeout=25))
+    assert abs(float(measured['format']['duration'])-6)<0.12
+    assert next(int(row['nb_read_frames']) for row in measured['streams'] if row['codec_type']=='video')==144
+    timed.update(narration='not-enough.wav',video='not-enough.mp4')
+    write(project,'too-short.json',timed)
+    assert '6-second resumable plan' in ask(project,'owner',
+        'Produce a 6-second narrated video from too-short.json requiring at least 6 seconds of speech.')
+    with closing(sqlite3.connect(state)) as db:
+        stopped=db.execute('SELECT state,saved,detail FROM work WHERE id=6').fetchone()
+    assert stopped[:2]==('failed',1) and 'no video was filled out with silence' in stopped[2],stopped
+    assert (project/'not-enough.wav').is_file() and not (project/'not-enough.mp4').exists()
     result={'platform':sys.platform,'older_scoped_memory_used_in_new_png':True,
             'other_scope_could_not_use_memory':True,'video_worker_pinned_exact_png':True,
             'reopened_package_video_matches_palette_and_has_audio':True,
+            'explicit_duration_reopened_and_measured':True,'under_narrated_target_did_not_publish_video':True,
             'app_archive_sha256':sha256(archive.read_bytes()).hexdigest(),'card_sha256':card_hash,
             'scope':'typed local memory to creative handoff; no model-generated images'}
     receipt.write_text(json.dumps(result,indent=2),encoding='utf-8')

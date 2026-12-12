@@ -1,17 +1,29 @@
 """Chat-to-background production for an owner-selected local audiovisual plan."""
 from .work_receipt import Submitted
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal, ROUND_HALF_UP
 import json
 from pathlib import Path
 import re
 import sys
 from threading import Event,Thread
 
-from .speech_local import narrate
+from .speech_local import narrate, make_sections
 from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,digest,local_file,media_tool
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:produce|build|make|render) (?:a )?narrated video from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
+
+TIMED_REQUEST=re.compile(r"(?ix)(?:please\ )?(?:produce|build|make|render)\ (?:a\ )?"
+                         r"([0-9]{1,5}(?:\.[0-9]{1,3})?)[ -](hours?|minutes?|seconds?)\ narrated\ video\ from\ "
+                         r"[\"']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)[\"']?"
+                         r"(?:\ requiring\ at\ least\ ([0-9]{1,5}(?:\.[0-9]{1,3})?)[ -](hours?|minutes?|seconds?)\ of\ speech)?[.!]?")
+
+
+def as_seconds(number,unit):
+    multiplier={'hour':3600,'minute':60,'second':1}
+    return Decimal(number)*multiplier[unit.lower().rstrip('s')]
+
 
 SPEECH_REQUEST=re.compile(
     r"""(?ix)(?:please\ )?narrate\ ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.(?:txt|md))["']?
@@ -55,15 +67,17 @@ def audiovisual_plan(root,name,*,allowed_missing_images=(),enforce_new_outputs=T
     return plan['script'],*names,tuple(scenes),duration
 
 
-def freeze_plan(root,plan):
+def freeze_plan(root,plan,*,contract=None):
     script,voice,video,scenes,duration=plan
     inputs={script:digest(local_file(root,script,{'.txt','.md'}))}
     for scene in scenes:
         if scene.image not in inputs:
             inputs[scene.image]=digest(local_file(root,scene.image,EXTENSIONS))
-    return json.dumps({'script':script,'voice':voice,'video':video,
-                       'scenes':[(scene.image,scene.seconds) for scene in scenes],
-                       'duration':duration,'inputs':inputs},sort_keys=True).encode()
+    snapshot={'script':script,'voice':voice,'video':video,'scenes':[(scene.image,scene.seconds) for scene in scenes],
+              'duration':duration,'inputs':inputs}
+    if contract is not None:
+        snapshot['production_contract']=contract
+    return json.dumps(snapshot,sort_keys=True).encode()
 
 
 def restore_plan(root,raw):
@@ -100,12 +114,27 @@ class MediaWorker:
             self.pool.submit(self.build,token)
             return f'Job #{token} will narrate the local script. Nothing will be uploaded.'
         match=REQUEST.fullmatch(request.strip())
-        if not match:
+        timed=TIMED_REQUEST.fullmatch(request.strip())
+        if not match and not timed:
             return None
+        contract=None
         try:
-            plan=audiovisual_plan(self.root,match[1])
+            plan=audiovisual_plan(self.root,timed[3] if timed else match[1])
+            if timed:
+                wanted=as_seconds(timed[1],timed[2])
+                frames=int((wanted*24).to_integral_value(rounding=ROUND_HALF_UP))
+                minimum=as_seconds(timed[4],timed[5]) if timed[4] else wanted*Decimal('0.5')
+                if frames<1 or minimum<=0 or minimum>wanted:
+                    raise ValueError('Choose a positive runtime and a speech minimum no greater than that runtime')
+                observed=sum(allocate_frames(plan[3]))
+                if observed!=frames:
+                    raise ValueError(f'The storyboard is {observed/24:g} seconds, not the requested {wanted:g} seconds')
+                segments,script_hash=make_sections(local_file(self.root,plan[0],{'.txt','.md'}))
+                contract={'requested_seconds':float(wanted),'verified_frame_budget':frames,
+                          'minimum_measured_speech_seconds':float(minimum),'script_sections':len(segments),
+                          'script_sha256':script_hash}
             media_tool(self.ffmpeg,'ffmpeg');media_tool(self.ffprobe,'ffprobe')
-            frozen=freeze_plan(self.root,plan)
+            frozen=freeze_plan(self.root,plan,contract=contract)
             inputs=json.loads(frozen)['inputs']
             if any(inputs[name]!=identity for name,identity in (verified_inputs or {}).items() if name in inputs):
                 raise ValueError('A verified creative input changed before the video job was recorded')
@@ -114,6 +143,10 @@ class MediaWorker:
         token=self.store.register_work(self.project,self.chat,request,2,bundle_parent=bundle_parent,
                                        media_input=frozen)
         self.pool.submit(self.build,token)
+        if contract is not None:
+            text=(f'Job #{token} saved a {contract["requested_seconds"]:g}-second resumable plan with '
+                  f'{contract["script_sections"]} speech segments. It will check actual narration and video before delivery.')
+            return Submitted(text,token)
         return Submitted(f'Job #{token} will build the local narration and video. Nothing will be uploaded.',token)
 
     def can_continue(self,token):
@@ -153,6 +186,11 @@ class MediaWorker:
                 raise ValueError('No durable media plan exists for this job')
             saved=record['saved']
             script,voice_name,video_name,scenes,duration=restore_plan(self.root,record['plan'])
+            snapshot=json.loads(record['plan'])
+            contract=snapshot.get('production_contract')
+            if contract is not None and (sum(allocate_frames(scenes))!=contract['verified_frame_budget']
+                                         or snapshot['inputs'][script]!=contract['script_sha256']):
+                raise ValueError('The timed plan no longer matches its saved frame budget or original script')
             if record['voice_sha256'] is not None:
                 voice=local_file(self.root,voice_name,{'.wav'})
                 if voice!=(self.root/voice_name) or digest(voice)!=record['voice_sha256']:
@@ -176,6 +214,10 @@ class MediaWorker:
                 self.store.progress(token,'running','waiting_verification',message,saved,lease=lease)
                 self.store.progress(token,'waiting_verification','complete',message,saved)
                 return
+            if contract is not None and speech['actual_seconds']+.001<contract['minimum_measured_speech_seconds']:
+                raise ValueError(f'The verified WAV has {speech["actual_seconds"]:.3f} seconds of speech; '
+                                 f'the plan requires at least {contract["minimum_measured_speech_seconds"]:g}. '
+                                 'The WAV was kept; no video was filled out with silence.')
             if speech['actual_seconds']>duration+0.001:
                 raise ValueError('Storyboard ends before narration; the verified WAV was kept and video was not cut short')
             if not self.store.heartbeat(token,lease):
@@ -187,7 +229,7 @@ class MediaWorker:
                 scenes,video_name,audio=voice_name,progress=video_progress,recover_existing=True,publish=publish)
             saved=2
             message=(f'Local narrated video saved and checked: {video["verified_seconds"]:.3f} seconds, '
-                     f'{video["scene_count"]} scene(s), audio present. Nothing was uploaded.')
+                     f'{video["scene_count"]} scene(s), audio present, {speech["actual_seconds"]:.3f} seconds of measured narration. Nothing was uploaded.')
             self.store.progress(token,'running','waiting_verification',message,saved,lease=lease)
             self.store.progress(token,'waiting_verification','complete',message,saved)
         except Exception as error:
