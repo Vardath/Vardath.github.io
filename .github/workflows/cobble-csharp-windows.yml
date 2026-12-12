@@ -1,0 +1,37 @@
+name: Cobble Windows C sharp packaging verification
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'Cobble-Fresh/cobble/csharp_build.py'
+      - 'Cobble-Verification/prove_csharp_build.py'
+      - '.github/workflows/cobble-csharp-windows.yml'
+permissions:
+  contents: read
+jobs:
+  native-csharp-project:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile a real C sharp module and reopen the generated app
+        shell: pwsh
+        run: |
+          $dotnet=(Get-Command dotnet.exe -ErrorAction Stop).Source
+          & $dotnet --list-sdks
+          if ($LASTEXITCODE -ne 0) { throw 'The fixture needs its trusted .NET SDK' }
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'Could not assemble Cobble' }
+          python Cobble-Verification/prove_csharp_build.py Cobble.pyz $dotnet native-csharp-receipt.json
+          if ($LASTEXITCODE -ne 0) { throw 'The native C sharp executable did not work as expected' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Windows-CSharp-Receipt
+          path: native-csharp-receipt.json
+          if-no-files-found: error

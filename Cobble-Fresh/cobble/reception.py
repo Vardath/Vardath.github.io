@@ -117,6 +117,8 @@ class Reception:
                 if work is not None and getattr(work,key,None) is not None]
         if work is not None and getattr(getattr(work,'go',None),'compiler',None) is not None:
             ready.append('offline executable builds of local Go modules')
+        if work is not None and getattr(getattr(work,'csharp',None),'compiler',None) is not None:
+            ready.append('Windows executable packages for standard-library C# sources')
         packer=getattr(work,'python_package',None) if work is not None else None
         if packer is not None and packer.compiler is not None:
             from .python_package import suitable_runtime
