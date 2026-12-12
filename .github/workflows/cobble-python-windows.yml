@@ -4,6 +4,8 @@ on:
     branches: [cobble-fresh-windows]
     paths:
       - 'Cobble-Fresh/cobble/python_package.py'
+      - 'Cobble-Fresh/cobble/tool_installer.py'
+      - 'Cobble-Verification/prove_authored_installer.py'
       - 'Cobble-Fresh/cobble/memory_game.py'
       - 'Cobble-Fresh/cobble/record_app.py'
       - 'Cobble-Verification/prove_natural_records.py'
@@ -50,6 +52,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The Windows game authored from chat did not pass its real UI checks' }
           & $python -I Cobble-Verification/prove_natural_records.py $app $compiler native-records-app.json
           if ($LASTEXITCODE -ne 0) { throw 'The Windows records app authored from chat did not persist and reopen its data' }
+          $nsis=Join-Path $target 'toolchain/nsis/makensis.exe'
+          if (-not (Test-Path $nsis)) {
+            $nsis=Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
+          }
+          & $python -I Cobble-Verification/prove_authored_installer.py $app $compiler $nsis native-authored-installer.json
+          if ($LASTEXITCODE -ne 0) { throw 'The named records request did not produce a working fresh Windows installer' }
           & $python -I Cobble-Verification/prove_natural_records.py $app $compiler native-csv-records-app.json csv
           if ($LASTEXITCODE -ne 0) { throw 'The app authored from a named CSV did not preserve its original cells' }
       - uses: actions/upload-artifact@v4
@@ -59,5 +67,6 @@ jobs:
             native-python-package.json
             native-memory-game.json
             native-records-app.json
+            native-authored-installer.json
             native-csv-records-app.json
           if-no-files-found: error

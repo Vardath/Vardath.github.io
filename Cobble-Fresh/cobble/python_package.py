@@ -18,6 +18,8 @@ from .record_app import author_records, record_request, record_csv_request, WRIT
 
 REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:package|build)\ (?:this\ |the\ |my\ )?(?:local\ )?python\ 
           (?:application|program)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38})\.exe["']?[.!?]?''')
+INSTALL_REQUEST=re.compile(r'(?i)[.!]? +(?:and (?:make|build|create|include) an installer|with an installer)[.!]?$')
+
 LAUNCHER=r'''
 #include <stdio.h>
 #include <wchar.h>
@@ -125,39 +127,51 @@ def stage_runtime(root,target):
 
 
 class PythonPackager:
-    def __init__(self,store,project,chat,root,compiler=None):
+    def __init__(self,store,project,chat,root,compiler=None,nsis=None):
         self.store,self.project,self.chat=store,project,chat
         self.root=Path(root).resolve(strict=True)
         self.compiler=Path(compiler) if compiler else None
+        self.nsis=nsis
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-python-package')
 
     def enqueue(self,request,*,original_request=None):
+        suffix=INSTALL_REQUEST.search(request.strip())
+        body=request.strip()[:suffix.start()].strip() if suffix else request
         try:
-            game=memory_game_request(request)
-            records=record_request(request) or record_csv_request(self.root,request)
+            game=memory_game_request(body)
+            records=record_request(body) or record_csv_request(self.root,body)
         except (OSError,ValueError,CSVError) as error:
             return f"No app queued. {error}"
-        match=REQUEST.fullmatch(request.strip())
+        match=REQUEST.fullmatch(body.strip())
         if match is None and game is None and records is None:
             return None
+        if suffix and not (game or records):
+            return 'No job created. This installer path is for Cobble-authored Windows games and records apps.'
         name=game[0] if game else records[0] if records else match[1].lower()
         runtime=suitable_runtime()
         if name in RESERVED:
             return 'No job created. Use an ordinary local app name.'
         if not runtime or self.compiler is None or not self.compiler.is_absolute() or not self.compiler.is_file():
             return 'No job created. Windows Python packaging needs the bundled local Windows runtime and compiler.'
-        final=self.root/(name+'-windows.zip')
+        final=self.root/(name if suffix else name+'-windows.zip')
         if final.exists() or final.is_symlink():
-            return 'No job created. I did not overwrite the existing Windows package.'
-        token=self.store.register_work(self.project,self.chat,original_request or request,1)
-        self.pool.submit(self.build,token,name,runtime,game,records)
+            return 'No job created. I did not overwrite the existing Windows package or installer folder.'
+        if suffix:
+            from .tool_installer import configured_nsis
+            if configured_nsis(self.nsis) is None:
+                return 'No job created. Select a trusted local Windows installer compiler in Project Settings.'
+        token=self.store.register_work(self.project,self.chat,original_request or request,1,
+                                       installer_path=f'{name}/{name}-Setup.exe' if suffix else None)
+        self.pool.submit(self.build,token,name,runtime,game,records,bool(suffix))
+        if suffix:
+            return Submitted(f'Job #{token} will build the Windows app, install it in a clean test folder, and check the installed app.',token)
         if game:
             return Submitted(f"Job #{token} will author and test a Windows tile-matching game with {game[2]} pairs.",token)
         if records:
             return Submitted(f'Job #{token} will build the Windows records app and test saving and reopening its records.',token)
         return Submitted(f'Job #{token} will build a Windows launcher and package standard-library Python files; I will not run the application.',token)
 
-    def build(self,token,name,runtime,game=None,records=None):
+    def build(self,token,name,runtime,game=None,records=None,installer=False):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -215,16 +229,36 @@ class PythonPackager:
                                              capture_output=True,text=True,timeout=40)
                         if smoke.returncode or smoke.stdout.strip()!=wanted:
                             raise RuntimeError('The authored Windows app failed its real UI check: '+smoke.stderr[:220])
+                artifact=package
+                if installer:
+                    self.store.progress(token,'running','running',
+                        'The authored app passed. Verifying a fresh installation and its complete runtime.',0,lease=lease)
+                    from .tool_installer import build_checked_application_installer
+                    artifact=build_checked_application_installer(stage,name,checked,checks,self.nsis)
                 if not self.store.heartbeat(token,lease):
                     return
-                final=self.root/package.name
-                if not self.store.publish_work(token,lease,lambda:os.link(package,final)):
+                final=(self.root/name/artifact.name) if installer else (self.root/artifact.name)
+                def publish():
+                    if not installer:
+                        os.link(artifact,final)
+                        return
+                    final.parent.mkdir(exist_ok=False)
+                    try:
+                        os.link(artifact,final)
+                    except OSError:
+                        final.parent.rmdir()
+                        raise
+                if not self.store.publish_work(token,lease,publish):
                     return
-                with package.open('rb') as a, final.open('rb') as b:
-                    if file_digest(a,'sha256').digest()!=file_digest(b,'sha256').digest():
+                with artifact.open('rb') as a, final.open('rb') as b:
+                    digest=file_digest(a,'sha256').hexdigest()
+                    if digest!=file_digest(b,'sha256').hexdigest():
                         raise OSError('Saved Windows package did not match the checked build')
+                installer_receipt=(digest,final.stat().st_size) if installer else None
                 saved=1
-            if game:
+            if installer:
+                detail=f'Saved {final.name}. The installer restored every app file and passed the installed UI checks. A nonempty folder was left untouched.'
+            elif game:
                 detail=f'Saved {final.name}. The packaged Windows game passed its matching, reset and win checks.'
             elif records:
                 detail=f'Saved {final.name}. Windows verified input validation, record saving, and search in a reopened app process.'
@@ -233,7 +267,7 @@ class PythonPackager:
                         'Standard-library Python only; project code was not executed.')
             self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
             if game or records:
-                self.store.progress(token,'waiting_verification','complete',detail,saved)
+                self.store.progress(token,'waiting_verification','complete',detail,saved,installer_receipt=installer_receipt)
         except (OSError,ValueError,RuntimeError,SyntaxError,subprocess.SubprocessError) as error:
             try:
                 self.store.progress(token,'running','failed',str(error)[:320],saved,lease=lease)

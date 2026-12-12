@@ -11,6 +11,7 @@ on:
       - 'Cobble-Verification/prove_commission_milestone.py'
       - 'Cobble-Verification/prove_diagnostics.py'
       - 'Cobble-Verification/prove_bundle_hold.py'
+      - 'Cobble-Verification/prove_authored_installer.py'
       - 'Cobble-Verification/prove_project_bundle.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -199,6 +200,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not compile ordinary C and C++ projects' }
           & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-records-app.json')
           if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not author a working Windows form that reopened saved records' }
+          $installedNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
+          & $runtime -I (Join-Path $checks 'prove_authored_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-authored-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not turn a named records request into a working fresh installer' }
           & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-csv-records-app.json') csv
           if ($LASTEXITCODE -ne 0) { throw 'The installed app could not make a standalone app retaining real CSV data' }
           & $runtime -I (Join-Path $checks 'prove_parallel_projects.py') $app (Join-Path $PWD 'out\installed-parallel-work.json')
@@ -267,6 +271,7 @@ jobs:
             Cobble-Fresh/out/windows-cleanup-receipt.json
             Cobble-Fresh/out/installed-game-build.json
             Cobble-Fresh/out/installed-records-app.json
+            Cobble-Fresh/out/installed-authored-installer.json
             Cobble-Fresh/out/installed-csv-records-app.json
             Cobble-Fresh/out/installed-parallel-work.json
             Cobble-Fresh/out/installed-memory-use.json

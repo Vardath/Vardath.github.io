@@ -765,7 +765,7 @@ def main(argv=None):
             project_builder=ProjectBundle(store,project,chat,folder,formula=formula,video=media,report=web,card=cards,
                                           vision=visual if vision_model else None,planner=planner,admission=admission)
             go=GoWorker(store,project,chat,folder,selected['go'])
-            python_package=PythonPackager(store,project,chat,folder,args.compiler)
+            python_package=PythonPackager(store,project,chat,folder,args.compiler,selected['nsis'])
             csharp=CSharpWorker(store,project,chat,folder,selected['dotnet'])
             dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp,
                     native=NativeSourceWorker(store,project,chat,folder,args.compiler,args.windows_cross_compiler))
