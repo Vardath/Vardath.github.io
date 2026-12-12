@@ -271,8 +271,11 @@ class PythonPackager:
             from .tool_installer import configured_nsis
             if configured_nsis(self.nsis) is None:
                 return 'No job created. Select a trusted local Windows installer compiler in Project Settings.'
-        token=self.store.register_work(self.project,self.chat,original_request or request,1,
-                                       installer_path=f'{name}/{name}-Setup.exe' if suffix else None)
+        try:
+            token=self.store.register_work(self.project,self.chat,original_request or request,1,
+                                           installer_path=f'{name}/{name}-Setup.exe' if suffix else None)
+        except ValueError as error:
+            return f'No app queued. {error}.'
         self.pool.submit(self.build,token,name,runtime,game,records,bool(suffix))
         if suffix:
             return Submitted(f'Job #{token} will build the Windows app, install it in a clean test folder, and check the installed app.',token)

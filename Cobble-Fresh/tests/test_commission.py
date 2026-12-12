@@ -323,3 +323,32 @@ class CommissionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'saved brief was cancelled'):
                 state.register_work('owner','main','Unrequested retry',1,
                                     bundle_manifest=b'{"name":"late"}',commission_link=link)
+
+    def test_one_installer_destination_across_chats_without_blocking_other_projects(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        with TemporaryDirectory() as folder:
+            state=State(Path(folder)/'state.sqlite')
+            barrier=Barrier(2)
+            def reserve(chat):
+                barrier.wait(timeout=5)
+                try:
+                    return state.register_work('project',chat,'Installer fixture',1,
+                                               installer_path=f'{chat}/Setup.exe')
+                except ValueError as error:
+                    return str(error)
+            with ThreadPoolExecutor(max_workers=2) as threads:
+                results=list(threads.map(reserve,('Bench','bench')))
+            self.assertEqual([x for x in results if isinstance(x,int)],[1])
+            self.assertIn('reserves that output folder',next(x for x in results if isinstance(x,str)))
+            self.assertEqual(state.register_work('independent','Main','Different project fixture',1,
+                                                 installer_path='bench/Setup.exe'),2)
+            winning_chat='Bench' if results[0]==1 else 'bench'
+            lease=state.claim_work(1)
+            self.assertIsNotNone(lease)
+            self.assertEqual(state.detect_expired('project',winning_chat,clock=lambda:10**11),(1,))
+            with self.assertRaisesRegex(ValueError,'reserves that output folder'):
+                state.register_work('project','Later','Different fixture',1,installer_path='BENCH/Custom.exe')
+            self.assertEqual(state.cancel_work('project',winning_chat,1),(1,))
+            self.assertEqual(state.register_work('project','Later','Revised fixture',1,
+                                                 installer_path='BENCH/Custom.exe'),3)

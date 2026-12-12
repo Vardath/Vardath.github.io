@@ -461,6 +461,17 @@ class State:
                     (parent,project,chat,lease,time.time())).fetchone()
                 if owner is None or not re.fullmatch(r'[a-z][a-z0-9_-]{0,39}',stage):
                     raise RuntimeError('The parent workflow does not own this stage')
+            if installer_path is not None:
+                if not db.in_transaction:
+                    db.execute('BEGIN IMMEDIATE')
+                directory=installer_path.partition('/')[0]
+                reserved=db.execute(
+                    "SELECT 1 FROM work_installers i JOIN work w ON w.id=i.work_id "
+                    "WHERE w.project=? AND substr(i.relative_path,1,instr(i.relative_path,'/')-1)=? COLLATE NOCASE "
+                    "AND w.state IN ('queued','running','waiting_verification','interrupted') LIMIT 1",
+                    (project,directory)).fetchone()
+                if reserved is not None:
+                    raise ValueError('An active installer job already reserves that output folder')
             token = db.execute(
                 "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",

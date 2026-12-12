@@ -177,9 +177,12 @@ class FormulaWorker:
                 raise ValueError('Output program folder already exists')
         except (ValueError,OSError,UnicodeError) as error:
             return f'I did not queue this build. {error}.'
-        token=self.store.register_work(self.project,self.chat,request,5 if installer else 4 if desktop else 3,
-                                       formula_input=raw,bundle_parent=bundle_parent,
-                                       installer_path=f'{name}/{name}-Setup.exe' if installer else None)
+        try:
+            token=self.store.register_work(self.project,self.chat,request,5 if installer else 4 if desktop else 3,
+                                           formula_input=raw,bundle_parent=bundle_parent,
+                                           installer_path=f'{name}/{name}-Setup.exe' if installer else None)
+        except ValueError as error:
+            return f'I did not queue this build. {error}.'
         self.pool.submit(self.run,token,name,raw,source,cases,windows,desktop,installer)
         return Submitted(f'Job #{token} is checking the specification for {name}; ask for status while it builds.',token)
 
