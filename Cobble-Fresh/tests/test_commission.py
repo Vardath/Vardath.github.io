@@ -102,3 +102,53 @@ class CommissionTest(unittest.TestCase):
                 self.assertFalse((root/'setup.exe').exists())
             finally:
                 owner.close()
+
+    def test_section_progress_uses_latest_checked_attempt_without_dispatch(self):
+        with TemporaryDirectory() as folder:
+            state=State(Path(folder)/'state.sqlite')
+            index=candidate(BRIEF)
+            ident=state.register_work('owner','main',BRIEF,0,commission_index=json.dumps(index).encode())
+            lease=state.claim_work(ident)
+            state.progress(ident,'running','waiting_verification','Full brief not verified',0,lease=lease)
+
+            def attempt(section, result, *, publish=False):
+                link=ident,section,index['index'][section-1]['sha256']
+                child=state.register_work('owner','main','test linked operation',1,
+                                          bundle_manifest=b'{}',commission_link=link)
+                lease=state.claim_work(child)
+                if publish:
+                    task=state.register_work('owner','main','test individual stage',1,bundle_parent=(child,'step',lease))
+                    task_lease=state.claim_work(task)
+                    state.progress(task,'running','waiting_verification','Saved file',1,lease=task_lease)
+                    state.progress(task,'waiting_verification','complete','Checked file',1)
+                    state.verify_bundle_child(child,lease,'step',{'test.txt':'a'*64})
+                    self.assertTrue(state.commit_bundle(child,lease,'Checked fixture',lambda: None))
+                elif result=='complete':
+                    state.progress(child,'running','waiting_verification','Saved fixture',1,lease=lease)
+                    state.progress(child,'waiting_verification','complete','Checked fixture',1)
+                elif result=='failed':
+                    state.progress(child,'running','failed','No local input',0,lease=lease)
+                return child
+
+            attempt(1,'failed')
+            complete=attempt(1,'complete',publish=True)
+            attempt(2,'complete') # A saved count without a checked stage is not enough.
+            owner=Reception(state,'owner','main',None)
+            outsider=Reception(state,'other','main',None)
+            try:
+                count=len(state.list_work('owner','main'))
+                reply=owner.submit(f"What's the progress on brief job #{ident}?").result(timeout=5)
+                self.assertIn('1/3 sections have a checked milestone, 0 active, 1 stopped or unverified, 1 not started',reply)
+                self.assertIn('2 acceptance scenarios are not verified',reply)
+                self.assertIn(f'Job #{complete} recorded a checked deliverable',
+                              owner.submit(f'Check section 1 of brief job #{ident}').result(timeout=5))
+                self.assertIn('No checked deliverable',
+                              owner.submit(f'How is section 2 of brief job #{ident} going?').result(timeout=5))
+                self.assertIn('No linked work',
+                              owner.submit(f'Check section 3 of brief job #{ident}').result(timeout=5))
+                self.assertIn(f"I don't have a brief job #{ident}",
+                              outsider.submit(f'Check section 1 of brief job #{ident}').result(timeout=5))
+                self.assertEqual(count,len(state.list_work('owner','main')))
+            finally:
+                owner.close()
+                outsider.close()

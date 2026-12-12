@@ -483,11 +483,28 @@ class State:
             return {'brief_job':row['brief_id'],'section':row['section'],
                     'section_sha256':row['section_sha256'],'brief_sha256':json.loads(row['brief_index'])['brief_sha256']}
 
-    def commission_milestones(self,project,chat,token):
+    def commission_status(self,project,chat,token):
+        """One read snapshot of the original scope and latest attempt per section."""
         with self.db() as db:
-            return tuple(db.execute('SELECT m.section,w.id,w.state FROM commission_milestones m '
-                                    'JOIN work w ON w.id=m.work_id WHERE m.brief_id=? AND w.project=? AND w.chat=? '
-                                    'ORDER BY w.id DESC LIMIT 12',(token,project,chat)).fetchall())
+            db.execute('BEGIN')
+            brief=db.execute('SELECT c.brief_index FROM commission_work c JOIN work w ON w.id=c.work_id '
+                             'WHERE w.id=? AND w.project=? AND w.chat=?',(token,project,chat)).fetchone()
+            if brief is None:
+                return None
+            index=json.loads(brief['brief_index'])['index']
+            sections=[row for row in index if row['kind']=='section']
+            rows=db.execute(
+                'WITH attempts AS (SELECT m.section,m.section_sha256,w.id,w.state,w.detail,w.saved,w.planned, '
+                'EXISTS(SELECT 1 FROM bundle_checked_outputs x WHERE x.work_id=w.id) AS checked_output, ROW_NUMBER() OVER(PARTITION BY m.section ORDER BY w.id DESC) AS seq '
+                'FROM commission_milestones m JOIN work w ON w.id=m.work_id '
+                'WHERE m.brief_id=? AND w.project=? AND w.chat=?) '
+                'SELECT * FROM attempts WHERE seq=1 ORDER BY section',(token,project,chat))
+            attempts={row['section']:dict(row) for row in rows}
+            return (tuple((section['heading'], attempt if attempt is not None and
+                           attempt['section_sha256']==section['sha256'] else None)
+                          for number,section in enumerate(sections,1)
+                          for attempt in [attempts.get(number)]),
+                    sum(row['kind']=='scenario' for row in index))
 
     def report_order(self,project,chat,token):
         with self.db() as db:

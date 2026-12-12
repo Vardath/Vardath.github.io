@@ -5,6 +5,16 @@ import json
 from hashlib import file_digest
 
 
+BRIEF_SECTION=re.compile(
+    r"(?i)(?:please )?(?:(?:what(?: is|'s) (?:the )?status of|check|show) section|"
+    r"how is section) ([1-9][0-9]{0,4}) of (?:brief )?job #?([1-9][0-9]{0,14})"
+    r"(?: going)?[?.!]?")
+
+
+def checked_milestone(row):
+    return row is not None and row['state']=='complete' and row['checked_output'] and row['saved']==row['planned']>0
+
+
 class Reception:
     def __init__(self, store, project, chat, model, work=None, documents=None, reminders=None, file_watch=None, storage=None, accounts=None, recall_workers=None):
         self.store, self.project, self.chat, self.model = store, project, chat, model
@@ -43,7 +53,7 @@ class Reception:
         if any(re.search(r'\b(?:and|then|also|now) (?:build|rebuild|start|edit|delete|write|send|install|fix|cancel|continue|resume|amend)\b', part)
                for part in parts):
             return False
-        label = r'(?:(?:the|my|this|current|actual) )*(?:build|rebuild|work|project|installer|job(?: #?[0-9]{1,15})?|it|app|cobble)'
+        label = r'(?:(?:the|my|this|current|actual|brief) )*(?:build|rebuild|work|project|installer|job(?: #?[0-9]{1,15})?|it|app|cobble)'
         phase = r"(?:(?:still|actually) )?(?:(?:working|building|testing|fixing|improving)(?: it| (?:on|and) (?:it|testing|fixing|improving))?|done|ready|finished|blocked)"
         status = (
             rf"(?:status|progress|progress report|any progress|any updates|"
@@ -121,19 +131,42 @@ class Reception:
                     pass
             return (f"Job #{record['id']} did verify an installer, but I can't verify the saved file now. "
                     f"Recorded location: {installer_info['relative_path']}.")
-        if self.store.commission_order(self.project,self.chat,record['id']) is not None:
-            milestones=self.store.commission_milestones(self.project,self.chat,record['id'])
-            if milestones:
-                checked=sum(item['state']=='complete' for item in milestones)
-                latest=milestones[0]
-                progress=(f"{checked} linked milestone(s) have verified outputs in the latest {len(milestones)} runs. "
-                          f"Latest: section {latest['section']}, job #{latest['id']} ({latest['state']}). "
-                          "This does not verify the whole brief. ")
+        brief=self.store.commission_status(self.project,self.chat,record['id'])
+        if brief is not None:
+            sections,scenarios=brief
+            checked=sum(checked_milestone(row) for _,row in sections)
+            active=sum(row is not None and row['state'] in ('queued','running','waiting_verification') for _,row in sections)
+            failed=sum(row is not None and not checked_milestone(row) and
+                       row['state'] not in ('queued','running','waiting_verification') for _,row in sections)
+            unstarted=sum(row is None for _,row in sections)
+            progress=(f"{checked}/{len(sections)} sections have a checked milestone, {active} active, "
+                      f"{failed} stopped or unverified, {unstarted} not started. "
+                      f"The whole brief and its {scenarios} acceptance {'scenario is' if scenarios==1 else 'scenarios are'} not verified. ")
+            if active or failed:
+                number,row=next((n,r) for n,(_,r) in enumerate(sections,1)
+                                if r is not None and not checked_milestone(r))
+                progress+=f"Section {number}, job #{row['id']} ({row['state'].replace('_',' ')}): {row['detail']} "
         label = {'waiting_verification':'waiting for verification'}.get(record['state'],record['state'])
         lead = f"The most recent ended run was job #{record['id']}." if past else f"Job #{record['id']}."
         if past:
             return f"{lead} State: {label}. {progress}{record['detail']}"
         return f"Job #{record['id']} is {label}. {progress}{record['detail']}"
+
+    def _section_status(self,section,job):
+        self.store.detect_expired(self.project,self.chat)
+        brief=self.store.commission_status(self.project,self.chat,job)
+        if brief is None:
+            return f"I don't have a brief job #{job} in this conversation."
+        sections,_=brief
+        if section>len(sections):
+            return f"Brief job #{job} has {len(sections)} sections, not {section}."
+        heading,row=sections[section-1]
+        lead=f"Section {section} ({heading}) of brief job #{job}: "
+        if row is None:
+            return lead+"No linked work has been started."
+        if checked_milestone(row):
+            return lead+f"Job #{row['id']} recorded a checked deliverable. {row['detail']} This does not verify the entire section."
+        return lead+f"Job #{row['id']} is {row['state'].replace('_',' ')}. {row['detail']} No checked deliverable for this attempt."
 
     def _capability_answer(self,question):
         text=' '.join(question.casefold().strip().rstrip('.?!').split())
@@ -196,6 +229,13 @@ class Reception:
             self.store.finish_chat(token,capabilities)
             result=Future()
             result.set_result(capabilities)
+            return result
+        section=BRIEF_SECTION.fullmatch(question.strip())
+        if section is not None:
+            result=Future()
+            response=self._section_status(*map(int,section.groups()))
+            self.store.finish_chat(token,response)
+            result.set_result(response)
             return result
         ongoing=self.is_ongoing_status(question)
         if not ongoing and re.fullmatch(r'(?i)(?:and )?are you[?.!]*',question.strip()):

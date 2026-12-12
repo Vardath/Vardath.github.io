@@ -72,8 +72,12 @@ with TemporaryDirectory(prefix='cobble-brief-dispatch-') as folder:
             else:
                 assert b'<td>25</td>' in z.read('step-1/usage-report.html')
     status=ask('What is holding up job #1?')
-    assert '2 linked milestone(s) have verified outputs' in status,status
-    assert 'This does not verify the whole brief' in status,status
+    assert '2/3 sections have a checked milestone, 0 active, 0 stopped or unverified, 1 not started' in status,status
+    assert 'The whole brief and its 1 acceptance scenario is not verified' in status,status
+    assert 'Job #2 recorded a checked deliverable' in ask('What is the status of section 1 of brief job #1?')
+    assert 'No linked work has been started' in ask('How is section 3 of brief job #1 going?')
+    with closing(sqlite3.connect(state)) as db:
+        assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(5,)
     assert 'Job #1 is waiting for verification' in ask('Is it ready?')
 
     # Validation of every section happens before any is dispatched.
@@ -89,7 +93,7 @@ with TemporaryDirectory(prefix='cobble-brief-dispatch-') as folder:
     assert len(reason)==1 and reason[0][0]=='failed' and 'share output' in reason[0][1],reason
     assert sorted(p.name for p in bad.iterdir())==['capacity.json','usage.csv']
     result={'platform':sys.platform,'one_submit_starts_both_linked_deliverables':True,
-            'actual_executable_run_and_web_report_reopened':True,'original_preserved':True,
+            'actual_executable_run_and_web_report_reopened':True,'live_read_only_section_status':True,'original_preserved':True,
             'invalid_second_step_blocks_entire_dispatch':True,'unsupported_requirements_still_open':True,
             'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
     receipt.write_text(json.dumps(result,indent=2),encoding='utf-8')
