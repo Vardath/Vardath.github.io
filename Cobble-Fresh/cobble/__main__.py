@@ -144,6 +144,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None):
         settings.add_command(label='Choose FFmpeg…',command=lambda:select_setting('ffmpeg'))
         settings.add_command(label='Choose FFprobe…',command=lambda:select_setting('ffprobe'))
         if sys.platform=='win32':
+            settings.add_command(label='Choose NSIS installer compiler…',command=lambda:select_setting('nsis'))
             def setup_video_tools():
                 from tkinter import messagebox
                 from threading import Thread
@@ -471,6 +472,7 @@ def main(argv=None):
     parser.add_argument('--workspace', type=Path, help='Explicit project folder for new text documents')
     parser.add_argument('--work-model-dir', type=Path)
     parser.add_argument('--compiler',type=Path)
+    parser.add_argument('--nsis',type=Path)
     parser.add_argument('--windows-cross-compiler',type=Path)
     parser.add_argument('--ask', action='append', help='Ask via the same receptionist without opening a window')
     parser.add_argument('--export-diagnostics',type=Path)
@@ -538,7 +540,7 @@ def main(argv=None):
     from .workspace_settings import effective
     try:
         selected=effective(filename.parent,workspace=args.workspace,compiler=args.compiler,
-                           windows_cross_compiler=args.windows_cross_compiler,ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,
+                           windows_cross_compiler=args.windows_cross_compiler,ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,nsis=args.nsis,
                            installed_root=args.installed_root)
     except (OSError,ValueError) as error:
         parser.error(f'Cobble workspace settings could not be loaded: {error}')
@@ -586,7 +588,7 @@ def main(argv=None):
         docs=software=formula=planner=admission=None
         if args.compiler is not None and (sys.platform.startswith('linux') or sys.platform=='win32'):
             from .formula_build import FormulaWorker
-            formula=FormulaWorker(store,project,args.chat,folder,str(args.compiler),args.windows_cross_compiler)
+            formula=FormulaWorker(store,project,args.chat,folder,str(args.compiler),args.windows_cross_compiler,selected['nsis'])
         if worker_model is not None:
             if formula is not None:
                 from threading import Lock

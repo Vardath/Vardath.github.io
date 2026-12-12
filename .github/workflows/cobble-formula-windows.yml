@@ -10,6 +10,8 @@ on:
       - 'Cobble-Verification/prove_project_bundle.py'
       - 'Cobble-Fresh/cobble/formula_desktop.py'
       - 'Cobble-Verification/prove_desktop.py'
+      - 'Cobble-Verification/prove_generated_installer.py'
+      - 'Cobble-Fresh/cobble/tool_installer.py'
 permissions:
   contents: read
 jobs:
@@ -59,6 +61,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native project bundle did not verify both worker outputs' }
           python Cobble-Verification/prove_desktop.py $program $tool native-desktop-receipt.json
           if ($LASTEXITCODE -ne 0) { throw 'The generated Windows desktop application failed its native form test' }
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path $nsis -PathType Leaf)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS setup failed for the native app installer fixture' }
+          }
+          if (-not (Test-Path $nsis -PathType Leaf)) { throw 'The trusted installer compiler is missing' }
+          python Cobble-Verification/prove_generated_installer.py $program $tool $nsis native-generated-installer.json
+          if ($LASTEXITCODE -ne 0) { throw 'Cobble did not build a verified installer for the app it created' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Clean-Compiler-Receipt
@@ -66,4 +76,5 @@ jobs:
             native-compiler-receipt.json
             native-project-bundle-receipt.json
             native-desktop-receipt.json
+            native-generated-installer.json
           if-no-files-found: error

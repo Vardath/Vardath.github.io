@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 SETTINGS='workspace-settings.json'
-KEYS={'workspace','compiler','windows_cross_compiler','ffmpeg','ffprobe'}
+KEYS={'workspace','compiler','windows_cross_compiler','ffmpeg','ffprobe','nsis'}
 
 
 def read_settings(root):
@@ -50,7 +50,7 @@ def save_selected(root,field,selected):
     return current
 
 
-def effective(root,*,workspace=None,compiler=None,windows_cross_compiler=None,ffmpeg=None,ffprobe=None,
+def effective(root,*,workspace=None,compiler=None,windows_cross_compiler=None,ffmpeg=None,ffprobe=None,nsis=None,
               installed_root=None):
     saved=read_settings(root)
     defaults={}
@@ -69,4 +69,4 @@ def effective(root,*,workspace=None,compiler=None,windows_cross_compiler=None,ff
             defaults['compiler']=built_in
     return {k:(given if given is not None else Path(saved[k]) if k in saved else defaults.get(k))
             for k,given in (('workspace',workspace),('compiler',compiler),
-                            ('windows_cross_compiler',windows_cross_compiler),('ffmpeg',ffmpeg),('ffprobe',ffprobe))}
+                            ('windows_cross_compiler',windows_cross_compiler),('ffmpeg',ffmpeg),('ffprobe',ffprobe),('nsis',nsis))}

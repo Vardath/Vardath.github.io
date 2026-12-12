@@ -23,6 +23,7 @@ MAX=10**15
 IDENTIFIER=re.compile(r'[a-z][a-z0-9_]{0,29}')
 FILE=re.compile(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?(?:windows )?(?:integer calculator|integer cli|formula executable) from ["\']?([a-z0-9][a-z0-9_. -]{0,68}\.json)["\']?[.!]?')
 DESKTOP=re.compile(r'''(?ix)(?:please\ )?(?:build|make|create)\ (?:a\ |the\ )?(?:windows\ )?desktop\ calculator\ from\ ["']?([a-z0-9][a-z0-9_. -]{0,68}\.json)["']?[.!]?''')
+DESKTOP_INSTALL=re.compile(DESKTOP.pattern.replace(r'desktop\ calculator',r'desktop\ calculator\ installer'))
 WIN_NAMES={'con','prn','nul','aux',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))}
 
 
@@ -138,17 +139,18 @@ def compile_spec(data):
 
 
 class FormulaWorker:
-    def __init__(self,store,project,chat,root,compiler,cross=None):
+    def __init__(self,store,project,chat,root,compiler,cross=None,nsis=None):
         self.store,self.project,self.chat=store,project,chat
         self.root=Path(root).resolve(strict=True)
-        self.compiler,self.cross=compiler,cross
+        self.compiler,self.cross,self.nsis=compiler,cross,nsis
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-formula')
 
     def enqueue(self,request,*,bundle_parent=None):
         from .formula_natural import natural_formula
         stripped=request.strip()
-        desktop=bool(DESKTOP.fullmatch(stripped))
-        match=DESKTOP.fullmatch(stripped) or FILE.fullmatch(stripped)
+        installer=bool(DESKTOP_INSTALL.fullmatch(stripped))
+        desktop=installer or bool(DESKTOP.fullmatch(stripped))
+        match=DESKTOP_INSTALL.fullmatch(stripped) or DESKTOP.fullmatch(stripped) or FILE.fullmatch(stripped)
         windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',stripped))
         try:
             if match:
@@ -163,6 +165,10 @@ class FormulaWorker:
                     return None
                 raw,windows,desktop=exact
             name,source,cases=self._inputs(raw,desktop)
+            if installer:
+                from .tool_installer import configured_nsis
+                if configured_nsis(self.nsis) is None:
+                    raise ValueError('No trusted Windows NSIS compiler is configured for the installer')
             if windows and sys.platform!='win32' and not self.cross:
                 raise ValueError('No Windows target compiler is configured')
             if not Path(self.compiler).is_file():
@@ -171,9 +177,9 @@ class FormulaWorker:
                 raise ValueError('Output program folder already exists')
         except (ValueError,OSError,UnicodeError) as error:
             return f'I did not queue this build. {error}.'
-        token=self.store.register_work(self.project,self.chat,request,4 if desktop else 3,
+        token=self.store.register_work(self.project,self.chat,request,5 if installer else 4 if desktop else 3,
                                        formula_input=raw,bundle_parent=bundle_parent)
-        self.pool.submit(self.run,token,name,raw,source,cases,windows,desktop)
+        self.pool.submit(self.run,token,name,raw,source,cases,windows,desktop,installer)
         return Submitted(f'Job #{token} is checking the specification for {name}; ask for status while it builds.',token)
 
     def _inputs(self,raw,desktop):
@@ -191,7 +197,8 @@ class FormulaWorker:
         if not order or order['state'] not in states or order['saved'] or not Path(self.compiler).is_file():
             return None
         request=order['original'].strip()
-        desktop=bool(DESKTOP.fullmatch(request))
+        installer=bool(DESKTOP_INSTALL.fullmatch(request))
+        desktop=installer or bool(DESKTOP.fullmatch(request))
         windows=bool(re.match(r'(?i)(?:please )?(?:build|make|create) (?:an? |the )?windows ',request))
         raw=order['input_bytes']
         try:
@@ -204,12 +211,16 @@ class FormulaWorker:
             if windows and sys.platform!='win32' and not self.cross:
                 return None
             name,source,cases=self._inputs(raw,desktop)
+            if installer:
+                from .tool_installer import configured_nsis
+                if configured_nsis(self.nsis) is None:
+                    return None
         except (ValueError,OSError,UnicodeError):
             return None
         target=self.root/name
         if target.exists() or target.is_symlink():
             return None
-        return name,raw,source,cases,windows,desktop
+        return name,raw,source,cases,windows,desktop,installer
 
     def can_continue(self,token):
         return self._resume_inputs(token) is not None
@@ -228,7 +239,7 @@ class FormulaWorker:
         self.pool.submit(self.run,token,*selected)
         return True
 
-    def run(self,token,name,raw,sources,cases,windows,desktop=False):
+    def run(self,token,name,raw,sources,cases,windows,desktop=False,installer=False):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -255,11 +266,19 @@ class FormulaWorker:
                 cross=windows and sys.platform!='win32'
                 final=(cross_compile_reviewed_windows(stage,tuple(sources),name+'.exe',provenance=proof,zig=self.cross)
                         if cross else native)
+                extras=()
+                if installer:
+                    from .tool_installer import build_checked_installer
+                    self.store.progress(token,'running','running',
+                        'The desktop program passed, so Cobble is building and reopening its installer.',0,lease=lease)
+                    probe=next((criterion for criterion in cases if criterion.arguments[0]=='--gui-smoke'),None)
+                    setup=build_checked_installer(stage,name,final.binary,probe,self.nsis,final.sha256)
+                    extras=((setup.name,setup.read_bytes()),)
                 if not self.store.heartbeat(token,lease):
                     return
                 output=self.root/name
                 output.mkdir()
-                for filename,data in (('specification.json',raw),*((p,s.encode()) for p,s in sources.items()),(final.binary.name,final.binary.read_bytes())):
+                for filename,data in (('specification.json',raw),*((p,s.encode()) for p,s in sources.items()),(final.binary.name,final.binary.read_bytes()),*extras):
                     target=output/filename
                     with target.open('xb') as f:
                         f.write(data)
@@ -272,6 +291,8 @@ class FormulaWorker:
                 detail=executable_observation(native.checked_cases,'windows-cross' if cross else None)
                 if desktop:
                     detail+=' Opened and used the native Windows form in checked runs.'
+                if installer:
+                    detail+=' The generated installer installed into an empty folder and reopened the checked app.'
                 self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
                 if not cross:
                     self.store.progress(token,'waiting_verification','complete',detail,saved)
