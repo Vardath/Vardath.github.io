@@ -103,3 +103,36 @@ class Memory(unittest.TestCase):
             finally:
                 release.set()
                 reception.close()
+
+    def test_recall_ranking_keeps_every_exact_id_and_rejects_incomplete_sort(self):
+        from cobble.memory_workers import RecallWorkers
+        with TemporaryDirectory() as name:
+            state=State(Path(name)/'state.sqlite')
+            for note in ('The orchid palette is muted.', 'The orchid card has a violet border.'):
+                token=state.add_chat('p','c',note)
+                state.remember('p','c',token,note,lane='active')
+            ids=[r['id'] for r in state.recalled('p','c','orchid',lane='active')]
+            class Ranker:
+                response=''
+                def answer(self,history,prompt,**kwargs):
+                    if 'exactly 2 IDs' not in prompt:
+                        raise AssertionError('The prompt allowed the ranker to silently filter rows')
+                    return self.response
+            model=Ranker()
+            worker=RecallWorkers(state,'p','c',model)
+            self.addCleanup(worker.close)
+            def active_for(query):
+                return {lane:future.result(timeout=2) for lane,future in worker.submit(query)}['active']
+            for invalid in ('[1]','[1,1]','[true,2]','[1,777]'):
+                model.response=invalid
+                observed=active_for('orchid')
+                self.assertFalse(observed.verified_model_order)
+                self.assertEqual([row['id'] for row in observed.notes],ids)
+            model.response=str(list(reversed(ids)))
+            observed=active_for('orchid')
+            self.assertTrue(observed.verified_model_order)
+            self.assertEqual([row['id'] for row in observed.notes],list(reversed(ids)))
+            model.response='[1,2]'
+            observed=active_for('orchid violet border')
+            self.assertTrue(observed.verified_model_order)
+            self.assertEqual([row['id'] for row in observed.notes],[2,1])

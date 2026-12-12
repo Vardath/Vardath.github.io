@@ -14,6 +14,7 @@ on:
       - 'Cobble-Verification/prove_authored_installer.py'
       - 'Cobble-Verification/prove_brief_installer.py'
       - 'Cobble-Verification/prove_installed_conversation.py'
+      - 'Cobble-Verification/prove_installed_recall.py'
       - 'Cobble-Verification/prove_plan_revision.py'
       - 'Cobble-Verification/prove_long_narrated_video.py'
       - 'Cobble-Verification/prove_project_bundle.py'
@@ -320,7 +321,7 @@ jobs:
   verify-installed-technical-model:
     needs: package-and-test
     runs-on: windows-2022
-    timeout-minutes: 28
+    timeout-minutes: 34
     defaults:
       run:
         shell: pwsh
@@ -386,6 +387,50 @@ jobs:
             checked_actual_installed_plan_rejection_and_revision=$true
             full_commissioning_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receiptDir 'exact-technical-model.json')
+      - name: Prove real isolated recall in both lanes without dropping any notes
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $inputFiles = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputFiles 'Cobble-Fresh-Setup.exe'
+          $expected = (Get-Content -LiteralPath (Join-Path $inputFiles 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim()
+          $receipts = (Resolve-Path 'exact-technical-receipts').Path
+          $previous = Get-Content -LiteralPath (Join-Path $receipts 'exact-technical-model.json') -Raw | ConvertFrom-Json
+          if ($previous.source_commit -ne $env:GITHUB_SHA -or $previous.installer_sha256 -ne $expected -or
+              (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+            throw 'Recall proof did not receive the exact setup that passed the preceding model tests'
+          }
+          $base = Join-Path $env:RUNNER_TEMP ('cobble recall ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $base | Out-Null
+          $install = Start-Process -FilePath $installer -ArgumentList "/S /D=$base" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Exact installer exited $($install.ExitCode)" }
+          $runtime = Join-Path $base 'python\python.exe'
+          $app = Join-Path $base 'Cobble.pyz'
+          $appHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($appHash -ne $previous.app_archive_sha256) { throw 'Recall test archive does not match the preceding installed model proof' }
+          $data = Join-Path $base 'recall-probe-data'
+          & $runtime -I (Join-Path $base 'provision_model.py') --profile recall --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'The pinned recall model did not provision on the exact clean install' }
+          $proof = Join-Path $receipts 'native-memory-model-lanes.json'
+          & $runtime -I (Join-Path $PWD 'Cobble-Verification\prove_installed_recall.py') $app $data $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual model-assisted recall did not pass both native isolated lanes' }
+          $verified = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($verified.platform -ne 'win32' -or $verified.app_archive_sha256 -ne $appHash -or
+              ($verified.verified_model_order_lanes -join ',') -ne 'active,long_term' -or
+              $verified.exact_scoped_notes -ne 4 -or -not $verified.most_relevant_exact_fact_first_in_each_lane -or
+              -not $verified.cross_project_note_excluded -or $verified.work_queued) {
+            throw 'Native recall proof lost a scoped note, ranked the wrong fact first or dispatched work'
+          }
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$expected
+            app_archive_sha256=$appHash
+            recall_model_revision=$verified.model_revision
+            receipt_sha256=(Get-FileHash -LiteralPath $proof -Algorithm SHA256).Hash.ToLowerInvariant()
+            full_commissioning_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receipts 'exact-native-recall-model.json')
       - name: Save exact installed technical-model evidence
         uses: actions/upload-artifact@v4
         with:

@@ -13,6 +13,12 @@ import time
 from uuid import uuid4
 
 
+def memory_terms(text):
+    return set(re.findall(r'[a-z0-9_]{4,}',text.casefold()))-{
+        'what','which','remember','during','when','have','that','about','please','with','this','there'
+    }
+
+
 class State:
     def __init__(self, filename: Path):
         self.filename = Path(filename)
@@ -178,11 +184,7 @@ class State:
     def recalled(self, project, chat, question, *, lane, maximum=4):
         if lane not in ('active','long_term'):
             raise ValueError('Unknown memory lane')
-        def useful_terms(text):
-            return set(re.findall(r'[a-z0-9_]{4,}',text.casefold()))-{
-                'what','which','remember','during','when','have','that','about','please','with','this','there'
-            }
-        query=useful_terms(question)
+        query=memory_terms(question)
         if not query:
             return ()
         with self.db() as db:
@@ -192,7 +194,7 @@ class State:
                 'WHERE m.project=? AND m.chat=? AND m.lane=?',(project,chat,lane))
             def scored():
                 for row in rows:
-                    matches=len(query & useful_terms(row['body']))
+                    matches=len(query & memory_terms(row['body']))
                     if matches:
                         yield (bool(row['useful']),matches,row['id'],row)
             preferred=nlargest(maximum,scored(),key=lambda x:x[:3])
