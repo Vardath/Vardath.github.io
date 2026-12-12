@@ -171,3 +171,30 @@ jobs:
           name: Cobble-Native-Named-Projects-GUI-Receipt
           path: native-named-gui.json
           if-no-files-found: error
+  long-synthetic-video:
+    runs-on: windows-2022
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision Cobble's pinned video tools
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = Join-Path $PWD 'Cobble-Fresh'
+          python -c 'from pathlib import Path; from cobble.tool_setup import install_video_tools; install_video_tools(Path("fixture-tools"))'
+          if ($LASTEXITCODE -ne 0) { throw 'Cobble local video setup failed' }
+      - name: Render, reopen, and seek a real ten-hour silent MP4
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          $bin = Join-Path $PWD 'fixture-tools/tools/ffmpeg-8.0.1'
+          python Cobble-Verification/prove_long_video.py Cobble.pyz (Join-Path $bin 'ffmpeg.exe') (Join-Path $bin 'ffprobe.exe') native-long-video.json
+          if ($LASTEXITCODE -ne 0) { throw 'The actual long MP4 failed its independent duration, frame or seek checks' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Ten-Hour-MP4-Fixture-Receipt
+          path: native-long-video.json
+          if-no-files-found: error

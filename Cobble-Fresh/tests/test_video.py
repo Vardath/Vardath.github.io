@@ -28,6 +28,8 @@ class Video(unittest.TestCase):
             self.assertEqual(initial['scene_count'],2)
             self.assertEqual(initial['cached_scenes'],0)
             self.assertAlmostEqual(initial['verified_seconds'],1,delta=.1)
+            with self.assertRaisesRegex(ValueError,'frame count'):
+                renderer._inspect(root/'clip.mp4',25/24)
             after=VideoRenderer(root).render(scenes,'clip-reopened.mp4')
             self.assertEqual(after['cached_scenes'],2)
             self.assertEqual(initial['sha256'],after['sha256'])

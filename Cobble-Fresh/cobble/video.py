@@ -97,10 +97,11 @@ class VideoRenderer:
         details=json.loads(self._exec([
             self.ffprobe,'-v','error','-show_streams','-show_format','-of','json',path]).stdout)
         length=float(details['format']['duration'])
-        if abs(length-seconds)>.12 or not any(
-                stream.get('codec_type')=='video' and stream.get('width')==720 and stream.get('height')==404
-                for stream in details['streams']):
-            raise ValueError('Rendered video stream did not match the requested duration and frame size')
+        video=[stream for stream in details['streams'] if stream.get('codec_type')=='video']
+        expected=round(seconds*24)
+        if (abs(length-seconds)>.12 or len(video)!=1 or video[0].get('width')!=720
+                or video[0].get('height')!=404 or str(video[0].get('nb_frames'))!=str(expected)):
+            raise ValueError('Rendered video did not match the requested duration, dimensions and frame count')
         audio=[stream for stream in details['streams'] if stream.get('codec_type')=='audio']
         if expect_audio!=bool(audio):
             raise ValueError('Output audio stream differs from the requested track')
