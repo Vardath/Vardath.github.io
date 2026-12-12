@@ -101,6 +101,11 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None):
     root.geometry('820x570')
     menu=tk.Menu(root)
     menu.add_command(label='Work Queue',command=lambda:open_queue(root,controller))
+    def saved():
+        from .ui.saved_chats import open_saved_chats
+        open_saved_chats(root,controller.store,controller.project)
+    menu.add_command(label='Saved Conversations',command=saved)
+
 
     def save_diagnostics():
         from tkinter import filedialog, messagebox

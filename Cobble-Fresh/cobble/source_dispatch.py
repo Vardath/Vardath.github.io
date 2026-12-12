@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 BUILD=re.compile(r'(?i)(?:please |can you |could you )?(?:build|compile|package) (?:this |the )?'
-                 r'(?:local )?(?:project|app|application) (?:as|into) ["\']?([a-z][a-z0-9_-]{0,38})\.exe["\']?[.!]?')
+                 r'(?:local )?(?:project|app|application) (?:as|into) ["\']?([a-z][a-z0-9_-]{0,38})\.exe["\']?[.!?]?')
 
 
 def source_kind(root):

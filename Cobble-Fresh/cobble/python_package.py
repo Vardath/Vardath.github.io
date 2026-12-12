@@ -14,7 +14,7 @@ from .go_build import binary_kind, RESERVED
 from .work_receipt import Submitted
 
 REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:package|build)\ (?:this\ |the\ |my\ )?(?:local\ )?python\ 
-          (?:application|program)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38})\.exe["']?[.!]?''')
+          (?:application|program)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38})\.exe["']?[.!?]?''')
 LAUNCHER=r'''
 #include <stdio.h>
 #include <wchar.h>

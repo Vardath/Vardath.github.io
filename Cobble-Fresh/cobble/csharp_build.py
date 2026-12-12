@@ -15,7 +15,7 @@ from .go_build import RESERVED,binary_kind
 from .work_receipt import Submitted
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:build|compile) (?:this |the |my )?(?:local )?C[#] '
-                   r'(?:application|program|executable) (?:as|into) ["\']?([a-z][a-z0-9_-]{0,38})\.exe["\']?[.!]?')
+                   r'(?:application|program|executable) (?:as|into) ["\']?([a-z][a-z0-9_-]{0,38})\.exe["\']?[.!?]?')
 PROJECT='''<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>

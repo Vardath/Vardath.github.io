@@ -235,6 +235,14 @@ class State:
                     archive.writestr('conversations.jsonl',json_lines(conversations))
         return manifest
 
+    def conversation_index(self,project,limit=100):
+        if type(limit) is not int or not 1<=limit<=200:
+            raise ValueError('Invalid saved conversation index size')
+        with self.db() as db:
+            return tuple(db.execute(
+                'SELECT chat,MAX(id) AS latest,COUNT(*) AS turns FROM chats WHERE project=? '
+                'GROUP BY chat ORDER BY latest DESC LIMIT ?',(project,limit)))
+
     def add_chat(self, project, chat, request):
         with self.db() as db:
             return db.execute(
