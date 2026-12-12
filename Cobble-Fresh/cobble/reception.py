@@ -79,6 +79,10 @@ class Reception:
             return 'There is no recorded work in this conversation.'
         progress = (f"{record['saved']}/{record['planned']} planned files saved. "
                     if record['planned'] else 'No file plan has been recorded yet. ')
+        verified_stages=len(self.store.bundle_verified_outputs(self.project,self.chat,record['id']))
+        if verified_stages:
+            noun='stage' if verified_stages==1 else 'stages'
+            progress=f'{verified_stages} project {noun} verified. '+progress
         installer_info=self.store.installer_for(self.project,self.chat,record['id'])
         if installer_info and (installer or target is not None):
             tool=getattr(self.work,'formula',None)

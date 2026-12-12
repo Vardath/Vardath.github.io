@@ -71,3 +71,23 @@ jobs:
             native-memory-use.json
             native-media-resume.json
           if-no-files-found: error
+  parallel-projects:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check live progress and complete a second project while the first is active
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_parallel_projects.py Cobble.pyz native-parallel-projects.json
+          if ($LASTEXITCODE -ne 0) { throw 'Chat or the second project did not work while the first was active' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Parallel-Projects-Receipt
+          path: native-parallel-projects.json
+          if-no-files-found: error
