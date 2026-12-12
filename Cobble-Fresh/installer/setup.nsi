@@ -28,7 +28,8 @@ Page instfiles
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "This Cobble installer targets Windows x64."
+    SetErrorLevel 1
+    MessageBox MB_OK|MB_ICONSTOP "This Cobble installer targets Windows x64." /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -54,7 +55,8 @@ close_good:
   FindClose $0
   Goto clean
 bad:
-  MessageBox MB_OK|MB_ICONSTOP "Select a new or empty folder. This fresh installer will not overwrite another installation."
+  SetErrorLevel 3
+  MessageBox MB_OK|MB_ICONSTOP "Select a new or empty folder. This fresh installer will not overwrite another installation." /SD IDOK
   Abort
 clean:
 FunctionEnd
@@ -74,7 +76,7 @@ Section "Fresh Cobble" SEC_MAIN
   CreateShortCut "$SMPROGRAMS\Cobble Fresh - Set up optional models.lnk" "$INSTDIR\Set-Up-Local-Models.cmd"
   IfErrors stopped done
 stopped:
-  MessageBox MB_OK|MB_ICONSTOP "Setup could not finish writing the fresh installation. No old installation was used."
+  MessageBox MB_OK|MB_ICONSTOP "Setup could not finish writing the fresh installation. No old installation was used." /SD IDOK
   SetErrorLevel 1
   Abort
 done:

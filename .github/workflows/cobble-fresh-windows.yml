@@ -128,11 +128,29 @@ jobs:
       - name: Native fresh install, GUI launch and local model response
         run: |
           $ErrorActionPreference = 'Stop'
-          $fresh = Join-Path $env:RUNNER_TEMP ('cobble-clean-' + [Guid]::NewGuid().ToString('N'))
+          $fresh = Join-Path $env:RUNNER_TEMP ('cobble clean ' + [Guid]::NewGuid().ToString('N'))
           $installer = Join-Path $PWD 'out\Cobble-Fresh-Setup.exe'
+          $protected=Join-Path $env:RUNNER_TEMP ('cobble guard ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $protected | Out-Null
+          $keep=Join-Path $protected 'keep-original.txt'
+          'Existing project files belong to the user.' | Set-Content -LiteralPath $keep
+          $priorHash=(Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash
+          $denied=Start-Process -FilePath $installer -ArgumentList "/S /D=$protected" -PassThru
+          if (-not $denied.WaitForExit(90000)) { $denied.Kill(); throw 'Nonempty destination guard did not exit' }
+          if ($denied.ExitCode -eq 0 -or (Get-ChildItem -LiteralPath $protected -Force | Measure-Object).Count -ne 1 -or
+              (Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash -ne $priorHash) {
+            throw 'Existing nonempty directory was not safely rejected'
+          }
+          New-Item -ItemType Directory -Path $fresh | Out-Null
+          if (Get-ChildItem -LiteralPath $fresh -Force) { throw 'The target fixture must start empty' }
           $run = Start-Process -FilePath $installer -ArgumentList "/S /D=$fresh" -Wait -PassThru
           if ($run.ExitCode -ne 0) { throw "Native installer exited $($run.ExitCode)" }
           if (-not (Test-Path (Join-Path $fresh 'Launch-Cobble.cmd'))) { throw 'Native installer did not write launch files' }
+          if (Get-ChildItem -LiteralPath $fresh -Directory -Force | Where-Object {$_.Name -match 'backup'}) {
+            throw 'The empty target should not acquire a migration backup'
+          }
+          @{existing_empty_folder_accepted=$true; spaces_in_exact_selected_path=$true;nonempty_folder_refused=$true;existing_file_preserved=$true} |
+            ConvertTo-Json | Set-Content 'out\install-target-policy.json'
           $runtime = Join-Path $fresh 'python\python.exe'
           $data = Join-Path $fresh 'data'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
@@ -218,4 +236,5 @@ jobs:
             Cobble-Fresh/out/installed-installer-authoring.json
             Cobble-Fresh/out/installed-natural-installer.json
             Cobble-Fresh/out/installed-documents.json
+            Cobble-Fresh/out/install-target-policy.json
           if-no-files-found: error
