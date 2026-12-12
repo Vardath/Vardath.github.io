@@ -19,16 +19,21 @@ def work_queue_snapshot(controller):
     return store.list_work(project, chat)
 
 
-def open_queue(root, controller):
+def scoped_work_queue(controller,projects=None):
+    owners=projects.controllers() if projects is not None else (controller,)
+    return tuple((owner,row) for owner in owners for row in work_queue_snapshot(owner))
+
+
+def open_queue(root, controller, projects=None):
     import tkinter as tk
     from tkinter import ttk
     window=tk.Toplevel(root)
     window.title('Work Queue')
-    window.geometry('760x370')
-    fields=('Job','State','Files','Last recorded event')
+    window.geometry('980x370')
+    fields=('Job','Project','State','Files','Last recorded event')
     table=ttk.Treeview(window,columns=fields,show='headings',selectmode='browse')
     table.pack(fill='both',expand=True)
-    for name,width in zip(fields,(60,140,80,410)):
+    for name,width in zip(fields,(58,200,118,72,462)):
         table.heading(name,text=name)
         table.column(name,width=width,stretch=name=='Last recorded event')
     feedback=tk.StringVar(window,value='')
@@ -37,27 +42,33 @@ def open_queue(root, controller):
     hint=ttk.Label(footer,textvariable=feedback)
     hint.pack(side='left',fill='x',expand=True)
 
+    owners={}
+
     def selected():
         values=table.selection()
         return int(values[0]) if values else None
 
     def configure_actions(*_):
         ident=selected()
-        record=controller.store.latest_work(controller.project,controller.chat,ident) if ident else None
+        owner=owners.get(ident)
+        record=owner.store.latest_work(owner.project,owner.chat,ident) if owner else None
         readiness='normal' if record and record['state']=='interrupted' else 'disabled'
-        resume=(readiness=='normal' and controller.work is not None
-                and controller.work.can_continue(ident))
+        resume=(readiness=='normal' and owner.work is not None
+                and owner.work.can_continue(ident))
         start.configure(state='normal' if resume else 'disabled')
         cancel.configure(state=readiness)
 
     def refresh(*_):
         keep=selected()
         old=set(table.get_children())
-        for row in work_queue_snapshot(controller):
-            key=str(row['id'])
-            values=tuple(row[k] for k in ('id','state'))+(
-                f"{row['saved']}/{row['planned']}" if row['planned'] else 'Not planned',row['detail']
-            )
+        owners.clear()
+        for owner,row in scoped_work_queue(controller,projects):
+            ident=row['id']
+            owners[ident]=owner
+            key=str(ident)
+            label=Path(owner.project).name or owner.project
+            values=(ident,label,row['state'],
+                    f"{row['saved']}/{row['planned']}" if row['planned'] else 'Not planned',row['detail'])
             if key in old:
                 table.item(key,values=values)
                 old.remove(key)
@@ -74,12 +85,13 @@ def open_queue(root, controller):
 
     def choice(proceed):
         ident=selected()
-        if ident is None:
+        owner=owners.get(ident)
+        if owner is None:
             return
         if proceed:
-            changed=controller.work is not None and controller.work.continue_job(ident)
+            changed=owner.work is not None and owner.work.continue_job(ident)
         else:
-            changed=controller.store.resolve_interruption(controller.project,controller.chat,ident,proceed=False)
+            changed=owner.store.resolve_interruption(owner.project,owner.chat,ident,proceed=False)
         feedback.set(('The same job is queued to continue.' if proceed else 'Interrupted job cancelled.')
                      if changed else 'The job changed state or has no configured worker to continue it.')
         refresh()
@@ -90,7 +102,16 @@ def open_queue(root, controller):
     cancel.pack(side='right')
     ttk.Button(footer,text='Refresh',command=refresh).pack(side='right')
     table.bind('<<TreeviewSelect>>',configure_actions)
-    refresh()
+    tick=None
+    def periodic():
+        nonlocal tick
+        refresh()
+        tick=window.after(1500,periodic)
+    def stop_periodic(event):
+        if event.widget is window and tick is not None:
+            window.after_cancel(tick)
+    window.bind('<Destroy>',stop_periodic,add='+')
+    periodic()
 
 
 def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, projects=None):
@@ -100,7 +121,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
     root.title('Cobble')
     root.geometry('820x570')
     menu=tk.Menu(root)
-    menu.add_command(label='Work Queue',command=lambda:open_queue(root,controller))
+    menu.add_command(label='Work Queue',command=lambda:open_queue(root,controller,projects))
     def saved():
         from .ui.saved_chats import open_saved_chats
         open_saved_chats(root,controller.store,controller.project)
@@ -395,8 +416,13 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
     pending=None
 
     def inspect_monitors():
-        return ((controller.reminders.dispatch() if controller.reminders is not None else ())+
-                (controller.file_watch.check() if controller.file_watch is not None else ()))
+        scopes=projects.controllers() if projects is not None else (controller,)
+        events=[]
+        for owner in scopes:
+            current=((owner.reminders.dispatch() if owner.reminders is not None else ())+
+                     (owner.file_watch.check() if owner.file_watch is not None else ()))
+            events.extend(current if owner is controller else (f'In {owner.project}: {event}' for event in current))
+        return tuple(events)
 
     def monitor():
         nonlocal pending

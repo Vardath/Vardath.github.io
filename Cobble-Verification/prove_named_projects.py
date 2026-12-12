@@ -15,7 +15,7 @@ import sys,time
 from pathlib import Path
 archive,first,second,state,ready=sys.argv[1:]
 sys.path.insert(0,archive)
-from cobble.__main__ import main
+from cobble.__main__ import main,scoped_work_queue
 from cobble.project_dispatch import ProjectDispatch
 from cobble.state import State
 
@@ -35,7 +35,12 @@ def stable_probe(self,message):
         deadline=time.monotonic()+15
         while not Path(ready).is_file() and time.monotonic()<deadline:
             time.sleep(.05)
-    return send(self,message)
+    reply=send(self,message)
+    if message.startswith('What is the status of job #3'):
+        rows=scoped_work_queue(self.home,self)
+        assert {owner.project for owner,row in rows}=={first,second}
+        assert {row['id'] for owner,row in rows}=={1,2,3}
+    return reply
 
 State.verify_bundle_child=verified
 ProjectDispatch.submit=stable_probe
@@ -43,7 +48,8 @@ destination=second if sys.platform=='win32' else '"'+second+'"'
 raise SystemExit(main(['--state',state,'--workspace',first,
     '--ask','Build a local project bundle from launch.json.',
     '--ask','How is job #1 going?',
-    '--ask','Build a local web report from other.csv in '+destination+'.']))
+    '--ask','Build a local web report from other.csv in '+destination+'.',
+    '--ask','What is the status of job #3 in '+destination+'?']))
 """
 with TemporaryDirectory(prefix='cobble-named-projects-') as raw:
     root=Path(raw).resolve()
@@ -61,9 +67,10 @@ with TemporaryDirectory(prefix='cobble-named-projects-') as raw:
                           capture_output=True,text=True,encoding='utf-8',check=False,timeout=55)
     assert result.returncode==0,(result.stdout,result.stderr)
     replies=[json.loads(line) for line in result.stdout.splitlines()]
-    assert len(replies)==3,replies
+    assert len(replies)==4,replies
     assert 'Job #1 is running' in replies[1]['response'] and '1 project stage verified' in replies[1]['response'],replies
     assert replies[2]['response'].startswith(f'In {second}: Job #'),replies
+    assert replies[3]['response'].startswith(f'In {second}: Job #3'),replies
     with ZipFile(first/'submission.zip') as final:
         assert b'<td>31</td>' in final.read('alpha/source-report.html')
     assert b'<td>97</td>' in (second/'other-report.html').read_bytes()
@@ -76,6 +83,7 @@ with TemporaryDirectory(prefix='cobble-named-projects-') as raw:
     proof={'platform':sys.platform,'same_cobble_process':True,'explicit_chat_destination':True,
            'original_destination_retained_in_chat':True,'no_folder_picker_required':True,
            'two_native_outputs_reopened':True,'live_status_did_not_queue_work':True,
+           'one_queue_snapshot_included_both_projects':True,
            'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
     print(json.dumps(proof))
     receipt.write_text(json.dumps(proof,indent=2),encoding='utf-8')

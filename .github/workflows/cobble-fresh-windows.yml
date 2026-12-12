@@ -141,6 +141,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app could not recover a checkpointed project after termination' }
           & $runtime -I (Join-Path $checks 'prove_account_restart.py') $app (Join-Path $PWD 'out\installed-account-restart.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not retain and revoke its protected account across restarts' }
+          & $runtime -I (Join-Path $checks 'prove_named_projects.py') $app (Join-Path $PWD 'out\installed-named-projects.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not work across named projects in the same process' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -160,4 +162,5 @@ jobs:
             Cobble-Fresh/out/installed-memory-use.json
             Cobble-Fresh/out/installed-project-restart.json
             Cobble-Fresh/out/installed-account-restart.json
+            Cobble-Fresh/out/installed-named-projects.json
           if-no-files-found: error

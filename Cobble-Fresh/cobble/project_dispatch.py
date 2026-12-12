@@ -58,6 +58,10 @@ class ProjectDispatch:
         queued.add_done_callback(answer)
         return output
 
+    def controllers(self):
+        with self._lock:
+            return (self.home,*self._children.values())
+
     def close(self):
         with self._lock:
             controllers=(self.home,*self._children.values())
