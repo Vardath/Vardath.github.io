@@ -93,7 +93,7 @@ def open_queue(root, controller):
     refresh()
 
 
-def launch(controller, settings_root=None, gui_smoke=False, resource_job=None):
+def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, projects=None):
     import tkinter as tk
     from .ui.chat_interface import create_chat, dragon_mark
     root = tk.Tk()
@@ -368,7 +368,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None):
         if not question.strip():
             return
         view.append_message('You', question)
-        controller.submit(question).add_done_callback(replies.put)
+        (projects or controller).submit(question).add_done_callback(replies.put)
 
     def receive():
         try:
@@ -577,73 +577,78 @@ def main(argv=None):
         return 1
     model = args.model_dir or provisioned(filename.parent,'receptionist')
     store = State(filename)
-    work=None
-    project=args.project
-    documents=watcher=storage=None
-    if args.workspace is not None:
-        from .work import DocumentWorker, PlainTextModel
-        folder=args.workspace.resolve(strict=True)
-        project=str(folder)
-        from .storage import DisposableStorage
-        storage=DisposableStorage(store,project,folder)
-        from .file_watch import FileWatcher
-        watcher=FileWatcher(store,project,args.chat,folder)
-        from .document_index import DocumentIndex
-        try:
-            documents=DocumentIndex(store,project,args.chat,folder)
-        except sqlite3.OperationalError:
-            if args.index_document or args.search_documents:
-                parser.error('The local SQLite runtime does not support the document index')
-        worker_model=args.work_model_dir or provisioned(filename.parent,'technical')
-        docs=software=formula=planner=admission=None
-        if args.compiler is not None and (sys.platform.startswith('linux') or sys.platform=='win32'):
-            from .formula_build import FormulaWorker
-            formula=FormulaWorker(store,project,args.chat,folder,str(args.compiler),args.windows_cross_compiler,selected['nsis'])
-        if worker_model is not None:
-            if formula is not None:
-                from threading import Lock
-                from .software_work import ScalarCoder, SoftwareWorker
-                admission=Lock()
-                engine=PlainTextModel(worker_model)
-                docs=DocumentWorker(store,project,args.chat,folder,engine,admission)
-                software=SoftwareWorker(store,project,args.chat,folder,ScalarCoder(engine),str(args.compiler),
-                                        admission,args.windows_cross_compiler)
-            else:
-                from threading import Lock
-                admission=Lock()
-                engine=PlainTextModel(worker_model)
-                docs=DocumentWorker(store,project,args.chat,folder,engine,admission)
-            planner=engine
-        from .software_work import WorkHub
-        from .web_report import WebReportWorker
-        from .media_work import MediaWorker
-        from .project_bundle import ProjectBundle
-        from .graphic_card import CardWorker
-        from .vision_work import VisualWorker
-        from .csharp_build import CSharpWorker
-        from .go_build import GoWorker
-        from .python_package import PythonPackager
-        from .source_dispatch import SourceDispatch
-        web=WebReportWorker(store,project,args.chat,folder)
-        media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
-        cards=CardWorker(store,project,args.chat,folder)
-        vision_model=args.vision_model_dir or provisioned(filename.parent,'vision')
-        visual=VisualWorker(store,project,args.chat,folder,vision_model)
-        project_builder=ProjectBundle(store,project,args.chat,folder,formula=formula,video=media,report=web,card=cards,
-                                      vision=visual if vision_model else None,planner=planner,admission=admission)
-        go=GoWorker(store,project,args.chat,folder,selected['go'])
-        python_package=PythonPackager(store,project,args.chat,folder,args.compiler)
-        csharp=CSharpWorker(store,project,args.chat,folder,selected['dotnet'])
-        dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp)
-        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch)
-    from .account_registry import Accounts
-    accounts=Accounts(store,project)
-    from .memory_workers import RecallWorkers
+    from threading import Lock
+    from .work import PlainTextModel
+    worker_model=args.work_model_dir or provisioned(filename.parent,'technical')
+    technical=PlainTextModel(worker_model) if worker_model is not None else None
+    technical_admission=Lock()
+    chat_engine=OpenVINOChat(model)
     recall_model=provisioned(filename.parent,'recall')
-    recall_workers=RecallWorkers(store,project,args.chat,OpenVINOChat(recall_model) if recall_model else None)
-    controller = Reception(store,project,args.chat,OpenVINOChat(model),work=work,documents=documents,
-                           reminders=LocalReminders(store,project,args.chat),file_watch=watcher,storage=storage,accounts=accounts,
-                           recall_workers=recall_workers)
+    recall_engine=OpenVINOChat(recall_model) if recall_model else None
+
+    def make_reception(workspace,project,chat):
+        work=None
+        documents=watcher=storage=folder=None
+        if workspace is not None:
+            from .work import DocumentWorker
+            folder=workspace.resolve(strict=True)
+            project=str(folder)
+            from .storage import DisposableStorage
+            storage=DisposableStorage(store,project,folder)
+            from .file_watch import FileWatcher
+            watcher=FileWatcher(store,project,chat,folder)
+            from .document_index import DocumentIndex
+            try:
+                documents=DocumentIndex(store,project,chat,folder)
+            except sqlite3.OperationalError:
+                if args.index_document or args.search_documents:
+                    parser.error('The local SQLite runtime does not support the document index')
+            docs=software=formula=planner=admission=None
+            if args.compiler is not None and (sys.platform.startswith('linux') or sys.platform=='win32'):
+                from .formula_build import FormulaWorker
+                formula=FormulaWorker(store,project,chat,folder,str(args.compiler),args.windows_cross_compiler,selected['nsis'])
+            if technical is not None:
+                from .software_work import ScalarCoder, SoftwareWorker
+                admission=technical_admission
+                planner=technical
+                docs=DocumentWorker(store,project,chat,folder,technical,admission)
+                if formula is not None:
+                    software=SoftwareWorker(store,project,chat,folder,ScalarCoder(technical),str(args.compiler),
+                                            admission,args.windows_cross_compiler)
+            from .software_work import WorkHub
+            from .web_report import WebReportWorker
+            from .media_work import MediaWorker
+            from .project_bundle import ProjectBundle
+            from .graphic_card import CardWorker
+            from .vision_work import VisualWorker
+            from .csharp_build import CSharpWorker
+            from .go_build import GoWorker
+            from .python_package import PythonPackager
+            from .source_dispatch import SourceDispatch
+            web=WebReportWorker(store,project,chat,folder)
+            media=MediaWorker(store,project,chat,folder,args.ffmpeg,args.ffprobe)
+            cards=CardWorker(store,project,chat,folder)
+            vision_model=args.vision_model_dir or provisioned(filename.parent,'vision')
+            visual=VisualWorker(store,project,chat,folder,vision_model)
+            project_builder=ProjectBundle(store,project,chat,folder,formula=formula,video=media,report=web,card=cards,
+                                          vision=visual if vision_model else None,planner=planner,admission=admission)
+            go=GoWorker(store,project,chat,folder,selected['go'])
+            python_package=PythonPackager(store,project,chat,folder,args.compiler)
+            csharp=CSharpWorker(store,project,chat,folder,selected['dotnet'])
+            dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp)
+            work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch)
+        from .account_registry import Accounts
+        accounts=Accounts(store,project)
+        from .memory_workers import RecallWorkers
+        recall_workers=RecallWorkers(store,project,chat,recall_engine)
+        controller = Reception(store,project,chat,chat_engine,work=work,documents=documents,
+                               reminders=LocalReminders(store,project,chat),file_watch=watcher,storage=storage,accounts=accounts,
+                               recall_workers=recall_workers)
+        return controller,folder,project,documents,watcher,storage
+
+    controller,folder,project,documents,watcher,storage=make_reception(args.workspace,args.project,args.chat)
+    from .project_dispatch import ProjectDispatch
+    projects=ProjectDispatch(controller,lambda target:make_reception(target,str(target),args.chat)[0])
     try:
         if args.disposable_usage:
             if storage is None:
@@ -696,7 +701,7 @@ def main(argv=None):
             print(json.dumps(report,ensure_ascii=True),flush=True)
         elif args.ask:
             for question in args.ask:
-                response = controller.submit(question).result()
+                response = projects.submit(question).result()
                 print(json.dumps({'request': question, 'response': response}, ensure_ascii=True), flush=True)
         else:
             if args.gui_smoke:
@@ -709,9 +714,9 @@ def main(argv=None):
                               and receipt.get('no_work_queued') and receipt.get('lattice_canvases',0)>=3)
                 print(json.dumps({'gui_verified':verified,'receipt':receipt}))
                 return 0 if verified else 1
-            launch(controller,settings_root=filename.parent,resource_job=process_resource_job)
+            launch(controller,settings_root=filename.parent,resource_job=process_resource_job,projects=projects)
     finally:
-        controller.close()
+        projects.close()
     return 0
 
 

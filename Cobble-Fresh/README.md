@@ -40,3 +40,11 @@ On fresh Windows installs, the launcher chooses its own clean workspace and buil
 unless the owner has explicitly chosen different paths. Under **Project Settings**, choose
 **Install local video tools** if you want the optional pinned FFmpeg tools. The download writes
 only to the app's local data and does not upload project files.
+
+## Name a different project in chat
+
+An established local project folder can be named at the end of a request without switching the default
+workspace. For example, say `Build a local web report from sales.csv in D:\Quarterly Reports` or
+`Check the progress in folder "D:\Quarterly Reports"`. Cobble keeps each folder's work and conversation
+records separate, and the filename is resolved inside the named project. An omitted folder keeps the
+current project. A missing folder, drive root, or network path does not start a job.

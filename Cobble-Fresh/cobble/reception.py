@@ -165,10 +165,10 @@ class Reception:
         answers.append('General app or game builds are not verified, and I won’t mark a job complete without its required checks.')
         return ' '.join(answers)
 
-    def submit(self, question):
+    def submit(self, question, *, original=None):
         if not question.strip():
             raise ValueError('Write a message first')
-        token = self.store.add_chat(self.project, self.chat, question)
+        token = self.store.add_chat(self.project, self.chat, question if original is None else original)
         capabilities=self._capability_answer(question)
         if capabilities is not None:
             self.store.finish_chat(token,capabilities)
@@ -356,10 +356,16 @@ class Reception:
 
 class OpenVINOChat:
     def __init__(self, model_dir):
+        from threading import Lock
         self.model_dir = model_dir
         self._engine = None
+        self._inference_lock=Lock()
 
     def answer(self, frames, question, *, system=None, max_tokens=160, memories=(), documents=()):
+        with self._inference_lock:
+            return self._answer(frames,question,system=system,max_tokens=max_tokens,memories=memories,documents=documents)
+
+    def _answer(self, frames, question, *, system, max_tokens, memories, documents):
         import openvino_genai as ov
         if self._engine is None:
             if self.model_dir is None:

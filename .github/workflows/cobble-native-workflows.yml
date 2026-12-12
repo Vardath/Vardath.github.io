@@ -111,3 +111,23 @@ jobs:
           name: Cobble-Native-Account-Restart-Receipt
           path: native-account-restart.json
           if-no-files-found: error
+  named-projects:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build two projects with ordinary Windows folder names in one Cobble process
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_named_projects.py Cobble.pyz native-named-projects.json
+          if ($LASTEXITCODE -ne 0) { throw 'The app did not dispatch independent work to the explicit folder from chat' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Named-Projects-Receipt
+          path: native-named-projects.json
+          if-no-files-found: error
