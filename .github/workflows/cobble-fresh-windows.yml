@@ -183,6 +183,9 @@ jobs:
           $bundledNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
           & $runtime -I (Join-Path $checks 'prove_generated_installer.py') $app $compiler $bundledNsis (Join-Path $PWD 'out\installed-installer-authoring.json') $fresh
           if ($LASTEXITCODE -ne 0) { throw 'The clean installed app did not author and verify a new Windows setup with its own bundled tools' }
+          & $runtime -I (Join-Path $checks 'prove_natural_installer.py') $app $fresh (Join-Path $PWD 'out\installed-natural-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A fresh named workspace did not get and reinstall its requested desktop app from chat' }
+
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -207,4 +210,5 @@ jobs:
             Cobble-Fresh/out/installed-named-gui.json
             Cobble-Fresh/out/nsis-bundle-receipt.json
             Cobble-Fresh/out/installed-installer-authoring.json
+            Cobble-Fresh/out/installed-natural-installer.json
           if-no-files-found: error

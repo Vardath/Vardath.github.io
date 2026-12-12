@@ -160,10 +160,10 @@ class FormulaWorker:
                 with path.open('rb') as f:
                     raw=f.read(65537)
             else:
-                exact=natural_formula(stripped)
+                exact=natural_formula(stripped,include_packaging=True)
                 if exact is None:
                     return None
-                raw,windows,desktop=exact
+                raw,windows,desktop,installer=exact
             name,source,cases=self._inputs(raw,desktop)
             if installer:
                 from .tool_installer import configured_nsis
@@ -205,10 +205,10 @@ class FormulaWorker:
         try:
             if not desktop and not FILE.fullmatch(request):
                 from .formula_natural import natural_formula
-                requested=natural_formula(request)
+                requested=natural_formula(request,include_packaging=True)
                 if requested is None or requested[0]!=raw:
                     return None
-                _,windows,desktop=requested
+                _,windows,desktop,installer=requested
             if windows and sys.platform!='win32' and not self.cross:
                 return None
             name,source,cases=self._inputs(raw,desktop)
