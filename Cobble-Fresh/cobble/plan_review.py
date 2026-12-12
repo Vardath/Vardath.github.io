@@ -18,8 +18,10 @@ def read_commission(raw,parse_plan):
     if (type(required) is not list or not required or any(type(t) is not str or t not in tasks for t in required) or
             len(set(required))!=len(required)):
         raise ValueError('Required tasks must be distinct approved tasks')
+    if draft == 'model':
+        return bundle,tasks,tuple(required),None
     if type(draft) is not list or any(type(t) is not str or not TASK_LABEL.fullmatch(t) for t in draft) or len(draft)>24:
-        raise ValueError('A draft must be a bounded list of task IDs')
+        raise ValueError('A draft must be “model” or a bounded list of task IDs')
     return bundle,tasks,tuple(required),tuple(draft)
 
 
@@ -30,6 +32,10 @@ def missing(draft,tasks,required):
     surplus=sorted(set(draft)-tasks.keys())
     if surplus:
         defects.append('Task is not approved: '+', '.join(surplus))
+    closed=set(required_order(tasks,required))
+    unrequested=sorted((set(draft)&tasks.keys())-closed)
+    if unrequested:
+        defects.append('Task is not needed for the requested result: '+', '.join(unrequested))
     absent=sorted(set(required)-set(draft))
     if absent:
         defects.append('Required task missing: '+', '.join(absent))
@@ -61,16 +67,48 @@ def required_order(tasks,required):
     return tuple(output)
 
 
+def model_candidate(model,instruction,inference_lock):
+    options={'system':'Return only the list of local task IDs.','max_tokens':150}
+    if inference_lock is None:
+        raw=model.answer((),instruction,**options)
+    else:
+        with inference_lock:
+            raw=model.answer((),instruction,**options)
+    try:
+        if not isinstance(raw,str) or len(raw)>2400:
+            raise ValueError('Invalid model response')
+        fence=re.fullmatch(r'```(?:json)?\s*(\[.*?\])\s*```',raw.strip(),re.I|re.S)
+        offered=json.loads(fence[1] if fence else raw)
+        if type(offered) is not list or len(offered)>24 or any(
+                type(x) is not str or not TASK_LABEL.fullmatch(x) for x in offered):
+            raise ValueError('Invalid draft')
+        return tuple(offered),''
+    except (TypeError,ValueError,RecursionError):
+        return (), 'The planning model did not return a valid JSON task list'
+
+
 def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,inference_lock=None):
-    attempted={tuple(draft)}
     baseline=required_order(tasks,required)
     cause=''
     parse_error=''
+    if draft is None:
+        if model is None:
+            raise ValueError('An initial model draft was requested but no local planning model is configured')
+        # The model sees typed operation names and dependencies, not absolute
+        # paths, credentials or file contents. Its output never authorizes work.
+        offered={label:{'kind':entry[0],'after':entry[2]} for label,entry in tasks.items()}
+        progress('Drafting the initial local plan; no child has been queued.')
+        draft,parse_error=model_candidate(model,
+            'Draft a local plan as one JSON array of task IDs. Include the requested targets and every '
+            'transitive prerequisite, but nothing else. Requested targets: '+json.dumps(required)+
+            '. Available task metadata: '+json.dumps(offered)+'.',inference_lock)
+    attempted={tuple(draft)}
     for attempt in range(1,6):
         error='; '.join(x for x in (parse_error,missing(draft,tasks,required)) if x)
         if not error:
             progress(f'Plan {attempt} checked: all required tasks and dependencies are present.')
-            return {label:tasks[label] for label in draft}
+            # Canonical dependency order, not the model's proposed execution order.
+            return {label:tasks[label] for label in baseline}
         if not cause:
             cause=error
         progress(f'Plan {attempt} rejected: {error}')
@@ -78,9 +116,9 @@ def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,in
             raise ValueError(error+'; no local planning model is configured to revise the draft')
         if attempt==5:
             raise ValueError('Five plan checks failed. First: '+cause+'. Last: '+error)
-        choices={label:{'kind':entry[0],'after':entry[2]} for label,entry in tasks.items()}
+        choices={label:{'kind':tasks[label][0],'after':tasks[label][2]} for label in baseline}
         instruction=('Repair the project plan. The verified dependency calculation requires these IDs in this order: '
-            +json.dumps(baseline)+'. Include each of them in the array. '
+            +json.dumps(baseline)+'. Include exactly those IDs in the array. '
             'Return one JSON array, without prose or paths. The host checks every requirement separately. '
             'Approved tasks: '+json.dumps(choices)+'. Concrete rejection of the prior attempt: '+error+'. '
             'Now return the repaired JSON array.')
@@ -95,24 +133,7 @@ def verify_or_revise(tasks,required,draft,model=None,*,progress=lambda _:None,in
                          +str(attempt+1)+' of five. The checked minimum is '+json.dumps(baseline)
                          +'. Last verified rejection: '+error+'. Approved task metadata: '+json.dumps(choices)+'.')
             progress(f'Preparing plan {attempt+1} using a different repair approach.')
-        if inference_lock is None:
-            raw=model.answer((),instruction,system='Return only the inclusive list of verified task IDs.',max_tokens=150)
-        else:
-            with inference_lock:
-                raw=model.answer((),instruction,system='Return only the inclusive list of verified task IDs.',max_tokens=150)
-        try:
-            if not isinstance(raw,str) or len(raw)>2400:
-                raise ValueError('Invalid model response')
-            fence=re.fullmatch(r'```(?:json)?\s*(\[.*?\])\s*```',raw.strip(),re.I|re.S)
-            offered=json.loads(fence[1] if fence else raw)
-            if type(offered) is not list or len(offered)>24 or any(
-                    type(x) is not str or not TASK_LABEL.fullmatch(x) for x in offered):
-                raise ValueError('Invalid draft')
-            candidate=tuple(offered)
-            parse_error=''
-        except (TypeError,ValueError,RecursionError):
-            candidate=()
-            parse_error='The planning model did not return a valid JSON task list'
+        candidate,parse_error=model_candidate(model,instruction,inference_lock)
         if candidate in attempted:
             progress('The model repeated a rejected candidate; no work was dispatched.')
         attempted.add(candidate)

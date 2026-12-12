@@ -80,6 +80,8 @@ jobs:
           $proofScript=Join-Path $PWD '..\Cobble-Verification\prove_plan_revision.py'
           & $runtime -I $proofScript $app (Join-Path $data 'models\technical') native-plan-review.json
           if ($LASTEXITCODE -ne 0) { throw 'The native local model did not repair the rejected plan' }
+          & $runtime -I $proofScript $app (Join-Path $data 'models\technical') native-initial-plan.json initial
+          if ($LASTEXITCODE -ne 0) { throw 'The native local model did not draft a verified initial plan' }
       - name: Save native coding evidence
         uses: actions/upload-artifact@v4
         with:
@@ -87,4 +89,5 @@ jobs:
           path: |
             Cobble-Fresh/native-coder-receipt.json
             Cobble-Fresh/native-plan-review.json
+            Cobble-Fresh/native-initial-plan.json
           if-no-files-found: error

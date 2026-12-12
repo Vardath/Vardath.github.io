@@ -54,3 +54,29 @@ class PlanReview(TestCase):
         self.assertEqual(len(set(prompts)),4)
         self.assertIn('Reconstruct the minimum plan',prompts[1])
         self.assertIn('missing prerequisites',prompts[2])
+
+    def test_optional_tasks_cannot_be_inserted_and_dependencies_control_order(self):
+        tasks={**TASKS,'optional':('vision','unneeded.json',())}
+        seen=[]
+        class Planner:
+            def answer(self,frames,text,**kwargs):
+                seen.append(text)
+                return '["export","setup"]'
+        result=verify_or_revise(tasks,REQUIRED,('setup','export','optional'),Planner())
+        self.assertEqual(tuple(result),('setup','export'))
+        self.assertIn('Task is not needed for the requested result: optional',seen[0])
+        self.assertNotIn('"optional":',seen[0])
+
+    def test_initial_model_candidate_cannot_start_work_before_independent_scope_check(self):
+        calls=[]
+        logs=[]
+        class Planner:
+            def answer(self,frames,text,**options):
+                calls.append(text)
+                return '["export"]' if len(calls)==1 else '["setup","export"]'
+        result=verify_or_revise(TASKS,REQUIRED,None,Planner(),progress=logs.append)
+        self.assertEqual(tuple(result),('setup','export'))
+        self.assertIn('Drafting the initial local plan',logs[0])
+        self.assertIn('Dependency of export missing',logs[1])
+        self.assertNotIn('scene.json',calls[0])
+        self.assertNotIn('data.csv',calls[1])

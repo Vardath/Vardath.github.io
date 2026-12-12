@@ -8,14 +8,16 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-archive,weights,receipt=(Path(x).resolve() for x in sys.argv[1:])
+archive,weights,receipt=(Path(x).resolve() for x in sys.argv[1:4])
+initial=sys.argv[4:]==["initial"]
 with TemporaryDirectory(prefix='cobble-real-plan-revision-') as folder:
     project=Path(folder)
     state=project/'state.sqlite'
     raw={'bundle':'ready.zip','approved_tasks':[
         {'id':'data','kind':'report','input':'data.csv','after':[]},
-        {'id':'checks','kind':'report','input':'checks.csv','after':['data']}],
-        'required':['checks'],'draft':['data']}
+        {'id':'checks','kind':'report','input':'checks.csv','after':['data']},
+        {'id':'optional','kind':'vision','input':'not-required.json','after':[]}],
+        'required':['checks'],'draft':'model' if initial else ['data','optional']}
     (project/'plan.json').write_text(json.dumps(raw),encoding='utf-8')
     (project/'data.csv').write_text('name,value\nentry,3\n',encoding='utf-8')
     (project/'checks.csv').write_text('name,value\nchecked,17\n',encoding='utf-8')
@@ -28,11 +30,25 @@ with TemporaryDirectory(prefix='cobble-real-plan-revision-') as folder:
         events=db.execute("SELECT detail FROM events WHERE kind='work_progress' AND record_id=1 ORDER BY id").fetchall()
     print(json.dumps({'work':work,'events':events}))
     assert len(work)==3 and all(w[1]=='complete' for w in work),work
-    assert any('Required task missing: checks' in row[0] for row in events),events
+    with closing(sqlite3.connect(state)) as db:
+        submitted=db.execute('SELECT manifest FROM bundle_work WHERE work_id=1').fetchone()[0]
+        approved=db.execute('SELECT manifest FROM bundle_plan_revisions WHERE work_id=1 ORDER BY sequence DESC').fetchone()[0]
+        assert json.loads(submitted)==raw
+        assert [row['id'] for row in json.loads(approved)['tasks']]==['data','checks']
+    if initial:
+        assert any('Drafting the initial local plan; no child has been queued' in row[0] for row in events),events
+    else:
+        assert any('Required task missing: checks' in row[0] for row in events),events
+        assert any('Task is not needed for the requested result: optional' in row[0] for row in events),events
     assert any('all required tasks and dependencies are present' in row[0] for row in events),events
     with ZipFile(project/'ready.zip') as archive:
         assert b'<td>17</td>' in archive.read('checks/checks-report.html')
-    report={'platform':sys.platform,'incomplete_plan_rejected':True,'real_local_model_revised_plan':True,
+        assert 'optional' not in json.loads(archive.read('verified-output.json'))['jobs']
+    report={'platform':sys.platform,'initial_candidate_from_local_model':initial,
+            'incomplete_plan_rejected':not initial,'unrequested_task_rejected':not initial,
+            'model_revised_plan':any('Plan 2 checked' in row[0] or 'Plan 3 checked' in row[0] or
+                                     'Plan 4 checked' in row[0] or 'Plan 5 checked' in row[0]
+                                     for row in events),
             'only_reviewed_tasks_dispatched':True,'reopened_corrected_bundle':True}
     receipt.write_text(json.dumps(report,indent=2),encoding='utf-8')
     print(json.dumps(report))

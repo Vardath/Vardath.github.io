@@ -15,7 +15,7 @@ from .formula_build import compile_spec, unique_mapping
 from .media_work import audiovisual_plan
 from .graphic_card import prepare_card
 from .vision_work import visual_spec
-from .plan_review import read_commission, verify_or_revise
+from .plan_review import read_commission, required_order, verify_or_revise
 from .video import digest, local_file
 from .work_receipt import Submitted
 
@@ -103,6 +103,11 @@ class ProjectBundle:
         name,tasks=parse_manifest(raw)
         return name,tasks,None
 
+    def _check_workers(self,tasks,commission):
+        needed=required_order(tasks,commission[0]) if commission is not None else tasks
+        if any(self.workers[tasks[label][0]] is None for label in needed):
+            raise ValueError('A required local worker is not configured')
+
     def enqueue(self,request):
         chosen=REQUEST.fullmatch(request.strip())
         if chosen is not None:
@@ -150,8 +155,7 @@ class ProjectBundle:
             name,tasks,commission=self._plan_input(raw)
             if (self.root/name).exists() or (self.root/name).is_symlink():
                 raise ValueError('A bundle with that name already exists')
-            if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
-                raise ValueError('A required local worker is not configured')
+            self._check_workers(tasks,commission)
             ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw,commission_link=brief,
                                            frozen_bundle_inputs=frozen,commission_lease=brief_lease)
         except (OSError,ValueError,UnicodeError) as err:
@@ -177,8 +181,7 @@ class ProjectBundle:
                 continue
             try:
                 name,tasks,commission=self._plan_input(order['manifest'])
-                if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
-                    raise ValueError('A required local worker is not configured')
+                self._check_workers(tasks,commission)
             except (TypeError,ValueError,UnicodeError):
                 blocked.append(f'#{ident}')
                 continue
@@ -269,9 +272,8 @@ class ProjectBundle:
         row=self.store.bundle_order(self.project,self.chat,token)
         try:
             name,tasks,commission=self._plan_input(row['manifest'])
+            self._check_workers(tasks,commission)
         except (ValueError,TypeError):
-            return False
-        if any(self.workers[kind] is None for kind,_,_ in tasks.values()):
             return False
         if not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
             return False
