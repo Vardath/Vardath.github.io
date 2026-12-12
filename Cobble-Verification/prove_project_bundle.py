@@ -26,7 +26,7 @@ with TemporaryDirectory(prefix='cobble-native-project-') as tmp:
         bad='Build an integer calculator from capacity.json and an HTML report from data.csv and email it, then package as refused.zip.'
         swapped='Build an integer calculator from data.csv and an HTML report from capacity.json, then package as refused.zip.'
         trailing='Build an integer calculator from capacity.json and an HTML report from data.csv, then package and email as refused.zip.'
-        for wrong,expected in ((bad,'No bundle was queued'),(trailing,'No bundle was queued'),
+        for wrong,expected in ((bad,'did not queue the requested project bundle'),(trailing,'did not queue the requested project bundle'),
                                (swapped,'does not match its requested deliverable')):
             refused=subprocess.run([sys.executable,archive,'--state',state,'--workspace',root,
                                     '--compiler',compiler,'--ask',wrong],

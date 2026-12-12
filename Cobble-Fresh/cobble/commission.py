@@ -15,6 +15,9 @@ EDIT_ONLY=re.compile(r'\b(?:shorter|rewrite|proofread|summary|summari[sz]e|witho
 MILESTONE=re.compile(r"(?i)(?:please )?run section ([1-9][0-9]{0,4}) of brief job #?([1-9][0-9]{0,14}) "
                      r"using [\"']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)[\"']?[.!]?")
 NATURAL=re.compile(r'(?is)(?:please )?run section ([1-9][0-9]{0,4}) of brief job #?([1-9][0-9]{0,14}) *: *(.+)')
+SELECTED=re.compile(
+    r'(?i)(?:please )?(?:build|run) sections? ([1-9][0-9]{0,4}'
+    r'(?:(?:, *(?:and +)?| +and +)[1-9][0-9]{0,4}){0,11}) of brief job #?([1-9][0-9]{0,14})[.!]?')
 MAX_BYTES=2*1024*1024
 RUN_MARKED='Run the marked independent deliverables now.'
 MARKED=re.compile(r'Deliverable: *(.+)')
@@ -105,6 +108,9 @@ class CommissionWorker:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-brief')
 
     def enqueue(self,request):
+        selected=SELECTED.fullmatch(request.strip())
+        if selected is not None:
+            return self._run_selected(request,selected)
         matched=MILESTONE.fullmatch(request.strip())
         if matched is not None:
             return self._enqueue_milestone(request,matched)
@@ -121,6 +127,46 @@ class CommissionWorker:
                                        commission_index=json.dumps(result,ensure_ascii=False).encode())
         self.pool.submit(self._review,ident)
         return Submitted(f'Job #{ident} retained the exact build brief for a scope check. No executable has been built.',ident)
+
+    def _run_selected(self,request,selected):
+        numbers=tuple(map(int,re.findall(r'[0-9]+',selected[1])))
+        brief=int(selected[2])
+        record=self.store.commission_order(self.project,self.chat,brief)
+        if record is None:
+            return f'I found no brief job #{brief} in this conversation. No selected section started.'
+        try:
+            index=json.loads(record['brief_index'])
+            if index!=index_brief(record['original']):
+                raise ValueError('The brief no longer matches its original index')
+            sections=[item for item in index['index'] if item['kind']=='section']
+            if len(set(numbers))!=len(numbers) or any(n>len(sections) for n in numbers):
+                raise ValueError(f'Choose distinct sections between 1 and {len(sections)}')
+            existing=dict((n,row) for n,(_,row) in
+                          enumerate(self.store.commission_status(self.project,self.chat,brief)[0],1) if row is not None)
+            raw=record['original'].encode()
+            chosen=[]
+            for number in numbers:
+                if number in existing and existing[number]['state'] not in ('failed','cancelled'):
+                    raise ValueError(f"Section {number} already has job #{existing[number]['id']}")
+                section=sections[number-1]
+                text=raw[section['start_byte']:section['end_byte']].decode()
+                lines=[part.strip() for part in text.splitlines()[1:] if part.strip()]
+                if len(lines)!=1:
+                    raise ValueError(f'Section {number} is not a single local deliverable instruction; examples and other prose were not dispatched')
+                chosen.append((number,section['sha256'],lines[0]))
+            proposed=self._prepare_marked(chosen,strict=True)
+        except (OSError,ValueError,TypeError) as error:
+            return f'I did not queue the selected sections: {error}. No selected section started.'
+        queued=[]
+        for number,identity,_,raw,frozen in proposed:
+            result=self.bundles.enqueue_data(request,raw,brief=(brief,number,identity),frozen=frozen)
+            if not isinstance(result,Submitted):
+                previous=', '.join(queued)
+                return ((f'Already queued {previous}. ' if previous else 'Nothing was queued. ')+
+                        f'Section {number} could not be queued: {result}')
+            queued.append(f'section {number} as job #{result.work_id}')
+        return ('Queued '+', '.join(queued)+f' from the saved brief job #{brief}. '
+                'Other sections were not started, and acceptance has not been verified.')
 
     def _enqueue_milestone(self,request,matched,*,natural=False):
         section,brief,filename=matched.groups()
@@ -184,7 +230,7 @@ class CommissionWorker:
             except RuntimeError:
                 pass
 
-    def _prepare_marked(self,marked):
+    def _prepare_marked(self,marked,*,strict=False):
         if self.bundles is None:
             raise ValueError('No checked project workers are available')
         from .natural_bundle import from_owner_text
@@ -192,7 +238,13 @@ class CommissionWorker:
         planned=[]
         for number,identity,request in marked:
             try:
-                raw,frozen,touched=from_owner_text(self.bundles,request,with_claims=True)
+                if strict:
+                    plan=self.bundles.prepare_named_commands(request,minimum=1)
+                    if plan is None:
+                        raise ValueError('Name an explicit supported local deliverable, input and ZIP in this section')
+                    raw,frozen,touched=plan
+                else:
+                    raw,frozen,touched=from_owner_text(self.bundles,request,with_claims=True)
                 name,tasks,_=self.bundles._plan_input(raw)
                 if any(self.bundles.workers[kind] is None for kind,_,_ in tasks.values()):
                     raise ValueError('A required local worker is not configured')
@@ -201,7 +253,7 @@ class CommissionWorker:
                 if overlap:=claims & touched:
                     raise ValueError(f'Independent deliverables may not share output {min(overlap)}')
             except (OSError,ValueError,TypeError) as error:
-                raise ValueError(f'Section {number}: {error}. No marked deliverable started') from error
+                raise ValueError(f'Section {number}: {error}. No requested deliverable started') from error
             claims.update(touched)
             planned.append((number,identity,request,raw,frozen))
         return planned

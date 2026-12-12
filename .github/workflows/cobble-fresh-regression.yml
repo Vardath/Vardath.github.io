@@ -7,6 +7,7 @@ on:
       - Cobble-Fresh/tests/**
       - Cobble-Fresh/installer/package_app.py
       - Cobble-Verification/prove_brief_dispatch.py
+      - Cobble-Verification/prove_selected_brief.py
       - Cobble-Verification/prove_commission_milestone.py
       - Cobble-Verification/prove_diagnostics.py
       - Cobble-Verification/prove_bundle_hold.py
@@ -50,3 +51,4 @@ jobs:
           python ../Cobble-Verification/prove_bundle_hold.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/bundle-hold.json"
           python ../Cobble-Verification/prove_project_bundle.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/natural-project.json" natural
           python ../Cobble-Verification/prove_native_source.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/native-source.json"
+          python ../Cobble-Verification/prove_selected_brief.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/selected-brief.json"

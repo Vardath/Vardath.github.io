@@ -12,6 +12,7 @@ on:
       - 'Cobble-Fresh/cobble/native_source.py'
       - 'Cobble-Verification/prove_native_source.py'
       - 'Cobble-Verification/prove_brief_dispatch.py'
+      - 'Cobble-Verification/prove_selected_brief.py'
       - 'Cobble-Verification/prove_bundle_hold.py'
       - 'Cobble-Fresh/cobble/formula_desktop.py'
       - 'Cobble-Verification/prove_desktop.py'
@@ -70,6 +71,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Ordinary chat did not route both local deliverables without a workflow manifest' }
           python Cobble-Verification/prove_bundle_hold.py $program $tool native-bundle-hold.json
           if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not hold and release the same ordered local jobs' }
+          python Cobble-Verification/prove_selected_brief.py $program $tool native-selected-brief.json
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not build the two selected saved sections' }
           python Cobble-Verification/prove_brief_dispatch.py $program $tool native-brief-dispatch.json
           if ($LASTEXITCODE -ne 0) { throw 'The native app did not deliver the checked independent work from one brief' }
           python Cobble-Verification/prove_desktop.py $program $tool native-desktop-receipt.json
@@ -89,6 +92,7 @@ jobs:
             native-compiler-receipt.json
             native-project-bundle-receipt.json
             native-brief-dispatch.json
+            native-selected-brief.json
             native-bundle-hold.json
             native-natural-project.json
             native-plain-source.json

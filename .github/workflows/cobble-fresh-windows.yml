@@ -7,6 +7,7 @@ on:
       - 'Cobble-Fresh/installer/**'
       - 'Cobble-Verification/prove_self_repair.py'
       - 'Cobble-Verification/prove_brief_dispatch.py'
+      - 'Cobble-Verification/prove_selected_brief.py'
       - 'Cobble-Verification/prove_commission_milestone.py'
       - 'Cobble-Verification/prove_diagnostics.py'
       - 'Cobble-Verification/prove_bundle_hold.py'
@@ -242,6 +243,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not persist a scoped bundle hold and resume the same queued jobs' }
           & $runtime -I (Join-Path $checks 'prove_diagnostics.py') $app (Join-Path $PWD 'out\installed-diagnostics.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not separate support and private diagnostic data' }
+          & $runtime -I (Join-Path $checks 'prove_selected_brief.py') $app $compiler (Join-Path $PWD 'out\installed-selected-brief.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not execute the selected parts of one saved brief' }
           & $runtime -I (Join-Path $checks 'prove_brief_dispatch.py') $app $compiler (Join-Path $PWD 'out\installed-brief-dispatch.json')
           if ($LASTEXITCODE -ne 0) { throw 'One owner brief did not produce two verified outputs without dismissing its unfinished requirements' }
           & $runtime -I (Join-Path $checks 'prove_self_repair.py') $app (Join-Path $PWD 'out\installed-self-repair.json')
@@ -288,4 +291,5 @@ jobs:
             Cobble-Fresh/out/installed-bundle-hold.json
             Cobble-Fresh/out/installed-natural-project.json
             Cobble-Fresh/out/installed-natural-brief-milestone.json
+            Cobble-Fresh/out/installed-selected-brief.json
           if-no-files-found: error

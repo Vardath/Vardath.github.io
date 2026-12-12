@@ -31,7 +31,7 @@ NATURAL_KIND=(r"integer calculator|calculator|formula executable|web report|html
               r"title card|cover card|landscape|narrated video|video with narration")
 NATURAL_STEP=NATURAL_VERB+r"(?:"+NATURAL_KIND+r") +from +"+NATURAL_INPUT
 NATURAL_BINDING=re.compile(NATURAL_VERB+r"("+NATURAL_KIND+r") +from +("+NATURAL_INPUT+r")",re.I)
-NATURAL_BODY=re.compile(r'(?i)'+NATURAL_STEP+r'(?: *(?:, *(?:and +)?| +and +)'+NATURAL_STEP+r'){1,11}'
+NATURAL_BODY=re.compile(r'(?i)'+NATURAL_STEP+r'(?: *(?:, *(?:and +)?| +and +)'+NATURAL_STEP+r'){0,11}'
                         r' *(?:, *(?:then +|and +)?| +(?:and then|then|and) +)')
 NATURAL_END=re.compile(r"""(?i)(?:package|zip|bundle|save)(?:\x20(?:it|them|everything|both|the\x20outputs))?
                              \x20as\x20(?:[a-z][a-z0-9_-]{0,39}\.zip|"[a-z][a-z0-9_-]{0,39}\.zip"|'[a-z][a-z0-9_-]{0,39}\.zip')[.!]?""",re.X)
@@ -112,6 +112,17 @@ class ProjectBundle:
         chosen=REQUEST.fullmatch(request.strip())
         if chosen is not None:
             return self.enqueue_plan(request,chosen[1])
+        try:
+            plan=self.prepare_named_commands(request,minimum=2)
+        except (OSError,ValueError,UnicodeError,TypeError) as error:
+            return f'I did not queue the requested project bundle: {error}.'
+        if plan is None:
+            return None
+        raw,frozen,_=plan
+        return self.enqueue_data(request,raw,frozen=frozen)
+
+    def prepare_named_commands(self,request,*,minimum):
+        """Validate every operation, without dispatching or writing output files."""
         directive=request.strip()
         if not NATURAL_START.match(directive) or '\n' in directive or len(directive)>4500:
             return None
@@ -121,26 +132,23 @@ class ProjectBundle:
             return None
         before=directive[:output.start()]
         sources={one or two for one,two in FILES.findall(before)}
-        if len(sources)<2:
+        if len(sources)<minimum:
             return None
         body=re.sub(r'(?i)^(?:please |can you |could you )','',before,count=1)
         if NATURAL_BODY.fullmatch(body) is None or NATURAL_END.fullmatch(directive[output.start():]) is None:
-            return 'No bundle was queued. Name each local deliverable and its input file, then specify the ZIP output. I won’t skip other instructions in the request.'
-        try:
-            raw,frozen,_=from_owner_text(self,directive,with_claims=True)
-            _,tasks,_=self._plan_input(raw)
-            by_file={filename:kind for kind,filename,_ in tasks.values()}
-            bindings=NATURAL_BINDING.findall(body)
-            if len(bindings)!=len(by_file):
-                raise ValueError('Each local input must be assigned to one deliverable')
-            for human,name in bindings:
-                filename=name.strip("\"'")
-                observed=by_file.get(filename)
-                if observed is None or not re.search(INTENTS[observed],human,re.I):
-                    raise ValueError(f'{filename} does not match its requested deliverable')
-        except (OSError,ValueError,UnicodeError,TypeError) as error:
-            return f'I did not queue the requested project bundle: {error}.'
-        return self.enqueue_data(request,raw,frozen=frozen)
+            raise ValueError('Name each local deliverable and its input file, then specify the ZIP output. No other actions were started')
+        raw,frozen,touched=from_owner_text(self,directive,with_claims=True)
+        _,tasks,_=self._plan_input(raw)
+        by_file={filename:kind for kind,filename,_ in tasks.values()}
+        bindings=NATURAL_BINDING.findall(body)
+        if len(bindings)!=len(by_file):
+            raise ValueError('Each local input must be assigned to one deliverable')
+        for human,name in bindings:
+            filename=name.strip("\"'")
+            observed=by_file.get(filename)
+            if observed is None or not re.search(INTENTS[observed],human,re.I):
+                raise ValueError(f'{filename} does not match its requested deliverable')
+        return raw,frozen,touched
 
     def enqueue_plan(self,request,filename,*,brief=None):
         try:
