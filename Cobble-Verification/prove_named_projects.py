@@ -78,9 +78,22 @@ with TemporaryDirectory(prefix='cobble-named-projects-') as raw:
     with closing(sqlite3.connect(db_path)) as db:
         jobs=db.execute('SELECT project,state FROM work ORDER BY id').fetchall()
         prompts=db.execute('SELECT project,request FROM chats ORDER BY id').fetchall()
+        owner_turns=db.execute('SELECT work_id,chat_turn FROM work_originating_turn ORDER BY work_id').fetchall()
+    assert owner_turns==[(1,1),(3,3)],owner_turns
     assert jobs==[(str(first),'complete'),(str(first),'complete'),(str(second),'complete')],jobs
     assert prompts[2][0]==str(second) and str(second) in prompts[2][1],prompts
+    def ask_in(directory,text):
+        query=f'{text} in folder "{directory}".'
+        result=subprocess.check_output([sys.executable,'-I',archive,'--state',db_path,'--workspace',first,'--ask',query],
+                                       encoding='utf-8',timeout=35)
+        return json.loads(result)['response']
+    replay=ask_in(second,'What did I ask for in job #3')
+    assert replay==f'In {second}: Original request for job #3:\n\n'+prompts[2][1],replay
+    assert 'no linked original request' in ask_in(first,'What did I ask for in job #3')
+    with closing(sqlite3.connect(db_path)) as db:
+        assert db.execute('SELECT COUNT(*) FROM work').fetchone()[0]==3
     proof={'platform':sys.platform,'same_cobble_process':True,'explicit_chat_destination':True,
+           'exact_owner_turn_retrieved_from_named_job_after_restart':True,
            'original_destination_retained_in_chat':True,'no_folder_picker_required':True,
            'two_native_outputs_reopened':True,'live_status_did_not_queue_work':True,
            'one_queue_snapshot_included_both_projects':True,

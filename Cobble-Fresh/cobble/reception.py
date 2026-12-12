@@ -249,6 +249,18 @@ class Reception:
             recent=self.store.history(self.project,self.chat,limit=1,before=token)
             ongoing=bool(recent and recent[0]['state']=='answered' and
                          self.is_ongoing_status(recent[0]['request']))
+        owner_request=re.fullmatch(
+            r'(?i)(?:please )?(?:show (?:me )?the original request for|what did i ask for in) job #?([0-9]{1,15})[.!?]?',
+            question.strip())
+        if owner_request:
+            ident=int(owner_request[1])
+            saved=self.store.work_owner_instruction(self.project,self.chat,ident)
+            response=(f'Original request for job #{ident}:\n\n{saved}' if saved is not None else
+                      f'I have no linked original request for job #{ident} in this conversation.')
+            self.store.finish_chat(token,response)
+            result=Future()
+            result.set_result(response)
+            return result
         if ongoing or self.is_status(question):
             response = self._status(question,active_first=ongoing)
             self.store.finish_chat(token, response)
@@ -366,7 +378,8 @@ class Reception:
             result=(self.work.amend(int(amendment[1]),amendment[2])
                     if self.work is not None else 'No document worker is configured. No job was amended.')
         else:
-            result = self.work.enqueue(question) if self.work is not None else None
+            with self.store.work_submission(self.project,self.chat,token):
+                result = self.work.enqueue(question) if self.work is not None else None
         if result is None:
             from .work import explicit_software_delivery
             if explicit_software_delivery(question):

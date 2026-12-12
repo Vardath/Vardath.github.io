@@ -1,5 +1,6 @@
 """Durable state for the new Cobble; no model can mutate this directly."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 from calendar import monthrange
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -15,6 +16,7 @@ from uuid import uuid4
 class State:
     def __init__(self, filename: Path):
         self.filename = Path(filename)
+        self._submission = ContextVar("cobble_work_submission",default=None)
         self.filename.parent.mkdir(parents=True, exist_ok=True)
         with self.db() as db:
             db.execute('PRAGMA journal_mode=WAL')
@@ -33,6 +35,10 @@ class State:
                     original TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL,
                     planned INTEGER NOT NULL, saved INTEGER NOT NULL,
                     CHECK (saved >= 0 AND saved <= planned)
+                );
+                CREATE TABLE IF NOT EXISTS work_originating_turn (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    chat_turn INTEGER NOT NULL REFERENCES chats(id)
                 );
                 CREATE TABLE IF NOT EXISTS commission_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), brief_index BLOB NOT NULL);
@@ -356,6 +362,24 @@ class State:
                 'ORDER BY id DESC LIMIT ?', (project, chat, limit)
             ).fetchall())
 
+    @contextmanager
+    def work_submission(self,project,chat,turn):
+        # Scope only synchronous registration. Child workers keep their own
+        # instructions and parent-stage links; they are not direct user turns.
+        current=self._submission.set((project,chat,turn))
+        try:
+            yield
+        finally:
+            self._submission.reset(current)
+
+    def work_owner_instruction(self,project,chat,token):
+        with self.db() as db:
+            row=db.execute(
+                'SELECT c.request FROM work w JOIN work_originating_turn o ON o.work_id=w.id '
+                'JOIN chats c ON c.id=o.chat_turn AND c.project=w.project AND c.chat=w.chat '
+                'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token)).fetchone()
+            return row['request'] if row is not None else None
+
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
                       formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None):
         if not original.strip() or planned < 0:
@@ -426,6 +450,17 @@ class State:
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
                 (project, chat, original, planned)
             ).lastrowid
+            submission=self._submission.get()
+            if bundle_parent is None and submission is not None:
+                expected_project,expected_chat,turn=submission
+                if (expected_project,expected_chat)!=(project,chat):
+                    raise ValueError('Work cannot inherit an owner request from another project or conversation')
+                registered=db.execute(
+                    'INSERT INTO work_originating_turn(work_id,chat_turn) '
+                    'SELECT ?,id FROM chats WHERE id=? AND project=? AND chat=?',
+                    (token,turn,project,chat)).rowcount
+                if registered!=1:
+                    raise ValueError('The originating owner request was not found')
             if report_input is not None:
                 db.execute('INSERT INTO report_work VALUES (?,?,?)',(token,*report_input))
             if commission_index is not None:

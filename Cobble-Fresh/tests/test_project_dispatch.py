@@ -91,3 +91,43 @@ class NamedProjectTest(unittest.TestCase):
             latest=make('main')
             self.assertEqual(latest.restore(),())
             latest.close()
+
+    def test_named_job_keeps_exact_owner_turn_separate_from_the_worker_instruction(self):
+        from cobble.reception import Reception
+        from cobble.software_work import WorkHub
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+
+        with TemporaryDirectory() as data:
+            base=Path(data).resolve()
+            home=base/'home'
+            target=base/'named project'
+            home.mkdir()
+            target.mkdir()
+            (target/'inventory.csv').write_text('item,quantity\nfasteners,64\n',encoding='utf-8')
+            state=State(base/'state.sqlite')
+            def create(path):
+                scope=str(path)
+                return Reception(state,scope,'main',None,work=WorkHub(
+                    web=WebReportWorker(state,scope,'main',path)))
+            original=f'  Build a local web report from inventory.csv in "{target}".  '
+            dispatch=ProjectDispatch(create(home),create,registry=state)
+            try:
+                queued=dispatch.submit(original).result(10)
+                self.assertIn('Job #1',queued)
+                self.assertEqual(state.work_owner_instruction(str(target),'main',1),original)
+                self.assertIsNone(state.work_owner_instruction(str(home),'main',1))
+                self.assertIsNone(state.work_owner_instruction(str(target),'another chat',1))
+            finally:
+                dispatch.close()
+            reopened=State(state.filename)
+            with reopened.db() as db:
+                local=db.execute('SELECT original FROM work WHERE id=1').fetchone()[0]
+            self.assertEqual(local,'Build a local web report from inventory.csv')
+            follow=Reception(reopened,str(target),'main',None)
+            try:
+                reply=follow.submit('What did I ask for in job #1?').result(5)
+                self.assertEqual(reply,'Original request for job #1:\n\n'+original)
+                self.assertEqual(len(reopened.list_work(str(target),'main')),1)
+            finally:
+                follow.close()
