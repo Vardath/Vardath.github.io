@@ -6,6 +6,8 @@ on:
       - 'Cobble-Fresh/cobble/**'
       - 'Cobble-Fresh/installer/**'
       - 'Cobble-Verification/prove_self_repair.py'
+      - 'Cobble-Verification/prove_brief_dispatch.py'
+      - 'Cobble-Verification/prove_commission_milestone.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:

@@ -5,6 +5,9 @@ on:
     paths:
       - Cobble-Fresh/cobble/**
       - Cobble-Fresh/tests/**
+      - Cobble-Fresh/installer/package_app.py
+      - Cobble-Verification/prove_brief_dispatch.py
+      - Cobble-Verification/prove_commission_milestone.py
       - .github/workflows/cobble-fresh-regression.yml
 permissions:
   contents: read
@@ -32,3 +35,10 @@ jobs:
         run: |
           python -m compileall -q cobble tests
           python -m unittest discover -s tests -v
+      - name: Reopen linked brief outputs and check live status from the packaged app
+        run: |
+          tmp="$(mktemp -d)"
+          python installer/package_app.py "$tmp/Cobble.pyz"
+          python ../Cobble-Verification/prove_commission_milestone.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/manifest.json"
+          python ../Cobble-Verification/prove_commission_milestone.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/natural.json" natural
+          python ../Cobble-Verification/prove_brief_dispatch.py "$tmp/Cobble.pyz" /usr/bin/gcc "$tmp/dispatch.json"

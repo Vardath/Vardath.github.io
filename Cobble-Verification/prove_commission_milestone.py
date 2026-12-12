@@ -94,7 +94,12 @@ with TemporaryDirectory(prefix='cobble-brief-milestone-') as tmp:
     binary.chmod(0o700)
     assert subprocess.check_output([binary,'4'],timeout=10,text=True).strip()=='25'
     reopened=ask(project,'What is holding up job #1?')
-    assert '1 linked milestone(s) have verified outputs' in reopened and 'does not verify the whole brief' in reopened,reopened
+    assert '1/3 sections have a checked milestone, 0 active, 0 stopped or unverified, 2 not started' in reopened,reopened
+    assert 'The whole brief and its 1 acceptance scenario is not verified' in reopened,reopened
+    scoped=ask(project,'What is the status of section 1 of brief job #1?')
+    assert 'Job #2 recorded a checked deliverable' in scoped and 'does not verify the entire section' in scoped,scoped
+    with closing(sqlite3.connect(state)) as db:
+        assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(4,)
     assert 'already exists' in ask(project,owner_request)
     assert not (other/'milestone.zip').exists()
     result={'platform':sys.platform,'original_brief_preserved':True,'approval_scoped_to_original_section':True,
