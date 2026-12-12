@@ -1,5 +1,6 @@
 """Create an ordinary Windows launcher and ZIP for a local standard-library Python app."""
 from concurrent.futures import ThreadPoolExecutor
+from csv import Error as CSVError
 from hashlib import file_digest
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .go_build import binary_kind, RESERVED
 from .work_receipt import Submitted
 from .memory_game import TOKEN as GAME_SMOKE_PASS, author_game, memory_game_request
-from .record_app import author_records, record_request, WRITE_PASS, READ_PASS
+from .record_app import author_records, record_request, record_csv_request, WRITE_PASS, READ_PASS
 
 REQUEST=re.compile(r'''(?ix)(?:please\ )?(?:package|build)\ (?:this\ |the\ |my\ )?(?:local\ )?python\ 
           (?:application|program)\ (?:as|into)\ ["']?([a-z][a-z0-9_-]{0,38})\.exe["']?[.!?]?''')
@@ -133,8 +134,8 @@ class PythonPackager:
     def enqueue(self,request,*,original_request=None):
         try:
             game=memory_game_request(request)
-            records=record_request(request)
-        except ValueError as error:
+            records=record_request(request) or record_csv_request(self.root,request)
+        except (OSError,ValueError,CSVError) as error:
             return f"No app queued. {error}"
         match=REQUEST.fullmatch(request.strip())
         if match is None and game is None and records is None:
@@ -177,7 +178,7 @@ class PythonPackager:
                     author_game(archive,game[1],game[2])
                     detail='Authored the requested tile-matching game; building its Windows launcher.'
                 elif records:
-                    author_records(archive,records[1],records[2])
+                    author_records(archive,records[1],records[2],records[3] if len(records)>3 else ())
                     detail='Authored the requested fields and local storage; building the Windows launcher.'
                 else:
                     count=make_python_app(self.root,archive)

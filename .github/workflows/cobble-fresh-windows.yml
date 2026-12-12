@@ -190,6 +190,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app could not author and run a native game from chat' }
           & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-records-app.json')
           if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not author a working Windows form that reopened saved records' }
+          & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-csv-records-app.json') csv
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not make a standalone app retaining real CSV data' }
           & $runtime -I (Join-Path $checks 'prove_parallel_projects.py') $app (Join-Path $PWD 'out\installed-parallel-work.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not answer status and complete independent project work' }
           & $runtime -I (Join-Path $checks 'prove_memory_use.py') $app (Join-Path $PWD 'out\installed-memory-use.json')
@@ -242,6 +244,7 @@ jobs:
             Cobble-Fresh/out/windows-cleanup-receipt.json
             Cobble-Fresh/out/installed-game-build.json
             Cobble-Fresh/out/installed-records-app.json
+            Cobble-Fresh/out/installed-csv-records-app.json
             Cobble-Fresh/out/installed-parallel-work.json
             Cobble-Fresh/out/installed-memory-use.json
             Cobble-Fresh/out/installed-project-restart.json

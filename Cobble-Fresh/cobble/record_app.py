@@ -1,9 +1,14 @@
 """Author a bounded native-launch Windows records app from an explicit form request."""
+import csv
+from io import StringIO
 import re
 from zipfile import ZIP_DEFLATED, ZipFile
 
 HEAD=re.compile(r'(?i)^(?:(?:please|can you|could you) )?(?:build|create|make) (?:a )?(?:windows )?'
                 r'(?:records? app|record tracker) (?:called|named) ["\']([A-Z0-9][A-Z0-9 _-]{0,39})["\'] with (.+)$',re.S)
+CSV_APP=re.compile(r"(?i)^(?:(?:please|can you|could you) )?(?:build|create|make) (?:a )?(?:windows )?"
+                   r"(?:records? app|record tracker) (?:called|named) [\"']([A-Z0-9][A-Z0-9 _-]{0,39})[\"'] "
+                   r"from [\"']?([A-Z0-9][A-Z0-9 _. -]{0,100}\.csv)[\"']?[.!]?$" )
 FIELD=re.compile(r'(?i)(?:and )?(text|integer|choice) ([A-Z][A-Z0-9 _-]{0,25}?)(?:\s*\(([^()]*)\))?')
 END=re.compile(r'(?i)\s*[.!]?\s*(?:save records locally[.!]?\s*)?(?:let me search saved records[.!]?\s*)?$')
 WRITE_PASS='COBBLE_RECORDS_WRITE_PASS'
@@ -46,6 +51,32 @@ def record_request(request):
     return re.sub(r'[- ]+','_',title.casefold()),title,tuple(entries)
 
 
+def record_csv_request(root,request):
+    match=CSV_APP.fullmatch(request.strip())
+    if match is None:
+        return None
+    title,filename=match.groups()
+    source=root/filename
+    if (not source.is_file() or source.is_symlink() or source.resolve(strict=True)!=source):
+        raise ValueError('Choose an ordinary local CSV file inside this project')
+    with source.open('rb') as handle:
+        data=handle.read(2*1024*1024+1)
+    if len(data)>2*1024*1024:
+        raise ValueError('The CSV exceeds the 2 MiB limit for a local records app')
+    lines=csv.reader(StringIO(data.decode('utf-8-sig',errors='strict'),newline=''),strict=True)
+    schema=next(lines,[])
+    if (not 2<=len(schema)<=6 or not all(1<=len(label)<=30 and label.strip() and label.isprintable() for label in schema)
+            or len({label.strip().casefold() for label in schema})!=len(schema)):
+        raise ValueError('The CSV header needs two to six readable, distinct field names')
+    seed=[]
+    for row in lines:
+        if (len(seed)>=4000 or len(row)!=len(schema) or any(len(v)>200 or (v and not v.isprintable()) for v in row)):
+            raise ValueError('Use up to 4,000 rows with the same columns and single-line cells of up to 200 characters')
+        seed.append(tuple(row))
+    fields=tuple(('csv_text',label,()) for label in schema)
+    return re.sub(r'[- ]+','_',title.casefold()),title,fields,tuple(seed)
+
+
 PROGRAM=r'''
 import json
 from contextlib import closing
@@ -60,6 +91,11 @@ def validate(values):
         raise ValueError('Every field needs a value.')
     clean=[]
     for value,(kind,label,options) in zip(values,FIELDS):
+        if kind=='csv_text':
+            if len(value)>200 or (value and not value.isprintable()):
+                raise ValueError(label+' needs up to 200 readable characters.')
+            clean.append(value)
+            continue
         value=value.strip()
         if kind=='text':
             if not value or len(value)>200 or not value.isprintable():
@@ -73,6 +109,8 @@ def validate(values):
             raise ValueError('Choose a listed option for '+label+'.')
         else:
             clean.append(value)
+    if not any(str(value).strip() for value in clean):
+        raise ValueError('Enter at least one value before saving.')
     return clean
 
 
@@ -80,6 +118,7 @@ class Records:
     def __init__(self, database):
         self.database=database
         with closing(sqlite3.connect(database)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, body TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS form (identity TEXT NOT NULL)')
             stamp=json.dumps(FIELDS,ensure_ascii=False,separators=(',',':'))
@@ -88,6 +127,8 @@ class Records:
                 raise ValueError('This data file belongs to a different form. No records were changed.')
             if not stored:
                 db.execute('INSERT INTO form VALUES (?)',(stamp,))
+                db.executemany('INSERT INTO entries(body) VALUES (?)',
+                               ((json.dumps(row,ensure_ascii=False),) for row in SEED))
 
     def add(self,values):
         row=validate(values)
@@ -163,41 +204,46 @@ class Window:
 
 
 def exercise(app,mode):
-    samples=[]
-    for i in (0,1):
-        samples.append([('CobbleAlpha' if i==0 else 'CobbleBravo') if kind=='text'
-                        else str(options[i]) for kind,label,options in FIELDS])
+    previous=[list(row) for row in reversed(SEED)]
+    labels=['CobbleAlpha','CobbleBravo']
+    in_seed=[str(value).casefold() for row in SEED for value in row]
+    suffix=0
+    while any(label.casefold() in cell for label in labels for cell in in_seed):
+        suffix+=1
+        labels=['CobbleAlpha'+str(suffix),'CobbleBravo'+str(suffix)]
+    samples=[[labels[i] if kind in ('text','csv_text') else str(options[i])
+              for kind,label,options in FIELDS] for i in (0,1)]
     row=validate(samples[0]); other=validate(samples[1])
     if mode=='--acceptance-write':
         app.save.invoke()
-        assert app.notice.get()!='Record saved.' and not app.records.find()
+        assert app.notice.get()!='Record saved.' and app.records.find()==previous
         for index,(kind,label,options) in enumerate(FIELDS):
             if kind=='integer':
                 for variable,value in zip(app.values,samples[0]):
                     variable.set(value)
                 app.values[index].set(str(options[1]+1))
                 app.save.invoke()
-                assert app.notice.get().startswith(label+' must be an integer') and not app.records.find()
+                assert app.notice.get().startswith(label+' must be an integer') and app.records.find()==previous
                 break
         for sample in samples:
             for variable,value in zip(app.values,sample):
                 variable.set(value)
             app.save.invoke()
             assert app.notice.get()=='Record saved.'
-        assert app.records.find()==[other,row]
+        assert app.records.find()==[other,row]+previous
         assert not any(v.get() for v in app.values)
         print('COBBLE_RECORDS_WRITE_PASS')
     else:
-        assert app.records.find()==[other,row]
+        assert app.records.find()==[other,row]+previous
         for variable,value in zip(app.values,samples[0]):
             variable.set(value)
         app.clear.invoke()
         assert not any(v.get() for v in app.values)
-        app.term.set('CobbleAlpha')
+        app.term.set(labels[0])
         app.root.update()
         rows=app.table.get_children()
         assert len(rows)==1 and [str(v) for v in app.table.item(rows[0],'values')]==[str(v) for v in row]
-        assert len(app.records.find())==2
+        assert len(app.records.find())==2+len(SEED)
         print('COBBLE_RECORDS_REOPEN_PASS')
 
 
@@ -224,8 +270,8 @@ if __name__=='__main__':
 '''
 
 
-def author_records(path,title,fields):
-    source=f'TITLE = {title!r}\nFIELDS = {fields!r}\n'+PROGRAM
+def author_records(path,title,fields,seed=()):
+    source=f'TITLE = {title!r}\nFIELDS = {fields!r}\nSEED = {seed!r}\n'+PROGRAM
     compile(source,'record_app.py','exec',dont_inherit=True)
     with ZipFile(path,'x',compression=ZIP_DEFLATED) as archive:
         archive.writestr('__main__.py',source.encode('utf-8'))
