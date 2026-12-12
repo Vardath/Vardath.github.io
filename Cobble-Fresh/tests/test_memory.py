@@ -136,3 +136,35 @@ class Memory(unittest.TestCase):
             observed=active_for('orchid violet border')
             self.assertTrue(observed.verified_model_order)
             self.assertEqual([row['id'] for row in observed.notes],[2,1])
+
+    def test_single_candidate_model_must_confirm_the_real_id_without_sample_ids(self):
+        from cobble.memory_workers import RecallWorkers
+        with TemporaryDirectory() as name:
+            state=State(Path(name)/'state.sqlite')
+            for scope in ('other','p'):
+                body='Scored orchid note.'
+                token=state.add_chat(scope,'c',body)
+                state.remember(scope,'c',token,body,lane='long_term')
+            class Ranker:
+                response='[24]'
+                def answer(inner,history,prompt,**kwargs):
+                    self.assertIn('sole supplied note',prompt)
+                    self.assertIn('JSON array [2]',prompt)
+                    self.assertNotIn('For IDs',prompt)
+                    return inner.response
+            model=Ranker()
+            worker=RecallWorkers(state,'p','c',model)
+            try:
+                def checked():
+                    return {lane:f.result(timeout=2) for lane,f in worker.submit('orchid')}['long_term']
+                self.assertFalse(checked().verified_model_order)
+                model.response='Here is JSON:\n```json\n[2]\n```'
+                self.assertFalse(checked().verified_model_order)
+                model.response='```json\n[24]\n```'
+                self.assertFalse(checked().verified_model_order)
+                model.response='```json\n[2]\n```'
+                valid=checked()
+                self.assertTrue(valid.verified_model_order)
+                self.assertEqual([row['id'] for row in valid.notes],[2])
+            finally:
+                worker.close()
