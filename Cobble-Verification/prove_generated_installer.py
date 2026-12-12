@@ -35,7 +35,12 @@ with TemporaryDirectory(prefix='cobble-tool-release-') as directory:
             return file_digest(f,'sha256').hexdigest()
     assert sha(installed)==sha(original)
     assert subprocess.check_output([installed,'--gui-smoke','4','8'],text=True,timeout=10).strip()=='45'
+    check=subprocess.run([sys.executable,archive,'--state',state,'--workspace',project,'--compiler',compiler,
+                          '--nsis',nsis,'--ask',"Where's my installer?"],capture_output=True,text=True,
+                          encoding='utf-8',check=True,timeout=30)
+    answer=json.loads(check.stdout)['response']
+    assert 'has a verified installer' in answer and 'quote-Setup.exe' in answer,answer
     report={'platform':sys.platform,'installer_from_cobble_job':True,'fresh_second_install_tested':True,
-            'installed_desktop_controls_reopened':True,'generated_installer_sha256':sha(generated)}
+            'installed_desktop_controls_reopened':True,'local_status_identifies_verified_installer':True,'generated_installer_sha256':sha(generated)}
     receipt.write_text(json.dumps(report,indent=2),encoding='utf-8')
     print(json.dumps(report))

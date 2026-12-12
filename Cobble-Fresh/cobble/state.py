@@ -29,6 +29,9 @@ class State:
                     planned INTEGER NOT NULL, saved INTEGER NOT NULL,
                     CHECK (saved >= 0 AND saved <= planned)
                 );
+                CREATE TABLE IF NOT EXISTS work_installers (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    relative_path TEXT NOT NULL, sha256 TEXT, size_bytes INTEGER);
                 CREATE TABLE IF NOT EXISTS amendments (
                     work_id INTEGER NOT NULL REFERENCES work(id), sequence INTEGER NOT NULL,
                     body TEXT NOT NULL, PRIMARY KEY(work_id, sequence)
@@ -269,17 +272,27 @@ class State:
             ).fetchall()
             return tuple(reversed(rows))
 
-    def latest_work(self, project, chat, work_id=None, *, past_only=False, top_level=False):
+    def latest_work(self, project, chat, work_id=None, *, past_only=False, top_level=False, installer_only=False):
         with self.db() as db:
             clause = '' if work_id is None else ' AND id=?'
             if past_only:
                 clause += " AND state IN ('complete','failed','cancelled')"
             if top_level and work_id is None:
                 clause += " AND NOT EXISTS(SELECT 1 FROM bundle_children c WHERE c.child=work.id)"
+            if installer_only:
+                clause += " AND EXISTS(SELECT 1 FROM work_installers x WHERE x.work_id=work.id)"
             args = (project, chat) if work_id is None else (project, chat, work_id)
             return db.execute(
                 'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=?'
                 + clause + ' ORDER BY id DESC LIMIT 1', args
+            ).fetchone()
+
+    def installer_for(self, project, chat, token):
+        with self.db() as db:
+            return db.execute(
+                'SELECT x.relative_path,x.sha256,x.size_bytes FROM work_installers x '
+                'JOIN work w ON w.id=x.work_id WHERE w.project=? AND w.chat=? AND w.id=? '
+                "AND w.state='complete' AND x.sha256 IS NOT NULL",(project,chat,token)
             ).fetchone()
 
     def list_work(self, project, chat, limit=100):
@@ -290,9 +303,12 @@ class State:
             ).fetchall())
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
+        if installer_path is not None and (not isinstance(installer_path,str) or
+                not re.fullmatch(r'[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,75}\.exe',installer_path)):
+            raise ValueError('Installer delivery must be inside the local project')
         if formula_input is not None and (document_name is not None or
                                           type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
             raise ValueError('Invalid durable formula input')
@@ -315,6 +331,8 @@ class State:
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
                 (project, chat, original, planned)
             ).lastrowid
+            if installer_path is not None:
+                db.execute('INSERT INTO work_installers(work_id,relative_path) VALUES(?,?)',(token,installer_path))
             if document_name is not None:
                 db.execute('INSERT INTO document_work VALUES (?,?)',(token,document_name))
             if formula_input is not None:
@@ -560,7 +578,7 @@ class State:
             )
             return result.rowcount == 1
 
-    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time):
+    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time, installer_receipt=None):
         permitted = {
             'queued': {'running', 'cancelled'},
             'running': {'running', 'waiting_verification', 'failed', 'cancelled'},
@@ -586,5 +604,14 @@ class State:
             )
             if result.rowcount != 1:
                 raise RuntimeError('Stale status or insufficient work evidence')
+            if installer_receipt is not None:
+                digest,size=installer_receipt
+                if (new!='complete' or not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}',digest)
+                        or type(size) is not int or not 0<size<=134217728):
+                    raise ValueError('Invalid installer evidence')
+                registered=db.execute('UPDATE work_installers SET sha256=?,size_bytes=? WHERE work_id=?',
+                                      (digest,size,token))
+                if registered.rowcount!=1:
+                    raise RuntimeError('No installer was registered for this job')
             if new != 'running' and lease is not None:
                 db.execute('DELETE FROM work_leases WHERE work_id=? AND token=?',(token,lease))

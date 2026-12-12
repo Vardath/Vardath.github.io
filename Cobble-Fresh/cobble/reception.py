@@ -2,6 +2,7 @@
 from concurrent.futures import Future, ThreadPoolExecutor
 import re
 import json
+from hashlib import file_digest
 
 
 class Reception:
@@ -43,7 +44,7 @@ class Reception:
             rf"are you (?:still |actually )?(?:running|working)|"
             rf"what (?:are you (?:working on|testing now)|is the team doing(?: now)?|happened to (?:the |my )?(?:build|request|job))|"
             rf"(?:check|tell me) (?:the )?(?:status|progress)(?: (?:of|on|for) {label})?|"
-            rf"where (?:is|are) (?:the |my )?(?:installer|outputs?|built files))"
+            rf"where(?: (?:is|are)|'s) (?:the |my )?(?:installer|outputs?|built files))"
         )
         if re.fullmatch(status, parts[0]):
             return all(re.fullmatch(
@@ -64,12 +65,13 @@ class Reception:
             r'\b(?:last night|overnight|past task)\b|\bwhy were no files\b',question,re.I
         ))
         installer = target is None and bool(re.search(r'\binstaller\b',question,re.I))
-        if installer:
-            return 'No verified installer is recorded for this project.'
         if not past:
             self.store.detect_expired(self.project, self.chat)
-        record = self.store.latest_work(self.project, self.chat, target, past_only=past, top_level=True)
+        record = self.store.latest_work(self.project, self.chat, target, past_only=past, top_level=True,
+                                        installer_only=installer)
         if not record:
+            if installer:
+                return 'No verified installer is recorded for this project.'
             if target is not None:
                 return f"I don't have a record of job #{target} in this conversation."
             if past:
@@ -77,6 +79,26 @@ class Reception:
             return 'There is no recorded work in this conversation.'
         progress = (f"{record['saved']}/{record['planned']} planned files saved. "
                     if record['planned'] else 'No file plan has been recorded yet. ')
+        installer_info=self.store.installer_for(self.project,self.chat,record['id'])
+        if installer_info and (installer or target is not None):
+            tool=getattr(self.work,'formula',None)
+            root=getattr(tool,'root',None)
+            if root is not None:
+                expected=root/installer_info['relative_path']
+                try:
+                    resolved=expected.resolve(strict=True)
+                    if expected.is_symlink() or not resolved.is_relative_to(root) or not resolved.is_file():
+                        raise ValueError('The artifact is outside the workspace or missing')
+                    with resolved.open('rb') as handle:
+                        import os
+                        matches=(os.fstat(handle.fileno()).st_size==installer_info['size_bytes'] and
+                                 file_digest(handle,'sha256').hexdigest()==installer_info['sha256'])
+                    if matches:
+                        return f"Job #{record['id']} has a verified installer at {resolved}."
+                except (OSError,ValueError):
+                    pass
+            return (f"Job #{record['id']} did verify an installer, but I can't verify the saved file now. "
+                    f"Recorded location: {installer_info['relative_path']}.")
         label = {'waiting_verification':'waiting for verification'}.get(record['state'],record['state'])
         lead = f"The most recent ended run was job #{record['id']}." if past else f"Job #{record['id']}."
         if past:

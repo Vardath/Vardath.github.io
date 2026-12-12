@@ -178,7 +178,8 @@ class FormulaWorker:
         except (ValueError,OSError,UnicodeError) as error:
             return f'I did not queue this build. {error}.'
         token=self.store.register_work(self.project,self.chat,request,5 if installer else 4 if desktop else 3,
-                                       formula_input=raw,bundle_parent=bundle_parent)
+                                       formula_input=raw,bundle_parent=bundle_parent,
+                                       installer_path=f'{name}/{name}-Setup.exe' if installer else None)
         self.pool.submit(self.run,token,name,raw,source,cases,windows,desktop,installer)
         return Submitted(f'Job #{token} is checking the specification for {name}; ask for status while it builds.',token)
 
@@ -295,7 +296,8 @@ class FormulaWorker:
                     detail+=' The generated installer installed into an empty folder and reopened the checked app.'
                 self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
                 if not cross:
-                    self.store.progress(token,'waiting_verification','complete',detail,saved)
+                    receipt=(sha256(extras[0][1]).hexdigest(),len(extras[0][1])) if installer else None
+                    self.store.progress(token,'waiting_verification','complete',detail,saved,installer_receipt=receipt)
         except Exception as error:
             try:
                 self.store.progress(token,'running','failed',str(error)[:260],saved,lease=lease)
