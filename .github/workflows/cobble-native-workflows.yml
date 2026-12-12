@@ -58,10 +58,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows audiovisual proof did not pass' }
           python Cobble-Verification/prove_creative_handoff.py Cobble.pyz (Join-Path $bin 'ffmpeg.exe') (Join-Path $bin 'ffprobe.exe') native-creative-handoff.json
           if ($LASTEXITCODE -ne 0) { throw 'A downstream native media worker did not use the upstream asset' }
+          python Cobble-Verification/prove_memory_use.py Cobble.pyz native-memory-use.json
+          if ($LASTEXITCODE -ne 0) { throw 'Scoped memory failed to drive a real artifact' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-Native-Audiovisual-Receipt
           path: |
             native-media-receipt.json
             native-creative-handoff.json
+            native-memory-use.json
           if-no-files-found: error

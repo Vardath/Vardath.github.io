@@ -13,18 +13,16 @@ from .work_receipt import Submitted
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:make|create|render|design) (?:a )?(?:local )?(?:title|cover) card from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
+MEMORY_REQUEST=re.compile(r'(?i)(?:please )?(?:make|create|render|design) (?:a )?(?:title|cover) card '
+                          r'(?:using|with) (?:my )?saved palette ([A-Za-z][A-Za-z0-9_-]{3,39}), '
+                          r'titled ["\']?([A-Za-z0-9 _-]{1,100}?)["\']? as ([A-Za-z0-9_-]{1,53}\.png)[.!?]?')
+PALETTE=re.compile(r'(?i)palette ([A-Za-z][A-Za-z0-9_-]{3,39}) uses background (#[0-9a-f]{6}) and accent (#[0-9a-f]{6})[.!]?')
 OUTPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,52}\.png\Z',re.I)
 COLOR=re.compile(r'#[0-9a-f]{6}\Z',re.I)
 RESERVED={'con','prn','nul','aux',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))}
 
 
-def read_card(root,name):
-    source=local_file(root,name,{'.json'})
-    with source.open('rb') as f:
-        raw=f.read(8193)
-    if len(raw)>8192:
-        raise ValueError('The local cover card specification is larger than 8 KiB')
-    spec=json.loads(raw,object_pairs_hook=unique_mapping)
+def checked_card(spec):
     if type(spec) is not dict or set(spec)!={'file','width','height','title','background','accent'}:
         raise ValueError('A card needs file, width, height, title, background, and accent')
     file,width,height,title,base,accent=(spec[k] for k in ('file','width','height','title','background','accent'))
@@ -37,6 +35,32 @@ def read_card(root,name):
     if (not all(type(x) is str and COLOR.fullmatch(x) for x in (base,accent)) or base.lower()==accent.lower()):
         raise ValueError('The background and accent must be different hexadecimal colours')
     return spec
+
+
+def read_card(root,name):
+    source=local_file(root,name,{'.json'})
+    with source.open('rb') as f:
+        raw=f.read(8193)
+    if len(raw)>8192:
+        raise ValueError('The local cover card specification is larger than 8 KiB')
+    spec=json.loads(raw,object_pairs_hook=unique_mapping)
+    return checked_card(spec)
+
+
+def from_palette(store, project, chat, palette, title, filename):
+    candidates=[]
+    for lane in ('active','long_term'):
+        for row in store.recalled(project,chat,palette,lane=lane,maximum=24):
+            match=PALETTE.fullmatch(row['body'].strip())
+            if match and match[1].casefold()==palette.casefold():
+                candidates.append((bool(row['useful']),row['id'],match[2].lower(),match[3].lower()))
+    if not candidates:
+        raise ValueError('No saved palette with that exact name was found in this conversation')
+    best=max(candidates)
+    if len({item[2:] for item in candidates if item[0]==best[0]})>1:
+        raise ValueError('More than one set of colors matches; name a distinct palette or provide the colors')
+    return checked_card(dict(file=filename,width=1280,height=720,title=title,
+                             background=best[2],accent=best[3])),best[1]
 
 
 def draw_card(spec,path):
@@ -79,19 +103,26 @@ class CardWorker:
 
     def enqueue(self,request,*,bundle_parent=None):
         match=REQUEST.fullmatch(request.strip())
-        if match is None:
+        saved=MEMORY_REQUEST.fullmatch(request.strip())
+        if match is None and saved is None:
             return None
+        memory=None
         try:
-            spec=read_card(self.root,match[1])
+            if saved:
+                spec,memory=from_palette(self.store,self.project,self.chat,*saved.groups())
+            else:
+                spec=read_card(self.root,match[1])
             if (self.root/spec['file']).exists() or (self.root/spec['file']).is_symlink():
                 raise ValueError('The target PNG already exists; it was not overwritten')
         except (OSError,ValueError,UnicodeError) as error:
             return f'I did not queue a card: {error}.'
         token=self.store.register_work(self.project,self.chat,request,1,bundle_parent=bundle_parent)
-        self.pool.submit(self.build,token,spec)
-        return Submitted(f'Job #{token} will render and verify the local PNG card.',token)
+        self.pool.submit(self.build,token,spec,memory)
+        note=f' using saved palette memory #{memory}' if memory is not None else ''
+        return Submitted(f'Job #{token} will render and verify the local PNG card{note}.',token,
+                         recalled_memories=(memory,) if memory is not None else ())
 
-    def build(self,token,spec):
+    def build(self,token,spec,memory=None):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -110,7 +141,8 @@ class CardWorker:
                 saved=1
             progress=f"Rendered and reopened {spec['file']} ({spec['width']} × {spec['height']}). Nothing was uploaded."
             self.store.progress(token,'running','waiting_verification',progress,saved,lease=lease)
-            self.store.progress(token,'waiting_verification','complete',progress,saved)
+            evidence=(memory,spec['file'],identity.hex()) if memory is not None else None
+            self.store.progress(token,'waiting_verification','complete',progress,saved,memory_use=evidence)
         except Exception as error:
             try:
                 self.store.progress(token,'running','failed',str(error)[:240],saved,lease=lease)

@@ -267,6 +267,9 @@ class Reception:
                         'but it cannot handle that software-build request yet.')
         if result is not None:
             self.store.finish_chat(token,result)
+            recalled=getattr(result,'recalled_memories',())
+            if recalled:
+                self.store.record_memory_recall(self.project,self.chat,token,recalled)
             future=Future()
             future.set_result(result)
             return future

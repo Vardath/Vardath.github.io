@@ -48,6 +48,11 @@ class State:
                     answer INTEGER NOT NULL REFERENCES chats(id), recalled REAL NOT NULL,
                     PRIMARY KEY(memory,answer));
                 CREATE INDEX IF NOT EXISTS memory_recall_age ON memory_recalls(recalled,memory);
+                CREATE TABLE IF NOT EXISTS work_memory_uses (
+                    work_id INTEGER NOT NULL REFERENCES work(id),
+                    memory INTEGER NOT NULL REFERENCES memories(id),
+                    artifact TEXT NOT NULL, sha256 TEXT NOT NULL,
+                    PRIMARY KEY(work_id,memory));
                 CREATE TABLE IF NOT EXISTS useful_memories (
                     memory INTEGER PRIMARY KEY REFERENCES memories(id),
                     endorsed_by INTEGER NOT NULL REFERENCES chats(id),
@@ -578,7 +583,7 @@ class State:
             )
             return result.rowcount == 1
 
-    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time, installer_receipt=None):
+    def progress(self, token, expected, new, detail, saved, *, lease=None, clock=time.time, installer_receipt=None, memory_use=None):
         permitted = {
             'queued': {'running', 'cancelled'},
             'running': {'running', 'waiting_verification', 'failed', 'cancelled'},
@@ -613,5 +618,18 @@ class State:
                                       (digest,size,token))
                 if registered.rowcount!=1:
                     raise RuntimeError('No installer was registered for this job')
+            if memory_use is not None:
+                memory,artifact,digest=memory_use
+                if (new!='complete' or type(memory) is not int or
+                        not re.fullmatch(r'[A-Za-z0-9_-]{1,53}\.png',artifact,re.I) or
+                        not re.fullmatch(r'[0-9a-f]{64}',digest)):
+                    raise ValueError('Invalid observed memory use')
+                recorded=db.execute(
+                    'INSERT INTO work_memory_uses(work_id,memory,artifact,sha256) '
+                    'SELECT w.id,m.id,?,? FROM work w JOIN memories m ON '
+                    'm.project=w.project AND m.chat=w.chat WHERE w.id=? AND m.id=?',
+                    (artifact,digest,token,memory))
+                if recorded.rowcount!=1:
+                    raise RuntimeError('Used memory was not present in the work scope')
             if new != 'running' and lease is not None:
                 db.execute('DELETE FROM work_leases WHERE work_id=? AND token=?',(token,lease))
