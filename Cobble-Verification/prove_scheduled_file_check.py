@@ -1,5 +1,6 @@
 """Run a recurring read-only file check from chat across a real process restart."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from hashlib import file_digest
 from pathlib import Path
@@ -41,7 +42,7 @@ with TemporaryDirectory(prefix='cobble-scheduled-file-proof-') as directory:
     assert 'is present, 11 bytes, modified' in actual,actual
     assert app('--dispatch-due')==[]
     assert file.read_text(encoding='ascii')=='New fixture'
-    with sqlite3.connect(state) as db:
+    with closing(sqlite3.connect(state)) as db:
         schedule=db.execute('SELECT original,next_number,next_due FROM recurring_local_reminders').fetchone()
         trace=db.execute('SELECT ordinal,occurrence_due FROM recurring_reminder_occurrences').fetchall()
         jobs=db.execute('SELECT count(*) FROM work').fetchone()[0]
@@ -52,5 +53,5 @@ with TemporaryDirectory(prefix='cobble-scheduled-file-proof-') as directory:
     summary=dict(platform=sys.platform,app_archive_sha256=identity,real_wall_clock=True,
                  file_metadata_after_restart=True,duplicate_dispatch_blocked=True,
                  isolated_project=True,next_recurrence_persisted=True,external_accounts_used=False)
-    print(json.dumps(summary))
-    receipt.write_text(json.dumps(summary,indent=2),encoding='utf-8')
+print(json.dumps(summary))
+receipt.write_text(json.dumps(summary,indent=2),encoding='utf-8')
