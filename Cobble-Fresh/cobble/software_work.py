@@ -174,12 +174,13 @@ class SoftwareWorker:
 
 
 class WorkHub:
-    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None):
+    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None,source_dispatch=None):
         self.docs,self.software,self.formula,self.web,self.media=docs,software,formula,web,media
         self.projects,self.cards,self.go,self.python_package,self.csharp,self.vision=projects,cards,go,python_package,csharp,vision
+        self.source_dispatch=source_dispatch
 
     def enqueue(self,request):
-        for worker in (self.projects,self.formula,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
+        for worker in (self.projects,self.formula,self.source_dispatch,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
             if worker:
                 outcome=worker.enqueue(request)
                 if outcome is not None:

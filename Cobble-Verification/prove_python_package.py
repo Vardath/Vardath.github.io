@@ -15,7 +15,7 @@ with TemporaryDirectory(prefix='cobble-native-python-fixture-') as raw:
     state=root/'build.sqlite'
     (root/'helper.py').write_text('def report(label): return "python fixture: " + label\n',encoding='utf-8')
     (root/'main.py').write_text('import sys\nfrom helper import report\nprint(report(sys.argv[1]))\n',encoding='utf-8')
-    request='Package this Python application as example.exe.'
+    request='Build this project as example.exe.'
     run=subprocess.run([sys.executable,'-I',archive,'--state',state,'--workspace',root,
                         '--compiler',compiler,'--ask',request],
                        capture_output=True,encoding='utf-8',check=True,timeout=240)

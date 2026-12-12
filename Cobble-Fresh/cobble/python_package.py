@@ -128,7 +128,7 @@ class PythonPackager:
         self.compiler=Path(compiler) if compiler else None
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-python-package')
 
-    def enqueue(self,request):
+    def enqueue(self,request,*,original_request=None):
         match=REQUEST.fullmatch(request.strip())
         if match is None:
             return None
@@ -141,7 +141,7 @@ class PythonPackager:
         final=self.root/(name+'-windows.zip')
         if final.exists() or final.is_symlink():
             return 'No job created. I did not overwrite the existing Windows package.'
-        token=self.store.register_work(self.project,self.chat,request,1)
+        token=self.store.register_work(self.project,self.chat,original_request or request,1)
         self.pool.submit(self.build,token,name,runtime)
         return Submitted(f'Job #{token} will build a Windows launcher and package standard-library Python files; I will not run the application.',token)
 

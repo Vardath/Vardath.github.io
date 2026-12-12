@@ -83,7 +83,7 @@ class CSharpWorker:
         self.compiler=dotnet_tool(compiler)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-csharp')
 
-    def enqueue(self,request):
+    def enqueue(self,request,*,original_request=None):
         pattern=REQUEST.fullmatch(request.strip())
         if pattern is None:
             return None
@@ -95,7 +95,7 @@ class CSharpWorker:
         dest=self.root/(name+'-windows.zip')
         if dest.exists() or dest.is_symlink():
             return 'No C# build queued. Cobble does not overwrite an existing Windows package.'
-        token=self.store.register_work(self.project,self.chat,request,1)
+        token=self.store.register_work(self.project,self.chat,original_request or request,1)
         self.pool.submit(self.build,token,name)
         return Submitted(f'Job #{token} will compile the C# sources with a clean offline .NET project. It will not run the program.',token)
 

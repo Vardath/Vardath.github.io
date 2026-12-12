@@ -18,7 +18,7 @@ with TemporaryDirectory(prefix='cobble-local-dotnet-') as folder:
     (root/'Directory.Build.targets').write_text(
         '<Project><Target Name="StopFixture" BeforeTargets="Build"><Error Text="Original build hook must not run" /></Target></Project>',
         encoding='utf-8')
-    request='Build this C# application as example.exe.'
+    request='Build this project as example.exe.'
     result=subprocess.run([sys.executable,archive,'--state',state,'--workspace',root,'--dotnet',dotnet,'--ask',request],
                           capture_output=True,encoding='utf-8',check=True,timeout=315)
     print(result.stdout)

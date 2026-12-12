@@ -618,6 +618,7 @@ def main(argv=None):
         from .csharp_build import CSharpWorker
         from .go_build import GoWorker
         from .python_package import PythonPackager
+        from .source_dispatch import SourceDispatch
         web=WebReportWorker(store,project,args.chat,folder)
         media=MediaWorker(store,project,args.chat,folder,args.ffmpeg,args.ffprobe)
         cards=CardWorker(store,project,args.chat,folder)
@@ -628,7 +629,8 @@ def main(argv=None):
         go=GoWorker(store,project,args.chat,folder,selected['go'])
         python_package=PythonPackager(store,project,args.chat,folder,args.compiler)
         csharp=CSharpWorker(store,project,args.chat,folder,selected['dotnet'])
-        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual)
+        dispatch=SourceDispatch(folder,go=go,python=python_package,csharp=csharp)
+        work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch)
     from .account_registry import Accounts
     accounts=Accounts(store,project)
     from .memory_workers import RecallWorkers

@@ -14,7 +14,7 @@ with TemporaryDirectory(prefix='cobble-offline-go-fixture-') as folder:
     state=root/'app.sqlite'
     (root/'go.mod').write_text('module example.org/answer\n\ngo 1.24\n',encoding='ascii')
     (root/'main.go').write_text('package main\nimport "fmt"\nfunc main(){fmt.Println("native Go result: 47")}\n',encoding='ascii')
-    request='Build this Go application as example.exe.'
+    request='Build this project as example.exe.'
     reply=subprocess.run([sys.executable,archive,'--workspace',root,'--state',state,'--go',go,'--ask',request],
                          capture_output=True,encoding='utf-8',timeout=335,check=True)
     print(reply.stdout)

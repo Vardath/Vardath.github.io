@@ -99,7 +99,7 @@ class GoWorker:
         self.compiler=go_tool(compiler)
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-go')
 
-    def enqueue(self,request):
+    def enqueue(self,request,*,original_request=None):
         match=REQUEST.fullmatch(request.strip())
         if match is None:
             return None
@@ -115,7 +115,7 @@ class GoWorker:
         dest=self.root/name
         if dest.exists() or dest.is_symlink():
             return f'I did not overwrite the existing output {name}.'
-        token=self.store.register_work(self.project,self.chat,request,1)
+        token=self.store.register_work(self.project,self.chat,original_request or request,1)
         self.pool.submit(self.build,token,name,windows)
         return Submitted(f'Job #{token} will compile the local Go module offline. The program will not be launched.',token)
 
