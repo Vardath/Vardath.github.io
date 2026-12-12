@@ -148,7 +148,11 @@ class Reception:
                 progress+=f"Section {number}, job #{row['id']} ({row['state'].replace('_',' ')}): {row['detail']} "
         if (record['state']=='queued' and self.store.bundles_held(self.project,self.chat)
                 and self.store.bundle_order(self.project,self.chat,record['id']) is not None):
-            return f"Job #{record['id']} is queued. New project bundles in this conversation are on hold; it has not started."
+            waiting=self.store.queued_bundle_ids(self.project,self.chat)
+            position=(f' Its position is {waiting.index(record["id"])+1} of {len(waiting)}.'
+                      if record['id'] in waiting else '')
+            return (f"Job #{record['id']} is queued. New project bundles in this conversation are on hold; "
+                    f"it has not started.{position}")
         label = {'waiting_verification':'waiting for verification'}.get(record['state'],record['state'])
         lead = f"The most recent ended run was job #{record['id']}." if past else f"Job #{record['id']}."
         if past:
@@ -268,10 +272,17 @@ class Reception:
             result.set_result(response)
             return result
         bundle_hold=re.fullmatch(r'(?i)(?:please )?(pause|hold|resume|release) (?:new )?project bundles[.!]?',question.strip())
-        if bundle_hold:
+        bundle_move=re.fullmatch(
+            r'(?i)(?:please )?(?:move|put) (?:bundle )?job #?([0-9]{1,15}) (?:first|to the front(?: of the queue)?)[.!]?',
+            question.strip())
+        if bundle_hold or bundle_move:
             worker=getattr(self.work,'projects',None)
-            text=(worker.hold_admission(bundle_hold[1].lower() in ('pause','hold'))
-                  if worker is not None else 'No project bundle queue is configured here. Nothing changed.')
+            if worker is None:
+                text='No project bundle queue is configured here. Nothing changed.'
+            elif bundle_move:
+                text=worker.move_bundle_first(int(bundle_move[1]))
+            else:
+                text=worker.hold_admission(bundle_hold[1].lower() in ('pause','hold'))
             self.store.finish_chat(token,text)
             result=Future()
             result.set_result(text)

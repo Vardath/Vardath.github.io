@@ -36,6 +36,13 @@ storyboard JSON. The worker verifies artifact bytes, not the suitability of a re
 for every possible purpose. A failed dependency blocks downstream tasks. This is a scoped
 project runner, not an arbitrary code executor or a guarantee of resume for every worker.
 
+To change which queued bundle runs next, say **Hold new project bundles**, then
+**Move job #5 to the front** and **Release project bundles**. The same controls are in
+**Work Queue**: hold, select a queued bundle, choose **Move bundle first**, and release.
+Cobble records the position across restarts. This applies only to queued bundles in the
+selected project and conversation. It doesn't interrupt already-running jobs or change
+the order of projects.
+
 On fresh Windows installs, the launcher chooses its own clean workspace and built-in compiler
 unless the owner has explicitly chosen different paths. Under **Project Settings**, choose
 **Install local video tools** if you want the optional pinned FFmpeg tools. The download writes

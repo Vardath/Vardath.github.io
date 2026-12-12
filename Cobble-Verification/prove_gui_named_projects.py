@@ -30,7 +30,7 @@ def checkpoint(self,token,lease,name,files):
     verified(self,token,lease,name,files)
     if name=='alpha':
         stage.set()
-        if not release.wait(170 if model else 38):
+        if not release.wait(170 if model else 50):
             raise AssertionError('Probe did not release the verified starting stage')
 State.verify_bundle_child=checkpoint
 
@@ -52,9 +52,14 @@ class ProbeRoot(tk.Tk):
         entry.insert(0,request)
         entry.event_generate('<Return>')
         assert entry.get()=='','The real chat Enter binding did not clear the submitted entry'
+    def button(self,label):
+        return next(w for w in walk(self) if isinstance(w,ttk.Button) and w['text']==label)
+    def queue_rows(self):
+        queue=next(w for w in walk(self) if isinstance(w,ttk.Treeview))
+        return queue,{str(row[0]):row for row in (queue.item(x,'values') for x in queue.get_children())}
     def inspect(self):
         try:
-            if time.monotonic()-self.start>(155 if model else 32):
+            if time.monotonic()-self.start>(165 if model else 45):
                 raise AssertionError('GUI evidence did not reach step '+str(self.step))
             if self.step==0:
                 self.send('Build a local project bundle from launch.json.')
@@ -86,8 +91,7 @@ class ProbeRoot(tk.Tk):
                     menu.invoke(menu.index('Work Queue'))
                     self.step=4
             elif self.step==4:
-                queue=next(w for w in walk(self) if isinstance(w,ttk.Treeview))
-                rows={str(row[0]):row for row in (queue.item(x,'values') for x in queue.get_children())}
+                queue,rows=self.queue_rows()
                 if (rows.get('1',())[1:3]==(first.name,'running') and
                     rows.get('3',())[1:3]==(second.name,'complete')):
                     self.note['queue_visible_for_both_projects']=True
@@ -96,6 +100,32 @@ class ProbeRoot(tk.Tk):
                     self.step=5
             elif self.step==5 and (first/'submission.zip').is_file():
                 self.note['first_output_exists']=True
+                self.button('Hold new bundles').invoke()
+                self.send('Build a local project bundle from lower.json.')
+                self.step=6
+            elif self.step==6:
+                self.button('Refresh').invoke()
+                queue,rows=self.queue_rows()
+                if rows.get('4',())[2:3]==('Queued (held)',):
+                    self.send('Build a local project bundle from urgent.json.')
+                    self.step=7
+            elif self.step==7:
+                self.button('Refresh').invoke()
+                queue,rows=self.queue_rows()
+                if rows.get('5',())[2:3]==('Queued (held)',):
+                    assert rows['4'][4]=='Held bundle 1 of 2.'
+                    assert rows['5'][4]=='Held bundle 2 of 2.'
+                    queue.selection_set('5')
+                    queue.event_generate('<<TreeviewSelect>>')
+                    self.button('Move bundle first').invoke()
+                    _,rows=self.queue_rows()
+                    assert rows['5'][4]=='Held bundle 1 of 2.'
+                    assert rows['4'][4]=='Held bundle 2 of 2.'
+                    assert not (first/'urgent.zip').exists() and not (first/'lower.zip').exists()
+                    self.note['held_queue_reordered_in_window']=True
+                    self.button('Release bundles').invoke()
+                    self.step=8
+            elif self.step==8 and (first/'lower.zip').is_file() and (first/'urgent.zip').is_file():
                 Path(probe).write_text(json.dumps(self.note),encoding='utf-8')
                 self.destroy()
                 return
@@ -120,13 +150,17 @@ with TemporaryDirectory(prefix='cobble-visible-named-projects-') as scratch:
     (first/'launch.json').write_text(json.dumps({'bundle':'submission.zip','tasks':[
         {'id':'alpha','kind':'report','input':'source.csv','after':[]}]}),encoding='utf-8')
     (first/'source.csv').write_text('name,value\nfirst,29\n',encoding='utf-8')
+    for key,n in (('lower',38),('urgent',57)):
+        (first/(key+'.json')).write_text(json.dumps({'bundle':key+'.zip','tasks':[
+            {'id':'report','kind':'report','input':key+'.csv','after':[]}]}),encoding='utf-8')
+        (first/(key+'.csv')).write_text(f'name,value\n{key},{n}\n',encoding='utf-8')
     (second/'other.csv').write_text('name,value\nsecond,71\n',encoding='utf-8')
     output=subprocess.run([sys.executable,'-I','-c',bootstrap,archive,first,second,state,marker,str(model) if model else ''],
                           capture_output=True,encoding='utf-8',check=False,timeout=205 if model else 65)
     assert output.returncode==0 and marker.is_file(),(output.stdout,output.stderr)
     observed=json.loads(marker.read_bytes())
     expected={'live_status_visible':True,'queue_visible_for_both_projects':True,
-              'second_completed_before_first':True,'first_output_exists':True}
+              'second_completed_before_first':True,'first_output_exists':True,'held_queue_reordered_in_window':True}
     if model:
         expected['ordinary_local_model_reply_during_work']=True
     assert observed==expected,observed
@@ -135,7 +169,13 @@ with TemporaryDirectory(prefix='cobble-visible-named-projects-') as scratch:
     assert b'<td>71</td>' in (second/'other-report.html').read_bytes()
     with closing(sqlite3.connect(state)) as db:
         rows=db.execute('SELECT id,project,state FROM work ORDER BY id').fetchall()
-    assert rows==[(1,str(first),'complete'),(2,str(first),'complete'),(3,str(second),'complete')],rows
+        starts=db.execute("SELECT record_id FROM events WHERE kind='work_progress' AND old_state='queued' "
+                          "AND new_state='running' AND record_id IN (4,5) ORDER BY id").fetchall()
+    assert rows==[(i,str(second if i==3 else first),'complete') for i in range(1,8)],rows
+    assert starts==[(5,),(4,)],starts
+    for key,n in (('lower',38),('urgent',57)):
+        with ZipFile(first/(key+'.zip')) as bundle:
+            assert f'<td>{n}</td>'.encode() in bundle.read(f'report/{key}-report.html')
     proof={'platform':sys.platform,'actual_tk_enter_and_menu_bindings':True,'both_outputs_reopened':True,
            'app_archive_sha256':sha256(archive.read_bytes()).hexdigest(),**observed}
     print(json.dumps(proof))

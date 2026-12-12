@@ -44,6 +44,10 @@ class State:
                 CREATE TABLE IF NOT EXISTS bundle_admission_holds (
                     project TEXT NOT NULL, chat TEXT NOT NULL, PRIMARY KEY(project,chat)
                 );
+                CREATE TABLE IF NOT EXISTS bundle_queue_priority (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    priority INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS work_installers (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id),
                     relative_path TEXT NOT NULL, sha256 TEXT, size_bytes INTEGER);
@@ -526,10 +530,40 @@ class State:
                 db.execute('INSERT OR IGNORE INTO bundle_admission_holds VALUES(?,?)',(project,chat))
             else:
                 db.execute('DELETE FROM bundle_admission_holds WHERE project=? AND chat=?',(project,chat))
-            return tuple(row['id'] for row in db.execute(
-                "SELECT w.id FROM work w JOIN bundle_work b ON b.work_id=w.id "
-                "WHERE w.project=? AND w.chat=? AND w.state='queued' ORDER BY w.id",
-                (project,chat)))
+            return self._queued_bundle_ids(db,project,chat)
+
+    @staticmethod
+    def _queued_bundle_ids(db,project,chat):
+        return tuple(row['id'] for row in db.execute(
+            "SELECT w.id FROM work w JOIN bundle_work b ON b.work_id=w.id "
+            "LEFT JOIN bundle_queue_priority p ON p.work_id=w.id "
+            "WHERE w.project=? AND w.chat=? AND w.state='queued' "
+            "ORDER BY COALESCE(p.priority,0) DESC,w.id",
+            (project,chat)))
+
+    def queued_bundle_ids(self,project,chat):
+        with self.db() as db:
+            return self._queued_bundle_ids(db,project,chat)
+
+    def prioritize_held_bundle(self,project,chat,token):
+        """Move a single queued bundle ahead of others without starting it."""
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM bundle_admission_holds WHERE project=? AND chat=?',
+                          (project,chat)).fetchone() is None:
+                return 'not_held'
+            ordered=self._queued_bundle_ids(db,project,chat)
+            if token not in ordered:
+                return 'not_queued'
+            if ordered[0]==token:
+                return 'already_first'
+            highest=db.execute('SELECT COALESCE(MAX(priority),0) FROM bundle_queue_priority').fetchone()[0]
+            db.execute('INSERT INTO bundle_queue_priority VALUES (?,?) '
+                       'ON CONFLICT(work_id) DO UPDATE SET priority=excluded.priority',(token,highest+1))
+            db.execute('INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail) '
+                       'VALUES(?,?,?,?,?,?,?)',(project,chat,'bundle_reordered',token,'queued','queued',
+                                                'Owner moved this held bundle to the front'))
+            return 'moved'
 
     def bundle_order(self,project,chat,token):
         with self.db() as db:

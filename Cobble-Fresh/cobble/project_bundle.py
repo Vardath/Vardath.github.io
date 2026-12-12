@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
-from threading import Event, Thread
+from threading import Event, RLock, Thread
 from time import monotonic
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -93,6 +93,8 @@ class ProjectBundle:
         self.workers={'formula':formula,'video':video,'report':report,'card':card,'vision':vision}
         self.planner,self.admission=planner,admission
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-project-bundle')
+        self.queue_lock=RLock()
+        self.queue_generation=0
 
     @staticmethod
     def _plan_input(raw):
@@ -164,21 +166,39 @@ class ProjectBundle:
             if (self.root/name).exists() or (self.root/name).is_symlink():
                 raise ValueError('A bundle with that name already exists')
             self._check_workers(tasks,commission)
-            ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw,commission_link=brief,
-                                           frozen_bundle_inputs=frozen,commission_lease=brief_lease)
+            with self.queue_lock:
+                ident=self.store.register_work(self.project,self.chat,request,1,bundle_manifest=raw,commission_link=brief,
+                                               frozen_bundle_inputs=frozen,commission_lease=brief_lease)
+                held=self.store.bundles_held(self.project,self.chat)
+                if not held:
+                    self._schedule(ident,raw,name,tasks,commission=commission)
         except (OSError,ValueError,UnicodeError) as err:
             return f'I did not queue the project bundle: {err}.'
-        held=self.store.bundles_held(self.project,self.chat)
-        if not held:
-            self.pool.submit(self._build,ident,raw,name,tasks,False,commission)
         note=f' for brief job #{brief[0]}, section {brief[1]}' if brief else ''
         if held:
             return Submitted(f'Job #{ident} is queued{note}. New bundles are on hold here; no worker was started.',ident)
         return Submitted(f'Job #{ident} will verify a build plan{note}, run its local workers, and package their checked outputs.',ident)
 
+    def move_bundle_first(self,ident):
+        with self.queue_lock:
+            result=self.store.prioritize_held_bundle(self.project,self.chat,ident)
+        if result=='not_held':
+            return 'Hold new project bundles before changing their order. Nothing changed.'
+        if result=='not_queued':
+            return f'Job #{ident} is not a queued bundle in this conversation. Nothing changed.'
+        if result=='already_first':
+            return f'Job #{ident} is already first. Bundles are still on hold.'
+        return f'Job #{ident} is first in the bundle queue. Bundles are still on hold.'
+
     def hold_admission(self,held):
+        with self.queue_lock:
+            return self._hold_admission(held)
+
+    def _hold_admission(self,held):
         queued=self.store.set_bundle_hold(self.project,self.chat,held)
         if held:
+            # Already-submitted futures must not bypass a later hold and reorder.
+            self.queue_generation+=1
             return (f'New project bundles are on hold here. {len(queued)} currently queued. '
                     'Bundles already running will continue.')
         requested=[]
@@ -193,7 +213,7 @@ class ProjectBundle:
             except (TypeError,ValueError,UnicodeError):
                 blocked.append(f'#{ident}')
                 continue
-            self.pool.submit(self._build,ident,order['manifest'],name,tasks,False,commission)
+            self._schedule(ident,order['manifest'],name,tasks,commission=commission)
             requested.append(f'#{ident}')
         summary='New project bundles can start again.'
         if requested:
@@ -285,7 +305,7 @@ class ProjectBundle:
             return False
         if not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):
             return False
-        self.pool.submit(self._build,token,row['manifest'],name,tasks,False,commission)
+        self._schedule(token,row['manifest'],name,tasks,commission=commission)
         return True
 
     def owns(self,token):
@@ -319,21 +339,36 @@ class ProjectBundle:
                     if target.exists() or target.is_symlink():
                         raise ValueError(f'Task {job} already published a report, which was kept')
                 return unchanged,replaced
-            changed=self.store.amend_bundle(self.project,self.chat,token,raw,directive,review)
+            with self.queue_lock:
+                changed=self.store.amend_bundle(self.project,self.chat,token,raw,directive,review)
+                if changed:
+                    self._schedule(token,raw,name,new_tasks,amended=True)
         except (OSError,ValueError,UnicodeError) as error:
             return f'I did not amend job #{token}: {error}.'
         if not changed:
             return f'Job #{token} cannot be amended at its current stage. Nothing changed.'
-        self.pool.submit(self._build,token,raw,name,new_tasks,True)
         if match[2]:
             return (f'Amended job #{token}. Any changed, unpublished report stage was stopped. '
                     'The original plan and existing verified work were kept.')
         return f'Amended the unstarted stages of job #{token}. Its original plan and existing work were kept.'
 
-    def _build(self,parent,raw,bundle,tasks,amended=False,commission=None):
-        lease=self.store.claim_work(parent)
-        if not lease:
-            return
+    def _schedule(self,parent,raw,bundle,tasks,*,amended=False,commission=None):
+        with self.queue_lock:
+            self.pool.submit(self._start,self.queue_generation,parent,raw,bundle,tasks,amended,commission)
+
+    def _start(self,generation,parent,raw,bundle,tasks,amended,commission):
+        with self.queue_lock:
+            if generation!=self.queue_generation:
+                return
+            order=self.store.bundle_order(self.project,self.chat,parent)
+            # A queued plan may have been amended after this future was submitted.
+            if order is None or order['manifest']!=raw:
+                return
+            lease=self.store.claim_work(parent)
+        if lease:
+            self._build(parent,lease,raw,bundle,tasks,amended,commission)
+
+    def _build(self,parent,lease,raw,bundle,tasks,amended,commission):
         finish=Event()
         def beat():
             while not finish.wait(20):

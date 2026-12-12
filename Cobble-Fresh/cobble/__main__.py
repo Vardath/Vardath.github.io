@@ -58,12 +58,17 @@ def open_queue(root, controller, projects=None):
         start.configure(state='normal' if resume else 'disabled')
         can_cancel=record is not None and record['state'] in ('queued','running','waiting_verification','interrupted')
         cancel.configure(state='normal' if can_cancel else 'disabled')
+        can_move=bool(record and record['state']=='queued' and getattr(owner.work,'projects',None)
+                      and owner.store.bundles_held(owner.project,owner.chat)
+                      and ident in owner.store.queued_bundle_ids(owner.project,owner.chat))
+        move_first.configure(state='normal' if can_move else 'disabled')
 
     def refresh(*_):
         keep=selected()
         old=set(table.get_children())
         owners.clear()
         holds={}
+        positions={}
         for owner,row in scoped_work_queue(controller,projects):
             ident=row['id']
             owners[ident]=owner
@@ -71,11 +76,13 @@ def open_queue(root, controller, projects=None):
             label=Path(owner.project).name or owner.project
             if owner not in holds:
                 holds[owner]=owner.store.bundles_held(owner.project,owner.chat)
-            held=(row['state']=='queued' and holds[owner] and
-                  owner.store.bundle_order(owner.project,owner.chat,ident) is not None)
+                positions[owner]=dict((number,rank) for rank,number in enumerate(
+                    owner.store.queued_bundle_ids(owner.project,owner.chat),1)) if holds[owner] else {}
+            rank=positions[owner].get(ident)
+            held=row['state']=='queued' and rank is not None
             values=(ident,label,'Queued (held)' if held else row['state'],
                     f"{row['saved']}/{row['planned']}" if row['planned'] else 'Not planned',
-                    'New project bundles are on hold.' if held else row['detail'])
+                    f'Held bundle {rank} of {len(positions[owner])}.' if held else row['detail'])
             if key in old:
                 table.item(key,values=values)
                 old.remove(key)
@@ -114,6 +121,15 @@ def open_queue(root, controller, projects=None):
         name=Path(owner.project).name or owner.project
         feedback.set(f'{name}: '+(queue.hold_admission(held) if queue is not None else 'No project bundle queue is configured.'))
         refresh()
+    def promote_selected():
+        ident=selected()
+        owner=owners.get(ident)
+        queue=getattr(owner.work,'projects',None) if owner else None
+        if queue is not None:
+            feedback.set(queue.move_bundle_first(ident))
+        refresh()
+    move_first=ttk.Button(footer,text='Move bundle first',command=promote_selected,state='disabled')
+    move_first.pack(side='right')
     ttk.Button(footer,text='Release bundles',command=lambda:bundle_admission(False)).pack(side='right')
     ttk.Button(footer,text='Hold new bundles',command=lambda:bundle_admission(True)).pack(side='right')
     table.bind('<<TreeviewSelect>>',configure_actions)

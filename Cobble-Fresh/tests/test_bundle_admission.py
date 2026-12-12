@@ -27,3 +27,44 @@ class BundleAdmissionTests(unittest.TestCase):
             self.assertEqual(reopened.set_bundle_hold('project','chat',False),(waiting,))
             self.assertIsNotNone(reopened.claim_work(waiting))
             self.assertIsNone(store.claim_work(waiting))
+
+    def test_release_reorders_futures_that_were_already_waiting_before_hold(self):
+        import json
+        from threading import Event
+
+        from cobble.project_bundle import ProjectBundle
+
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            store=State(root/'queue.sqlite')
+            bundle=ProjectBundle(store,'project','chat',root,report=object())
+            started,unblock=Event(),Event()
+            order=[]
+            def fake_build(parent,lease,raw,name,tasks,amended,commission):
+                order.append(parent)
+                if parent==1:
+                    started.set()
+                    if not unblock.wait(15):
+                        raise TimeoutError('The test did not release the active worker')
+                store.progress(parent,'running','complete','test worker finished',1,lease=lease)
+            bundle._build=fake_build
+            def queue(key):
+                plan={'bundle':f'{key}.zip','tasks':[{'id':'report','kind':'report','input':f'{key}.csv','after':[]}]}
+                return bundle.enqueue_data(f'Build {key}',json.dumps(plan).encode()).work_id
+            try:
+                first=queue('one')
+                self.assertTrue(started.wait(15))
+                second,third=queue('two'),queue('three')
+                self.assertEqual(store.queued_bundle_ids('project','chat'),(second,third))
+                self.assertIn('Hold new',bundle.move_bundle_first(third))
+                bundle.hold_admission(True)
+                self.assertIn('not a queued bundle',bundle.move_bundle_first(first))
+                self.assertIn('first in the bundle queue',bundle.move_bundle_first(third))
+                self.assertIn('already first',bundle.move_bundle_first(third))
+                self.assertEqual(State(store.filename).queued_bundle_ids('project','chat'),(third,second))
+                self.assertEqual(order,[first])
+                self.assertIn(f'#{third}, #{second}',bundle.hold_admission(False))
+            finally:
+                unblock.set()
+                bundle.close()
+            self.assertEqual(order,[first,third,second])

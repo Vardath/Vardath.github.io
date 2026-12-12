@@ -43,8 +43,14 @@ with TemporaryDirectory(prefix='cobble-bundle-hold-') as name:
     assert 'will verify' in ask(other,'Build a local project bundle from first.json.')[0]
     assert (other/'first.zip').is_file()
     assert 'Cancelled job #3' in ask(project,'Cancel job #3.')[0]
+    assert 'not a queued bundle' in ask(project,'Move job #3 to the front.')[0]
+    assert 'not a queued bundle' in ask(other,'Hold project bundles.','Move job #2 first.')[1]
+    assert 'first in the bundle queue' in ask(project,'Move job #2 to the front of the queue.')[0]
+    assert 'position is 1 of 2' in ask(project,'What is the status of job #2?')[0]
+    assert 'position is 2 of 2' in ask(project,'What is the status of job #1?')[0]
+    assert not list(project.glob('*.zip')), 'Changing order must not release the hold'
     (project/'first.json').write_text('not the manifest originally accepted',encoding='utf-8')
-    assert 'Scheduled queued jobs #1, #2' in ask(project,'Resume project bundles.')[0]
+    assert 'Scheduled queued jobs #2, #1' in ask(project,'Resume project bundles.')[0]
     for key,n in (('first',21),('second',45)):
         with ZipFile(project/(key+'.zip')) as archive_file:
             assert f'<td>{n}</td>'.encode() in archive_file.read(f'report/{key}-report.html')
@@ -52,11 +58,13 @@ with TemporaryDirectory(prefix='cobble-bundle-hold-') as name:
     with closing(sqlite3.connect(state)) as db:
         assert db.execute('SELECT state FROM work WHERE id<=3 ORDER BY id').fetchall()==[('complete',),('complete',),('cancelled',)]
         assert db.execute("SELECT record_id FROM events WHERE project=? AND kind='work_progress' AND new_state='running' "
-                          'AND old_state=\'queued\' AND record_id<=3 ORDER BY id',(str(project),)).fetchall()==[(1,),(2,)]
+                          'AND old_state=\'queued\' AND record_id<=3 ORDER BY id',(str(project),)).fetchall()==[(2,),(1,)]
     again=ask(project,'Resume project bundles.')[0]
     assert 'Scheduled queued jobs' not in again
 result={'platform':sys.platform,'hold_survived_process_restarts':True,'no_held_worker_claim_or_artifact':True,
         'other_project_kept_working':True,'cancelled_work_not_restarted':True,'same_saved_plans_completed_in_queue_order':True,
+        'owner_reorder_survived_process_restart':True,'held_queue_positions_from_state':True,
+        'foreign_or_cancelled_jobs_cannot_be_promoted':True,
         'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
 receipt.write_text(json.dumps(result,indent=2),encoding='utf-8')
 print(json.dumps(result))
