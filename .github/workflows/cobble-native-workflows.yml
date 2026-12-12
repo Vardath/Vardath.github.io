@@ -151,3 +151,23 @@ jobs:
           name: Cobble-Native-Named-Project-Restart-Receipt
           path: native-named-restart.json
           if-no-files-found: error
+  named-project-actual-gui:
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Enter chat requests and open Work Queue in the real native window
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_gui_named_projects.py Cobble.pyz native-named-gui.json
+          if ($LASTEXITCODE -ne 0) { throw 'Native work queue or named project chat control failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Named-Projects-GUI-Receipt
+          path: native-named-gui.json
+          if-no-files-found: error

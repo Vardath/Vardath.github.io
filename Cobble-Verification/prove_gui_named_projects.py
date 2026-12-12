@@ -1,0 +1,127 @@
+"""Send ordinary Enter-key chat requests through Cobble's real Windows Tk UI."""
+from contextlib import closing
+from hashlib import sha256
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+archive,receipt=(Path(x).resolve() for x in sys.argv[1:])
+bootstrap=r"""
+import json,sys,threading,time,traceback
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk
+
+archive,first,second,state,probe=sys.argv[1:]
+sys.path.insert(0,archive)
+from cobble.state import State
+from cobble.__main__ import main
+
+first,second=Path(first),Path(second)
+stage=threading.Event()
+release=threading.Event()
+verified=State.verify_bundle_child
+def checkpoint(self,token,lease,name,files):
+    verified(self,token,lease,name,files)
+    if name=='alpha':
+        stage.set()
+        if not release.wait(38):
+            raise AssertionError('Probe did not release the verified starting stage')
+State.verify_bundle_child=checkpoint
+
+def walk(widget):
+    for c in widget.winfo_children():
+        yield c
+        yield from walk(c)
+
+class ProbeRoot(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.start=time.monotonic()
+        self.note={}
+        self.step=0
+        self.after(250,self.inspect)
+    def send(self,request):
+        entry=next(w for w in walk(self) if isinstance(w,tk.Entry))
+        entry.focus_force()
+        entry.insert(0,request)
+        entry.event_generate('<Return>')
+        assert entry.get()=='','The real chat Enter binding did not clear the submitted entry'
+    def inspect(self):
+        try:
+            if time.monotonic()-self.start>32:
+                raise AssertionError('GUI evidence did not reach step '+str(self.step))
+            if self.step==0:
+                self.send('Build a local project bundle from launch.json.')
+                self.step=1
+            elif self.step==1 and stage.is_set():
+                self.send('is it ready or are you still testing and improving?')
+                self.step=2
+            elif self.step==2:
+                text=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
+                if 'Job #1 is running. 1 project stage verified.' in text:
+                    self.note['live_status_visible']=True
+                    self.send('Build a local web report from other.csv in '+str(second)+'.')
+                    self.step=3
+            elif self.step==3 and (second/'other-report.html').is_file():
+                text=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
+                if f'In {second}: Job #3' in text:
+                    menu=self.nametowidget(self['menu'])
+                    menu.invoke(menu.index('Work Queue'))
+                    self.step=4
+            elif self.step==4:
+                queue=next(w for w in walk(self) if isinstance(w,ttk.Treeview))
+                rows={str(row[0]):row for row in (queue.item(x,'values') for x in queue.get_children())}
+                if (rows.get('1',())[1:3]==(first.name,'running') and
+                    rows.get('3',())[1:3]==(second.name,'complete')):
+                    self.note['queue_visible_for_both_projects']=True
+                    self.note['second_completed_before_first']=True
+                    release.set()
+                    self.step=5
+            elif self.step==5 and (first/'submission.zip').is_file():
+                self.note['first_output_exists']=True
+                Path(probe).write_text(json.dumps(self.note),encoding='utf-8')
+                self.destroy()
+                return
+            self.after(80,self.inspect)
+        except Exception:
+            traceback.print_exc()
+            release.set()
+            self.destroy()
+
+tk.Tk=ProbeRoot
+raise SystemExit(main(['--state',state,'--workspace',str(first)]))
+"""
+assert sys.platform=='win32','The actual Windows Tk receipt requires a Windows runner'
+with TemporaryDirectory(prefix='cobble-visible-named-projects-') as scratch:
+    root=Path(scratch).resolve()
+    first=root/'default project'
+    second=root/'named project'
+    first.mkdir()
+    second.mkdir()
+    state=root/'state.sqlite'
+    marker=root/'gui-result.json'
+    (first/'launch.json').write_text(json.dumps({'bundle':'submission.zip','tasks':[
+        {'id':'alpha','kind':'report','input':'source.csv','after':[]}]}),encoding='utf-8')
+    (first/'source.csv').write_text('name,value\nfirst,29\n',encoding='utf-8')
+    (second/'other.csv').write_text('name,value\nsecond,71\n',encoding='utf-8')
+    output=subprocess.run([sys.executable,'-I','-c',bootstrap,archive,first,second,state,marker],
+                          capture_output=True,encoding='utf-8',check=False,timeout=65)
+    assert output.returncode==0 and marker.is_file(),(output.stdout,output.stderr)
+    observed=json.loads(marker.read_bytes())
+    assert observed=={'live_status_visible':True,'queue_visible_for_both_projects':True,
+                       'second_completed_before_first':True,'first_output_exists':True},observed
+    with ZipFile(first/'submission.zip') as bundle:
+        assert b'<td>29</td>' in bundle.read('alpha/source-report.html')
+    assert b'<td>71</td>' in (second/'other-report.html').read_bytes()
+    with closing(sqlite3.connect(state)) as db:
+        rows=db.execute('SELECT id,project,state FROM work ORDER BY id').fetchall()
+    assert rows==[(1,str(first),'complete'),(2,str(first),'complete'),(3,str(second),'complete')],rows
+    proof={'platform':sys.platform,'actual_tk_enter_and_menu_bindings':True,'both_outputs_reopened':True,
+           'app_archive_sha256':sha256(archive.read_bytes()).hexdigest(),**observed}
+    print(json.dumps(proof))
+    receipt.write_text(json.dumps(proof,indent=2),encoding='utf-8')
