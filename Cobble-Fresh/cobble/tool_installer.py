@@ -102,7 +102,7 @@ def build_checked_installer(root,name,binary,gui_case,nsis,expected_binary_sha25
     nsi=root/'verified-installer.nsi'
     with nsi.open('x',encoding='ascii',newline='\n') as source:
         source.write(TEMPLATE.replace('@@APP@@',name))
-    build=subprocess.run([tool,'/V2',nsi],cwd=root,capture_output=True,text=True,timeout=60)
+    build=subprocess.run([tool,'/NOCONFIG','/V2',nsi],cwd=root,capture_output=True,text=True,timeout=60)
     if build.returncode or not setup.is_file():
         raise RuntimeError('The Windows installer compiler failed: '+(build.stderr+build.stdout)[:300])
     with TemporaryDirectory(prefix='.installer-proof-',dir=root) as folder:

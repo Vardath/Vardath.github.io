@@ -30,9 +30,16 @@ class WorkspaceSettings(unittest.TestCase):
             tool=install/'toolchain'/'zig.exe'
             tool.parent.mkdir()
             tool.touch()
+            makensis=tool.parent/'nsis'/'makensis.exe'
+            makensis.parent.mkdir()
+            makensis.touch()
             preferences=install/'data'
             default=effective(preferences,installed_root=install)
             self.assertEqual(default['compiler'],tool)
+            self.assertEqual(default['nsis'],makensis)
+            custom=tool.parent/'makensis.exe'
+            custom.touch()
+            self.assertEqual(effective(preferences,installed_root=install,nsis=custom)['nsis'],custom)
             self.assertEqual(default['workspace'],install/'workspace')
             self.assertTrue(default['workspace'].is_dir())
             existing=root/'existing-project'

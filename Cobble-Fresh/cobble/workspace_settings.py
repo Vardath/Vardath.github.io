@@ -67,6 +67,10 @@ def effective(root,*,workspace=None,compiler=None,windows_cross_compiler=None,ff
         built_in=install/'toolchain'/'zig.exe'
         if built_in.is_file() and not built_in.is_symlink() and not built_in.parent.is_symlink():
             defaults['compiler']=built_in
+        packaging=install/'toolchain'/'nsis'/'makensis.exe'
+        if (packaging.is_file() and not packaging.is_symlink() and not packaging.parent.is_symlink()
+                and not packaging.parent.parent.is_symlink()):
+            defaults['nsis']=packaging
     return {k:(given if given is not None else Path(saved[k]) if k in saved else defaults.get(k))
             for k,given in (('workspace',workspace),('compiler',compiler),
                             ('windows_cross_compiler',windows_cross_compiler),('ffmpeg',ffmpeg),('ffprobe',ffprobe),('nsis',nsis),('go',go),('dotnet',dotnet))}

@@ -67,6 +67,39 @@ jobs:
           Copy-Item -LiteralPath $compiler -Destination (Join-Path $PWD 'out\payload\toolchain') -Recurse
           if (-not (Test-Path 'out\payload\toolchain\zig.exe')) { throw 'Bundled compiler is not at the expected path' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath 'out\payload\toolchain\zig.exe').Hash.ToLowerInvariant() | Set-Content 'out\compiler-exe.sha256'
+      - name: Stage the pinned NSIS installer builder and its redistribution notices
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $PWD 'out\official-nsis.zip'
+          $expected = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
+          $verified = $false
+          foreach ($uri in @(
+            'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip',
+            'https://master.dl.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip?viasf=1'
+          )) {
+            try {
+              Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 45 -OutFile $zip
+              if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -eq $expected) {
+                $verified = $true
+                break
+              }
+            } catch {
+              Write-Warning 'The official archive mirror did not return the expected release.'
+            }
+          }
+          if (-not $verified) { throw 'NSIS 3.13 did not match the published SHA256' }
+          $unpacked = Join-Path $PWD 'out\nsis-dist'
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          $package = Join-Path $PWD 'out\payload\toolchain\nsis'
+          Copy-Item -LiteralPath (Join-Path $unpacked 'nsis-3.13') -Destination $package -Recurse
+          $builder = Join-Path $package 'makensis.exe'
+          if (-not (Test-Path $builder -PathType Leaf)) { throw 'Pinned ANSI/Unicode installer compiler not found' }
+          $version = (& $builder /VERSION | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?3\.13(?:\s|$)') { throw 'Unexpected packaged NSIS version' }
+          $license = (& $builder /LICENSE | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $license.Length -lt 100) { throw 'NSIS license notices missing' }
+          $license | Set-Content (Join-Path $package 'LICENSE-COMMAND.txt')
+          ConvertTo-Json @{version=$version;official_zip_sha256=$expected;makensis_sha256=(Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant()} | Set-Content 'out\nsis-bundle-receipt.json'
       - name: Confirm Windows resource policy before packaging
         run: |
           $payload = Join-Path $PWD 'out\payload'
@@ -147,6 +180,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume its project reminders exactly once after restart' }
           & $runtime -I (Join-Path $checks 'prove_gui_named_projects.py') $app (Join-Path $PWD 'out\installed-named-gui.json')
           if ($LASTEXITCODE -ne 0) { throw 'The actual installed window did not pass chat and Work Queue interactions' }
+          $bundledNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
+          & $runtime -I (Join-Path $checks 'prove_generated_installer.py') $app $compiler $bundledNsis (Join-Path $PWD 'out\installed-installer-authoring.json') $fresh
+          if ($LASTEXITCODE -ne 0) { throw 'The clean installed app did not author and verify a new Windows setup with its own bundled tools' }
           (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant() | Set-Content 'out\Cobble-Fresh-Setup.exe.sha256'
       - name: Retain the verified installer
         uses: actions/upload-artifact@v4
@@ -169,4 +205,6 @@ jobs:
             Cobble-Fresh/out/installed-named-projects.json
             Cobble-Fresh/out/installed-named-restart.json
             Cobble-Fresh/out/installed-named-gui.json
+            Cobble-Fresh/out/nsis-bundle-receipt.json
+            Cobble-Fresh/out/installed-installer-authoring.json
           if-no-files-found: error
