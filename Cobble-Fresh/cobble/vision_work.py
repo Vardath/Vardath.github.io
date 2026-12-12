@@ -86,7 +86,8 @@ class VisualWorker:
                 if not self.store.heartbeat(token,lease):
                     return
                 final=self.root/filename
-                os.link(staged,final)
+                if not self.store.publish_work(token,lease,lambda:os.link(staged,final)):
+                    return
                 if json.loads(final.read_bytes())!=json.loads(staged.read_bytes()):
                     raise OSError('Reopened visual report changed')
                 saved=1

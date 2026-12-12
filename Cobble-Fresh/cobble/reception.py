@@ -197,18 +197,26 @@ class Reception:
             result=Future()
             result.set_result(response)
             return result
-        continuity=re.fullmatch(r'(?i)(?:please )?(continue|cancel) (?:interrupted )?job #?([0-9]{1,15})[.!]?',question.strip())
-        if continuity:
-            action,ident=continuity[1].lower(),int(continuity[2])
+        continuity=re.fullmatch(r'(?i)(?:please )?(continue|cancel|stop) (?:interrupted )?job #?([0-9]{1,15})[.!]?',question.strip())
+        stop_scope=re.fullmatch(r'(?i)(?:please )?(stop (?:the )?work|(?:stop work and )?cancel (?:all|prior|previous) jobs)[.!]?',question.strip())
+        if continuity or stop_scope:
+            action,ident=(continuity[1].lower(),int(continuity[2])) if continuity else ('cancel',None)
             self.store.detect_expired(self.project,self.chat)
             if action=='continue':
                 changed=self.work is not None and self.work.continue_job(ident)
                 text=(f'Continued the same job #{ident}.' if changed else
                       f'Job #{ident} cannot be continued in this conversation. No new job was created.')
             else:
-                changed=self.store.resolve_interruption(self.project,self.chat,ident,proceed=False)
-                text=(f'Cancelled interrupted job #{ident}.' if changed else
-                      f'No interrupted job #{ident} was cancelled in this conversation.')
+                all_jobs=bool(stop_scope and 'cancel' in stop_scope[1].lower())
+                cancelled=self.store.cancel_work(self.project,self.chat,ident,all_jobs=all_jobs)
+                if cancelled:
+                    labels=', '.join(f'#{job}' for job in cancelled)
+                    text=(('Cancelled job ' if len(cancelled)==1 else 'Cancelled jobs ')+labels+
+                          '. Existing files were kept. A worker that was already running may take a moment to finish stopping.')
+                elif ident is not None:
+                    text=f'No active or interrupted job #{ident} was cancelled in this conversation.'
+                else:
+                    text='There is no active or interrupted work to stop in this conversation.'
             self.store.finish_chat(token,text)
             result=Future()
             result.set_result(text)

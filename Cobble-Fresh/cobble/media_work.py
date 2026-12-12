@@ -142,6 +142,8 @@ class MediaWorker:
         renewal=Thread(target=renew,daemon=True)
         renewal.start()
         saved=0
+        def publish(operation):
+            return self.store.publish_work(token,lease,operation)
         try:
             record=self.store.media_order(self.project,self.chat,token)
             if record is None:
@@ -159,7 +161,7 @@ class MediaWorker:
                 def speech_progress(detail):
                     self.store.progress(token,'running','running',detail,saved,lease=lease)
                 speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg,
-                               progress=speech_progress,recover_existing=True)
+                               progress=speech_progress,recover_existing=True,publish=publish)
                 saved=1
                 voice=local_file(self.root,voice_name,{'.wav'})
                 self.store.progress(token,'running','running',
@@ -178,7 +180,7 @@ class MediaWorker:
             def video_progress(detail):
                 self.store.progress(token,'running','running',detail,saved,lease=lease)
             video=VideoRenderer(self.root,self.ffmpeg,self.ffprobe).render(
-                scenes,video_name,audio=voice_name,progress=video_progress,recover_existing=True)
+                scenes,video_name,audio=voice_name,progress=video_progress,recover_existing=True,publish=publish)
             saved=2
             message=(f'Local narrated video saved and checked: {video["verified_seconds"]:.3f} seconds, '
                      f'{video["scene_count"]} scene(s), audio present. Nothing was uploaded.')

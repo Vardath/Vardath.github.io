@@ -155,7 +155,7 @@ class VideoRenderer:
             temp.unlink(missing_ok=True)
         return video,False
 
-    def render(self,scenes,filename,audio=None,*,progress=None,recover_existing=False):
+    def render(self,scenes,filename,audio=None,*,progress=None,recover_existing=False,publish=None):
         base=Path(filename)
         if base.name!=filename or base.suffix.lower()!='.mp4' or not scenes:
             raise ValueError('Supply a new local MP4 filename and at least one scene')
@@ -202,13 +202,18 @@ class VideoRenderer:
             self._exec([*command,temp_path])
             seconds=self._inspect(temp_path,duration,expect_audio=bool(soundtrack))
             identity=digest(temp_path)
-            try:
-                os.link(temp_path,target)
-            except FileExistsError:
-                if not recover_existing or target.is_symlink() or not target.is_file() or digest(target)!=identity:
-                    raise FileExistsError('The existing video differs from the verified job; it was not overwritten') from None
-            if target.is_symlink() or identity!=digest(target):
-                raise OSError('Reopened MP4 changed after verification')
+            def commit():
+                try:
+                    os.link(temp_path,target)
+                except FileExistsError:
+                    if not recover_existing or target.is_symlink() or not target.is_file() or digest(target)!=identity:
+                        raise FileExistsError('The existing video differs from the verified job; it was not overwritten') from None
+                if target.is_symlink() or identity!=digest(target):
+                    raise OSError('Reopened MP4 changed after verification')
+            if publish is None:
+                commit()
+            elif not publish(commit):
+                raise RuntimeError('The job no longer owns video publication')
             return dict(artifact=filename,scene_count=len(scenes),checkpoint_clips=len(paths),frames=sum(frame_counts),verified_seconds=seconds,
                         cached_scenes=reused,distinct_scene_clips=len(pinned),sha256=identity,has_audio=bool(soundtrack))
         finally:

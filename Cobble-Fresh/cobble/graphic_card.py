@@ -135,7 +135,8 @@ class CardWorker:
                 if not self.store.heartbeat(token,lease):
                     return
                 final=self.root/spec['file']
-                os.link(stage,final)
+                if not self.store.publish_work(token,lease,lambda:os.link(stage,final)):
+                    return
                 if sha256(final.read_bytes()).digest()!=identity:
                     raise ValueError('Reopened PNG bytes did not match the verified card')
                 saved=1

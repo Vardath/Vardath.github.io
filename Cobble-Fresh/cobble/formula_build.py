@@ -277,18 +277,21 @@ class FormulaWorker:
                     extras=((setup.name,setup.read_bytes()),)
                 if not self.store.heartbeat(token,lease):
                     return
-                output=self.root/name
-                output.mkdir()
-                for filename,data in (('specification.json',raw),*((p,s.encode()) for p,s in sources.items()),(final.binary.name,final.binary.read_bytes()),*extras):
-                    target=output/filename
-                    with target.open('xb') as f:
-                        f.write(data)
-                    if target.read_bytes()!=data:
-                        raise OSError('Artifact changed after saving')
-                    if filename==final.binary.name:
-                        target.chmod(0o700)
-                    saved+=1
-                    self.store.progress(token,'running','running',f'Checked and saved {filename}.',saved,lease=lease)
+                def publish():
+                    nonlocal saved
+                    output=self.root/name
+                    output.mkdir()
+                    for filename,data in (('specification.json',raw),*((p,s.encode()) for p,s in sources.items()),(final.binary.name,final.binary.read_bytes()),*extras):
+                        target=output/filename
+                        with target.open('xb') as f:
+                            f.write(data)
+                        if target.read_bytes()!=data:
+                            raise OSError('Artifact changed after saving')
+                        if filename==final.binary.name:
+                            target.chmod(0o700)
+                        saved+=1
+                if not self.store.publish_work(token,lease,publish):
+                    return
                 detail=executable_observation(native.checked_cases,'windows-cross' if cross else None)
                 if desktop:
                     detail+=' Opened and used the native Windows form in checked runs.'

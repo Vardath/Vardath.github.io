@@ -56,7 +56,8 @@ def open_queue(root, controller, projects=None):
         resume=(readiness=='normal' and owner.work is not None
                 and owner.work.can_continue(ident))
         start.configure(state='normal' if resume else 'disabled')
-        cancel.configure(state=readiness)
+        can_cancel=record is not None and record['state'] in ('queued','running','waiting_verification','interrupted')
+        cancel.configure(state='normal' if can_cancel else 'disabled')
 
     def refresh(*_):
         keep=selected()
@@ -91,8 +92,8 @@ def open_queue(root, controller, projects=None):
         if proceed:
             changed=owner.work is not None and owner.work.continue_job(ident)
         else:
-            changed=owner.store.resolve_interruption(owner.project,owner.chat,ident,proceed=False)
-        feedback.set(('The same job is queued to continue.' if proceed else 'Interrupted job cancelled.')
+            changed=bool(owner.store.cancel_work(owner.project,owner.chat,ident))
+        feedback.set(('The same job is queued to continue.' if proceed else 'Job cancelled. Previously saved files were kept.')
                      if changed else 'The job changed state or has no configured worker to continue it.')
         refresh()
 

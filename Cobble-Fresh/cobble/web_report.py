@@ -109,7 +109,8 @@ class WebReportWorker:
                 f.write(html)
             if not self.store.heartbeat(key,lease):
                 return
-            os.link(temp,target)
+            if not self.store.publish_work(key,lease,lambda:os.link(temp,target)):
+                return
             if sha256(target.read_bytes()).digest()!=sha256(html).digest():
                 raise ValueError('Saved HTML does not match the checked report')
             saved=1

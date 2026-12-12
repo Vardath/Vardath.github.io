@@ -162,7 +162,8 @@ class CSharpWorker:
                         identity=file_digest(source,'sha256').hexdigest()
                         if file_digest(staged,'sha256').hexdigest()!=identity:
                             raise OSError('C# package changed while staging its output')
-                    os.link(temporary,final)
+                    if not self.store.publish_work(token,lease,lambda:os.link(temporary,final)):
+                        return
                     with final.open('rb') as copy:
                         if file_digest(copy,'sha256').hexdigest()!=identity:
                             raise OSError('C# package changed after publishing')

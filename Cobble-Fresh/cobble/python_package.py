@@ -207,7 +207,8 @@ class PythonPackager:
                 if not self.store.heartbeat(token,lease):
                     return
                 final=self.root/package.name
-                os.link(package,final)
+                if not self.store.publish_work(token,lease,lambda:os.link(package,final)):
+                    return
                 with package.open('rb') as a, final.open('rb') as b:
                     if file_digest(a,'sha256').digest()!=file_digest(b,'sha256').digest():
                         raise OSError('Saved Windows package did not match the checked build')

@@ -144,18 +144,21 @@ class SoftwareWorker:
                             'Windows execution is not verified.')
                 if not self.store.heartbeat(token,lease):
                     return
-                destination.mkdir(exist_ok=False)
-                for binding in (*sources,delivery.name):
-                    data=(stage/binding).read_bytes()
-                    final=destination/binding
-                    with final.open('xb') as handle:
-                        handle.write(data)
-                    if final.read_bytes()!=data:
-                        raise OSError('Reopened artifact does not match the tested bytes')
-                    if binding==delivery.name:
-                        final.chmod(0o700)
-                    saved+=1
-                    self.store.progress(token,'running','running',f'Checked and saved {binding}.',saved,lease=lease)
+                def publish():
+                    nonlocal saved
+                    destination.mkdir(exist_ok=False)
+                    for binding in (*sources,delivery.name):
+                        data=(stage/binding).read_bytes()
+                        final=destination/binding
+                        with final.open('xb') as handle:
+                            handle.write(data)
+                        if final.read_bytes()!=data:
+                            raise OSError('Reopened artifact does not match the tested bytes')
+                        if binding==delivery.name:
+                            final.chmod(0o700)
+                        saved+=1
+                if not self.store.publish_work(token,lease,publish):
+                    return
                 self.store.progress(token,'running','waiting_verification',detail,saved,lease=lease)
                 if not (windows and sys.platform!='win32'):
                     self.store.progress(token,'waiting_verification','complete',detail,saved)

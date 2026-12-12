@@ -604,6 +604,45 @@ class State:
             db.executemany('DELETE FROM work_leases WHERE work_id=?',((token,) for token in ids))
             return ids
 
+    def cancel_work(self,project,chat,token=None,*,all_jobs=False):
+        active=('queued','running','waiting_verification','interrupted')
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if token is not None:
+                found=db.execute('SELECT id FROM work WHERE project=? AND chat=? AND id=? AND state IN (?,?,?,?)',
+                                 (project,chat,token,*active)).fetchall()
+            else:
+                query=('SELECT w.id FROM work w WHERE w.project=? AND w.chat=? AND w.state IN (?,?,?,?) '
+                       'AND NOT EXISTS(SELECT 1 FROM bundle_children c JOIN work p ON p.id=c.work_id '
+                       'WHERE c.child=w.id AND p.state IN (?,?,?,?)) '
+                       "ORDER BY CASE w.state WHEN 'running' THEN 0 WHEN 'waiting_verification' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,w.id DESC")
+                found=db.execute(query if all_jobs else query+' LIMIT 1',(project,chat,*active,*active)).fetchall()
+            requested=tuple(row['id'] for row in found)
+            for ident in requested:
+                targets=db.execute(
+                    'WITH RECURSIVE family(id) AS (VALUES(?) UNION SELECT c.child FROM bundle_children c '
+                    'JOIN family f ON c.work_id=f.id) SELECT w.id FROM work w JOIN family f ON w.id=f.id '
+                    'WHERE w.project=? AND w.chat=? AND w.state IN (?,?,?,?)',
+                    (ident,project,chat,*active)).fetchall()
+                for row in targets:
+                    item=row['id']
+                    db.execute("UPDATE work SET state='cancelled',detail=? WHERE id=?",
+                               ('Owner cancelled the job. Existing verified files were kept.',item))
+                    db.execute('DELETE FROM work_leases WHERE work_id=?',(item,))
+            return requested
+
+    def publish_work(self,token,lease,write,*,clock=time.time):
+        """Fence a short final filesystem publication against cancel, expiry, and revision."""
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current=db.execute("SELECT 1 FROM work w JOIN work_leases l ON w.id=l.work_id "
+                               "WHERE w.id=? AND w.state='running' AND l.token=? AND l.expires>?",
+                               (token,lease,clock())).fetchone()
+            if current is None:
+                return False
+            write()
+            return True
+
     def resolve_interruption(self, project, chat, token, *, proceed):
         if type(proceed) is not bool:
             raise TypeError('An explicit Continue or Cancel choice is required')

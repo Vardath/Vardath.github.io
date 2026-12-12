@@ -243,3 +243,23 @@ jobs:
           name: Cobble-Native-Document-Formats-Receipt
           path: native-documents.json
           if-no-files-found: error
+  live-job-cancellation:
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cancel a live parent and prevent the revoked worker from saving new output
+        shell: pwsh
+        run: |
+          python Cobble-Fresh/installer/package_app.py Cobble.pyz
+          if ($LASTEXITCODE -ne 0) { throw 'App assembly failed' }
+          python Cobble-Verification/prove_cancel_inflight.py Cobble.pyz native-job-cancellation.json
+          if ($LASTEXITCODE -ne 0) { throw 'Stopping work failed to protect either committed or unrelated output' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Native-Active-Job-Cancellation-Receipt
+          path: native-job-cancellation.json
+          if-no-files-found: error

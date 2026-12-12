@@ -161,7 +161,8 @@ class GoWorker:
                 if not self.store.heartbeat(token,lease):
                     return
                 dest=self.root/name
-                os.link(target,dest)
+                if not self.store.publish_work(token,lease,lambda:os.link(target,dest)):
+                    return
                 with dest.open('rb') as f:
                     if file_digest(f,'sha256').hexdigest()!=expected:
                         raise OSError('The saved Go executable changed after compilation')

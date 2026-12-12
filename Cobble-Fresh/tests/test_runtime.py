@@ -117,6 +117,16 @@ class Runtime(unittest.TestCase):
         self.model.release.set()
         self.assertIn('Indigo',slow.result(timeout=2))
 
+
+    def test_stop_revokes_publication_and_keeps_other_scopes(self):
+        other=self.store.register_work('other','main','Separate job',1)
+        answer=self.front.submit('Stop work and cancel prior jobs.').result(timeout=1)
+        self.assertIn('Cancelled job #4',answer)
+        self.assertEqual(self.store.latest_work('test','main',4)['state'],'cancelled')
+        self.assertEqual(self.store.latest_work('other','main',other)['state'],'queued')
+        self.assertEqual(len(self.store.list_work('test','main')),1)
+        self.assertFalse(self.model.started.is_set())
+
     def test_status_reconciles_a_disconnected_worker_before_answering(self):
         job = self.store.register_work('test','main','Disposable build',2)
         self.assertIsNotNone(self.store.claim_work(job,ttl=1,clock=lambda:0))

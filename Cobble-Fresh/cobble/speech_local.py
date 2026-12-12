@@ -83,7 +83,7 @@ def make_sections(file):
     return sections,sha256(raw).hexdigest()
 
 
-def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recover_existing=False):
+def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recover_existing=False,publish=None):
     root=Path(workspace).resolve(strict=True)
     sapi=sys.platform=='win32' and voice is None
     if not sapi:
@@ -169,12 +169,17 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recov
         if samples(staging)!=wanted:
             raise OSError('Narration length does not match verified segments')
         identity=digest(staging)
-        try:
-            os.link(staging,dest)
-        except FileExistsError:
-            if not recover_existing or dest.is_symlink() or not dest.is_file() or digest(dest)!=identity:
-                raise FileExistsError('The existing narration differs from the verified job; it was not overwritten') from None
-        if dest.is_symlink() or digest(dest)!=identity:
-            raise OSError('Reopened narration changed after verification')
+        def commit():
+            try:
+                os.link(staging,dest)
+            except FileExistsError:
+                if not recover_existing or dest.is_symlink() or not dest.is_file() or digest(dest)!=identity:
+                    raise FileExistsError('The existing narration differs from the verified job; it was not overwritten') from None
+            if dest.is_symlink() or digest(dest)!=identity:
+                raise OSError('Reopened narration changed after verification')
+        if publish is None:
+            commit()
+        elif not publish(commit):
+            raise RuntimeError('The job no longer owns narration publication')
     return {'artifact':dest.name,'sha256':identity,'script_sha256':script_hash,'segments':len(verified),
             'reused_segments':reused,'actual_seconds':wanted/SAMPLE_RATE,'synthetic_voice':voice,'speech_backend':backend}
