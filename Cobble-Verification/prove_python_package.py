@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 archive,compiler,receipt=(Path(x).resolve() for x in sys.argv[1:])
 with TemporaryDirectory(prefix='cobble-native-python-fixture-') as raw:
-    root=Path(raw)
+    root=Path(raw).resolve(strict=True)
     state=root/'build.sqlite'
     (root/'helper.py').write_text('def report(label): return "python fixture: " + label\n',encoding='utf-8')
     (root/'main.py').write_text('import sys\nfrom helper import report\nprint(report(sys.argv[1]))\n',encoding='utf-8')
