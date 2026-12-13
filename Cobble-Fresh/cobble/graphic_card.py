@@ -152,20 +152,26 @@ class CardWorker:
                 spec,memory,identity=prepare_card(self.store,self.project,self.chat,self.root,match[1])
                 if expected_source is not None and identity!=expected_source:
                     raise ValueError('The card specification or saved palette changed after review')
-            if 'landscape' in spec and (self.checkpoint is None or not Path(self.checkpoint).is_dir()):
-                raise ValueError('Set up the optional local vision/illustration model for landscapes')
+            manual=None
+            if 'landscape' in spec:
+                from .local_landscape import constraints,owner_scene
+                constraints(spec['landscape'])
+                manual=owner_scene(spec['landscape'])
+                if manual is None and (self.checkpoint is None or not Path(self.checkpoint).is_dir()):
+                    raise ValueError('Set up the optional local illustration model for free-form landscapes, '
+                                     'or give an explicit design: sky #112244, ground #225533, sun #ffb822')
             if (self.root/spec['file']).exists() or (self.root/spec['file']).is_symlink():
                 raise ValueError('The target PNG already exists; it was not overwritten')
         except (OSError,ValueError,UnicodeError) as error:
             return f'I did not queue a card: {error}.'
         token=self.store.register_work(self.project,self.chat,request,1,bundle_parent=bundle_parent)
-        self.pool.submit(self.build,token,spec,memory)
+        self.pool.submit(self.build,token,spec,memory,manual)
         note=f' using saved palette memory #{memory}' if memory is not None else ''
-        task='landscape with the local model' if 'landscape' in spec else 'card'+note
+        task=('landscape from your explicit design' if manual is not None else 'landscape with the local model') if 'landscape' in spec else 'card'+note
         return Submitted(f'Job #{token} will render and verify the local PNG {task}.',token,
                          recalled_memories=(memory,) if memory is not None else ())
 
-    def build(self,token,spec,memory=None):
+    def build(self,token,spec,memory=None,manual=None):
         lease=self.store.claim_work(token)
         if not lease:
             return
@@ -182,7 +188,10 @@ class CardWorker:
         try:
             with TemporaryDirectory(prefix='.card-',dir=self.root) as part:
                 stage=Path(part)/spec['file']
-                if 'landscape' in spec:
+                if manual is not None:
+                    from .local_landscape import render_scene
+                    render_scene(manual,stage)
+                elif 'landscape' in spec:
                     from .local_landscape import illustrate
                     def revision(reason):
                         self.store.progress(token,'running','running','Local model revising illustration: '+reason,0,lease=lease)

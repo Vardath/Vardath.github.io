@@ -7,6 +7,48 @@ from .formula_build import unique_mapping
 WIDTH,HEIGHT=256,144
 COLOR=re.compile(r'#[0-9a-f]{6}\Z',re.I)
 SCHEMA={'sky','ground','horizon_y','sun','sun_center','sun_radius'}
+# The model may choose layout and color only where the owner did not specify
+# them. A complete explicit palette also supports drawing without weights.
+EXPLICIT_COLOR=re.compile(r'(?i)\b(sky|ground|sun)\s*(?:colou?r\s*[:=]?|[:=])?\s*(#[0-9a-f]{6})(?![a-z0-9])')
+EXPLICIT_POSITION=re.compile(r'(?i)\bsun\s+(?:(?:on|at|in)\s+(?:the\s+)?)?(left|right|cent(?:er|re))\b')
+MANUAL=re.compile(
+    r'(?i)\s*sky +(?P<sky>#[a-f0-9]{6}), +ground +(?P<ground>#[a-f0-9]{6}), +sun +(?P<sun>#[a-f0-9]{6})'
+    r'(?:; +sun on the (?P<position>left|right|cent(?:er|re)))?\.?\s*')
+
+
+def constraints(description):
+    colors={}
+    for role,color in EXPLICIT_COLOR.findall(description):
+        role,color=role.casefold(),color.casefold()
+        if role in colors and colors[role]!=color:
+            raise ValueError(f'The description gives conflicting {role} colors')
+        colors[role]=color
+    positions={place.casefold().replace('centre','center') for place in EXPLICIT_POSITION.findall(description)}
+    if len(positions)>1:
+        raise ValueError('The description gives conflicting sun positions')
+    return colors,next(iter(positions),None)
+
+
+def owner_scene(description):
+    """Only a complete, explicit local scene may render with no model."""
+    match=MANUAL.fullmatch(description)
+    if match is None:
+        return None
+    colors,where=constraints(description)
+    x={'left':64,'right':192,'center':128}.get(where,128)
+    return check_scene(json.dumps(dict(colors,horizon_y=104,sun_center=[x,49],sun_radius=24)))
+
+
+def verify_constraints(scene,required):
+    colors,where=required
+    for role,color in colors.items():
+        if scene[role].casefold()!=color:
+            raise ValueError(f'The {role} must use the owner’s exact color {color}')
+    x=scene['sun_center'][0]
+    if where and not {'left':x<WIDTH//3,'center':WIDTH//3<=x<2*WIDTH//3,
+                      'right':x>=2*WIDTH//3}[where]:
+        raise ValueError(f'The sun must be in the {where} third of the canvas')
+
 
 
 def check_scene(response):
@@ -48,6 +90,7 @@ def render_scene(scene,destination):
 
 
 def illustrate(checkpoint,owner_text,destination,*,on_revision=lambda _:None,active=lambda:True):
+    required=constraints(owner_text)
     import openvino_genai as genai
     engine=genai.VLMPipeline(str(checkpoint),'CPU',INFERENCE_NUM_THREADS=2,NUM_STREAMS=1)
     config=genai.GenerationConfig()
@@ -67,6 +110,7 @@ def illustrate(checkpoint,owner_text,destination,*,on_revision=lambda _:None,act
         response=engine.generate(prompt,images=[],videos=[],generation_config=config).texts[0].split('</think>')[-1]
         try:
             scene=check_scene(response)
+            verify_constraints(scene,required)
         except ValueError as error:
             complaint=str(error)[:180]
             if attempt<2:
