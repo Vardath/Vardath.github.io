@@ -831,6 +831,14 @@ class State:
             db.execute('DELETE FROM work_leases WHERE work_id=? AND token=?',(token,lease))
             return True
 
+    def bundle_parent_for_child(self,project,chat,token):
+        with self.db() as db:
+            return db.execute(
+                'SELECT p.id,p.state FROM bundle_children c JOIN work p ON p.id=c.work_id '
+                'JOIN work w ON w.id=c.child WHERE c.child=? AND p.project=? AND p.chat=? '
+                'AND w.project=p.project AND w.chat=p.chat',
+                (token,project,chat)).fetchone()
+
     def bundle_children(self,project,chat,token):
         with self.db() as db:
             return {r['task']:r['child'] for r in db.execute(

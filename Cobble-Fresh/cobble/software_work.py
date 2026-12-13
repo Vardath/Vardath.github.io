@@ -197,10 +197,19 @@ class WorkHub:
         return (self.docs.amend(token,body) if self.docs
                 else 'No document worker is configured. No job was amended.')
 
+    def parent_for_child(self,token):
+        if self.projects is None:
+            return None
+        return self.projects.parent_for_child(token)
+
     def can_continue(self,token):
+        if self.parent_for_child(token) is not None:
+            return False
         return any(worker is not None and worker.can_continue(token) for worker in (self.book,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def continue_job(self,token):
+        if self.parent_for_child(token) is not None:
+            return False
         return any(worker is not None and worker.continue_job(token) for worker in (self.book,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def close(self):

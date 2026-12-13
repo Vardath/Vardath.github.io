@@ -308,6 +308,9 @@ class ProjectBundle:
         self._schedule(token,row['manifest'],name,tasks,commission=commission)
         return True
 
+    def parent_for_child(self,token):
+        return self.store.bundle_parent_for_child(self.project,self.chat,token)
+
     def owns(self,token):
         return self.store.bundle_order(self.project,self.chat,token) is not None
 

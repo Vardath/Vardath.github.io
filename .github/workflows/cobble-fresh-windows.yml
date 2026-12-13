@@ -36,6 +36,7 @@ on:
       - 'Cobble-Verification/prove_technical_process_recovery.py'
       - 'Cobble-Verification/prove_resizable_workspace.py'
       - 'Cobble-Verification/prove_structured_records_installer.py'
+      - 'Cobble-Verification/prove_scenario_f.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:
@@ -288,6 +289,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not resume the same inspected project after child lease loss' }
           & $runtime -I (Join-Path $checks 'prove_report_resume.py') $app (Join-Path $PWD 'out\installed-report-resume.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to resume a report from its original checked CSV' }
+          & $runtime -I (Join-Path $checks 'prove_scenario_f.py') $app (Join-Path $PWD 'out\installed-scenario-f-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The checked multi-stage project did not recover safely after process loss' }
           & $runtime -I (Join-Path $checks 'prove_disposable_cleanup.py') $app (Join-Path $PWD 'out\installed-disposable-cleanup.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed the scoped disposable-folder chat cleanup' }
           & $runtime -I (Join-Path $checks 'prove_commission_milestone.py') $app $compiler (Join-Path $PWD 'out\installed-brief-milestone.json')
@@ -362,6 +365,7 @@ jobs:
             Cobble-Fresh/out/installed-active-amendment.json
             Cobble-Fresh/out/installed-live-queue-snapshot.json
             Cobble-Fresh/out/installed-report-resume.json
+            Cobble-Fresh/out/installed-scenario-f-recovery.json
             Cobble-Fresh/out/installed-disposable-cleanup.json
             Cobble-Fresh/out/installed-child-lease-recovery.json
             Cobble-Fresh/out/installed-creative-memory.json

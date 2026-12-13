@@ -345,9 +345,17 @@ class Reception:
             action,ident=(continuity[1].lower(),int(continuity[2])) if continuity else ('cancel',None)
             self.store.detect_expired(self.project,self.chat)
             if action=='continue':
-                changed=self.work is not None and self.work.continue_job(ident)
-                text=(f'Continued the same job #{ident}.' if changed else
-                      f'Job #{ident} cannot be continued in this conversation. No new job was created.')
+                parent_method=getattr(self.work,'parent_for_child',None)
+                owner=parent_method(ident) if parent_method else None
+                if owner is not None:
+                    correct=f"Continue project job #{owner['id']} instead."
+                    if owner['state'] in ('failed','cancelled','complete'):
+                        correct=f"Project job #{owner['id']} is {owner['state']}; review that project before starting new work."
+                    text=f"Job #{ident} belongs to a checked project and cannot be continued on its own. "+correct
+                else:
+                    changed=self.work is not None and self.work.continue_job(ident)
+                    text=(f'Continued the same job #{ident}.' if changed else
+                          f'Job #{ident} cannot be continued in this conversation. No new job was created.')
             else:
                 all_jobs=bool(stop_scope and 'cancel' in stop_scope[1].lower())
                 cancelled=self.store.cancel_work(self.project,self.chat,ident,all_jobs=all_jobs)
