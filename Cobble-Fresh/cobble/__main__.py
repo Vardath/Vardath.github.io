@@ -24,6 +24,39 @@ def scoped_work_queue(controller,projects=None):
     return tuple((owner,row) for owner in owners for row in work_queue_snapshot(owner))
 
 
+def live_work_snapshot(controller, projects=None, limit=4):
+    """Read unfinished work across this chat's named local projects only."""
+    if not 1 <= limit <= 20:
+        raise ValueError('Choose a bounded live progress list')
+    owners=projects.controllers() if projects is not None else (controller,)
+    total=0
+    items=[]
+    scopes=set()
+    priority={'running':0,'queued':1,'waiting_verification':2,'interrupted':3}
+    for owner in owners:
+        if owner.chat!=controller.chat:
+            continue
+        scope=(id(owner.store),owner.project,owner.chat)
+        if scope in scopes:
+            continue
+        scopes.add(scope)
+        count,rows=owner.store.active_top_level_work(owner.project,owner.chat,limit)
+        total+=count
+        label=Path(owner.project).name or owner.project
+        items.extend((label,row) for row in rows)
+    items.sort(key=lambda pair:(priority[pair[1]['state']],-pair[1]['id']))
+    return total,tuple(items[:limit])
+
+
+def live_work_summary(controller,projects=None,limit=4):
+    total,rows=live_work_snapshot(controller,projects,limit)
+    parts=[f"{project} · Job #{row['id']}: {row['state'].replace('_',' ')}\n{row['detail']}"
+           for project,row in rows]
+    if total>len(rows):
+        parts.append(f"{total-len(rows)} more in Work Queue.")
+    return '\n\n'.join(parts) or 'No unfinished jobs in this chat.'
+
+
 def open_queue(root, controller, projects=None):
     import tkinter as tk
     from tkinter import ttk
@@ -535,18 +568,12 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
     def refresh_progress():
         from concurrent.futures import Future
         if not getattr(refresh_progress,'pending',None):
-            refresh_progress.pending=checks.submit(controller.store.active_top_level_work,
-                                                   controller.project,controller.chat,4)
+            refresh_progress.pending=checks.submit(live_work_summary,controller,projects)
         task=refresh_progress.pending
         if isinstance(task,Future) and task.done():
             refresh_progress.pending=None
             try:
-                total,rows=task.result()
-                detail='\n\n'.join(f"Job #{row['id']}: {row['state'].replace('_',' ')}\n{row['detail']}"
-                                     for row in rows)
-                if total>len(rows):
-                    detail+=f"\n\n{total-len(rows)} more in Work Queue."
-                workspace.set_progress(detail or 'No unfinished jobs in this chat.')
+                workspace.set_progress(task.result())
             except Exception:
                 workspace.set_progress('Local job state is temporarily unavailable.')
         root.after(750,refresh_progress)
