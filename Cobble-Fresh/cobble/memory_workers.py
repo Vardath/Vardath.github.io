@@ -6,12 +6,23 @@ import re
 from threading import Lock
 
 from .state import memory_terms
+from .chat_process import ChatProcess, ChatProcessStopped
 
 
 @dataclass(frozen=True)
 class LaneRecall:
     notes:tuple
     verified_model_order:bool=False
+    model_stopped:bool=False
+
+
+def create_recall_engine(model_dir,platform):
+    if model_dir is None:
+        return None
+    if platform=='win32':
+        return ChatProcess(model_dir)
+    from .reception import OpenVINOChat
+    return OpenVINOChat(model_dir)
 
 
 class RecallWorkers:
@@ -57,6 +68,8 @@ class RecallWorkers:
             if (type(order) is not list or any(type(x) is not int for x in order) or
                     len(order)!=len(ids) or set(order)!=set(ids)):
                 return LaneRecall(notes)
+        except ChatProcessStopped:
+            return LaneRecall(notes,model_stopped=True)
         except (RuntimeError,OSError,ValueError,ImportError,TypeError):
             return LaneRecall(notes)
         rank={id_:i for i,id_ in enumerate(dict.fromkeys(order))}

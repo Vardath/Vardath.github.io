@@ -468,6 +468,8 @@ class Reception:
             lanes={lane:tuple(self.store.recalled(self.project,self.chat,query,lane=lane))
                    for lane in ('active','long_term')}
         answer=format_notes(lanes)
+        if any(item.model_stopped for item in work.values()):
+            answer+='\n\nThe local recall model stopped. I used saved matching notes instead of model ranking for the affected lane.'
         self.store.finish_chat(token,answer)
         for lane,result in work.items():
             self.store.record_recall_lane(self.project,self.chat,token,lane,result.verified_model_order)

@@ -168,3 +168,45 @@ class Memory(unittest.TestCase):
                 self.assertEqual([row['id'] for row in valid.notes],[2])
             finally:
                 worker.close()
+
+    def test_recall_worker_process_death_keeps_notes_and_restarts_without_claiming_model_success(self):
+        import sys
+        from cobble.chat_process import ChatProcess
+        from cobble.memory_workers import RecallWorkers, create_recall_engine
+
+        crashing_child = r"""
+import json, os, sys
+from pathlib import Path
+latch=Path(sys.argv[1])
+for line in sys.stdin:
+    request=json.loads(line)
+    assert 'sole supplied note' in request['question']
+    if not latch.exists():
+        latch.touch()
+        os._exit(63)
+    print(json.dumps({'answer':'[1]'}),flush=True)
+"""
+        with TemporaryDirectory() as raw:
+            root=Path(raw)
+            state=State(root/'state.sqlite')
+            win=create_recall_engine(root/'model','win32')
+            self.assertIsInstance(win,ChatProcess)
+            win.close()
+            process=ChatProcess(None,command=[sys.executable,'-I','-c',crashing_child,str(root/'crash')])
+            worker=RecallWorkers(state,'project','chat',process)
+            listener=Reception(state,'project','chat',None,recall_workers=worker)
+            try:
+                listener.submit('Remember for this chat that the orchid sample is violet.').result(timeout=2)
+                first=listener.submit('Recall saved notes about orchid.').result(timeout=8)
+                self.assertIn('the orchid sample is violet',first)
+                self.assertIn('recall model stopped',first)
+                self.assertIsNone(process._child)
+                retry=listener.submit('Recall saved notes about orchid.').result(timeout=8)
+                self.assertIn('the orchid sample is violet',retry)
+                self.assertNotIn('model stopped',retry)
+                reports=state.history('project','chat')
+                self.assertEqual([x['state'] for x in reports],['answered']*3)
+                self.assertEqual(len(state.list_work('project','chat')),0)
+            finally:
+                listener.close()
+                process.close()

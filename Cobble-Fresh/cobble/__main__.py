@@ -717,7 +717,8 @@ def main(argv=None):
     from .chat_process import ChatProcess
     chat_engine=ChatProcess(model) if sys.platform=='win32' else OpenVINOChat(model)
     recall_model=provisioned(filename.parent,'recall')
-    recall_engine=OpenVINOChat(recall_model) if recall_model else None
+    from .memory_workers import create_recall_engine
+    recall_engine=create_recall_engine(recall_model,sys.platform)
 
     def make_reception(workspace,project,chat):
         work=None
@@ -869,6 +870,8 @@ def main(argv=None):
             controller.work.book.wait()
         if isinstance(chat_engine,ChatProcess):
             chat_engine.close()
+        if isinstance(recall_engine,ChatProcess):
+            recall_engine.close()
         projects.close()
     return 0
 
