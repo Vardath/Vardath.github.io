@@ -176,6 +176,12 @@ class Runtime(unittest.TestCase):
         self.assertFalse(Reception.is_status('What is the status and then delete the app?'))
         self.assertFalse(Reception.is_status('What is the status? Start another project.'))
         self.assertFalse(Reception.is_status('How is the build supported on Windows?'))
+        self.assertTrue(Reception.is_status('What is happening with job #1?'))
+        self.assertTrue(Reception.is_status("What's happening with the build now?"))
+        self.assertTrue(Reception.is_status('What happened to job #1?'))
+        self.assertFalse(Reception.is_status('What is happening with job #1? Start another job.'))
+        self.assertFalse(Reception.is_status('What is happening with job #1 and then cancel it?'))
+
 
     def test_crash_preserves_progress_and_requires_owner_choice(self):
         token=self.store.register_work('test','main','Exact work prompt',2)

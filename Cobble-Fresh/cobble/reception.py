@@ -60,6 +60,8 @@ class Reception:
             rf"(?:status|progress|progress report|any progress|any updates|"
             rf"what(?: is|'s) (?:the )?(?:actual )?(?:status|progress)(?: (?:of|on|for) {label})?|"
             rf"how(?: is|'s) {label} (?:actually |really )?(?:going|doing|progressing|coming along)|"
+            rf"what(?: is|'s) (?:actually )?happening (?:with|to) {label}(?: now)?|"
+            rf"what happened to {label}|"
             rf"(?:is|has|did) {label} (?:still running|running|done|ready|finished|started|finish|start|blocked)|"
             rf"is {label} (?:done|ready|finished) or (?:are you|is {label}) {phase}|"
             rf"are you {phase}(?: or is {label} (?:done|ready|finished|blocked))?|"
