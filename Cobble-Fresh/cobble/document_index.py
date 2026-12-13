@@ -14,10 +14,15 @@ class Passage:
     part: int
 
 
+MAX_FILE=24*1024*1024
 EXTENSIONS=SUPPORTED
 HEADING=re.compile(r'^#{1,6}\s+(.{1,250})$')
 WORDS=re.compile(r'[^\W_]{3,}',re.UNICODE)
 STOP={'the','and','for','are','was','with','this','please','how','what','can','does','into','that','tell','document'}
+
+
+class DocumentChanged(ValueError):
+    pass
 
 
 def passages(document, limit=2400):
@@ -67,7 +72,7 @@ class DocumentIndex:
             raise ValueError('The document is outside the current project or is not a normal file')
         return path
 
-    def index(self, relative, maximum_bytes=24*1024*1024):
+    def index(self, relative, maximum_bytes=MAX_FILE):
         source=self._source(relative)
         with source.open('rb') as handle:
             data=handle.read(maximum_bytes+1)
@@ -103,7 +108,49 @@ class DocumentIndex:
                            ((item,p.part,p.section,p.text) for p in parts))
         return {'name':identity[2],'sha256':digest,'passages':len(parts),'updated':True}
 
-    def search(self, question, *, name=None, limit=6, latest=False):
+    def assert_revision(self,name,digest):
+        try:
+            source=self._source(name)
+            if source.relative_to(self.workspace).as_posix()!=name:
+                raise ValueError('Source resolves to another name')
+            value=sha256()
+            total=0
+            with source.open('rb') as handle:
+                while piece:=handle.read(256*1024):
+                    total+=len(piece)
+                    if total>MAX_FILE:
+                        raise ValueError('The source grew beyond the local document limit')
+                    value.update(piece)
+        except (OSError,ValueError) as error:
+            raise DocumentChanged(f'{name} changed or became unavailable; ask again for the current file') from error
+        if value.hexdigest()!=digest:
+            raise DocumentChanged(f'{name} changed while I was reading it; ask again for the current file')
+
+    def _index_identity(self,db,name,digest):
+        if not name:
+            raise ValueError('Revision checks require the exact local document name')
+        row=db.execute('SELECT id,sha256 FROM documents WHERE project=? AND chat=? AND name=?',
+                       (self.project,self.chat,name)).fetchone()
+        if row is None or row['sha256']!=digest:
+            raise DocumentChanged(f'{name} was reindexed; ask again for the current file')
+        return row['id']
+
+    def ordered_passages(self,name,digest,*,expected_count,after=0,limit=16):
+        """Complete scans use ordered, version-pinned batches, not relevance snippets."""
+        if (type(expected_count) is not int or expected_count<1 or type(after) is not int or
+                not 0<=after<=expected_count or type(limit) is not int or not 1<=limit<=64):
+            raise ValueError('Choose a valid passage window')
+        with self.store.db() as db:
+            db.execute('BEGIN')
+            document_id=self._index_identity(db,name,digest)
+            rows=db.execute('SELECT part,heading,body FROM document_passages WHERE document_id=? '
+                            'AND part>? ORDER BY part LIMIT ?', (document_id,after,limit)).fetchall()
+        if (len(rows)!=min(limit,expected_count-after) or
+                any(int(row['part'])!=after+i for i,row in enumerate(rows,1))):
+            raise DocumentChanged(f'{name} has an incomplete passage sequence; reindex before reading')
+        return tuple(dict(row,name=name,sha256=digest) for row in rows)
+
+    def search(self, question, *, name=None, limit=6, latest=False, expected_sha256=None):
         skipped=STOP if not latest else STOP|{'latest','last','recent','current','final','newest','most','each',
                                                 'book','books','volumes','volume','stated','named','chapter'}
         words=tuple(dict.fromkeys(x.lower() for x in WORDS.findall(question) if x.lower() not in skipped))[:20]
@@ -114,6 +161,9 @@ class DocumentIndex:
         params=(terms,self.project,self.chat) if name is None else (terms,self.project,self.chat,name)
         order='p.part DESC, bm25(document_passages)' if latest and name is not None else 'bm25(document_passages), p.part'
         with self.store.db() as db:
+            if expected_sha256 is not None:
+                db.execute('BEGIN')
+                self._index_identity(db,name,expected_sha256)
             rows=db.execute('SELECT d.name,d.sha256,p.part,p.heading,p.body '
                             'FROM document_passages p JOIN documents d ON d.id=p.document_id '
                             'WHERE document_passages MATCH ? AND d.project=? AND d.chat=?'

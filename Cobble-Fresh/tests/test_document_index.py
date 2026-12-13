@@ -113,3 +113,63 @@ class DocumentIndexTest(unittest.TestCase):
             finally:
                 release.set()
                 front.close()
+
+    def test_ordered_scan_pins_index_revision_and_visits_every_passage(self):
+        from cobble.document_index import DocumentChanged
+        with TemporaryDirectory() as name:
+            root=Path(name)
+            book=root/'manual.md'
+            book.write_text(''.join(f'## Part {n}\nWord count evidence for number {n}.\n' for n in range(1,68)))
+            state=State(root/'state.sqlite')
+            index=DocumentIndex(state,'project','chat',root)
+            known=index.index(book.name)
+            digest,count=known['sha256'],known['passages']
+            scanned=tuple(row for offset in range(0,count,11)
+                          for row in index.ordered_passages(book.name,digest,expected_count=count,after=offset,limit=11))
+            self.assertEqual(tuple(row['part'] for row in scanned),tuple(range(1,68)))
+            self.assertEqual(tuple(row['heading'] for row in scanned),tuple(f'Part {n}' for n in range(1,68)))
+            self.assertEqual(index.ordered_passages(book.name,digest,expected_count=count,after=count),())
+            with state.db() as db:
+                db.execute('DELETE FROM document_passages WHERE part=?',(count,))
+            with self.assertRaisesRegex(DocumentChanged,'incomplete passage'):
+                index.ordered_passages(book.name,digest,expected_count=count,after=count-1)
+            book.write_text('# Changed\nWord count evidence replaced.')
+            with self.assertRaisesRegex(DocumentChanged,'changed'):
+                index.assert_revision(book.name,digest)
+            self.assertNotEqual(index.index(book.name)['sha256'],digest)
+            with self.assertRaisesRegex(DocumentChanged,'reindexed'):
+                index.search('evidence',name=book.name,expected_sha256=digest)
+            with self.assertRaisesRegex(DocumentChanged,'reindexed'):
+                index.ordered_passages(book.name,digest,expected_count=count)
+
+    def test_changed_book_cannot_publish_model_response_from_older_passages(self):
+        from cobble.reception import Reception
+        with TemporaryDirectory() as name:
+            root=Path(name)
+            first=root/'first.md'
+            first.write_text('# Shipping\nShipping code originally amber.')
+            second=root/'second.md'
+            second.write_text('# Shipping\nShipping code is azure.')
+            state=State(root/'state.sqlite')
+            index=DocumentIndex(state,'project','chat',root)
+
+            class Model:
+                def answer(self,*args,documents,**kwargs):
+                    assert any('amber' in d['body'] for d in documents)
+                    first.write_text('# Shipping\nShipping code is ochre.')
+                    return 'The old answer says amber.'
+
+            front=Reception(state,'project','chat',Model(),documents=index)
+            try:
+                ask='Compare books "first.md" and "second.md": What shipping code is used?'
+                msg=front.submit(ask).result(timeout=2)
+                self.assertIn('first.md changed while I was reading it',msg)
+                self.assertNotIn('amber',msg)
+                self.assertNotIn('Passages consulted',msg)
+                first.write_text('# Shipping\nShipping code originally amber again.')
+                msg=front.submit('Read first.md and give the shipping code.').result(timeout=2)
+                self.assertIn('first.md changed while I was reading it',msg)
+                self.assertNotIn('amber',msg)
+                self.assertEqual(len(state.list_work('project','chat')),0)
+            finally:
+                front.close()
