@@ -15,6 +15,7 @@ on:
       - 'Cobble-Verification/prove_brief_installer.py'
       - 'Cobble-Verification/prove_installed_conversation.py'
       - 'Cobble-Verification/prove_conversation.py'
+      - 'Cobble-Verification/prove_scenario_a.py'
       - 'Cobble-Verification/prove_recall.py'
       - '.github/workflows/cobble-conversation-windows.yml'
       - 'Cobble-Verification/prove_installed_recall.py'

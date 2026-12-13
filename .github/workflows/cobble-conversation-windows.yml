@@ -52,6 +52,17 @@ jobs:
           $model = Join-Path $data 'models\receptionist'
           & $python -I (Join-Path $checks 'prove_conversation.py') $app $model $conversation
           if ($LASTEXITCODE -ne 0) { throw 'The unchanged native reasoning and conversation replay did not pass' }
+          $scenarioA = Join-Path $receipts 'native-scenario-a.json'
+          & $python -I (Join-Path $checks 'prove_scenario_a.py') $app $model (Join-Path $recall 'models\recall') $scenarioA
+          if ($LASTEXITCODE -ne 0) { throw 'The same installed app did not sustain and recall ordinary conversation after restart' }
+          $scenario = Get-Content -LiteralPath $scenarioA -Raw | ConvertFrom-Json
+          if ($scenario.platform -ne 'win32' -or $scenario.scenario -ne 'A' -or $scenario.app_archive_sha256 -ne $appHash -or
+              -not $scenario.ordinary_local_model_reply_checked -or -not $scenario.ordinary_followup_used_prior_context -or
+              -not $scenario.exact_prior_transcript_reopened_in_new_process -or -not $scenario.async_recall_used_pinned_local_model_in_both_lanes -or
+              -not $scenario.scoped_saved_notes_retained -or -not $scenario.status_answered_before_recall_finished -or
+              $scenario.work_queued -ne $false) {
+            throw 'Ordinary conversation evidence did not match this installed archive and required observed behavior'
+          }
           [ordered]@{
             platform='win32'
             source_commit=$env:GITHUB_SHA
@@ -59,6 +70,7 @@ jobs:
             app_archive_sha256=$appHash
             conversation_receipt_sha256=(Get-FileHash -LiteralPath $conversation -Algorithm SHA256).Hash.ToLowerInvariant()
             singleton_recall_receipt_sha256=(Get-FileHash -LiteralPath $memory -Algorithm SHA256).Hash.ToLowerInvariant()
+            scenario_a_receipt_sha256=(Get-FileHash -LiteralPath $scenarioA -Algorithm SHA256).Hash.ToLowerInvariant()
             full_commissioning_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receipts 'exact-native-conversation.json')
       - uses: actions/upload-artifact@v4
