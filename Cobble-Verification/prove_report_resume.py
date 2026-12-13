@@ -31,6 +31,15 @@ raise SystemExit(main(['--state',state,'--workspace',root,
                        '--ask','Build a local web report from ledger.csv.']))
 """
 with TemporaryDirectory(prefix='cobble-report-resume-') as raw:
+    def competing(root,state):
+        other=subprocess.run([sys.executable,'-I',archive,'--state',state,'--workspace',root,'--chat','another',
+                              '--ask','Build a local web report from ledger.csv.'],
+                             capture_output=True,encoding='utf-8',check=True,timeout=35)
+        answer=json.loads(other.stdout)['response']
+        assert 'already has an unfinished report' in answer,answer
+        assert 'Job #' not in answer,answer
+        with closing(sqlite3.connect(state)) as db:
+            assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(1,)
     for mode in ('wrote','staged'):
         root=Path(raw).resolve()/mode
         root.mkdir()
@@ -52,6 +61,8 @@ with TemporaryDirectory(prefix='cobble-report-resume-') as raw:
                 assert b'<td>37</td>' in final.read_bytes()
             else:
                 assert not final.exists()
+                competing(root,state)
+                assert not final.exists()
             running.kill()
             running.communicate(timeout=8)
         finally:
@@ -66,6 +77,7 @@ with TemporaryDirectory(prefix='cobble-report-resume-') as raw:
         persisted=State(state)
         assert persisted.detect_expired(owner,chat,clock=lambda:time.time()+7200)==(1,)
         if mode=='staged':
+            competing(root,state)
             data.write_text('item,total\nPine,59\n',encoding='utf-8')
         started=subprocess.run([sys.executable,'-I',archive,'--state',state,'--workspace',root,'--ask',
                                 'Continue job #1.'],capture_output=True,encoding='utf-8',check=True,timeout=35)
@@ -79,6 +91,7 @@ with TemporaryDirectory(prefix='cobble-report-resume-') as raw:
             assert result['state']=='failed' and 'CSV changed' in result['detail'],dict(result)
             assert not final.exists()
     proof={'platform':sys.platform,'resumed_same_report_job':True,'adopted_exact_file_without_overwrite':True,
+           'same_project_other_chat_cannot_compete_before_recovery':True,
            'changed_csv_refused_after_restart':True,'no_replacement_jobs':True,
            'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
     print(json.dumps(proof))

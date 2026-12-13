@@ -55,6 +55,33 @@ class Runtime(unittest.TestCase):
         self.assertEqual(self.target,4)
         self.store.progress(self.target,'queued','running','Last check rejected a placeholder border.',0)
 
+    def test_durable_report_destination_owned_by_only_one_chat(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        fence=Barrier(2)
+        def add(chat,name):
+            fence.wait(3)
+            try:
+                return self.store.register_work('work-project',chat,'build report',1,report_input=(name,'a'*64))
+            except ValueError as error:
+                return str(error)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first=pool.submit(add,'first','Sales.csv')
+            second=pool.submit(add,'second','sales.CSV')
+            attempts=[first.result(timeout=5),second.result(timeout=5)]
+        ids=[x for x in attempts if type(x) is int]
+        self.assertEqual(len(ids),1,attempts)
+        self.assertIn('already has an unfinished report',next(x for x in attempts if type(x) is str))
+        winner='first' if type(attempts[0]) is int else 'second'
+        self.assertTrue(self.store.claim_work(ids[0]))
+        self.assertEqual(self.store.detect_expired('work-project',winner,clock=lambda:10**12),tuple(ids))
+        with self.assertRaisesRegex(ValueError,'already has an unfinished report'):
+            self.store.register_work('work-project','third','build',1,report_input=('sales.csv','a'*64))
+        isolated=self.store.register_work('other-project','third','build',1,report_input=('sales.csv','a'*64))
+        self.assertTrue(isolated)
+        self.assertEqual(self.store.cancel_work('work-project',winner,ids[0]),tuple(ids))
+        self.assertTrue(self.store.register_work('work-project','third','build',1,report_input=('sales.csv','a'*64)))
+
     def test_synthetic_status_queries_do_not_call_models_or_dispatch(self):
         for prompt in TRACE[:3]:
             with self.subTest(prompt=prompt):

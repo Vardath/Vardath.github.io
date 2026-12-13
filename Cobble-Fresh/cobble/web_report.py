@@ -99,8 +99,11 @@ class WebReportWorker:
             expected=sha256(self.source_bytes(source)).hexdigest()
         except (OSError,ValueError) as error:
             return f'I did not queue the local report: {error}.'
-        key=self.store.register_work(self.project,self.chat,question,1,bundle_parent=bundle_parent,
-                                     report_input=(source.name,expected))
+        try:
+            key=self.store.register_work(self.project,self.chat,question,1,bundle_parent=bundle_parent,
+                                         report_input=(source.name,expected))
+        except ValueError as error:
+            return f'I did not queue the local report: {error}.'
         self._run_in_pool(key)
         return Submitted(f'Job #{key} will build a local static HTML report. It will not publish a website.',key)
 

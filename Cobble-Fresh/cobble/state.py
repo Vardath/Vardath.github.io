@@ -474,6 +474,18 @@ class State:
                     (project,directory)).fetchone()
                 if reserved is not None:
                     raise ValueError('An active installer job already reserves that output folder')
+            if report_input is not None:
+                if not db.in_transaction:
+                    db.execute('BEGIN IMMEDIATE')
+                # An ASCII case-insensitive CSV basename maps to precisely one
+                # HTML pathname inside this project, across persisted chats.
+                active_report=db.execute(
+                    "SELECT 1 FROM report_work r JOIN work w ON w.id=r.work_id "
+                    "WHERE w.project=? AND r.source_name=? COLLATE NOCASE "
+                    "AND w.state IN ('queued','running','waiting_verification','interrupted') LIMIT 1",
+                    (project,report_input[0])).fetchone()
+                if active_report is not None:
+                    raise ValueError('This destination already has an unfinished report. Finish or cancel it first')
             token = db.execute(
                 "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
