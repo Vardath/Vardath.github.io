@@ -48,10 +48,15 @@ class ProbeRoot(tk.Tk):
         self.after(250,self.inspect)
     def send(self,request):
         entry=next(w for w in walk(self) if isinstance(w,tk.Entry))
+        self.update_idletasks()
         entry.focus_force()
+        # Windows delivers focus events separately from the synthetic key.
+        # Dispatch them first, and still exercise the real mapped Entry binding.
+        self.update()
+        assert entry.winfo_ismapped() and self.focus_get()==entry, ('Composer focus',self.step,self.focus_get())
         entry.insert(0,request)
-        entry.event_generate('<Return>')
-        assert entry.get()=='','The real chat Enter binding did not clear the submitted entry'
+        entry.event_generate('<Return>',when='now')
+        assert entry.get()=='', ('The real chat Enter binding did not clear the submitted entry',self.step)
     def button(self,label):
         return next(w for w in walk(self) if isinstance(w,ttk.Button) and w['text']==label)
     def queue_rows(self):

@@ -525,6 +525,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
         actions.insert(2,('Attach documents',attach_documents))
     workspace,view=create_workspace(root,start,actions)
     workspace.pack(fill='both',expand=True)
+    root.after_idle(view.focus_composer)
     appearance=tk.Menu(menu,tearoff=False)
     appearance.add_command(label='Indigo',command=lambda:workspace.apply_theme(DARK))
     appearance.add_command(label='Light',command=lambda:workspace.apply_theme(LIGHT))

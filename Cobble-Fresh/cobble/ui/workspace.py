@@ -176,6 +176,12 @@ def create_workspace(parent,on_send,actions):
     # Exposed narrowly for normal UI controls and reproducible native checks.
     split.apply_theme=set_theme
     split.set_progress=lambda value:progress.configure(text=value)
-    split.toggle_inspector=lambda:split.forget(side) if str(side) in split.panes() else split.add(side,minsize=195,stretch='never')
+    def toggle_inspector():
+        # Native Tk can return Tcl window objects here, not Python strings.
+        if str(side) in {str(pane) for pane in split.panes()}:
+            split.forget(side)
+        else:
+            split.add(side,minsize=195,stretch='never')
+    split.toggle_inspector=toggle_inspector
     set_theme(DARK)
     return split,chat
