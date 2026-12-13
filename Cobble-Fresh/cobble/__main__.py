@@ -773,7 +773,10 @@ def main(argv=None):
                     native=NativeSourceWorker(store,project,chat,folder,args.compiler,args.windows_cross_compiler))
             from .commission import CommissionWorker
             from .self_repair_work import SelfRepairWorker
+            from .book_review import BookReview
+            book=BookReview(store,project,chat,documents,technical,technical_admission) if documents is not None else None
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
+                         book=book,
                          commission=CommissionWorker(store,project,chat,project_builder,python_package),
                          self_repair=SelfRepairWorker(store,project,chat,folder))
         from .account_registry import Accounts
@@ -862,6 +865,8 @@ def main(argv=None):
                 return 0 if verified else 1
             launch(controller,settings_root=filename.parent,resource_job=process_resource_job,projects=projects)
     finally:
+        if args.ask and controller.work and controller.work.book:
+            controller.work.book.wait()
         if isinstance(chat_engine,ChatProcess):
             chat_engine.close()
         projects.close()

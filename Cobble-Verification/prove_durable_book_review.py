@@ -1,0 +1,100 @@
+"""Kill an actual reading controller, then resume its exact cited outline job."""
+from contextlib import closing
+from hashlib import sha256
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+archive, receipt = (Path(arg).resolve() for arg in sys.argv[1:])
+bootstrap=r"""
+from pathlib import Path
+from threading import Lock
+import json,sys,time
+archive,root,stage=sys.argv[1:]
+sys.path.insert(0,archive)
+from cobble.book_review import BookReview
+from cobble.document_index import DocumentIndex
+from cobble.reception import Reception
+from cobble.software_work import WorkHub
+from cobble.state import State
+root=Path(root)
+project=str(root)
+chat='main' if stage!='competing' else 'second'
+state=State(root/'reading.sqlite')
+index=DocumentIndex(state,project,chat,root)
+class Model:
+ def answer(self,frames,query,*,documents,max_tokens):
+    assert len(documents)==1
+    row=documents[0]
+    part=row['part']
+    if stage=='start' and part==3:
+        (root/'third-ready').touch()
+        time.sleep(90)
+    if stage=='continue':
+        assert part>=3,part
+    if stage=='invalid':
+        return json.dumps({'note':'Unsupported note','quote':'Made up words cannot meet the source check.'})
+    return json.dumps({'note':f'Chapter says its code is {part}.','quote':f'The documented code is {part}.'})
+worker=BookReview(state,project,chat,index,Model(),Lock())
+reception=Reception(state,project,chat,None,work=WorkHub(book=worker),documents=index)
+goal='Read all of "Manual.md" and write a cited outline to "outline.md".'
+if stage=='invalid':
+ goal=goal.replace('outline.md','wrong.md')
+if stage=='continue':
+ assert state.detect_expired(project,chat,clock=lambda:time.time()+600)==(1,)
+ goal='Continue job #1.'
+answer=reception.submit(goal).result(timeout=8)
+print(json.dumps(answer),flush=True)
+try:
+ worker.wait()
+finally:
+ reception.close()
+"""
+
+with TemporaryDirectory(prefix='cobble-durable-book-') as raw:
+    root=Path(raw).resolve()
+    source=root/'Manual.md'
+    source.write_text(''.join(f'## Chapter {i}\nThe documented code is {i}.\n' for i in range(1,7)),encoding='utf-8')
+    original=sha256(source.read_bytes()).hexdigest()
+    base=[sys.executable,'-I','-c',bootstrap,str(archive),str(root)]
+    started=subprocess.Popen([*base,'start'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                             encoding='utf-8')
+    try:
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline and not (root/'third-ready').is_file() and started.poll() is None:
+            time.sleep(.05)
+        assert started.poll() is None and (root/'third-ready').is_file()
+        with closing(sqlite3.connect(root/'reading.sqlite')) as db:
+            assert db.execute('SELECT part FROM book_review_passages ORDER BY part').fetchall()==[(1,),(2,)]
+        other=subprocess.run([*base,'competing'],check=True,capture_output=True,encoding='utf-8',timeout=12)
+        assert 'another unfinished reading job' in json.loads(other.stdout).lower(),other.stdout
+        assert not (root/'outline.md').exists()
+    finally:
+        if started.poll() is None:
+            started.kill()
+        started.communicate(timeout=10)
+    resumed=subprocess.run([*base,'continue'],check=True,capture_output=True,encoding='utf-8',timeout=25)
+    assert 'Continued the same job #1' in json.loads(resumed.stdout),resumed.stdout
+    checked=(root/'outline.md').read_text(encoding='utf-8')
+    assert 'Checked extracted passages: 6' in checked and original in checked
+    assert all(checked.count(f'> The documented code is {i}.')==1 for i in range(1,7))
+    assert sha256(source.read_bytes()).hexdigest()==original
+    bad=subprocess.run([*base,'invalid'],check=True,capture_output=True,encoding='utf-8',timeout=20)
+    assert 'Job #2' in json.loads(bad.stdout),bad.stdout
+    assert not (root/'wrong.md').exists()
+    with closing(sqlite3.connect(root/'reading.sqlite')) as db:
+        rows=db.execute('SELECT id,state,detail FROM work ORDER BY id').fetchall()
+        assert [(job,state) for job,state,_ in rows]==[(1,'complete'),(2,'failed')],rows
+        assert 'No checked citation for passage 1 after three attempts' in rows[1][2],rows
+
+proof=dict(platform=sys.platform, verified_ordered_extracted_passages=6,
+           resumed_same_job_after_process_kill=True, completed_passages_not_repeated=True,
+           verified_literal_quotes=True, refused_new_competing_job=True, invalid_quote_never_published=True,
+           controlled_model_boundary=True, real_model_quality_verified=False,
+           app_archive_sha256=sha256(archive.read_bytes()).hexdigest())
+receipt.write_text(json.dumps(proof,indent=2),encoding='utf-8')
+print(json.dumps(proof))

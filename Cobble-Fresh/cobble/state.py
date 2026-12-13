@@ -109,6 +109,22 @@ class State:
                     endorsed_by INTEGER NOT NULL REFERENCES chats(id),
                     source_answer INTEGER NOT NULL REFERENCES chats(id));
 
+                CREATE TABLE IF NOT EXISTS book_review (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    source_name TEXT NOT NULL,
+                    destination TEXT NOT NULL,
+                    source_sha256 TEXT,
+                    passage_count INTEGER,
+                    final_sha256 TEXT
+                );
+                CREATE TABLE IF NOT EXISTS book_review_passages (
+                    work_id INTEGER NOT NULL REFERENCES book_review(work_id),
+                    part INTEGER NOT NULL,
+                    heading TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    quote TEXT NOT NULL,
+                    PRIMARY KEY(work_id,part)
+                );
                 CREATE TABLE IF NOT EXISTS document_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), filename TEXT NOT NULL
                 );
@@ -415,7 +431,7 @@ class State:
             return row['request'] if row is not None else None
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None, book_review=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -424,6 +440,14 @@ class State:
         if formula_input is not None and (document_name is not None or
                                           type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
             raise ValueError('Invalid durable formula input')
+        if book_review is not None and (
+                type(book_review) is not tuple or len(book_review)!=2 or
+                any(type(value) is not str for value in book_review) or
+                not 1<=len(book_review[0])<=180 or
+                not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,70}\.md',book_review[1],re.I) or
+                any(value is not None for value in (document_name,formula_input,bundle_manifest,
+                      bundle_parent,installer_path,media_input,report_input,commission_index,commission_link))):
+            raise ValueError('Invalid independent book-reading work scope')
         if commission_index is not None and (type(commission_index) is not bytes or not 0<len(commission_index)<=2097152):
             raise ValueError('Invalid durable build brief index')
         if report_input is not None:
@@ -524,6 +548,15 @@ class State:
                     (project,report_input[0])).fetchone()
                 if active_report is not None:
                     raise ValueError('This destination already has an unfinished report. Finish or cancel it first')
+            if book_review is not None:
+                if not db.in_transaction:
+                    db.execute('BEGIN IMMEDIATE')
+                if db.execute(
+                    "SELECT 1 FROM book_review r JOIN work w ON w.id=r.work_id WHERE w.project=? "
+                    "AND r.destination=? COLLATE NOCASE "
+                    "AND w.state IN ('queued','running','waiting_verification','interrupted') LIMIT 1",
+                    (project,book_review[1])).fetchone():
+                    raise ValueError('Another unfinished reading job already reserves that outline')
             token = db.execute(
                 "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
@@ -540,6 +573,8 @@ class State:
                     (token,turn,project,chat)).rowcount
                 if registered!=1:
                     raise ValueError('The originating owner request was not found')
+            if book_review is not None:
+                db.execute('INSERT INTO book_review(work_id,source_name,destination) VALUES (?,?,?)',(token,*book_review))
             if report_input is not None:
                 db.execute('INSERT INTO report_work VALUES (?,?,?)',(token,*report_input))
             if commission_index is not None:
