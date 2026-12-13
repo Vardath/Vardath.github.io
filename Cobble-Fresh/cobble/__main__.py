@@ -508,6 +508,18 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
             pass
         root.after(35, receive)
 
+    if controller.documents is not None:
+        def attach_documents():
+            from tkinter import filedialog
+            picked=filedialog.askopenfilenames(
+                parent=root,title='Attach books or documents from this project',
+                initialdir=str(controller.documents.workspace),
+                filetypes=[('Local documents','*.txt *.md *.rst *.docx *.epub *.pdf')])
+            if picked:
+                view.append_message('You','Attach local documents')
+                controller.attach_documents(tuple(picked)).add_done_callback(replies.put)
+        menu.add_command(label='Attach Documents…',command=attach_documents)
+
     view = create_chat(root, start)
     view.pack(fill='both', expand=True)
     for frame in controller.store.history(controller.project,controller.chat):

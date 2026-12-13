@@ -60,6 +60,9 @@ class DocumentIndex:
                        'project TEXT NOT NULL, chat TEXT NOT NULL, name TEXT NOT NULL, '
                        'sha256 TEXT NOT NULL, byte_length INTEGER NOT NULL, '
                        'UNIQUE(project,chat,name))')
+            db.execute('CREATE TABLE IF NOT EXISTS attached_documents('
+                       'project TEXT NOT NULL,chat TEXT NOT NULL,name TEXT NOT NULL,'
+                       'PRIMARY KEY(project,chat,name))')
             db.execute('CREATE VIRTUAL TABLE IF NOT EXISTS document_passages USING fts5('
                        'document_id UNINDEXED, part UNINDEXED, heading, body)')
 
@@ -107,6 +110,40 @@ class DocumentIndex:
             db.executemany('INSERT INTO document_passages VALUES(?,?,?,?)',
                            ((item,p.part,p.section,p.text) for p in parts))
         return {'name':identity[2],'sha256':digest,'passages':len(parts),'updated':True}
+
+    def attach(self,paths):
+        if not 1<=len(paths)<=8:
+            raise ValueError('Choose one to eight project documents at a time')
+        names=[]
+        for candidate in paths:
+            resolved=Path(candidate).resolve(strict=True)
+            if not resolved.is_relative_to(self.workspace):
+                raise ValueError('The selected file must be inside the current project folder')
+            source=self._source(resolved.relative_to(self.workspace))
+            name=source.relative_to(self.workspace).as_posix()
+            if name.casefold() in {item.casefold() for item in names}:
+                raise ValueError('Select distinct documents')
+            names.append(name)
+        # Resolve the entire selection before reading any file. A broken file
+        # may leave an unreferenced index but cannot partially alter collection scope.
+        for name in names:
+            self.index(name)
+        with self.store.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            existing={row['name'].casefold():row['name'] for row in db.execute(
+                'SELECT name FROM attached_documents WHERE project=? AND chat=?',(self.project,self.chat))}
+            combined=existing.keys()|{item.casefold() for item in names}
+            if len(combined)>64:
+                raise ValueError('The local chat collection can hold up to 64 documents')
+            db.executemany('INSERT OR IGNORE INTO attached_documents VALUES(?,?,?)',
+                           ((self.project,self.chat,name) for name in names if name.casefold() not in existing))
+        return tuple(names)
+
+    def attached(self):
+        with self.store.db() as db:
+            return tuple(row['name'] for row in db.execute(
+                'SELECT name FROM attached_documents WHERE project=? AND chat=? ORDER BY name COLLATE NOCASE',
+                (self.project,self.chat)))
 
     def assert_revision(self,name,digest):
         try:

@@ -27,6 +27,10 @@ BOOK_FOLLOWUP=re.compile(r'(?is)(?:and +)?(?:in|for) (?:those|the same) (?:local
 BOOK_LATEST=re.compile(r'(?i)\b(?:latest|newest|most recent|last (?:statement|mention|correction)|final (?:statement|mention|correction))\b')
 
 
+ATTACHED_COMPARE=re.compile(r'(?is)(?:please )?compare (?:these |the )?attached (?:books|documents)[,:] +(.{1,1500})')
+ATTACHED_LIST=re.compile(r'(?i)(?:please )?(?:list|show|index) (?:the |my |these )?attached (?:books|documents)[.!?]?')
+
+
 def checked_milestone(row):
     return row is not None and row['state']=='complete' and row['checked_output'] and row['saved']==row['planned']>0
 
@@ -429,6 +433,25 @@ class Reception:
             future=Future()
             future.set_result(result)
             return future
+        attached_compare=ATTACHED_COMPARE.fullmatch(question.strip())
+        if attached_compare:
+            names=self.documents.attached() if self.documents else ()
+            if 2<=len(names)<=4:
+                return self._document_pool.submit(self._compare_documents,token,attached_compare[1],names)
+            answer=('Attach at least two local books to this chat first.' if len(names)<2 else
+                    'There are more than four attached books. Name up to four of them to compare; I did not drop any books silently.')
+            self.store.finish_chat(token,answer)
+            result=Future()
+            result.set_result(answer)
+            return result
+        if ATTACHED_LIST.fullmatch(question.strip()):
+            names=self.documents.attached() if self.documents else ()
+            answer=('Locally indexed attachments in this chat:\n'+'\n'.join(names) if names else
+                    'No local documents have been attached in this chat.')
+            self.store.finish_chat(token,answer)
+            result=Future()
+            result.set_result(answer)
+            return result
         comparison=BOOK_COMPARE.fullmatch(question.strip())
         if comparison is not None and self.documents is not None:
             sources=tuple(m[1:-1] for m in BOOK_NAME_MATCH.findall(comparison['names']))
@@ -456,6 +479,20 @@ class Reception:
         if read_match is not None and self.documents is not None:
             return self._document_pool.submit(self._respond,token,read_match[2],read_match[1])
         return self._chat_pool.submit(self._respond, token, question)
+
+    def attach_documents(self,paths):
+        token=self.store.add_chat(self.project,self.chat,'Attach local documents')
+        def ingest():
+            try:
+                if self.documents is None:
+                    raise ValueError('Choose a current project folder first')
+                names=self.documents.attach(tuple(paths))
+                answer='Indexed locally and attached to this chat: '+', '.join(names)+'. Nothing was uploaded.'
+            except (ValueError,OSError,RuntimeError,UnicodeError) as error:
+                answer=f'I did not change the attached collection: {error}.'
+            self.store.finish_chat(token,answer)
+            return answer
+        return self._document_pool.submit(ingest)
 
     def _recall_verified(self,token,query):
         from .memory_workers import format_notes
