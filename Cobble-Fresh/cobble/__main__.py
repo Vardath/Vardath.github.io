@@ -822,9 +822,10 @@ def main(argv=None):
             from .commission import CommissionWorker
             from .self_repair_work import SelfRepairWorker
             from .book_review import BookReview
+            from .spreadsheet import WorkbookWorker
             book=BookReview(store,project,chat,documents,technical,technical_admission) if documents is not None else None
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
-                         book=book,
+                         book=book,spreadsheet=WorkbookWorker(store,project,chat,folder),
                          commission=CommissionWorker(store,project,chat,project_builder,python_package),
                          self_repair=SelfRepairWorker(store,project,chat,folder,technical,technical_admission))
         from .account_registry import Accounts

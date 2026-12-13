@@ -177,14 +177,14 @@ class SoftwareWorker:
 
 
 class WorkHub:
-    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None,source_dispatch=None,commission=None,self_repair=None,book=None):
+    def __init__(self,docs=None,software=None,formula=None,web=None,media=None,projects=None,cards=None,go=None,python_package=None,csharp=None,vision=None,source_dispatch=None,commission=None,self_repair=None,book=None,spreadsheet=None):
         self.docs,self.software,self.formula,self.web,self.media=docs,software,formula,web,media
         self.projects,self.cards,self.go,self.python_package,self.csharp,self.vision=projects,cards,go,python_package,csharp,vision
         self.source_dispatch,self.commission,self.self_repair=source_dispatch,commission,self_repair
-        self.book=book
+        self.book,self.spreadsheet=book,spreadsheet
 
     def enqueue(self,request):
-        for worker in (self.self_repair,self.book,self.commission,self.projects,self.formula,self.source_dispatch,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
+        for worker in (self.self_repair,self.book,self.spreadsheet,self.commission,self.projects,self.formula,self.source_dispatch,self.software,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.docs):
             if worker:
                 outcome=worker.enqueue(request)
                 if outcome is not None:
@@ -205,14 +205,14 @@ class WorkHub:
     def can_continue(self,token):
         if self.parent_for_child(token) is not None:
             return False
-        return any(worker is not None and worker.can_continue(token) for worker in (self.book,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
+        return any(worker is not None and worker.can_continue(token) for worker in (self.book,self.spreadsheet,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def continue_job(self,token):
         if self.parent_for_child(token) is not None:
             return False
-        return any(worker is not None and worker.continue_job(token) for worker in (self.book,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
+        return any(worker is not None and worker.continue_job(token) for worker in (self.book,self.spreadsheet,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def close(self):
-        for worker in (self.self_repair,self.book,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.source_dispatch):
+        for worker in (self.self_repair,self.book,self.spreadsheet,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.source_dispatch):
             if worker:
                 worker.close()

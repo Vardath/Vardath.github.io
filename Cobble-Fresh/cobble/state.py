@@ -125,6 +125,11 @@ class State:
                     quote TEXT NOT NULL,
                     PRIMARY KEY(work_id,part)
                 );
+                CREATE TABLE IF NOT EXISTS workbook_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    source_name TEXT NOT NULL, source_sha256 TEXT NOT NULL,
+                    destination TEXT NOT NULL, totals_column TEXT
+                );
                 CREATE TABLE IF NOT EXISTS document_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), filename TEXT NOT NULL
                 );
@@ -431,7 +436,7 @@ class State:
             return row['request'] if row is not None else None
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None, book_review=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None, book_review=None, workbook=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -440,6 +445,14 @@ class State:
         if formula_input is not None and (document_name is not None or
                                           type(formula_input) is not bytes or not 0<len(formula_input)<=65536):
             raise ValueError('Invalid durable formula input')
+        if workbook is not None and (
+                type(workbook) is not tuple or len(workbook)!=4 or
+                any(type(x) is not str for x in workbook[:3]) or
+                not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_. -]{0,90}\.csv',workbook[0],re.I) or
+                not re.fullmatch(r'[0-9a-f]{64}',workbook[1]) or
+                not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]{0,60}\.xlsx',workbook[2],re.I) or
+                workbook[3] is not None and type(workbook[3]) is not str):
+            raise ValueError('Invalid scoped workbook inputs')
         if book_review is not None and (
                 type(book_review) is not tuple or len(book_review)!=2 or
                 any(type(value) is not str for value in book_review) or
@@ -557,6 +570,16 @@ class State:
                     "AND w.state IN ('queued','running','waiting_verification','interrupted') LIMIT 1",
                     (project,book_review[1])).fetchone():
                     raise ValueError('Another unfinished reading job already reserves that outline')
+            if workbook is not None:
+                if not db.in_transaction:
+                    db.execute('BEGIN IMMEDIATE')
+                reserved=db.execute(
+                    "SELECT 1 FROM workbook_work b JOIN work w ON b.work_id=w.id WHERE w.project=? "
+                    "AND b.destination=? COLLATE NOCASE AND w.state IN "
+                    "('queued','running','waiting_verification','interrupted') LIMIT 1",
+                    (project,workbook[2])).fetchone()
+                if reserved is not None:
+                    raise ValueError('An unfinished workbook already reserves that filename')
             token = db.execute(
                 "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
@@ -573,6 +596,8 @@ class State:
                     (token,turn,project,chat)).rowcount
                 if registered!=1:
                     raise ValueError('The originating owner request was not found')
+            if workbook is not None:
+                db.execute('INSERT INTO workbook_work VALUES (?,?,?,?,?)',(token,*workbook))
             if book_review is not None:
                 db.execute('INSERT INTO book_review(work_id,source_name,destination) VALUES (?,?,?)',(token,*book_review))
             if report_input is not None:

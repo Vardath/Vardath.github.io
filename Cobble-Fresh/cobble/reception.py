@@ -244,7 +244,8 @@ class Reception:
         work=self.work
         ready=[label for label,key in (('integer and Windows desktop calculator executables','formula'),('supported model-assisted coding jobs','software'),
                 ('local CSV reports','web'),('verified PNG title cards','cards'),('WAV narration or storyboard video with configured tools','media'),
-                ('verified project bundles','projects'),('new text documents','docs'))
+                ('verified project bundles','projects'),('new text documents','docs'),
+                ('editable Excel workbooks from local CSV files','spreadsheet'))
                 if work is not None and getattr(work,key,None) is not None]
         if work is not None and getattr(getattr(work,'go',None),'compiler',None) is not None:
             ready.append('offline executable builds of local Go modules')
