@@ -103,17 +103,20 @@ class DocumentIndex:
                            ((item,p.part,p.section,p.text) for p in parts))
         return {'name':identity[2],'sha256':digest,'passages':len(parts),'updated':True}
 
-    def search(self, question, *, name=None, limit=6):
-        words=tuple(dict.fromkeys(x.lower() for x in WORDS.findall(question) if x.lower() not in STOP))[:20]
+    def search(self, question, *, name=None, limit=6, latest=False):
+        skipped=STOP if not latest else STOP|{'latest','last','recent','current','final','newest','most','each',
+                                                'book','books','volumes','volume','stated','named','chapter'}
+        words=tuple(dict.fromkeys(x.lower() for x in WORDS.findall(question) if x.lower() not in skipped))[:20]
         if not words:
             return ()
         terms=' OR '.join(f'"{word}"' for word in words)
         name_condition='' if name is None else ' AND d.name=?'
         params=(terms,self.project,self.chat) if name is None else (terms,self.project,self.chat,name)
+        order='p.part DESC, bm25(document_passages)' if latest and name is not None else 'bm25(document_passages), p.part'
         with self.store.db() as db:
             rows=db.execute('SELECT d.name,d.sha256,p.part,p.heading,p.body '
                             'FROM document_passages p JOIN documents d ON d.id=p.document_id '
                             'WHERE document_passages MATCH ? AND d.project=? AND d.chat=?'
-                            +name_condition+' ORDER BY bm25(document_passages), p.part LIMIT ?',
+                            +name_condition+' ORDER BY '+order+' LIMIT ?',
                             (*params,limit)).fetchall()
         return tuple(dict(row) for row in rows)

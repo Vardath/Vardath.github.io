@@ -69,6 +69,25 @@ with TemporaryDirectory(prefix='cobble-native-book-formats-') as raw:
     for phrase in ('Aster ferry','Cedar tram','Journal.docx / Trail notes','Ledger.epub / Garden map'):
         assert phrase.casefold() in compare.casefold(),compare
     assert 'Pilot.pdf' not in compare,compare
+    # Make older statements very close lexical matches; the relevant
+    # correction is after hundreds of plausible decoy chapters in each file.
+    head='Latest latest shipment transport: Old ferry.\n'
+    middle=''.join(f'# Chapter {i}\nShipment transport logs have no verified change.\n' for i in range(1,601))
+    for name,last in [('left','Juniper tram'),('right','Aster barge')]:
+        (room/(name+'.md')).write_text(
+            '# Opening\n'+head+'# Earlier register\n'+head+middle+
+            '# Closing correction\nShipment transport is now the '+last+'.\n',encoding='utf-8')
+    sources={name:sha256((room/name).read_bytes()).hexdigest() for name in ('left.md','right.md')}
+    first=app(*args,'--ask','Compare local books "left.md" and "right.md": What is the latest shipment transport?')['response']
+    second=app(*args,'--ask','In those books, what is the latest shipment transport?')['response']
+    for reply in (first,second):
+        assert all(x in reply.casefold() for x in ('juniper tram','aster barge','left.md / closing correction','right.md / closing correction')),reply
+        assert 'old ferry' not in reply.casefold(),reply
+    missing=app(*args,'--ask','In those books, what was the zirconium quota?')['response']
+    assert 'no supporting passages' in missing,missing
+    wrong=app(*args,'--chat','sealed','--ask','In those books, what is the latest shipment transport?')['response']
+    assert 'in this chat first' in wrong and 'Juniper' not in wrong,wrong
+    assert all(sha256((room/name).read_bytes()).hexdigest()==identity for name,identity in sources.items())
     import sqlite3
     from contextlib import closing
     with closing(sqlite3.connect(state)) as db:
@@ -76,6 +95,10 @@ with TemporaryDirectory(prefix='cobble-native-book-formats-') as raw:
     data={'platform':sys.platform,'formats_reopened_after_restart':results,
           'compared_two_distinct_named_books_with_individual_citations':True,
           'comparison_used_real_installed_model':model is not None,
+          'late_corrections_found_after_six_hundred_decoys_per_source':True,
+          'followup_reopened_same_named_sources_in_same_chat':True,
+          'absent_fact_and_cross_chat_reuse_refused':True,
+          'whole_book_analysis_verified':False,
           'unchanged_index_reused':True,'source_digest_verified':True,
           'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
     print(json.dumps(data))
