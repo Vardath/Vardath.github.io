@@ -342,12 +342,27 @@ class State:
             if installer_only:
                 clause += " AND EXISTS(SELECT 1 FROM work_installers x WHERE x.work_id=work.id)"
             args = (project, chat) if work_id is None else (project, chat, work_id)
-            priority=("CASE state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'waiting_verification' THEN 2 ELSE 3 END, "
+            priority=("CASE state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'waiting_verification' THEN 2 WHEN 'interrupted' THEN 3 ELSE 4 END, "
                       if active_first and work_id is None and not past_only and not installer_only else '')
             return db.execute(
                 'SELECT id,state,detail,planned,saved FROM work WHERE project=? AND chat=?'
                 + clause + ' ORDER BY '+priority+'id DESC LIMIT 1', args
             ).fetchone()
+
+    def active_top_level_work(self, project, chat, limit=5):
+        with self.db() as db:
+            db.execute('BEGIN')
+            query = (" FROM work w WHERE w.project=? AND w.chat=? "
+                     "AND w.state IN ('running','queued','waiting_verification','interrupted') "
+                     "AND NOT EXISTS(SELECT 1 FROM bundle_children c WHERE c.child=w.id) "
+                     "AND NOT EXISTS(SELECT 1 FROM commission_milestones m WHERE m.work_id=w.id)")
+            params=(project,chat)
+            total=db.execute('SELECT COUNT(*)'+query,params).fetchone()[0]
+            rows=db.execute('SELECT w.id,w.state,w.detail,w.planned,w.saved'+query+
+                            " ORDER BY CASE w.state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 "
+                            "WHEN 'waiting_verification' THEN 2 ELSE 3 END,w.id DESC LIMIT ?",
+                            (*params,limit)).fetchall()
+            return total,tuple(rows)
 
     def claim_native_test(self, project, chat, token):
         """A same-job runtime check may only use recorded source-compiler output."""

@@ -12,6 +12,11 @@ BRIEF_SECTION=re.compile(
     r"(?: going)?[?.!]?")
 
 
+QUEUE_STATUS=re.compile(
+    r"(?i)(?:(?:please|receptionist[,.:]?) +)?(?:what (?:are my jobs doing(?: right now| now)?|"
+    r"jobs are (?:running|queued|active|unfinished))|show (?:me )?(?:my|the) (?:current|active|unfinished) jobs)[?.!]?")
+
+
 BOOK_NAME=r'"[A-Za-z0-9_./ -]{1,160}\.(?:txt|md|rst|docx|epub|pdf)"'
 BOOK_COMPARE=re.compile(
     r'(?is)(?:please )?compare (?:these |the )?(?:local )?(?:books|documents) '
@@ -99,7 +104,7 @@ class Reception:
             parts[0]
         ))
 
-    def _status(self, question, *, active_first=False):
+    def _status(self, question):
         found = re.search(r'\bjob\s*#?\s*([0-9]{1,15})\b', question, re.I)
         target = int(found.group(1)) if found else None
         past = target is None and bool(re.search(
@@ -109,7 +114,7 @@ class Reception:
         if not past:
             self.store.detect_expired(self.project, self.chat)
         record = self.store.latest_work(self.project, self.chat, target, past_only=past, top_level=True,
-                                        installer_only=installer, active_first=active_first and not (past or installer))
+                                        installer_only=installer, active_first=target is None and not (past or installer))
         if not record:
             if installer:
                 return 'No verified installer is recorded for this project.'
@@ -171,6 +176,22 @@ class Reception:
         if past:
             return f"{lead} State: {label}. {progress}{record['detail']}"
         return f"Job #{record['id']} is {label}. {progress}{record['detail']}"
+
+    def _queue_status(self):
+        self.store.detect_expired(self.project,self.chat)
+        count,rows=self.store.active_top_level_work(self.project,self.chat)
+        if not rows:
+            return 'There are no unfinished jobs in this conversation.'
+        label={'waiting_verification':'waiting for verification',
+               'interrupted':'interrupted, not running'}
+        lines=[f"{count} unfinished {'job' if count==1 else 'jobs'} in this conversation:"]
+        for row in rows:
+            saved=f" {row['saved']}/{row['planned']} planned files saved." if row['planned'] else ''
+            next_state=label.get(row['state'],row['state'])
+            lines.append(f"Job #{row['id']} is {next_state}.{saved} {row['detail']}")
+        if count>len(rows):
+            lines.append(f"{count-len(rows)} more in the Work Queue.")
+        return '\n'.join(lines)
 
     def _section_status(self,section,job):
         self.store.detect_expired(self.project,self.chat)
@@ -274,8 +295,9 @@ class Reception:
             result=Future()
             result.set_result(response)
             return result
-        if ongoing or self.is_status(question):
-            response = self._status(question,active_first=ongoing)
+        queue_status=QUEUE_STATUS.fullmatch(question.strip())
+        if queue_status or ongoing or self.is_status(question):
+            response=self._queue_status() if queue_status else self._status(question)
             self.store.finish_chat(token, response)
             result = Future()
             result.set_result(response)

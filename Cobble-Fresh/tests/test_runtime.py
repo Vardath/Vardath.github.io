@@ -287,3 +287,37 @@ class Runtime(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class QueueStatusScope(unittest.TestCase):
+    def test_active_job_not_hidden_by_newer_result_and_list_stays_scoped(self):
+        with TemporaryDirectory() as tmp:
+            state=State(Path(tmp)/'state.sqlite')
+            running=state.register_work('project','main','first',3)
+            lease=state.claim_work(running)
+            state.progress(running,'running','running','Checking the first real file.',1,lease=lease)
+            queued=state.register_work('project','main','second',2)
+            completed=state.register_work('project','main','third',1)
+            lease2=state.claim_work(completed)
+            state.progress(completed,'running','waiting_verification','Saved temporary file.',1,lease=lease2)
+            state.progress(completed,'waiting_verification','complete','Newest job ended.',1)
+            foreign=state.register_work('project','private','Private job',1)
+            state.claim_work(foreign)
+            count=len(state.list_work('project','main'))
+            listener=Reception(state,'project','main',None)
+            try:
+                self.assertIn(f"Job #{running} is running",listener.submit('Progress?').result())
+                heads=listener.submit('What are my jobs doing right now?').result()
+                self.assertIn('2 unfinished jobs',heads)
+                self.assertIn(f'#{running} is running. 1/3',heads)
+                self.assertIn(f'#{queued} is queued',heads)
+                self.assertNotIn(f'#{completed}',heads)
+                self.assertNotIn(f'#{foreign}',heads)
+                self.assertIn(f'#{completed} is complete',listener.submit(
+                    f'What is the status of job #{completed}?').result())
+                self.assertEqual(len(state.list_work('project','main')),count)
+                self.assertEqual(state.cancel_work('project','main',queued),(queued,))
+                self.assertIn(running,state.detect_expired('project','main',clock=lambda:10**11))
+                self.assertIn(f"Job #{running} is interrupted",listener.submit('Progress?').result())
+            finally:
+                listener.close()
