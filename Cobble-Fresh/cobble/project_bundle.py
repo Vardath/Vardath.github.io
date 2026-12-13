@@ -321,7 +321,7 @@ class ProjectBundle:
             if any(self.workers[kind] is None for kind,_,_ in new_tasks.values()):
                 raise ValueError('A newly requested worker is not configured')
             allow_replace=bool(match[2])
-            def review(previous,assigned):
+            def review(previous,assigned,repairing):
                 old_name,old_tasks=parse_manifest(previous)
                 if old_name!=name:
                     raise ValueError('The output bundle cannot change while this project is in progress')
@@ -329,6 +329,18 @@ class ProjectBundle:
                     raise ValueError('The package already exists and was not changed')
                 unchanged={job for job,item in old_tasks.items() if new_tasks.get(job)==item}
                 replaced=assigned-unchanged
+                if repairing:
+                    if new_tasks.keys()!=old_tasks.keys() or set(old_tasks)-unchanged!=replaced:
+                        raise ValueError('A failed-job repair may not add, remove, or change other stages')
+                    for job in replaced:
+                        kind,source,deps=old_tasks[job]
+                        new_kind,new_source,new_deps=new_tasks[job]
+                        if kind!='report' or new_kind!='report' or new_deps!=deps or new_source.casefold()==source.casefold():
+                            raise ValueError(f'Task {job} can only be repaired using a different local CSV')
+                        candidate=local_file(self.root,new_source,{'.csv'})
+                        output=self.root/(candidate.stem+'-report.html')
+                        if output.exists() or output.is_symlink():
+                            raise ValueError(f'Task {job} would overwrite an existing report')
                 for job in sorted(replaced):
                     if not allow_replace:
                         raise ValueError(f'Task {job} already started and cannot be rewritten')
@@ -340,13 +352,16 @@ class ProjectBundle:
                         raise ValueError(f'Task {job} already published a report, which was kept')
                 return unchanged,replaced
             with self.queue_lock:
-                changed=self.store.amend_bundle(self.project,self.chat,token,raw,directive,review)
+                changed=self.store.amend_bundle(self.project,self.chat,token,raw,directive,review,allow_failed_repair=allow_replace)
                 if changed:
                     self._schedule(token,raw,name,new_tasks,amended=True)
         except (OSError,ValueError,UnicodeError) as error:
             return f'I did not amend job #{token}: {error}.'
         if not changed:
             return f'Job #{token} cannot be amended at its current stage. Nothing changed.'
+        if changed=='repaired':
+            return (f'Reopened job #{token} with the revised input for its failed report work. '
+                    'Existing verified outputs and the original failure were kept.')
         if match[2]:
             return (f'Amended job #{token}. Any changed, unpublished report stage was stopped. '
                     'The original plan and existing verified work were kept.')

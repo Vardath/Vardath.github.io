@@ -668,41 +668,52 @@ class State:
             db.execute('INSERT INTO bundle_plan_revisions SELECT ?,COALESCE(MAX(sequence),0)+1,? '
                        'FROM bundle_plan_revisions WHERE work_id=?',(token,manifest,token))
 
-    def amend_bundle(self,project,chat,token,new_manifest,directive,review):
+    def amend_bundle(self,project,chat,token,new_manifest,directive,review,*,allow_failed_repair=False):
         if type(new_manifest) is not bytes or not 0<len(new_manifest)<=65536 or not directive.strip():
             raise ValueError('Invalid amended project manifest')
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             current=db.execute(
                 'SELECT COALESCE((SELECT r.manifest FROM bundle_plan_revisions r WHERE r.work_id=b.work_id '
-                'ORDER BY r.sequence DESC LIMIT 1),b.manifest) AS manifest '
+                'ORDER BY r.sequence DESC LIMIT 1),b.manifest) AS manifest,w.state '
                 'FROM bundle_work b JOIN work w ON w.id=b.work_id '
-                "WHERE w.id=? AND w.project=? AND w.chat=? AND w.state IN ('running','queued','interrupted') "
-                'AND w.saved=0',(token,project,chat)).fetchone()
+                "WHERE w.id=? AND w.project=? AND w.chat=? AND "
+                "(w.state IN ('running','queued','interrupted') OR (? AND w.state='failed')) "
+                'AND w.saved=0',(token,project,chat,allow_failed_repair)).fetchone()
             if current is None:
-                return False
+                return None
+            repairing=current['state']=='failed'
             assigned={row['task']:row for row in db.execute(
                 'SELECT c.task,c.child,w.state,w.saved,p.work_id IS NOT NULL AS published, '
                 'o.work_id IS NOT NULL AS checked FROM bundle_children c JOIN work w ON w.id=c.child '
                 'LEFT JOIN work_publications p ON p.work_id=c.child '
                 'LEFT JOIN bundle_checked_outputs o ON o.work_id=c.work_id AND o.task=c.task '
                 'WHERE c.work_id=?',(token,))}
-            retained,replaced=review(current['manifest'],set(assigned))
+            retained,replaced=review(current['manifest'],set(assigned),repairing)
+            if repairing:
+                terminal_failures={k for k,row in assigned.items() if row['state']=='failed'}
+                if not replaced or set(replaced)!=terminal_failures:
+                    raise ValueError('Change the source CSV for each unpublished failed report, and no other stage')
+                if any(row['state'] not in ('failed','complete') for row in assigned.values()):
+                    raise ValueError('Some workers are still active or interrupted; no failed stage was replaced')
             if not set(replaced)<=assigned.keys() or set(retained)&set(replaced):
                 raise ValueError('Invalid revision scope')
             for task in sorted(replaced):
                 child=assigned[task]
-                if (child['state'] not in ('running','queued') or child['saved'] or child['published'] or child['checked']):
+                if (child['state'] not in (('failed',) if repairing else ('running','queued'))
+                        or child['saved'] or child['published'] or child['checked']):
                     raise ValueError(f'Task {task} has published or finished work, or is interrupted; it was kept')
             for task in sorted(replaced):
                 child=assigned[task]['child']
-                detail='Owner revised this task before publication. Obsolete output is not allowed to publish.'
-                db.execute('UPDATE work SET state=?,detail=? WHERE id=?',('cancelled',detail,child))
-                db.execute('DELETE FROM work_leases WHERE work_id=?',(child,))
+                if not repairing:
+                    detail='Owner revised this task before publication. Obsolete output is not allowed to publish.'
+                    db.execute('UPDATE work SET state=?,detail=? WHERE id=?',('cancelled',detail,child))
+                    db.execute('DELETE FROM work_leases WHERE work_id=?',(child,))
                 db.execute('DELETE FROM bundle_children WHERE work_id=? AND task=?',(token,task))
                 db.execute('INSERT INTO bundle_superseded_children VALUES (?,?,?)',(token,task,child))
-                db.execute('INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail) '
-                           'VALUES(?,?,?,?,?,?,?)',(project,chat,'work_progress',child,assigned[task]['state'],'cancelled',detail))
+                if not repairing:
+                    db.execute('INSERT INTO events(project,chat,kind,record_id,old_state,new_state,detail) '
+                               'VALUES(?,?,?,?,?,?,?)',(project,chat,'work_progress',child,assigned[task]['state'],'cancelled',detail))
             db.execute('INSERT INTO bundle_plan_revisions SELECT ?,COALESCE(MAX(sequence),0)+1,? '
                        'FROM bundle_plan_revisions WHERE work_id=?',(token,new_manifest,token))
             db.execute('INSERT INTO amendments SELECT ?,COALESCE(MAX(sequence),0)+1,? '
@@ -715,8 +726,10 @@ class State:
             db.execute('DELETE FROM work_leases WHERE work_id=?',(token,))
             detail=('Owner revised the plan; outdated unpublished work was stopped' if replaced else
                     'Owner approved a revised plan for unstarted stages')
+            if repairing:
+                detail='Owner supplied a revised CSV for failed reports; verified work and original failure records were kept'
             db.execute("UPDATE work SET state='queued',detail=? WHERE id=?",(detail,token))
-            return True
+            return 'repaired' if repairing else 'amended'
 
     def commit_bundle(self,token,lease,detail,publish):
         with self.db() as db:

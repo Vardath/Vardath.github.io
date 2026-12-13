@@ -148,6 +148,74 @@ class ProjectBundle(unittest.TestCase):
                 release.set()
                 bundle.close();reports.close()
 
+    def test_owner_can_repair_only_failed_unpublished_report_with_new_local_csv(self):
+        from time import monotonic, sleep
+        from cobble.project_bundle import ProjectBundle
+        from cobble.reception import Reception
+        from cobble.software_work import WorkHub
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+        with TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            project=str(root)
+            for name,rows in {'broken':'1,2,3','fixed':'1,26','wrong':'1,88',
+                              'kept':'1,31','dependent':'1,42'}.items():
+                (root/(name+'.csv')).write_text(f'a,b\n{rows}\n',encoding='utf-8')
+            def spec(repaired='broken.csv',kept='kept.csv'):
+                return manifest(task('broken','report',repaired),
+                                task('kept','report',kept),
+                                task('after','report','dependent.csv',['broken']))
+            for name,body in [('launch',spec()),('repair',spec('fixed.csv')),('wrong',spec('fixed.csv','wrong.csv'))]:
+                (root/(name+'.json')).write_text(json.dumps(body),encoding='utf-8')
+            state=root/'state.sqlite'
+            store=State(state)
+            reports=WebReportWorker(store,project,'chat',root)
+            bundle=ProjectBundle(store,project,'chat',root,report=reports)
+            app=Reception(store,project,'chat',None,work=WorkHub(web=reports,projects=bundle))
+            def wait_for(wanted):
+                deadline=monotonic()+8
+                while monotonic()<deadline:
+                    row=store.latest_work(project,'chat',1)
+                    if row['state']==wanted:
+                        return row
+                    sleep(.05)
+                self.fail(f'Project never became {wanted}: {row["state"]} {row["detail"]}')
+            def ask(text,owner=app):
+                return owner.submit(text).result(timeout=3)
+            try:
+                self.assertIn('Job #1',ask('Build a local project bundle from launch.json.'))
+                failure=wait_for('failed')
+                self.assertIn('different column counts',failure['detail'])
+                self.assertFalse((root/'submission.zip').exists())
+                kept=root/'kept-report.html'; data=kept.read_bytes(); stamp=kept.stat().st_mtime_ns
+                self.assertIn(b'<td>31</td>',data)
+                original=store.bundle_children(project,'chat',1)
+                self.assertEqual(set(original),{'kept','broken'})
+                wrong='Amend job #1: use project plan wrong.json and replace unpublished work.'
+                self.assertIn('already published',ask(wrong))
+                self.assertEqual(store.bundle_children(project,'chat',1),original)
+                self.assertIn('cannot be amended',ask('Amend job #1: use project plan repair.json.'))
+                retry='Amend job #1: use project plan repair.json and replace unpublished work.'
+                other=Reception(store,'unrelated','chat',None)
+                try:
+                    self.assertNotIn('Reopened job',ask(retry,other))
+                finally:
+                    other.close()
+                self.assertIn('Reopened job #1',ask(retry))
+                wait_for('complete')
+                self.assertEqual((kept.read_bytes(),kept.stat().st_mtime_ns),(data,stamp))
+                self.assertEqual(store.latest_work(project,'chat',original['broken'])['state'],'failed')
+                self.assertIn('different column counts',store.latest_work(project,'chat',original['broken'])['detail'])
+                self.assertEqual(store.bundle_children(project,'chat',1),{'kept':original['kept'],'broken':4,'after':5})
+                with ZipFile(root/'submission.zip') as result:
+                    self.assertIn(b'<td>26</td>',result.read('broken/fixed-report.html'))
+                    self.assertEqual(result.read('kept/kept-report.html'),data)
+                    self.assertIn(b'<td>42</td>',result.read('after/dependent-report.html'))
+                    history=json.loads(result.read('verified-output.json'))
+                    self.assertNotEqual(history['workflow_source_sha256'],history['original_manifest_sha256'])
+            finally:
+                app.close()
+
     def test_resume_preserves_verified_sibling_and_does_not_repeat_terminal_failure(self):
         from time import monotonic, sleep
         from cobble.project_bundle import ProjectBundle

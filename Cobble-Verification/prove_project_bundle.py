@@ -88,6 +88,31 @@ with TemporaryDirectory(prefix='cobble-native-project-') as tmp:
         assert subprocess.check_output([surviving,'4'],timeout=10,text=True).strip()=='25'
         failure={'failed_worker_did_not_abandon_independent_executable':True,
                  'failed_dependency_not_run_or_packaged':True}
+        before=surviving.stat().st_mtime_ns
+        revised=json.loads((failed_root/'launch.json').read_text(encoding='utf-8'))
+        revised['tasks'][0]['input']='corrected.csv'
+        (failed_root/'corrected.csv').write_text('a,b\n1,29\n',encoding='utf-8')
+        (failed_root/'repair.json').write_text(json.dumps(revised),encoding='utf-8')
+        patched=subprocess.run([sys.executable,archive,'--state',failed_state,'--workspace',failed_root,
+                               '--compiler',compiler,'--ask',
+                               'Amend job #1: use project plan repair.json and replace unpublished work.'],
+                              capture_output=True,encoding='utf-8',timeout=180,check=True)
+        assert 'Reopened job #1' in json.loads(patched.stdout)['response'],patched.stdout
+        assert surviving.stat().st_mtime_ns==before and sha256(surviving.read_bytes()).hexdigest()==outputs[key]
+        assert subprocess.check_output([surviving,'4'],timeout=10,text=True).strip()=='25'
+        with closing(sqlite3.connect(failed_state)) as db:
+            records=db.execute('SELECT state,detail FROM work ORDER BY id').fetchall()
+            retired=db.execute('SELECT work_id,task,child FROM bundle_superseded_children').fetchall()
+        assert [stage for stage,_ in records]==['complete','failed','complete','complete','complete'],records
+        assert 'different column counts' in records[1][1] and retired==[(1,'broken',2)],(records,retired)
+        with ZipFile(failed_root/'mixed.zip') as recovered:
+            assert b'<td>29</td>' in recovered.read('broken/corrected-report.html')
+            assert b'<td>2</td>' in recovered.read('blocked/dependent-report.html')
+            assert sha256(recovered.read('independent/'+key)).hexdigest()==outputs[key]
+            history=json.loads(recovered.read('verified-output.json'))
+            assert history['jobs']=={'broken':4,'independent':3,'blocked':5},history
+            assert history['original_manifest_sha256']!=history['workflow_source_sha256'],history
+        failure['owner_repaired_only_failed_source_without_rebuilding_verified_executable']=True
     receipt={'platform':sys.platform,'native_binary_output':observed,'ordinary_chat_without_manifest':natural,'native_sha256':digest,
              'html_cell_reopened':True,'ordered_child_jobs':[2,3],'scope':'two local worker types'}
     receipt.update(failure,app_archive_sha256=sha256(archive.read_bytes()).hexdigest())
