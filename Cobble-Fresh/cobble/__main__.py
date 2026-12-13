@@ -148,10 +148,11 @@ def open_queue(root, controller, projects=None):
 
 def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, projects=None):
     import tkinter as tk
-    from .ui.chat_interface import create_chat, dragon_mark
+    from .ui.workspace import create_workspace, DARK, LIGHT, classic_slate
     root = tk.Tk()
     root.title('Cobble')
-    root.geometry('820x570')
+    root.geometry('1040x670')
+    root.minsize(735,460)
     menu=tk.Menu(root)
     menu.add_command(label='Work Queue',command=lambda:open_queue(root,controller,projects))
     def saved():
@@ -485,8 +486,6 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
 
     menu.add_command(label='Export Diagnostics',command=save_diagnostics)
     root.configure(menu=menu)
-    mark = dragon_mark(root)
-    mark.pack(anchor='nw')
     replies = SimpleQueue()
 
     def start(question):
@@ -520,8 +519,37 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
                 controller.attach_documents(tuple(picked)).add_done_callback(replies.put)
         menu.add_command(label='Attach Documents…',command=attach_documents)
 
-    view = create_chat(root, start)
-    view.pack(fill='both', expand=True)
+    actions=[('Work queue',lambda:open_queue(root,controller,projects)),
+             ('Saved chats',saved),('Export diagnostics',save_diagnostics)]
+    if controller.documents is not None:
+        actions.insert(2,('Attach documents',attach_documents))
+    workspace,view=create_workspace(root,start,actions)
+    workspace.pack(fill='both',expand=True)
+    appearance=tk.Menu(menu,tearoff=False)
+    appearance.add_command(label='Indigo',command=lambda:workspace.apply_theme(DARK))
+    appearance.add_command(label='Light',command=lambda:workspace.apply_theme(LIGHT))
+    appearance.add_command(label='Classic slate',command=lambda:workspace.apply_theme(classic_slate()))
+    appearance.add_command(label='Show or hide live work',command=workspace.toggle_inspector)
+    menu.add_cascade(label='Appearance',menu=appearance)
+    def refresh_progress():
+        from concurrent.futures import Future
+        if not getattr(refresh_progress,'pending',None):
+            refresh_progress.pending=checks.submit(controller.store.active_top_level_work,
+                                                   controller.project,controller.chat,4)
+        task=refresh_progress.pending
+        if isinstance(task,Future) and task.done():
+            refresh_progress.pending=None
+            try:
+                total,rows=task.result()
+                detail='\n\n'.join(f"Job #{row['id']}: {row['state'].replace('_',' ')}\n{row['detail']}"
+                                     for row in rows)
+                if total>len(rows):
+                    detail+=f"\n\n{total-len(rows)} more in Work Queue."
+                workspace.set_progress(detail or 'No unfinished jobs in this chat.')
+            except Exception:
+                workspace.set_progress('Local job state is temporarily unavailable.')
+        root.after(750,refresh_progress)
+
     for frame in controller.store.history(controller.project,controller.chat):
         view.append_message('You', frame['request'])
         if frame['response']:
@@ -551,6 +579,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
         root.after(1500,monitor)
 
     root.after(1000,monitor)
+    root.after(750,refresh_progress)
     receipt={}
     if gui_smoke:
         def iterate(widget):

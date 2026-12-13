@@ -33,6 +33,7 @@ on:
       - 'Cobble-Verification/prove_real_book_model.py'
       - 'Cobble-Verification/prove_attached_books.py'
       - 'Cobble-Verification/prove_technical_process_recovery.py'
+      - 'Cobble-Verification/prove_resizable_workspace.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:
@@ -255,6 +256,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unavailable watched files blocked healthy or recovered files in the installed app' }
           & $runtime -I (Join-Path $checks 'prove_gui_named_projects.py') $app (Join-Path $PWD 'out\installed-named-gui.json') (Join-Path $data 'models\receptionist')
           if ($LASTEXITCODE -ne 0) { throw 'The actual installed window did not pass chat and Work Queue interactions' }
+          & $runtime -I (Join-Path $checks 'prove_resizable_workspace.py') $app (Join-Path $PWD 'out\installed-resizable-workspace.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed resizable workspace did not pass native controls and clipboard checks' }
           $bundledNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
           & $runtime -I (Join-Path $checks 'prove_generated_installer.py') $app $compiler $bundledNsis (Join-Path $PWD 'out\installed-installer-authoring.json') $fresh
           if ($LASTEXITCODE -ne 0) { throw 'The clean installed app did not author and verify a new Windows setup with its own bundled tools' }
@@ -340,6 +343,7 @@ jobs:
             Cobble-Fresh/out/installed-scheduled-file-check.json
             Cobble-Fresh/out/installed-file-watch-fairness.json
             Cobble-Fresh/out/installed-named-gui.json
+            Cobble-Fresh/out/installed-resizable-workspace.json
             Cobble-Fresh/out/nsis-bundle-receipt.json
             Cobble-Fresh/out/installed-installer-authoring.json
             Cobble-Fresh/out/installed-natural-installer.json
