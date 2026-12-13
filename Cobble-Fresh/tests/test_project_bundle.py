@@ -82,6 +82,128 @@ class ProjectBundle(unittest.TestCase):
             self.assertEqual([row[0] for row in work],['failed','failed'])
             self.assertIn('different column counts',work[0][1])
 
+    def test_failed_child_does_not_abandon_healthy_independent_lane(self):
+        from threading import Event
+        from time import monotonic, sleep
+        from cobble.project_bundle import ProjectBundle
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+        holding,release=Event(),Event()
+
+        class HeldIndependentReport(WebReportWorker):
+            def build(self,token):
+                order=self.store.report_order(self.project,self.chat,token)
+                if order and order['source_name']=='independent.csv':
+                    holding.set()
+                    if not release.wait(8):
+                        raise RuntimeError('Test did not release the real independent report')
+                super().build(token)
+
+        with TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            for name in ('broken','independent','blocked','blocked-again'):
+                value='1,2,3' if name=='broken' else '1,71'
+                (root/(name+'.csv')).write_text(f'a,b\n{value}\n',encoding='utf-8')
+            # Store the transitive descendant first to exercise repeated dependency propagation.
+            specification=manifest(task('last','report','blocked-again.csv',['next']),
+                                   task('broken','report','broken.csv'),
+                                   task('good','report','independent.csv'),
+                                   task('next','report','blocked.csv',['broken']))
+            (root/'launch.json').write_text(json.dumps(specification),encoding='utf-8')
+            store=State(root/'state.sqlite')
+            project=str(root)
+            reports=HeldIndependentReport(store,project,'chat',root)
+            bundle=ProjectBundle(store,project,'chat',root,report=reports)
+            try:
+                bundle.enqueue('Build a local project bundle from launch.json.')
+                self.assertTrue(holding.wait(5))
+                deadline=monotonic()+5
+                while monotonic()<deadline:
+                    parent=store.latest_work(project,'chat',1)
+                    if 'Continuing independent work' in parent['detail'] or parent['state']=='failed':
+                        break
+                    sleep(.05)
+                self.assertEqual(parent['state'],'running',parent['detail'])
+                self.assertIn('different column counts',parent['detail'])
+                release.set()
+                deadline=monotonic()+5
+                while monotonic()<deadline:
+                    parent=store.latest_work(project,'chat',1)
+                    if parent['state']=='failed':
+                        break
+                    sleep(.05)
+                self.assertEqual(parent['state'],'failed',parent['detail'])
+                self.assertIn('1 independent result(s) verified',parent['detail'])
+                self.assertIn('2 dependent task(s) not started',parent['detail'])
+                jobs=store.bundle_children(project,'chat',1)
+                self.assertEqual(set(jobs),{'broken','good'})
+                self.assertEqual(store.latest_work(project,'chat',jobs['good'])['state'],'complete')
+                html=root/'independent-report.html'
+                self.assertIn(b'<td>71</td>',html.read_bytes())
+                self.assertEqual(store.bundle_verified_outputs(project,'chat',1),
+                                 {'good':{html.name:sha256(html.read_bytes()).hexdigest()}})
+                self.assertFalse((root/'submission.zip').exists())
+                self.assertFalse(list(root.glob('blocked*-report.html')))
+            finally:
+                release.set()
+                bundle.close();reports.close()
+
+    def test_resume_preserves_verified_sibling_and_does_not_repeat_terminal_failure(self):
+        from time import monotonic, sleep
+        from cobble.project_bundle import ProjectBundle
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+        with TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            for name in ('kept','broken','remaining','dependent'):
+                (root/(name+'.csv')).write_text('key,value\nchecked,17\n',encoding='utf-8')
+            raw=json.dumps(manifest(task('kept','report','kept.csv'),
+                                    task('broken','report','broken.csv'),
+                                    task('remaining','report','remaining.csv',['kept']),
+                                    task('dependent','report','dependent.csv',['broken']))).encode()
+            store=State(root/'state.sqlite')
+            project=str(root)
+            parent=store.register_work(project,'chat','Build my bundle.',1,bundle_manifest=raw)
+            parent_lease=store.claim_work(parent)
+            kept=store.register_work(project,'chat','Build kept report.',1,bundle_parent=(parent,'kept',parent_lease))
+            broken=store.register_work(project,'chat','Build broken report.',1,bundle_parent=(parent,'broken',parent_lease))
+            path=root/'kept-report.html'
+            path.write_bytes(b'<html>Previously checked</html>')
+            stamp=path.stat().st_mtime_ns
+            identity=sha256(path.read_bytes()).hexdigest()
+            store.progress(kept,'running','waiting_verification','Saved',1,lease=store.claim_work(kept))
+            store.progress(kept,'waiting_verification','complete','Checked',1)
+            store.verify_bundle_child(parent,parent_lease,'kept',{path.name:identity})
+            store.progress(broken,'running','failed','Original worker failure',0,lease=store.claim_work(broken))
+            with store.db() as db:
+                db.execute('UPDATE work_leases SET expires=0 WHERE work_id=?',(parent,))
+            self.assertEqual(store.detect_expired(project,'chat'),(parent,))
+            # A fresh hub resumes the parent; even though the CSV could build now,
+            # a previously terminal stage cannot silently rerun as recovery.
+            reports=WebReportWorker(store,project,'chat',root)
+            bundle=ProjectBundle(store,project,'chat',root,report=reports)
+            try:
+                self.assertTrue(bundle.continue_job(parent))
+                until=monotonic()+6
+                while monotonic()<until:
+                    row=store.latest_work(project,'chat',parent)
+                    if row['state']=='failed':
+                        break
+                    sleep(.05)
+                self.assertEqual(row['state'],'failed',row['detail'])
+                self.assertIn('2 independent result(s) verified',row['detail'])
+                self.assertIn('Original worker failure',row['detail'])
+                self.assertEqual(store.bundle_children(project,'chat',parent),
+                                 {'kept':kept,'broken':broken,'remaining':4})
+                self.assertIn(b'<td>17</td>',(root/'remaining-report.html').read_bytes())
+                self.assertEqual(sha256(path.read_bytes()).hexdigest(),identity)
+                self.assertEqual(path.stat().st_mtime_ns,stamp)
+                self.assertFalse((root/'broken-report.html').exists())
+                self.assertFalse((root/'dependent-report.html').exists())
+                self.assertFalse((root/'submission.zip').exists())
+            finally:
+                bundle.close();reports.close()
+
     def test_resume_keeps_verified_child_and_uses_original_manifest_without_duplicate_execution(self):
         from cobble.state import State
         with TemporaryDirectory() as folder:

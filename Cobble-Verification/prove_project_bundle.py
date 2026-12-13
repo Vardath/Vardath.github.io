@@ -60,7 +60,36 @@ with TemporaryDirectory(prefix='cobble-native-project-') as tmp:
     assert observed=='25',observed
     if natural:
         assert not (root/'launch.json').exists() and not (root/'refused.zip').exists()
+    failure={}
+    if natural:
+        failed_root=root/'isolated-failed-project'
+        failed_root.mkdir()
+        (failed_root/'capacity.json').write_text(json.dumps(spec),encoding='utf-8')
+        (failed_root/'broken.csv').write_text('a,b\n1,2,3\n',encoding='utf-8')
+        (failed_root/'dependent.csv').write_text('a,b\n1,2\n',encoding='utf-8')
+        (failed_root/'launch.json').write_text(json.dumps({'bundle':'mixed.zip','tasks':[
+            {'id':'broken','kind':'report','input':'broken.csv','after':[]},
+            {'id':'independent','kind':'formula','input':'capacity.json','after':[]},
+            {'id':'blocked','kind':'report','input':'dependent.csv','after':['broken']}]}),encoding='utf-8')
+        failed_state=failed_root/'state.sqlite'
+        subprocess.run([sys.executable,archive,'--state',failed_state,'--workspace',failed_root,
+                        '--compiler',compiler,'--ask','Build a local project bundle from launch.json.'],
+                       capture_output=True,encoding='utf-8',timeout=180,check=True)
+        with closing(sqlite3.connect(failed_state)) as db:
+            parent=db.execute('SELECT state,detail FROM work WHERE id=1').fetchone()
+            children=dict(db.execute('SELECT c.task,w.state FROM bundle_children c JOIN work w ON w.id=c.child'))
+            outputs=json.loads(db.execute("SELECT file_hashes FROM bundle_checked_outputs WHERE task='independent'").fetchone()[0])
+        assert parent[0]=='failed' and 'different column counts' in parent[1],parent
+        assert children=={'broken':'failed','independent':'complete'},children
+        assert not (failed_root/'mixed.zip').exists()
+        assert not (failed_root/'dependent-report.html').exists()
+        surviving=failed_root/key
+        assert outputs=={key:sha256(surviving.read_bytes()).hexdigest()},outputs
+        assert subprocess.check_output([surviving,'4'],timeout=10,text=True).strip()=='25'
+        failure={'failed_worker_did_not_abandon_independent_executable':True,
+                 'failed_dependency_not_run_or_packaged':True}
     receipt={'platform':sys.platform,'native_binary_output':observed,'ordinary_chat_without_manifest':natural,'native_sha256':digest,
              'html_cell_reopened':True,'ordered_child_jobs':[2,3],'scope':'two local worker types'}
+    receipt.update(failure,app_archive_sha256=sha256(archive.read_bytes()).hexdigest())
     output.write_text(json.dumps(receipt,indent=2),encoding='utf-8')
     print(json.dumps(receipt))

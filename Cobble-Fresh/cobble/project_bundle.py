@@ -407,14 +407,22 @@ class ProjectBundle:
             self.store.progress(parent,'running','running',
                 f'Checked {len(specs)} typed tasks and their independent outputs; starting ready workers.',0,lease=lease)
             next_lease_check=monotonic()+1
-            while len(done)<len(specs):
+            failed={}
+            blocked={}
+            while len(done)+len(failed)+len(blocked)<len(specs):
                 if not self.store.heartbeat(parent,lease):
                     return
                 if pending and monotonic()>=next_lease_check:
                     self.store.detect_expired(self.project,self.chat)
                     next_lease_check=monotonic()+1
                 for key,(kind,source,input_hash,after,outputs,request) in specs.items():
-                    if key in child_ids or not set(after)<=done.keys():
+                    if key in child_ids or key in failed or key in blocked:
+                        continue
+                    unavailable=next((dep for dep in after if dep in failed or dep in blocked),None)
+                    if unavailable is not None:
+                        blocked[key]=unavailable
+                        continue
+                    if not set(after)<=done.keys():
                         continue
                     if kind!='card' and digest(local_file(self.root,source.name,{KINDS[kind]}))!=input_hash:
                         raise ValueError(f'{key}: input changed after plan review; no child was started')
@@ -439,7 +447,8 @@ class ProjectBundle:
                                                     if specs[dependency][0]=='card'}
                     dispatched=self.workers[kind].enqueue(request,bundle_parent=(parent,key,lease),**options)
                     if not isinstance(dispatched,Submitted):
-                        raise ValueError(f'{key}: {dispatched}')
+                        failed[key]=f'{key}: {dispatched}'
+                        continue
                     pending[key]=child_ids[key]=dispatched.work_id
                 for key,child in tuple(pending.items()):
                     record=self.store.latest_work(self.project,self.chat,child)
@@ -451,7 +460,11 @@ class ProjectBundle:
                         continue
                     if record is None or record['state'] in ('failed','cancelled'):
                         detail=record['detail'] if record else 'No job record'
-                        raise ValueError(f'{key} (job #{child}) did not finish safely: {detail}')
+                        failed[key]=f'{key} (job #{child}) did not finish safely: {detail}'
+                        del pending[key]
+                        self.store.progress(parent,'running','running',
+                            f'{failed[key][:220]}. Continuing independent work.',0,lease=lease)
+                        continue
                     if record['state']!='complete':
                         continue
                     files={}
@@ -462,7 +475,12 @@ class ProjectBundle:
                     del pending[key]
                     self.store.progress(parent,'running','running',
                         f'Checked {len(done)}/{len(specs)} worker results. Last: {key}, job #{child}.',0,lease=lease)
-                finish.wait(.25)
+                if len(done)+len(failed)+len(blocked)<len(specs):
+                    finish.wait(.25)
+            if failed:
+                facts=(f'{len(done)} independent result(s) verified; {len(failed)} task(s) failed; '
+                       f'{len(blocked)} dependent task(s) not started. No bundle published. ')
+                raise ValueError(facts+'First failure: '+next(iter(failed.values())))
             with TemporaryDirectory(prefix='.verified-bundle-',dir=self.root) as temporary:
                 staged=Path(temporary)/bundle
                 original=self.store.bundle_order(self.project,self.chat,parent)['original_manifest']
