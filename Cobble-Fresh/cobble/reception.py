@@ -45,6 +45,7 @@ class Reception:
         self.accounts = accounts
         self.storage = storage
         self.recall_workers=recall_workers
+        self.named_status_owner=None
         self._chat_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-chat')
         self._document_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-documents')
         self._recall_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-recall-reply')
@@ -121,6 +122,10 @@ class Reception:
         record = self.store.latest_work(self.project, self.chat, target, past_only=past, top_level=True,
                                         installer_only=installer, active_first=target is None and not (past or installer))
         if not record:
+            if target is not None and self.named_status_owner is not None:
+                owner=self.named_status_owner(target)
+                if owner is not None:
+                    return f'In {owner.project}: {owner._status(question)}'
             if installer:
                 return 'No verified installer is recorded for this project.'
             if target is not None:

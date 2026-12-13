@@ -36,6 +36,7 @@ on:
       - 'Cobble-Verification/prove_technical_process_recovery.py'
       - 'Cobble-Verification/prove_resizable_workspace.py'
       - 'Cobble-Verification/prove_named_live_progress.py'
+      - 'Cobble-Verification/prove_named_job_chat_status.py'
       - 'Cobble-Verification/prove_structured_records_installer.py'
       - 'Cobble-Verification/prove_scenario_f.py'
       - 'Cobble-Verification/prove_qualified_self_upgrade.py'
@@ -267,6 +268,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed resizable workspace did not pass native controls and clipboard checks' }
           & $runtime -I (Join-Path $checks 'prove_named_live_progress.py') $app (Join-Path $PWD 'out\installed-named-live-progress.json')
           if ($LASTEXITCODE -ne 0) { throw 'The native live sidebar did not include scoped named-project work' }
+          & $runtime -I (Join-Path $checks 'prove_named_job_chat_status.py') $app (Join-Path $PWD 'out\installed-named-job-chat-status.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The native receptionist could not read a named job without dispatching work' }
           $bundledNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
           & $runtime -I (Join-Path $checks 'prove_generated_installer.py') $app $compiler $bundledNsis (Join-Path $PWD 'out\installed-installer-authoring.json') $fresh
           if ($LASTEXITCODE -ne 0) { throw 'The clean installed app did not author and verify a new Windows setup with its own bundled tools' }
@@ -364,6 +367,7 @@ jobs:
             Cobble-Fresh/out/installed-named-gui.json
             Cobble-Fresh/out/installed-resizable-workspace.json
             Cobble-Fresh/out/installed-named-live-progress.json
+            Cobble-Fresh/out/installed-named-job-chat-status.json
             Cobble-Fresh/out/nsis-bundle-receipt.json
             Cobble-Fresh/out/installed-installer-authoring.json
             Cobble-Fresh/out/installed-natural-installer.json
