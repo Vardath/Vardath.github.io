@@ -11,6 +11,7 @@ import re
 from threading import Event, Thread, Lock
 from tempfile import NamedTemporaryFile
 from .reception import OpenVINOChat
+from .chat_process import ChatProcessStopped
 
 
 _NAME=re.compile(r'(?<![\w/\\.:])[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.(?:md|txt)(?![\w/\\:]|\.[\w.])',re.I)
@@ -52,6 +53,22 @@ def exact_title(request, draft):
 
 
 class PlainTextModel(OpenVINOChat):
+    def __init__(self,model_dir,*,platform=None,process=None):
+        super().__init__(model_dir)
+        if process is None and model_dir is not None and platform=='win32':
+            from .chat_process import ChatProcess
+            process=ChatProcess(model_dir)
+        self._process=process
+
+    def answer(self,frames,question,**options):
+        if self._process is not None:
+            return self._process.answer(frames,question,**options)
+        return super().answer(frames,question,**options)
+
+    def close(self):
+        if self._process is not None:
+            self._process.close()
+
     def draft(self, request, name):
         if self.model_dir is None:
             raise ValueError('Document model has not been configured')
@@ -167,9 +184,9 @@ class DocumentWorker:
             status=self.store.latest_work(self.project,self.chat,token)
             if status and status['state']=='running':
                 try:
-                    self.store.progress(token,'running','failed',
-                                        f'Document creation failed: {type(problem).__name__}.',
-                                        saved,lease=lease)
+                    detail=(str(problem) if isinstance(problem,ChatProcessStopped) else
+                            f'Document creation failed: {type(problem).__name__}.')
+                    self.store.progress(token,'running','failed',detail,saved,lease=lease)
                 except RuntimeError:
                     pass
         finally:

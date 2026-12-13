@@ -90,7 +90,13 @@ class ChatProcess:
                     raise ValueError('Invalid local model response')
             except (OSError, UnicodeError, ValueError):
                 self._discard(process)
-                raise ChatProcessStopped('The local model process stopped before answering.') from None
+                status=process.returncode
+                detail='The local model process stopped before answering.'
+                if status not in (None,0):
+                    detail+=f' Process exit code: {status}.'
+                    if os.name=='nt':
+                        detail+=f' Windows status: 0x{status & 0xffffffff:08X}.'
+                raise ChatProcessStopped(detail) from None
             if 'error' in response:
                 raise ValueError('The local model could not generate a response')
             return response['answer']

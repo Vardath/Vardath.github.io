@@ -32,6 +32,7 @@ on:
       - 'Cobble-Verification/prove_durable_book_review.py'
       - 'Cobble-Verification/prove_real_book_model.py'
       - 'Cobble-Verification/prove_attached_books.py'
+      - 'Cobble-Verification/prove_technical_process_recovery.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:
@@ -268,6 +269,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'A stopped cited reading could not finish the same verified outline' }
           & $runtime -I (Join-Path $checks 'prove_attached_books.py') $app (Join-Path $PWD 'out\installed-attached-books.json')
           if ($LASTEXITCODE -ne 0) { throw 'Document attachment scope was not preserved across restart' }
+          & $runtime -I (Join-Path $checks 'prove_technical_process_recovery.py') $app (Join-Path $PWD 'out\installed-technical-process-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The local technical process failure interrupted the whole app' }
           & $runtime -I (Join-Path $checks 'prove_cancel_inflight.py') $app (Join-Path $PWD 'out\installed-job-cancellation.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app failed to stop an active workflow without late publication' }
           & $runtime -I (Join-Path $checks 'prove_replace_active.py') $app (Join-Path $PWD 'out\installed-active-amendment.json') (Join-Path $data 'models\receptionist')
@@ -344,6 +347,7 @@ jobs:
             Cobble-Fresh/out/installed-book-revision-fence.json
             Cobble-Fresh/out/installed-durable-book-review.json
             Cobble-Fresh/out/installed-attached-books.json
+            Cobble-Fresh/out/installed-technical-process-recovery.json
             Cobble-Fresh/out/install-target-policy.json
             Cobble-Fresh/out/installed-job-cancellation.json
             Cobble-Fresh/out/installed-active-amendment.json

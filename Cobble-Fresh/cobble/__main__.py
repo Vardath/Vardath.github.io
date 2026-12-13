@@ -723,7 +723,12 @@ def main(argv=None):
     from threading import Lock
     from .work import PlainTextModel
     worker_model=args.work_model_dir or provisioned(filename.parent,'technical')
-    technical=PlainTextModel(worker_model) if worker_model is not None else None
+    technical=PlainTextModel(worker_model,platform=sys.platform) if worker_model is not None else None
+    if technical is not None:
+        # ThreadPoolExecutor joins existing command-line work before normal
+        # atexit handlers. Do not kill a live model just because CLI printed
+        # the queue acknowledgment.
+        atexit.register(technical.close)
     technical_admission=Lock()
     vision_admission=Lock()
     from .chat_process import ChatProcess
@@ -884,6 +889,8 @@ def main(argv=None):
             chat_engine.close()
         if isinstance(recall_engine,ChatProcess):
             recall_engine.close()
+        if technical is not None and not args.ask:
+            technical.close()
         projects.close()
     return 0
 
