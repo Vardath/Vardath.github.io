@@ -40,6 +40,7 @@ on:
       - 'Cobble-Verification/prove_structured_records_installer.py'
       - 'Cobble-Verification/prove_scenario_f.py'
       - 'Cobble-Verification/prove_qualified_self_upgrade.py'
+      - 'Cobble-Verification/prove_qualified_trial_rollback.py'
       - 'Cobble-Verification/prove_spreadsheet.py'
       - 'Cobble-Verification/prove_public_reference.py'
       - '.github/workflows/cobble-fresh-windows.yml'
@@ -286,6 +287,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'A stopped cited reading could not finish the same verified outline' }
           & $runtime -I (Join-Path $checks 'prove_qualified_self_upgrade.py') $app (Join-Path $PWD 'out\installed-qualified-self-upgrade.json')
           if ($LASTEXITCODE -ne 0) { throw 'A separate self-upgrade candidate was not correctly filtered and verified' }
+          & $runtime -I (Join-Path $checks 'prove_qualified_trial_rollback.py') $app (Join-Path $PWD 'out\installed-qualified-trial-rollback.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The approved isolated repair could not be activated and rolled back without losing trial data' }
           & $runtime -I (Join-Path $checks 'prove_spreadsheet.py') $app (Join-Path $PWD 'out\installed-local-spreadsheet.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not build and safely recover an editable workbook from chat' }
           & $runtime -I (Join-Path $checks 'prove_public_reference.py') $app (Join-Path $PWD 'out\installed-public-reference.json')
@@ -376,6 +379,7 @@ jobs:
             Cobble-Fresh/out/installed-book-revision-fence.json
             Cobble-Fresh/out/installed-durable-book-review.json
             Cobble-Fresh/out/installed-qualified-self-upgrade.json
+            Cobble-Fresh/out/installed-qualified-trial-rollback.json
             Cobble-Fresh/out/installed-local-spreadsheet.json
             Cobble-Fresh/out/installed-public-reference.json
             Cobble-Fresh/out/installed-attached-books.json
