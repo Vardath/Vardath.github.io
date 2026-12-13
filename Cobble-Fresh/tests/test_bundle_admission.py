@@ -6,6 +6,33 @@ from cobble.state import State
 
 
 class BundleAdmissionTests(unittest.TestCase):
+    def test_archive_reservation_is_project_wide_and_released_by_cancel(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        with TemporaryDirectory() as folder:
+            state=State(Path(folder)/'state.sqlite')
+            barrier=Barrier(2)
+            def queue(chat):
+                barrier.wait(5)
+                try:
+                    return state.register_work('same-project',chat,'assemble',1,
+                                               bundle_manifest=b'{"bundle":"shared.zip","tasks":[]}')
+                except ValueError as e:
+                    return str(e)
+            with ThreadPoolExecutor(max_workers=2) as threads:
+                first=threads.submit(queue,'first')
+                second=threads.submit(queue,'second')
+                started=(first.result(timeout=5),second.result(timeout=5))
+            self.assertEqual(sum(isinstance(x,int) for x in started),1,started)
+            self.assertIn('already has an unfinished bundle',next(x for x in started if isinstance(x,str)))
+            winner='first' if isinstance(started[0],int) else 'second'
+            accepted=next(x for x in started if isinstance(x,int))
+            state.set_bundle_hold('same-project',winner,True)
+            self.assertEqual(state.cancel_work('same-project',winner,accepted),(accepted,))
+            proof=b'{"bundle":"shared.zip","tasks":[]}'
+            self.assertTrue(state.register_work('same-project','third','assemble',1,bundle_manifest=proof))
+            self.assertTrue(state.register_work('other-project','third','assemble',1,bundle_manifest=proof))
+
     def test_hold_persists_and_fences_parent_claim_without_stopping_active_or_unrelated_work(self):
         with TemporaryDirectory() as folder:
             filename=Path(folder)/'queue.sqlite'

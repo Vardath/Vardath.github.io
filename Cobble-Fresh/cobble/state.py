@@ -19,6 +19,20 @@ def memory_terms(text):
     }
 
 
+
+def bundle_destination(manifest):
+    # ProjectBundle has already validated normal manifests; tolerate old
+    # diagnostic/incomplete records without treating them as path ownership.
+    if manifest is None:
+        return None
+    try:
+        value=json.loads(manifest)
+    except (TypeError,ValueError,UnicodeError):
+        return None
+    name=value.get('bundle') if type(value) is dict else None
+    return name if isinstance(name,str) and re.fullmatch(r'[a-z][a-z0-9_-]{0,39}\.zip',name) else None
+
+
 class State:
     def __init__(self, filename: Path):
         self.filename = Path(filename)
@@ -474,6 +488,15 @@ class State:
                     (project,directory)).fetchone()
                 if reserved is not None:
                     raise ValueError('An active installer job already reserves that output folder')
+            if destination:=bundle_destination(bundle_manifest):
+                if not db.in_transaction:
+                    db.execute('BEGIN IMMEDIATE')
+                active_bundles=db.execute(
+                    "SELECT b.manifest FROM bundle_work b JOIN work w ON w.id=b.work_id "
+                    "WHERE w.project=? AND w.state IN ('queued','running','waiting_verification','interrupted')",
+                    (project,))
+                if any(bundle_destination(row['manifest'])==destination for row in active_bundles):
+                    raise ValueError('This destination already has an unfinished bundle. Finish or cancel it first')
             if report_input is not None:
                 if not db.in_transaction:
                     db.execute('BEGIN IMMEDIATE')

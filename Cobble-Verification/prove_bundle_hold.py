@@ -35,6 +35,13 @@ with TemporaryDirectory(prefix='cobble-bundle-hold-') as name:
     assert all('no worker was started' in row for row in received)
     assert 'on hold' in ask(project,'What is the status of job #2?')[0]
     assert 'have a record' in ask(project,'What is the status of job #2?',chat='other')[0]
+    (project/'stray.csv').write_text('item,count\nstray,99\n',encoding='utf-8')
+    (project/'collision.json').write_text(
+        json.dumps({'bundle':'first.zip','tasks':[{'id':'report','kind':'report','input':'stray.csv','after':[]}]}),
+        encoding='utf-8')
+    collision=ask(project,'Build a local project bundle from collision.json.',chat='other')[0]
+    assert 'already has an unfinished bundle' in collision and 'Job #' not in collision,collision
+    assert not (project/'stray-report.html').exists()
     with closing(sqlite3.connect(state)) as db:
         assert db.execute('SELECT id,state,saved FROM work ORDER BY id').fetchall()==[(1,'queued',0),(2,'queued',0),(3,'queued',0)]
     assert not list(project.glob('*.zip')) and not list(project.glob('*.html'))
@@ -62,7 +69,7 @@ with TemporaryDirectory(prefix='cobble-bundle-hold-') as name:
     again=ask(project,'Resume project bundles.')[0]
     assert 'Scheduled queued jobs' not in again
 result={'platform':sys.platform,'hold_survived_process_restarts':True,'no_held_worker_claim_or_artifact':True,
-        'other_project_kept_working':True,'cancelled_work_not_restarted':True,'same_saved_plans_completed_in_queue_order':True,
+        'other_project_kept_working':True,'same_project_bundle_destination_reserved_across_chats':True,'cancelled_work_not_restarted':True,'same_saved_plans_completed_in_queue_order':True,
         'owner_reorder_survived_process_restart':True,'held_queue_positions_from_state':True,
         'foreign_or_cancelled_jobs_cannot_be_promoted':True,
         'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
