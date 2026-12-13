@@ -19,6 +19,7 @@ on:
       - '.github/workflows/cobble-conversation-windows.yml'
       - 'Cobble-Verification/prove_installed_recall.py'
       - 'Cobble-Verification/prove_plan_revision.py'
+      - 'Cobble-Verification/prove_plan_refusal.py'
       - 'Cobble-Verification/prove_long_narrated_video.py'
       - 'Cobble-Verification/prove_media_restart.py'
       - 'Cobble-Verification/prove_scheduled_file_check.py'
@@ -384,9 +385,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The exact installed model did not repair the independently rejected plan' }
           & $runtime -I (Join-Path $checks 'prove_plan_revision.py') $app $model $initial initial
           if ($LASTEXITCODE -ne 0) { throw 'The exact installed model did not draft an independently checked initial plan' }
+          $refusal = Join-Path $receiptDir 'native-plan-refusal.json'
+          & $runtime -I (Join-Path $checks 'prove_plan_refusal.py') $app $refusal
+          if ($LASTEXITCODE -ne 0) { throw 'The exact installed app did not stop and report five failed checks without dispatch' }
+          $observedRefusal = Get-Content -LiteralPath $refusal -Raw | ConvertFrom-Json
           $observedRevision = Get-Content -LiteralPath $revision -Raw | ConvertFrom-Json
           $observedInitial = Get-Content -LiteralPath $initial -Raw | ConvertFrom-Json
           if ($observedRevision.platform -ne 'win32' -or $observedInitial.platform -ne 'win32' -or
+              $observedRefusal.platform -ne 'win32' -or
+              $observedRefusal.app_archive_sha256 -ne $archiveDigest -or
+              $observedRevision.app_archive_sha256 -ne $archiveDigest -or
+              $observedInitial.app_archive_sha256 -ne $archiveDigest -or
+              -not $observedRefusal.five_rejections_recorded -or
+              -not $observedRefusal.four_distinct_model_retry_requests -or
+              -not $observedRefusal.fault_injected_model_reply_only -or
+              -not $observedRefusal.no_unapproved_action -or -not $observedRefusal.reception_reads_failure -or
               -not $observedRevision.incomplete_plan_rejected -or -not $observedRevision.model_revised_plan -or
               -not $observedRevision.only_reviewed_tasks_dispatched -or -not $observedRevision.reopened_corrected_bundle -or
               -not $observedInitial.initial_candidate_from_local_model -or -not $observedInitial.reopened_corrected_bundle) {
@@ -402,6 +415,8 @@ jobs:
             technical_model_revision=$modelReceipt.revision
             revision_receipt_sha256=(Get-FileHash -LiteralPath $revision -Algorithm SHA256).Hash.ToLowerInvariant()
             initial_receipt_sha256=(Get-FileHash -LiteralPath $initial -Algorithm SHA256).Hash.ToLowerInvariant()
+            refusal_receipt_sha256=(Get-FileHash -LiteralPath $refusal -Algorithm SHA256).Hash.ToLowerInvariant()
+            checked_failure_boundary_with_fault_injected_model_replies=$true
             checked_actual_installed_plan_rejection_and_revision=$true
             full_commissioning_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $receiptDir 'exact-technical-model.json')

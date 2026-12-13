@@ -1,5 +1,6 @@
 """Exercise independent rejection, real local model revision, and the resulting work."""
 from contextlib import closing
+from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
@@ -41,10 +42,11 @@ with TemporaryDirectory(prefix='cobble-real-plan-revision-') as folder:
         assert any('Required task missing: checks' in row[0] for row in events),events
         assert any('Task is not needed for the requested result: optional' in row[0] for row in events),events
     assert any('all required tasks and dependencies are present' in row[0] for row in events),events
-    with ZipFile(project/'ready.zip') as archive:
-        assert b'<td>17</td>' in archive.read('checks/checks-report.html')
-        assert 'optional' not in json.loads(archive.read('verified-output.json'))['jobs']
-    report={'platform':sys.platform,'initial_candidate_from_local_model':initial,
+    with ZipFile(project/'ready.zip') as result_zip:
+        assert b'<td>17</td>' in result_zip.read('checks/checks-report.html')
+        assert 'optional' not in json.loads(result_zip.read('verified-output.json'))['jobs']
+    report={'platform':sys.platform,'app_archive_sha256':sha256(archive.read_bytes()).hexdigest(),
+            'initial_candidate_from_local_model':initial,
             'incomplete_plan_rejected':any('Required task missing:' in row[0] or
                                            ' missing:' in row[0] and 'Dependency of ' in row[0]
                                            for row in events),
