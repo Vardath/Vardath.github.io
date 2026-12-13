@@ -216,7 +216,7 @@ class PythonPackager:
         return Submitted(f'Job #{ident} will build and test the selected Windows installer.',ident)
 
     def _resume_brief_installer(self,token):
-        from .commission import index_brief,named_deliverables
+        from .commission import index_brief,named_deliverables,structured_records_brief
         try:
             known=self.store.pending_commission_installer(self.project,self.chat,token)
             if known is None or sha256(known['plan']).hexdigest()!=known['plan_sha256']:
@@ -235,16 +235,22 @@ class PythonPackager:
             source=exact.encode()[section['start_byte']:section['end_byte']]
             if sha256(source).hexdigest()!=known['section_sha256']:
                 return None
-            lines=[part.strip() for part in source.decode().splitlines()[1:] if part.strip()]
-            if len(lines)!=1:
-                return None
-            line=lines[0]
-            # Only the original owner's opt-in turns a marker into an instruction.
-            if line.startswith('Deliverable:'):
-                marked={(number,digest):body for number,digest,body in named_deliverables(exact,index['index'])}
-                line=marked.get((known['section'],known['section_sha256']))
-                if line is None:
+            structured=structured_records_brief(exact,index)
+            if structured is not None:
+                if structured[:2]!=(known['section'],known['section_sha256']):
                     return None
+                line=structured[2]
+            else:
+                lines=[part.strip() for part in source.decode().splitlines()[1:] if part.strip()]
+                if len(lines)!=1:
+                    return None
+                line=lines[0]
+                # Only the original owner's opt-in turns a marker into an instruction.
+                if line.startswith('Deliverable:'):
+                    marked={(number,digest):body for number,digest,body in named_deliverables(exact,index['index'])}
+                    line=marked.get((known['section'],known['section_sha256']))
+                    if line is None:
+                        return None
             prepared=self.prepare_brief_installer(line)
             if prepared is None:
                 return None

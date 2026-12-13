@@ -115,6 +115,57 @@ def direct_deliverables(original,index):
     return chosen
 
 
+RECORDS_LEAD=re.compile(
+    r'(?i)(?:please )?(?:build|make|create) a Windows (?:records? app|record tracker) '
+    r'(?:called|named) "([a-z0-9][a-z0-9 _-]{0,39})"[.!]?')
+RECORD_FIELD=re.compile(r'(?i)- +([a-z][a-z0-9 _-]{0,25}): +(text|integer|choice)(?: +\(([^()]*)\))?')
+RECORD_ACTIONS=('save records locally','let me search saved records','let me edit and remove saved records')
+
+
+def structured_records_brief(original,metadata):
+    """Account for the entire short records spec before using the checked builder."""
+    lead=original.lstrip().partition('\n')[0].strip()
+    match=RECORDS_LEAD.fullmatch(lead)
+    if match is None:
+        return None
+    entries=metadata['index']
+    if len(entries)!=3 or any(row['kind']!='section' for row in entries):
+        raise ValueError('This records build needs Fields, Records and Installer sections; no additional section was started')
+    source=original.encode('utf-8')
+    if (len([line for line in source[:entries[0]['start_byte']].decode().splitlines() if line.strip()])!=1 or
+            entries[-1]['end_byte']!=len(source) or
+            any(a['end_byte']!=b['start_byte'] for a,b in zip(entries,entries[1:]))):
+        raise ValueError('Part of the records request was outside the checked sections')
+    seen={}
+    for number,row in enumerate(entries,1):
+        heading=row['heading'].strip().casefold()
+        if heading not in ('fields','records','installer') or heading in seen:
+            raise ValueError('Use one Fields, Records and Installer section each; no extra action was run')
+        body=source[row['start_byte']:row['end_byte']].decode().splitlines()[1:]
+        seen[heading]=(number,row['sha256'],[line.strip() for line in body if line.strip()])
+    number,digest,lines=seen['fields']
+    fields=[]
+    for line in lines:
+        field=RECORD_FIELD.fullmatch(line)
+        if not field:
+            raise ValueError('Name each field and give its text, integer or choice type')
+        label,kind,parameter=field.groups()
+        fields.append(f'{kind} {label}'+(f' ({parameter})' if parameter is not None else ''))
+    actions=[line.removeprefix('- ').casefold().rstrip('.') for line in seen['records'][2]]
+    if not actions or len(set(actions))!=len(actions) or not set(actions)<=set(RECORD_ACTIONS):
+        raise ValueError('The Records section includes an unsupported action; no app was built')
+    shipping=[line.removeprefix('- ').casefold().rstrip('.') for line in seen['installer'][2]]
+    if shipping not in (['create a fresh windows installer'],['make a fresh windows installer']):
+        raise ValueError('The Installer section must explicitly request a fresh local Windows installer')
+    authored=f'Build a Windows records app called "{match[1]}" with '+', '.join(fields)+'.'
+    authored+=''.join(' '+verb.capitalize()+'.' for verb in RECORD_ACTIONS if verb in actions)
+    from .record_app import record_request
+    if record_request(authored) is None:
+        raise ValueError('No checked records app matched the supplied fields')
+    return number,digest,authored+' And make an installer.'
+
+
+
 def index_brief(text):
     """Return navigable ranges and byte identities, never inferred requirements."""
     raw=text.encode('utf-8')
@@ -165,7 +216,7 @@ def index_brief(text):
 
 def candidate(request):
     lead=request.lstrip().partition('\n')[0]
-    explicit=DIRECT_EXECUTION_LEAD.fullmatch(lead.strip())
+    explicit=DIRECT_EXECUTION_LEAD.fullmatch(lead.strip()) or RECORDS_LEAD.fullmatch(lead.strip())
     if (not INTENT.match(request) or request.count('\n')<8 or EDIT_ONLY.search(lead)
             or not (explicit or len(request)>=350 and DELIVERY.search(request[:2400]))):
         return None
@@ -351,10 +402,17 @@ class CommissionWorker:
             sections=sum(item['kind']=='section' for item in snapshot['index'])
             scenarios=sum(item['kind']=='scenario' for item in snapshot['index'])
             description=f'Retained {sections} original requirement sections and {scenarios} explicit acceptance scenarios. '
+            structured=structured_records_brief(record['original'],snapshot)
             marked=named_deliverables(record['original'],snapshot['index'])
-            direct=direct_deliverables(record['original'],snapshot['index']) if not marked else []
-            if marked or direct:
-                if direct:
+            direct=direct_deliverables(record['original'],snapshot['index']) if not marked and not structured else []
+            if marked or direct or structured:
+                if structured:
+                    number,digest,line=structured
+                    prepared=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
+                    if prepared is None:
+                        raise ValueError('The checked Windows installer toolchain is unavailable')
+                    planned=[(number,digest,line,'installer',prepared)]
+                elif direct:
                     planned=self._prepare_selected([row[:3] for row in direct],strict=True,
                                                    literal={row[0] for row in direct if row[3]})
                 else:
@@ -363,7 +421,7 @@ class CommissionWorker:
                 for number,identity,request,kind,plan in planned:
                     link=(ident,number,identity)
                     if kind=='installer':
-                        queued=self.app_builder.enqueue_brief_installer(request,request,plan,link,brief_lease=lease)
+                        queued=self.app_builder.enqueue_brief_installer(record['original'] if structured else request,request,plan,link,brief_lease=lease)
                     else:
                         raw,frozen=plan
                         queued=self.bundles.enqueue_data(request,raw,brief=link,frozen=frozen,brief_lease=lease)

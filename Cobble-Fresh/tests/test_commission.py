@@ -442,3 +442,50 @@ class CommissionTest(unittest.TestCase):
                 self.assertEqual(state.commission_order('owner','main',1)['original'],direct)
             finally:
                 worker.close()
+
+    def test_full_records_blueprint_prepares_one_recoverable_installer_without_dropping_scope(self):
+        from unittest.mock import patch
+        from cobble.commission import structured_records_brief
+        from cobble.python_package import PythonPackager
+        from cobble.record_app import record_request
+
+        brief=('Build a Windows records app called "Workshop Stock".\n\n'
+               '## Fields\n- Part: text\n- Count: integer (0 to 90)\n- Shelf: choice (Main|Overflow)\n\n'
+               '## Records\nSave records locally.\nLet me search saved records.\n\n'
+               '## Installer\nCreate a fresh Windows installer.\n')
+        snap=candidate(brief)
+        fields=structured_records_brief(brief,snap)
+        self.assertEqual((fields[0],fields[1]),(1,snap['index'][0]['sha256']))
+        self.assertEqual(record_request(fields[2].split(' And make an installer.')[0])[2],
+                         (('text','Part',()),('integer','Count',(0,90)),('choice','Shelf',('Main','Overflow'))))
+        bad=brief.replace('Let me search saved records.','Let me phone a supplier.')
+        with self.assertRaisesRegex(ValueError,'unsupported action'):
+            structured_records_brief(bad,candidate(bad))
+        with TemporaryDirectory() as name:
+            root=Path(name)
+            compiler=root/'compiler.exe'
+            compiler.touch()
+            state=State(root/'state.sqlite')
+            app=PythonPackager(state,'owner','main',root,compiler,root/'makensis.exe')
+            worker=CommissionWorker(state,'owner','main',app_builder=app)
+            try:
+                with patch('cobble.python_package.suitable_runtime',return_value=root), \
+                     patch('cobble.tool_installer.configured_nsis',return_value=root/'makensis.exe'), \
+                     patch.object(app.pool,'submit') as scheduled:
+                    worker.enqueue(bad)
+                    worker.pool.submit(lambda:None).result(timeout=5)
+                    self.assertFalse(scheduled.called)
+                    worker.enqueue(brief)
+                    worker.pool.submit(lambda:None).result(timeout=5)
+                    self.assertEqual(scheduled.call_args.args[1],3)
+                    self.assertEqual(state.commission_order('owner','main',2)['original'],brief)
+                    self.assertEqual(state.latest_work('owner','main',2)['state'],'waiting_verification')
+                    self.assertTrue(state.claim_work(3))
+                    state.detect_expired('owner','main',clock=lambda:10**11)
+                    self.assertTrue(app.can_continue(3))
+                    self.assertTrue(app.continue_job(3))
+                    self.assertEqual(scheduled.call_args.args[1],3)
+                    self.assertEqual(len(state.list_work('owner','main')),3)
+            finally:
+                worker.close()
+                app.close()

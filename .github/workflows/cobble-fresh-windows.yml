@@ -34,6 +34,7 @@ on:
       - 'Cobble-Verification/prove_attached_books.py'
       - 'Cobble-Verification/prove_technical_process_recovery.py'
       - 'Cobble-Verification/prove_resizable_workspace.py'
+      - 'Cobble-Verification/prove_structured_records_installer.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:
@@ -263,6 +264,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The clean installed app did not author and verify a new Windows setup with its own bundled tools' }
           & $runtime -I (Join-Path $checks 'prove_natural_installer.py') $app $fresh (Join-Path $PWD 'out\installed-natural-installer.json')
           if ($LASTEXITCODE -ne 0) { throw 'A fresh named workspace did not get and reinstall its requested desktop app from chat' }
+          & $runtime -I (Join-Path $checks 'prove_structured_records_installer.py') $app $fresh (Join-Path $PWD 'out\installed-structured-records-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A structured desktop records request did not produce a verified installer' }
 
           & $runtime -I (Join-Path $checks 'prove_document_formats.py') $app (Join-Path $PWD 'out\installed-documents.json') (Join-Path $data 'models\receptionist')
           if ($LASTEXITCODE -ne 0) { throw 'The installed Windows app did not index and reopen its book formats' }
@@ -347,6 +350,7 @@ jobs:
             Cobble-Fresh/out/nsis-bundle-receipt.json
             Cobble-Fresh/out/installed-installer-authoring.json
             Cobble-Fresh/out/installed-natural-installer.json
+            Cobble-Fresh/out/installed-structured-records-installer.json
             Cobble-Fresh/out/installed-documents.json
             Cobble-Fresh/out/installed-book-revision-fence.json
             Cobble-Fresh/out/installed-durable-book-review.json
