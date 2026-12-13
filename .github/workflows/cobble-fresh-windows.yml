@@ -40,6 +40,7 @@ on:
       - 'Cobble-Verification/prove_structured_records_installer.py'
       - 'Cobble-Verification/prove_scenario_f.py'
       - 'Cobble-Verification/prove_qualified_self_upgrade.py'
+      - 'Cobble-Verification/prove_real_self_upgrade_model.py'
       - 'Cobble-Verification/prove_qualified_trial_rollback.py'
       - 'Cobble-Verification/prove_spreadsheet.py'
       - 'Cobble-Verification/prove_mixed_production.py'
@@ -457,6 +458,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The exact installed app did not stop and report five failed checks without dispatch' }
           & $runtime -I (Join-Path $checks 'prove_real_book_model.py') $app $model (Join-Path $receiptDir 'native-real-book-model.json')
           if ($LASTEXITCODE -ne 0) { throw 'The actual installed model did not produce checked citations for the reading outline' }
+          $ownRepair = Join-Path $receiptDir 'native-actual-self-repair.json'
+          & $runtime -I (Join-Path $checks 'prove_real_self_upgrade_model.py') $app $model $ownRepair
+          if ($LASTEXITCODE -ne 0) { throw 'The real technical model did not produce a verified scoped repair' }
+          $repairProof = Get-Content -LiteralPath $ownRepair -Raw | ConvertFrom-Json
+          $pinnedTech = Get-Content -LiteralPath (Join-Path $model 'source-receipt.json') -Raw | ConvertFrom-Json
+          if ($repairProof.platform -ne 'win32' -or $repairProof.app_archive_sha256 -ne $archiveDigest -or
+              $repairProof.pinned_local_model_revision -ne $pinnedTech.revision -or -not $repairProof.baseline_unchanged -or
+              -not $repairProof.actual_model_repair_proposal_used -or -not $repairProof.separate_native_window_tested -or
+              $repairProof.candidate_activated) {
+            throw 'Native scoped repair evidence did not match the exact installed model and app'
+          }
           $observedRefusal = Get-Content -LiteralPath $refusal -Raw | ConvertFrom-Json
           $observedRevision = Get-Content -LiteralPath $revision -Raw | ConvertFrom-Json
           $observedInitial = Get-Content -LiteralPath $initial -Raw | ConvertFrom-Json
