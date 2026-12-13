@@ -46,6 +46,9 @@ with TemporaryDirectory(prefix='cobble-interrupted-self-repair-') as folder:
     for case in ('pre','post','tamper'):
         root=Path(folder)/case
         root.mkdir()
+        # The installed app stores the resolved workspace as its project ID.
+        # Windows TEMP can use an alias for exactly the same directory.
+        root=root.resolve(strict=True)
         state_path=root/'state.sqlite'
         state=State(state_path)
         dest=root/'candidate.zip'
@@ -64,7 +67,8 @@ with TemporaryDirectory(prefix='cobble-interrupted-self-repair-') as folder:
                 process.kill()
             out,err=process.communicate(timeout=12)
             assert 'Job #1' in out,(out,err)
-        assert state.detect_expired(str(root),'main',clock=lambda:time.time()+7200)==(1,)
+        expired=state.detect_expired(str(root),'main',clock=lambda:time.time()+7200)
+        assert expired==(1,), (case,expired,[dict(row) for row in state.list_work(str(root),'main')])
         saved=state.self_repair_order(str(root),'main',1)
         assert saved['candidate_sha256'] and saved['state']=='interrupted'
         assert state.self_repair_order(str(root),'other',1) is None
