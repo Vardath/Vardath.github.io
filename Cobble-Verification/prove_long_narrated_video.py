@@ -21,6 +21,7 @@ parser.add_argument('--tools',type=Path,nargs=2,metavar=('FFMPEG','FFPROBE'))
 parser.add_argument('--job-timeout',type=int,default=6000)
 parser.add_argument('--require-native-restart-receipt',type=Path,
                     help='Prove real shorter output and same-job restart before measuring a long output')
+parser.add_argument('--mixed-production-receipt',type=Path,help='Prove linked artwork, film and workbook using the same verified tools')
 args=parser.parse_args()
 archive,receipt=(x.resolve() for x in (args.archive,args.receipt))
 duration=args.duration
@@ -63,6 +64,13 @@ with TemporaryDirectory(prefix='cobble-long-voice-') as folder:
     else:
         tools=install_video_tools(root/'verified-tools')
         ffmpeg,ffprobe=tools['ffmpeg'],tools['ffprobe']
+    if args.mixed_production_receipt is not None:
+        mixed=args.mixed_production_receipt.resolve()
+        if mixed.exists() or mixed.is_symlink():
+            raise FileExistsError('Mixed production evidence needs a fresh output path')
+        script_path=Path(__file__).with_name('prove_mixed_production.py')
+        print(run(sys.executable,'-I',script_path,archive,mixed,'--tools',ffmpeg,ffprobe,timeout=240).decode('utf-8'),
+              end='',flush=True)
     restart_sha=None
     if args.require_native_restart_receipt is not None:
         restart=args.require_native_restart_receipt.resolve()

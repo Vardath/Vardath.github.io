@@ -42,6 +42,7 @@ on:
       - 'Cobble-Verification/prove_qualified_self_upgrade.py'
       - 'Cobble-Verification/prove_qualified_trial_rollback.py'
       - 'Cobble-Verification/prove_spreadsheet.py'
+      - 'Cobble-Verification/prove_mixed_production.py'
       - 'Cobble-Verification/prove_public_reference.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -576,10 +577,17 @@ jobs:
           $checks = (Resolve-Path 'Cobble-Verification').Path
           $receipts = Join-Path $PWD 'exact-narration-receipts'
           New-Item -ItemType Directory -Path $receipts | Out-Null
+          $mixed = Join-Path $receipts 'installed-mixed-production.json'
           $proof = Join-Path $receipts 'native-ten-hour-speech.json'
           $restart = Join-Path $receipts 'native-media-restart.json'
-          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof --require-native-restart-receipt $restart
+          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof --require-native-restart-receipt $restart --mixed-production-receipt $mixed
           if ($LASTEXITCODE -ne 0) { throw 'Ten-hour installed narrated production did not pass' }
+          $mixedProof = Get-Content -LiteralPath $mixed -Raw | ConvertFrom-Json
+          if ($mixedProof.platform -ne 'win32' -or $mixedProof.app_archive_sha256 -ne $appHash -or
+              $mixedProof.decoded_video_contains_picture_and_audible_speech -ne $true -or
+              $mixedProof.independent_workbook_reopened_with_live_total -ne $true) {
+            throw 'Mixed output evidence does not match the installed archive'
+          }
           $check = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
           if ($check.platform -ne 'win32' -or $check.synthetic_speech_backend -ne 'sapi' -or
               $check.app_archive_sha256 -ne $appHash -or $check.duration_seconds -ne 36000 -or
