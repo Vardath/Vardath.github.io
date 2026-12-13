@@ -37,6 +37,7 @@ on:
       - 'Cobble-Verification/prove_resizable_workspace.py'
       - 'Cobble-Verification/prove_structured_records_installer.py'
       - 'Cobble-Verification/prove_scenario_f.py'
+      - 'Cobble-Verification/prove_qualified_self_upgrade.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
 permissions:
@@ -275,6 +276,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Book coverage mixed different source file revisions' }
           & $runtime -I (Join-Path $checks 'prove_durable_book_review.py') $app (Join-Path $PWD 'out\installed-durable-book-review.json')
           if ($LASTEXITCODE -ne 0) { throw 'A stopped cited reading could not finish the same verified outline' }
+          & $runtime -I (Join-Path $checks 'prove_qualified_self_upgrade.py') $app (Join-Path $PWD 'out\installed-qualified-self-upgrade.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A separate self-upgrade candidate was not correctly filtered and verified' }
           & $runtime -I (Join-Path $checks 'prove_attached_books.py') $app (Join-Path $PWD 'out\installed-attached-books.json')
           if ($LASTEXITCODE -ne 0) { throw 'Document attachment scope was not preserved across restart' }
           & $runtime -I (Join-Path $checks 'prove_technical_process_recovery.py') $app (Join-Path $PWD 'out\installed-technical-process-recovery.json')
@@ -358,6 +361,7 @@ jobs:
             Cobble-Fresh/out/installed-documents.json
             Cobble-Fresh/out/installed-book-revision-fence.json
             Cobble-Fresh/out/installed-durable-book-review.json
+            Cobble-Fresh/out/installed-qualified-self-upgrade.json
             Cobble-Fresh/out/installed-attached-books.json
             Cobble-Fresh/out/installed-technical-process-recovery.json
             Cobble-Fresh/out/install-target-policy.json

@@ -826,7 +826,7 @@ def main(argv=None):
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
                          book=book,
                          commission=CommissionWorker(store,project,chat,project_builder,python_package),
-                         self_repair=SelfRepairWorker(store,project,chat,folder))
+                         self_repair=SelfRepairWorker(store,project,chat,folder,technical,technical_admission))
         from .account_registry import Accounts
         accounts=Accounts(store,project)
         from .memory_workers import RecallWorkers

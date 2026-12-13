@@ -54,7 +54,7 @@ def dark_styles(tree):
         yield data['lattice'],data['base']
 
 
-def repair(content):
+def repair(content,*,select_color=None):
     tree=ast.parse(content,filename=UI)
     old=tuple(dark_styles(tree))
     if [(n.value,b.value) for n,b in old].count((old[0][0].value,old[0][1].value))!=2:
@@ -62,8 +62,12 @@ def repair(content):
     before,bg=old[0][0].value,old[0][1].value
     if contrast(before,bg)>=TARGET:
         raise ValueError('The dark lattice already meets the checked contrast target')
-    color=next((entry for entry in COLORS if contrast(entry,bg)>=TARGET),None)
-    if color is None:
+    extra={}
+    if select_color is None:
+        color=next((entry for entry in COLORS if contrast(entry,bg)>=TARGET),None)
+    else:
+        color,extra=select_color(before,bg)
+    if not isinstance(color,str) or not RGB.fullmatch(color) or contrast(color,bg)<TARGET:
         raise ValueError('No approved dark lattice color meets the checked contrast target')
     lines=content.splitlines(keepends=True)
     expected=ast.dump(tree)
@@ -86,14 +90,14 @@ def repair(content):
     return revised,{'before':before,'after':color,'background':bg,
                    'before_ratio':round(contrast(before,bg),3),'after_ratio':round(contrast(color,bg),3),
                    'changed_source':[UI],'checked_locations':['startup','dark-mode restore'],
-                   'native_window_tested':False}
+                   'native_window_tested':False,**extra}
 
 
 def hash_bytes(data):
     return sha256(data).hexdigest()
 
 
-def prepare(archive,out,version,*,publish=None):
+def prepare(archive,out,version,*,publish=None,select_color=None,verify_candidate=None):
     archive=Path(archive)
     out=Path(out)
     if not VERSION.fullmatch(version) or out.suffix.casefold()!='.zip' or out.exists() or out.is_symlink():
@@ -114,7 +118,7 @@ def prepare(archive,out,version,*,publish=None):
         return hash_bytes(json.dumps(hashes,sort_keys=True,separators=(',',':')).encode())
     if original.get('app_source_sha256')!=source_hash(code):
         raise ValueError('The running archive did not match its recorded source identity')
-    sources[UI],repair_report=repair(sources[UI])
+    sources[UI],repair_report=repair(sources[UI],select_color=select_color)
     new_code={**code,UI:hash_bytes(sources[UI])}
     identity={'format':1,'source_commit':None,'app_source_sha256':source_hash(new_code),
               'runtime_source_files':len(new_code)}
@@ -128,7 +132,17 @@ def prepare(archive,out,version,*,publish=None):
             built.writestr(ZipInfo(name),data)
     summary={**repair_report,'version':version,'original_source_sha256':original['app_source_sha256'],
              'trial_source_sha256':identity['app_source_sha256'],'activation_approved':False}
-    payload={'Cobble.pyz':result.getvalue(),'change.json':json.dumps(summary,sort_keys=True).encode()}
+    archive_bytes=result.getvalue()
+    if verify_candidate is not None:
+        with TemporaryDirectory(prefix='cobble-qualify-copy-',dir=out.parent) as temp:
+            stage=Path(temp)
+            launcher=stage/'Cobble.pyz'
+            launcher.write_bytes(archive_bytes)
+            review=verify_candidate(launcher,stage)
+            if launcher.read_bytes()!=archive_bytes:
+                raise OSError('Candidate launcher was modified during verification')
+        summary.update(review)
+    payload={'Cobble.pyz':archive_bytes,'change.json':json.dumps(summary,sort_keys=True).encode()}
     outer={'version':version,'launcher':'Cobble.pyz','members':{n:hash_bytes(v) for n,v in payload.items()}}
     with TemporaryDirectory(prefix='cobble-prepared-',dir=out.parent) as stage:
         candidate=Path(stage)/'candidate.zip'
