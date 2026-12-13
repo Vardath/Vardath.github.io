@@ -2,6 +2,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+from contextlib import closing
 import sqlite3
 import subprocess
 import sys
@@ -77,7 +78,7 @@ with TemporaryDirectory(prefix='cobble-qualified-trial-rollback-') as name:
     launcher,state_after=active_trial(trial)
     assert state_after==state_path and digest(launcher.read_bytes())==prior_hash
     assert 'no recorded work' in invoke('open','--trial-folder',trial,'--status')['response'].lower()
-    with sqlite3.connect(state_path) as db:
+    with closing(sqlite3.connect(state_path)) as db:
         assert db.execute("SELECT body FROM memories ORDER BY id").fetchall()==[('the trial notebook is named Paper Harbor.',)]
     assert digest(archive.read_bytes())==prior_hash
 proof={'platform':sys.platform,'typed_repair_qualified_in_separate_copy':True,
