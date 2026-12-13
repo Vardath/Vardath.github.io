@@ -404,3 +404,41 @@ class CommissionTest(unittest.TestCase):
             finally:
                 first.close()
                 next_app.close()
+
+    def test_plain_independent_brief_validates_every_section_before_any_launch(self):
+        from cobble.commission import direct_deliverables
+
+        direct=('Build the following independent local deliverables for Windows.\n\n'
+                '## Stock\n\nBuild a Windows records app called "Stock" with text Part, integer Count (0 to 99). And make an installer.\n\n'
+                '## Notes\n\nBuild a local web report from ledger.csv and package as notes.zip.\n\n'
+                '## Log\n\nBuild a local web report from entries.csv and package as logs.zip.\n')
+        sections=candidate(direct)['index']
+        self.assertEqual([item[0] for item in direct_deliverables(direct,sections)],[1,2,3])
+        self.assertEqual(direct_deliverables(BRIEF,candidate(BRIEF)['index']),[])
+        with self.assertRaisesRegex(ValueError,'outside the checked'):
+            prose=direct.replace('## Stock','Do not create files yet.\n\n## Stock')
+            direct_deliverables(prose,candidate(prose)['index'])
+        with self.assertRaisesRegex(ValueError,'outside the checked'):
+            prose=direct+'# Additional policy\n\nDo not create files yet.'
+            direct_deliverables(prose,candidate(prose)['index'])
+
+        with TemporaryDirectory() as folder:
+            from unittest.mock import patch
+            state=State(Path(folder)/'jobs.sqlite')
+            worker=CommissionWorker(state,'owner','main')
+            seen=[]
+
+            def preflight(selected, **kwargs):
+                seen.extend(selected)
+                raise ValueError('Section 3: required input is missing')
+
+            try:
+                with patch.object(worker,'_prepare_selected',side_effect=preflight):
+                    worker.enqueue(direct)
+                    worker.pool.submit(lambda:None).result(timeout=5)
+                self.assertEqual(len(seen),3)
+                self.assertEqual(len(state.list_work('owner','main')),1)
+                self.assertIn('required input is missing',state.latest_work('owner','main',1)['detail'])
+                self.assertEqual(state.commission_order('owner','main',1)['original'],direct)
+            finally:
+                worker.close()

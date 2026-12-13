@@ -80,6 +80,41 @@ def named_deliverables(original,index):
     return selected
 
 
+
+DIRECT_EXECUTION_LEAD=re.compile(
+    r'(?i)(?:please )?(?:build|create) the following independent local deliverables(?: for Windows)?[.!]?')
+
+
+def direct_deliverables(original,index):
+    """A whole plain brief made only of directly requested, independent outputs.
+
+    Never treat a mixed specification or an acceptance example as a partial
+    authorization. Reject unsupported sections and preflight all outputs before
+    any starts. Legacy marked sections are handled by their separate opt-in.
+    """
+    prefix=original.lstrip().partition('\n')[0].strip()
+    if not DIRECT_EXECUTION_LEAD.fullmatch(prefix):
+        return []
+    if any(item['kind']!='section' for item in index):
+        raise ValueError('The independent delivery request includes nested acceptance scenarios')
+    if len(index)>12:
+        raise ValueError('Start no more than twelve independent brief deliverables at once')
+    raw=original.encode('utf-8')
+    prelude=raw[:index[0]['start_byte']].decode('utf-8').lstrip().splitlines()
+    if len([line for line in prelude if line.strip()])!=1 or (
+            index[-1]['end_byte']!=len(raw) or
+            any(left['end_byte']!=right['start_byte'] for left,right in zip(index,index[1:]))):
+        raise ValueError('Some brief text falls outside the checked delivery sections')
+    chosen=[]
+    for number,item in enumerate(index,1):
+        text=raw[item['start_byte']:item['end_byte']].decode('utf-8')
+        instruction=ready_instruction(item['heading'],text)
+        if instruction is None:
+            raise ValueError(f'Section {number} is not a fully specified independent local deliverable')
+        chosen.append((number,item['sha256'],instruction[0],instruction[1]))
+    return chosen
+
+
 def index_brief(text):
     """Return navigable ranges and byte identities, never inferred requirements."""
     raw=text.encode('utf-8')
@@ -130,8 +165,9 @@ def index_brief(text):
 
 def candidate(request):
     lead=request.lstrip().partition('\n')[0]
-    if (not INTENT.match(request) or len(request)<350 or request.count('\n')<8
-            or not DELIVERY.search(request[:2400]) or EDIT_ONLY.search(lead)):
+    explicit=DIRECT_EXECUTION_LEAD.fullmatch(lead.strip())
+    if (not INTENT.match(request) or request.count('\n')<8 or EDIT_ONLY.search(lead)
+            or not (explicit or len(request)>=350 and DELIVERY.search(request[:2400]))):
         return None
     return index_brief(request)
 
@@ -316,8 +352,13 @@ class CommissionWorker:
             scenarios=sum(item['kind']=='scenario' for item in snapshot['index'])
             description=f'Retained {sections} original requirement sections and {scenarios} explicit acceptance scenarios. '
             marked=named_deliverables(record['original'],snapshot['index'])
-            if marked:
-                planned=self._prepare_selected(marked,strict=False)
+            direct=direct_deliverables(record['original'],snapshot['index']) if not marked else []
+            if marked or direct:
+                if direct:
+                    planned=self._prepare_selected([row[:3] for row in direct],strict=True,
+                                                   literal={row[0] for row in direct if row[3]})
+                else:
+                    planned=self._prepare_selected(marked,strict=False)
                 jobs=[]
                 for number,identity,request,kind,plan in planned:
                     link=(ident,number,identity)
@@ -330,7 +371,7 @@ class CommissionWorker:
                         prefix=('Earlier deliverables are separately tracked as '+', '.join(jobs)+'. ' if jobs else '')
                         raise ValueError(f'{prefix}Section {number} did not start. {queued}')
                     jobs.append(f'#{queued.work_id}')
-                description+=('Started only the expressly named deliverables as '+', '.join(jobs)+
+                description+=('Started only the expressly requested deliverables as '+', '.join(jobs)+
                               '. The whole brief and its acceptance scenarios are not verified.')
                 self.store.progress(ident,'running','waiting_verification',description,0,lease=lease)
                 return
@@ -344,12 +385,13 @@ class CommissionWorker:
             except RuntimeError:
                 pass
 
-    def _prepare_selected(self,chosen,*,strict=True):
+    def _prepare_selected(self,chosen,*,strict=True,literal=None):
         claimed=set()
         proposed=[]
         for number,identity,line in chosen:
             try:
-                install=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
+                install=(self.app_builder.prepare_brief_installer(line)
+                         if self.app_builder is not None and (literal is None or number in literal) else None)
                 if install is None:
                     _,_,_,raw,frozen,touched=self._prepare_marked([(number,identity,line)],strict=strict)[0]
                     kind,plan='bundle',(raw,frozen)

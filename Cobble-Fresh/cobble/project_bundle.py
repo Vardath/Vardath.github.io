@@ -26,7 +26,7 @@ NATURAL_START=re.compile(r'(?i)^(?:(?:please|can you|could you) +)?(?:build|make
 # drop another requested action or extract directives from examples in a brief.
 NATURAL_INPUT=(r"""(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.(?:json|csv)|"[A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.(?:json|csv)"|"""
                r"""'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.(?:json|csv)')""")
-NATURAL_VERB=r"(?:(?:build|make|create|generate|prepare|render) +)?(?:(?:an?|the) +)?"
+NATURAL_VERB=r"(?:(?:build|make|create|generate|prepare|render) +)?(?:(?:an?|the) +)?(?:local +)?"
 NATURAL_KIND=(r"integer calculator|calculator|formula executable|web report|html report|report|html table|"
               r"title card|cover card|landscape|narrated video|video with narration")
 NATURAL_STEP=NATURAL_VERB+r"(?:"+NATURAL_KIND+r") +from +"+NATURAL_INPUT
