@@ -34,9 +34,9 @@ recall_revision=verify_model(recall_model,'recall')
 topic='ScenarioA'
 with TemporaryDirectory(prefix='cobble-native-scenario-a-') as scratch:
     state_path=Path(scratch).resolve()/'conversation.sqlite'
-    command=[runtime,'-I',archive,'--state',state_path,'--project',topic,'--chat','main','--model-dir',chat_model]
-    def different_process(*prompts):
-        output=subprocess.run([*command,*(value for prompt in prompts for value in ('--ask',prompt))],
+    command=[runtime,'-I',archive,'--state',state_path,'--project',topic,'--model-dir',chat_model]
+    def different_process(*prompts,chat='main'):
+        output=subprocess.run([*command,'--chat',chat,*(value for prompt in prompts for value in ('--ask',prompt))],
                               capture_output=True,encoding='utf-8',check=True,timeout=210)
         return tuple(json.loads(line)['response'] for line in output.stdout.splitlines() if line.strip())
 
@@ -53,8 +53,10 @@ with TemporaryDirectory(prefix='cobble-native-scenario-a-') as scratch:
     past=state.history(topic,'main')
     assert tuple(past[0])==(question,first,'answered')
     assert any(row['response']==later and row['state']=='answered' for row in past)
-    isolated=state.add_chat(topic,'other','synthetic irrelevant note')
-    state.remember(topic,'other',isolated,'The orchid display shows a private marker.',lane='long_term')
+    decoy='The orchid display shows a private marker.'
+    saved_decoy,=different_process('Remember that '+decoy,chat='other')
+    assert 'long-term memory' in saved_decoy.lower(),saved_decoy
+    assert any(row['body']==decoy for row in state.recalled(topic,'other','orchid',lane='long_term'))
     entered=Event()
     proceed=Event()
     recall_process=ChatProcess(recall_model)
