@@ -57,3 +57,59 @@ class DocumentIndexTest(unittest.TestCase):
                 self.assertEqual(len(front.store.list_work('one','main')),0)
             finally:
                 front.close()
+
+
+    def test_compare_names_all_sources_while_file_index_does_not_block_status(self):
+        from threading import Event
+        from cobble.reception import Reception
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            state=State(root/'state.sqlite')
+            (root/'volume one.md').write_text('# Transport\nTransport is the Aster ferry.',encoding='utf-8')
+            (root/'volume two.md').write_text('# Travel\nTransport is the Cedar tram.',encoding='utf-8')
+            (root/'omitted.md').write_text('# Travel\nTransport is the hidden beacon.',encoding='utf-8')
+            (root/'unrelated.md').write_text('# Agriculture\nOnly crops appear.',encoding='utf-8')
+            entered,release=Event(),Event()
+            class SlowIndex(DocumentIndex):
+                def index(self,relative,*args,**kwargs):
+                    if relative=='volume one.md':
+                        entered.set()
+                        if not release.wait(5):
+                            raise RuntimeError('Fixture lost the index barrier')
+                    return super().index(relative,*args,**kwargs)
+            index=SlowIndex(state,'one','main',root)
+            index.index('omitted.md')
+            record=state.register_work('one','main','Fixture status job',1)
+            lease=state.claim_work(record)
+            state.progress(record,'running','running','Checking saved input.',0,lease=lease)
+            class Model:
+                def answer(self,frames,question,documents=()):
+                    assert not frames
+                    assert [r['name'] for r in documents]==['volume one.md','volume two.md']
+                    assert 'only their supplied passages' in question
+                    return 'The first volume uses the Aster ferry; the second uses the Cedar tram.'
+            front=Reception(state,'one','main',Model(),documents=index)
+            try:
+                request='Compare local books "volume one.md" and "volume two.md": Which transport is listed?'
+                reading=front.submit(request)
+                self.assertTrue(entered.wait(2))
+                status=front.submit('What is happening with job #1?').result(timeout=2)
+                self.assertIn('Checking saved input',status)
+                self.assertFalse(reading.done())
+                release.set()
+                answer=reading.result(timeout=2)
+                self.assertIn('Aster ferry',answer)
+                self.assertIn('Cedar tram',answer)
+                self.assertIn('volume one.md / Transport',answer)
+                self.assertIn('volume two.md / Travel',answer)
+                self.assertNotIn('omitted.md',answer)
+                missing=front.submit(request.replace('volume two.md','unrelated.md')).result(timeout=2)
+                self.assertIn('no supporting passages in unrelated.md',missing)
+                duplicate=front.submit(request.replace('volume two.md','./volume one.md')).result(timeout=2)
+                self.assertIn('same local document',duplicate)
+                unscoped=front.submit(request.replace('volume two.md','../secret.md')).result(timeout=2)
+                self.assertIn('inside the current project',unscoped)
+                self.assertEqual(len(state.list_work('one','main')),1)
+            finally:
+                release.set()
+                front.close()

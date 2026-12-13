@@ -7,7 +7,9 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-archive,receipt=(Path(x).resolve() for x in sys.argv[1:])
+archive,receipt=(Path(x).resolve() for x in sys.argv[1:3])
+assert len(sys.argv) in (3,4)
+model=Path(sys.argv[3]).resolve(strict=True) if len(sys.argv)==4 else None
 
 def pdf_fixture():
     pages=[b'Offshore Lantern: Mistral amber lens.',b'Clifftop Beacon: Juniper sextant November.']
@@ -38,14 +40,14 @@ with TemporaryDirectory(prefix='cobble-native-book-formats-') as raw:
     with ZipFile(room/'Journal.docx','w') as word:
         word.writestr('word/document.xml','''<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
         <w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Trail notes</w:t></w:r></w:p>
-        <w:p><w:r><w:t>Valerian flowers stand beside the wisteria.</w:t></w:r></w:p></w:body></w:document>''')
+        <w:p><w:r><w:t>Valerian flowers stand beside the wisteria. Transport: Aster ferry.</w:t></w:r></w:p></w:body></w:document>''')
     with ZipFile(room/'Ledger.epub','w') as book:
         book.writestr('META-INF/container.xml','<container><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>')
         book.writestr('OEBPS/book.opf','<package><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>')
-        book.writestr('OEBPS/chapter.xhtml','<html><body><h1>Garden map</h1><p>Nightjars crossed the willow terrace.</p></body></html>')
+        book.writestr('OEBPS/chapter.xhtml','<html><body><h1>Garden map</h1><p>Nightjars crossed the willow terrace. Transport: Cedar tram.</p></body></html>')
     def app(*args):
         result=subprocess.run([sys.executable,'-I',archive,'--state',state,'--workspace',room,*args],
-                              capture_output=True,encoding='utf-8',check=False,timeout=35)
+                              capture_output=True,encoding='utf-8',check=False,timeout=110)
         assert result.returncode==0,(result.stdout,result.stderr)
         return json.loads(result.stdout)
     results={}
@@ -61,7 +63,19 @@ with TemporaryDirectory(prefix='cobble-native-book-formats-') as raw:
         again=app('--index-document',name)
         assert not again['updated'] and again['sha256']==index['sha256'],again
         results[name]=heading
+    args=('--model-dir',model) if model is not None else ()
+    query='Compare local books "Journal.docx" and "Ledger.epub": Which transport is named in each book?'
+    compare=app(*args,'--ask',query)['response']
+    for phrase in ('Aster ferry','Cedar tram','Journal.docx / Trail notes','Ledger.epub / Garden map'):
+        assert phrase.casefold() in compare.casefold(),compare
+    assert 'Pilot.pdf' not in compare,compare
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(state)) as db:
+        assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(0,)
     data={'platform':sys.platform,'formats_reopened_after_restart':results,
+          'compared_two_distinct_named_books_with_individual_citations':True,
+          'comparison_used_real_installed_model':model is not None,
           'unchanged_index_reused':True,'source_digest_verified':True,
           'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
     print(json.dumps(data))

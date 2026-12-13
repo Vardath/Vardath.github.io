@@ -31,6 +31,10 @@ class ChatProcess:
         self._state = Lock()
         self._conversation = Lock()
 
+    @property
+    def available(self):
+        return self._model is not None or self._command is not None
+
     def _start(self):
         with self._state:
             if self._closed:
