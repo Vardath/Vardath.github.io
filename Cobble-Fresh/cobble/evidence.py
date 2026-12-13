@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+import json
 import re
 
 from .requirements_graph import GATES
@@ -48,9 +49,52 @@ def verify_receipt(scope, receipt):
         return False
 
 
-def gate_report(scope, receipts):
+SCENARIOS = tuple("ABCDEFGHIJKLMNO")
+SCENARIO_GATE_KEY = 'required_windows_scenario_receipts'
+
+
+def verify_scenarios(scope, receipts, *, original_brief_sha256, app_archive_sha256):
+    """Require an individual native receipt for each mandatory scenario.
+
+    The trusted test integration supplies the two expected identities independently
+    of the receipt files. A digest checks the reopened file, not its provenance:
+    callers must still supply receipts captured by the actual test integration.
+    """
+    expected = (original_brief_sha256, app_archive_sha256)
+    if not all(isinstance(value,str) and re.fullmatch(r'[a-f0-9]{64}',value)
+               for value in expected):
+        return ()
+    scope=Path(scope).resolve()
+    passed=set()
+    for receipt in receipts:
+        if receipt.key not in {f'windows_scenario_{i}' for i in SCENARIOS}:
+            continue
+        if receipt.system!='windows-native' or not verify_receipt(scope,receipt):
+            continue
+        try:
+            with (scope/receipt.path).open('rb') as stream:
+                raw=stream.read(16385)
+            if len(raw)>16384 or sha256(raw).hexdigest()!=receipt.expected_sha256:
+                continue
+            value=json.loads(raw)
+        except (OSError,ValueError,RecursionError):
+            continue
+        scenario=receipt.key[-1]
+        if (isinstance(value,dict) and value.get('scenario')==scenario
+            and value.get('passed') is True and value.get('scope')=='full_scenario'
+            and (value.get('original_brief_sha256'),value.get('app_archive_sha256'))==expected):
+            passed.add(scenario)
+    return tuple(i for i in SCENARIOS if i in passed)
+
+
+def gate_report(scope, receipts, *, original_brief_sha256=None, app_archive_sha256=None):
     """Receipts are supplied by a trusted integration, not model-generated JSON."""
-    accepted={r.key for r in receipts if verify_receipt(scope,r)}
+    receipts=tuple(receipts)
+    accepted={r.key for r in receipts if r.key!=SCENARIO_GATE_KEY and verify_receipt(scope,r)}
+    passed=verify_scenarios(scope,receipts,original_brief_sha256=original_brief_sha256,
+                            app_archive_sha256=app_archive_sha256)
+    if passed==SCENARIOS:
+        accepted.add(SCENARIO_GATE_KEY)
     satisfied=set()
     blockers={}
     for stage in GATES:
@@ -62,4 +106,6 @@ def gate_report(scope, receipts):
             blockers[stage.name]=dict(missing_gates=sorted(missing_scope),
                                      missing_evidence=sorted(missing_proof))
     return dict(verified_gates=sorted(satisfied),open_gates=blockers,
+                verified_windows_scenarios=passed,
+                missing_windows_scenarios=tuple(i for i in SCENARIOS if i not in passed),
                 windows_release_verified='windows_release' in satisfied)

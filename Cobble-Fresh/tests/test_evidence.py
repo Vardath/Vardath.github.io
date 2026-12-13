@@ -35,3 +35,41 @@ class Evidence(unittest.TestCase):
             self.assertFalse(verify_receipt(root,b))
             (root/'good.txt').write_bytes(b'a different test')
             self.assertFalse(verify_receipt(root,a))
+
+    def test_windows_acceptance_requires_each_full_scenario_on_the_exact_install(self):
+        import json
+
+        with TemporaryDirectory() as name:
+            root=Path(name)
+            brief='a'*64
+            app='b'*64
+
+            def receipt(scenario, *, kind='full_scenario', app_digest=app,
+                        actor='trusted_local_test_harness', system='windows-native'):
+                path=root/f'{scenario}-{kind}-{app_digest[0]}.json'
+                raw=json.dumps(dict(scenario=scenario,passed=True,scope=kind,
+                                    original_brief_sha256=brief,app_archive_sha256=app_digest)).encode()
+                path.write_bytes(raw)
+                return Receipt(f'windows_scenario_{scenario}',actor,system,True,
+                               path.name,sha256(raw).hexdigest())
+
+            exact=[receipt(letter) for letter in 'ABCDEFGHIJKLMN']
+            sample=receipt('O',kind='scoped_fixture')
+            wrong_app=receipt('O',app_digest='c'*64)
+            aggregate=Receipt('required_windows_scenario_receipts',sample.actor,sample.system,
+                              True,sample.path,sample.expected_sha256)
+
+            def report(items):
+                return gate_report(root,items,original_brief_sha256=brief,app_archive_sha256=app)
+
+            for invalid in (sample,wrong_app,aggregate,exact[0],
+                            receipt('O',actor='model_verdict'),
+                            receipt('O',system='linux')):
+                partial=report([*exact,invalid])
+                self.assertEqual(partial['missing_windows_scenarios'],('O',))
+                self.assertIn(aggregate.key,partial['open_gates']['end_to_end_acceptance']['missing_evidence'])
+            full=report([*exact,receipt('O')])
+            self.assertEqual(full['missing_windows_scenarios'],())
+            self.assertNotIn(aggregate.key,full['open_gates']['end_to_end_acceptance']['missing_evidence'])
+            self.assertFalse(full['windows_release_verified'], 'Scenario proofs do not replace the other gates')
+            self.assertEqual(len(gate_report(root,exact)['missing_windows_scenarios']),15)
