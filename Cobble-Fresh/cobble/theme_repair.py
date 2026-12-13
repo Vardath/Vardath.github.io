@@ -97,12 +97,23 @@ def hash_bytes(data):
     return sha256(data).hexdigest()
 
 
-def prepare(archive,out,version,*,publish=None,select_color=None,verify_candidate=None):
+def prepare(archive,out,version,*,publish=None,select_color=None,verify_candidate=None,
+            expected_baseline=None,before_publish=None):
     archive=Path(archive)
     out=Path(out)
     if not VERSION.fullmatch(version) or out.suffix.casefold()!='.zip' or out.exists() or out.is_symlink():
         raise ValueError('Choose a fresh portable .zip output and a version such as 0.2.0')
-    with ZipFile(archive) as source:
+    if expected_baseline is not None:
+        # Hash and qualify the same bytes, not two separate opens of the
+        # live file. Reopened installed packages have a bounded format.
+        with archive.open('rb') as stream:
+            baseline=stream.read(64*1024*1024+1)
+        if len(baseline)>64*1024*1024 or hash_bytes(baseline)!=expected_baseline:
+            raise ValueError('The original Cobble package changed; a fresh repair request is needed')
+        source_file=io.BytesIO(baseline)
+    else:
+        source_file=archive
+    with ZipFile(source_file) as source:
         names=source.namelist()
         if len(names)>512 or len(set(names))!=len(names) or sum(i.file_size for i in source.infolist())>32*1024*1024:
             raise ValueError('The running Cobble archive is not a known small packaged source')
@@ -157,6 +168,8 @@ def prepare(archive,out,version,*,publish=None,select_color=None,verify_candidat
         if read_bundle(candidate,digest)!=(outer,payload):
             raise ValueError('Prepared archive did not match the reviewed release')
         import os
+        if before_publish is not None:
+            before_publish(digest,summary)
         link=lambda:os.link(candidate,out)
         if publish is None:
             link()

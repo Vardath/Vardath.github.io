@@ -130,6 +130,12 @@ class State:
                     source_name TEXT NOT NULL, source_sha256 TEXT NOT NULL,
                     destination TEXT NOT NULL, totals_column TEXT
                 );
+                CREATE TABLE IF NOT EXISTS self_repair_work (
+                    work_id INTEGER PRIMARY KEY REFERENCES work(id),
+                    destination TEXT NOT NULL, version TEXT NOT NULL,
+                    baseline_sha256 TEXT NOT NULL, qualify INTEGER NOT NULL,
+                    candidate_sha256 TEXT, completion_detail TEXT
+                );
                 CREATE TABLE IF NOT EXISTS document_work (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id), filename TEXT NOT NULL
                 );
@@ -436,7 +442,7 @@ class State:
             return row['request'] if row is not None else None
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None, book_review=None, workbook=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None, book_review=None, workbook=None, self_repair=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -453,6 +459,17 @@ class State:
                 not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]{0,60}\.xlsx',workbook[2],re.I) or
                 workbook[3] is not None and type(workbook[3]) is not str):
             raise ValueError('Invalid scoped workbook inputs')
+        if self_repair is not None:
+            from .release_deploy import VERSION
+            if (type(self_repair) is not tuple or len(self_repair)!=4 or
+                any(type(value) is not str for value in self_repair[:3]) or
+                not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,39}\.zip',self_repair[0],re.I) or
+                not VERSION.fullmatch(self_repair[1]) or not re.fullmatch(r'[0-9a-f]{64}',self_repair[2]) or
+                type(self_repair[3]) is not bool or planned!=1 or
+                any(value is not None for value in (document_name,formula_input,bundle_manifest,
+                    bundle_parent,installer_path,media_input,report_input,commission_index,
+                    commission_link,book_review,workbook))):
+                raise ValueError('Invalid isolated self-repair job')
         if book_review is not None and (
                 type(book_review) is not tuple or len(book_review)!=2 or
                 any(type(value) is not str for value in book_review) or
@@ -580,6 +597,15 @@ class State:
                     (project,workbook[2])).fetchone()
                 if reserved is not None:
                     raise ValueError('An unfinished workbook already reserves that filename')
+            if self_repair is not None:
+                if not db.in_transaction:
+                    db.execute('BEGIN IMMEDIATE')
+                if db.execute(
+                        "SELECT 1 FROM self_repair_work r JOIN work w ON w.id=r.work_id "
+                        "WHERE w.project=? AND r.destination=? COLLATE NOCASE AND w.state IN "
+                        "('queued','running','waiting_verification','interrupted')",
+                        (project,self_repair[0])).fetchone():
+                    raise ValueError('An unfinished Cobble trial already reserves that filename')
             token = db.execute(
                 "INSERT INTO work(project,chat,original,state,detail,planned,saved) "
                 "VALUES (?,?,?,'queued','Waiting to start',?,0)",
@@ -596,6 +622,9 @@ class State:
                     (token,turn,project,chat)).rowcount
                 if registered!=1:
                     raise ValueError('The originating owner request was not found')
+            if self_repair is not None:
+                db.execute('INSERT INTO self_repair_work(work_id,destination,version,baseline_sha256,qualify) '
+                           'VALUES (?,?,?,?,?)',(token,*self_repair))
             if workbook is not None:
                 db.execute('INSERT INTO workbook_work VALUES (?,?,?,?,?)',(token,*workbook))
             if book_review is not None:
@@ -1080,6 +1109,41 @@ class State:
                 return False
             write()
             db.execute('INSERT OR IGNORE INTO work_publications VALUES (?)',(token,))
+            return True
+
+    def self_repair_order(self,project,chat,token):
+        with self.db() as db:
+            return db.execute('SELECT r.*,w.state FROM self_repair_work r JOIN work w ON w.id=r.work_id '
+                              'WHERE w.project=? AND w.chat=? AND w.id=?',(project,chat,token)).fetchone()
+
+    def pin_self_repair_candidate(self,token,lease,digest,detail,*,clock=time.time):
+        if not re.fullmatch(r'[0-9a-f]{64}',digest) or not 1<=len(detail)<=600:
+            raise ValueError('A repair candidate needs bounded verification evidence')
+        with self.db() as db:
+            changed=db.execute(
+                "UPDATE self_repair_work SET candidate_sha256=?,completion_detail=? WHERE work_id=? AND "
+                "EXISTS(SELECT 1 FROM work w JOIN work_leases l ON w.id=l.work_id "
+                "WHERE w.id=? AND w.state='running' AND l.token=? AND l.expires>?)",
+                (digest,detail,token,token,lease,clock())).rowcount
+            return changed==1
+
+    def finish_self_repair(self,token,lease,digest,write,*,clock=time.time):
+        # The already qualified digest is durable before any write. If the
+        # process dies after linking but before SQLite commits, the same job
+        # can reopen only those exact bytes instead of replacing the file.
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            order=db.execute("SELECT r.completion_detail FROM self_repair_work r JOIN work w ON w.id=r.work_id "
+                             "JOIN work_leases l ON w.id=l.work_id WHERE r.work_id=? AND w.state='running' "
+                             "AND w.planned=1 AND l.token=? AND l.expires>? AND r.candidate_sha256=?",
+                             (token,lease,clock(),digest)).fetchone()
+            if order is None:
+                return False
+            write()
+            db.execute("UPDATE work SET state='complete',detail=?,saved=1 WHERE id=?",
+                       (order['completion_detail'],token))
+            db.execute('INSERT OR IGNORE INTO work_publications VALUES (?)',(token,))
+            db.execute('DELETE FROM work_leases WHERE work_id=?',(token,))
             return True
 
     def resolve_interruption(self, project, chat, token, *, proceed):

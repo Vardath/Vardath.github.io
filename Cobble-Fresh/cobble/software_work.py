@@ -205,12 +205,12 @@ class WorkHub:
     def can_continue(self,token):
         if self.parent_for_child(token) is not None:
             return False
-        return any(worker is not None and worker.can_continue(token) for worker in (self.book,self.spreadsheet,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
+        return any(worker is not None and worker.can_continue(token) for worker in (self.self_repair,self.book,self.spreadsheet,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def continue_job(self,token):
         if self.parent_for_child(token) is not None:
             return False
-        return any(worker is not None and worker.continue_job(token) for worker in (self.book,self.spreadsheet,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
+        return any(worker is not None and worker.continue_job(token) for worker in (self.self_repair,self.book,self.spreadsheet,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def close(self):
         for worker in (self.self_repair,self.book,self.spreadsheet,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.source_dispatch):
