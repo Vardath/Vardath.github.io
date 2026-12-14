@@ -74,6 +74,25 @@ def guidance(options):
             'commands or URLs.'+alternate+' If no listed tool can verify the request, answer normally.')
 
 
+def needs_precedence_evidence(role,query,options):
+    """A requested precedence verification must not be passed off as a guess."""
+    return (role=='janus' and 'symbolic' in options
+            and re.search(r'\b(?:precedence|dependency) (?:constraints?|rules?|order)\b',query,re.I) is not None
+            and re.search(r'\b(?:check|verify|validate|test)\b',query,re.I) is not None)
+
+
+PRECEDENCE_GUIDANCE=(
+    '\nFor this requested verification, the first response is the tool selection only. '
+    'Do not write the answer or explain your reasoning until local evidence is returned. '
+    'The symbolic operation checks whether precedence requirements can all hold. '
+    'Its requirements are arrays of [requirement_id, earlier_task, later_task]. '
+    'Format example (do not copy the example data): '+MARKER+
+    '{"operation":"symbolic","input":{"tasks":["pack","send"],"requirements":[["R1","pack","send"]]}}. '
+    'Use the actual task names and constraint IDs in the question.'
+)
+UNCHECKED_PRECEDENCE='I could not verify the precedence constraints with the local solver. No verified plan was produced.'
+
+
 def is_request(reply):
     return isinstance(reply,str) and reply.lstrip().startswith(MARKER)
 

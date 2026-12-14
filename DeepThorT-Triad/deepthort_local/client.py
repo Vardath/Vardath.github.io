@@ -330,7 +330,8 @@ class LocalModelClient:
                     attempt+=1
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
-        from .role_library import FINAL, guidance, is_request, literal_math, offered, run_request
+        from .role_library import (FINAL, PRECEDENCE_GUIDANCE, UNCHECKED_PRECEDENCE, guidance,
+                                   is_request, literal_math, needs_precedence_evidence, offered, run_request)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
         # Offer tools from what the owner actually asked, not prompt boilerplate.
@@ -338,6 +339,7 @@ class LocalModelClient:
         enabled=self.timeout is None and runtime_path().is_file()
         options=offered(library_query) if enabled else ()
         automatic=''
+        must_verify=False
         def report(**info):
             record(self.db.parent,'model_client','role_library_operation',role=role,session_id=session_id[:36],**info)
             private_trace.record(self.db.parent,'role_library_operation',recipient=role,session=session_id,**info)
@@ -353,7 +355,9 @@ class LocalModelClient:
                 options=()
                 enhanced=messages
             elif max_tokens>=128:
-                enhanced=[{'role':'system','content':system+guidance(options)},*messages[1:]]
+                must_verify=needs_precedence_evidence(role,library_query,options)
+                guide=guidance(options)+(PRECEDENCE_GUIDANCE if must_verify else '')
+                enhanced=[{'role':'system','content':system+guide},*messages[1:]]
             else:
                 options=()
                 enhanced=messages
@@ -361,14 +365,25 @@ class LocalModelClient:
             options=()
             enhanced=messages
         first=ask(enhanced)
+        if must_verify and not is_request(first[0]):
+            check_cancel()
+            retry=[*enhanced[:-1],{'role':'user','content':prompt+
+                '\nReturn the single tool-selection line for this verification now. No answer before evidence.'}]
+            first=ask(retry)
+        evidence=''
         if options and is_request(first[0]):
             check_cancel()
             evidence=run_request(first[0],options,report=report)
-            messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=evidence)}]
-            first=ask(messages)
-        if is_request(first[0]):
-            raise ValueError('Model requested another library operation instead of finishing the task')
-        content=first[0]
+            # Don't invite a model to fill missing planner evidence with guesses.
+            if not must_verify or evidence.startswith('symbolic output on the supplied data only: '):
+                messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=evidence)}]
+                first=ask(messages)
+        if must_verify and not evidence.startswith('symbolic output on the supplied data only: '):
+            content=UNCHECKED_PRECEDENCE
+        else:
+            if is_request(first[0]):
+                raise ValueError('Model requested another library operation instead of finishing the task')
+            content=first[0]
         if continue_output:
             from .response_continuation import extend_response
             from .workspace import materialization_budget

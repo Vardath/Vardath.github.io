@@ -105,7 +105,9 @@ def native_inference(build,output,role='receptionist'):
         'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
-    if len(calls)!=2 or not calls[0].lstrip().startswith(MARKER) or len(tools)!=1:
+    budget=(2,) if role=='receptionist' else (2,3)
+    if (len(calls) not in budget or not calls[-2].lstrip().startswith(MARKER) or
+            any(value.lstrip().startswith(MARKER) for value in calls[:-2]) or len(tools)!=1):
         raise ValueError('Native role did not independently choose and consume one local tool')
     mode,inputs,result=tools[0]
     if role=='janus':

@@ -123,6 +123,42 @@ class RoleLibraryTests(unittest.TestCase):
             self.assertTrue(run_request(blocked,('relationships',)).startswith('No result:'))
             invoke.assert_not_called()
 
+    def test_planner_retries_once_for_evidence_and_never_saves_a_guess(self):
+        constraints='Check the precedence constraints: C1 says draft before review.'
+        marker=MARKER+'{"operation":"symbolic","input":{"tasks":["draft","review"],"requirements":[["C1","draft","review"]]}}'
+        output={'status':'consistent','feasible_order':['draft','review']}
+        for use_tool in (True,False):
+            with self.subTest(use_tool=use_tool), tempfile.TemporaryDirectory() as tmp:
+                client=LocalModelClient(Path(tmp)/'s.sqlite')
+                packets=[]
+                def reply(req,timeout):
+                    frame=json.loads(req.data);packets.append(frame)
+                    if len(packets)==1:
+                        self.assertIn('Format example (do not copy',frame['messages'][0]['content'])
+                        text='My unverified guess.'
+                    elif len(packets)==2:
+                        self.assertIn('No answer before evidence.',frame['messages'][-1]['content'])
+                        text=marker if use_tool else 'Another unverified guess.'
+                    else:
+                        self.assertTrue(use_tool)
+                        self.assertIn('"feasible_order":["draft","review"]',frame['messages'][-1]['content'])
+                        text='Draft before review, confirmed by C1.'
+                    return io.BytesIO(json.dumps({'model':'deepthort-triad','triad_role':'janus',
+                        'choices':[{'message':{'content':text}}]}).encode())
+                with patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(__file__)), \
+                     patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=reply)), \
+                     patch('deepthort_local.intelligence_runtime.invoke',return_value=output) as invoke:
+                    answer=client.chat_as('janus','precedence',constraints,360,library_request=constraints)
+                self.assertEqual(len(packets),3 if use_tool else 2)
+                self.assertNotIn('guess',str(client.display_history('precedence')))
+                if use_tool:
+                    invoke.assert_called_once_with('--symbolic',
+                        {'tasks':['draft','review'],'requirements':[['C1','draft','review']]},timeout=8)
+                    self.assertEqual(answer,'Draft before review, confirmed by C1.')
+                else:
+                    invoke.assert_not_called()
+                    self.assertIn('could not verify',answer)
+
     def test_repeat_cannot_trigger_an_unbounded_loop(self):
         generate=Mock(return_value=REQUEST)
         with patch('deepthort_local.intelligence_runtime.invoke',return_value=RESULT) as invoke:
