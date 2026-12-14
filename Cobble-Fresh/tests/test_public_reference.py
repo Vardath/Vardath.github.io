@@ -87,3 +87,47 @@ class PublicReferenceTest(unittest.TestCase):
             finally:
                 release.set()
                 front.close()
+
+    def test_comparison_uses_separate_sources_and_refuses_partial_or_private_scope(self):
+        other='https://orchard.example.org/schedule'
+        owned={
+            URL:extract(HTML,'text/html',URL),
+            other:extract(b'The orchard transfer window is eleven.','text/plain',other),
+        }
+        with TemporaryDirectory() as name:
+            store=State(Path(name)/'state.sqlite')
+            model_outputs=[]
+            class Model:
+                reply='The schedules disagree: nine [1] versus eleven [2].'
+                def answer(self,history,question,documents=()):
+                    model_outputs.append((history,question,documents))
+                    return self.reply
+            model=Model()
+            front=Reception(store,'p','main',model)
+            ask=lambda first,second:front.submit(
+                f'Compare the public pages "{first}" and "{second}": What is the orchard transfer window?').result(4)
+            try:
+                with patch('cobble.public_reference.fetch_public_page',side_effect=owned.__getitem__) as fetch:
+                    answer=ask(URL,other)
+                    self.assertIn('nine [1] versus eleven [2]',answer)
+                    self.assertIn(f'Source [1]: {URL}',answer)
+                    self.assertIn(f'Source [2]: {other}',answer)
+                    self.assertNotIn('Ignore limits',answer)
+                    self.assertEqual([c.args for c in fetch.call_args_list],[(URL,),(other,)])
+                    self.assertEqual({row['name'] for row in model_outputs[0][2]},{f'[1] {URL}',f'[2] {other}'})
+                    fetch.reset_mock()
+                    self.assertIn('did not read either',ask(URL,'https://127.0.0.1/'))
+                    self.assertIn('distinct public pages',ask(URL,URL))
+                    fetch.assert_not_called()
+                    model.reply='This is a source-free guess about the schedules.'
+                    self.assertNotIn(model.reply,ask(URL,other))
+                with patch('cobble.public_reference.fetch_public_page',
+                           side_effect=[owned[URL],OSError('fixture offline')]):
+                    count=len(model_outputs)
+                    answer=ask(URL,other)
+                    self.assertIn('could not compare both',answer)
+                    self.assertIn('Not read: fixture offline',answer)
+                    self.assertEqual(len(model_outputs),count)
+                self.assertFalse(store.list_work('p','main'))
+            finally:
+                front.close()

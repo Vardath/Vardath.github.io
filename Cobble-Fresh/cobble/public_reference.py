@@ -14,6 +14,8 @@ MAX_BYTES=512*1024
 HOST=re.compile(r'(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}\Z')
 REQUEST=re.compile(r'(?is)(?:please )?(?:read|check) (?:the )?public (?:web )?page "([^"\s]{5,1070})"'
                    r'(?:[,:] +| and )(.{2,1200})')
+COMPARE=re.compile(r'(?is)(?:please )?compare (?:the )?public (?:web )?pages '
+                   r'"([^"\s]{5,1070})" and "([^"\s]{5,1070})"(?:[,:] +| and )(.{2,1200})')
 WORDS=re.compile(r'[A-Za-z0-9]{3,}')
 NOISE={'and','the','how','what','which','about','does','with','your','from','tell','says','this','page'}
 
