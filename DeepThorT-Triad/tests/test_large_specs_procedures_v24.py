@@ -1,5 +1,6 @@
 """v24 large text persistence, exact scoped coverage, and real JANUS check evidence."""
 from __future__ import annotations
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -67,7 +68,7 @@ class LargeSpecificationV24(unittest.TestCase):
         self.assertEqual(self.index.status(ident,original)['pending'],0)
         self.index.ensure_review_domain(ident,original)
         self.assertEqual(self.index.status(ident,original)['pending'],1)
-        with sqlite3.connect(self.index.path) as db:
+        with closing(sqlite3.connect(self.index.path)) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM retired_section_proposals').fetchone()[0],1)
         self.index.save_response(ident,original,0,
             '{"files":[{"path":"game/main.gd","description":"Original game"}]}',project=self.project)
@@ -287,12 +288,24 @@ class ImportedSpecificationV24(unittest.TestCase):
         from deepthort_local.large_input import imported_source, resolve_import
         body='Original documented section.\n'*80_000
         self.assertGreater(len(body),2_000_000)
-        self.path.write_text(body,encoding='utf-8')
+        # Publish exactly the expected bytes on Windows as well as Unix.
+        self.path.write_bytes(body.encode('utf-8'))
         item=imported_source(self.path)
         self.assertEqual(item['characters'],len(body))
         self.assertEqual(resolve_import(item),body)
         self.assertEqual(resolve_import(item,'Do not change the main menu'),
            body+'\n\nADDITIONAL USER INSTRUCTIONS (entered after importing):\nDo not change the main menu')
+
+    def test_windows_crlf_is_kept_and_line_ending_only_change_is_detected(self):
+        from deepthort_local.large_input import imported_source, resolve_import
+        source='First instruction.\r\nSecond instruction.\r\n'
+        self.path.write_bytes(source.encode('utf-8'))
+        item=imported_source(self.path)
+        self.assertEqual(item['characters'],len(source))
+        self.assertEqual(resolve_import(item),source)
+        self.path.write_bytes(source.replace('\r\n','\n').encode('utf-8'))
+        with self.assertRaisesRegex(ValueError,'changed'):
+            resolve_import(item)
 
     def test_import_rejects_change_or_non_utf8_instead_of_silent_replacement(self):
         from deepthort_local.large_input import imported_source, resolve_import
