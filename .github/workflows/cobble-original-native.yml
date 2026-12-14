@@ -20,7 +20,6 @@ jobs:
         working-directory: DeepThorT-Triad
         shell: pwsh
     env:
-      DEEPTHORT_UNCAPPED_TEST: '1'
       PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +32,8 @@ jobs:
           python -c "import sys,tkinter; assert sys.platform=='win32'; app=tkinter.Tk(); app.destroy()"
           if ($LASTEXITCODE -ne 0) { throw 'Native Tk is not usable' }
       - name: Test the new native chat on the original controller
+        env:
+          DEEPTHORT_UNCAPPED_TEST: '1'
         run: |
           $env:PYTHONPATH = 'tests'
           python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_workspace_uses_the_original_native_transcript_without_a_team_job
