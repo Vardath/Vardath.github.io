@@ -105,6 +105,117 @@ finally:
     job.close()
 """
 
+verify_native_gui=r'''import json,sys,time,traceback
+from pathlib import Path
+from zipfile import ZipFile
+import tkinter as tk
+archive,game,root,ready,result=sys.argv[1:]
+sys.path.insert(0,archive)
+from cobble import windows_resources
+from cobble.gaming import set_game
+from cobble.state import State
+from cobble.__main__ import main
+
+workspace=Path(root).resolve(strict=True)
+state_path=workspace/'state.sqlite'
+store=State(state_path)
+set_game(workspace,game)
+(workspace/'art-work.csv').write_text('Item,Cost\nInk,9\nPaper,12\n',encoding='utf-8')
+attach=windows_resources.cap_current_windows_process
+holder=[]
+def capture(*args,**kwargs):
+    job=attach(*args,**kwargs)
+    holder.append((job,job.snapshot()))
+    return job
+windows_resources.cap_current_windows_process=capture
+
+def walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from walk(child)
+
+class Probe(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.expires=time.monotonic()+48
+        self.phase=0
+        self.active_caps=None
+        self.after(180,self.check)
+    def check(self):
+        try:
+            assert time.monotonic()<self.expires,('Automatic gaming UI timed out',self.phase,self.title())
+            assert len(holder)==1
+            job,initial=holder[0]
+            cap=job.snapshot()
+            assert initial['cpu_percent']==40
+            if self.phase==0 and self.title().startswith('Cobble • Gaming mode'):
+                assert cap['cpu_percent']==12 and cap['cpu_hard_cap']
+                self.active_caps=cap
+                field=next(w for w in walk(self) if isinstance(w,tk.Entry))
+                field.focus_force()
+                self.update_idletasks()
+                assert field.winfo_ismapped() and self.focus_get()==field
+                field.insert(0,'Create a spreadsheet from "art-work.csv" as "art-work.xlsx" and total the "Cost" column.')
+                field.event_generate('<Return>',when='now')
+                assert field.get()==''
+                self.phase=1
+            elif self.phase==1:
+                row=store.latest_work(str(workspace),'main',1)
+                if row is not None:
+                    assert row['state'] not in ('failed','cancelled','interrupted'),dict(row)
+                if row is not None and row['state']=='complete':
+                    assert cap['cpu_percent']==12 and self.title().startswith('Cobble • Gaming mode')
+                    with ZipFile(workspace/'art-work.xlsx') as workbook:
+                        assert b'SUM(B2:B3)' in workbook.read('xl/worksheets/sheet1.xml')
+                    assert len(store.list_work(str(workspace),'main'))==1
+                    Path(ready).touch()
+                    self.phase=2
+            elif self.phase==2 and self.title()=='Cobble':
+                assert cap['cpu_percent']==40 and cap['cpu_hard_cap']
+                assert initial['job_commit_bytes']==self.active_caps['job_commit_bytes']==cap['job_commit_bytes']
+                assert all(snapshot['job_commit_cap'] for snapshot in (initial,self.active_caps,cap))
+                Path(result).write_text(json.dumps({'native_ui_applied_automatic_gaming_cap':True,
+                    'real_chat_submission_worked_under_automatic_cap':True,
+                    'native_ui_restored_cap_after_real_game_closed':True,
+                    'cap_sequence':[40,12,40],'memory_ceiling_unchanged':True}),encoding='utf-8')
+                self.destroy()
+                return
+            self.after(180,self.check)
+        except Exception:
+            traceback.print_exc()
+            self.destroy()
+
+tk.Tk=Probe
+raise SystemExit(main(['--state',str(state_path),'--workspace',str(workspace)]))
+'''
+
+def check_actual_window(game,root,archive):
+    scope=root/'foreground-window-check'
+    scope.mkdir()
+    ready=scope/'guicheck-ready'
+    route=scope/'graphic-result.json'
+    game_process=subprocess.Popen([game],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    app=subprocess.Popen([sys.executable,'-I','-c',verify_native_gui,archive,game,scope,ready,route],
+                         stdout=subprocess.PIPE,stderr=subprocess.PIPE,encoding='utf-8')
+    try:
+        import time
+        deadline=time.monotonic()+43
+        while not ready.is_file() and app.poll() is None and game_process.poll() is None and time.monotonic()<deadline:
+            time.sleep(.12)
+        passed_under_cap=ready.is_file() and game_process.poll() is None
+        if game_process.poll() is None:
+            game_process.terminate()
+        game_process.wait(timeout=10)
+        output,error=app.communicate(timeout=20)
+        assert passed_under_cap and app.returncode==0 and route.is_file(),(output,error)
+        return json.loads(route.read_text(encoding='utf-8'))
+    finally:
+        for child in (game_process,app):
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=8)
+
+
 with TemporaryDirectory(prefix='cobble-real-game-cap-') as directory:
     root=Path(directory).resolve()
     source=root/'sprint.c'
@@ -135,7 +246,9 @@ with TemporaryDirectory(prefix='cobble-real-game-cap-') as directory:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait(timeout=8)
-proof=dict(json.loads(output),platform=sys.platform,real_owner_hardware_tested=False,
+    gui_proof=check_actual_window(game,root,archive)
+proof=dict(json.loads(output),**{key:value for key,value in gui_proof.items() if key!='cap_sequence'},
+           platform=sys.platform,real_owner_hardware_tested=False,
            app_archive_sha256=sha256(archive.read_bytes()).hexdigest())
 receipt.write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
 print(json.dumps(proof))
