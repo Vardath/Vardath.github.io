@@ -262,13 +262,32 @@ class PythonPackager:
         except (OSError,ValueError,TypeError):
             return None
 
+    def _resume_authored_installer(self,token):
+        try:
+            row=self.store.pending_authored_installer(self.project,self.chat,token)
+            if row is None:
+                return None
+            prepared=self.prepare_brief_installer(row['original'])
+            runtime=suitable_runtime()
+            if prepared is None or runtime is None:
+                return None
+            name,game,records,typed=prepared
+            if typed!=row['plan'] or row['relative_path']!=f'{name}/{name}-Setup.exe':
+                return None
+            return row['state'],(name,runtime,game,records)
+        except (OSError,ValueError,TypeError):
+            return None
+
+    def _resumable_installer(self,token):
+        return self._resume_brief_installer(token) or self._resume_authored_installer(token)
+
     def can_continue(self,token):
-        return not self._linked_scheduled(token) and self._resume_brief_installer(token) is not None
+        return not self._linked_scheduled(token) and self._resumable_installer(token) is not None
 
     def continue_job(self,token):
         if self._linked_scheduled(token):
             return False
-        prepared=self._resume_brief_installer(token)
+        prepared=self._resumable_installer(token)
         if prepared is None:
             return False
         stage,arguments=prepared
@@ -304,12 +323,24 @@ class PythonPackager:
             from .tool_installer import configured_nsis
             if configured_nsis(self.nsis) is None:
                 return 'No job created. Select a trusted local Windows installer compiler in Project Settings.'
+        resumable_plan=None
+        original=original_request or request
         try:
-            token=self.store.register_work(self.project,self.chat,original_request or request,1,
-                                           installer_path=f'{name}/{name}-Setup.exe' if suffix else None)
-        except ValueError as error:
+            # A direct setup can recover from its owner-authored order before
+            # publication. External CSV input isn't part of this source-free path.
+            if suffix:
+                prepared=self.prepare_brief_installer(original)
+                if prepared is not None and prepared[:3]==(name,game,records):
+                    resumable_plan=prepared[3]
+            token=self.store.register_work(self.project,self.chat,original,1,
+                                           installer_path=f'{name}/{name}-Setup.exe' if suffix else None,
+                                           authored_installer_plan=resumable_plan)
+        except (OSError,ValueError) as error:
             return f'No app queued. {error}.'
-        self.pool.submit(self.build,token,name,runtime,game,records,bool(suffix))
+        if resumable_plan is not None:
+            self._schedule_linked(token,name,runtime,game,records)
+        else:
+            self.pool.submit(self.build,token,name,runtime,game,records,bool(suffix))
         if suffix:
             return Submitted(f'Job #{token} will build the Windows app, install it in a clean test folder, and check the installed app.',token)
         if game:

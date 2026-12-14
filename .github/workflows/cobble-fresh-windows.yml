@@ -38,6 +38,7 @@ on:
       - 'Cobble-Verification/prove_named_live_progress.py'
       - 'Cobble-Verification/prove_named_job_chat_status.py'
       - 'Cobble-Verification/prove_structured_records_installer.py'
+      - 'Cobble-Verification/prove_authored_installer_resume.py'
       - 'Cobble-Verification/prove_scenario_f.py'
       - 'Cobble-Verification/prove_qualified_self_upgrade.py'
       - 'Cobble-Verification/prove_real_self_upgrade_model.py'
@@ -269,6 +270,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'A fresh named workspace did not get and reinstall its requested desktop app from chat' }
           & $runtime -I (Join-Path $checks 'prove_structured_records_installer.py') $app $fresh (Join-Path $PWD 'out\installed-structured-records-installer.json')
           if ($LASTEXITCODE -ne 0) { throw 'A structured desktop records request did not produce a verified installer' }
+          & $runtime -I (Join-Path $checks 'prove_authored_installer_resume.py') $app $fresh (Join-Path $PWD 'out\installed-authored-setup-recovery.json')
+          if ($LASTEXITCODE -ne 0) { throw 'A directly requested, interrupted installation build did not resume and reinstall' }
 
           & $runtime -I (Join-Path $checks 'prove_document_formats.py') $app (Join-Path $PWD 'out\installed-documents.json') (Join-Path $data 'models\receptionist')
           if ($LASTEXITCODE -ne 0) { throw 'The installed Windows app did not index and reopen its book formats' }
@@ -369,6 +372,7 @@ jobs:
             Cobble-Fresh/out/installed-installer-authoring.json
             Cobble-Fresh/out/installed-natural-installer.json
             Cobble-Fresh/out/installed-structured-records-installer.json
+            Cobble-Fresh/out/installed-authored-setup-recovery.json
             Cobble-Fresh/out/installed-documents.json
             Cobble-Fresh/out/installed-book-revision-fence.json
             Cobble-Fresh/out/installed-durable-book-review.json

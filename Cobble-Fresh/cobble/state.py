@@ -80,6 +80,9 @@ class State:
                 CREATE TABLE IF NOT EXISTS work_installers (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id),
                     relative_path TEXT NOT NULL, sha256 TEXT, size_bytes INTEGER);
+                CREATE TABLE IF NOT EXISTS authored_installer_plans (
+                    work_id INTEGER PRIMARY KEY REFERENCES work_installers(work_id), plan BLOB NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS native_outputs (
                     work_id INTEGER PRIMARY KEY REFERENCES work(id),
                     relative_path TEXT NOT NULL, sha256 TEXT NOT NULL, format TEXT NOT NULL);
@@ -455,7 +458,7 @@ class State:
             return row['request'] if row is not None else None
 
     def register_work(self, project, chat, original, planned, amendments=(), *, document_name=None,
-                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None, book_review=None, workbook=None, self_repair=None):
+                      formula_input=None, bundle_manifest=None, bundle_parent=None, installer_path=None, media_input=None, report_input=None, commission_index=None, commission_link=None, frozen_bundle_inputs=None, commission_lease=None, commission_installer_plan=None, book_review=None, workbook=None, self_repair=None, authored_installer_plan=None):
         if not original.strip() or planned < 0:
             raise ValueError('Work needs an exact original request and valid plan size')
         if installer_path is not None and (not isinstance(installer_path,str) or
@@ -512,6 +515,12 @@ class State:
                 or commission_link is None or type(commission_installer_plan) is not bytes
                 or not 0<len(commission_installer_plan)<=65536):
             raise ValueError('A linked installer needs its own checked plan and destination')
+        if authored_installer_plan is not None and (
+                installer_path is None or planned!=1 or type(authored_installer_plan) is not bytes or
+                not 0<len(authored_installer_plan)<=65536 or any(v is not None for v in
+                    (bundle_parent,bundle_manifest,commission_link,commission_installer_plan,document_name,
+                     formula_input,media_input,report_input,book_review,workbook,self_repair,commission_index))):
+            raise ValueError('A direct generated installer needs an independent checked build order')
         with self.db() as db:
             if commission_lease is not None and commission_link is None:
                 raise ValueError('A brief worker lease requires a linked milestone')
@@ -670,6 +679,8 @@ class State:
                 db.execute('INSERT INTO media_work(work_id,plan) VALUES(?,?)',(token,media_input))
             if installer_path is not None:
                 db.execute('INSERT INTO work_installers(work_id,relative_path) VALUES(?,?)',(token,installer_path))
+                if authored_installer_plan is not None:
+                    db.execute('INSERT INTO authored_installer_plans VALUES(?,?)',(token,authored_installer_plan))
             if document_name is not None:
                 db.execute('INSERT INTO document_work VALUES (?,?)',(token,document_name))
             if formula_input is not None:
@@ -715,6 +726,16 @@ class State:
                 "JOIN work w ON w.id=p.work_id JOIN work_installers i ON i.work_id=w.id "
                 "WHERE w.id=? AND w.project=? AND w.chat=? AND w.state IN ('queued','interrupted') AND w.saved=0 "
                 "AND i.sha256 IS NULL AND NOT EXISTS(SELECT 1 FROM work_publications x WHERE x.work_id=w.id)",
+                (token,project,chat)).fetchone()
+
+    def pending_authored_installer(self,project,chat,token):
+        with self.db() as db:
+            return db.execute(
+                "SELECT p.plan,i.relative_path,w.original,w.state FROM authored_installer_plans p "
+                "JOIN work_installers i ON i.work_id=p.work_id JOIN work w ON w.id=p.work_id "
+                "WHERE w.id=? AND w.project=? AND w.chat=? AND w.state IN ('queued','interrupted') "
+                "AND w.saved=0 AND i.sha256 IS NULL "
+                "AND NOT EXISTS(SELECT 1 FROM work_publications x WHERE x.work_id=w.id)",
                 (token,project,chat)).fetchone()
 
     def commission_status(self,project,chat,token):
