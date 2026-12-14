@@ -80,12 +80,58 @@ with TemporaryDirectory(prefix='cobble-qualified-trial-rollback-') as name:
     assert 'no recorded work' in invoke('open','--trial-folder',trial,'--status')['response'].lower()
     with closing(sqlite3.connect(state_path)) as db:
         assert db.execute("SELECT body FROM memories ORDER BY id").fetchall()==[('the trial notebook is named Paper Harbor.',)]
+    # A second candidate goes through a real source checkout instead of the
+    # built-in theme recipe. Prepare from the installed app and retain the
+    # reviewed source diff; no checkout code runs before exact approval.
+    checkout=scope/'source checkout'
+    with ZipFile(archive) as published:
+        for member in published.namelist():
+            if member.startswith('cobble/') and member.endswith('.py'):
+                source=checkout/member
+                source.parent.mkdir(parents=True,exist_ok=True)
+                source.write_bytes(published.read(member))
+    source=checkout/'cobble'/'__init__.py'
+    marker=scope/'source-ran.txt'
+    source.write_bytes(source.read_bytes()+(
+        f'\nfrom pathlib import Path as _TrialPath\n_TrialPath({str(marker)!r}).write_text("source trial")\n'
+    ).encode())
+    authored=scope/'source-candidate.zip'
+    source_report=invoke('prepare-source','--source',checkout,'--output',authored,'--version','2.1.2')
+    authored_hash=source_report['archive_sha256']
+    assert source_report['changed']==['cobble/__init__.py'] and source_report['syntax_checked']
+    assert not source_report['candidate_executed'] and not marker.exists()
+    invoke('review',authored,'--sha256',authored_hash)
+    assert not marker.exists()
+    invoke('install',authored,'--sha256',authored_hash,'--approve-sha256','0'*64,
+           '--trial-folder',trial,ok=False)
+    assert not marker.exists() and digest(active_trial(trial)[0].read_bytes())==prior_hash
+    assert invoke('install',authored,'--sha256',authored_hash,'--approve-sha256',authored_hash,
+                  '--trial-folder',trial)['active']=='2.1.2'
+    assert marker.read_text()=='source trial'
+    if sys.platform=='win32':
+        subprocess.run([sys.executable,'-I',archive,'--release-trial','open','--trial-folder',trial,
+                        '--window-check'],check=True,timeout=100)
+    # A candidate that parses but cannot answer from a fresh state must not
+    # replace the running trial even with exact owner approval.
+    live_authored=active_trial(trial)[0]
+    source.write_bytes(source.read_bytes()+b'\nraise RuntimeError("synthetic failing checkout")\n')
+    bad=scope/'not-ready.zip'
+    rejected=invoke('prepare-source','--source',checkout,'--output',bad,'--version','2.1.3')
+    rejected_hash=rejected['archive_sha256']
+    refusal=invoke('install',bad,'--sha256',rejected_hash,'--approve-sha256',rejected_hash,
+                   '--trial-folder',trial,ok=False)
+    assert 'did not start and answer' in refusal and active_trial(trial)[0]==live_authored
+    assert not (trial/'releases'/'2.1.3').exists()
+    assert invoke('rollback','--trial-folder',trial,'--approve-rollback')['active']==prior_version
+    assert digest(active_trial(trial)[0].read_bytes())==prior_hash
     assert digest(archive.read_bytes())==prior_hash
 proof={'platform':sys.platform,'typed_repair_qualified_in_separate_copy':True,
        'wrong_digest_never_activated':True,'explicit_approved_trial_started':True,
        'rollback_required_separate_approval':True,'prior_bytes_launched_after_rollback':True,
        'trial_memory_preserved':True,'real_source_install_unchanged':True,
        'native_candidate_window_qualified':report['native_window_tested'],
-       'real_owner_install_activated':False,'app_archive_sha256':prior_hash}
+       'source_checkout_trial_exact_diff':True,'source_execution_waited_for_approval':True,
+       'source_runtime_failure_never_activated':True,
+       'source_checkout_native_window':sys.platform=='win32','real_owner_install_activated':False,'app_archive_sha256':prior_hash}
 receipt.write_text(json.dumps(proof,indent=2),encoding='utf-8')
 print(json.dumps(proof))

@@ -51,6 +51,10 @@ def cli(argv):
     parser=argparse.ArgumentParser(prog='Cobble --release-trial')
     actions=parser.add_subparsers(dest='action',required=True)
     review=actions.add_parser('review',help='Read a trusted bundle manifest without executing it')
+    prepare=actions.add_parser('prepare-source',help='Package a trusted local checkout without running it')
+    prepare.add_argument('--source',required=True,type=Path)
+    prepare.add_argument('--output',required=True,type=Path)
+    prepare.add_argument('--version',required=True)
     install=actions.add_parser('install',help='Smoke-test and activate the owner-approved bundle in a trial')
     launch=actions.add_parser('open',help='Open the active verified trial, not your regular Cobble install')
     launch.add_argument('--trial-folder',required=True,type=Path)
@@ -68,7 +72,13 @@ def cli(argv):
     previous.add_argument('--approve-rollback',required=True,action='store_true')
     args=parser.parse_args(argv)
     try:
-        if args.action=='review':
+        if args.action=='prepare-source':
+            from .source_trial import prepare_checkout
+            baseline=Path(__file__).parents[1]
+            if not baseline.is_file() or baseline.suffix.lower()!='.pyz':
+                raise ValueError('Launch the installed or packaged Cobble to prepare a source trial')
+            result=prepare_checkout(args.source,baseline,args.output,args.version)
+        elif args.action=='review':
             manifest,_=read_bundle(args.bundle,args.sha256)
             result={'version':manifest['version'],'archive_sha256':args.sha256,
                     'launcher_sha256':manifest['members'][manifest['launcher']],
@@ -90,7 +100,7 @@ def cli(argv):
             return subprocess.run(command,cwd=state.parent,timeout=60 if args.status else None).returncode
         else:
             result=rollback(trial_root(args.trial_folder),staged_status)
-    except (ValueError,OSError,BadZipFile,subprocess.SubprocessError) as error:
+    except (ValueError,OSError,SyntaxError,BadZipFile,subprocess.SubprocessError) as error:
         parser.exit(1,f'Cobble did not switch the trial: {error}\n')
     print(json.dumps(result))
     return 0

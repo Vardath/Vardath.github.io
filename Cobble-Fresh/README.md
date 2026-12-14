@@ -132,7 +132,17 @@ a live-account authorization or Google verification.
 
 The packaged command can inspect a local portable release without executing it, then stage and smoke-test an explicitly approved version in a separate directory. It does not update a regular Cobble installation or its settings. A matching SHA-256 checks identity, not publisher trust; use only a bundle from a publisher you trust and obtain the digest independently. A trial uses fresh state, not a security sandbox. It must not be used for untrusted Python code.
 
-From a packaged Windows installation (PowerShell), set `$digest` to the publisher's exact SHA-256 and review before approving:
+To prepare a trial from a trusted local checkout, run the following from a
+packaged Windows installation. This checks syntax and records which runtime
+files changed, without running the candidate or touching the active install.
+
+```powershell
+.\python\python.exe -I .\Cobble.pyz --release-trial prepare-source --source C:\TrustedCheckout\Cobble-Fresh --output C:\Releases\Cobble-portable.zip --version 2.1.2
+```
+
+Use the emitted archive hash for that local build, or obtain the exact
+publisher SHA-256 independently for a downloaded bundle. Set `$digest`
+to that value in PowerShell and review before approving:
 
 ```powershell
 .\python\python.exe -I .\Cobble.pyz --release-trial review C:\Releases\Cobble-portable.zip --sha256 $digest
