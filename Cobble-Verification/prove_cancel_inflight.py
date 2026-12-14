@@ -66,7 +66,7 @@ with TemporaryDirectory(prefix='cobble-cancel-publishing-') as temp:
         assert 'No active or interrupted job #1' in ask(other,'Cancel job #1.')
         with closing(sqlite3.connect(state)) as db:
             assert db.execute('SELECT state FROM work WHERE id=1').fetchone()==('running',)
-        assert 'Cancelled job #1' in ask(project,'Stop work and cancel prior jobs.')
+        assert 'Cancelled job #1' in ask(project,'Stop the current job.')
         assert 'cancelled' in ask(project,'How is job #1 going?').lower()
         assert not (project/'beta-report.html').exists()
         ask(other,'Build a local web report from extra.csv.')
@@ -87,6 +87,7 @@ with TemporaryDirectory(prefix='cobble-cancel-publishing-') as temp:
     assert leases==0,leases
     report={'platform':sys.platform,'active_parent_and_child_stopped':True,'revoked_publication_blocked':True,
             'existing_verified_file_unchanged':True,'separate_project_unaffected':True,
+            'ordinary_stop_selected_sole_active_project':True,
             'stop_stayed_out_of_work_queue':True,'app_archive_sha256':sha256(archive.read_bytes()).hexdigest()}
     print(json.dumps(report))
     receipt.write_text(json.dumps(report,indent=2),encoding='utf-8')

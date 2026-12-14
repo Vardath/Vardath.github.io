@@ -353,7 +353,10 @@ class Reception:
             return result
         continuity=re.fullmatch(r'(?i)(?:please )?(continue|cancel|stop) (?:interrupted )?job #?([0-9]{1,15})[.!]?',question.strip())
         stop_scope=re.fullmatch(r'(?i)(?:please )?(stop (?:the )?work|(?:stop work and )?cancel (?:all|prior|previous) jobs)[.!]?',question.strip())
-        if continuity or stop_scope:
+        current_stop=re.fullmatch(
+            r'(?i)(?:please )?(?:stop|(?:stop|cancel) (?:the |this )?(?:current )?(?:job|task))[.!]?',
+            question.strip())
+        if continuity or stop_scope or current_stop:
             action,ident=(continuity[1].lower(),int(continuity[2])) if continuity else ('cancel',None)
             self.store.detect_expired(self.project,self.chat)
             if action=='continue':
@@ -370,7 +373,24 @@ class Reception:
                           f'Job #{ident} cannot be continued in this conversation. No new job was created.')
             else:
                 all_jobs=bool(stop_scope and 'cancel' in stop_scope[1].lower())
-                cancelled=self.store.cancel_work(self.project,self.chat,ident,all_jobs=all_jobs)
+                if current_stop:
+                    total,active=self.store.active_top_level_work(self.project,self.chat,limit=5)
+                    running=tuple(row for row in active if row['state']=='running')
+                    if len(running)==1:
+                        ident=running[0]['id']
+                    elif total==1:
+                        ident=active[0]['id']
+                    elif total>1:
+                        labels=', '.join(f"#{row['id']} ({row['state']})" for row in active)
+                        extra=f' and {total-len(active)} more' if total>len(active) else ''
+                        text=f'More than one job could be current: {labels}{extra}. Say “Stop job #” with the job number. Nothing was stopped.'
+                        self.store.finish_chat(token,text)
+                        result=Future()
+                        result.set_result(text)
+                        return result
+                # Never cancel a newly appearing or different job if no target was visible.
+                cancelled=(() if current_stop and ident is None else
+                           self.store.cancel_work(self.project,self.chat,ident,all_jobs=all_jobs))
                 if cancelled:
                     labels=', '.join(f'#{job}' for job in cancelled)
                     text=(('Cancelled job ' if len(cancelled)==1 else 'Cancelled jobs ')+labels+
