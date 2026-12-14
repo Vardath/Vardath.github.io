@@ -20,6 +20,7 @@ IDENTITY='cobble/build-info.json'
 START=b'from cobble.__main__ import main\nraise SystemExit(main())\n'
 MAX_SOURCES=512
 MAX_SOURCE_BYTES=32*1024*1024
+WINDOWS=os.name=='nt'
 
 
 def canonical(value):
@@ -52,12 +53,16 @@ def read_source(path,limit):
         def opened():
             return regular_snapshot(os.fstat(stream.fileno()),path.name)
         initial=opened()
-        if initial!=before:
+        # Windows returned different creation/change times for the same
+        # installed archive through lstat and fstat. Compare that field
+        # longitudinally within each view, not between the two APIs.
+        width=4 if WINDOWS else len(before)
+        if initial[:width]!=before[:width]:
             fields=('volume','file identity','size','modification time','creation/change time')
-            differences=', '.join(field for field,a,b in zip(fields,before,initial) if a!=b)
+            differences=', '.join(field for field,a,b in zip(fields,before[:width],initial[:width]) if a!=b)
             raise ValueError(f'Source changed before reading {path.name} ({differences}); prepare again')
         data=stream.read(limit+1)
-        if len(data)!=before[2] or opened()!=before or ordinary(path)!=before:
+        if len(data)!=before[2] or opened()!=initial or ordinary(path)!=before:
             raise ValueError('Source changed during reading; prepare again')
     return data,before
 

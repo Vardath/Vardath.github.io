@@ -27,6 +27,37 @@ class SourceTrialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             regular_snapshot(SimpleNamespace(st_mode=0o100666,st_file_attributes=0x400,**metadata),'linked.py')
 
+    def test_windows_compares_creation_time_within_each_view_and_keeps_identity_strict(self):
+        from unittest.mock import patch
+        from cobble import source_trial
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'runtime.pyz'
+            path.write_bytes(b'OK')
+            by_name=source_trial.ordinary(path)
+            # Reproduce the Windows CI lstat/fstat disagreement.
+            with patch.object(source_trial,'WINDOWS',True):
+                changed_ctime=(*by_name[:4],by_name[4]+100)
+                for field in range(4):
+                    with self.subTest(identity_field=field):
+                        different=list(changed_ctime)
+                        different[field]+=1
+                        with patch.object(source_trial,'regular_snapshot',side_effect=[by_name,tuple(different)]):
+                            with self.assertRaisesRegex(ValueError,'changed before reading'):
+                                source_trial.read_source(path,2)
+                for handle_after,path_after in [(changed_ctime,by_name),(by_name,by_name),(changed_ctime,changed_ctime)]:
+                    with self.subTest(handle_after=handle_after,path_after=path_after):
+                        with patch.object(source_trial,'regular_snapshot',
+                                          side_effect=[by_name,changed_ctime,handle_after,path_after]):
+                            if handle_after==changed_ctime and path_after==by_name:
+                                self.assertEqual(source_trial.read_source(path,2),(b'OK',by_name))
+                            else:
+                                with self.assertRaisesRegex(ValueError,'changed during reading'):
+                                    source_trial.read_source(path,2)
+            with patch.object(source_trial,'WINDOWS',False), patch.object(
+                    source_trial,'regular_snapshot',side_effect=[by_name,changed_ctime]):
+                with self.assertRaisesRegex(ValueError,'creation/change time'):
+                    source_trial.read_source(path,2)
+
     def test_two_authored_source_candidates_can_be_prepared_reviewed_and_rolled_back(self):
         with TemporaryDirectory() as folder:
             root=Path(folder).resolve()
