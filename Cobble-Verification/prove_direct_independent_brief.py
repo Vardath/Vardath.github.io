@@ -131,12 +131,46 @@ interrupted_brief(change_last=False)
 interrupted_brief(change_last=True)
 interrupted_brief(before_scheduling=True)
 
+
+# File-based intake is the same supported canonical build, with a distinct
+# owner turn and an exact CRLF/BOM source snapshot. No manual JSON or paste.
+with TemporaryDirectory(prefix='cobble-file-brief-') as directory:
+    root=Path(directory)
+    state=root/'state.sqlite'
+    for number,name in enumerate(jobs,17):
+        (root/(name+'.csv')).write_text(f'item,total\n{name},{number}\n',encoding='utf-8')
+    source=(strip:=brief.replace('\n','\r\n')+'\r\n').encode('utf-8')
+    source=b'\xef\xbb\xbf'+source
+    filename=root/'Project requirements.md'
+    filename.write_bytes(source)
+    args=[sys.executable,'-I',str(archive),'--state',str(state),'--workspace',str(root)]
+    query='Read "Project requirements.md" and build it.'
+    denied=subprocess.run(args+['--ask','Read "../outside.md" and build it.'],
+                          capture_output=True,encoding='utf-8',timeout=30,check=True)
+    assert 'No delivery was started' in json.loads(denied.stdout)['response']
+    response=subprocess.run(args+['--ask',query],capture_output=True,encoding='utf-8',timeout=45,check=True)
+    assert 'retained the exact build brief from "Project requirements.md"' in json.loads(response.stdout)['response']
+    with closing(sqlite3.connect(state)) as db:
+        item=db.execute('SELECT w.original,c.brief_index,ch.request FROM work w '
+            'JOIN commission_work c ON c.work_id=w.id JOIN work_originating_turn t ON t.work_id=w.id '
+            'JOIN chats ch ON ch.id=t.chat_turn').fetchone()
+        assert item[0].encode()==source and item[2]==query
+        assert json.loads(item[1])['brief_sha256']==sha256(source).hexdigest()
+        assert db.execute('SELECT section FROM commission_milestones ORDER BY section').fetchall()==[(1,),(2,),(3,)]
+    for number,name in enumerate(jobs,17):
+        with ZipFile(root/(name+'.zip')) as package:
+            data=package.read(next(x for x in package.namelist() if x.endswith('-report.html')))
+            assert f'<td>{number}</td>'.encode() in data
+    assert filename.read_bytes()==source
+
 proof=dict(platform=sys.platform, rejected_entire_request_before_any_write_when_last_input_missing=True,
            links_preserve_exact_original_section_digests=True, three_verified_archives_reopened=True,
            started_from_initial_request_without_manual_section_numbers=True,
            resumed_original_dispatch_without_rebuilding_verified_output=True,
            queued_child_restarted_without_a_second_attempt=True,
            rejected_cross_chat_resume=True, changed_waiting_input_not_silently_replanned=True,
+           named_project_file_dispatched_three_checked_outputs=True,
+           exact_bom_crlf_brief_separate_from_owner_turn=True, refused_outside_project_path=True,
            whole_app_release_verified=False,
            app_archive_sha256=sha256(archive.read_bytes()).hexdigest())
 receipt.write_text(json.dumps(proof,indent=2),encoding='utf-8')

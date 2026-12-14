@@ -2,7 +2,10 @@
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
+import os
+from pathlib import Path
 import re
+import stat
 
 from .work_receipt import Submitted
 
@@ -21,6 +24,11 @@ SELECTED=re.compile(
 READY=re.compile(r'(?i)(?:please )?(?:build|run) (?:the )?(?:supported|ready) (?:local )?deliverables '
                  r'(?:in|from|of) (?:saved )?brief job #?([1-9][0-9]{0,14})[.!]?')
 MAX_BYTES=2*1024*1024
+FILE_BUILD=re.compile(
+    r'(?i)(?:please )?(?:build (?:the )?(?:(?:windows (?:desktop )?)?(?:app(?:lication)?|project) '
+    r'(?:described|specified) in (?:the )?(?:local )?(?:brief )?|(?:local )?brief )(?P<build>[^\r\n]+?)'
+    r'|read (?:the )?(?:local )?(?:brief )?(?P<read>[^\r\n]+?) and build it)[.!]?')
+FILE_NAME=re.compile(r'(?i)[A-Za-z0-9][A-Za-z0-9_. -]{0,124}\.(?:md|txt)')
 RUN_MARKED='Run the marked independent deliverables now.'
 MARKED=re.compile(r'Deliverable: *(.+)')
 
@@ -58,10 +66,51 @@ def ready_instruction(heading,text):
     return directive,directive==prose and len(content)==1
 
 
+def brief_lead(original):
+    return original.removeprefix('\ufeff').lstrip().partition('\n')[0].strip()
+
+
+def local_brief(root,reference):
+    """Return the exact UTF-8 snapshot of one explicitly named project file."""
+    reference=reference.strip()
+    if len(reference)>=2 and reference[0] in ('"',"'","`") and reference[-1]==reference[0]:
+        reference=reference[1:-1]
+    if not FILE_NAME.fullmatch(reference):
+        raise ValueError('Name one UTF-8 .md or .txt file directly inside this project')
+    from .go_build import RESERVED
+    if reference.partition('.')[0].rstrip(' ').casefold() in RESERVED:
+        raise ValueError('A reserved device name is not a local build brief')
+    directory=Path(root)
+    path=directory/reference
+    if directory.resolve(strict=True)!=directory:
+        raise ValueError('The project folder changed before the brief could be read')
+
+    def checked_entry(entry):
+        if (not stat.S_ISREG(entry.st_mode) or
+                getattr(entry,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0x400)):
+            raise ValueError('The brief must be an ordinary file, not a link')
+        if not 0<entry.st_size<=MAX_BYTES:
+            raise ValueError('The brief must be nonempty and no larger than 2 MiB')
+        return (entry.st_dev,entry.st_ino,entry.st_size,entry.st_mtime_ns,entry.st_ctime_ns)
+
+    before=checked_entry(path.lstat())
+    descriptor=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)
+                       |getattr(os,'O_BINARY',0))
+    with os.fdopen(descriptor,'rb') as stream:
+        if checked_entry(os.fstat(stream.fileno()))!=before:
+            raise ValueError('The brief changed before it could be read; submit it again')
+        data=stream.read(MAX_BYTES+1)
+        if checked_entry(os.fstat(stream.fileno()))!=before or len(data)!=before[2]:
+            raise ValueError('The brief changed while it was being read; submit it again')
+    if checked_entry(path.lstat())!=before or directory.resolve(strict=True)!=directory:
+        raise ValueError('The project or brief changed during the read; submit it again')
+    return reference,data.decode('utf-8','strict')
+
+
 def named_deliverables(original,index):
     # Running prose or quoted examples from a pasted specification is not an
     # implicit command. The owner's first line explicitly enables this format.
-    if not original.lstrip().splitlines()[0].endswith(' '+RUN_MARKED):
+    if not brief_lead(original).endswith(' '+RUN_MARKED):
         return []
     source=original.encode('utf-8')
     selected=[]
@@ -92,7 +141,7 @@ def direct_deliverables(original,index):
     authorization. Reject unsupported sections and preflight all outputs before
     any starts. Legacy marked sections are handled by their separate opt-in.
     """
-    prefix=original.lstrip().partition('\n')[0].strip()
+    prefix=brief_lead(original)
     if not DIRECT_EXECUTION_LEAD.fullmatch(prefix):
         return []
     if any(item['kind']!='section' for item in index):
@@ -124,7 +173,7 @@ RECORD_ACTIONS=('save records locally','let me search saved records','let me edi
 
 def structured_records_brief(original,metadata):
     """Account for the entire short records spec before using the checked builder."""
-    lead=original.lstrip().partition('\n')[0].strip()
+    lead=brief_lead(original)
     match=RECORDS_LEAD.fullmatch(lead)
     if match is None:
         return None
@@ -177,6 +226,8 @@ def index_brief(text):
     fence=None
     for line_number,rawline in enumerate(lines,1):
         line=rawline.decode('utf-8').rstrip('\r\n')
+        if line_number==1:
+            line=line.removeprefix('\ufeff')
         delimiter=FENCE.fullmatch(line)
         if delimiter:
             marker,tail=delimiter.groups()
@@ -224,10 +275,11 @@ def candidate(request):
 
 
 class CommissionWorker:
-    def __init__(self,store,project,chat,bundles=None,app_builder=None):
+    def __init__(self,store,project,chat,bundles=None,app_builder=None,*,workspace=None):
         self.store,self.project,self.chat=store,project,chat
         self.bundles=bundles
         self.app_builder=app_builder
+        self.workspace=Path(workspace).resolve(strict=True) if workspace is not None else None
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-brief')
 
     def enqueue(self,request):
@@ -243,16 +295,32 @@ class CommissionWorker:
         natural=NATURAL.fullmatch(request.strip())
         if natural is not None:
             return self._enqueue_milestone(request,natural,natural=True)
+        from_file=FILE_BUILD.fullmatch(request.strip())
         try:
-            result=candidate(request)
-        except ValueError as error:
-            return f'I could not read that build brief: {error}. No delivery was started.'
+            if from_file is None:
+                result=candidate(request)
+                original=request
+            else:
+                if self.workspace is None:
+                    raise ValueError('Choose a project workspace before using a local brief')
+                reference=from_file['build'] or from_file['read']
+                name,original=local_brief(self.workspace,reference)
+                if EDIT_ONLY.search(brief_lead(original)):
+                    raise ValueError('That document describes editing rather than building')
+                result=index_brief(original)
+                if result is None:
+                    raise ValueError('That brief does not have at least three labelled requirement sections')
+        except (OSError,ValueError) as error:
+            detail=(str(error) if not isinstance(error,OSError) else
+                    'The named brief could not be opened inside this project')
+            return f'I could not read that build brief: {detail}. No delivery was started.'
         if result is None:
             return None
-        ident=self.store.register_work(self.project,self.chat,request,0,
+        ident=self.store.register_work(self.project,self.chat,original,0,
                                        commission_index=json.dumps(result,ensure_ascii=False).encode())
         self.pool.submit(self._review,ident)
-        return Submitted(f'Job #{ident} retained the exact build brief for a scope check. No executable has been built.',ident)
+        origin=f' from "{name}"' if from_file is not None else ''
+        return Submitted(f'Job #{ident} retained the exact build brief{origin} for a scope check. No executable has been built.',ident)
 
     def _run_selected(self,request,selected):
         numbers=tuple(map(int,re.findall(r'[0-9]+',selected[1])))

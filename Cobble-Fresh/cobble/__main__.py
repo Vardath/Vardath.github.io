@@ -854,7 +854,7 @@ def main(argv=None):
             book=BookReview(store,project,chat,documents,technical,technical_admission) if documents is not None else None
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
                          book=book,spreadsheet=workbook,
-                         commission=CommissionWorker(store,project,chat,project_builder,python_package),
+                         commission=CommissionWorker(store,project,chat,project_builder,python_package,workspace=folder),
                          self_repair=SelfRepairWorker(store,project,chat,folder,technical,technical_admission))
         from .account_registry import Accounts
         accounts=Accounts(store,project)

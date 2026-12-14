@@ -126,6 +126,76 @@ class CommissionTest(unittest.TestCase):
                 state.register_work('owner','main','duplicate journal',1,bundle_manifest=body,commission_link=link,
                                     commission_lease=lease,frozen_bundle_inputs=frozen)
 
+    def test_named_file_brief_is_exact_snapshot_and_does_not_inherit_later_edits(self):
+        from unittest.mock import patch
+        from zipfile import ZipFile
+        from cobble.project_bundle import ProjectBundle
+        from cobble.web_report import WebReportWorker
+        with TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            (root/'one.csv').write_bytes(b'item,total\nink,17\n')
+            (root/'two.csv').write_bytes(b'item,total\npaper,23\n')
+            (root/'three.csv').write_bytes(b'item,total\npens,31\n')
+            brief=('\ufeffBuild the following independent local deliverables for Windows.\r\n\r\n'+
+                   '\r\n\r\n'.join(
+                       f'## {name} — é\r\n\r\nBuild a local web report from {name}.csv and package as {name}.zip.'
+                       for name in ('one','two','three'))+'\r\n')
+            filename=root/'8 space.md'
+            first=brief.encode('utf-8')
+            filename.write_bytes(first)
+            state=State(root/'state.sqlite')
+            web=WebReportWorker(state,'project','main',root)
+            bundles=ProjectBundle(state,'project','main',root,report=web)
+            worker=CommissionWorker(state,'project','main',bundles,workspace=root)
+            owner=Reception(state,'project','main',None,work=WorkHub(commission=worker,projects=bundles,web=web))
+            try:
+                request='Read "8 space.md" and build it.'
+                with patch.object(worker.pool,'submit') as queued:
+                    reply=owner.submit(request).result(timeout=5)
+                    self.assertIn('retained the exact build brief from "8 space.md"',reply)
+                    queued.assert_called_once()
+                order=state.commission_order('project','main',1)
+                self.assertEqual(order['original'].encode(),first)
+                scope=json.loads(order['brief_index'])
+                self.assertEqual(scope['brief_sha256'],sha256(first).hexdigest())
+                self.assertEqual(state.history('project','main')[0]['request'],request)
+                self.assertEqual(state.work_owner_instruction('project','main',1),request)
+                filename.write_bytes(first.replace(b'three.zip',b'edited.zip'))
+                worker._review(1)
+                bundles.pool.shutdown(wait=True)
+                self.assertFalse((root/'edited.zip').exists())
+                for name,total in (('one',17),('two',23),('three',31)):
+                    with ZipFile(root/(name+'.zip')) as result:
+                        report=next(p for p in result.namelist() if p.endswith('-report.html'))
+                        self.assertIn(f'<td>{total}</td>'.encode(),result.read(report))
+                self.assertEqual(filename.read_bytes(),first.replace(b'three.zip',b'edited.zip'))
+            finally:
+                owner.close()
+
+    def test_file_brief_rejects_other_paths_and_invalid_files_without_work(self):
+        with TemporaryDirectory() as parent:
+            root=Path(parent).resolve()/'root'
+            root.mkdir()
+            outside=root.parent/'outside.md'
+            outside.write_text(BRIEF,encoding='utf-8')
+            (root/'bad.txt').write_bytes(b'\xff\xfeinvalid')
+            (root/'big.md').write_bytes(b'x'*(2*1024*1024+1))
+            invalid=['../outside.md',str(outside),'absent.md','bad.txt','big.md','con.md']
+            try:
+                (root/'alias.md').symlink_to(outside)
+                invalid.append('alias.md')
+            except (OSError,NotImplementedError):
+                pass
+            state=State(root/'state.sqlite')
+            worker=CommissionWorker(state,'project','main',workspace=root)
+            try:
+                for filename in invalid:
+                    reply=worker.enqueue(f'Build the app described in "{filename}".')
+                    self.assertIn('No delivery was started',reply,(filename,reply))
+                self.assertEqual(state.list_work('project','main'),())
+            finally:
+                worker.close()
+
     def test_receptionist_retains_scope_and_reports_real_limit(self):
         with TemporaryDirectory() as folder:
             root=Path(folder)
