@@ -46,6 +46,7 @@ def native_inference(build,output):
     if not installed(ROOT) or not smoke_verified('receptionist',ROOT):
         raise RuntimeError('Original libraries and pinned native receptionist were not provisioned')
     calls=[]
+    packets=[]
     tools=[]
     engine=Engine('receptionist')
     def trace(mode,data,**kwargs):
@@ -56,6 +57,7 @@ def native_inference(build,output):
         body=json.loads(request.data)
         if body['triad_role']!='receptionist' or body['model']!=MODEL_ID:
             raise ValueError('Wrong original role or model')
+        packets.append(body['messages'])
         answer=engine.generate(body['messages'],body['max_tokens'])
         calls.append(answer)
         return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'receptionist',
@@ -68,6 +70,14 @@ def native_inference(build,output):
              patch('deepthort_local.intelligence_runtime.invoke',side_effect=trace):
             answer=client.chat_as('receptionist','plain-owner-equations',QUESTION,
                                   max_tokens=280,library_request=QUESTION)
+    # Only this disposable, hard-coded synthetic question is ever used here.
+    # Print the final reply (not private reasoning) and classify whether the
+    # host offered a tool, the model requested one, and dispatch succeeded.
+    print('Synthetic model tool trace:',json.dumps({
+        'offered':any('Available evidence tools' in item['content'] for packet in packets for item in packet),
+        'replies':[value[:600] for value in calls],
+        'completed_operations':[mode for mode,_,_ in tools],
+    }),flush=True)
     if len(calls)!=2 or not calls[0].lstrip().startswith(MARKER) or len(tools)!=1:
         raise ValueError('Native front model did not independently choose and consume one local tool')
     mode,inputs,result=tools[0]

@@ -60,10 +60,15 @@ def offered(prompt):
 def guidance(options):
     if not options:return ''
     listed='; '.join(name+' ('+OPERATIONS[name][0]+')' for name in options)
-    return ('\nUse these local tools yourself when they help verify the requested result. '
+    return ('\nBefore answering, choose whether a listed read-only evidence tool can verify '
+            'the actual user question. Use a matching tool when the user provided the inputs and '
+            'asked for an exact or checked result; these tools are not project jobs. '
             'Do not ask the user to name or operate them. Available evidence tools (exact input keys): '+listed+
-            '. If needed, reply only with '+MARKER+'{"operation":"name","input":{...}}. '
-            'Use supplied literal data, not commands or URLs. Otherwise answer in the original format.')
+            '. To use one, your entire first reply must be one line starting with '+MARKER+
+            'followed by a JSON object with two keys: operation (one listed name) and input '
+            '(an object with that tool’s exact input keys). No code fences, preamble, or answer yet. '
+            'Copy literal values from the user question, never invent inputs, and never include '
+            'commands or URLs. If no listed tool can verify the request, answer normally.')
 
 
 def is_request(reply):

@@ -6,13 +6,24 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
 from deepthort_local.client import LocalModelClient
-from deepthort_local.role_library import MARKER,creative_turn,literal_math,offered,run_request,OPERATIONS,HOST_BOUND_OPERATIONS
+from deepthort_local.role_library import MARKER,creative_turn,literal_math,offered,guidance,run_request,OPERATIONS,HOST_BOUND_OPERATIONS
 from deepthort_local.intelligence_runtime import MODES
 
 REQUEST=MARKER+'{"operation":"mathematical","input":{"coefficients":[[2,1],[1,-1]],"constants":[7,2]}}'
 RESULT={'status':'unique','values':['3','1'],'verified_by_substitution':True}
 
 class RoleLibraryTests(unittest.TestCase):
+    def test_read_only_evidence_does_not_have_to_bypass_receptionist_role(self):
+        from deepthort_local.agent_doctrine import role_instruction
+        policy=role_instruction('receptionist')
+        self.assertIn('Use offered read-only evidence tools directly',policy)
+        self.assertIn('Do not launch project jobs',policy)
+        packet=guidance(offered('These equations describe a bill. What are x and y as exact fractions?'))
+        self.assertIn('mathematical (coefficients constants)',packet)
+        self.assertIn(MARKER,packet)
+        self.assertIn('No code fences',packet)
+        self.assertIn('If no listed tool can verify the request, answer normally',packet)
+
     def test_coverage_of_dispatch_inventory(self):
         modes={'--'+x for x in OPERATIONS}
         self.assertEqual(modes|set(HOST_BOUND_OPERATIONS),MODES)
