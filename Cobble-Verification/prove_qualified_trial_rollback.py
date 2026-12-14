@@ -38,8 +38,9 @@ with TemporaryDirectory(prefix='cobble-qualified-trial-rollback-') as name:
     assert not trial.exists()  # Preparation did not activate or create any install.
     def invoke(*args,ok=True):
         result=subprocess.run([sys.executable,'-I',archive,'--release-trial',*args],capture_output=True,
-                              encoding='utf-8',check=ok,timeout=100)
+                              encoding='utf-8',check=False,timeout=100)
         if ok:
+            assert result.returncode==0, (str(args[0]),result.stderr,result.stdout)
             return json.loads(result.stdout)
         assert result.returncode!=0,(result.stdout,result.stderr)
         return result.stderr

@@ -27,27 +27,37 @@ def canonical(value):
 
 
 def snapshot(info):
-    return (info.st_dev,info.st_ino,info.st_mode,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+    # Windows synthesizes the file permission bits differently for paths
+    # and handles. Type and reparse status are checked separately.
+    return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+
+
+def regular_snapshot(info,label,*,directory=False):
+    is_type=stat.S_ISDIR if directory else stat.S_ISREG
+    if not is_type(info.st_mode) or getattr(info,'st_file_attributes',0)&0x400:
+        raise ValueError(f'Not an ordinary {"directory" if directory else "file"}: {label}')
+    return snapshot(info)
 
 
 def ordinary(path,*,directory=False):
-    info=path.lstat()
-    is_type=stat.S_ISDIR if directory else stat.S_ISREG
-    if not is_type(info.st_mode) or getattr(info,'st_file_attributes',0)&0x400:
-        raise ValueError(f'Not an ordinary {"directory" if directory else "file"}: {path.name}')
-    return snapshot(info)
+    return regular_snapshot(path.lstat(),path.name,directory=directory)
 
 
 def read_source(path,limit):
     before=ordinary(path)
-    if before[3]>limit:
+    if before[2]>limit:
         raise ValueError('The source snapshot exceeds its size limit')
     fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)|getattr(os,'O_BINARY',0))
     with os.fdopen(fd,'rb') as stream:
-        if snapshot(os.fstat(stream.fileno()))!=before:
-            raise ValueError('Source changed before reading; prepare again')
+        def opened():
+            return regular_snapshot(os.fstat(stream.fileno()),path.name)
+        initial=opened()
+        if initial!=before:
+            fields=('volume','file identity','size','modification time','creation/change time')
+            differences=', '.join(field for field,a,b in zip(fields,before,initial) if a!=b)
+            raise ValueError(f'Source changed before reading {path.name} ({differences}); prepare again')
         data=stream.read(limit+1)
-        if len(data)!=before[3] or snapshot(os.fstat(stream.fileno()))!=before or ordinary(path)!=before:
+        if len(data)!=before[2] or opened()!=before or ordinary(path)!=before:
             raise ValueError('Source changed during reading; prepare again')
     return data,before
 

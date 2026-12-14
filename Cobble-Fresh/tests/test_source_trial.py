@@ -16,6 +16,17 @@ SOURCE=Path(__file__).resolve().parents[1]
 
 
 class SourceTrialTests(unittest.TestCase):
+    def test_descriptor_permissions_are_not_confused_with_file_identity(self):
+        from types import SimpleNamespace
+        from cobble.source_trial import regular_snapshot
+        metadata=dict(st_dev=42,st_ino=99,st_size=100,st_mtime_ns=50,st_ctime_ns=25)
+        by_name=regular_snapshot(SimpleNamespace(st_mode=0o100444,**metadata),'owner.py')
+        self.assertEqual(by_name,regular_snapshot(SimpleNamespace(st_mode=0o100666,**metadata),'owner.py'))
+        self.assertNotEqual(by_name,regular_snapshot(SimpleNamespace(st_mode=0o100666,
+                            **{**metadata,'st_ino':101}),'owner.py'))
+        with self.assertRaises(ValueError):
+            regular_snapshot(SimpleNamespace(st_mode=0o100666,st_file_attributes=0x400,**metadata),'linked.py')
+
     def test_two_authored_source_candidates_can_be_prepared_reviewed_and_rolled_back(self):
         with TemporaryDirectory() as folder:
             root=Path(folder).resolve()
