@@ -94,11 +94,30 @@ def native_inference(build,output):
 def provision_and_verify(build,output):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.triad_profiles import runtime_path
-    verify_root_cap(include_cpu=True)
-    for arguments in (['--runtime-only'],['--role','receptionist']):
-        subprocess.run([sys.executable,'-E',str(ROOT/'download_model.py'),*arguments],cwd=ROOT,check=True)
-    subprocess.run([str(runtime_path(ROOT)),'-I',__file__,'--phase','infer',str(build),str(output)],
-                   cwd=ROOT,check=True)
+    from contextlib import redirect_stderr,redirect_stdout
+    import traceback
+    # The production supervisor starts this child without a console and does
+    # not inherit standard handles. Save each phase before starting it so an
+    # early failure or a killed worker can still be diagnosed from the parent.
+    path=output.with_name('Native-receptionist-library-diagnostics.log')
+    with path.open('x',encoding='utf-8',buffering=1) as log, redirect_stderr(log), redirect_stdout(log):
+        try:
+            print('Verifying inherited CPU and memory cap',flush=True)
+            verify_root_cap(include_cpu=True)
+            def run(phase,argv):
+                print('START '+phase,flush=True)
+                status=subprocess.run(argv,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT).returncode
+                print(f'END {phase}: {status} (0x{status&0xffffffff:08x})',flush=True)
+                if status:
+                    raise RuntimeError(f'{phase} failed with process status {status}')
+            for phase,arguments in (('runtime and original libraries',['--runtime-only']),
+                                    ('pinned receptionist',['--role','receptionist'])):
+                run(phase,[sys.executable,'-E',str(ROOT/'download_model.py'),*arguments])
+            run('live original library choice and answer',
+                [str(runtime_path(ROOT)),'-I',__file__,'--phase','infer',str(build),str(output)])
+        except BaseException:
+            traceback.print_exc(file=log)
+            raise
 
 
 def main():
@@ -115,8 +134,23 @@ def main():
     if sys.platform!='win32':raise SystemExit('This test requires an installed hosted Windows checkout')
     if args.phase=='infer':native_inference(build,proof)
     elif args.phase=='provision':provision_and_verify(build,proof)
-    else:raise SystemExit(run_capped([sys.executable,'-E',__file__,'--phase','provision',str(build),str(proof)],
-                                  cwd=str(ROOT),percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
-                                  free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True))
+    else:
+        log=proof.with_name('Native-receptionist-library-diagnostics.log')
+        if log.exists():raise ValueError('Use a new hosted run directory for diagnostics')
+        print('Starting capped installed native proof',flush=True)
+        try:
+            status=run_capped([sys.executable,'-E',__file__,'--phase','provision',str(build),str(proof)],
+                              cwd=str(ROOT),percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
+                              free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
+                              policy_event=lambda message: print(message,flush=True))
+        finally:
+            if log.is_file():
+                with log.open('rb') as stream:
+                    stream.seek(max(0,log.stat().st_size-30000))
+                    print(stream.read(30000).decode('utf-8',errors='replace'),flush=True)
+            else:
+                print('Capped child produced no diagnostics file.',flush=True)
+        print(f'Capped proof exit status {status} (0x{status&0xffffffff:08x})',flush=True)
+        raise SystemExit(status)
 
 if __name__=='__main__':main()
