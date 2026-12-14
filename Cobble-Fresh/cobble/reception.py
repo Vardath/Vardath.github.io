@@ -3,6 +3,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import re
 import json
 from hashlib import file_digest
+from pathlib import Path
 from .chat_process import ChatProcessStopped
 from .document_index import DocumentChanged
 
@@ -45,7 +46,7 @@ class Reception:
         self.accounts = accounts
         self.storage = storage
         self.recall_workers=recall_workers
-        self.named_status_owner=None
+        self.linked_job_scopes=None
         self._chat_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-chat')
         self._document_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-documents')
         self._recall_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cobble-recall-reply')
@@ -110,6 +111,50 @@ class Reception:
             parts[0]
         ))
 
+    def _job_scope(self, ident):
+        # An ID alone is never authority over another chat. Only controllers
+        # still bound to local folders selected in this conversation qualify.
+        if self.linked_job_scopes is None or self.store.latest_work(self.project,self.chat,ident) is not None:
+            return self
+        for owner in self.linked_job_scopes():
+            if (owner is not self and owner.chat==self.chat and
+                    owner.store.latest_work(owner.project,owner.chat,ident) is not None):
+                return owner
+        return self
+
+    def _visible_active_jobs(self):
+        scopes=(self,) if self.linked_job_scopes is None else self.linked_job_scopes()
+        total=0
+        visible=[]
+        seen=set()
+        for owner in scopes:
+            if owner.chat!=self.chat or owner.project in seen:
+                continue
+            seen.add(owner.project)
+            owner.store.detect_expired(owner.project,owner.chat)
+            count,rows=owner.store.active_top_level_work(owner.project,owner.chat,limit=5)
+            total+=count
+            visible.extend((owner,row) for row in rows)
+        state_rank={'running':0,'queued':1,'waiting_verification':2,'interrupted':3}
+        visible.sort(key=lambda item:(state_rank[item[1]['state']],-item[1]['id']))
+        return total,tuple(visible[:5])
+
+    def _active_stop_target(self):
+        total,active=self._visible_active_jobs()
+        running=tuple(item for item in active if item[1]['state']=='running')
+        if len(running)==1:
+            return (*running[0],None)
+        if total==1:
+            return (*active[0],None)
+        if total>1:
+            multiple_scopes=len({owner.project for owner,_ in active})>1
+            labels=', '.join(f"#{row['id']} ({row['state']})"+
+                             (f' in {Path(owner.project).name}' if multiple_scopes else '')
+                             for owner,row in active)
+            extra=f' and {total-len(active)} more' if total>len(active) else ''
+            return self,None,f'More than one job could be current: {labels}{extra}. Say “Stop job #” with the job number. Nothing was stopped.'
+        return self,None,None
+
     def _status(self, question):
         found = re.search(r'\bjob\s*#?\s*([0-9]{1,15})\b', question, re.I)
         target = int(found.group(1)) if found else None
@@ -117,15 +162,17 @@ class Reception:
             r'\b(?:last night|overnight|past task)\b|\bwhy were no files\b',question,re.I
         ))
         installer = target is None and bool(re.search(r'\binstaller\b',question,re.I))
+        if target is None and not past and not installer and self.linked_job_scopes is not None:
+            _,visible=self._visible_active_jobs()
+            if visible and (owner:=visible[0][0]) is not self:
+                return f'In {owner.project}: {owner._status(question)}'
         if not past:
             self.store.detect_expired(self.project, self.chat)
         record = self.store.latest_work(self.project, self.chat, target, past_only=past, top_level=True,
                                         installer_only=installer, active_first=target is None and not (past or installer))
         if not record:
-            if target is not None and self.named_status_owner is not None:
-                owner=self.named_status_owner(target)
-                if owner is not None:
-                    return f'In {owner.project}: {owner._status(question)}'
+            if target is not None and (owner:=self._job_scope(target)) is not self:
+                return f'In {owner.project}: {owner._status(question)}'
             if installer:
                 return 'No verified installer is recorded for this project.'
             if target is not None:
@@ -188,22 +235,25 @@ class Reception:
         return f"Job #{record['id']} is {label}. {progress}{record['detail']}"
 
     def _queue_status(self):
-        self.store.detect_expired(self.project,self.chat)
-        count,rows=self.store.active_top_level_work(self.project,self.chat)
+        count,rows=self._visible_active_jobs()
         if not rows:
             return 'There are no unfinished jobs in this conversation.'
         label={'waiting_verification':'waiting for verification',
                'interrupted':'interrupted, not running'}
         lines=[f"{count} unfinished {'job' if count==1 else 'jobs'} in this conversation:"]
-        for row in rows:
+        for owner,row in rows:
             saved=f" {row['saved']}/{row['planned']} planned files saved." if row['planned'] else ''
             next_state=label.get(row['state'],row['state'])
-            lines.append(f"Job #{row['id']} is {next_state}.{saved} {row['detail']}")
+            name='' if owner is self else f'In {Path(owner.project).name}: '
+            lines.append(f"{name}Job #{row['id']} is {next_state}.{saved} {row['detail']}")
         if count>len(rows):
             lines.append(f"{count-len(rows)} more in the Work Queue.")
         return '\n'.join(lines)
 
     def _section_status(self,section,job):
+        owner=self._job_scope(job)
+        if owner is not self:
+            return f'In {owner.project}: {owner._section_status(section,job)}'
         self.store.detect_expired(self.project,self.chat)
         brief=self.store.commission_status(self.project,self.chat,job)
         if brief is None:
@@ -352,15 +402,23 @@ class Reception:
             result.set_result(text)
             return result
         continuity=re.fullmatch(r'(?i)(?:please )?(continue|cancel|stop) (?:interrupted )?job #?([0-9]{1,15})[.!]?',question.strip())
-        stop_scope=re.fullmatch(r'(?i)(?:please )?(stop (?:the )?work|(?:stop work and )?cancel (?:all|prior|previous) jobs)[.!]?',question.strip())
+        stop_scope=re.fullmatch(r'(?i)(?:please )?((?:stop work and )?cancel (?:all|prior|previous) jobs)[.!]?',question.strip())
         current_stop=re.fullmatch(
-            r'(?i)(?:please )?(?:stop|(?:stop|cancel) (?:the |this )?(?:current )?(?:job|task))[.!]?',
+            r'(?i)(?:please )?(?:stop(?: (?:the )?work)?|(?:stop|cancel) (?:the |this )?(?:current )?(?:job|task))[.!]?',
             question.strip())
         if continuity or stop_scope or current_stop:
             action,ident=(continuity[1].lower(),int(continuity[2])) if continuity else ('cancel',None)
+            target=self._job_scope(ident) if ident is not None else self
+            if target is not self:
+                text=(f'No active or interrupted job was changed. Job #{ident} is in {target.project}. '
+                      f'To change it, say: {action.title()} job #{ident} in "{target.project}".')
+                self.store.finish_chat(token,text)
+                result=Future()
+                result.set_result(text)
+                return result
             self.store.detect_expired(self.project,self.chat)
             if action=='continue':
-                parent_method=getattr(self.work,'parent_for_child',None)
+                parent_method=getattr(target.work,'parent_for_child',None)
                 owner=parent_method(ident) if parent_method else None
                 if owner is not None:
                     correct=f"Continue project job #{owner['id']} instead."
@@ -368,29 +426,29 @@ class Reception:
                         correct=f"Project job #{owner['id']} is {owner['state']}; review that project before starting new work."
                     text=f"Job #{ident} belongs to a checked project and cannot be continued on its own. "+correct
                 else:
-                    changed=self.work is not None and self.work.continue_job(ident)
+                    changed=target.work is not None and target.work.continue_job(ident)
                     text=(f'Continued the same job #{ident}.' if changed else
                           f'Job #{ident} cannot be continued in this conversation. No new job was created.')
             else:
                 all_jobs=bool(stop_scope and 'cancel' in stop_scope[1].lower())
                 if current_stop:
-                    total,active=self.store.active_top_level_work(self.project,self.chat,limit=5)
-                    running=tuple(row for row in active if row['state']=='running')
-                    if len(running)==1:
-                        ident=running[0]['id']
-                    elif total==1:
-                        ident=active[0]['id']
-                    elif total>1:
-                        labels=', '.join(f"#{row['id']} ({row['state']})" for row in active)
-                        extra=f' and {total-len(active)} more' if total>len(active) else ''
-                        text=f'More than one job could be current: {labels}{extra}. Say “Stop job #” with the job number. Nothing was stopped.'
+                    target,record,ambiguous=self._active_stop_target()
+                    if ambiguous is not None:
+                        self.store.finish_chat(token,ambiguous)
+                        result=Future()
+                        result.set_result(ambiguous)
+                        return result
+                    ident=record['id'] if record is not None else None
+                    if target is not self:
+                        text=(f'Nothing was stopped. Job #{ident} is in {target.project}. '
+                              f'To stop it, say: Stop job #{ident} in "{target.project}".')
                         self.store.finish_chat(token,text)
                         result=Future()
                         result.set_result(text)
                         return result
                 # Never cancel a newly appearing or different job if no target was visible.
                 cancelled=(() if current_stop and ident is None else
-                           self.store.cancel_work(self.project,self.chat,ident,all_jobs=all_jobs))
+                           target.store.cancel_work(target.project,target.chat,ident,all_jobs=all_jobs))
                 if cancelled:
                     labels=', '.join(f'#{job}' for job in cancelled)
                     text=(('Cancelled job ' if len(cancelled)==1 else 'Cancelled jobs ')+labels+
@@ -455,8 +513,15 @@ class Reception:
                 return future
         amendment=re.fullmatch(r'(?is)(?:please )?(?:amend|change) job +#?([0-9]{1,15}) *: *(.+)',question.strip())
         if amendment:
-            result=(self.work.amend(int(amendment[1]),amendment[2])
-                    if self.work is not None else 'No document worker is configured. No job was amended.')
+            ident=int(amendment[1])
+            target=self._job_scope(ident)
+            if target is not self:
+                directive=amendment[2].rstrip().removesuffix('.')
+                result=(f'Job #{ident} is in {target.project}. No job was amended. '
+                        f'To change it, say: Amend job #{ident}: {directive} in "{target.project}".')
+            else:
+                result=(self.work.amend(ident,amendment[2])
+                        if self.work is not None else 'No document worker is configured. No job was amended.')
         else:
             with self.store.work_submission(self.project,self.chat,token):
                 result = self.work.enqueue(question) if self.work is not None else None

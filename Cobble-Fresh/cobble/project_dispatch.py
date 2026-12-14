@@ -26,8 +26,8 @@ class ProjectDispatch:
         self._children={}
         self._identities={}
         self._lock=RLock()
-        if hasattr(home,'named_status_owner'):
-            home.named_status_owner=self._named_status_owner
+        if hasattr(home,'linked_job_scopes'):
+            home.linked_job_scopes=self.controllers
 
     @staticmethod
     def identify(target):
@@ -132,15 +132,6 @@ class ProjectDispatch:
                 output.set_exception(error)
         queued.add_done_callback(answer)
         return output
-
-    def _named_status_owner(self,token):
-        """Read an exact known job, never route edits or start work."""
-        for owner in self.controllers():
-            if owner is self.home or owner.chat!=self.home.chat:
-                continue
-            if owner.store.latest_work(owner.project,owner.chat,token) is not None:
-                return owner
-        return None
 
     def inspect_monitors(self):
         events=[]

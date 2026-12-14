@@ -175,3 +175,105 @@ class NamedProjectTest(unittest.TestCase):
                 self.assertEqual(home.messages,[])
             finally:
                 dispatch.close()
+
+    def test_stop_and_continue_named_work_from_home_without_touching_other_scopes(self):
+        from hashlib import sha256
+        import json
+        from zipfile import ZipFile
+        from cobble.project_bundle import ProjectBundle
+        from time import monotonic,sleep
+        from cobble.reception import Reception
+        from cobble.software_work import WorkHub
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+
+        with TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            first,second,foreign=(root/name for name in ('Home','Named','Unlinked'))
+            for folder in first,second,foreign:
+                folder.mkdir()
+            state=State(root/'state.sqlite')
+            self.assertTrue(state.register_named_project(str(first),'main',str(second),ProjectDispatch.identify(second)))
+
+            def make(path):
+                scope=str(path)
+                web=WebReportWorker(state,scope,'main',path)
+                return Reception(state,scope,'main',None,work=WorkHub(
+                    web=web,projects=ProjectBundle(state,scope,'main',path,report=web)))
+
+            dispatch=ProjectDispatch(make(first),make,registry=state)
+            self.assertEqual(dispatch.restore(),(second,))
+            try:
+                def running(path,chat='main',source=None):
+                    token=state.register_work(str(path),chat,'Build a test report',1,report_input=source)
+                    self.assertIsNotNone(state.claim_work(token))
+                    return token
+
+                def status(path,token,chat='main'):
+                    return state.latest_work(str(path),chat,token)['state']
+
+                home,named,other,private=(running(first),running(second),running(foreign),running(second,'private'))
+                talk=lambda text:dispatch.submit(text).result(5)
+                answer=talk('Stop.')
+                self.assertIn('Nothing was stopped',answer)
+                self.assertIn(f'#{named} (running) in Named',answer)
+                self.assertEqual(status(first,home),'running')
+                self.assertIn('No active or interrupted job was changed',talk(f'Stop job #{named}.'))
+                self.assertEqual(status(second,named),'running')
+                self.assertIn(f'In {second}: Cancelled job #{named}',talk(f'Stop job #{named} in "{second}".'))
+                self.assertEqual(status(second,named),'cancelled')
+                self.assertIn('No active',talk(f'Stop job #{other}.'))
+                self.assertIn('No active',talk(f'Stop job #{private}.'))
+                self.assertEqual(status(foreign,other),'running')
+                self.assertEqual(status(second,private,'private'),'running')
+
+                data=b'item,total\ncanvas,47\n'
+                (second/'sample.csv').write_bytes(data)
+                report=running(second,source=('sample.csv',sha256(data).hexdigest()))
+                with state.db() as db:
+                    db.execute('UPDATE work_leases SET expires=0 WHERE work_id IN (?,?)',(home,report))
+                self.assertIn('No active or interrupted job was changed',talk(f'Continue job #{report}.'))
+                self.assertIn(f'In {second}: Continued the same job #{report}',talk(f'Continue job #{report} in "{second}".'))
+                deadline=monotonic()+10
+                while status(second,report) not in ('complete','failed') and monotonic()<deadline:
+                    sleep(.025)
+                self.assertEqual(status(second,report),'complete')
+                self.assertIn(b'<td>47</td>',(second/'sample-report.html').read_bytes())
+                self.assertEqual(len(state.list_work(str(second),'main')),2)
+                later=running(second)
+                self.assertIn(f'In {second}: Job #{later} is running',talk('Are you still working?'))
+                queue=talk('What jobs are running?')
+                self.assertIn(f'In Named: Job #{later} is running',queue)
+                self.assertNotIn(f'Job #{other}',queue)
+                self.assertNotIn(f'Job #{private}',queue)
+                self.assertIn(f'Stop job #{later} in "{second}"',talk('Stop work.'))
+                self.assertEqual(status(second,later),'running')
+                self.assertIn(f'In {second}: Cancelled job #{later}',talk(f'Stop job #{later} in "{second}".'))
+                self.assertEqual(status(first,home),'interrupted')
+                self.assertEqual(status(foreign,other),'running')
+                self.assertEqual(status(second,private,'private'),'running')
+
+                for stem,amount in (('draft',12),('approved',65)):
+                    (second/(stem+'.csv')).write_text(f'item,total\nchalk,{amount}\n',encoding='utf-8')
+                    plan=dict(bundle='named-job.zip',tasks=[
+                        dict(id='report',kind='report',input=stem+'.csv',after=[])])
+                    (second/(stem+'.json')).write_text(json.dumps(plan),encoding='utf-8')
+                talk(f'Hold new project bundles in "{second}".')
+                queued=talk(f'Build a local project bundle from draft.json in "{second}".')
+                import re
+                bundle=int(re.search(r'Job #(\d+)',queued)[1])
+                self.assertIn('No job was amended',talk(f'Amend job #{bundle}: use project plan approved.json.'))
+                self.assertIn(f'In {second}: Amended the unstarted stages of job #{bundle}',
+                              talk(f'Amend job #{bundle}: use project plan approved.json in "{second}".'))
+                self.assertEqual(status(second,bundle),'queued')
+                self.assertFalse((second/'draft-report.html').exists())
+                talk(f'Release project bundles in "{second}".')
+                deadline=monotonic()+10
+                while status(second,bundle) not in ('complete','failed') and monotonic()<deadline:
+                    sleep(.025)
+                self.assertEqual(status(second,bundle),'complete')
+                with ZipFile(second/'named-job.zip') as package:
+                    self.assertIn(b'<td>65</td>',package.read('report/approved-report.html'))
+                self.assertFalse((second/'draft-report.html').exists())
+            finally:
+                dispatch.close()
