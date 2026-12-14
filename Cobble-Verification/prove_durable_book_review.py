@@ -41,9 +41,30 @@ class Model:
     if stage=='retry':
         assert part>=19, ('repeated a verified source passage',part)
     return json.dumps({'note':f'Chapter says its code is {part}.','quote':f'The documented code is {part}.'})
-worker=BookReview(state,project,chat,index,Model(),Lock())
+if stage in ('crashed-native','double-native-exit'):
+    from cobble.chat_process import ChatProcess
+    child_code = (
+        "import json,os,sys\n"
+        "from pathlib import Path\n"
+        "root=Path(sys.argv[1])\n"
+        "for line in sys.stdin:\n"
+        " row=json.loads(line)['documents'][0]; part=row['part']\n"
+        " with (root/sys.argv[2]).open('a') as trace: trace.write(f'{part} {os.getpid()}\\n')\n"
+        " if part==19 and (sys.argv[2]=='repeat-trace' or not (root/'native-exit').exists()):\n"
+        "  (root/'native-exit').touch(); os._exit(31)\n"
+        " answer=json.dumps(dict(note=f'Chapter says its code is {part}.',quote=f'The documented code is {part}.'))\n"
+        " print(json.dumps(dict(answer=answer)),flush=True)\n"
+    )
+    model=ChatProcess(None,command=[sys.executable,'-I','-c',child_code,str(root),'repeat-trace' if stage=='double-native-exit' else 'worker-trace'])
+else:
+    model=Model()
+worker=BookReview(state,project,chat,index,model,Lock())
 reception=Reception(state,project,chat,None,work=WorkHub(book=worker),documents=index)
 goal='Read all of "Manual.md" and write a cited outline to "outline.md".'
+if stage=='crashed-native':
+ goal=goal.replace('outline.md','after-exit.md')
+if stage=='double-native-exit':
+ goal=goal.replace('outline.md','no-output.md')
 if stage=='invalid':
  goal=goal.replace('outline.md','wrong.md')
 if stage in ('other-retry','retry'):
@@ -57,6 +78,8 @@ try:
  worker.wait()
 finally:
  reception.close()
+ if stage in ('crashed-native','double-native-exit'):
+    model.close()
 """
 
 with TemporaryDirectory(prefix='cobble-durable-book-') as raw:
@@ -107,11 +130,30 @@ with TemporaryDirectory(prefix='cobble-durable-book-') as raw:
         assert db.execute('SELECT id,state FROM work ORDER BY id').fetchall()==[(1,'complete'),(2,'complete')]
         assert db.execute('SELECT part,note,quote FROM book_review_passages WHERE work_id=2 AND part<19 ORDER BY part').fetchall()==before
     assert sha256(source.read_bytes()).hexdigest()==original
+    crashed=subprocess.run([*base,'crashed-native'],check=True,capture_output=True,encoding='utf-8',timeout=25)
+    assert 'Job #3' in json.loads(crashed.stdout),crashed.stdout
+    trace=[tuple(map(int,row.split())) for row in (root/'worker-trace').read_text().splitlines()]
+    assert [p for p,_ in trace]==[*range(1,20),*range(19,65)],trace
+    assert trace[18][1]!=trace[19][1],trace
+    assert (root/'after-exit.md').read_bytes()==(root/'outline.md').read_bytes()
+    assert sha256(source.read_bytes()).hexdigest()==original
+    with closing(sqlite3.connect(root/'reading.sqlite')) as db:
+        assert db.execute('SELECT id,state FROM work ORDER BY id').fetchall()==[(1,'complete'),(2,'complete'),(3,'complete')]
+    repeated=subprocess.run([*base,'double-native-exit'],check=True,capture_output=True,encoding='utf-8',timeout=25)
+    assert 'Job #4' in json.loads(repeated.stdout),repeated.stdout
+    trace=[tuple(map(int,row.split())) for row in (root/'repeat-trace').read_text().splitlines()]
+    assert [p for p,_ in trace]==[*range(1,20),19] and trace[18][1]!=trace[19][1],trace
+    assert not (root/'no-output.md').exists()
+    with closing(sqlite3.connect(root/'reading.sqlite')) as db:
+        state,detail=db.execute('SELECT state,detail FROM work WHERE id=4').fetchone()
+        assert state=='interrupted' and 'stopped twice while reading passage 19' in detail and '18/64' in detail,detail
 
 proof=dict(platform=sys.platform, verified_ordered_extracted_passages=64,
            resumed_same_job_after_process_kill=True, completed_passages_not_repeated=True,
            verified_literal_quotes=True, refused_new_competing_job=True, invalid_quote_never_published=True,
            exhausted_citation_attempts_resumed_same_job=True, rejected_cross_chat_retry=True,
+           restarted_actual_subprocess_after_mid_book_exit=True,
+           repeated_exit_paused_without_discarding_saved_passages=True,
            controlled_model_boundary=True, real_model_quality_verified=False,
            app_archive_sha256=sha256(archive.read_bytes()).hexdigest())
 receipt.write_text(json.dumps(proof,indent=2),encoding='utf-8')

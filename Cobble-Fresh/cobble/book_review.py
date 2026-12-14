@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 from threading import Event, Thread
 import time
 
+from .chat_process import ChatProcessStopped
 from .work_receipt import Submitted
 
 REQUEST=re.compile(r'(?i)(?:please )?read (?:all of|the whole book) "([A-Za-z0-9_./ -]{1,160}\.(?:txt|md|rst|docx|epub|pdf))" '
@@ -209,7 +210,19 @@ class BookReview:
                 for row in self.index.ordered_passages(name,digest,expected_count=total,after=cursor,limit=8):
                     if self.stopping.is_set() or not self.store.heartbeat(token,lease):
                         return
-                    note,quote=self.passage(row)
+                    try:
+                        note,quote=self.passage(row)
+                    except ChatProcessStopped:
+                        # The isolated model discards its crashed child. Retry this
+                        # passage once with a fresh process, never the saved prefix.
+                        if self.stopping.is_set() or not self.store.heartbeat(token,lease):
+                            return
+                        self.index.assert_revision(name,digest)
+                        try:
+                            note,quote=self.passage(row)
+                        except ChatProcessStopped as error:
+                            raise CitationNotVerified(
+                                f"The model stopped twice while reading passage {row['part']}: {error}") from error
                     if not self.checkpoint(token,lease,row,note,quote,total):
                         return
                     cursor+=1
