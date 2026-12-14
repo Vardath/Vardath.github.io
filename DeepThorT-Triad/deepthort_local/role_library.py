@@ -88,9 +88,53 @@ PRECEDENCE_GUIDANCE=(
     'Its requirements are arrays of [requirement_id, earlier_task, later_task]. '
     'Format example (do not copy the example data): '+MARKER+
     '{"operation":"symbolic","input":{"tasks":["pack","send"],"requirements":[["R1","pack","send"]]}}. '
-    'Use the actual task names and constraint IDs in the question.'
+    'Use the actual task names and constraint IDs in the question. Never invent or renumber labels.'
 )
 UNCHECKED_PRECEDENCE='I could not verify the precedence constraints with the local solver. No verified plan was produced.'
+
+
+_LABELLED_BEFORE=re.compile(
+    r'(?<![A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]{0,23})'
+    r'(?:[ \t]+says[ \t]+|[ \t]*:[ \t]*)'
+    r'([A-Za-z][A-Za-z0-9_-]{0,47})[ \t]+before[ \t]+'
+    r'([A-Za-z][A-Za-z0-9_-]{0,47})(?=[ \t]*(?:[;.!?\n]|$))',re.I|re.ASCII)
+
+def prepare_precedence_request(reply,query):
+    """Bind model-selected read-only symbolic input to recognizable owner labels."""
+    if not is_request(reply):return ''
+    clean=reply.lstrip()
+    first=clean.splitlines()[0]
+    if len(first)>_MAX_INPUT:return ''
+    from .structured_source import strict_json
+    try:
+        parsed=strict_json(first[len(MARKER):])
+        if not isinstance(parsed,dict) or set(parsed)!={'operation','input'} or parsed['operation']!='symbolic':
+            return ''
+        data=parsed['input']
+        if not isinstance(data,dict) or set(data)!={'tasks','requirements'}:return ''
+        _data(data)
+        tasks,rows=data['tasks'],data['requirements']
+        if (not isinstance(tasks,list) or not tasks or any(not isinstance(t,str) or not t for t in tasks)
+                or len(set(tasks))!=len(tasks) or not isinstance(rows,list) or not rows
+                or any(not isinstance(row,list) or len(row)!=3 or any(not isinstance(v,str) or not v for v in row)
+                       or any(t not in tasks for t in row[1:]) for row in rows)):
+            return ''
+        labels=list(_LABELLED_BEFORE.findall(query[:2000])) if len(query)<=2000 else []
+        if labels:
+            ids={row[0] for row in labels}
+            by_edge={(before,after):ident for ident,before,after in labels}
+            edges=[tuple(row[1:]) for row in rows]
+            if (len(ids)!=len(labels) or len(by_edge)!=len(labels) or len(edges)!=len(labels)
+                    or set(edges)!=set(by_edge) or set(tasks)!={t for edge in by_edge for t in edge}):
+                return ''
+            # Rebind only identifiers, never the tasks, direction or coverage.
+            data={'tasks':tasks,'requirements':[[by_edge[edge],*edge] for edge in edges]}
+        elif clean.strip()!=first.strip():
+            # Ignore any trailing model prose only for source-bound requests.
+            return ''
+        return MARKER+json.dumps({'operation':'symbolic','input':data},separators=(',',':'))
+    except (ValueError,TypeError):
+        return ''
 
 
 def is_request(reply):

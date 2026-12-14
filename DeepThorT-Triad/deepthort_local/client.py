@@ -331,7 +331,8 @@ class LocalModelClient:
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
         from .role_library import (FINAL, PRECEDENCE_GUIDANCE, UNCHECKED_PRECEDENCE, guidance,
-                                   is_request, literal_math, needs_precedence_evidence, offered, run_request)
+                                   is_request, literal_math, needs_precedence_evidence, offered,
+                                   prepare_precedence_request, run_request)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
         # Offer tools from what the owner actually asked, not prompt boilerplate.
@@ -365,18 +366,23 @@ class LocalModelClient:
             options=()
             enhanced=messages
         first=ask(enhanced)
-        if must_verify and not is_request(first[0]):
+        frame=prepare_precedence_request(first[0],library_query) if must_verify else first[0]
+        if must_verify and not frame:
             check_cancel()
             retry=[*enhanced[:-1],{'role':'user','content':prompt+
                 '\nReturn the single tool-selection line for this verification now. No answer before evidence.'}]
             first=ask(retry)
+            frame=prepare_precedence_request(first[0],library_query)
         evidence=''
-        if options and is_request(first[0]):
+        if options and is_request(frame):
             check_cancel()
-            evidence=run_request(first[0],options,report=report)
+            evidence=run_request(frame,options,report=report)
             # Don't invite a model to fill missing planner evidence with guesses.
             if not must_verify or evidence.startswith('symbolic output on the supplied data only: '):
-                messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=evidence)}]
+                written=prompt+FINAL.format(result=evidence)
+                if must_verify:
+                    written+='\nName the constraint IDs in the verified result exactly. Do not use example or renumbered IDs.'
+                messages=[*messages[:-1],{'role':'user','content':written}]
                 first=ask(messages)
         if must_verify and not evidence.startswith('symbolic output on the supplied data only: '):
             content=UNCHECKED_PRECEDENCE

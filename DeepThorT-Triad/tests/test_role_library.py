@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
 from deepthort_local.client import LocalModelClient
-from deepthort_local.role_library import MARKER,creative_turn,literal_math,offered,guidance,run_request,OPERATIONS,HOST_BOUND_OPERATIONS
+from deepthort_local.role_library import MARKER,creative_turn,literal_math,offered,guidance,prepare_precedence_request,run_request,OPERATIONS,HOST_BOUND_OPERATIONS
 from deepthort_local.intelligence_runtime import MODES
 
 REQUEST=MARKER+'{"operation":"mathematical","input":{"coefficients":[[2,1],[1,-1]],"constants":[7,2]}}'
@@ -122,6 +122,25 @@ class RoleLibraryTests(unittest.TestCase):
             blocked=MARKER+json.dumps({'operation':'mathematical','input':{'equations':['3x-y=7','2x+5y=8']}})
             self.assertTrue(run_request(blocked,('relationships',)).startswith('No result:'))
             invoke.assert_not_called()
+
+    def test_live_planner_frame_rebinds_only_exact_source_labelled_edges(self):
+        question=('Check precedence constraints: Q4 says draw before ink; '
+                  'Q9 says ink before print; Q12 says print before draw.')
+        tasks=['draw','ink','print']
+        rows=[['R1','draw','ink'],['R2','ink','print'],['R3','print','draw']]
+        def packet(tasks,rows,tail=''):
+            return MARKER+json.dumps({'operation':'symbolic','input':{'tasks':tasks,'requirements':rows}})+tail
+        tail='\n\nUnverified prose with wrong R1, R2, R3 and another tool request.'
+        frame=prepare_precedence_request(packet(tasks,rows,tail),question)
+        self.assertEqual(json.loads(frame[len(MARKER):])['input'],
+            {'tasks':tasks,'requirements':[['Q4','draw','ink'],['Q9','ink','print'],['Q12','print','draw']]})
+        self.assertNotIn('Unverified prose',frame)
+        for candidate in (packet(tasks,rows[:2],tail),packet(tasks,rows[:2]+[['R3','draw','print']],tail),
+                          packet(tasks+['extra'],rows,tail),packet(tasks,rows[:2]+rows[:1],tail)):
+            self.assertEqual(prepare_precedence_request(candidate,question),'')
+        self.assertEqual(prepare_precedence_request(packet(tasks,rows,tail),'A vague possible dependency.'),'')
+        self.assertEqual(prepare_precedence_request(packet(tasks,rows),question.replace('Q12','Q4')),'')
+        self.assertEqual(prepare_precedence_request(MARKER+'{"operation":"symbolic","operation":"rules","input":{}}',question),'')
 
     def test_planner_retries_once_for_evidence_and_never_saves_a_guess(self):
         constraints='Check the precedence constraints: C1 says draft before review.'

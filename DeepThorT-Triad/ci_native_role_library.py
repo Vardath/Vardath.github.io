@@ -44,7 +44,8 @@ def check_planner_tool(mode,inputs,result,answer):
             or sorted(result.get('conflicting_requirements',[]))!=['C1','C2','C3']):
         raise ValueError('The native planner did not verify the exact precedence cycle')
     if (not all(re.search(r'\b'+label+r'\b',answer,re.I) for label in ('C1','C2','C3'))
-            or not re.search(r'cycle|circular|contradict|no (?:valid|feasible|possible)|inconsistent|impossible',answer,re.I)):
+            or not re.search(r'cycle|circular|contradict|no (?:valid|feasible|possible)|inconsistent|impossible',answer,re.I)
+            or re.search(r'\bR[123]\b',answer,re.I)):
         raise ValueError('The native planner did not explain the verified conflict')
 
 
