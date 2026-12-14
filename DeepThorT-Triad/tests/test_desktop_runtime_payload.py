@@ -2,12 +2,13 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 import io
 import struct
 import tarfile
 
 from deepthort_local import desktop_runtime_payload as runtime
-from deepthort_local.windows_installer import _destination,_script
+from deepthort_local.windows_installer import _destination,_script,_read_runtime_member
 
 def win_pe():
     raw=bytearray(70)
@@ -51,6 +52,23 @@ class InstallerRuntime(TestCase):
                     with self.assertRaises(ValueError):
                         runtime.stage_desktop_runtime(archive,dst,expected_runtime=pin)
                     self.assertFalse(dst.exists())
+
+    def test_verified_runtime_zero_length_marker_is_preserved_without_weakening_general_inputs(self):
+        from deepthort_local.typed_project_tool import read_bound
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            archive=root/'python.tar.gz'
+            target=root/'desktop-python'
+            pin=package(archive,[('python/Lib/unittest/test/__init__.py',b'')])
+            runtime.stage_desktop_runtime(archive,target,expected_runtime=pin)
+            marker=target/'Lib/unittest/test/__init__.py'
+            self.assertTrue(marker.is_file())
+            self.assertEqual(_read_runtime_member(marker),b'')
+            with self.assertRaisesRegex(ValueError,'Input empty'):
+                read_bound(marker,32)
+            with patch('deepthort_local.windows_installer.PORTABLE_PAYLOAD_LIMIT',2):
+                with self.assertRaisesRegex(ValueError,'Verified runtime member exceeds'):
+                    _read_runtime_member(target/'python.exe')
 
     def test_portable_runtime_whitelist_does_not_broaden_legacy_project_package_scope(self):
         paths=['desktop_app.py','runtime/desktop-python/python.exe','runtime/desktop-python/DLLs/_tkinter.pyd']

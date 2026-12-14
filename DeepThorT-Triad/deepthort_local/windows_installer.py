@@ -97,6 +97,15 @@ def _script(names,*,portable=False):
     return ('\ufeff'+'\r\n'.join(lines)).encode('utf-8')
 
 
+def _read_runtime_member(path):
+    """A verified runtime includes valid zero-length package markers."""
+    with path.open('rb') as stream:
+        raw=stream.read(PORTABLE_PAYLOAD_LIMIT+1)
+    if len(raw)>PORTABLE_PAYLOAD_LIMIT:
+        raise ValueError('Verified runtime member exceeds installer payload limit: '+path.name)
+    return raw
+
+
 def _compile(stage,cancelled,*,max_output=tool.MAX_OUTPUT):
     iscc=_iscc()
     with (stage/'compiler.log').open('w+b') as log,subprocess.Popen(
@@ -160,7 +169,7 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
             if cancelled():raise ValueError('Installer build cancelled; no setup output was saved.')
             _destination(name,portable=desktop_runtime is not None)
             if name=='Cobble.exe':raw=launcher
-            elif name in extras:raw=tool.read_bound(extras[name],PORTABLE_PAYLOAD_LIMIT)
+            elif name in extras:raw=_read_runtime_member(extras[name])
             else:
                 path=checkout._target(root,name)
                 with path.open('rb') as stream:raw=stream.read(tool.MAX_INPUT+1)
