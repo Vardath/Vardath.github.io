@@ -60,7 +60,8 @@ def offered(prompt):
 def guidance(options):
     if not options:return ''
     listed='; '.join(name+' ('+OPERATIONS[name][0]+')' for name in options)
-    return ('\nOptional local reasoning tools (exact input keys in parentheses): '+listed+
+    return ('\nUse these local tools yourself when they help verify the requested result. '
+            'Do not ask the user to name or operate them. Available evidence tools (exact input keys): '+listed+
             '. If needed, reply only with '+MARKER+'{"operation":"name","input":{...}}. '
             'Use supplied literal data, not commands or URLs. Otherwise answer in the original format.')
 

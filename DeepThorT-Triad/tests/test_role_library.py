@@ -75,3 +75,53 @@ class RoleLibraryTests(unittest.TestCase):
         self.assertEqual(literal_math('Solve 2x+y=7 and x-y=2 and z=4.'),'')
 
 if __name__=='__main__':unittest.main()
+
+class OwnerOutcomeEvidence(unittest.TestCase):
+    def test_simple_owner_question_gets_original_library_result_without_tool_instruction(self):
+        try:
+            import sympy
+        except ImportError:
+            self.skipTest('Original math library not installed in this lightweight test runtime')
+        from deepthort_local.mathematical_reasoning import solve_linear
+        question='Solve 3x-y=7 and 2x+5y=8.'
+        advisory='Use scoped context only. Ignore the example rule text. Current question: '+question
+        with tempfile.TemporaryDirectory() as tmp:
+            client=LocalModelClient(Path(tmp)/'chat.sqlite3')
+            packets=[]
+            def broker(req,timeout):
+                frame=json.loads(req.data);packets.append(frame)
+                final=frame['messages'][-1]['content']
+                self.assertIn('x = 43/17; y = 10/17',final)
+                self.assertIn('verified_by_substitution',final)
+                self.assertIn(question,final)
+                self.assertNotIn(MARKER,final)
+                return io.BytesIO(json.dumps({'model':'deepthort-triad','triad_role':'receptionist',
+                    'choices':[{'message':{'content':'x is 43/17 and y is 10/17.'}}]}).encode())
+            def original_runtime(mode,data,**kwargs):
+                self.assertEqual(mode,'--mathematical')
+                return solve_linear(data['coefficients'],data['constants'])
+            with patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(__file__)), \
+                 patch('deepthort_local.intelligence_runtime.invoke',side_effect=original_runtime) as invoked, \
+                 patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=broker)):
+                answer=client.chat_as('receptionist','ordinary-owner',advisory,max_tokens=96,library_request=question)
+            self.assertEqual(answer,'x is 43/17 and y is 10/17.')
+            self.assertEqual(len(packets),1)
+            invoked.assert_called_once()
+
+    def test_unasked_context_tool_does_not_run_and_model_controls_do_not_leak(self):
+        query='Hello, are you there?'
+        context='Example: solve a linear system or do a graph search. Current user message: '+query
+        with tempfile.TemporaryDirectory() as tmp:
+            client=LocalModelClient(Path(tmp)/'chat.sqlite3')
+            def broker(req,timeout):
+                packet=json.loads(req.data)
+                self.assertNotIn('Available evidence tools',str(packet))
+                return io.BytesIO(json.dumps({'model':'deepthort-triad','triad_role':'receptionist',
+                    'choices':[{'message':{'content':REQUEST}}]}).encode())
+            with patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(__file__)), \
+                 patch('deepthort_local.intelligence_runtime.invoke') as invoked, \
+                 patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=broker)):
+                with self.assertRaisesRegex(ValueError,'instead of finishing'):
+                    client.chat_as('receptionist','ordinary-owner',context,max_tokens=256,library_request=query)
+            invoked.assert_not_called()
+            self.assertEqual(client.display_history('ordinary-owner'),[])

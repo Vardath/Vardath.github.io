@@ -205,12 +205,14 @@ class LocalModelClient:
             pass
         return BASE_CONTEXT
 
-    def chat_as(self,role,session_id,prompt,max_tokens=96):
-        return self.chat(session_id,prompt,max_tokens=max_tokens,triad_role=role)
+    def chat_as(self,role,session_id,prompt,max_tokens=96,*,library_request=None):
+        return self.chat(session_id,prompt,max_tokens=max_tokens,triad_role=role,library_request=library_request)
 
     def chat(self,session_id:str,prompt:str,max_tokens:int=96,*,visible_prompt:str|None=None,triad_role:str|None=None,
-             continue_output:bool=False,cancelled=lambda:False,history_rows=None):
+             continue_output:bool=False,cancelled=lambda:False,history_rows=None,library_request=None):
         if not isinstance(prompt,str) or not prompt.strip(): raise ValueError('prompt required')
+        if library_request is not None and (not isinstance(library_request,str) or not library_request.strip()):
+            raise ValueError('Original library request must be non-empty text')
         if visible_prompt is not None and (not isinstance(visible_prompt,str) or not visible_prompt.strip()):
             raise ValueError('visible_prompt must be non-empty text')
         from .context_compaction import MAX_REQUEST_OUTPUT_TOKENS
@@ -330,8 +332,11 @@ class LocalModelClient:
             raise ValueError('Structured role responses must not use conversational continuation')
         from .role_library import FINAL, guidance, is_request, literal_math, offered, run_request
         from .triad_profiles import runtime_path
-        enabled=max_tokens>=128 and self.timeout is None and runtime_path().is_file()
-        options=offered(prompt) if enabled else ()
+        # A generated briefing may contain names and examples from records.
+        # Offer tools from what the owner actually asked, not prompt boilerplate.
+        library_query=prompt if library_request is None else library_request
+        enabled=self.timeout is None and runtime_path().is_file()
+        options=offered(library_query) if enabled else ()
         automatic=''
         def report(**info):
             record(self.db.parent,'model_client','role_library_operation',role=role,session_id=session_id[:36],**info)
@@ -342,13 +347,16 @@ class LocalModelClient:
                 raise WorkerFailure('worker_busy','Local library request cancelled')
         if options and sum(len(m['content']) for m in messages)<=6200:
             check_cancel()
-            automatic=literal_math(prompt,report=report)
+            automatic=literal_math(library_query,report=report)
             if automatic:
                 messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=automatic)}]
                 options=()
                 enhanced=messages
-            else:
+            elif max_tokens>=128:
                 enhanced=[{'role':'system','content':system+guidance(options)},*messages[1:]]
+            else:
+                options=()
+                enhanced=messages
         else:
             options=()
             enhanced=messages
@@ -358,7 +366,7 @@ class LocalModelClient:
             evidence=run_request(first[0],options,report=report)
             messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=evidence)}]
             first=ask(messages)
-        if (automatic or options) and is_request(first[0]):
+        if is_request(first[0]):
             raise ValueError('Model requested another library operation instead of finishing the task')
         content=first[0]
         if continue_output:

@@ -4371,7 +4371,8 @@ class DeepThorTDesktop(tk.Tk):
                             request_id=ident,role=role,**facts))
                     if role!='receptionist':
                         packet=packet.replace('You are Cobble’s receptionist. ','',1)
-                    answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',packet,max_tokens=256)
+                    answer=self.planner_client.chat_as(role,f'interactive-chat-{ident}',packet,max_tokens=256,
+                                                       library_request=request['prompt'])
                 prefix='Receptionist AI: ' if role=='receptionist' else 'Cobble: '
                 self.events.put(('interactive_chat_reply',ident,prefix+answer,True))
             except Exception as error:
