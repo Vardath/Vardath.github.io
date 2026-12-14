@@ -149,7 +149,8 @@ with TemporaryDirectory(prefix='cobble-file-brief-') as directory:
                           capture_output=True,encoding='utf-8',timeout=30,check=True)
     assert 'No delivery was started' in json.loads(denied.stdout)['response']
     response=subprocess.run(args+['--ask',query],capture_output=True,encoding='utf-8',timeout=45,check=True)
-    assert 'retained the exact build brief from "Project requirements.md"' in json.loads(response.stdout)['response']
+    reply=json.loads(response.stdout)['response']
+    assert 'retained the exact build brief from "Project requirements.md"' in reply, reply
     with closing(sqlite3.connect(state)) as db:
         item=db.execute('SELECT w.original,c.brief_index,ch.request FROM work w '
             'JOIN commission_work c ON c.work_id=w.id JOIN work_originating_turn t ON t.work_id=w.id '

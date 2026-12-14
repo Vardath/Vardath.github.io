@@ -126,6 +126,34 @@ class CommissionTest(unittest.TestCase):
                 state.register_work('owner','main','duplicate journal',1,bundle_manifest=body,commission_link=link,
                                     commission_lease=lease,frozen_bundle_inputs=frozen)
 
+    def test_named_brief_accepts_windows_timestamp_views_but_rejects_real_changes(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from cobble import commission
+        with TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            path=root/'Project requirements.md'
+            body=b'\xef\xbb\xbf'+BRIEF.replace('\n','\r\n').encode()
+            path.write_bytes(body)
+            base=path.lstat()
+            values={n:getattr(base,n) for n in ('st_mode','st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')}
+            opened=SimpleNamespace(**{**values,'st_ctime_ns':values['st_ctime_ns']+100})
+            replaced=SimpleNamespace(**{**vars(opened),'st_ino':opened.st_ino+1})
+            changed=SimpleNamespace(**{**vars(opened),'st_ctime_ns':opened.st_ctime_ns+100})
+            with patch.object(commission,'WINDOWS',True):
+                with patch.object(commission.os,'fstat',side_effect=[opened,opened]):
+                    reference,text=commission.local_brief(root,path.name)
+                    self.assertEqual((reference,text.encode()),(path.name,body))
+                with patch.object(commission.os,'fstat',side_effect=[replaced,replaced]):
+                    with self.assertRaisesRegex(ValueError,'file identity'):
+                        commission.local_brief(root,path.name)
+                with patch.object(commission.os,'fstat',side_effect=[opened,changed]):
+                    with self.assertRaisesRegex(ValueError,'changed while'):
+                        commission.local_brief(root,path.name)
+            with patch.object(commission,'WINDOWS',False), patch.object(commission.os,'fstat',return_value=opened):
+                with self.assertRaisesRegex(ValueError,'creation/change time'):
+                    commission.local_brief(root,path.name)
+
     def test_named_file_brief_is_exact_snapshot_and_does_not_inherit_later_edits(self):
         from unittest.mock import patch
         from zipfile import ZipFile

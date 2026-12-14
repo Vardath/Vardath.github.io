@@ -24,6 +24,7 @@ SELECTED=re.compile(
 READY=re.compile(r'(?i)(?:please )?(?:build|run) (?:the )?(?:supported|ready) (?:local )?deliverables '
                  r'(?:in|from|of) (?:saved )?brief job #?([1-9][0-9]{0,14})[.!]?')
 MAX_BYTES=2*1024*1024
+WINDOWS=os.name=='nt'
 FILE_BUILD=re.compile(
     r'(?i)(?:please )?(?:build (?:the )?(?:(?:windows (?:desktop )?)?(?:app(?:lication)?|project) '
     r'(?:described|specified) in (?:the )?(?:local )?(?:brief )?|(?:local )?brief )(?P<build>[^\r\n]+?)'
@@ -97,10 +98,17 @@ def local_brief(root,reference):
     descriptor=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)
                        |getattr(os,'O_BINARY',0))
     with os.fdopen(descriptor,'rb') as stream:
-        if checked_entry(os.fstat(stream.fileno()))!=before:
-            raise ValueError('The brief changed before it could be read; submit it again')
+        opened=checked_entry(os.fstat(stream.fileno()))
+        # On Windows keep the creation/change timestamp pinned separately
+        # for the path and handle APIs. Both still agree on identity,
+        # length and modification time before reading.
+        width=4 if WINDOWS else len(before)
+        if opened[:width]!=before[:width]:
+            fields=('volume','file identity','size','modification time','creation/change time')
+            changes=', '.join(name for name,a,b in zip(fields,before[:width],opened[:width]) if a!=b)
+            raise ValueError(f'The brief changed before it could be read ({changes}); submit it again')
         data=stream.read(MAX_BYTES+1)
-        if checked_entry(os.fstat(stream.fileno()))!=before or len(data)!=before[2]:
+        if checked_entry(os.fstat(stream.fileno()))!=opened or len(data)!=before[2]:
             raise ValueError('The brief changed while it was being read; submit it again')
     if checked_entry(path.lstat())!=before or directory.resolve(strict=True)!=directory:
         raise ValueError('The project or brief changed during the read; submit it again')
