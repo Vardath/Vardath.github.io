@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 SCHEMA = 'deepthort-latest-test-v1'
-ALLOWED = frozenset({'shared_cap','triad_residency','triad_inference','concurrent_status','janus_core','triad_collaboration','production_review','task_memory','portable_skills','portable_procedures','local_mcp','mcp_calls','task_mcp','mcp_stdio','memory_governance','live_memory','application_workflow','speech_backend','visual_backend','video_render','multimedia_core','memory_core','memory_observer','workflow_doctrine','delegation','team_delegation','project_assignment','five_model_acceptance','native_model_benchmark','native_planning','source_update','state_health','chat_routing','intelligence_libraries','receptionist','memory_instances','documents','scheduled_recovery','diagnostics_archive'})
+ALLOWED = frozenset({'shared_cap','triad_residency','triad_inference','concurrent_status','janus_core','approved_process_host','triad_collaboration','production_review','task_memory','portable_skills','portable_procedures','local_mcp','mcp_calls','task_mcp','mcp_stdio','memory_governance','live_memory','application_workflow','speech_backend','visual_backend','video_render','multimedia_core','memory_core','memory_observer','workflow_doctrine','delegation','team_delegation','project_assignment','five_model_acceptance','native_model_benchmark','native_planning','source_update','state_health','chat_routing','intelligence_libraries','receptionist','memory_instances','documents','scheduled_recovery','diagnostics_archive'})
 STATUSES = frozenset({'passed', 'failed', 'blocked', 'inconclusive', 'cancelled'})
 
 
@@ -61,7 +61,7 @@ def check_record(name: str, status: str, detail: str, *, evidence: dict | None =
                                        'council_busy', 'pending_count', 'count',
                                        'available_gib', 'installed_gib', 'elapsed_seconds',
                                        'local_role', 'http_status', 'thread_cpu_cap',
-                                       'janus_cycle','sentinel_cycle','janus_paused','age_seconds','models','role_results','simultaneous_roles','job_cap_bytes','available_bytes',
+                                       'janus_cycle','sentinel_cycle','janus_paused','queue_paused','approved_process_pid','age_seconds','models','role_results','simultaneous_roles','job_cap_bytes','available_bytes',
                                        'individual_results','concurrent_results','serial_memory_mode','memory_retries','collaboration_stages','artifact_sha256','production_stages','two_memory_instances','two_memory_concurrent','memory_cases','benchmark_results','benchmark_runtime','intelligence_libraries'}}}
 
 

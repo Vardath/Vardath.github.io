@@ -22,12 +22,39 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.stack.enter_context(patch.object(desktop_app,'STATE',self.state))
         self.stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))
         cls=desktop_app.DeepThorTDesktop
-        for name in ('_refresh_inventory','_auto_start_if_installed','_start_sentinel',
+        for name in ('_refresh_inventory','_auto_start_if_installed','_start_sentinel','_start_approved_process_host',
                      '_scheduler','_automatic_tool_tick','_tool_probe_tick','_project_work_tick',
-                     '_poll_server','_council_tick','_process_snapshot','_refresh_janus_view'):
+                     '_poll_server','_council_tick','_plain_model_status_tick','_process_snapshot','_refresh_janus_view'):
             self.stack.enter_context(patch.object(cls,name,lambda *a,**kw:None))
         self.app=cls()
         self.addCleanup(self.app._quit)
+
+    def test_simple_workspace_uses_the_original_native_transcript_without_a_team_job(self):
+        app=self.app
+        view=app._simple_view
+        app.update()
+        self.assertTrue(view.visible and view.frame.winfo_ismapped())
+        question='Receptionist, can you check the actual progress of the build?'
+        view.chat.composer.insert('1.0',question)
+        # Invoke the native Send button instead of posting directly to the stores.
+        controls=view.chat.composer.master.winfo_children()
+        next(widget for widget in controls if widget.winfo_class()=='Button' and
+             widget.cget('text')=='Send').invoke()
+        app.update()
+        stored=app.conversations.thread(app.current_chat)
+        row=next(turn for turn in stored if turn['prompt']==question)
+        self.assertEqual(row['state'],'responded')
+        self.assertIn('Receptionist: No active build or plan',row['response'])
+        self.assertIn(row['response'],view.chat.transcript.get('1.0','end-1c'))
+        self.assertFalse(app.jobs.items(app._project_key()))
+        view.show_advanced(1)
+        app.update()
+        self.assertFalse(view.visible)
+        self.assertEqual(app.tabs.index('current'),1)
+        app._open_simple_workspace()
+        app.update()
+        self.assertTrue(view.visible)
+        self.assertIn(row['response'],view.chat.transcript.get('1.0','end-1c'))
 
     def test_cobble_title_and_legacy_launcher_compatibility(self):
         self.assertEqual(self.app.title(),'Cobble — Local intelligent workspace')

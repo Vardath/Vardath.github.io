@@ -57,7 +57,7 @@ def final_text(role,answer):
     # Reasoning-capable checkpoints may return their private scratch work
     # before a real final answer. Preserve genuine final text; never invent
     # a result or treat an unfinished reasoning block as a successful reply.
-    if role in ('janus','sentinel'):
+    if role in ('janus','sentinel','receptionist'):
         if '</think>' in answer and (role=='janus' or answer.startswith('<think>') or answer.startswith('</think>')):
             answer=answer.split('</think>',1)[1].strip()
         elif answer.startswith('<think>'):
@@ -79,10 +79,9 @@ def model_messages(role,messages):
     return result
 
 def thinking_enabled(role,tokens):
-    # Explicitly budgeted long Sentinel requests may use Qwen's thinking
-    # template. Short availability probes and the baseline holistic audit
-    # retain the same direct-answer mode as V7.
-    return role=='sentinel' and tokens>=512
+    # No role has a chain-of-thought prerequisite. The dedicated front uses
+    # Qwen's explicit direct-answer template; Granite reviews directly.
+    return False
 
 class Engine:
     def __init__(self,role,context=MAX_CONTEXT_TOKENS):
@@ -117,7 +116,7 @@ class Engine:
             self.failure_stage='chat_template'
             history=self.genai.ChatHistory()
             for message in model_messages(self.role,current):history.append(message)
-            if self.role in ('janus','sentinel'):
+            if self.role in ('janus','receptionist'):
                 history.set_extra_context({'enable_thinking':thinking_enabled(self.role,tokens)})
             rendered=self.tokenizer.apply_chat_template(history,add_generation_prompt=True)
             self.failure_stage='tokenization'
@@ -156,12 +155,8 @@ class Engine:
     def generate(self,messages,tokens):
         raw=self.generate_raw(messages,tokens)
         self.failure_stage='final_answer'
-        # Qwen's template may prefill the opening tag. Require a completed
-        # thought block for thinking-mode requests, never accept a partial
-        # chain as the final structured answer.
-        if thinking_enabled(self.role,tokens):
-            if '</think>' not in raw:raise ValueError('Sentinel reasoning budget ended without completed thought block')
-            raw=raw.split('</think>',1)[1]
+        # Plain roles return final answers directly. Ignore a complete
+        # outer scratch block when a native template emits one anyway.
         return final_text(self.role,raw)
 
 def smoke_result(role,raw):

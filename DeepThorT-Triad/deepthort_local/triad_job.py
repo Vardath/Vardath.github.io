@@ -110,6 +110,13 @@ def model_group():
     finally:close(group)
 
 MEMORY_SPECIALIST_LIMIT=3*1024**3
+RECEPTIONIST_LIMIT=5*1024**3
+
+def dedicated_worker_limit(role):
+    if role=='memory':return MEMORY_SPECIALIST_LIMIT
+    if role=='receptionist':return RECEPTIONIST_LIMIT
+    raise ValueError('No dedicated allocation for this worker')
+
 
 def memory_specialist_fits(cap,available,total,peak):
     # A worker's maximum allocation is not its required allocation.
@@ -163,7 +170,9 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
             from .kv_cache_policy import valid_context
             if not command[6].isdigit() or not valid_context(command[3],int(command[6])):
                 raise ValueError('Invalid dedicated memory cache profile')
-        memory_limit=MEMORY_SPECIALIST_LIMIT
+        # The heavier pinned front model needs its own allowance inside
+        # the unchanged shared CPU/commit limits. Do not raise memory's cap.
+        memory_limit=dedicated_worker_limit(command[3])
     import msvcrt
     log_path=Path(log_path)
     log_path.parent.mkdir(parents=True,exist_ok=True)

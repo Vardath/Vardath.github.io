@@ -1,0 +1,52 @@
+name: Cobble original engine and simple workspace
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'DeepThorT-Triad/**'
+      - '.github/workflows/cobble-original-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cobble-original-native-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  original-workspace-and-role-contracts:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: DeepThorT-Triad
+        shell: pwsh
+    env:
+      DEEPTHORT_UNCAPPED_TEST: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm the exact checkout and native Tk
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong Cobble checkout' }
+          python -c "import sys,tkinter; assert sys.platform=='win32'; app=tkinter.Tk(); app.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Native Tk is not usable' }
+      - name: Test the new native chat on the original controller
+        run: |
+          $env:PYTHONPATH = 'tests'
+          python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_workspace_uses_the_original_native_transcript_without_a_team_job
+          if ($LASTEXITCODE -ne 0) { throw 'The combined native workspace did not pass' }
+      - name: Keep original work, safety, and library contracts
+        run: |
+          $tests = @(
+            'test_simple_workspace_original.py', 'test_separate_rebuild.py', 'test_direct_chat_work.py',
+            'test_interactive_chat.py', 'test_project_queue.py', 'test_work_queue_cancellation.py',
+            'test_execution_safety_v34.py', 'test_role_library.py', 'test_intelligence_resident.py',
+            'test_chat_tab_visibility.py', 'test_sentinel_direct_review.py',
+            'test_workflow_doctrine_v38.py', 'test_triad_native_memory.py', 'test_triad_resident.py'
+          )
+          foreach ($file in $tests) {
+            python -m unittest discover -s tests -p $file -v
+            if ($LASTEXITCODE -ne 0) { throw "Original Cobble contract failed: $file" }
+          }

@@ -48,16 +48,17 @@ class NativeMemoryTests(unittest.TestCase):
             self.assertEqual(model_messages(role,messages)[1],messages[1])
         self.assertEqual(model_messages('janus',messages[1:])[0],{'role':'system','content':role_instruction('janus')+'\n/no_think'})
 
-    def test_bounded_reasoning_mode_only_for_long_sentinel_requests(self):
-        for tokens in (16,32,96,192,511):
-            self.assertFalse(thinking_enabled('sentinel',tokens))
-        self.assertTrue(thinking_enabled('sentinel',768))
-        self.assertFalse(thinking_enabled('janus',768))
-        self.assertFalse(thinking_enabled('implementation',768))
+    def test_review_and_other_plain_roles_accept_a_final_answer_without_a_thought_transcript(self):
+        for role in ('sentinel','janus','implementation','receptionist'):
+            for tokens in (16,192,511,768):
+                self.assertFalse(thinking_enabled(role,tokens))
         e=Engine.__new__(Engine);e.role='sentinel'
-        with patch.object(e,'generate_raw',return_value='reasoning text</think>{"required":360,"verdict":"mismatch"}'):
-            self.assertEqual(e.generate([],768),'{"required":360,"verdict":"mismatch"}')
-        with patch.object(e,'generate_raw',return_value='unfinished reasoning'):
+        verdict='{"required":360,"verdict":"mismatch"}'
+        with patch.object(e,'generate_raw',return_value=verdict):
+            self.assertEqual(e.generate([],768),verdict)
+        with patch.object(e,'generate_raw',return_value='<think>private scratch</think>'+verdict):
+            self.assertEqual(e.generate([],768),verdict)
+        with patch.object(e,'generate_raw',return_value='<think>unfinished scratch'):
             with self.assertRaises(ValueError):e.generate([],768)
 
     def test_context_errors_stay_classified(self):

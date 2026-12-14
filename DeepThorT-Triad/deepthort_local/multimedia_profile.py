@@ -118,5 +118,5 @@ def install_plan(root=ROOT, *, role_ok=None, runtime_ok=None, media_ok=None, cre
         receptionist_ok=receptionist_installed(root)
     if not receptionist_ok:
         commands.append(('download_model.py',('--role','receptionist'),
-                         'Receptionist AI: Qwen2-0.5B Instruct INT4 (~360 MB weights)'))
+                         'Receptionist AI: Qwen3-4B INT4 (~2.26 GB of model weights)'))
     return commands

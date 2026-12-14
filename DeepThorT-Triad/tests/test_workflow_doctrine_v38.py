@@ -18,14 +18,14 @@ class DoctrineTests(unittest.TestCase):
     def test_owner_doctrine_reaches_all_native_role_bindings(self):
         from deepthort_local.agent_doctrine import VERSION,ROLES,bind_creative,fingerprint
         from triad_openvino_worker import model_messages
-        self.assertEqual(VERSION,'triad-doctrine-v4')
+        self.assertEqual(VERSION,'cobble-direct-roles-v1')
         required={'receptionist':('observed project and chat evidence','Do not execute tasks'),
-                  'janus':('eleven-core JANUS society','conversational intent','without asking the user to choose a role'),
-                  'sentinel':('eleven-core Sentinel society','guardian of the evolving plan','original prompt',
+                  'janus':('planning model','conversational intent','without asking the user to choose a role'),
+                  'sentinel':('independent reviewer','guardian of the evolving plan','original prompt',
                               'recorded implementation decisions','supersede only conflicts','omissions'),
                   'implementation':('Independently investigate','dependencies, tools and alternatives','observed failures'),
                   'multimedia':('Independently analyze','compare available tools/formats','actual output'),
-                  'memory':('permanent asynchronous duty','both JANUS and Sentinel','never block production')}
+                  'memory':('permanent asynchronous duty','both planning and review','never block production')}
         source=[{'role':'system','content':'Return JSON only.'},{'role':'user','content':'Exact request and amendment.'}]
         for role in ROLES:
             text=role_instruction(role)

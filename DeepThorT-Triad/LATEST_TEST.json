@@ -1,6 +1,6 @@
 {
   "schema": "deepthort-latest-test-v1",
-  "id": "installed-operational-diagnostics-v11",
+  "id": "installed-operational-diagnostics-v12",
   "title": "Cobble installed diagnostics: local models, workflows and recovery",
   "checks": [
     "shared_cap",
@@ -16,7 +16,7 @@
     "project_assignment",
     "application_workflow",
     "source_update",
-    "janus_core",
+    "approved_process_host",
     "native_planning",
     "production_review",
     "memory_instances",

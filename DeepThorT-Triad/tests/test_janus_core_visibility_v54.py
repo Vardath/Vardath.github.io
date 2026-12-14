@@ -43,43 +43,48 @@ class JanusCoreVisibilityTests(unittest.TestCase):
             finally:
                 sentinel.shutdown()
 
-    def test_v54_manifest_includes_core_read_only_probe(self):
+    def test_current_manifest_includes_read_only_approved_process_probe(self):
         base=Path(__file__).resolve().parents[1]
         definition=load_test(base/'LATEST_TEST.json')
         self.assertTrue(definition['id'])
-        self.assertIn('janus_core',definition['checks'])
-        self.assertIn('janus_core',ALLOWED)
+        self.assertIn('approved_process_host',definition['checks'])
+        self.assertIn('approved_process_host',ALLOWED)
         report=run_checks({'schema':definition['schema'], 'id':'v54-mock',
-                           'title':'JANUS pause test','checks':['janus_core']},
-            {'janus_core':lambda:{'status':'blocked',
-                'detail':'JANUS paused: Resume JANUS to continue',
-                'evidence':{'janus_cycle':1473,'janus_paused':True}}})
+                           'title':'Approved process pause test','checks':['approved_process_host']},
+            {'approved_process_host':lambda:{'status':'blocked',
+                'detail':'Approved process queue is paused.',
+                'evidence':{'queue_paused':True}}})
         self.assertEqual(report['outcome'],'blocked')
-        self.assertEqual(report['results'][0]['evidence']['janus_paused'],True)
+        self.assertEqual(report['results'][0]['evidence']['queue_paused'],True)
 
 @unittest.skipUnless(__import__('os').name=='nt' or __import__('os').environ.get('DISPLAY'),'Tk display required')
 class JanusCoreGuiAcceptanceTests(unittest.TestCase):
     def test_latest_test_ui_reports_paused_coordinator_without_running_a_model(self):
         import desktop_app as app
-        from unittest.mock import patch
+        from unittest.mock import Mock,patch
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
             (root/'LATEST_TEST.json').write_text(json.dumps({
                 'schema':'deepthort-latest-test-v1','id':'v54-gui-paused',
-                'title':'JANUS coordinator probe','checks':['janus_core']}))
+                'title':'Approved process probe','checks':['approved_process_host']}))
             with patch.object(app,'ROOT',root),patch.object(app,'STATE',root/'state'),\
-                 patch.object(app.DeepThorTDesktop,'_refresh_inventory',lambda self:None):
+                 patch.object(app.DeepThorTDesktop,'_refresh_inventory',lambda self:None), \
+                 patch.object(app.DeepThorTDesktop,'_start_approved_process_host',lambda self:None):
                 gui=app.DeepThorTDesktop()
                 try:
                     gui.janus.set_paused(True)
+                    process=Mock(pid=13579);process.poll.return_value=None
+                    gui.sentinel_process=process
+                    (root/'state'/'approved-process-heartbeat.json').write_text(json.dumps({
+                        'pid':process.pid,'epoch':time.time(),'mode':'approved-process-only'}),encoding='ascii')
                     gui._run_latest_test()
                     deadline=time.monotonic()+20
                     while time.monotonic()<deadline and not gui._latest_test_last:
                         gui.update();time.sleep(.05)
                     self.assertIsNotNone(gui._latest_test_last)
                     self.assertEqual(gui._latest_test_last['outcome'],'blocked')
-                    self.assertIn('PAUSED',gui._latest_test_last['results'][0]['detail'])
-                    self.assertEqual(gui._latest_test_last['results'][0]['evidence']['janus_paused'],True)
+                    self.assertIn('paused',gui._latest_test_last['results'][0]['detail'])
+                    self.assertEqual(gui._latest_test_last['results'][0]['evidence']['queue_paused'],True)
                     self.assertTrue(list((root/'diagnostics').glob('*.zip')))
                 finally:gui._quit()
 

@@ -385,12 +385,15 @@ class DeepThorTDesktop(tk.Tk):
         self.bind('<Configure>', self._fit_chat_to_window)
         self.after(2000, self._process_snapshot)
         self.after(1500, self._auto_start_if_installed)
-        self.after(700, self._start_sentinel)
+        self.after(700, self._start_approved_process_host)
         self.after(3000, self._refresh_janus_view)
-        self.after(3900, self._council_tick)
+        self.after(3900, self._plain_model_status_tick)
         self.protocol('WM_DELETE_WINDOW',self._quit)
         self._restore_display_preferences()
         if self._restart_items():self.tabs.select(0)
+        from deepthort_local.simple_ui.controller import SimpleWorkspace
+        self._simple_view=SimpleWorkspace(self)
+        self._simple_view.show()
         self._log('Desktop opened. Native OpenVINO text inference only. Routine catalog tool management: '+
                   ('ENABLED' if self._autonomy_policy['enabled'] else 'OFF')+
                   '; bounded project work: '+('ENABLED' if self._project_policy['enabled'] else 'OFF')+
@@ -535,6 +538,7 @@ class DeepThorTDesktop(tk.Tk):
         ttk.Button(left,text='Open file review',command=lambda:self.tabs.select(2)).pack(side='bottom',fill='x',padx=10,pady=(0,4),before=file_view)
 
         navigation=ttk.Frame(right);navigation.pack(fill='x',pady=(0,4))
+        ttk.Button(navigation,text='Simple workspace (F6)',command=self._open_simple_workspace).pack(side='right')
         self.tabs=ttk.Notebook(right,style='Shell.TNotebook');self.tabs.pack(fill='both',expand=True)
         chat,queue_tab,files_tab,tasks_tab,process_tab,janus_tab,hardware_tab,media_tab=(ttk.Frame(self.tabs) for _ in range(8))
         for frame,title in ((chat,'Chats'),(queue_tab,'Work queue'),(files_tab,'File review'),
@@ -598,7 +602,7 @@ class DeepThorTDesktop(tk.Tk):
         self.input=self._text(composer_frame,height=5,font=('Segoe UI',11))
         scroll_text(composer_frame,self.input)
         self.input.bind('<Control-Return>',lambda e:(self._send(),'break')[1])
-        self.input.bind('<Control-Shift-Return>',lambda e:(self._queue_janus_instruction(),'break')[1])
+        self.input.bind('<Control-Shift-Return>',lambda e:(self._send(),'break')[1])
         # Keyboard/context-menu access avoids another button row in the
         # original window geometry, which users need for remote desktop.
         self.input.bind('<Control-Shift-O>',self._import_large_specification)
@@ -618,7 +622,6 @@ class DeepThorTDesktop(tk.Tk):
         plan_controls=ttk.Frame(ca);plan_controls.pack(fill='x')
         ttk.Button(chat_controls,text='Send message',command=self._send,style='Primary.TButton').pack(side='left')
         ttk.Button(chat_controls,text='Stop reply',command=self._stop_chat_reply).pack(side='left',padx=4)
-        ttk.Button(chat_controls,text='Instruction to JANUS',command=self._queue_janus_instruction).pack(side='left',padx=4)
         ttk.Button(chat_controls,text='Retry failed reply',command=self._retry_conversation).pack(side='left')
         action_menu(chat_controls,'More',[
             ('Diagnose AI',self._diagnose),('Personal preferences…',self._edit_personal_preferences),
@@ -1573,60 +1576,9 @@ class DeepThorTDesktop(tk.Tk):
             observed['resident']=models is not None and result['status']=='passed'
             return result
 
-        def janus_core_probe():
-            # Independent of the neural council. The persistent 11-core JANUS
-            # execution coordinator can be paused while all three OpenVINO IR models work.
-            # Report the actual SQLite pause flag rather than guessing from
-            # a stale cycle. No state is changed by this read-only check.
-            from datetime import datetime, timezone
-            try:
-                value=self.janus.status()
-            except (OSError,ValueError,TypeError) as error:
-                return {'status':'inconclusive','detail':'Could not read JANUS coordinator state: '+type(error).__name__}
-            cycle=int(value.get('cycle') or 0)
-            if value.get('paused'):
-                return {'status':'blocked','detail':'JANUS coordinator is PAUSED. In JANUS & Sentinel select Resume JANUS when safe; a paused cycle is not a model failure.',
-                        'evidence':{'janus_cycle':cycle,'janus_paused':True}}
-            stamp=value.get('updated_at')
-            try:
-                observed=datetime.fromisoformat(str(stamp))
-                if observed.tzinfo is None:observed=observed.replace(tzinfo=timezone.utc)
-                age=max(0,int((datetime.now(timezone.utc)-observed).total_seconds()))
-            except (ValueError,TypeError,OverflowError):
-                return {'status':'inconclusive','detail':'JANUS is unpaused but its last-cycle timestamp cannot be verified.',
-                        'evidence':{'janus_cycle':cycle,'janus_paused':False}}
-            if cycle<=0 or age>120:
-                return {'status':'blocked','detail':f'JANUS coordinator is unpaused but its cycle evidence is stale ({age}s, cycle {cycle}). Check Sentinel events and worker logs.',
-                        'evidence':{'janus_cycle':cycle,'janus_paused':False,'age_seconds':age}}
-            from deepthort_local.janus_cognition import CORE_NAMES,FACULTIES
-            evidence={'janus_cycle':cycle,'janus_paused':False,'age_seconds':age}
-            try:
-                sentinel=self.sentinel.snapshot()
-                sentinel_cycle=int(sentinel.get('cycle') or 0)
-                evidence['sentinel_cycle']=sentinel_cycle
-                sentinel_stamp=datetime.fromisoformat(sentinel['society_updated_at'])
-                if sentinel_stamp.tzinfo is None:sentinel_stamp=sentinel_stamp.replace(tzinfo=timezone.utc)
-                sentinel_age=(datetime.now(timezone.utc)-sentinel_stamp).total_seconds()
-                if sentinel_cycle<=0 or not -5<=sentinel_age<=120:
-                    return {'status':'blocked','detail':'Sentinel recursive society evidence is stale or missing.','evidence':evidence}
-                janus_cores=json.loads(value['cores_json'])
-                reflected=json.loads(sentinel['society_json'])
-                if reflected.get('society')!='sentinel':raise ValueError('Sentinel identity missing')
-                for cores in (janus_cores,reflected['cores']):
-                    if set(cores)!=set(CORE_NAMES):raise ValueError('Outer core set changed')
-                    if any(set(c['internal_fano_faculties'])!={str(d) for d in FACULTIES} for c in cores.values()):
-                        raise ValueError('Inner Fano faculty set changed')
-                    if cores['Front']['input_sources']!=['Left','Right'] or cores['Interface']['input_sources']!=['Front']:
-                        raise ValueError('Society flow changed')
-                    from deepthort_local.janus_cognition import SPECIALISTS
-                    for name in SPECIALISTS:
-                        if set(cores[name].get('peer_sources',[]))!=set(SPECIALISTS)-{name}:raise ValueError('Specialist peer evidence missing')
-                    for name,peers in (('Left',list(SPECIALISTS)),('Right',list(SPECIALISTS)),('Front',['Left','Right']),('Interface',['Front'])):
-                        if cores[name].get('peer_sources')!=peers:raise ValueError('Downstream peer evidence missing')
-                    if any(set(c.get('projection_1_3_4',{}))!={'origin','line','off_line'} for c in cores.values()):raise ValueError('Fano projection evidence missing')
-            except (KeyError,ValueError,TypeError,AttributeError,OverflowError,OSError) as error:
-                return {'status':'blocked','detail':'Recursive society evidence incomplete: '+type(error).__name__,'evidence':evidence}
-            return {'status':'passed','detail':f'Both persistent 11 × 7 societies have recent recorded state: JANUS cycle {cycle}; Sentinel cycle {sentinel_cycle}. This is not neural inference acceptance.','evidence':evidence}
+        def approved_process_probe():
+            from approved_process_host import observed_health
+            return observed_health(STATE,self.sentinel_process,self.janus)
 
         def triad_inference_probe():
             if not observed['resident']:return {'status':'blocked','detail':'All three models must be ready first'}
@@ -1903,7 +1855,7 @@ class DeepThorTDesktop(tk.Tk):
                 'receptionist':receptionist_probe,'memory_instances':memory_instances_probe,
                 'intelligence_libraries':intelligence_libraries_probe,'chat_routing':chat_routing_probe,'state_health':state_health_probe,'native_planning':native_planning_probe,
                 'source_update':source_update_probe,'native_model_benchmark':native_model_benchmark_probe,'five_model_acceptance':five_model_acceptance_probe,'project_assignment':project_assignment_probe,'team_delegation':team_delegation_probe,'delegation':delegation_probe,'workflow_doctrine':workflow_doctrine_probe,'memory_observer':memory_observer_probe,'memory_core':memory_core_probe,'multimedia_core':multimedia_core_probe,'video_render':video_render_probe,'visual_backend':visual_backend_probe,'speech_backend':speech_backend_probe,'application_workflow':application_workflow_probe,'shared_cap':supervisor_probe,'triad_residency':residency_probe,
-                'janus_core':janus_core_probe,'triad_inference':record_triad_inference,
+                'approved_process_host':approved_process_probe,'triad_inference':record_triad_inference,
                 'concurrent_status':concurrency_probe,'triad_collaboration':collaboration_probe,'production_review':production_review_probe,'task_memory':task_memory_probe,'portable_skills':portable_skills_probe,'portable_procedures':portable_procedures_probe,'local_mcp':local_mcp_probe,'mcp_calls':mcp_calls_probe,'task_mcp':task_mcp_probe,'mcp_stdio':mcp_stdio_probe,'memory_governance':memory_governance_probe,'live_memory':record_live_memory}
 
         from deepthort_local.latest_acceptance import guarded_native_probe
@@ -2028,6 +1980,8 @@ class DeepThorTDesktop(tk.Tk):
             viewer.configure(state='disabled')
         self._transcript_scope=scope
         self._transcript_rows=rows
+        simple=getattr(self,'_simple_view',None)
+        if simple is not None:simple.refresh()
         if follow:viewer.see('end')
         else:
             viewer.yview('transcript-view')
@@ -3437,6 +3391,8 @@ class DeepThorTDesktop(tk.Tk):
         try:
             self._render_reply_notice()
         finally:
+            view=getattr(self,'_simple_view',None)
+            if view is not None:view.refresh()
             self.after(1000,self._poll_reply_notice)
 
     # ----------- conversation and explicit plan approval ------------
@@ -3461,6 +3417,10 @@ class DeepThorTDesktop(tk.Tk):
 
     def _send(self):
         self._queue_input('chat')
+
+    def _open_simple_workspace(self):
+        simple=getattr(self,'_simple_view',None)
+        if simple is not None:simple.show()
 
     def _set_chat_queue_paused(self,paused):
         if bool(self.queue_paused)!=bool(paused):self._toggle_queue()
@@ -4025,9 +3985,9 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.project_queue_dialog import show
         show(self)
 
-    def _queue_input(self,mode):
+    def _queue_input(self,mode,*,prompt_override=None):
         """Accept conversation requests, NEVER create executable jobs here."""
-        prompt=self.input.get('1.0','end').strip()
+        prompt=self.input.get('1.0','end').strip() if prompt_override is None else prompt_override
         from deepthort_local.large_input import attachment_presence, document_build_order
         from deepthort_local.interactive_chat import command,discussion_only
         if mode=='chat' and DeepThorTDesktop._restart_chat_control(self,prompt):return
@@ -4038,6 +3998,8 @@ class DeepThorTDesktop(tk.Tk):
         if hasattr(self,'_visible_chats') and self.current_chat is None:
             if not prompt and not self.imported_spec_source:return
             self._new_chat()
+        if mode=='chat' and not self.imported_spec_source and not self.attachments and command(prompt)[0] in ('status','greet'):
+            if DeepThorTDesktop._chat_work_control(self,prompt):return
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
         if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments
                 and '?' in prompt and len(prompt)<=160):
@@ -4715,6 +4677,25 @@ class DeepThorTDesktop(tk.Tk):
         # Same authenticated broker, three DISTINCT resident child model processes.
         if self.node_ready and self.node and self.node.poll() is None:
             self.council_node=self.node
+
+    def _plain_model_status_tick(self):
+        """Refresh independent model health without running the old advice inbox."""
+        if self._quitting:return
+        try:
+            proc=self.node
+            if not proc or proc.poll() is not None:
+                self.council_node=None
+                self.council_ready=False
+                self._last_council_health=None
+                return
+            self.council_node=proc
+            if not self._council_health_checking:
+                self._council_health_checking=True
+                def probe():
+                    self.events.put(('council_health',council_health(timeout=1.2)))
+                threading.Thread(target=probe,daemon=True,name='IndependentModelHealth').start()
+        finally:
+            if not self._quitting:self.after(3600,self._plain_model_status_tick)
 
     def _council_tick(self):
         """Never blocks Tk or the primary implementation model."""
@@ -11430,6 +11411,21 @@ class DeepThorTDesktop(tk.Tk):
                 if kind=='verification' and job_id is not None:self._verification_preflight=False
         threading.Thread(target=worker,daemon=True).start()
         return True
+    def _start_approved_process_host(self):
+        """Keep guarded execution without starting either retired society."""
+        if os.name!='nt' or self._sentinel_started or os.environ.get('DEEPTHORT_UNCAPPED_TEST') is not None:
+            return
+        self._sentinel_started=True
+        command=[sys.executable,str(ROOT/'approved_process_host.py'),
+                 '--state',str(STATE/'janus.sqlite3'),'--jobs',str(STATE/'jobs.sqlite3')]
+        try:
+            self.sentinel_process=subprocess.Popen(command,cwd=str(ROOT),
+                stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),shell=False)
+            self._log(f'Approved process host started (PID {self.sentinel_process.pid}).')
+        except OSError as error:
+            self._log('Approved process host could not start: '+str(error))
+
     def _start_sentinel(self):
         # Running the desktop under the GUI-subsystem DeepThorT.exe is mandatory.
         # The child Sentinel and its JANUS worker inherit the SAME Windows Job Object.
@@ -11964,7 +11960,7 @@ class DeepThorTDesktop(tk.Tk):
              download_description+'\n\nExisting valid language model files are preserved. '
              'Gemma 4 E2B INT4 (~4.36 GB, Apache-2.0) is the fourth intelligent AI. '
              'Qwen2.5-1.5B INT4 (~936 MB, Apache-2.0) is the fifth memory AI. '
-             'Qwen2-0.5B Instruct INT4 (~360 MB weights) is the separate Receptionist AI. '
+             'Qwen3-4B INT4 (~2.26 GB of model weights) is the separate Receptionist AI. '
              'Stable Diffusion (~2.3 GB, CreativeML OpenRAIL-M) is a separate image-production tool. '
              'Inference remains offline.\n\nApprove installation?',parent=self):return
         dependency_cancel=threading.Event() if dependencies_only else None
@@ -12203,7 +12199,7 @@ class DeepThorTDesktop(tk.Tk):
         measured=self.meter.read({'DeepThorT UI':os.getpid(),
             **({'Cobble model broker':model_pid} if model_pid else {}),
             **{r+' model':pid for r,pid in roles.items()},
-            **({'JANUS Sentinel':self.sentinel_process.pid} if self.sentinel_process and self.sentinel_process.poll() is None else {}),
+            **({'Approved process host':self.sentinel_process.pid} if self.sentinel_process and self.sentinel_process.poll() is None else {}),
             **({'JANUS worker':worker_pid} if worker_pid else {}),
             **({'Build / tool':tool.pid} if tool else {}),
             **({'Installer':install.pid} if install else {}),

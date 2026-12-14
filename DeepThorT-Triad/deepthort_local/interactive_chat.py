@@ -37,6 +37,11 @@ def command(text):
         return 'greet',None
     control=re.sub(r'^(?:(?:can|could|would|will) you |please )+', '', norm)
     control=re.sub(r' please$', '', control)
+    if re.fullmatch(r'(?:(?:give|show|tell) me (?:the )?|check (?:the )?)'
+                    r'(?:actual |current |real )?(?:progress|status)'
+                    r'(?: (?:of|on|for) (?:the |my )?(?:build|rebuild|project|job|team|work))?',control):
+        return 'status',None
+
     if re.fullmatch(r'(?:(?:stop|cancel) (?:all |(?:the |my )?(?:prior|previous|pending|queued) )'
                     r'(?:jobs|work|tasks|requests)|stop work and cancel (?:all |(?:the )?(?:prior|previous) )?jobs)',control):
         return 'stop_all',None

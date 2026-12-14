@@ -9,17 +9,20 @@ MODEL_ID='deepthort-triad'
 MODEL_SET_DIR='triad-openvino-compact-v1'
 RUNTIME_VERSION='2026.4.1.0'
 # name, publisher repository, exact revision, model.bin minimum bytes
+# Historical wire keys preserve durable role receipts; they are not society runtimes.
 PROFILES={
- 'implementation':('Granite 4.1 3B INT4 code-calibrated','HarmenWessels/granite-4.1-3b-int4-cw-code-ov','0e0f06a3823a72ab3755ecf9715050b5125cf5a4',1_700_000_000),
+ 'implementation':('Qwen2.5-Coder 7B Instruct INT4','OpenVINO/Qwen2.5-Coder-7B-Instruct-int4-ov',
+                   '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4',4_482_074_192),
  'janus':('SmolLM3-3B INT4','HarmenWessels/SmolLM3-3B-int4-symg128-ov','2fa313c463ddcaac532d0ddfc6daa76b08991573',1_600_000_000),
- 'sentinel':('Qwen3-4B INT4','OpenVINO/Qwen3-4B-int4-ov','b467368d16b75df14055562fe927ae8e1f15f7ef',2_100_000_000),
+ 'sentinel':('Granite 4.1 3B INT4 independent review','HarmenWessels/granite-4.1-3b-int4-cw-code-ov',
+             '0e0f06a3823a72ab3755ecf9715050b5125cf5a4',1_700_000_000),
 }
 # Keep original three-role broker readiness separate from fifth-worker availability.
 # Missing memory is degraded operation, not permission to treat recall as discretionary.
 MEMORY_PROFILE=('Qwen2.5-1.5B Instruct INT4','OpenVINO/Qwen2.5-1.5B-Instruct-int4-ov',
                 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686',850_000_000)
-RECEPTIONIST_PROFILE=('Qwen2-0.5B Instruct INT4','OpenVINO/Qwen2-0.5B-Instruct-int4-ov',
-                      'e1152fa9f77f3fa6a3f19b4210529a65e549e72b',359_456_980)
+RECEPTIONIST_PROFILE=('Qwen3-4B INT4','OpenVINO/Qwen3-4B-int4-ov',
+                      'b467368d16b75df14055562fe927ae8e1f15f7ef',2_263_625_445)
 ALL_PROFILES={**PROFILES,'memory':MEMORY_PROFILE,'receptionist':RECEPTIONIST_PROFILE}
 REQUIRED=frozenset(('config.json','tokenizer_config.json','openvino_model.xml','openvino_model.bin',
     'openvino_tokenizer.xml','openvino_tokenizer.bin','openvino_detokenizer.xml','openvino_detokenizer.bin'))
@@ -29,7 +32,9 @@ OPTIONAL=frozenset(('generation_config.json','openvino_config.json','tokenizer.j
 def model_path(role,root=ROOT):
     # Keep the earlier Sentinel and DeepSeek checkpoints available for rollback.
     ALL_PROFILES[role]
-    folder={'janus':'janus-smollm3','sentinel':'sentinel-qwen3-4b'}.get(role,role)
+    folder={'janus':'janus-smollm3','sentinel':'review-granite-4.1',
+            'implementation':'implementation-qwen2.5-coder-7b',
+            'receptionist':'receptionist-qwen3-4b'}.get(role,role)
     return Path(root)/'models'/MODEL_SET_DIR/folder
 def runtime_path(root=ROOT):
     return Path(root)/'runtime'/'openvino-env'/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
