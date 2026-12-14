@@ -19,7 +19,7 @@ concurrency:
 jobs:
   clean-setup-and-boot:
     runs-on: windows-2022
-    timeout-minutes: 85
+    timeout-minutes: 125
     defaults:
       run:
         shell: pwsh
@@ -148,6 +148,30 @@ jobs:
               $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'Native planner library proof does not match this installation or scope'
           }
+      - name: Verify native coding model uses the installed structural source library
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $installed = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $installed 'ci_native_role_library.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $testReceipt = Join-Path $out 'Native-coding-library-proof.json'
+          & $python -E $fixture --role implementation $build $testReceipt
+          if ($LASTEXITCODE -ne 0) { throw 'The native coding model did not select and use structural source evidence' }
+          $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+          $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+              $observed.setup_sha256 -ne $original.setup_sha256 -or
+              $observed.model_revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
+              -not $observed.original_structural_source_verified -or -not $observed.original_library_smoke_verified -or
+              -not $observed.live_model_inference -or -not $observed.model_selected_tool_without_manual_tool_name -or
+              -not $observed.native_role_used_tool_values_in_answer -or
+              $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
+            throw 'Native coding library proof does not match this installation or scope'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-original-setup-boot-evidence
@@ -156,4 +180,5 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Installed-boot-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-receptionist-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-planner-library-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-coding-library-proof.json
           if-no-files-found: error

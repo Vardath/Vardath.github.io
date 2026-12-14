@@ -36,6 +36,41 @@ PLAN_QUESTION=(
 )
 
 
+CODE_SOURCE=(
+    '// This comment mentions formatLabel without calling it.\n'
+    'function formatLabel(label) {\n'
+    '    return label.trim();\n'
+    '}\n'
+    'const label = formatLabel(" example ");\n'
+    '// formatLabel("not a call")'
+)
+CODE_QUESTION=(
+    'Check the structural source for this JavaScript snippet (.js). What line declares '
+    'the function formatLabel, and what lines directly call it? Ignore comments and '
+    'method calls on objects. Use 1-based line numbers. Do not change or execute the code. '
+    'Return JSON only with keys declaration_line (integer) and direct_call_lines (array of integers).'
+    '\n\n'+CODE_SOURCE
+)
+
+
+def check_coding_tool(mode,inputs,result,answer):
+    from deepthort_local.structured_source import strict_json
+    if mode!='--structural-source' or inputs!={'suffix':'.js','source':CODE_SOURCE}:
+        raise ValueError('The native coding model did not check the exact supplied source')
+    declarations=[r['line'] for r in result['symbols']
+                  if r['kind']=='js_function' and r['name']=='formatLabel']
+    calls=[r['line'] for r in result['references'] if r['name']=='formatLabel']
+    if declarations!=[2] or calls!=[5]:
+        raise ValueError('The original structural source library did not report the expected lines')
+    out=strict_json(answer)
+    if (not isinstance(out,dict) or set(out)!={'declaration_line','direct_call_lines'}
+            or type(out['declaration_line']) is not int or out['declaration_line']!=declarations[0]
+            or not isinstance(out['direct_call_lines'],list)
+            or any(type(line) is not int for line in out['direct_call_lines'])
+            or out['direct_call_lines']!=calls):
+        raise ValueError('The native coding model did not use the structural evidence in its answer')
+
+
 def check_planner_tool(mode,inputs,result,answer):
     import re
     if (mode!='--symbolic' or sorted(inputs.get('tasks',[]))!=sorted(PLAN_TASKS)
@@ -68,7 +103,7 @@ def native_inference(build,output,role='receptionist'):
     verify_root_cap(include_cpu=True)
     if not installed(ROOT) or not smoke_verified(role,ROOT):
         raise RuntimeError('Original libraries and selected pinned model were not provisioned')
-    question=QUESTION if role=='receptionist' else PLAN_QUESTION
+    question={'receptionist':QUESTION,'janus':PLAN_QUESTION,'implementation':CODE_QUESTION}[role]
     calls=[]
     packets=[]
     attempted_modes=[]
@@ -96,7 +131,7 @@ def native_inference(build,output,role='receptionist'):
              patch('deepthort_local.intelligence_runtime.invoke',side_effect=trace):
             answer=client.chat_as(role,'plain-owner-library-case',question,
                                   max_tokens=280 if role=='receptionist' else 360,library_request=question)
-    # Only this disposable, hard-coded synthetic question is ever used here.
+    # Only the disposable, hard-coded synthetic questions are ever used here.
     # Print the final reply (not private reasoning) and classify whether the
     # host offered a tool, the model requested one, and dispatch succeeded.
     print('Synthetic model tool trace:',json.dumps({
@@ -106,13 +141,15 @@ def native_inference(build,output,role='receptionist'):
         'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
-    budget=(2,) if role=='receptionist' else (2,3)
+    budget=(2,3) if role=='janus' else (2,)
     if (len(calls) not in budget or not calls[-2].lstrip().startswith(MARKER) or
             any(value.lstrip().startswith(MARKER) for value in calls[:-2]) or len(tools)!=1):
         raise ValueError('Native role did not independently choose and consume one local tool')
     mode,inputs,result=tools[0]
     if role=='janus':
         check_planner_tool(mode,inputs,result,answer)
+    elif role=='implementation':
+        check_coding_tool(mode,inputs,result,answer)
     else:
         coefficients=inputs.get('coefficients',())
         constants=inputs.get('constants',())
@@ -132,8 +169,10 @@ def native_inference(build,output,role='receptionist'):
            'whole_release_verified':False,'engine_source_sha256':sha256((ROOT/'triad_openvino_worker.py').read_bytes()).hexdigest()}
     if role=='receptionist':
         value.update(receptionist_revision=ALL_PROFILES[role][2],original_math_substitution_verified=True)
-    else:
+    elif role=='janus':
         value.update(original_precedence_cycle_verified=True)
+    else:
+        value.update(original_structural_source_verified=True)
     output.write_text(json.dumps(value,indent=2),encoding='utf-8')
     print(json.dumps(value))
 
@@ -172,7 +211,7 @@ def main():
     from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
     p=argparse.ArgumentParser()
     p.add_argument('--phase',choices=('launch','provision','infer'),default='launch')
-    p.add_argument('--role',choices=('receptionist','janus'),default='receptionist')
+    p.add_argument('--role',choices=('receptionist','janus','implementation'),default='receptionist')
     p.add_argument('build',type=Path)
     p.add_argument('proof',type=Path)
     args=p.parse_args()
