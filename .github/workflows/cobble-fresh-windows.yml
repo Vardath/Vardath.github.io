@@ -47,6 +47,7 @@ on:
       - 'Cobble-Verification/prove_native_gaming_continuity.py'
       - 'Cobble-Verification/prove_qualified_trial_rollback.py'
       - 'Cobble-Verification/prove_spreadsheet.py'
+      - 'Cobble-Verification/prove_packaged_workbook_bundle.py'
       - 'Cobble-Verification/prove_mixed_production.py'
       - 'Cobble-Verification/prove_one_message_movie.py'
       - 'Cobble-Verification/prove_public_reference.py'
@@ -289,6 +290,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The approved isolated repair could not be activated and rolled back without losing trial data' }
           & $runtime -I (Join-Path $checks 'prove_spreadsheet.py') $app (Join-Path $PWD 'out\installed-local-spreadsheet.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not build and safely recover an editable workbook from chat' }
+          & $runtime -I (Join-Path $checks 'prove_packaged_workbook_bundle.py') $app (Join-Path $PWD 'out\installed-workbook-bundle.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not package the workbook, art, and report from one local request' }
           & $runtime -I (Join-Path $checks 'prove_public_reference.py') $app (Join-Path $PWD 'out\installed-public-reference.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not keep the explicit public page read scoped and sourced' }
           & $runtime -I (Join-Path $checks 'prove_attached_books.py') $app (Join-Path $PWD 'out\installed-attached-books.json')
@@ -376,6 +379,7 @@ jobs:
             Cobble-Fresh/out/installed-native-gaming-continuity.json
             Cobble-Fresh/out/installed-qualified-trial-rollback.json
             Cobble-Fresh/out/installed-local-spreadsheet.json
+            Cobble-Fresh/out/installed-workbook-bundle.json
             Cobble-Fresh/out/installed-public-reference.json
             Cobble-Fresh/out/installed-attached-books.json
             Cobble-Fresh/out/installed-technical-process-recovery.json

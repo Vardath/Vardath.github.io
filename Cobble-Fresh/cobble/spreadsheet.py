@@ -12,6 +12,8 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZipInfo
 
 from .work_receipt import Submitted
+from .formula_build import unique_mapping
+import json
 
 CSV_NAME=r'[A-Za-z0-9][A-Za-z0-9_. -]{0,90}\.csv'
 XLSX_NAME=r'[A-Za-z][A-Za-z0-9_-]{0,60}\.xlsx'
@@ -167,7 +169,27 @@ class WorkbookWorker:
             raise ValueError('This local worksheet supports CSV inputs up to 2 MiB')
         return data
 
-    def enqueue(self,question):
+    def prepare_bundle(self,raw):
+        descriptor=json.loads(raw,object_pairs_hook=unique_mapping)
+        if type(descriptor) is not dict or set(descriptor)!={'source','destination','total_column'}:
+            raise ValueError('A workbook descriptor needs source, destination, and total_column (or null)')
+        source,destination,total=(descriptor[key] for key in ('source','destination','total_column'))
+        if type(source) is not str or type(destination) is not str or (
+                total is not None and type(total) is not str):
+            raise ValueError('Invalid workbook descriptor')
+        request=f'Create a workbook from "{source}" as "{destination}"'
+        if total is not None:
+            request+=f' and total the "{total}" column'
+        match=REQUEST.fullmatch(request)
+        if match is None or match.groups()!=(source,destination,total) or RESERVED.match(destination):
+            raise ValueError('Use simple local CSV and Excel names with an optional named totals column')
+        data=self.source_bytes(source)
+        parse(data,total)
+        identity=sha256(data).digest()
+        fingerprint=sha256(sha256(raw).digest()+identity).hexdigest()
+        return request,destination,identity.hex(),fingerprint
+
+    def enqueue(self,question,*,bundle_parent=None,expected_csv=None):
         match=REQUEST.fullmatch(question.strip())
         if match is None:
             return None
@@ -177,7 +199,10 @@ class WorkbookWorker:
             if RESERVED.match(target) or dest.exists() or dest.is_symlink():
                 raise ValueError('Choose a new filename; existing workbook files are not overwritten')
             digest=sha256(self.source_bytes(source)).hexdigest()
-            token=self.store.register_work(self.project,self.chat,question,1,workbook=(source,digest,target,total))
+            if expected_csv is not None and digest!=expected_csv:
+                raise ValueError('The source CSV changed after the bundle review')
+            token=self.store.register_work(self.project,self.chat,question,1,workbook=(source,digest,target,total),
+                                           bundle_parent=bundle_parent)
         except (OSError,ValueError) as error:
             return f'I did not queue the workbook: {error}.'
         self.pool.submit(self.run,token)
@@ -191,6 +216,13 @@ class WorkbookWorker:
     def can_continue(self,token):
         order=self.order(token)
         return order is not None and order['state']=='interrupted'
+
+    def start_existing_queued(self,token):
+        order=self.order(token)
+        if order is None or order['state']!='queued':
+            return False
+        self.pool.submit(self.run,token)
+        return True
 
     def continue_job(self,token):
         if not self.can_continue(token) or not self.store.resolve_interruption(self.project,self.chat,token,proceed=True):

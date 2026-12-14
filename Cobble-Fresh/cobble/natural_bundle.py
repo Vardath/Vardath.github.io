@@ -15,6 +15,7 @@ INTENTS={
     'report':r'\b(?:report|html table)\b', 'card':r'\b(?:(?:title|cover) card|landscape)\b',
     'video':r'\b(?:narrated video|video with narration)\b',
     'formula':r'\b(?:calculator|formula executable)\b',
+    'workbook':r'\b(?:workbook|spreadsheet)\b',
     'vision':r'\b(?:inspect|review|analy[sz]e)\b.{0,45}\bimage\b',
 }
 SHAPES={
@@ -24,6 +25,7 @@ SHAPES={
     frozenset(('script','narration','video','scenes')):'video',
     frozenset(('name','inputs','formula','examples')):'formula',
     frozenset(('image','question','report')):'vision',
+    frozenset(('source','destination','total_column')):'workbook',
 }
 
 

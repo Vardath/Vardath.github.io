@@ -834,13 +834,15 @@ def main(argv=None):
             from .python_package import PythonPackager
             from .source_dispatch import SourceDispatch
             from .native_source import NativeSourceWorker
+            from .spreadsheet import WorkbookWorker
+            workbook=WorkbookWorker(store,project,chat,folder)
             web=WebReportWorker(store,project,chat,folder)
             media=MediaWorker(store,project,chat,folder,args.ffmpeg,args.ffprobe)
             vision_model=args.vision_model_dir or provisioned(filename.parent,'vision')
             cards=CardWorker(store,project,chat,folder,vision_model,vision_admission)
             visual=VisualWorker(store,project,chat,folder,vision_model,vision_admission)
             project_builder=ProjectBundle(store,project,chat,folder,formula=formula,video=media,report=web,card=cards,
-                                          vision=visual if vision_model else None,planner=planner,admission=admission)
+                                          vision=visual if vision_model else None,planner=planner,admission=admission,workbook=workbook)
             go=GoWorker(store,project,chat,folder,selected['go'])
             python_package=PythonPackager(store,project,chat,folder,args.compiler,selected['nsis'])
             csharp=CSharpWorker(store,project,chat,folder,selected['dotnet'])
@@ -849,10 +851,9 @@ def main(argv=None):
             from .commission import CommissionWorker
             from .self_repair_work import SelfRepairWorker
             from .book_review import BookReview
-            from .spreadsheet import WorkbookWorker
             book=BookReview(store,project,chat,documents,technical,technical_admission) if documents is not None else None
             work=WorkHub(docs,software,formula,web,media,project_builder,cards,go,python_package,csharp,visual,dispatch,
-                         book=book,spreadsheet=WorkbookWorker(store,project,chat,folder),
+                         book=book,spreadsheet=workbook,
                          commission=CommissionWorker(store,project,chat,project_builder,python_package),
                          self_repair=SelfRepairWorker(store,project,chat,folder,technical,technical_admission))
         from .account_registry import Accounts

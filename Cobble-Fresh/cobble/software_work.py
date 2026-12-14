@@ -213,6 +213,7 @@ class WorkHub:
         return any(worker is not None and worker.continue_job(token) for worker in (self.self_repair,self.book,self.spreadsheet,self.projects,self.formula,self.media,self.docs,self.web,self.commission,self.python_package))
 
     def close(self):
-        for worker in (self.self_repair,self.book,self.spreadsheet,self.commission,self.projects,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.source_dispatch):
+        # The bundle coordinator drains before closing any of its children.
+        for worker in (self.self_repair,self.book,self.commission,self.projects,self.spreadsheet,self.docs,self.software,self.formula,self.web,self.media,self.cards,self.go,self.python_package,self.csharp,self.vision,self.source_dispatch):
             if worker:
                 worker.close()

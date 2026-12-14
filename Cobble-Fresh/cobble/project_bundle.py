@@ -28,7 +28,7 @@ NATURAL_INPUT=(r"""(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.(?:json|csv)|"[A-Za-z0-9
                r"""'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.(?:json|csv)')""")
 NATURAL_VERB=r"(?:(?:build|make|create|generate|prepare|render) +)?(?:(?:an?|the) +)?(?:local +)?"
 NATURAL_KIND=(r"integer calculator|calculator|formula executable|web report|html report|report|html table|"
-              r"title card|cover card|landscape|narrated video|video with narration")
+              r"title card|cover card|landscape|narrated video|video with narration|excel workbook|workbook|spreadsheet")
 NATURAL_STEP=NATURAL_VERB+r"(?:"+NATURAL_KIND+r") +from +"+NATURAL_INPUT
 NATURAL_BINDING=re.compile(NATURAL_VERB+r"("+NATURAL_KIND+r") +from +("+NATURAL_INPUT+r")",re.I)
 NATURAL_BODY=re.compile(r'(?i)'+NATURAL_STEP+r'(?: *(?:, *(?:and +)?| +and +)'+NATURAL_STEP+r'){0,11}'
@@ -38,7 +38,7 @@ NATURAL_END=re.compile(r"""(?i)(?:package|zip|bundle|save)(?:\x20(?:it|them|ever
 AMEND=re.compile(r"""(?i)(?:use|switch to) (?:the )?(?:revised )?(?:project plan|manifest) ["']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["']?( and replace unpublished work)?[.!]?""")
 FILE_STEM=re.compile(r'[a-z][a-z0-9_-]{0,39}')
 INPUT=re.compile(r'[A-Za-z0-9][A-Za-z0-9_. -]{0,100}')
-KINDS={'formula':'.json','video':'.json','report':'.csv','card':'.json','vision':'.json'}
+KINDS={'formula':'.json','video':'.json','report':'.csv','card':'.json','vision':'.json','workbook':'.json'}
 LIMIT=65536
 
 
@@ -69,7 +69,7 @@ def parse_manifest(raw):
         if type(key) is not str or not FILE_STEM.fullmatch(key) or key in tasks:
             raise ValueError('Task IDs must be simple and unique')
         if type(kind) is not str or kind not in KINDS:
-            raise ValueError('Supported bundle workers are formula, card, vision, video, and report')
+            raise ValueError('Supported bundle workers are formula, card, vision, video, report, and workbook')
         if type(source) is not str or not INPUT.fullmatch(source) or not source.lower().endswith(KINDS[kind]):
             raise ValueError('Each checked input must be named inside the selected project')
         if type(after) is not list or any(type(x) is not str or not FILE_STEM.fullmatch(x) for x in after) or len(set(after))!=len(after):
@@ -87,10 +87,10 @@ def parse_manifest(raw):
 
 
 class ProjectBundle:
-    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None,card=None,vision=None,planner=None,admission=None):
+    def __init__(self,store,project,chat,root,*,formula=None,video=None,report=None,card=None,vision=None,planner=None,admission=None,workbook=None):
         self.store,self.project,self.chat=store,project,chat
         self.root=Path(root).resolve(strict=True)
-        self.workers={'formula':formula,'video':video,'report':report,'card':card,'vision':vision}
+        self.workers={'formula':formula,'video':video,'report':report,'card':card,'vision':vision,'workbook':workbook}
         self.planner,self.admission=planner,admission
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-project-bundle')
         self.queue_lock=RLock()
@@ -263,6 +263,12 @@ class ProjectBundle:
                 _,_,report=visual_spec(self.root,name,allowed_missing=media_inputs)
                 outputs=(report,)
                 request=f'Inspect the local image from "{name}".'
+            elif kind=='workbook':
+                worker=self.workers['workbook']
+                if worker is None:
+                    raise ValueError('The local workbook worker is not configured')
+                request,target,_,input_hash=worker.prepare_bundle(read_small(source))
+                outputs=(target,)
             elif kind=='card':
                 outputs=planned_cards[key]
                 input_hash=card_orders[key][2]
@@ -442,7 +448,7 @@ class ProjectBundle:
                         continue
                     if not set(after)<=done.keys():
                         continue
-                    if kind!='card' and digest(local_file(self.root,source.name,{KINDS[kind]}))!=input_hash:
+                    if kind not in ('card','workbook') and digest(local_file(self.root,source.name,{KINDS[kind]}))!=input_hash:
                         raise ValueError(f'{key}: input changed after plan review; no child was started')
                     lineage=set(after)
                     stack=list(after)
@@ -459,6 +465,12 @@ class ProjectBundle:
                     options={}
                     if kind=='card':
                         options['expected_source']=input_hash
+                    elif kind=='workbook':
+                        fresh=local_file(self.root,source.name,{KINDS[kind]})
+                        checked,target,expected_csv,identity=self.workers[kind].prepare_bundle(read_small(fresh))
+                        if identity!=input_hash or checked!=request or (target,)!=outputs:
+                            raise ValueError(f'{key}: workbook inputs changed; no child was started')
+                        options['expected_csv']=expected_csv
                     elif kind in ('video','vision'):
                         options['verified_inputs']={item:identity for dependency in lineage
                                                     for item,identity in done[dependency].items()
