@@ -74,6 +74,22 @@ class LargeSpecificationV24(unittest.TestCase):
         self.index.ensure_review_domain(ident,original)
         self.assertEqual(self.index.status(ident,original)['pending'],0)
 
+    def test_unlabelled_game_review_cannot_cross_into_another_request(self):
+        original='Build an original game with an independent navigation system.'
+        old=self.registry.submit('chat1',str(self.project),'draft_plan',original)
+        new=self.registry.submit('chat1',str(self.project),'draft_plan',original)
+        proposal='{"files":[{"path":"game/main.gd","description":"Ship controls"}]}'
+        self.index.index(old,original)
+        self.index.save_response(old,original,0,proposal,project=self.project)
+        self.index.index(new,original)
+        self.assertEqual(self.index.inherit_exact_progress(new,original,self.project,'chat1'),0)
+        with self.assertRaisesRegex(ValueError,'source content changed'):
+            self.index.ensure_review_domain(old,original+' Incorrect source')
+        self.assertEqual(self.index.status(old,original)['reviewed'],1)
+        self.index.ensure_review_domain(old,original)
+        self.index.save_response(old,original,0,proposal,project=self.project)
+        self.assertEqual(self.index.inherit_exact_progress(new,original,self.project,'chat1'),1)
+
     def test_exact_sections_cover_every_character_and_roundtrip(self):
         original=('Introduction to the application.\n\n'+'Source data X'*4000+'\nFinal instruction.')
         spans=sections(original)

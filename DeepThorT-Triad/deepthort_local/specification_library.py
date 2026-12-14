@@ -168,9 +168,16 @@ class SpecificationIndex:
         """
         domain=project_kind(original)
         with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            fingerprint=db.execute('SELECT source_sha256 FROM specification_index WHERE request_id=?',
+                                   (request_id,)).fetchone()
+            if fingerprint is None or fingerprint[0]!=sha(original):
+                raise ValueError('Specification index unavailable or source content changed')
             old=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',
                            (request_id,)).fetchone()
-            if old and old[0]!=domain:
+            # Unlabelled historical proposals predate specialised game planning.
+            # Keep them for inspection, but never treat them as game-domain reviews.
+            if (old[0] if old else 'general')!=domain:
                 db.execute("INSERT OR IGNORE INTO retired_section_proposals "
                            "SELECT request_id,ordinal,section_sha256,steps_json FROM specification_sections "
                            "WHERE request_id=? AND steps_json<>''",(request_id,))
@@ -206,7 +213,7 @@ class SpecificationIndex:
         for old_id in candidates:
             with self._db() as db:
                 domain=db.execute('SELECT domain FROM specification_review_domains WHERE request_id=?',(old_id,)).fetchone()
-            if domain and domain[0]!=project_kind(original):continue
+            if (domain[0] if domain else 'general')!=project_kind(original):continue
             try:
                 source = self._verified_rows(old_id, original)
             except ValueError:
