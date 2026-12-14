@@ -26,6 +26,28 @@ RIGHT=[7,8]
 EXACT=['43/17','10/17']
 
 
+PLAN_EDGES=[['C1','draft','review'],['C2','review','publish'],['C3','publish','draft']]
+PLAN_TASKS=['draft','review','publish']
+PLAN_QUESTION=(
+    'Check these three precedence constraints for a small newsletter: '
+    'C1 says draft before review; C2 says review before publish; '
+    'C3 says publish before draft. Is there a valid sequence? '
+    'If not, identify the conflicting constraint IDs and explain why. Do not start a job.'
+)
+
+
+def check_planner_tool(mode,inputs,result,answer):
+    import re
+    if (mode!='--symbolic' or sorted(inputs.get('tasks',[]))!=sorted(PLAN_TASKS)
+            or sorted(inputs.get('requirements',[]))!=PLAN_EDGES
+            or result.get('status')!='inconsistent'
+            or sorted(result.get('conflicting_requirements',[]))!=['C1','C2','C3']):
+        raise ValueError('The native planner did not verify the exact precedence cycle')
+    if (not all(re.search(r'\b'+label+r'\b',answer,re.I) for label in ('C1','C2','C3'))
+            or not re.search(r'cycle|circular|contradict|no (?:valid|feasible|possible)|inconsistent|impossible',answer,re.I)):
+        raise ValueError('The native planner did not explain the verified conflict')
+
+
 def verify_receipt(path):
     data=json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(data,dict) or not isinstance(data.get('source_commit'),str)
@@ -34,22 +56,23 @@ def verify_receipt(path):
     return data
 
 
-def native_inference(build,output):
+def native_inference(build,output,role='receptionist'):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.client import LocalModelClient
     from deepthort_local.intelligence_plugins import installed
     from deepthort_local.intelligence_runtime import invoke as original_invoke
     from deepthort_local.role_library import MARKER
-    from deepthort_local.triad_profiles import RECEPTIONIST_PROFILE,MODEL_ID,smoke_verified
+    from deepthort_local.triad_profiles import ALL_PROFILES,MODEL_ID,smoke_verified
     from triad_openvino_worker import Engine
     verify_root_cap(include_cpu=True)
-    if not installed(ROOT) or not smoke_verified('receptionist',ROOT):
-        raise RuntimeError('Original libraries and pinned native receptionist were not provisioned')
+    if not installed(ROOT) or not smoke_verified(role,ROOT):
+        raise RuntimeError('Original libraries and selected pinned model were not provisioned')
+    question=QUESTION if role=='receptionist' else PLAN_QUESTION
     calls=[]
     packets=[]
     attempted_modes=[]
     tools=[]
-    engine=Engine('receptionist')
+    engine=Engine(role)
     def trace(mode,data,**kwargs):
         attempted_modes.append(mode)
         value=original_invoke(mode,data,**kwargs)
@@ -57,12 +80,12 @@ def native_inference(build,output):
         return value
     def transport(request,timeout):
         body=json.loads(request.data)
-        if body['triad_role']!='receptionist' or body['model']!=MODEL_ID:
+        if body['triad_role']!=role or body['model']!=MODEL_ID:
             raise ValueError('Wrong original role or model')
         packets.append(body['messages'])
         answer=engine.generate(body['messages'],body['max_tokens'])
         calls.append(answer)
-        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'receptionist',
+        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':role,
             'choices':[{'message':{'content':answer},'finish_reason':'stop'}]}).encode('utf-8'))
     with TemporaryDirectory(prefix='cobble-native-library-role-') as temp:
         client=LocalModelClient(Path(temp)/'original-role.sqlite3')
@@ -70,41 +93,49 @@ def native_inference(build,output):
         # generations and actual original capped library dispatch run in full.
         with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)), \
              patch('deepthort_local.intelligence_runtime.invoke',side_effect=trace):
-            answer=client.chat_as('receptionist','plain-owner-equations',QUESTION,
-                                  max_tokens=280,library_request=QUESTION)
+            answer=client.chat_as(role,'plain-owner-library-case',question,
+                                  max_tokens=280 if role=='receptionist' else 360,library_request=question)
     # Only this disposable, hard-coded synthetic question is ever used here.
     # Print the final reply (not private reasoning) and classify whether the
     # host offered a tool, the model requested one, and dispatch succeeded.
     print('Synthetic model tool trace:',json.dumps({
+        'role':role,
         'offered':any('Available evidence tools' in item['content'] for packet in packets for item in packet),
         'replies':[value[:600] for value in calls],
         'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
     if len(calls)!=2 or not calls[0].lstrip().startswith(MARKER) or len(tools)!=1:
-        raise ValueError('Native front model did not independently choose and consume one local tool')
+        raise ValueError('Native role did not independently choose and consume one local tool')
     mode,inputs,result=tools[0]
-    coefficients=inputs.get('coefficients',())
-    constants=inputs.get('constants',())
-    equations=sorted((tuple(row),value) for row,value in zip(coefficients,constants))
-    expected=sorted((tuple(row),value) for row,value in zip(MATRIX,RIGHT))
-    if (mode!='--mathematical' or len(coefficients)!=2 or len(constants)!=2 or equations!=expected or
-            result.get('values')!=EXACT or result.get('verified_by_substitution') is not True):
-        raise ValueError('The model-selected tool did not check the owner’s actual equations')
-    if any(value not in answer.replace(' ','') for value in EXACT):
-        raise ValueError('The native model did not use the checked result in its answer')
+    if role=='janus':
+        check_planner_tool(mode,inputs,result,answer)
+    else:
+        coefficients=inputs.get('coefficients',())
+        constants=inputs.get('constants',())
+        equations=sorted((tuple(row),value) for row,value in zip(coefficients,constants))
+        expected=sorted((tuple(row),value) for row,value in zip(MATRIX,RIGHT))
+        if (mode!='--mathematical' or len(coefficients)!=2 or len(constants)!=2 or equations!=expected or
+                result.get('values')!=EXACT or result.get('verified_by_substitution') is not True):
+            raise ValueError('The model-selected tool did not check the owner’s actual equations')
+        if any(value not in answer.replace(' ','') for value in EXACT):
+            raise ValueError('The native model did not use the checked result in its answer')
     receipt=verify_receipt(build)
     value={'platform':'win32','source_commit':receipt['source_commit'],
-           'setup_sha256':receipt['setup_sha256'],'receptionist_revision':RECEPTIONIST_PROFILE[2],
+           'setup_sha256':receipt['setup_sha256'],'role':role,'model_revision':ALL_PROFILES[role][2],
            'live_model_inference':True,'original_library_smoke_verified':True,
-           'model_selected_tool_without_manual_tool_name':True,'original_math_substitution_verified':True,
+           'model_selected_tool_without_manual_tool_name':True,
            'native_role_used_tool_values_in_answer':True,'native_full_team_verified':False,
            'whole_release_verified':False,'engine_source_sha256':sha256((ROOT/'triad_openvino_worker.py').read_bytes()).hexdigest()}
+    if role=='receptionist':
+        value.update(receptionist_revision=ALL_PROFILES[role][2],original_math_substitution_verified=True)
+    else:
+        value.update(original_precedence_cycle_verified=True)
     output.write_text(json.dumps(value,indent=2),encoding='utf-8')
     print(json.dumps(value))
 
 
-def provision_and_verify(build,output):
+def provision_and_verify(build,output,role):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.triad_profiles import runtime_path
     from contextlib import redirect_stderr,redirect_stdout
@@ -112,7 +143,7 @@ def provision_and_verify(build,output):
     # The production supervisor starts this child without a console and does
     # not inherit standard handles. Save each phase before starting it so an
     # early failure or a killed worker can still be diagnosed from the parent.
-    path=output.with_name('Native-receptionist-library-diagnostics.log')
+    path=output.with_suffix('.diagnostics.log')
     with path.open('x',encoding='utf-8',buffering=1) as log, redirect_stderr(log), redirect_stdout(log):
         try:
             print('Verifying inherited CPU and memory cap',flush=True)
@@ -124,10 +155,10 @@ def provision_and_verify(build,output):
                 if status:
                     raise RuntimeError(f'{phase} failed with process status {status}')
             for phase,arguments in (('runtime and original libraries',['--runtime-only']),
-                                    ('pinned receptionist',['--role','receptionist'])):
+                                    ('pinned '+role,['--role',role])):
                 run(phase,[sys.executable,'-E',str(ROOT/'download_model.py'),*arguments])
             run('live original library choice and answer',
-                [str(runtime_path(ROOT)),'-I',__file__,'--phase','infer',str(build),str(output)])
+                [str(runtime_path(ROOT)),'-I',__file__,'--phase','infer','--role',role,str(build),str(output)])
         except BaseException:
             traceback.print_exc(file=log)
             raise
@@ -138,6 +169,7 @@ def main():
     from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
     p=argparse.ArgumentParser()
     p.add_argument('--phase',choices=('launch','provision','infer'),default='launch')
+    p.add_argument('--role',choices=('receptionist','janus'),default='receptionist')
     p.add_argument('build',type=Path)
     p.add_argument('proof',type=Path)
     args=p.parse_args()
@@ -145,14 +177,14 @@ def main():
     proof=args.proof.absolute()
     verify_receipt(build)
     if sys.platform!='win32':raise SystemExit('This test requires an installed hosted Windows checkout')
-    if args.phase=='infer':native_inference(build,proof)
-    elif args.phase=='provision':provision_and_verify(build,proof)
+    if args.phase=='infer':native_inference(build,proof,args.role)
+    elif args.phase=='provision':provision_and_verify(build,proof,args.role)
     else:
-        log=proof.with_name('Native-receptionist-library-diagnostics.log')
+        log=proof.with_suffix('.diagnostics.log')
         if log.exists():raise ValueError('Use a new hosted run directory for diagnostics')
         print('Starting capped installed native proof',flush=True)
         try:
-            status=run_capped([sys.executable,'-E',__file__,'--phase','provision',str(build),str(proof)],
+            status=run_capped([sys.executable,'-E',__file__,'--phase','provision','--role',args.role,str(build),str(proof)],
                               cwd=str(ROOT),percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
                               free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
                               policy_event=lambda message: print(message,flush=True))
