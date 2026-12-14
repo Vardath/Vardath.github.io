@@ -234,23 +234,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not pass its scoped Windows cleanup check' }
           & $runtime -I (Join-Path $checks 'prove_game.py') $app $compiler (Join-Path $PWD 'out\installed-game-build.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app could not author and run a native game from chat' }
-          & $runtime -I (Join-Path $checks 'prove_native_source.py') $app $compiler (Join-Path $PWD 'out\installed-plain-native-source.json')
-          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not compile ordinary C and C++ projects' }
-          & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-records-app.json')
-          if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not author a working Windows form that reopened saved records' }
-          $installedNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
-          & $runtime -I (Join-Path $checks 'prove_authored_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-authored-installer.json')
-          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not turn a named records request into a working fresh installer' }
-          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-native-installer.json')
-          if ($LASTEXITCODE -ne 0) { throw 'The selected brief section did not produce its linked Windows installer' }
-          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-recovery.json') crash
-          if ($LASTEXITCODE -ne 0) { throw 'The interrupted linked installer did not resume on the same job' }
-          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-preclaim.json') queued
-          if ($LASTEXITCODE -ne 0) { throw 'The queued installer did not recover after a pre-claim restart' }
-          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-marked-brief-installer.json') marked
-          if ($LASTEXITCODE -ne 0) { throw 'The explicit brief did not start and finish its requested installer automatically' }
-          & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-csv-records-app.json') csv
-          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not make a standalone app retaining real CSV data' }
           & $runtime -I (Join-Path $checks 'prove_parallel_projects.py') $app (Join-Path $PWD 'out\installed-parallel-work.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed app did not answer status and complete independent project work' }
           & $runtime -I (Join-Path $checks 'prove_memory_use.py') $app (Join-Path $PWD 'out\installed-memory-use.json')
@@ -363,13 +346,6 @@ jobs:
             Cobble-Fresh/out/windows-cleanup-receipt.json
             Cobble-Fresh/out/installed-conversation-receipt.json
             Cobble-Fresh/out/installed-game-build.json
-            Cobble-Fresh/out/installed-records-app.json
-            Cobble-Fresh/out/installed-authored-installer.json
-            Cobble-Fresh/out/installed-brief-native-installer.json
-            Cobble-Fresh/out/installed-brief-installer-recovery.json
-            Cobble-Fresh/out/installed-brief-installer-preclaim.json
-            Cobble-Fresh/out/installed-marked-brief-installer.json
-            Cobble-Fresh/out/installed-csv-records-app.json
             Cobble-Fresh/out/installed-parallel-work.json
             Cobble-Fresh/out/installed-memory-use.json
             Cobble-Fresh/out/installed-project-restart.json
@@ -418,6 +394,82 @@ jobs:
             Cobble-Fresh/out/installed-ready-brief.json
             Cobble-Fresh/out/installed-prose-brief.json
           if-no-files-found: error
+  verify-installed-product-builds:
+    needs: package-and-test
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download this run’s exact installer
+        uses: actions/download-artifact@v4
+        with:
+          name: Cobble-Fresh-Setup-Windows
+          path: installer-under-test
+      - name: Install and verify all eight local build and installer cases
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inputs = (Resolve-Path 'installer-under-test').Path
+          $installer = Join-Path $inputs 'Cobble-Fresh-Setup.exe'
+          $expect = (Get-Content -LiteralPath (Join-Path $inputs 'Cobble-Fresh-Setup.exe.sha256') -Raw).Trim()
+          $anchor = Get-Content -LiteralPath (Join-Path $inputs 'installed-conversation-receipt.json') -Raw | ConvertFrom-Json
+          if ($expect -notmatch '^[a-f0-9]{64}$' -or $anchor.installer_sha256 -ne $expect -or
+              (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expect) {
+            throw 'Product checks must use the same exact native-tested fresh installer'
+          }
+          $fresh = Join-Path $env:RUNNER_TEMP ('cobble build probes ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fresh | Out-Null
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$fresh" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Exact installer exited $($setup.ExitCode)" }
+          $runtime = Join-Path $fresh 'python\python.exe'
+          $app = Join-Path $fresh 'Cobble.pyz'
+          $appHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($appHash -ne $anchor.app_archive_sha256) { throw 'Build proofs received a different installed archive' }
+          $compiler = Join-Path $fresh 'toolchain\zig.exe'
+          $checks = (Resolve-Path 'Cobble-Verification').Path
+          $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $fresh 'zig-verify-global-cache'
+          $env:ZIG_LOCAL_CACHE_DIR = Join-Path $fresh 'zig-verify-local-cache'
+          New-Item -ItemType Directory -Path (Join-Path $PWD 'out') | Out-Null
+          & $runtime -I (Join-Path $checks 'prove_native_source.py') $app $compiler (Join-Path $PWD 'out\installed-plain-native-source.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not compile ordinary C and C++ projects' }
+          & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-records-app.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged app did not author a working Windows form that reopened saved records' }
+          $installedNsis=Join-Path $fresh 'toolchain\nsis\makensis.exe'
+          & $runtime -I (Join-Path $checks 'prove_authored_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-authored-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app did not turn a named records request into a working fresh installer' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-native-installer.json')
+          if ($LASTEXITCODE -ne 0) { throw 'The selected brief section did not produce its linked Windows installer' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-recovery.json') crash
+          if ($LASTEXITCODE -ne 0) { throw 'The interrupted linked installer did not resume on the same job' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-brief-installer-preclaim.json') queued
+          if ($LASTEXITCODE -ne 0) { throw 'The queued installer did not recover after a pre-claim restart' }
+          & $runtime -I (Join-Path $checks 'prove_brief_installer.py') $app $compiler $installedNsis (Join-Path $PWD 'out\installed-marked-brief-installer.json') marked
+          if ($LASTEXITCODE -ne 0) { throw 'The explicit brief did not start and finish its requested installer automatically' }
+          & $runtime -I (Join-Path $checks 'prove_natural_records.py') $app $compiler (Join-Path $PWD 'out\installed-csv-records-app.json') csv
+          if ($LASTEXITCODE -ne 0) { throw 'The installed app could not make a standalone app retaining real CSV data' }
+          $buildReceipts = [ordered]@{}
+          foreach ($item in @('installed-authored-installer.json', 'installed-brief-installer-preclaim.json', 'installed-brief-installer-recovery.json', 'installed-brief-native-installer.json', 'installed-csv-records-app.json', 'installed-marked-brief-installer.json', 'installed-plain-native-source.json', 'installed-records-app.json')) {
+            $path = Join-Path (Join-Path $PWD 'out') $item
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing native build proof $item" }
+            $buildReceipts[$item] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          [ordered]@{
+            platform='win32'
+            source_commit=$env:GITHUB_SHA
+            installer_sha256=$expect
+            app_archive_sha256=$appHash
+            verified_build_receipts=$buildReceipts
+            full_commissioning_verified=$false
+          } | ConvertTo-Json -Depth 5 | Tee-Object -FilePath (Join-Path $PWD 'out\exact-installed-builds.json')
+      - name: Save all exact installed build receipts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-Exact-Installed-Product-Builds
+          path: out/*.json
+          if-no-files-found: error
+
   verify-installed-technical-model:
     needs: package-and-test
     runs-on: windows-2022
