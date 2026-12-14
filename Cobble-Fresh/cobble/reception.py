@@ -313,14 +313,20 @@ class Reception:
             result = Future()
             result.set_result(response)
             return result
-        endorsement=re.fullmatch(r'(?i)(?:please )?mark memory #?([0-9]{1,15}) as useful[.!]?',question.strip())
+        endorsement=re.fullmatch(r'(?i)(?:please )?mark memory #?([0-9]{1,15}) as useful'
+                                 r'(?: for job #?([0-9]{1,15}))?[.!]?',question.strip())
         recall_listing=re.fullmatch(r'(?i)(?:please )?show (?:the )?(?:last )?recalled memories[.!?]?',question.strip())
         if endorsement or recall_listing:
             if endorsement:
                 ident=int(endorsement[1])
-                response=(f'Memory #{ident} is saved as useful and will be considered first when relevant.'
-                          if self.store.endorse_memory(self.project,self.chat,token,ident)
-                          else f'Memory #{ident} was not recalled in this conversation. Nothing changed.')
+                work_id=int(endorsement[2]) if endorsement[2] is not None else None
+                if self.store.endorse_memory(self.project,self.chat,token,ident,work_id=work_id):
+                    evidence=f' (verified use in job #{work_id})' if work_id is not None else ''
+                    response=f'Memory #{ident} is saved as useful{evidence} and will be considered first when relevant.'
+                elif work_id is not None:
+                    response=f'No verified use of memory #{ident} in completed job #{work_id} in this conversation. Nothing changed.'
+                else:
+                    response=f'Memory #{ident} was not recalled in this conversation. Nothing changed.'
             else:
                 entries=self.store.last_memories_recalled(self.project,self.chat)
                 response=('\n'.join(f"#{r['id']}{' (useful)' if r['useful'] else ''}: {r['body']}" for r in entries)

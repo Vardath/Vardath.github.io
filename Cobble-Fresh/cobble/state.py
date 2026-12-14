@@ -272,19 +272,32 @@ class State:
                 'FROM memory_recalls r2 JOIN memories m2 ON m2.id=r2.memory WHERE m2.project=? AND m2.chat=?) '
                 'ORDER BY useful DESC,m.id',(project,chat,project,chat)))
 
-    def endorse_memory(self,project,chat,command,ident):
+    def endorse_memory(self,project,chat,command,ident,*,work_id=None):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             actual=db.execute('SELECT request FROM chats WHERE project=? AND chat=? AND id=?',
                               (project,chat,command)).fetchone()
-            explicit=(re.fullmatch(r'(?:please )?mark memory #?([0-9]{1,15}) as useful[.!]?',
+            explicit=(re.fullmatch(r'(?:please )?mark memory #?([0-9]{1,15}) as useful'
+                                   r'(?: for job #?([0-9]{1,15}))?[.!]?',
                                    actual['request'].strip(),re.I) if actual else None)
-            if explicit is None or int(explicit[1])!=ident:
+            if (explicit is None or int(explicit[1])!=ident or
+                    (int(explicit[2]) if explicit[2] is not None else None)!=work_id):
                 return False
-            recall=db.execute(
-                'SELECT MAX(r.answer) FROM memory_recalls r JOIN memories m ON m.id=r.memory '
-                'WHERE r.memory=? AND m.project=? AND m.chat=? AND r.answer<?',
-                (ident,project,chat,command)).fetchone()[0]
+            if work_id is not None:
+                # Use permanent, completed-work evidence, not a possibly
+                # expired trace saying the note was merely retrieved.
+                verified=db.execute(
+                    "SELECT c.id FROM work_memory_uses e JOIN work w ON w.id=e.work_id "
+                    "JOIN work_originating_turn o ON o.work_id=w.id JOIN chats c ON c.id=o.chat_turn "
+                    "WHERE w.id=? AND w.project=? AND w.chat=? AND w.state='complete' AND e.memory=? "
+                    "AND c.project=w.project AND c.chat=w.chat AND c.state='answered' AND c.id<?",
+                    (work_id,project,chat,ident,command)).fetchone()
+                recall=verified[0] if verified is not None else None
+            else:
+                recall=db.execute(
+                    'SELECT MAX(r.answer) FROM memory_recalls r JOIN memories m ON m.id=r.memory '
+                    'WHERE r.memory=? AND m.project=? AND m.chat=? AND r.answer<?',
+                    (ident,project,chat,command)).fetchone()[0]
             if recall is None:
                 return False
             db.execute('INSERT OR IGNORE INTO useful_memories VALUES (?,?,?)',(ident,command,recall))
