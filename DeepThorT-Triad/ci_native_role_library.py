@@ -47,9 +47,11 @@ def native_inference(build,output):
         raise RuntimeError('Original libraries and pinned native receptionist were not provisioned')
     calls=[]
     packets=[]
+    attempted_modes=[]
     tools=[]
     engine=Engine('receptionist')
     def trace(mode,data,**kwargs):
+        attempted_modes.append(mode)
         value=original_invoke(mode,data,**kwargs)
         tools.append((mode,data,value))
         return value
@@ -76,6 +78,7 @@ def native_inference(build,output):
     print('Synthetic model tool trace:',json.dumps({
         'offered':any('Available evidence tools' in item['content'] for packet in packets for item in packet),
         'replies':[value[:600] for value in calls],
+        'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
     if len(calls)!=2 or not calls[0].lstrip().startswith(MARKER) or len(tools)!=1:

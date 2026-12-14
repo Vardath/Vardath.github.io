@@ -19,7 +19,8 @@ class DoctrineTests(unittest.TestCase):
         from deepthort_local.agent_doctrine import VERSION,ROLES,bind_creative,fingerprint
         from triad_openvino_worker import model_messages
         self.assertEqual(VERSION,'cobble-direct-roles-v1')
-        required={'receptionist':('observed project and chat evidence','Do not execute tasks'),
+        required={'receptionist':('observed project and chat evidence', 'Use offered read-only evidence tools directly',
+                                  'Do not launch project jobs, approve plans, or claim unobserved team progress'),
                   'janus':('planning model','conversational intent','without asking the user to choose a role'),
                   'sentinel':('independent reviewer','guardian of the evolving plan','original prompt',
                               'recorded implementation decisions','supersede only conflicts','omissions'),

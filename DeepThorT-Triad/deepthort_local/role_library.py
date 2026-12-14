@@ -60,6 +60,9 @@ def offered(prompt):
 def guidance(options):
     if not options:return ''
     listed='; '.join(name+' ('+OPERATIONS[name][0]+')' for name in options)
+    alternate=(' For two integer equations in x and y, mathematical also accepts '
+               'input with just an equations list of the two literal equation strings.'
+               if 'mathematical' in options else '')
     return ('\nBefore answering, choose whether a listed read-only evidence tool can verify '
             'the actual user question. Use a matching tool when the user provided the inputs and '
             'asked for an exact or checked result; these tools are not project jobs. '
@@ -68,7 +71,7 @@ def guidance(options):
             'followed by a JSON object with two keys: operation (one listed name) and input '
             '(an object with that tool’s exact input keys). No code fences, preamble, or answer yet. '
             'Copy literal values from the user question, never invent inputs, and never include '
-            'commands or URLs. If no listed tool can verify the request, answer normally.')
+            'commands or URLs.'+alternate+' If no listed tool can verify the request, answer normally.')
 
 
 def is_request(reply):
@@ -101,8 +104,13 @@ def run_request(reply, options, *, report=lambda **kw:None):
         name,data=row['operation'],row['input']
         if not isinstance(name,str) or name not in options or name not in OPERATIONS:raise ValueError('Not offered')
         operation=name
-        if not isinstance(data,dict) or set(data)!=set(OPERATIONS[name][0].split()):raise ValueError('Invalid fields')
+        if not isinstance(data,dict):raise ValueError('Invalid fields')
         _data(data)
+        named_math=name=='mathematical' and set(data)=={'equations'}
+        if named_math:
+            data=_typed_equations(data['equations'])
+        elif set(data)!=set(OPERATIONS[name][0].split()):
+            raise ValueError('Invalid fields')
         if name=='unit-conversion':
             from .intelligence_units import verified
             result=verified(**data)
@@ -124,6 +132,11 @@ def run_request(reply, options, *, report=lambda **kw:None):
                 from .intelligence_structural_source import checked
                 result=checked(data['source'],data['suffix'],result)
         if not isinstance(result,dict):raise ValueError('No structured result')
+        if named_math and result.get('verified_by_substitution') is True:
+            values=result.get('values')
+            if isinstance(values,list) and len(values)==2 and all(
+                    isinstance(v,str) and re.fullmatch(r'-?[0-9]+(?:/[0-9]+)?',v) for v in values):
+                result={**result,'named_solution':dict(zip(('x','y'),values))}
         encoded=json.dumps(result,ensure_ascii=True,allow_nan=False,separators=(',',':'))
         if len(encoded)>_MAX_OUTPUT:raise ValueError('Tool result exceeds evidence budget')
     except (AttributeError,ImportError,KeyError,OSError,RuntimeError,TypeError,ValueError):
@@ -137,6 +150,25 @@ _PAIR=re.compile(
     r"(?<![\w.+\-])([+\-]?\d{1,6})?\s*x\s*([+\-])\s*(\d{1,6})?\s*y\s*=\s*([+\-]?\d{1,6})(?!\w|\.\d)"
     r"\s*(?:,|;|\band\b|\n)\s*"
     r"([+\-]?\d{1,6})?\s*x\s*([+\-])\s*(\d{1,6})?\s*y\s*=\s*([+\-]?\d{1,6})(?!\w|\.\d)",re.I)
+
+
+_EQUATION=re.compile(r'[ \t]*([+\-]?[0-9]{1,6})?[ \t]*x[ \t]*([+\-])[ \t]*'
+                     r'([0-9]{1,6})?[ \t]*y[ \t]*=[ \t]*([+\-]?[0-9]{1,6})[ \t]*',
+                     re.IGNORECASE | re.ASCII)
+
+def _typed_equations(equations):
+    """Parse just two literal integer equations; never evaluate model text."""
+    if not isinstance(equations,list) or len(equations)!=2:
+        raise ValueError('Expected two literal equations')
+    coefficients=[]
+    constants=[]
+    for row in equations:
+        match=_EQUATION.fullmatch(row) if isinstance(row,str) and len(row)<=80 else None
+        if match is None:raise ValueError('Expected an integer x/y equation')
+        x,sign,y,rhs=match.groups()
+        coefficients.append([int(x or '1'),(-1 if sign=='-' else 1)*int(y or '1')])
+        constants.append(int(rhs))
+    return {'coefficients':coefficients,'constants':constants}
 
 
 def literal_math(prompt,*,report=lambda **kw:None):

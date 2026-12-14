@@ -73,6 +73,56 @@ class RoleLibraryTests(unittest.TestCase):
             for value in bad:self.assertTrue(run_request(value,('mathematical',)).startswith('No result'))
         invoke.assert_not_called()
 
+    def test_windows_model_literal_equations_replay_uses_the_original_solver(self):
+        try:
+            import sympy
+        except ImportError:
+            self.skipTest('Original math library not installed in this lightweight test runtime')
+        from deepthort_local.mathematical_reasoning import solve_linear
+        captured=MARKER+'{"operation":"mathematical","input":{"equations":["3x - y = 7","2x + 5y = 8"]}}'
+        prompt='Two equations describe a bill: 3x - y = 7, and 2x + 5y = 8. What are x and y as exact fractions?'
+        with tempfile.TemporaryDirectory() as tmp:
+            client=LocalModelClient(Path(tmp)/'s.sqlite')
+            packets=[]
+            def reply(req,timeout):
+                packet=json.loads(req.data);packets.append(packet)
+                if len(packets)==1:
+                    self.assertIn('list of the two literal equation strings',packet['messages'][0]['content'])
+                    answer=captured
+                else:
+                    self.assertIn('"named_solution":{"x":"43/17","y":"10/17"}',packet['messages'][-1]['content'])
+                    answer='x = 43/17; y = 10/17.'
+                return io.BytesIO(json.dumps({'model':'deepthort-triad','triad_role':'receptionist',
+                    'choices':[{'message':{'content':answer}}]}).encode())
+            def runtime(mode,data,**kw):
+                self.assertEqual(mode,'--mathematical')
+                return solve_linear(**data)
+            with patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(__file__)), \
+                 patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=reply)), \
+                 patch('deepthort_local.intelligence_runtime.invoke',side_effect=runtime) as invoke:
+                self.assertEqual(client.chat_as('receptionist','windows-replay',prompt,280,library_request=prompt),
+                                 'x = 43/17; y = 10/17.')
+            self.assertEqual(len(packets),2)
+            invoke.assert_called_once_with('--mathematical',{'coefficients':[[3,-1],[2,5]],'constants':[7,8]},timeout=8)
+
+    def test_literal_equation_variant_preserves_the_argument_boundary(self):
+        variants=[
+            ['3x-y=7'],
+            ['3x-y=7','2x+5y=8','x+y=0'],
+            ['3x-y=7','2x+5y=8; echo example'],
+            ['3x-y=7','2x+5y=8\n'],
+            ['3x-y=7','2x+5y=8.1'],
+            ['3x-y=7',{'expression':'2x+5y=8'}],
+            ['3x-y=7000000','2x+5y=8'],
+        ]
+        with patch('deepthort_local.intelligence_runtime.invoke') as invoke:
+            for equations in variants:
+                frame=MARKER+json.dumps({'operation':'mathematical','input':{'equations':equations}})
+                self.assertTrue(run_request(frame,('mathematical',)).startswith('No result:'))
+            blocked=MARKER+json.dumps({'operation':'mathematical','input':{'equations':['3x-y=7','2x+5y=8']}})
+            self.assertTrue(run_request(blocked,('relationships',)).startswith('No result:'))
+            invoke.assert_not_called()
+
     def test_repeat_cannot_trigger_an_unbounded_loop(self):
         generate=Mock(return_value=REQUEST)
         with patch('deepthort_local.intelligence_runtime.invoke',return_value=RESULT) as invoke:
