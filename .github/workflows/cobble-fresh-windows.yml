@@ -43,6 +43,7 @@ on:
       - 'Cobble-Verification/prove_real_self_upgrade_model.py'
       - 'Cobble-Verification/prove_self_repair_resume.py'
       - 'Cobble-Verification/prove_grounded_landscape.py'
+      - 'Cobble-Verification/prove_native_gaming_continuity.py'
       - 'Cobble-Verification/prove_qualified_trial_rollback.py'
       - 'Cobble-Verification/prove_spreadsheet.py'
       - 'Cobble-Verification/prove_mixed_production.py'
@@ -295,6 +296,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'An interrupted self-repair did not safely resume the same verified trial' }
           & $runtime -I (Join-Path $checks 'prove_grounded_landscape.py') $app (Join-Path $PWD 'out\installed-grounded-landscape.json')
           if ($LASTEXITCODE -ne 0) { throw 'The installed art renderer did not verify the chosen palette and placement offline' }
+          & $runtime -I (Join-Path $checks 'prove_native_gaming_continuity.py') $app $compiler (Join-Path $PWD 'out\installed-native-gaming-continuity.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Native game detection did not retain the aggregate cap and active work together' }
           & $runtime -I (Join-Path $checks 'prove_qualified_trial_rollback.py') $app (Join-Path $PWD 'out\installed-qualified-trial-rollback.json')
           if ($LASTEXITCODE -ne 0) { throw 'The approved isolated repair could not be activated and rolled back without losing trial data' }
           & $runtime -I (Join-Path $checks 'prove_spreadsheet.py') $app (Join-Path $PWD 'out\installed-local-spreadsheet.json')
@@ -389,6 +392,7 @@ jobs:
             Cobble-Fresh/out/installed-qualified-self-upgrade.json
             Cobble-Fresh/out/installed-self-repair-resume.json
             Cobble-Fresh/out/installed-grounded-landscape.json
+            Cobble-Fresh/out/installed-native-gaming-continuity.json
             Cobble-Fresh/out/installed-qualified-trial-rollback.json
             Cobble-Fresh/out/installed-local-spreadsheet.json
             Cobble-Fresh/out/installed-public-reference.json
