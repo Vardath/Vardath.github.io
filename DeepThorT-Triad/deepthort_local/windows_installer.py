@@ -15,7 +15,9 @@ from .source_security import linked
 OUTPUT='Cobble-Setup.exe'
 MAX_PAYLOAD=128*1024*1024
 PORTABLE_PAYLOAD_LIMIT=512*1024*1024
-PORTABLE_SETUP_LIMIT=192*1024*1024
+# The packaged desktop Python is compressed by Setup; keep the ceiling
+# within the existing atomic publisher's supported 64 MiB range.
+PORTABLE_SETUP_LIMIT=64*1024*1024
 DESKTOP_RUNTIME_PREFIX='runtime/desktop-python/'
 COMMAND=re.compile(r'(?i)(?:please\s+)?(?:build|compile|create|make|package)\s+'
                    r'(?:(?:it\s+as)\s+)?(?:(?:an?|the)\s+)?(?:Windows\s+)?'

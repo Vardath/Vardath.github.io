@@ -80,3 +80,20 @@ class InstallerRuntime(TestCase):
         self.assertIn('onlyifdoesntexist',script)
         self.assertIn('PrepareToInstall',script)
         self.assertIn('new or empty folder',script)
+
+
+    def test_portable_setup_bound_uses_existing_atomic_no_overwrite_publisher(self):
+        from deepthort_local.typed_project_tool import publish
+        from deepthort_local.windows_installer import PORTABLE_SETUP_LIMIT
+        with TemporaryDirectory() as folder:
+            result=Path(folder)/'Cobble-Setup.exe'
+            body=b'portable compiled setup fixture'
+            inspected=[]
+            def revalidate():inspected.append(result.exists())
+            digest=publish(body,result,revalidate,max_output=PORTABLE_SETUP_LIMIT)
+            self.assertEqual(digest,sha256(body).hexdigest())
+            self.assertEqual(inspected,[False])
+            self.assertEqual(result.read_bytes(),body)
+            with self.assertRaises(FileExistsError):
+                publish(b'never overwrite',result,revalidate,max_output=PORTABLE_SETUP_LIMIT)
+            self.assertEqual(result.read_bytes(),body)
