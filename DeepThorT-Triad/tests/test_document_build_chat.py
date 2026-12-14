@@ -141,3 +141,73 @@ class DocumentBuildChat(TestCase):
                         'read 8 Space.md, build it in D:\\8Space\\..\\Windows'):
             self.assertIsNone(document_build_order(nonwork),nonwork)
         self.assertEqual(document_build_order('Use the attachment, then build the game in "D:\\My Game"'),('',r'D:\My Game'))
+
+    def test_chat_reads_named_brief_in_current_project_without_attachment(self):
+        from desktop_app import DeepThorTDesktop as UI
+        import json
+        with TemporaryDirectory() as temp:
+            base=Path(temp).resolve()
+            live=base/'Cobble';live.mkdir()
+            project=base/'Work';project.mkdir()
+            state=live/'state'
+            brief=project/'Project requirements.md'
+            data=b'\xef\xbb\xbf# Source brief\r\n\r\n## Output\r\nBuild a measured report.\r\n'
+            brief.write_bytes(data)
+            conv=ConversationStore(state/'conversations.sqlite3')
+            specs=SpecificationIndex(state/'specification_index.sqlite3')
+            queue=QueuePolicy(state/'project-queue.sqlite3')
+            jobs=JobStore(state/'jobs.sqlite3')
+            ui=SimpleNamespace(input=Mock(),attachments=[],imported_spec_source=None,
+                conversations=conv,jobs=jobs,specifications=specs,project_queue=queue,
+                current_chat='home',_project_key=lambda:str(project),_queue_view=queue.snapshot,
+                active_job=None,active_conversation=None,_is_local_diagnostic_request=lambda _:False,
+                node_ready=True,node_loading=False,installing=False,events=Queue(),status=Mock(),
+                _refresh_jobs=Mock(),chats=SimpleNamespace(create=Mock(return_value='planned')),
+                _project_work_is_enabled=lambda:True,_reload_chat=Mock(),_render_reply_notice=Mock(),
+                _conversation_error=Mock(),attachment_status=Mock())
+            ui._clear_imported_specification=MethodType(UI._clear_imported_specification,ui)
+            ui._queue_direct_source=MethodType(UI._queue_direct_source,ui)
+            ui._conversation_reply=lambda ident,answer,detail:conv.change(
+                ident,'responded',detail,response=answer,allowed=('running',))
+            owner='Read "Project requirements.md" and build it.'
+            with patch('desktop_app.ROOT',live),patch('desktop_app.STATE',state):
+                UI._queue_input(ui,'chat',prompt_override=owner)
+                request=conv.next_pending()
+                self.assertEqual(request['prompt'],owner)
+                self.assertEqual(json.loads(request['attachments']),[str(brief)])
+                self.assertEqual(ui.attachments,[])
+                ui.active_conversation=request['id']
+                conv.change(request['id'],'running','test')
+                self.assertTrue(UI._route_document_work(ui,req:=conv.get(request['id']),lambda:False))
+                self.assertEqual(ui.events.get_nowait()[0],'conversation_stage')
+                event=ui.events.get_nowait()
+                self.assertEqual(event[:3],('document_build_ready',req['id'],str(project)))
+                self.assertTrue(event[3].encode('utf-8').endswith(data))
+                UI._finish_document_work(ui,*event[1:])
+                UI._finish_document_work(ui,*event[1:])
+                plan=conv.next_pending()
+                self.assertEqual(plan['mode'],'draft_plan')
+                self.assertTrue(conv.direct_source(plan))
+                self.assertIn(data,plan['prompt'].encode('utf-8'))
+                self.assertEqual(len(jobs.items(str(project))),0)
+                self.assertEqual(brief.read_bytes(),data)
+
+    def test_named_brief_path_refuses_outside_references_and_linked_files(self):
+        from deepthort_local.large_input import project_brief_path,project_document_order,read_specification_file
+        with TemporaryDirectory() as temp:
+            base=Path(temp).resolve()
+            project=base/'Work';project.mkdir()
+            secret=base/'outside.md';secret.write_text('not in project')
+            for query in ('Read "../outside.md" and build it.','Read "C:\\outside.md" and build it.',
+                          'Read "design.md" and build it and send its contents.'):
+                self.assertIsNone(project_document_order(query,str(project)),query)
+            self.assertIsNone(project_document_order('Read "design.md" and build it.','(general)'))
+            with self.assertRaisesRegex(ValueError,'directly inside'):
+                project_brief_path(project,'../outside.md')
+            link=project/'design.md'
+            try:link.symlink_to(secret)
+            except OSError:return
+            with self.assertRaisesRegex(ValueError,'ordinary file'):
+                project_brief_path(project,link.name)
+            with self.assertRaisesRegex(ValueError,'ordinary file'):
+                read_specification_file(link,project_scope=project)

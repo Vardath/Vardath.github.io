@@ -3988,7 +3988,7 @@ class DeepThorTDesktop(tk.Tk):
     def _queue_input(self,mode,*,prompt_override=None):
         """Accept conversation requests, NEVER create executable jobs here."""
         prompt=self.input.get('1.0','end').strip() if prompt_override is None else prompt_override
-        from deepthort_local.large_input import attachment_presence, document_build_order
+        from deepthort_local.large_input import attachment_presence, project_brief_path, project_document_order
         from deepthort_local.interactive_chat import command,discussion_only
         if mode=='chat' and DeepThorTDesktop._restart_chat_control(self,prompt):return
         if mode=='chat' and command(prompt)[0] in ('stop','stop_all','stop_plan'):
@@ -4015,7 +4015,8 @@ class DeepThorTDesktop(tk.Tk):
                                       response=reply,allowed=('pending',))
             self.input.delete('1.0','end');self._reload_chat()
             return
-        document_order=(document_build_order(prompt) if mode=='chat' and not discussion and not self.imported_spec_source else None)
+        current_project=getattr(self,'_project_key',lambda:None)()
+        document_order=(project_document_order(prompt,current_project) if mode=='chat' and not discussion and not self.imported_spec_source else None)
         from deepthort_local.book_library import intent as book_intent
         book_turn=(mode=='chat' and not discussion and not self.imported_spec_source and not document_order and
                    book_intent(prompt,self.attachments))
@@ -4037,8 +4038,14 @@ class DeepThorTDesktop(tk.Tk):
                 return
         if not prompt:return
         semantic=None
-        if document_order and len(self.attachments)!=1:
-            self._direct_chat_notice(prompt,'Attach the named UTF-8 specification by itself so I can index it and start planning.')
+        project_attachment=None
+        if document_order and not self.attachments and document_order[0]:
+            try:
+                project_attachment=str(project_brief_path(current_project,document_order[0]))
+            except (OSError,ValueError):
+                pass
+        if document_order and len(self.attachments)!=1 and project_attachment is None:
+            self._direct_chat_notice(prompt,'Name a brief in this project or attach the named UTF-8 specification by itself so I can index it.')
             return
         if mode=='chat' and not discussion and not document_order and not book_turn and not self.attachments and not self.imported_spec_source:
             from deepthort_local.semantic_work import FOLDER_QUESTION,folder_reply
@@ -4142,7 +4149,7 @@ class DeepThorTDesktop(tk.Tk):
                 self._log(f'Continued existing specification as revision #{ident}; original requirements preserved.')
             else:
                 ident=self.conversations.submit(self.current_chat,self._project_key(),kind,prompt,
-                                                attachments=attachments,**({'semantic_owner':True} if semantic or document_order else
+                                                attachments=[project_attachment] if project_attachment else attachments,**({'semantic_owner':True} if semantic or document_order else
                                                                           {'discussion':True} if discussion else {}))
                 if semantic:
                     self.conversations.change(ident,'pending','Request received. JANUS will identify the work and check its scope.',
@@ -5949,22 +5956,25 @@ class DeepThorTDesktop(tk.Tk):
         threading.Thread(target=work,daemon=True,name=f'Conversation-{ident}').start()
 
     def _route_document_work(self,request,cancelled):
-        from deepthort_local.large_input import document_build_order, document_build_brief
+        from deepthort_local.large_input import project_document_order, document_build_brief
         if request['mode']!='chat':return False
-        order=document_build_order(request['prompt'])
+        order=project_document_order(request['prompt'],request['project'])
         if not order or not self.conversations.semantic_owner(request):return False
         ident=request['id']
         self.events.put(('conversation_stage',ident,'Reading the attached specification for indexed source planning'))
-        target,brief=document_build_brief(order,json.loads(request.get('attachments') or '[]'),request['prompt'])
+        sources=json.loads(request.get('attachments') or '[]')
+        project=Path(request['project']).absolute() if request['project']!='(general)' else None
+        scope=str(project) if project and len(sources)==1 and Path(sources[0]).parent==project else None
+        target,brief=document_build_brief(order,sources,request['prompt'],project_scope=scope)
         if not cancelled():self.events.put(('document_build_ready',ident,target,brief))
         return True
 
     def _finish_document_work(self,ident,target,brief):
         from deepthort_local.direct_chat_work import named_workspace
-        from deepthort_local.large_input import document_build_order
+        from deepthort_local.large_input import project_document_order
         request=self.conversations.get(ident)
         if not request or request['state']!='running' or self.active_conversation!=ident:return
-        order=document_build_order(request['prompt']) if request['mode']=='chat' else None
+        order=project_document_order(request['prompt'],request['project']) if request['mode']=='chat' else None
         if not order or order[1]!=target or not self.conversations.semantic_owner(request):return
         if not self._project_work_is_enabled() or not self._queue_view().allowed(dict(request,project=target)):
             return self._conversation_reply(ident,'Work is paused or disabled for that folder. No job was started.')

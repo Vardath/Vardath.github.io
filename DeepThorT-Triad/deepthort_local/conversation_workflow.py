@@ -335,9 +335,13 @@ class ConversationStore:
         if discussion and (mode!='chat' or semantic_owner or attachments or source_job_id is not None):
             raise ValueError('Discussion must be a read-only chat turn')
         if semantic_owner and attachments:
-            from .large_input import document_build_order
-            if len(attachments)!=1 or retry_of is not None or not document_build_order(prompt):
-                raise ValueError('An attachment work order must bind a single document and an explicit destination')
+            from .large_input import document_build_order,project_document_order,project_brief_path
+            if len(attachments)!=1 or retry_of is not None:
+                raise ValueError('A document work order must bind a single document')
+            if not document_build_order(prompt):
+                named=project_document_order(prompt,project)
+                if (not named or project_brief_path(project,named[0])!=Path(attachments[0]).absolute()):
+                    raise ValueError('An implicit destination requires the named brief in the current project')
         with self._db() as db:
             if retry_of is not None:
                 if not semantic_owner or independent:
