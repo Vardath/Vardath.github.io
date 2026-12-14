@@ -616,9 +616,9 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
                 yield from iterate(child)
         def start_probe():
             try:
-                entry=next(w for w in iterate(view) if isinstance(w,tk.Entry))
+                entry=view.composer
                 entry.focus_force()
-                entry.insert(0,'Is the installer ready?')
+                entry.insert('1.0','Is the installer ready?')
                 entry.event_generate('<Return>')
                 root.after(150,finish_probe)
             except Exception as error:
@@ -626,7 +626,7 @@ def launch(controller, settings_root=None, gui_smoke=False, resource_job=None, p
                 root.destroy()
         def finish_probe():
             elements=tuple(iterate(view))
-            text=next((w.get('1.0','end') for w in elements if isinstance(w,tk.Text)),'')
+            text=view.transcript.get('1.0','end')
             canvases=tuple(w for w in elements if isinstance(w,tk.Canvas))
             receipt.update(gui_event_dispatched=('No verified installer is recorded for this project.' in text),
                            transcript_readonly=any(w['state']==tk.DISABLED for w in elements if isinstance(w,tk.Text)),

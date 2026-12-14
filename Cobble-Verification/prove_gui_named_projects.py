@@ -47,16 +47,16 @@ class ProbeRoot(tk.Tk):
         self.step=0
         self.after(250,self.inspect)
     def send(self,request):
-        entry=next(w for w in walk(self) if isinstance(w,tk.Entry))
+        entry=next(w for w in walk(self) if isinstance(w,tk.Text) and w['state']==tk.NORMAL)
         self.update_idletasks()
         entry.focus_force()
         # Windows delivers focus events separately from the synthetic key.
         # Dispatch them first, and still exercise the real mapped Entry binding.
         self.update()
         assert entry.winfo_ismapped() and self.focus_get()==entry, ('Composer focus',self.step,self.focus_get())
-        entry.insert(0,request)
+        entry.insert('1.0',request)
         entry.event_generate('<Return>',when='now')
-        assert entry.get()=='', ('The real chat Enter binding did not clear the submitted entry',self.step)
+        assert entry.get('1.0','end-1c')=='', ('The real chat Enter binding did not clear the submitted entry',self.step)
     def button(self,label):
         return next(w for w in walk(self) if isinstance(w,ttk.Button) and w['text']==label)
     def queue_rows(self):
@@ -73,7 +73,7 @@ class ProbeRoot(tk.Tk):
                 self.send('is it ready or are you still testing and improving?')
                 self.step=2
             elif self.step==2:
-                text=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
+                text=next(w for w in walk(self) if isinstance(w,tk.Text) and w['state']==tk.DISABLED).get('1.0','end')
                 if 'Job #1 is running. 1 project stage verified.' in text:
                     self.note['live_status_visible']=True
                     if model:
@@ -83,14 +83,14 @@ class ProbeRoot(tk.Tk):
                         self.send('Build a local web report from other.csv in '+str(second)+'.')
                         self.step=3
             elif self.step==21:
-                text=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
+                text=next(w for w in walk(self) if isinstance(w,tk.Text) and w['state']==tk.DISABLED).get('1.0','end')
                 answer=text.rsplit('Receptionist:',1)[-1]
                 if 'Cedar' in answer and '12' in answer and 'You:' not in answer:
                     self.note['ordinary_local_model_reply_during_work']=True
                     self.send('Build a local web report from other.csv in '+str(second)+'.')
                     self.step=3
             elif self.step==3 and (second/'other-report.html').is_file():
-                text=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
+                text=next(w for w in walk(self) if isinstance(w,tk.Text) and w['state']==tk.DISABLED).get('1.0','end')
                 if f'In {second}: Job #3' in text:
                     menu=self.nametowidget(self['menu'])
                     menu.invoke(menu.index('Work Queue'))

@@ -151,13 +151,13 @@ class Probe(tk.Tk):
             if self.phase==0 and self.title().startswith('Cobble • Gaming mode'):
                 assert cap['cpu_percent']==12 and cap['cpu_hard_cap']
                 self.active_caps=cap
-                field=next(w for w in walk(self) if isinstance(w,tk.Entry))
+                field=next(w for w in walk(self) if isinstance(w,tk.Text) and w['state']==tk.NORMAL)
                 field.focus_force()
                 self.update_idletasks()
                 assert field.winfo_ismapped() and self.focus_get()==field
-                field.insert(0,'Create a spreadsheet from "art-work.csv" as "art-work.xlsx" and total the "Cost" column.')
+                field.insert('1.0','Create a spreadsheet from "art-work.csv" as "art-work.xlsx" and total the "Cost" column.')
                 field.event_generate('<Return>',when='now')
-                assert field.get()==''
+                assert field.get('1.0','end-1c')==''
                 self.phase=1
             elif self.phase==1:
                 row=store.latest_work(str(workspace),'main',1)

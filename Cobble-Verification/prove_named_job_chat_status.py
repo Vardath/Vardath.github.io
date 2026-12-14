@@ -35,18 +35,18 @@ class Probe(tk.Tk):
         self.step=0
         self.after(350,self.check)
     def send(self,question):
-        entry=next(w for w in walk(self) if isinstance(w,tk.Entry))
+        entry=next(w for w in walk(self) if isinstance(w,tk.Text) and w['state']==tk.NORMAL)
         self.update_idletasks()
         entry.focus_force()
         self.update()
         assert entry.winfo_ismapped() and self.focus_get()==entry
-        entry.insert(0,question)
+        entry.insert('1.0',question)
         entry.event_generate('<Return>',when='now')
-        assert entry.get()==''
+        assert entry.get('1.0','end-1c')==''
     def check(self):
         try:
             assert time.monotonic()<self.deadline, ('Direct status timed out',self.step)
-            log=next(w for w in walk(self) if isinstance(w,tk.Text)).get('1.0','end')
+            log=next(w for w in walk(self) if isinstance(w,tk.Text) and w['state']==tk.DISABLED).get('1.0','end')
             if self.step==0:
                 self.send(f'What is the progress on job #{named_job}?')
                 self.step=1

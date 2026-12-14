@@ -77,6 +77,55 @@ def attach_transcript(parent):
     return widget,append_message
 
 
+def _wire_composer(entry,on_send):
+    """Attach message editing and sending controls to the real Tk input."""
+    def resize_composer(_event=None):
+        if not entry.edit_modified():
+            return
+        # Count logical lines without extracting or re-encoding the message.
+        # Long instructions remain scrollable rather than hiding the transcript.
+        rows=int(entry.index('end-1c').split('.')[0])
+        entry.configure(height=min(6,rows))
+        entry.edit_modified(False)
+
+    def send_message(event=None):
+        # Tk always maintains one invisible final newline. Keep every real one.
+        message=entry.get('1.0','end-1c')
+        if message.strip():
+            on_send(message)
+            entry.delete('1.0',tk.END)
+        return 'break'
+
+    def add_line(_event):
+        if entry.tag_ranges(tk.SEL):
+            entry.delete(tk.SEL_FIRST,tk.SEL_LAST)
+        entry.insert(tk.INSERT,'\n')
+        entry.see(tk.INSERT)
+        return 'break'
+
+    def select_all(_event):
+        entry.tag_add(tk.SEL,'1.0','end-1c')
+        return 'break'
+
+    entry.bind('<<Modified>>',resize_composer)
+    entry.bind('<Shift-Return>',add_line)
+    entry.bind('<Control-a>',select_all)
+    # Text normally consumes Tab. Retain keyboard navigation to Send and back.
+    def next_control(_event):
+        entry.tk_focusNext().focus_set()
+        return 'break'
+
+    def prior_control(_event):
+        entry.tk_focusPrev().focus_set()
+        return 'break'
+
+    entry.bind('<Tab>',next_control)
+    entry.bind('<Shift-Tab>',prior_control)
+    entry.bind('<ISO_Left_Tab>',prior_control)
+    entry.bind('<Return>',send_message)
+    return send_message
+
+
 def create_chat(parent,on_send):
     frame=tk.Frame(parent,bg=DARK['base'],padx=5,pady=5)
     frame.columnconfigure(1,weight=1)
@@ -96,18 +145,13 @@ def create_chat(parent,on_send):
     transcript.pack(side='left',fill='both',expand=True)
     composer=tk.Frame(frame,padx=10,pady=10)
     composer.grid(row=2,column=1,sticky='ew',padx=5,pady=(0,5))
-    entry=tk.Entry(composer,font=('Segoe UI',11),relief='flat',borderwidth=0,highlightthickness=1)
+    entry=tk.Text(composer,font=('Segoe UI',11),relief='flat',borderwidth=0,highlightthickness=1,
+                  height=1,width=1,wrap='word',undo=False,padx=3,pady=3,takefocus=True)
     _clipboard_menu(entry,True)
-    def send_message(event=None):
-        message=entry.get()
-        if message.strip():
-            on_send(message)
-            entry.delete(0,tk.END)
-        return 'break'
+    send_message=_wire_composer(entry,on_send)
     send=tk.Button(composer,text='Send',command=send_message,relief='flat',padx=14,pady=4)
     send.pack(side='right',padx=(8,0))
     entry.pack(side='left',fill='x',expand=True,ipady=5)
-    entry.bind('<Return>',send_message)
 
     def theme(palette):
         frame.configure(bg=palette['base'])
@@ -128,6 +172,8 @@ def create_chat(parent,on_send):
     frame.append_message=append_message
     frame.apply_theme=theme
     frame.focus_composer=entry.focus_set
+    frame.composer=entry
+    frame.transcript=transcript
     return frame
 
 
