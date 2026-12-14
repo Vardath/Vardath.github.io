@@ -49,7 +49,7 @@ CODE_QUESTION=(
     'the function formatLabel, and what lines directly call it? Ignore comments and '
     'method calls on objects. Use 1-based line numbers. Do not change or execute the code. '
     'Return JSON only with keys declaration_line (integer) and direct_call_lines (array of integers).'
-    '\n\n'+CODE_SOURCE
+    '\n\n```js\n'+CODE_SOURCE+'\n```'
 )
 
 
@@ -141,7 +141,7 @@ def native_inference(build,output,role='receptionist'):
         'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
-    budget=(2,3) if role=='janus' else (2,)
+    budget=(2,3) if role in ('janus','implementation') else (2,)
     if (len(calls) not in budget or not calls[-2].lstrip().startswith(MARKER) or
             any(value.lstrip().startswith(MARKER) for value in calls[:-2]) or len(tools)!=1):
         raise ValueError('Native role did not independently choose and consume one local tool')

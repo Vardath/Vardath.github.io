@@ -74,6 +74,45 @@ def guidance(options):
             'commands or URLs.'+alternate+' If no listed tool can verify the request, answer normally.')
 
 
+UNCHECKED_STRUCTURE='I could not verify the supplied code structure with the local parser.'
+STRUCTURE_GUIDANCE=(
+    '\nFor the requested code verification, select the structural-source operation before answering. '
+    'Set suffix to the indicated file extension including its dot and source to the exact text '
+    'inside the single code block, excluding the fence lines. Escape newlines as JSON, '
+    'and preserve all comment lines. Return the tool request only, no line-number guesses.'
+)
+
+
+def structural_evidence_input(role,query):
+    """Bind a requested structural check to a single clearly bounded snippet."""
+    if role!='implementation' or not re.search(r'\b(?:check|verify|validate) (?:the )?structural source\b',query,re.I):
+        return None
+    from .intelligence_structural_source import LANGUAGES
+    if query.count('```')!=2:
+        return None
+    block=re.search(r'(?:^|\n)```([a-zA-Z0-9+#.-]+)\r?\n([\s\S]+?)\r?\n```[ \t]*(?:\r?\n|$)',query)
+    if not block:
+        return None
+    aliases={'js':'.js','javascript':'.js','ts':'.ts','typescript':'.ts','csharp':'.cs','c#':'.cs'}
+    tag=block[1].lower()
+    suffix=aliases.get(tag,tag if tag.startswith('.') else '.'+tag)
+    source=block[2]
+    if suffix not in LANGUAGES or '\0' in source or len(source)>2600:
+        return None
+    return {'suffix':suffix,'source':source}
+
+
+def checked_structure_request(reply,expected):
+    if not is_request(reply) or len(reply.strip())>_MAX_INPUT:
+        return ''
+    from .structured_source import strict_json
+    try:
+        frame=strict_json(reply.lstrip()[len(MARKER):])
+    except (ValueError,TypeError):
+        return ''
+    return reply if frame=={'operation':'structural-source','input':expected} else ''
+
+
 def needs_precedence_evidence(role,query,options):
     """A requested precedence verification must not be passed off as a guess."""
     return (role=='janus' and 'symbolic' in options

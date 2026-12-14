@@ -330,9 +330,10 @@ class LocalModelClient:
                     attempt+=1
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
-        from .role_library import (FINAL, PRECEDENCE_GUIDANCE, UNCHECKED_PRECEDENCE, guidance,
+        from .role_library import (FINAL, PRECEDENCE_GUIDANCE, STRUCTURE_GUIDANCE, UNCHECKED_PRECEDENCE,
+                                   UNCHECKED_STRUCTURE, checked_structure_request, guidance,
                                    is_request, literal_math, needs_precedence_evidence, offered,
-                                   prepare_precedence_request, run_request)
+                                   prepare_precedence_request, run_request, structural_evidence_input)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
         # Offer tools from what the owner actually asked, not prompt boilerplate.
@@ -341,6 +342,7 @@ class LocalModelClient:
         options=offered(library_query) if enabled else ()
         automatic=''
         must_verify=False
+        structure=structural_evidence_input(role,library_query)
         def report(**info):
             record(self.db.parent,'model_client','role_library_operation',role=role,session_id=session_id[:36],**info)
             private_trace.record(self.db.parent,'role_library_operation',recipient=role,session=session_id,**info)
@@ -357,7 +359,7 @@ class LocalModelClient:
                 enhanced=messages
             elif max_tokens>=128:
                 must_verify=needs_precedence_evidence(role,library_query,options)
-                guide=guidance(options)+(PRECEDENCE_GUIDANCE if must_verify else '')
+                guide=guidance(options)+(PRECEDENCE_GUIDANCE if must_verify else STRUCTURE_GUIDANCE if structure else '')
                 enhanced=[{'role':'system','content':system+guide},*messages[1:]]
             else:
                 options=()
@@ -365,26 +367,36 @@ class LocalModelClient:
         else:
             options=()
             enhanced=messages
-        first=ask(enhanced)
-        frame=prepare_precedence_request(first[0],library_query) if must_verify else first[0]
-        if must_verify and not frame:
+        def selection(reply):
+            if must_verify:return prepare_precedence_request(reply,library_query)
+            if structure:return checked_structure_request(reply,structure)
+            return reply
+        if structure and 'structural-source' not in options:
+            first=(UNCHECKED_STRUCTURE,'stop',{})
+        else:
+            first=ask(enhanced)
+        frame=selection(first[0])
+        if (must_verify or structure and 'structural-source' in options) and not frame:
             check_cancel()
             retry=[*enhanced[:-1],{'role':'user','content':prompt+
                 '\nReturn the single tool-selection line for this verification now. No answer before evidence.'}]
             first=ask(retry)
-            frame=prepare_precedence_request(first[0],library_query)
+            frame=selection(first[0])
         evidence=''
         if options and is_request(frame):
             check_cancel()
             evidence=run_request(frame,options,report=report)
             # Don't invite a model to fill missing planner evidence with guesses.
-            if not must_verify or evidence.startswith('symbolic output on the supplied data only: '):
+            if (not must_verify or evidence.startswith('symbolic output on the supplied data only: ')) and (
+                    not structure or evidence.startswith('structural-source output on the supplied data only: ')):
                 written=prompt+FINAL.format(result=evidence)
                 if must_verify:
                     written+='\nName the constraint IDs in the verified result exactly. Do not use example or renumbered IDs.'
                 messages=[*messages[:-1],{'role':'user','content':written}]
                 first=ask(messages)
-        if must_verify and not evidence.startswith('symbolic output on the supplied data only: '):
+        if structure and not evidence.startswith('structural-source output on the supplied data only: '):
+            content=UNCHECKED_STRUCTURE
+        elif must_verify and not evidence.startswith('symbolic output on the supplied data only: '):
             content=UNCHECKED_PRECEDENCE
         else:
             if is_request(first[0]):

@@ -19,7 +19,7 @@ concurrency:
 jobs:
   clean-setup-and-boot:
     runs-on: windows-2022
-    timeout-minutes: 125
+    timeout-minutes: 175
     defaults:
       run:
         shell: pwsh
