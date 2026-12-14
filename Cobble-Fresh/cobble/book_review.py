@@ -14,6 +14,10 @@ REQUEST=re.compile(r'(?i)(?:please )?read (?:all of|the whole book) "([A-Za-z0-9
                    r'and (?:write|save|create) a cited outline (?:to|as) "([a-z][a-z0-9_-]{0,70}\.md)"[.!]?')
 
 
+class CitationNotVerified(ValueError):
+    """The model exhausted attempts without a literal source quote."""
+
+
 class BookReview:
     def __init__(self,store,project,chat,index,model,admission):
         self.store,self.project,self.chat,self.index,self.model,self.admission=store,project,chat,index,model,admission
@@ -96,7 +100,7 @@ class BookReview:
             except (ValueError,TypeError,RecursionError):
                 pass
             previous=' The previous proposed quote failed the literal source check; copy exact words.'
-        raise ValueError(f"No checked citation for passage {row['part']} after three attempts")
+        raise CitationNotVerified(f"No checked citation for passage {row['part']} after three attempts")
 
     def checkpoint(self,token,lease,row,note,quote,total):
         with self.store.db() as db:
@@ -165,6 +169,14 @@ class BookReview:
             if out is not None:
                 os.unlink(out)
 
+    def pause(self,token,lease,detail):
+        with self.store.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if not self.live(db,token,lease):
+                return
+            db.execute("UPDATE work SET state='interrupted',detail=? WHERE id=?",(detail,token))
+            db.execute('DELETE FROM work_leases WHERE work_id=? AND token=?',(token,lease))
+
     def _run(self,token):
         if self.stopping.is_set():
             return
@@ -210,6 +222,10 @@ class BookReview:
                 text=f'Reopened {target.name}: checked all {total} extracted passages for the cited outline.'
                 self.store.progress(token,'running','waiting_verification',text,1,lease=lease)
                 self.store.progress(token,'waiting_verification','complete',text,1)
+        except CitationNotVerified as error:
+            self.pause(token,lease,
+                       f'{error}. Kept {cursor}/{total} checked passages. '
+                       f'Choose Continue or Cancel for job #{token}. No final outline was written.')
         except Exception as error:
             try:
                 self.store.progress(token,'running','failed',f'Reading stopped: {str(error)[:350]}. No final outline verified.',0,lease=lease)
@@ -219,12 +235,7 @@ class BookReview:
             ended.set()
             heartbeat.join(1)
             if self.stopping.is_set():
-                with self.store.db() as db:
-                    db.execute('BEGIN IMMEDIATE')
-                    if self.live(db,token,lease):
-                        db.execute("UPDATE work SET state='interrupted',detail=? WHERE id=?",
-                                   ('Reading paused on close. Choose Continue or Cancel.',token))
-                        db.execute('DELETE FROM work_leases WHERE work_id=?',(token,))
+                self.pause(token,lease,'Reading paused on close. Choose Continue or Cancel.')
 
     def wait(self):
         self.pool.shutdown(wait=True)
