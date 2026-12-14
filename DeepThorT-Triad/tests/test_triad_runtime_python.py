@@ -76,6 +76,49 @@ class TriadRuntimePythonTests(unittest.TestCase):
             self.assertFalse((dest/'package').exists())
 
 
+    def test_model_swap_keeps_verified_runtime_and_library_bytes(self):
+        import json
+        from deepthort_local.intelligence_plugins import RECEIPT
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            exe=installer.runtime_path(root)
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b'private-runtime')
+            marker=root/'runtime'/'openvino-verified.json'
+            marker.write_text(json.dumps({'version':installer.RUNTIME_VERSION,'installation_generation':'a'*32}))
+            library=root/'runtime'/'intelligence-verified.json'
+            library.write_text(json.dumps(RECEIPT))
+            original=marker.read_bytes(),library.read_bytes()
+            with patch.object(installer,'ROOT',root),patch.object(installer.subprocess,'run') as probe, \
+                 patch.object(installer,'install_runtime') as reinstall, \
+                 patch('deepthort_local.intelligence_plugins.install') as repair:
+                self.assertEqual(installer.prepare_runtime_for_models(),'reused')
+                self.assertEqual((marker.read_bytes(),library.read_bytes()),original)
+                self.assertEqual(probe.call_args.args[0][-1],'--probe')
+                reinstall.assert_not_called()
+                repair.assert_not_called()
+                library.unlink()
+                self.assertEqual(installer.prepare_runtime_for_models(),'libraries-repaired')
+                repair.assert_called_once_with(root)
+                reinstall.assert_not_called()
+                self.assertEqual(marker.read_bytes(),original[0])
+
+    def test_failed_native_probe_does_not_reuse_stale_model_runtime(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            exe=installer.runtime_path(root)
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b'private-runtime')
+            (root/'runtime'/'openvino-verified.json').write_text(json.dumps({'version':installer.RUNTIME_VERSION}))
+            with patch.object(installer,'ROOT',root),patch.object(installer.subprocess,'run',
+                    side_effect=installer.subprocess.CalledProcessError(1,['probe'])), \
+                 patch.object(installer,'install_runtime') as reinstall, \
+                 patch('deepthort_local.intelligence_plugins.install') as repair:
+                self.assertEqual(installer.prepare_runtime_for_models(),'runtime-and-libraries-installed')
+                reinstall.assert_called_once()
+                repair.assert_not_called()
+
     def test_runtime_replacement_invalidates_receipts_under_one_lock(self):
         from deepthort_local.intelligence_mode_receipts import ROOTS,receipt_path
         from deepthort_local.intelligence_mode_readiness import installation_guard

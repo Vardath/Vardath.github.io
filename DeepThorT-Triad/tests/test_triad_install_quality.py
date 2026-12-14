@@ -68,7 +68,7 @@ class ModelSmokeLeaseTests(unittest.TestCase):
                 original(path,data)
             with (patch.object(installer,'ROOT',root),
                   patch.object(installer.sys,'argv',['installer','--role','memory']),
-                  patch.object(triad_job,'verify_root_cap'),patch.object(triad_profiles,'ready',return_value=True),
+                  patch.object(triad_job,'verify_root_cap'),patch.object(installer,'prepare_runtime_for_models',return_value='reused'),
                   patch.object(installer,'DiskGate'),patch.object(installer,'manifest',return_value=manifest),
                   patch.object(installer.shutil,'disk_usage',return_value=SimpleNamespace(free=10**10)),
                   patch.object(installer,'model_path',return_value=base),
@@ -94,7 +94,7 @@ class ModelSmokeLeaseTests(unittest.TestCase):
             manifest={'repo':'fixture','revision':'fixture','files':{}}
             with (patch.object(installer,'ROOT',root),
                   patch.object(installer.sys,'argv',['installer','--role','memory']),
-                  patch.object(triad_job,'verify_root_cap'),patch.object(triad_profiles,'ready',return_value=True),
+                  patch.object(triad_job,'verify_root_cap'),patch.object(installer,'prepare_runtime_for_models',return_value='reused'),
                   patch.object(installer,'DiskGate'),patch.object(installer,'manifest',return_value=manifest),
                   patch.object(installer.shutil,'disk_usage',return_value=SimpleNamespace(free=10**10)),
                   patch.object(installer,'model_path',return_value=base),

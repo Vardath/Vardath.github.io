@@ -239,12 +239,40 @@ def install_runtime():
         ensure_runtime_environment(exe)
         # Use isolated venv, never alter original DeepThorT or global Python.
         subprocess.run([str(exe),'-I','-m','pip','--isolated','install','--only-binary=:all:',
-            '--index-url','https://pypi.org/simple','openvino-genai=='+RUNTIME_VERSION],check=True)
+            '--index-url','https://pypi.org/simple','openvino-genai=='+RUNTIME_VERSION,
+            'openvino-tokenizers=='+RUNTIME_VERSION,'openvino==2026.4.1',
+            'numpy==2.2.6; python_version < "3.11"',
+            'numpy==2.4.6; python_version >= "3.11"'],check=True)
         subprocess.run([str(exe),'-I',str(ROOT/'triad_openvino_worker.py'),'--probe'],cwd=ROOT,check=True)
         # A same-version reinstall is still a different verification generation.
         atomic_json(marker,{'version':RUNTIME_VERSION,'backend':'native-openvino-ir-cpu',
                             'installation_generation':uuid4().hex})
         _install_locked(ROOT)
+
+def prepare_runtime_for_models():
+    """Reuse native and reasoning receipts independently of checkpoint pins."""
+    from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+    from deepthort_local.intelligence_plugins import installed,install
+    exe=runtime_path(ROOT)
+    healthy=False
+    try:
+        with runtime_read_guard(ROOT):
+            marker=json.loads((ROOT/'runtime/openvino-verified.json').read_text('utf-8'))
+            if exe.is_file() and marker.get('version')==RUNTIME_VERSION:
+                subprocess.run([str(exe),'-I',str(ROOT/'triad_openvino_worker.py'),'--probe'],
+                               cwd=ROOT,check=True,timeout=90)
+                healthy=True
+    except (OSError,ValueError,AttributeError,TypeError,subprocess.SubprocessError):
+        healthy=False
+    if not healthy:
+        install_runtime()
+        return 'runtime-and-libraries-installed'
+    if not installed(ROOT):
+        install(ROOT)
+        return 'libraries-repaired'
+    print('Reusing verified private native runtime and original intelligence libraries.',flush=True)
+    return 'reused'
+
 
 def read_smoke_result(log,role):
     # The log is produced by the supervised, fixed synthetic probe, not by
@@ -270,13 +298,11 @@ def main():
     if args==['--intelligence-only']:
         from deepthort_local.intelligence_plugins import install
         install();return
-    # A missing optional checkpoint must not reinstall the already verified runtime.
-    if args in (['--role','memory'],['--role','receptionist']):
-        from deepthort_local.triad_profiles import ready
-        if not ready():install_runtime()
-    else:install_runtime()
     if args==['--runtime-only']:
-        print('Verified native OpenVINO runtime (no model downloads).',flush=True);return
+        install_runtime()
+        print('Verified native OpenVINO runtime (no model downloads).',flush=True)
+        return
+    prepare_runtime_for_models()
     roles=(args[1],) if args else ('sentinel','janus','implementation')
     manifests={r:manifest(r) for r in roles}
     need=sum(sum(x['size'] for x in m['files'].values()) for m in manifests.values())

@@ -42,7 +42,7 @@ jobs:
         run: |
           $tests = @(
             'test_simple_workspace_original.py', 'test_separate_rebuild.py', 'test_direct_chat_work.py',
-            'test_document_build_chat.py',
+            'test_document_build_chat.py', 'test_triad_runtime_python.py', 'test_triad_install_quality.py',
             'test_interactive_chat.py', 'test_project_queue.py', 'test_work_queue_cancellation.py',
             'test_execution_safety_v34.py', 'test_role_library.py', 'test_intelligence_resident.py',
             'test_chat_tab_visibility.py', 'test_sentinel_direct_review.py',
