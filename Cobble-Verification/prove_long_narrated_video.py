@@ -22,6 +22,7 @@ parser.add_argument('--job-timeout',type=int,default=6000)
 parser.add_argument('--require-native-restart-receipt',type=Path,
                     help='Prove real shorter output and same-job restart before measuring a long output')
 parser.add_argument('--mixed-production-receipt',type=Path,help='Prove linked artwork, film and workbook using the same verified tools')
+parser.add_argument('--one-message-receipt',type=Path,help='Run the exact one-message narrated clip using the same tools')
 args=parser.parse_args()
 archive,receipt=(x.resolve() for x in (args.archive,args.receipt))
 duration=args.duration
@@ -70,6 +71,13 @@ with TemporaryDirectory(prefix='cobble-long-voice-') as folder:
             raise FileExistsError('Mixed production evidence needs a fresh output path')
         script_path=Path(__file__).with_name('prove_mixed_production.py')
         print(run(sys.executable,'-I',script_path,archive,mixed,'--tools',ffmpeg,ffprobe,timeout=240).decode('utf-8'),
+              end='',flush=True)
+    if args.one_message_receipt is not None:
+        one_message=args.one_message_receipt.resolve()
+        if one_message.exists() or one_message.is_symlink():
+            raise FileExistsError('One-message movie evidence needs a fresh output path')
+        script_path=Path(__file__).with_name('prove_one_message_movie.py')
+        print(run(sys.executable,'-I',script_path,archive,one_message,'--tools',ffmpeg,ffprobe,timeout=120).decode('utf-8'),
               end='',flush=True)
     restart_sha=None
     if args.require_native_restart_receipt is not None:

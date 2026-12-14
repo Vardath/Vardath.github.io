@@ -597,6 +597,26 @@ class State:
                     (project,workbook[2])).fetchone()
                 if reserved is not None:
                     raise ValueError('An unfinished workbook already reserves that filename')
+            if media_input is not None:
+                def media_destinations(raw):
+                    try:
+                        plan=json.loads(raw)
+                        if type(plan) is not dict:
+                            return set(),False
+                        return ({plan[k].casefold() for k in ('voice','video') if type(plan.get(k)) is str},
+                                'inline_narration' in plan)
+                    except (ValueError,TypeError):
+                        return set(),False
+                proposed,inline=media_destinations(media_input)
+                if proposed:
+                    if not db.in_transaction:
+                        db.execute('BEGIN IMMEDIATE')
+                    for row in db.execute(
+                            "SELECT m.plan FROM media_work m JOIN work w ON w.id=m.work_id WHERE w.project=? "
+                            "AND w.state IN ('queued','running','waiting_verification','interrupted')",(project,)):
+                        reserved,other_inline=media_destinations(row['plan'])
+                        if (inline or other_inline) and proposed & reserved:
+                            raise ValueError('An unfinished video or narration already reserves that output')
             if self_repair is not None:
                 if not db.in_transaction:
                     db.execute('BEGIN IMMEDIATE')

@@ -8,8 +8,9 @@ import re
 import sys
 from threading import Event,Thread
 
-from .speech_local import active_audio_seconds, narrate, make_sections
+from .speech_local import active_audio_seconds, narrate, make_sections, sections_from_bytes
 from .video import Scene,VideoRenderer,EXTENSIONS,allocate_frames,digest,local_file,media_tool
+from .formula_build import WIN_NAMES
 
 REQUEST=re.compile(r'(?i)(?:please )?(?:produce|build|make|render) (?:a )?narrated video from '
                    r'["\']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)["\']?[.!]?')
@@ -18,6 +19,33 @@ TIMED_REQUEST=re.compile(r"(?ix)(?:please\ )?(?:produce|build|make|render)\ (?:a
                          r"([0-9]{1,5}(?:\.[0-9]{1,3})?)[ -](hours?|minutes?|seconds?)\ narrated\ video\ from\ "
                          r"[\"']?([A-Za-z0-9][A-Za-z0-9_. -]{0,100}\.json)[\"']?"
                          r"(?:\ requiring\ at\ least\ ([0-9]{1,5}(?:\.[0-9]{1,3})?)[ -](hours?|minutes?|seconds?)\ of\ speech)?[.!]?")
+
+
+INLINE_REQUEST=re.compile(
+    r'(?i)(?:please )?(?:produce|build|make|render|create) (?:a )?([1-9][0-9]{0,2})[- ]second '
+    r'narrated video from "([A-Za-z0-9][A-Za-z0-9_. -]{0,90})" saying "([^"\r\n]{1,900})" '
+    r'as "([A-Za-z][A-Za-z0-9_-]{0,54}\.mp4)"[.!]?')
+
+
+def inline_plan(root,seconds,image,words,output):
+    duration=int(seconds)
+    if not 4<=duration<=120 or not words.isprintable():
+        raise ValueError('Choose 4–120 seconds and a short literal narration')
+    if Path(output).stem.casefold() in WIN_NAMES:
+        raise ValueError('Choose a non-reserved Windows filename')
+    voice=Path(output).stem+'-narration.wav'
+    for name in (voice,output):
+        target=root/name
+        if target.exists() or target.is_symlink():
+            raise ValueError('An existing WAV or video will not be overwritten')
+    image_hash=digest(local_file(root,image,EXTENSIONS))
+    segments,text_hash=sections_from_bytes(words.encode('utf-8'))
+    data={'script':None,'voice':voice,'video':output,'duration':duration,'scenes':[(image,duration)],
+          'inputs':{image:image_hash},'inline_narration':words,
+          'production_contract':{'requested_seconds':duration,'verified_frame_budget':duration*24,
+                                 'minimum_measured_speech_seconds':max(1,duration*.25),
+                                 'script_sections':len(segments),'script_sha256':text_hash}}
+    return json.dumps(data,sort_keys=True,ensure_ascii=False).encode()
 
 
 def as_seconds(number,unit):
@@ -97,6 +125,18 @@ class MediaWorker:
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-media')
 
     def enqueue(self,request,*,bundle_parent=None,verified_inputs=None):
+        own=INLINE_REQUEST.fullmatch(request.strip())
+        if own:
+            if bundle_parent is not None:
+                return 'Inline narration is a direct chat job, not an implicit bundle task.'
+            try:
+                media_tool(self.ffmpeg,'ffmpeg');media_tool(self.ffprobe,'ffprobe')
+                frozen=inline_plan(self.root,*own.groups())
+                token=self.store.register_work(self.project,self.chat,request,2,media_input=frozen)
+            except (OSError,ValueError,TypeError) as error:
+                return f'I did not queue an inline narration video: {error}.'
+            self.pool.submit(self.build,token)
+            return Submitted(f'Job #{token} will use your exact words and named image. No separate storyboard is needed.',token)
         spoken=SPEECH_REQUEST.fullmatch(request.strip())
         if spoken:
             script,voice_name=spoken.groups()
@@ -110,7 +150,10 @@ class MediaWorker:
                 frozen=freeze_plan(self.root,(script,voice_name,None,(),0))
             except (OSError,ValueError,TypeError) as error:
                 return f'I did not queue a narration job: {error}.'
-            token=self.store.register_work(self.project,self.chat,request,1,media_input=frozen)
+            try:
+                token=self.store.register_work(self.project,self.chat,request,1,media_input=frozen)
+            except ValueError as error:
+                return f'I did not queue a narration job: {error}.'
             self.pool.submit(self.build,token)
             return f'Job #{token} will narrate the local script. Nothing will be uploaded.'
         match=REQUEST.fullmatch(request.strip())
@@ -140,8 +183,11 @@ class MediaWorker:
                 raise ValueError('A verified creative input changed before the video job was recorded')
         except (OSError,ValueError,TypeError) as error:
             return f'I did not queue a production job: {error}.'
-        token=self.store.register_work(self.project,self.chat,request,2,bundle_parent=bundle_parent,
-                                       media_input=frozen)
+        try:
+            token=self.store.register_work(self.project,self.chat,request,2,bundle_parent=bundle_parent,
+                                           media_input=frozen)
+        except ValueError as error:
+            return f'I did not queue a production job: {error}.'
         self.pool.submit(self.build,token)
         if contract is not None:
             text=(f'Job #{token} saved a {contract["requested_seconds"]:g}-second resumable plan with '
@@ -190,8 +236,15 @@ class MediaWorker:
             script,voice_name,video_name,scenes,duration=restore_plan(self.root,record['plan'])
             snapshot=json.loads(record['plan'])
             contract=snapshot.get('production_contract')
+            inline=snapshot.get('inline_narration')
+            if inline is not None:
+                if script is not None or contract is None or type(inline) is not str or not 1<=len(inline)<=900 or not inline.isprintable():
+                    raise ValueError('The saved inline narration plan is not valid')
+                _,text_hash=sections_from_bytes(inline.encode('utf-8'))
+            else:
+                text_hash=snapshot['inputs'][script]
             if contract is not None and (sum(allocate_frames(scenes))!=contract['verified_frame_budget']
-                                         or snapshot['inputs'][script]!=contract['script_sha256']):
+                                         or text_hash!=contract['script_sha256']):
                 raise ValueError('The timed plan no longer matches its saved frame budget or original script')
             if record['voice_sha256'] is not None:
                 voice=local_file(self.root,voice_name,{'.wav'})
@@ -204,7 +257,7 @@ class MediaWorker:
                 def speech_progress(detail):
                     self.store.progress(token,'running','running',detail,saved,lease=lease)
                 speech=narrate(self.root,script,voice_name,ffmpeg=self.ffmpeg,
-                               progress=speech_progress,recover_existing=True,publish=publish,keep_running=still_owned)
+                               progress=speech_progress,recover_existing=True,publish=publish,keep_running=still_owned,inline=inline)
                 saved=1
                 voice=local_file(self.root,voice_name,{'.wav'})
                 self.store.progress(token,'running','running',

@@ -47,6 +47,7 @@ on:
       - 'Cobble-Verification/prove_qualified_trial_rollback.py'
       - 'Cobble-Verification/prove_spreadsheet.py'
       - 'Cobble-Verification/prove_mixed_production.py'
+      - 'Cobble-Verification/prove_one_message_movie.py'
       - 'Cobble-Verification/prove_public_reference.py'
       - '.github/workflows/cobble-fresh-windows.yml'
   workflow_dispatch:
@@ -602,11 +603,17 @@ jobs:
           $receipts = Join-Path $PWD 'exact-narration-receipts'
           New-Item -ItemType Directory -Path $receipts | Out-Null
           $mixed = Join-Path $receipts 'installed-mixed-production.json'
+          $oneMessage = Join-Path $receipts 'installed-one-message-film.json'
           $proof = Join-Path $receipts 'native-ten-hour-speech.json'
           $restart = Join-Path $receipts 'native-media-restart.json'
-          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof --require-native-restart-receipt $restart --mixed-production-receipt $mixed
+          & $runtime -I (Join-Path $checks 'prove_long_narrated_video.py') $app $proof --require-native-restart-receipt $restart --mixed-production-receipt $mixed --one-message-receipt $oneMessage
           if ($LASTEXITCODE -ne 0) { throw 'Ten-hour installed narrated production did not pass' }
           $mixedProof = Get-Content -LiteralPath $mixed -Raw | ConvertFrom-Json
+          $oneMessageProof = Get-Content -LiteralPath $oneMessage -Raw | ConvertFrom-Json
+          if ($oneMessageProof.platform -ne 'win32' -or $oneMessageProof.app_archive_sha256 -ne $appHash -or
+              -not $oneMessageProof.confirmed_twelve_second_runtime -or -not $oneMessageProof.no_manual_manifest_or_script_file) {
+            throw 'The one-message film was not reopened on the exact installed app'
+          }
           if ($mixedProof.platform -ne 'win32' -or $mixedProof.app_archive_sha256 -ne $appHash -or
               $mixedProof.decoded_video_contains_picture_and_audible_speech -ne $true -or
               $mixedProof.independent_workbook_reopened_with_live_total -ne $true) {

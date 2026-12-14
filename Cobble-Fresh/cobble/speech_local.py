@@ -102,6 +102,10 @@ def make_sections(file):
         raw=f.read(16*1024*1024+1)
     if len(raw)>16*1024*1024:
         raise ValueError('Split very large narrative scripts into independent production stages')
+    return sections_from_bytes(raw)
+
+
+def sections_from_bytes(raw):
     text=raw.decode('utf-8','strict')
     sections=[]
     for paragraph in re.split(r'\n\s*\n',text.strip()):
@@ -114,7 +118,7 @@ def make_sections(file):
     return sections,sha256(raw).hexdigest()
 
 
-def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recover_existing=False,publish=None,keep_running=None):
+def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recover_existing=False,publish=None,keep_running=None,inline=None):
     root=Path(workspace).resolve(strict=True)
     sapi=sys.platform=='win32' and voice is None
     if not sapi:
@@ -127,8 +131,13 @@ def narrate(workspace,script,output,voice=None,ffmpeg=None,*,progress=None,recov
     dest=root/output
     if dest.is_symlink() or (dest.exists() and (not recover_existing or not dest.is_file())):
         raise FileExistsError('Narration will not overwrite an existing file')
-    source=local_file(root,script,{'.txt','.md'})
-    sections,script_hash=make_sections(source)
+    if inline is not None:
+        if script is not None or type(inline) is not str or not 1<=len(inline)<=900 or not inline.isprintable():
+            raise ValueError('Use one bounded inline narration or one local script')
+        sections,script_hash=sections_from_bytes(inline.encode('utf-8'))
+    else:
+        source=local_file(root,script,{'.txt','.md'})
+        sections,script_hash=make_sections(source)
     if sapi:
         voice=windows_speech(SAPI_NAME,root,keep_running)
         if not voice:
