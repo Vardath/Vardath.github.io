@@ -14,6 +14,9 @@ from .source_security import linked
 
 OUTPUT='Cobble-Setup.exe'
 MAX_PAYLOAD=128*1024*1024
+PORTABLE_PAYLOAD_LIMIT=512*1024*1024
+PORTABLE_SETUP_LIMIT=192*1024*1024
+DESKTOP_RUNTIME_PREFIX='runtime/desktop-python/'
 COMMAND=re.compile(r'(?i)(?:please\s+)?(?:build|compile|create|make|package)\s+'
                    r'(?:(?:it\s+as)\s+)?(?:(?:an?|the)\s+)?(?:Windows\s+)?'
                    r'(?:Cobble\s+)?(?:installer|setup(?:\.exe)?)(?:\s+for\s+Cobble)?\.?')
@@ -36,29 +39,65 @@ def _iscc():
     raise ValueError('Inno Setup 6 is not installed in Windows Program Files. No installer was built.')
 
 
-def _destination(name):
+def _destination(name,*,portable=False):
     # Do not pass workspace filenames, preprocessor code or paths to ISCC.
-    checkout.name_ok(name)
+    if portable and name.startswith(DESKTOP_RUNTIME_PREFIX):
+        from .desktop_runtime_payload import relative_member
+        relative_member('python/'+name[len(DESKTOP_RUNTIME_PREFIX):])
+    else:
+        checkout.name_ok(name)
     if any(c in name for c in '{};%'):raise ValueError('Unsupported installer path: '+name)
     return name.rpartition('/')[::2]
 
 
-def _script(names):
-    lines=['[Setup]','AppId=Cobble.SeparateRebuild','AppName=Cobble Rebuild','AppVersion=1.0',
-           'DefaultDirName={localappdata}\\Programs\\CobbleRebuild',
-           'DefaultGroupName=Cobble Rebuild','PrivilegesRequired=lowest',
-           'OutputDir=.','OutputBaseFilename=setup','Compression=lzma2','SolidCompression=yes','',
-           '[Files]']
-    for index,name in enumerate(names):
-        folder,leaf=_destination(name)
+FRESH_DIRECTORY_CHECK = (
+    '[Code]',
+    'function PrepareToInstall(var NeedsRestart: Boolean): String;',
+    'var',
+    '  Entry: TFindRec;',
+    '  Destination: String;',
+    'begin',
+    "  Result := '';",
+    "  Destination := ExpandConstant('{app}');",
+    '  if DirExists(Destination) and FindFirst(AddBackslash(Destination) + \'*\', Entry) then',
+    '    try',
+    '      repeat',
+    "        if (Entry.Name <> '.') and (Entry.Name <> '..') then",
+    '        begin',
+    "          Result := 'Choose a new or empty folder. Cobble setup will not overwrite another installation.';",
+    '          Exit;',
+    '        end;',
+    '      until not FindNext(Entry);',
+    '    finally',
+    '      FindClose(Entry);',
+    '    end;',
+    'end;',
+    '',
+)
+
+def _script(names,*,portable=False):
+    name='Cobble' if portable else 'Cobble Rebuild'
+    lines=['[Setup]',f'AppId=Cobble.{"Fresh" if portable else "SeparateRebuild"}',
+           f'AppName={name}','AppVersion=2.0' if portable else 'AppVersion=1.0',
+           'DefaultDirName={localappdata}\\Programs\\'+('Cobble' if portable else 'CobbleRebuild'),
+           f'DefaultGroupName={name}','PrivilegesRequired=lowest',
+           'OutputDir=.','OutputBaseFilename=setup','Compression=lzma2','SolidCompression=yes']
+    if portable:
+        lines+=['ArchitecturesAllowed=x64compatible','ArchitecturesInstallIn64BitMode=x64compatible',
+                'UsePreviousAppDir=no','CloseApplications=no','RestartApplications=no']
+    lines.extend(['','[Files]'])
+    for index,path in enumerate(names):
+        folder,leaf=_destination(path,portable=portable)
         dest='{app}'+('\\'+folder.replace('/','\\') if folder else '')
-        lines.append(f'Source: "payload\\{index:05d}.bin"; DestDir: "{dest}"; DestName: "{leaf}"; Flags: ignoreversion')
+        flags='onlyifdoesntexist' if portable else 'ignoreversion'
+        lines.append(f'Source: "payload\\{index:05d}.bin"; DestDir: "{dest}"; DestName: "{leaf}"; Flags: {flags}')
     lines.extend(['','[Icons]',
-                  'Name: "{group}\\Cobble Rebuild"; Filename: "{app}\\Cobble.exe"; WorkingDir: "{app}"',''])
+                  f'Name: "{{group}}\\{name}"; Filename: "{{app}}\\Cobble.exe"; WorkingDir: "{{app}}"',''])
+    if portable:lines.extend(FRESH_DIRECTORY_CHECK)
     return ('\ufeff'+'\r\n'.join(lines)).encode('utf-8')
 
 
-def _compile(stage,cancelled):
+def _compile(stage,cancelled,*,max_output=tool.MAX_OUTPUT):
     iscc=_iscc()
     with (stage/'compiler.log').open('w+b') as log,subprocess.Popen(
            [str(iscc),'/Q',str(stage/'setup.iss')],cwd=stage,stdin=subprocess.DEVNULL,
@@ -76,7 +115,7 @@ def _compile(stage,cancelled):
             log.seek(0)
             reason=log.read(2000).decode('utf-8','replace').replace(str(stage),'[build]')
             raise ValueError('Inno Setup did not build an installer. '+reason.strip())
-    raw=tool.read_bound(stage/'setup.exe',tool.MAX_OUTPUT)
+    raw=tool.read_bound(stage/'setup.exe',max_output)
     try:
         offset=struct.unpack_from('<I',raw,60)[0]
         flags=struct.unpack_from('<H',raw,offset+22)[0]
@@ -86,7 +125,7 @@ def _compile(stage,cancelled):
     return raw
 
 
-def build(live,state,project,*,exclude=(),cancelled=lambda:False):
+def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime=None):
     root=exe.rebuild_project(live,state,project)
     installed=Path(live).resolve(strict=True)
     if root==installed or root in installed.parents or installed in root.parents:
@@ -104,22 +143,36 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False):
     with tempfile.TemporaryDirectory(prefix='cobble-setup-build-') as scratch:
         stage=Path(scratch)
         box=stage/'payload';box.mkdir()
+        extras={}
+        runtime_receipt=None
+        if desktop_runtime is not None:
+            from .desktop_runtime_payload import stage_desktop_runtime
+            runtime=stage/'verified-desktop-python'
+            runtime_receipt=stage_desktop_runtime(desktop_runtime,runtime)
+            extras={DESKTOP_RUNTIME_PREFIX+path.relative_to(runtime).as_posix():path
+                    for path in runtime.rglob('*') if path.is_file()}
+            if not extras or set(extras)&set(names):
+                raise ValueError('Runtime and app payload names must not overlap')
+            names=names+sorted(extras)
         total=0
         launcher=exe._compile(exe.LAUNCHER_SOURCE,cancelled)
         for index,name in enumerate(names):
             if cancelled():raise ValueError('Installer build cancelled; no setup output was saved.')
-            _destination(name)
+            _destination(name,portable=desktop_runtime is not None)
             if name=='Cobble.exe':raw=launcher
+            elif name in extras:raw=tool.read_bound(extras[name],PORTABLE_PAYLOAD_LIMIT)
             else:
                 path=checkout._target(root,name)
                 with path.open('rb') as stream:raw=stream.read(tool.MAX_INPUT+1)
                 if len(raw)>tool.MAX_INPUT:raise ValueError('Installer input exceeds size allowance: '+name)
                 seen[name]=hashlib.sha256(raw).hexdigest()
             total+=len(raw)
-            if total>MAX_PAYLOAD:raise ValueError('Installer payload exceeds the allowed size.')
+            if total>(PORTABLE_PAYLOAD_LIMIT if extras else MAX_PAYLOAD):
+                raise ValueError('Installer payload exceeds the allowed size.')
             (box/f'{index:05d}.bin').write_bytes(raw)
-        (stage/'setup.iss').write_bytes(_script(names))
-        raw=_compile(stage,cancelled)
+        (stage/'setup.iss').write_bytes(_script(names,portable=bool(extras)))
+        raw=(_compile(stage,cancelled,max_output=PORTABLE_SETUP_LIMIT) if extras
+             else _compile(stage,cancelled))
     def verify():
         if cancelled():raise ValueError('Installer build cancelled; no setup output was saved.')
         if linked(root) or linked(root.parent):raise ValueError('The installer workspace changed.')
@@ -129,6 +182,7 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False):
             with checkout._target(root,name).open('rb') as stream:
                 if hashlib.sha256(stream.read(tool.MAX_INPUT+1)).hexdigest()!=digest:
                     raise ValueError('Installer input changed during build: '+name)
-    digest=tool.publish(raw,output,verify)
+    digest=(tool.publish(raw,output,verify,max_output=PORTABLE_SETUP_LIMIT) if runtime_receipt
+            else tool.publish(raw,output,verify))
     return {'output':str(output),'sha256':digest,'bytes':len(raw),'files':len(names),
-            'installed':False,'executed':False}
+            'installed':False,'executed':False,'desktop_runtime':runtime_receipt}

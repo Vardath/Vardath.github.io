@@ -1,0 +1,109 @@
+name: Cobble original-engine fresh Windows setup
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - 'DeepThorT-Triad/ci_build_windows_package.py'
+      - 'DeepThorT-Triad/deepthort_local/desktop_runtime_payload.py'
+      - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
+      - '.github/workflows/cobble-original-setup.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: cobble-original-setup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  clean-setup-and-boot:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision pinned installer builder and Windows desktop runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          python -m unittest discover -s tests -p 'test_desktop_runtime_payload.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime payload validation failed' }
+          $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
+          if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
+          $p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup provisioning failed: $($p.ExitCode)" }
+          $runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'
+          $url = (python -c "from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)").Trim()
+          Invoke-WebRequest $url -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Unexpected desktop runtime digest' }
+      - name: Build installer from the exact checked-out original engine
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong original source commit' }
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          python ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz')
+          if ($LASTEXITCODE -ne 0) { throw 'Fresh installer construction failed' }
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Setup and original source receipt differ' }
+      - name: Exercise empty-folder install and the exact installed native application
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $receipt = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          $target = Join-Path $env:RUNNER_TEMP ('cobble owned desktop ' + [Guid]::NewGuid().ToString('N'))
+          $blocked = Join-Path $env:RUNNER_TEMP ('cobble occupied ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target,$blocked | Out-Null
+          $existing = Join-Path $blocked 'keep.txt'
+          Set-Content -LiteralPath $existing -Value 'keep exact content'
+          $originalHash = (Get-FileHash -LiteralPath $existing -Algorithm SHA256).Hash
+          $reject = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$blocked`"" -PassThru -Wait
+          if ($reject.ExitCode -eq 0 -or (Get-ChildItem -LiteralPath $blocked -Force).Count -ne 1 -or (Get-FileHash -LiteralPath $existing -Algorithm SHA256).Hash -ne $originalHash) { throw 'Fresh setup changed a nonempty destination' }
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Fresh empty-folder install exited $($install.ExitCode)" }
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed desktop runtime cannot launch native Tk' }
+          Push-Location $target
+          try {
+            $env:DEEPTHORT_UNCAPPED_TEST = '1'
+            $env:PYTHONPATH = 'tests'
+            & $python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_workspace_uses_the_original_native_transcript_without_a_team_job
+            if ($LASTEXITCODE -ne 0) { throw 'Installed original controller could not answer from the simple interface' }
+          } finally {
+            Pop-Location
+            Remove-Item Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction SilentlyContinue
+            Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          }
+          $application = Start-Process -FilePath (Join-Path $target 'Cobble.exe') -WorkingDirectory $target -PassThru
+          $heartbeat = Join-Path $target 'state\desktop-heartbeat.json'
+          try {
+            $deadline = (Get-Date).AddSeconds(50)
+            while (!(Test-Path -LiteralPath $heartbeat) -and !$application.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+            if ($application.HasExited -or !(Test-Path -LiteralPath $heartbeat)) { throw 'Fresh installed launcher did not stay running and report a heartbeat' }
+          } finally {
+            if (!$application.HasExited) { & taskkill.exe /PID $application.Id /T /F | Out-Null }
+          }
+          [ordered]@{
+            platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree; setup_sha256=$receipt.setup_sha256
+            installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true
+            simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true
+            actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-original-setup-boot-evidence
+          path: |
+            ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
+            ${{ runner.temp }}/cobble-original-setup-files/Installed-boot-proof.json
+          if-no-files-found: error

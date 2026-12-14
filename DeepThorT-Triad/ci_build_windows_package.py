@@ -15,7 +15,7 @@ def git(*args):
     return subprocess.check_output(['git',*args])
 
 
-def main(output):
+def main(output,desktop_runtime=None):
     source=Path(__file__).resolve().parent
     rev=git('rev-parse','HEAD').decode().strip()
     tree=git('rev-parse',rev+':DeepThorT-Triad').decode().strip()
@@ -43,15 +43,26 @@ def main(output):
         with patch.object(checkout,'source_tree',return_value=(rev,tree,files)),patch.object(checkout,'_fetch',side_effect=exact):
             checkout.prepare_direct(live,state,live,target)
         launcher=exe.build(target,None,'Cobble.exe',live=live,state=state)
-        setup=installer.build(live,state,target)
+        setup=installer.build(live,state,target,desktop_runtime=desktop_runtime)
         output=Path(output);output.mkdir(exist_ok=False)
         for result in (setup,launcher):
             path=Path(result['output'])
             shutil.copyfile(path,output/path.name)
         (output/'SHA256.txt').write_text(''.join(
             result['sha256']+'  '+Path(result['output']).name+'\n' for result in (setup,launcher)),encoding='ascii')
+        if setup['desktop_runtime'] is not None:
+            import json
+            (output/'Build-receipt.json').write_text(json.dumps({
+                'source_commit':rev,'source_tree':tree,'setup_sha256':setup['sha256'],
+                'desktop_runtime':setup['desktop_runtime'],'native_launch_verified':False,
+                'library_suite_verified':False,'release_verified':False},indent=2),encoding='utf-8')
         print('Built checkout',rev,'with',setup['files'],'setup payload files.')
 
 
 if __name__=='__main__':
-    main(sys.argv[1])
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output',type=Path)
+    parser.add_argument('--desktop-runtime',type=Path)
+    args=parser.parse_args()
+    main(args.output,args.desktop_runtime)
