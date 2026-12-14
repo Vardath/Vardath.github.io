@@ -81,10 +81,59 @@ with TemporaryDirectory(prefix='cobble-workbook-bundle-') as directory:
             assert sheet.findtext(".//s:c[@r='A4']/s:is/s:t",namespaces=ns)=='=2+2'
         report=bundle.read(names[2]).decode()
         assert 'Ink' in report and 'Paper' in report and '<table' in report
+    # Reproduce a file save after the parent checked its inputs but before a child reads them.
+    race=r'''
+import json,sys,time
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from cobble.project_bundle import ProjectBundle
+from cobble.state import State
+from cobble.web_report import WebReportWorker
+root=Path(sys.argv[2])
+project=str(root)
+store=State(root/'state.sqlite')
+reports=WebReportWorker(store,project,'main',root)
+bundle=ProjectBundle(store,project,'main',root,report=reports)
+source=root/'reviewed.csv'
+source.write_text('Item,Price\nInk,17\n',encoding='utf-8')
+(root/'independent.csv').write_text('Item,Price\nPaper,42\n',encoding='utf-8')
+(root/'dependent.csv').write_text('Item,Price\nBinder,55\n',encoding='utf-8')
+def step(label,name,after=()):
+    return dict(id=label,kind='report',input=name,after=list(after))
+(root/'review.json').write_text(json.dumps(dict(bundle='review.zip',tasks=[
+    step('changed','reviewed.csv'),step('healthy','independent.csv'),
+    step('blocked','dependent.csv',['changed'])])),encoding='utf-8')
+enqueue=reports.enqueue
+def replace_inside_handoff(request,**kwargs):
+    if 'reviewed.csv' in request:
+        source.write_text('Item,Price\nInk,999\n',encoding='utf-8')
+    return enqueue(request,**kwargs)
+reports.enqueue=replace_inside_handoff
+try:
+    assert bundle.enqueue('Build a local project bundle from review.json.').work_id==1
+    end=time.monotonic()+12
+    while time.monotonic()<end:
+        row=store.latest_work(project,'main',1)
+        if row['state'] in ('complete','failed'):
+            break
+        time.sleep(.05)
+    assert row['state']=='failed' and 'changed after the bundle review' in row['detail'],row['detail']
+    assert set(store.bundle_children(project,'main',1))=={'healthy'}
+    assert '<td>42</td>' in (root/'independent-report.html').read_text(encoding='utf-8')
+    assert '999' in source.read_text(encoding='utf-8')
+    assert not any((root/f).exists() for f in ('reviewed-report.html','dependent-report.html','review.zip'))
+finally:
+    bundle.close()
+    reports.close()
+'''
+    race_root=root/'race'
+    race_root.mkdir()
+    subprocess.run([sys.executable,'-I','-c',race,str(archive),str(race_root)],check=True,timeout=30)
     proof=dict(platform=sys.platform,app_archive_sha256=digest(archive.read_bytes()),
                one_ordinary_request_queued_all_three_workers=True,verified_same_project_zip=True,
                included_editable_workbook_with_checked_formula=True,formula_like_data_kept_literal=True,
                rendered_title_card_and_data_report_reopened=True,checked_children_reopened_after_restart=True,
+               refused_replaced_csv_at_child_handoff=True, unaffected_report_reopened=True,
                only_local_files_used=True,native_desktop_clicked=False,model_inference_measured=False)
     args.receipt.write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(proof))

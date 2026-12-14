@@ -85,7 +85,7 @@ class WebReportWorker:
             raise ValueError('Split very large CSVs before building this report')
         return data
 
-    def enqueue(self,question,*,bundle_parent=None):
+    def enqueue(self,question,*,bundle_parent=None,expected_source=None):
         match=REQUEST.fullmatch(question.strip())
         if not match:
             return None
@@ -97,6 +97,8 @@ class WebReportWorker:
             return 'I did not overwrite the existing local HTML report.'
         try:
             expected=sha256(self.source_bytes(source)).hexdigest()
+            if expected_source is not None and expected!=expected_source:
+                raise ValueError('The CSV source changed after the bundle review')
         except (OSError,ValueError) as error:
             return f'I did not queue the local report: {error}.'
         try:

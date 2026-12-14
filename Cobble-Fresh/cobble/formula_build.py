@@ -145,7 +145,7 @@ class FormulaWorker:
         self.compiler,self.cross,self.nsis=compiler,cross,nsis
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='cobble-formula')
 
-    def enqueue(self,request,*,bundle_parent=None):
+    def enqueue(self,request,*,bundle_parent=None,expected_source=None):
         from .formula_natural import natural_formula
         stripped=request.strip()
         installer=bool(DESKTOP_INSTALL.fullmatch(stripped))
@@ -164,6 +164,8 @@ class FormulaWorker:
                 if exact is None:
                     return None
                 raw,windows,desktop,installer=exact
+            if expected_source is not None and sha256(raw).hexdigest()!=expected_source:
+                raise ValueError('The calculator specification changed after the bundle review')
             name,source,cases=self._inputs(raw,desktop)
             if installer:
                 from .tool_installer import configured_nsis

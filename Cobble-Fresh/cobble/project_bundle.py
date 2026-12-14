@@ -463,7 +463,7 @@ class ProjectBundle:
                             if digest(self._exact_output(item))!=identity:
                                 raise ValueError(f'{key}: verified dependency changed; no child was started')
                     options={}
-                    if kind=='card':
+                    if kind in ('card','formula','report'):
                         options['expected_source']=input_hash
                     elif kind=='workbook':
                         fresh=local_file(self.root,source.name,{KINDS[kind]})

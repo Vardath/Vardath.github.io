@@ -423,3 +423,65 @@ class ProjectBundle(unittest.TestCase):
             finally:
                 store.cancel_work('project','chat',1)
                 bundle.close();reports.close()
+
+    def test_parent_source_identity_is_enforced_at_actual_child_handoff(self):
+        from time import monotonic, sleep
+        from cobble.formula_build import FormulaWorker
+        from cobble.project_bundle import ProjectBundle
+        from cobble.state import State
+        from cobble.web_report import WebReportWorker
+
+        payload={'name':'capacity','inputs':[{'name':'hours','min':1,'max':12}],
+                 'formula':'hours * 6 + 1','examples':[{'args':[4],'expected':25}]}
+        for kind in ('report','formula'):
+            with self.subTest(kind=kind), TemporaryDirectory() as folder:
+                root=Path(folder).resolve()
+                store=State(root/'state.sqlite')
+                reports=WebReportWorker(store,'p','c',root)
+                formula=FormulaWorker(store,'p','c',root,sys.executable)
+                bundle=ProjectBundle(store,'p','c',root,report=reports,formula=formula)
+                source=root/('costs.csv' if kind=='report' else 'spec.json')
+                clean='Name,Cost\nInk,17\n' if kind=='report' else json.dumps(payload)
+                changed='Name,Cost\nInk,999\n' if kind=='report' else json.dumps(dict(payload,name='different_program'))
+                source.write_text(clean)
+                (root/'healthy.csv').write_text('Name,Cost\nBinder,42\n')
+                (root/'blocked.csv').write_text('Name,Cost\nMat,15\n')
+                order=manifest(task('affected',kind,source.name),
+                               task('independent','report','healthy.csv'),
+                               task('downstream','report','blocked.csv',['affected']))
+                (root/'launch.json').write_text(json.dumps(order))
+                worker=bundle.workers[kind]
+                actual=worker.enqueue
+
+                def change_at_handoff(request,**kwargs):
+                    if source.name in request:
+                        source.write_text(changed)
+                    return actual(request,**kwargs)
+
+                worker.enqueue=change_at_handoff
+                # Formula must never start its compiler with unchecked bytes.
+                if kind=='formula':
+                    def reject_unchecked(token,*args):
+                        lease=store.claim_work(token)
+                        store.progress(token,'running','failed','unverified compiler input',0,lease=lease)
+                    formula.run=reject_unchecked
+                try:
+                    self.assertEqual(bundle.enqueue('Build a local project bundle from launch.json.').work_id,1)
+                    until=monotonic()+6
+                    while monotonic()<until:
+                        final=store.latest_work('p','c',1)
+                        if final['state']=='failed':
+                            break
+                        sleep(.025)
+                    self.assertEqual(final['state'],'failed',final['detail'])
+                    self.assertEqual(set(store.bundle_children('p','c',1)),{'independent'})
+                    self.assertIn('changed after the bundle review',final['detail'])
+                    self.assertIn(b'<td>42</td>',(root/'healthy-report.html').read_bytes())
+                    self.assertFalse(any((root/name).exists() for name in
+                                         ('costs-report.html','different_program','capacity',
+                                          'submission.zip','blocked-report.html')))
+                    self.assertEqual(source.read_text(),changed)
+                finally:
+                    bundle.close()
+                    formula.close()
+                    reports.close()
