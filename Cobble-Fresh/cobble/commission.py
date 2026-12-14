@@ -406,29 +406,7 @@ class CommissionWorker:
             marked=named_deliverables(record['original'],snapshot['index'])
             direct=direct_deliverables(record['original'],snapshot['index']) if not marked and not structured else []
             if marked or direct or structured:
-                if structured:
-                    number,digest,line=structured
-                    prepared=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
-                    if prepared is None:
-                        raise ValueError('The checked Windows installer toolchain is unavailable')
-                    planned=[(number,digest,line,'installer',prepared)]
-                elif direct:
-                    planned=self._prepare_selected([row[:3] for row in direct],strict=True,
-                                                   literal={row[0] for row in direct if row[3]})
-                else:
-                    planned=self._prepare_selected(marked,strict=False)
-                jobs=[]
-                for number,identity,request,kind,plan in planned:
-                    link=(ident,number,identity)
-                    if kind=='installer':
-                        queued=self.app_builder.enqueue_brief_installer(record['original'] if structured else request,request,plan,link,brief_lease=lease)
-                    else:
-                        raw,frozen=plan
-                        queued=self.bundles.enqueue_data(request,raw,brief=link,frozen=frozen,brief_lease=lease)
-                    if not isinstance(queued,Submitted):
-                        prefix=('Earlier deliverables are separately tracked as '+', '.join(jobs)+'. ' if jobs else '')
-                        raise ValueError(f'{prefix}Section {number} did not start. {queued}')
-                    jobs.append(f'#{queued.work_id}')
+                jobs=self._dispatch(ident,lease,record['original'],structured,marked,direct)
                 description+=('Started only the expressly requested deliverables as '+', '.join(jobs)+
                               '. The whole brief and its acceptance scenarios are not verified.')
                 self.store.progress(ident,'running','waiting_verification',description,0,lease=lease)
@@ -442,6 +420,73 @@ class CommissionWorker:
                 self.store.progress(ident,'running','failed',f'Brief scope verification stopped: {error}.',0,lease=lease)
             except RuntimeError:
                 pass
+
+    def _dispatch(self,ident,lease,original,structured,marked,direct):
+        chosen=[structured] if structured else marked or [row[:3] for row in direct]
+        expected={number:(identity,line) for number,identity,line in chosen}
+        saved=self.store.commission_dispatch(self.project,self.chat,ident,lease)
+        if not saved:
+            if structured:
+                number,digest,line=structured
+                prepared=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
+                if prepared is None:
+                    raise ValueError('The checked Windows installer toolchain is unavailable')
+                planned=[(number,digest,line,'installer',prepared)]
+            else:
+                planned=self._prepare_selected(chosen,strict=bool(direct),
+                    literal={row[0] for row in direct if row[3]} if direct else None)
+            checkpoint=[]
+            for number,identity,_,kind,plan in planned:
+                raw,frozen=plan if kind=='bundle' else (plan[3],None)
+                packet=json.dumps({'kind':kind,'raw':raw.decode('utf-8'),'frozen':frozen},
+                                  ensure_ascii=False,sort_keys=True).encode('utf-8')
+                checkpoint.append((number,identity,sha256(raw).hexdigest(),packet))
+            self.store.commission_dispatch(self.project,self.chat,ident,lease,checkpoint)
+            saved=self.store.commission_dispatch(self.project,self.chat,ident,lease)
+        if {row['section']:row['section_sha256'] for row in saved}!={n:v[0] for n,v in expected.items()}:
+            raise ValueError('The saved dispatch does not match the original sections')
+        jobs=[]
+        stopped=False
+        for entry in saved:
+            number=entry['section']
+            identity,line=expected[number]
+            link=(ident,number,identity)
+            payload=json.loads(entry['plan'])
+            if (type(payload) is not dict or set(payload)!= {'kind','raw','frozen'} or
+                    type(payload['raw']) is not str or
+                    payload['kind'] not in ('installer','bundle') or
+                    (payload['kind']=='installer' and payload['frozen'] is not None) or
+                    (payload['kind']=='bundle' and type(payload['frozen']) is not dict)):
+                raise ValueError(f'Section {number} has an invalid saved dispatch')
+            raw=payload['raw'].encode('utf-8')
+            if sha256(raw).hexdigest()!=entry['plan_sha256']:
+                raise ValueError(f'Section {number} no longer matches its saved plan')
+            if entry['child_id'] is not None:
+                child=entry['child_id']
+                if entry['state']=='queued':
+                    if payload['kind']=='bundle' and self.bundles is not None:
+                        self.bundles.resume_queued_brief_bundle(child,raw)
+                    elif payload['kind']=='installer' and self.app_builder is not None:
+                        self.app_builder.continue_job(child)
+                jobs.append(f'#{child}')
+                stopped |= entry['state'] in ('failed','cancelled')
+                continue
+            if payload['kind']=='installer':
+                plan=self.app_builder.prepare_brief_installer(line) if self.app_builder is not None else None
+                if plan is None or plan[3]!=raw:
+                    raise ValueError(f'Section {number}: the saved installer plan is no longer available')
+                queued=self.app_builder.enqueue_brief_installer(original if structured else line,line,plan,link,brief_lease=lease)
+            elif payload['kind']=='bundle' and self.bundles is not None:
+                queued=self.bundles.enqueue_data(line,raw,brief=link,frozen=payload['frozen'],brief_lease=lease)
+            else:
+                raise ValueError(f'Section {number}: the saved worker is no longer available')
+            if not isinstance(queued,Submitted):
+                prefix=('Earlier deliverables are separately tracked as '+', '.join(jobs)+'. ' if jobs else '')
+                raise ValueError(f'{prefix}Section {number} did not start. {queued}')
+            jobs.append(f'#{queued.work_id}')
+        if stopped:
+            raise ValueError('A previously started section stopped; check its original job. No replacement was started')
+        return jobs
 
     def _prepare_selected(self,chosen,*,strict=True,literal=None):
         claimed=set()

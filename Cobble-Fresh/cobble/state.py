@@ -67,6 +67,12 @@ class State:
                     brief_id INTEGER NOT NULL REFERENCES commission_work(work_id),
                     section INTEGER NOT NULL, section_sha256 TEXT NOT NULL, plan_sha256 TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS commission_milestone_section ON commission_milestones(brief_id,section);
+                CREATE TABLE IF NOT EXISTS commission_dispatch (
+                    brief_id INTEGER NOT NULL REFERENCES commission_work(work_id),
+                    section INTEGER NOT NULL, section_sha256 TEXT NOT NULL, plan_sha256 TEXT NOT NULL,
+                    plan BLOB NOT NULL, child_id INTEGER UNIQUE REFERENCES commission_milestones(work_id),
+                    PRIMARY KEY(brief_id,section)
+                );
                 CREATE TABLE IF NOT EXISTS commission_installer_plans (
                     work_id INTEGER PRIMARY KEY REFERENCES commission_milestones(work_id), plan BLOB NOT NULL
                 );
@@ -545,7 +551,24 @@ class State:
                 sections=[x for x in json.loads(inherited['brief_index'])['index'] if x['kind']=='section']
                 if section>len(sections) or sections[section-1]['sha256']!=identity:
                     raise ValueError('The selected source section was not found or has changed')
-                plan_sha=sha256(bundle_manifest if bundle_manifest is not None else commission_installer_plan).hexdigest()
+                plan_body=bundle_manifest if bundle_manifest is not None else commission_installer_plan
+                plan_sha=sha256(plan_body).hexdigest()
+                saved_dispatch=db.execute(
+                    'SELECT section_sha256,plan_sha256,plan,child_id FROM commission_dispatch '
+                    'WHERE brief_id=? AND section=?',(brief,section)).fetchone()
+                if commission_lease is not None:
+                    if saved_dispatch is not None:
+                        packet=json.loads(saved_dispatch['plan'])
+                        kind='bundle' if bundle_manifest is not None else 'installer'
+                        if ((saved_dispatch['section_sha256'],saved_dispatch['plan_sha256'])!=(identity,plan_sha)
+                                or saved_dispatch['child_id'] is not None or
+                                packet!={'kind':kind,'raw':plan_body.decode('utf-8'),'frozen':frozen_bundle_inputs}):
+                            raise ValueError('The saved dispatch no longer authorizes this child plan')
+                    elif db.execute('SELECT 1 FROM commission_dispatch WHERE brief_id=?',(brief,)).fetchone():
+                        raise ValueError('The saved dispatch does not include this section')
+                elif (saved_dispatch is not None and saved_dispatch['child_id'] is None and
+                      inherited['state'] in ('queued','running','interrupted')):
+                    raise ValueError('Continue or cancel the original brief before changing this saved section')
                 active=db.execute("SELECT w.id,w.state FROM commission_milestones m JOIN work w ON w.id=m.work_id "
                                   "WHERE m.brief_id=? AND m.section=? "
                                   "AND w.state IN ('queued','running','waiting_verification','interrupted') "
@@ -691,6 +714,9 @@ class State:
                 db.execute('INSERT INTO bundle_frozen_inputs VALUES (?,?)',(token,json.dumps(frozen_bundle_inputs,sort_keys=True)))
             if commission_link is not None:
                 db.execute('INSERT INTO commission_milestones VALUES (?,?,?,?,?)',(token,*commission_link,plan_sha))
+                if commission_lease is not None and saved_dispatch is not None:
+                    db.execute('UPDATE commission_dispatch SET child_id=? WHERE brief_id=? AND section=?',
+                               (token,brief,section))
                 if commission_installer_plan is not None:
                     db.execute('INSERT INTO commission_installer_plans VALUES (?,?)',(token,commission_installer_plan))
             if bundle_parent is not None:
@@ -700,6 +726,34 @@ class State:
                 ((token, index, value) for index, value in enumerate(amendments, 1))
             )
             return token
+
+    def commission_dispatch(self,project,chat,token,lease,plans=None):
+        """Read or persist the complete, once-only automatic dispatch list."""
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            owner=db.execute(
+                "SELECT c.brief_index FROM commission_work c JOIN work w ON w.id=c.work_id "
+                "JOIN work_leases l ON l.work_id=w.id WHERE w.project=? AND w.chat=? AND w.id=? "
+                "AND w.state='running' AND l.token=? AND l.expires>?",(project,chat,token,lease,time.time())).fetchone()
+            if owner is None:
+                raise RuntimeError('The brief stopped before its dispatch could be read')
+            old=db.execute(
+                'SELECT d.section,d.section_sha256,d.plan_sha256,d.plan,d.child_id,w.state '
+                'FROM commission_dispatch d LEFT JOIN work w ON w.id=d.child_id '
+                'WHERE d.brief_id=? ORDER BY d.section',(token,)).fetchall()
+            if plans is not None:
+                if old or not 1<=len(plans)<=12:
+                    raise ValueError('Cannot replace a saved brief dispatch')
+                sections=[x['sha256'] for x in json.loads(owner['brief_index'])['index'] if x['kind']=='section']
+                seen=set()
+                for section,identity,digest,plan in plans:
+                    if (not 1<=section<=len(sections) or identity!=sections[section-1] or section in seen or
+                            not re.fullmatch(r'[0-9a-f]{64}',digest) or not 0<len(plan)<=262144):
+                        raise ValueError('Invalid saved brief section dispatch')
+                    seen.add(section)
+                db.executemany('INSERT INTO commission_dispatch VALUES (?,?,?,?,?,NULL)',
+                               ((token,*row) for row in plans))
+            return old
 
     def commission_order(self,project,chat,token):
         with self.db() as db:

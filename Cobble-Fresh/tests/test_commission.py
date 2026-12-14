@@ -93,6 +93,39 @@ class CommissionTest(unittest.TestCase):
                 state.register_work('owner','main','late step',1,bundle_manifest=b'{}',
                                     commission_link=link,commission_lease=lease)
 
+    def test_dispatch_journal_reserves_exact_plan_and_fingerprints_once(self):
+        with TemporaryDirectory() as folder:
+            state=State(Path(folder)/'state.sqlite')
+            index=candidate(BRIEF)
+            parent=state.register_work('owner','main',BRIEF,0,commission_index=json.dumps(index).encode())
+            lease=state.claim_work(parent)
+            identity=index['index'][0]['sha256']
+            link=(parent,1,identity)
+            body=b'{}'
+            frozen={'report':'a'*64}
+            packet=json.dumps({'kind':'bundle','raw':body.decode(),'frozen':frozen}).encode()
+            prepared=[(1,identity,sha256(body).hexdigest(),packet)]
+            with self.assertRaisesRegex(RuntimeError,'stopped'):
+                state.commission_dispatch('owner','elsewhere',parent,lease,prepared)
+            state.commission_dispatch('owner','main',parent,lease,prepared)
+            with self.assertRaisesRegex(ValueError,'replace'):
+                state.commission_dispatch('owner','main',parent,lease,prepared)
+            with self.assertRaisesRegex(ValueError,'original brief'):
+                state.register_work('owner','main','explicit manual edit',1,
+                                    bundle_manifest=body,commission_link=link)
+            for wrong in (None,{'report':'b'*64}):
+                with self.assertRaisesRegex(ValueError,'does not authorize|no longer authorizes'):
+                    state.register_work('owner','main','journal',1,bundle_manifest=body,commission_link=link,
+                                        commission_lease=lease,frozen_bundle_inputs=wrong)
+            self.assertIsNone(state.commission_dispatch('owner','main',parent,lease)[0]['child_id'])
+            child=state.register_work('owner','main','journal',1,bundle_manifest=body,commission_link=link,
+                                      commission_lease=lease,frozen_bundle_inputs=frozen)
+            row=state.commission_dispatch('owner','main',parent,lease)[0]
+            self.assertEqual((row['child_id'],row['state']),(child,'queued'))
+            with self.assertRaisesRegex(ValueError,'no longer authorizes'):
+                state.register_work('owner','main','duplicate journal',1,bundle_manifest=body,commission_link=link,
+                                    commission_lease=lease,frozen_bundle_inputs=frozen)
+
     def test_receptionist_retains_scope_and_reports_real_limit(self):
         with TemporaryDirectory() as folder:
             root=Path(folder)

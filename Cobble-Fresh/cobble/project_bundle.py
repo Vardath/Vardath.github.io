@@ -296,6 +296,19 @@ class ProjectBundle:
             raise ValueError(f'No exact, scoped output was found: {item}')
         return candidate
 
+    def resume_queued_brief_bundle(self,token,raw):
+        """Schedule the original queued child, not another attempt at its section."""
+        with self.queue_lock:
+            order=self.store.bundle_order(self.project,self.chat,token)
+            if order is None or order['state']!='queued' or order['manifest']!=raw:
+                return False
+            if self.store.bundles_held(self.project,self.chat):
+                return True  # Explicit admission hold still controls when work can start.
+            name,tasks,commission=self._plan_input(raw)
+            self._check_workers(tasks,commission)
+            self._schedule(token,raw,name,tasks,commission=commission)
+            return True
+
     def can_continue(self,token):
         row=self.store.bundle_order(self.project,self.chat,token)
         return bool(row and row['state']=='interrupted' and row['saved']==0)
