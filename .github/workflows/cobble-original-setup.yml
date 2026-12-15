@@ -5,6 +5,9 @@ on:
     paths:
       - 'DeepThorT-Triad/ci_build_windows_package.py'
       - 'DeepThorT-Triad/ci_native_role_library.py'
+      - 'DeepThorT-Triad/deepthort_local/client.py'
+      - 'DeepThorT-Triad/deepthort_local/role_library.py'
+      - 'DeepThorT-Triad/tests/test_review_library_evidence.py'
       - 'DeepThorT-Triad/deepthort_local/desktop_runtime_payload.py'
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
       - '.github/workflows/cobble-original-setup.yml'
