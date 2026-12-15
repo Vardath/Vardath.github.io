@@ -9,6 +9,8 @@ on:
       - 'DeepThorT-Triad/deepthort_local/role_library.py'
       - 'DeepThorT-Triad/tests/test_review_library_evidence.py'
       - 'DeepThorT-Triad/ci_memory_evidence_cases.py'
+      - 'DeepThorT-Triad/ci_live_broker_memory.py'
+      - 'DeepThorT-Triad/ci_broker_memory_evidence.py'
       - 'DeepThorT-Triad/deepthort_local/desktop_runtime_payload.py'
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
       - '.github/workflows/cobble-original-setup.yml'
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   clean-setup-and-boot:
     runs-on: windows-2022
-    timeout-minutes: 275
+    timeout-minutes: 345
     defaults:
       run:
         shell: pwsh
@@ -236,6 +238,40 @@ jobs:
             $processes += $observed.isolated_probe_pid
           }
           if ($processes[0] -eq $processes[1]) { throw 'The memory probes did not report separate processes' }
+      - name: Verify both memory workers through the installed capped broker
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $installed = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $installed 'ci_live_broker_memory.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $testReceipt = Join-Path $out 'Native-broker-memory-proof.json'
+          & $python -E $fixture --launch-capped $build $testReceipt
+          if ($LASTEXITCODE -ne 0) {
+            $brokerLog = [IO.Path]::ChangeExtension($testReceipt,'.broker.log')
+            if (Test-Path -LiteralPath $brokerLog) { Get-Content -LiteralPath $brokerLog -Tail 35 }
+            throw 'The installed capped broker did not verify scoped use by both memory workers'
+          }
+          $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+          $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $active = $observed.memory_results[0]
+          $long = $observed.memory_results[1]
+          if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+              $observed.setup_sha256 -ne $original.setup_sha256 -or
+              $observed.memory_revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or
+              -not $observed.broker_routed_memory_verified -or $observed.memory_results.Count -ne 2 -or
+              $active.duty -ne 'active' -or $long.duty -ne 'long_term' -or
+              $active.selection_generations -notin @(1,2) -or $long.selection_generations -notin @(1,2) -or
+              $active.completed_generations -ne ($active.selection_generations + 1) -or
+              $long.completed_generations -ne ($long.selection_generations + 1) -or
+              $active.memory_worker_pid -le 0 -or $long.memory_worker_pid -le 0 -or
+              $active.memory_worker_pid -eq $long.memory_worker_pid -or
+              $active.broker_pid -le 0 -or $active.broker_pid -ne $long.broker_pid -or
+              $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
+            throw 'Installed broker memory proof does not match this installation or scope'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-original-setup-boot-evidence
@@ -248,4 +284,5 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-review-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-memory-active-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-memory-long-term-library-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-proof.json
           if-no-files-found: error

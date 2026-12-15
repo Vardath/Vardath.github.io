@@ -1,0 +1,175 @@
+"""Hosted proof client for real memory inference through the installed broker.
+
+Run only in the installed Windows CI cap. The optional supervisor starts a
+disposable instance of the production broker; no owner records are consulted.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import subprocess
+from pathlib import Path
+import sys
+import time
+from urllib.error import URLError
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+
+from ci_broker_memory_evidence import instances, snapshots
+from ci_memory_evidence_cases import check, statement
+from ci_native_role_library import verify_receipt
+from deepthort_local.client import LocalModelClient
+from deepthort_local.triad_profiles import MEMORY_PROFILE
+
+
+def wait_for_broker(health, *, pid, alive, seconds=600,
+                    clock=time.monotonic, pause=time.sleep):
+    """Allow native startup time without ever queuing recall against a partial pool."""
+    deadline=clock()+seconds
+    while clock()<deadline:
+        if not alive():
+            raise RuntimeError('The disposable broker exited before both memory workers were ready')
+        try:
+            value=health()
+        except (URLError,TimeoutError,ConnectionError):
+            pause(1)
+            continue
+        if value.get('pid')!=pid or value.get('backend')!='native-openvino-ir-cpu':
+            raise ValueError('The expected installed native broker did not answer')
+        memory=value.get('memory_model') or {}
+        if memory.get('revision')!=MEMORY_PROFILE[2]:
+            raise ValueError('The installed broker reported a different memory model')
+        if value.get('ready') is True and memory.get('resident_instances')==2:
+            instances(value)
+            if type(value.get('admission_slots')) is int and value['admission_slots']>0:
+                return
+        pause(1)
+    raise TimeoutError('The disposable broker did not admit two resident memory workers before the deadline')
+
+
+def exercise(client, health, invoke, *, pid):
+    """Collect exact, same-process dispatch and original-library evidence."""
+    def current():
+        value=health()
+        if (value.get('pid')!=pid or value.get('backend')!='native-openvino-ir-cpu'
+                or (value.get('memory_model') or {}).get('revision')!=MEMORY_PROFILE[2]):
+            raise ValueError('The expected installed native broker did not answer')
+        instances(value)
+        return value
+
+    rows=[]
+    for duty in ('active','long_term'):
+        session,question,expected=statement(duty)
+        calls=[]
+        before=current()
+        def observe(mode,data,**kwargs):
+            if calls or mode!='--rank-recall' or data!=expected:
+                raise ValueError('Native worker did not choose the exact synthetic ranking only')
+            chosen=current()
+            selected_generations=(instances(chosen)[1][duty]['completed']-
+                                  instances(before)[1][duty]['completed'])
+            if selected_generations not in (1,2):
+                raise ValueError('Scoped ranking was not chosen within one allowed retry')
+            snapshots(before,chosen,duty,generations=selected_generations)
+            result=invoke(mode,data,**kwargs)
+            calls.append((mode,data,result,chosen,selected_generations))
+            return result
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=observe):
+            answer=client.chat_as('memory',session,question,360,library_request=question)
+        after=current()
+        if len(calls)!=1:
+            raise ValueError('Scoped recall did not dispatch one original tool')
+        mode,data,proof,chosen,selected_generations=calls[0]
+        order=check(duty,mode,data,proof,answer)
+        snapshots(chosen,after,duty,generations=1)
+        rows.append({**snapshots(before,after,duty,generations=selected_generations+1),
+                     'selection_generations':selected_generations,'verified_order':order})
+    if rows[0]['memory_worker_pid']==rows[1]['memory_worker_pid']:
+        raise ValueError('The same native process served both duties')
+    return rows
+
+
+def owned_broker(command, cwd, log, token, action):
+    """Shut down only the disposable process we own, even when the proof fails."""
+    with log.open('xb') as output:
+        with patch.dict(os.environ,{'DEEPTHORT_TRIAD_TOKEN':token}):
+            process=subprocess.Popen(command,cwd=cwd,stdout=output,stderr=subprocess.STDOUT)
+            try:
+                return action(process)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=15)
+
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('build_receipt',type=Path)
+    p.add_argument('output',type=Path)
+    mode=p.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--pid',type=int)
+    mode.add_argument('--supervise',action='store_true')
+    mode.add_argument('--launch-capped',action='store_true')
+    args=p.parse_args()
+    temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
+    if (sys.platform!='win32' or os.environ.get('GITHUB_ACTIONS')!='true'
+            or not ROOT.is_relative_to(temp)
+            or not args.build_receipt.resolve(strict=True).is_relative_to(temp)
+            or not args.output.resolve().is_relative_to(temp)
+            or args.pid is not None and args.pid<=0):
+        raise RuntimeError('Use only with the disposable hosted Windows install')
+    build=verify_receipt(args.build_receipt)
+    if build['source_commit']!=os.environ.get('GITHUB_SHA'):
+        raise ValueError('The build receipt does not match the hosted checkout')
+    if args.launch_capped:
+        from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
+        from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
+        status=run_capped([sys.executable,'-E',__file__,'--supervise',
+                           str(args.build_receipt),str(args.output)],cwd=str(ROOT),
+                          percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
+                          free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True)
+        raise SystemExit(status)
+    token=secrets.token_hex(32) if args.supervise else os.environ.get('DEEPTHORT_TRIAD_TOKEN','')
+    if len(token)<32:
+        raise RuntimeError('The capped launcher must supply the temporary local broker credential')
+    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.intelligence_runtime import invoke
+    from triad_server import request
+    from deepthort_local.triad_profiles import ALL_PROFILES, smoke_verified
+    verify_root_cap(include_cpu=True)
+    def health():
+        return request(8765,'/health',token)
+
+    def verify(pid):
+        with TemporaryDirectory(prefix='cobble-live-broker-memory-',dir=temp) as folder:
+            client=LocalModelClient(Path(folder)/'proof.sqlite3')
+            return exercise(client,health,invoke,pid=pid)
+
+    if args.supervise:
+        if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
+            raise RuntimeError('Provision all pinned native text models before running full broker proof')
+        def launched(process):
+            wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None)
+            return verify(process.pid)
+        rows=owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
+                          args.output.with_suffix('.broker.log'),token,launched)
+    else:
+        rows=verify(args.pid)
+    result={'platform':'win32','source_commit':build['source_commit'],'setup_sha256':build['setup_sha256'],
+            'memory_revision':MEMORY_PROFILE[2],'broker_routed_memory_verified':True,
+            'memory_results':rows,'native_full_team_verified':False,'whole_release_verified':False}
+    with args.output.open('x',encoding='utf8') as fp:
+        json.dump(result,fp,indent=2)
+
+
+if __name__=='__main__':
+    main()

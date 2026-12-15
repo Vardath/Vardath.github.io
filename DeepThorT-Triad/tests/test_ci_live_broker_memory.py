@@ -1,0 +1,110 @@
+from copy import deepcopy
+import json
+import unittest
+
+from ci_live_broker_memory import exercise
+from deepthort_local.triad_profiles import MEMORY_PROFILE
+
+
+class ProofSequenceTests(unittest.TestCase):
+    def harness(self,mode='correct'):
+        rows=[{'resident':True,'pid':100+i,'duty':d,'attempted':0,'completed':0,
+               'failed':0,'restart_attempts':0} for i,d in enumerate(('active','long_term'))]
+        owner=self
+        health={'pid':700,'ready':True,'backend':'native-openvino-ir-cpu',
+                'memory_model':{'revision':MEMORY_PROFILE[2],'configured_instances':2,
+                    'resident_instances':2,'instances':rows}}
+        if mode=='other-model':
+            health['memory_model']['revision']='some-other-revision'
+
+        class Client:
+            def chat_as(self,role,session,prompt,budget,*,library_request):
+                from ci_memory_evidence_cases import statement
+                from deepthort_local.intelligence_runtime import invoke
+                duty='long_term' if session.startswith('observer-') else 'active'
+                _,expected,data=statement(duty)
+                owner.assertEqual((role,prompt,library_request),('memory',expected,expected))
+                target=rows[int(duty=='long_term') if mode!='fallback' else 1]
+                selected=2 if mode=='bounded-retry' else 3 if mode=='too-many-selection' else 1
+                target['attempted']+=selected
+                target['completed']+=selected
+                if mode=='no-tool':
+                    order=[r['id'] for r in reversed(data['records'])]
+                else:
+                    if mode=='other-scope':
+                        data=statement('long_term' if duty=='active' else 'active')[2]
+                    order=invoke('--rank-recall',data)['order']
+                finished=2 if mode=='extra-final' else 1
+                target['attempted']+=finished
+                target['completed']+=finished
+                return json.dumps({'order':order})
+
+        def dispatch(mode,data):
+            owner.assertEqual(mode,'--rank-recall')
+            return {'order':[r['id'] for r in reversed(data['records'])]}
+        return exercise(Client(),lambda:deepcopy(health),dispatch,pid=700)
+
+    def test_independent_observed_workers_and_answers(self):
+        rows=self.harness()
+        self.assertEqual([(r['memory_worker_pid'],r['verified_order']) for r in rows],
+                         [(100,['A7','D3']),(101,['L2','X4'])])
+
+    def test_one_selection_retry_is_witnessed_before_the_tool(self):
+        rows=self.harness('bounded-retry')
+        self.assertEqual([(r['selection_generations'],r['completed_generations']) for r in rows],[(2,3),(2,3)])
+
+    def test_rejects_fallback_missing_tool_wrong_scope_and_model(self):
+        for mode in ('fallback','no-tool','other-scope','other-model','too-many-selection','extra-final'):
+            with self.subTest(mode=mode),self.assertRaises((ValueError,TypeError)):
+                self.harness(mode)
+
+
+class BrokerReadinessTests(unittest.TestCase):
+    def test_waits_for_ready_workers_and_slots(self):
+        from collections import deque
+        from ci_live_broker_memory import wait_for_broker
+        from test_ci_broker_memory_evidence import health
+        final=health()
+        final.update(backend='native-openvino-ir-cpu',admission_slots=1)
+        final['memory_model']['revision']=MEMORY_PROFILE[2]
+        readings=deque([dict(final,ready=False),dict(final,admission_slots=0),final])
+        elapsed=[0]
+        wait_for_broker(readings.popleft,pid=990,alive=lambda:True,
+                        clock=lambda:elapsed[0],pause=lambda n:elapsed.__setitem__(0,elapsed[0]+n))
+        self.assertEqual(elapsed[0],2)
+
+    def test_exited_or_unexpected_broker_never_accepted(self):
+        from ci_live_broker_memory import wait_for_broker
+        with self.assertRaisesRegex(RuntimeError,'exited'):
+            wait_for_broker(lambda:self.fail('must not call an exited broker'),pid=990,alive=lambda:False)
+        with self.assertRaisesRegex(ValueError,'expected installed'):
+            wait_for_broker(lambda:{'pid':991},pid=990,alive=lambda:True)
+
+
+class OwnedBrokerTests(unittest.TestCase):
+    def test_terminates_owned_broker_and_restores_credential_on_failure(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import MagicMock, patch
+        from ci_live_broker_memory import owned_broker
+
+        token='synthetic-token-for-disposable-test'
+        child=MagicMock()
+        child.poll.return_value=None
+        with TemporaryDirectory() as d, patch('ci_live_broker_memory.subprocess.Popen',return_value=child) as start:
+            cwd=Path(d)
+            def fail(process):
+                self.assertIs(process,child)
+                self.assertEqual(os.environ['DEEPTHORT_TRIAD_TOKEN'],token)
+                raise ValueError('synthetic proof failure')
+
+            with patch.dict(os.environ,{'DEEPTHORT_TRIAD_TOKEN':'old value'}):
+                with self.assertRaisesRegex(ValueError,'proof failure'):
+                    owned_broker(['python','broker.py'],cwd,cwd/'broker.log',token,fail)
+                self.assertEqual(os.environ['DEEPTHORT_TRIAD_TOKEN'],'old value')
+            self.assertNotIn(token,(cwd/'broker.log').read_text())
+        start.assert_called_once()
+        child.terminate.assert_called_once()
+        child.wait.assert_called_once_with(timeout=15)
+        child.kill.assert_not_called()
