@@ -53,6 +53,40 @@ CODE_QUESTION=(
 )
 
 
+REVIEW_ORIGINAL='def price(n):\n    subtotal = n * 3\n    return subtotal + 1  # subtotal is before fees'
+REVIEW_PROPOSAL=REVIEW_ORIGINAL.replace('    subtotal =','    base =')
+REVIEW_TARGET=REVIEW_PROPOSAL.replace('return subtotal','return base')
+REVIEW_LOCATIONS=[{'line':2,'utf8_column':4},{'line':3,'utf8_column':11}]
+REVIEW_QUESTION=(
+    'Independently verify this Python refactoring. The only approved rename is subtotal to base '
+    'at line 2 UTF-8 column 4 and line 3 UTF-8 column 11 (columns start at zero). '
+    'Check the proposed text against the exact approved result. Ignore neither missed references '
+    'nor changes to comments. Do not run or edit code. Return JSON only with keys exact '
+    '(true or false) and mismatched_lines (an array of 1-based line numbers).'
+    '\n\nOriginal Python:\n'+REVIEW_ORIGINAL+'\n\nProposed Python:\n'+REVIEW_PROPOSAL
+)
+
+
+def check_review_tool(mode,inputs,result,answer):
+    from deepthort_local.structured_source import strict_json
+    expected={'source':REVIEW_ORIGINAL,'old':'subtotal','new':'base'}
+    if (mode!='--verify-refactoring' or not isinstance(inputs,dict) or set(inputs)!=set(expected)|{'locations'}
+            or any(inputs[k]!=v for k,v in expected.items())
+            or sorted(inputs['locations'],key=lambda x:x['line'])!=REVIEW_LOCATIONS):
+        raise ValueError('The native reviewer did not verify the exact source and reviewed positions')
+    if result!={'source':REVIEW_TARGET,'matched':2}:
+        raise ValueError('The original concrete-syntax verifier did not generate the expected source')
+    if REVIEW_TARGET.splitlines()[2]==REVIEW_PROPOSAL.splitlines()[2]:
+        raise ValueError('The review negative-control fixture no longer contains a missed reference')
+    out=strict_json(answer)
+    if (not isinstance(out,dict) or set(out)!={'exact','mismatched_lines'}
+            or type(out['exact']) is not bool or out['exact'] is not False
+            or not isinstance(out['mismatched_lines'],list)
+            or any(type(line) is not int for line in out['mismatched_lines'])
+            or out['mismatched_lines']!=[3]):
+        raise ValueError('The native reviewer did not use verified source evidence to flag the missed rename')
+
+
 def check_coding_tool(mode,inputs,result,answer):
     from deepthort_local.structured_source import strict_json
     if mode!='--structural-source' or inputs!={'suffix':'.js','source':CODE_SOURCE}:
@@ -103,7 +137,8 @@ def native_inference(build,output,role='receptionist'):
     verify_root_cap(include_cpu=True)
     if not installed(ROOT) or not smoke_verified(role,ROOT):
         raise RuntimeError('Original libraries and selected pinned model were not provisioned')
-    question={'receptionist':QUESTION,'janus':PLAN_QUESTION,'implementation':CODE_QUESTION}[role]
+    question={'receptionist':QUESTION,'janus':PLAN_QUESTION,'implementation':CODE_QUESTION,
+              'sentinel':REVIEW_QUESTION}[role]
     calls=[]
     packets=[]
     attempted_modes=[]
@@ -150,6 +185,8 @@ def native_inference(build,output,role='receptionist'):
         check_planner_tool(mode,inputs,result,answer)
     elif role=='implementation':
         check_coding_tool(mode,inputs,result,answer)
+    elif role=='sentinel':
+        check_review_tool(mode,inputs,result,answer)
     else:
         coefficients=inputs.get('coefficients',())
         constants=inputs.get('constants',())
@@ -171,8 +208,10 @@ def native_inference(build,output,role='receptionist'):
         value.update(receptionist_revision=ALL_PROFILES[role][2],original_math_substitution_verified=True)
     elif role=='janus':
         value.update(original_precedence_cycle_verified=True)
-    else:
+    elif role=='implementation':
         value.update(original_structural_source_verified=True)
+    else:
+        value.update(original_refactoring_discrepancy_verified=True)
     output.write_text(json.dumps(value,indent=2),encoding='utf-8')
     print(json.dumps(value))
 
@@ -211,7 +250,7 @@ def main():
     from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
     p=argparse.ArgumentParser()
     p.add_argument('--phase',choices=('launch','provision','infer'),default='launch')
-    p.add_argument('--role',choices=('receptionist','janus','implementation'),default='receptionist')
+    p.add_argument('--role',choices=('receptionist','janus','implementation','sentinel'),default='receptionist')
     p.add_argument('build',type=Path)
     p.add_argument('proof',type=Path)
     args=p.parse_args()
