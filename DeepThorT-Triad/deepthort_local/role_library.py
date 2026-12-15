@@ -123,13 +123,20 @@ def verified_structure_format(answer,query):
 
 
 UNCHECKED_REFACTORING='I could not verify the proposed refactoring against the approved source and locations.'
+REFACTORING_SELECTION='COBBLE_LIBRARY_REQUEST=verify-refactoring'
 REFACTORING_GUIDANCE=(
-    '\nFor this explicit comparison, select verify-refactoring before judging any line. '
-    'Use the Original Python block as source, with its fence lines removed. '
-    'Copy the approved old and new names and every location exactly. '
-    'The locations are objects with line and utf8_column integer keys, columns counted from zero. '
-    'Do not use the Proposed Python block as source. Return only the one tool selection line.'
+    '\nBefore judging the proposed Python refactoring, choose the read-only concrete syntax '
+    'verifier. Its source, names and positions are already bound to the approved original '
+    'in the question. Do not transcribe or edit them. As your entire first reply, print this '
+    'one literal line, no quotes, fences, JSON or explanation:\n'+REFACTORING_SELECTION
 )
+
+
+def checked_refactoring_request(reply,expected):
+    if reply.strip()==REFACTORING_SELECTION:
+        return MARKER+json.dumps({'operation':'verify-refactoring','input':expected},
+                                ensure_ascii=True,separators=(',',':'))
+    return checked_structure_request(reply,expected,'verify-refactoring')
 
 
 def refactoring_evidence_input(role,query):

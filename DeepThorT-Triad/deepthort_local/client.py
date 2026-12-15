@@ -331,7 +331,8 @@ class LocalModelClient:
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
         from .role_library import (FINAL, PRECEDENCE_GUIDANCE, REFACTORING_GUIDANCE, STRUCTURE_GUIDANCE, UNCHECKED_PRECEDENCE,
-                                   UNCHECKED_REFACTORING, UNCHECKED_STRUCTURE, checked_refactoring_answer, checked_structure_request, guidance,
+                                   UNCHECKED_REFACTORING, UNCHECKED_STRUCTURE, checked_refactoring_answer, checked_refactoring_request,
+                                   checked_structure_request, guidance,
                                    is_request, literal_math, needs_precedence_evidence, offered,
                                    prepare_precedence_request, refactoring_evidence_input, run_request, structural_evidence_input,
                                    verified_structure_format)
@@ -363,7 +364,8 @@ class LocalModelClient:
                 enhanced=messages
             elif max_tokens>=128:
                 must_verify=needs_precedence_evidence(role,library_query,options)
-                guide=guidance(options)+(PRECEDENCE_GUIDANCE if must_verify else STRUCTURE_GUIDANCE if structure else REFACTORING_GUIDANCE if review else '')
+                guide=REFACTORING_GUIDANCE if review else guidance(options)+(
+                    PRECEDENCE_GUIDANCE if must_verify else STRUCTURE_GUIDANCE if structure else '')
                 enhanced=[{'role':'system','content':system+guide},*messages[1:]]
             else:
                 options=()
@@ -374,7 +376,7 @@ class LocalModelClient:
         def selection(reply):
             if must_verify:return prepare_precedence_request(reply,library_query)
             if structure:return checked_structure_request(reply,structure)
-            if review:return checked_structure_request(reply,review[0],exact_operation)
+            if review:return checked_refactoring_request(reply,review[0])
             return reply
         if exact_operation and exact_operation not in options:
             first=(exact_failure,'stop',{})
@@ -384,7 +386,8 @@ class LocalModelClient:
         if (must_verify or exact_operation and exact_operation in options) and not frame:
             check_cancel()
             retry=[*enhanced[:-1],{'role':'user','content':prompt+
-                '\nReturn the single tool-selection line for this verification now. No answer before evidence.'}]
+                ('\nReturn the single tool-selection line for this verification now. No answer before evidence.'+
+                 (REFACTORING_GUIDANCE if review else ''))}]
             first=ask(retry)
             frame=selection(first[0])
         evidence=''
