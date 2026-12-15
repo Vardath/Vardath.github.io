@@ -102,6 +102,26 @@ def structural_evidence_input(role,query):
     return {'suffix':suffix,'source':source}
 
 
+def verified_structure_format(answer,query):
+    """JSON-only consumers should get data, not a Markdown wrapper."""
+    if not re.search(r'\b(?:return|output|reply with)\s+(?:only\s+JSON|JSON\s+only)\b',query,re.I):
+        return answer
+    from .structured_source import strict_json
+    value=answer.strip()
+    if value.startswith('```'):
+        wrapper=re.fullmatch(r'```json[ \t]*\r?\n([\s\S]+?)\r?\n```',value,re.I)
+        if not wrapper:
+            return 'The code was checked, but I could not return a valid JSON answer.'
+        value=wrapper[1]
+    try:
+        data=strict_json(value)
+        if not isinstance(data,(dict,list)):
+            raise ValueError('Expected structured JSON')
+        return json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':'))
+    except (ValueError,TypeError,RecursionError):
+        return 'The code was checked, but I could not return a valid JSON answer.'
+
+
 def checked_structure_request(reply,expected):
     if not is_request(reply) or len(reply.strip())>_MAX_INPUT:
         return ''

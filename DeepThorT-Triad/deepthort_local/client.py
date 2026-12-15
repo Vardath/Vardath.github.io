@@ -333,7 +333,8 @@ class LocalModelClient:
         from .role_library import (FINAL, PRECEDENCE_GUIDANCE, STRUCTURE_GUIDANCE, UNCHECKED_PRECEDENCE,
                                    UNCHECKED_STRUCTURE, checked_structure_request, guidance,
                                    is_request, literal_math, needs_precedence_evidence, offered,
-                                   prepare_precedence_request, run_request, structural_evidence_input)
+                                   prepare_precedence_request, run_request, structural_evidence_input,
+                                   verified_structure_format)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
         # Offer tools from what the owner actually asked, not prompt boilerplate.
@@ -401,7 +402,7 @@ class LocalModelClient:
         else:
             if is_request(first[0]):
                 raise ValueError('Model requested another library operation instead of finishing the task')
-            content=first[0]
+            content=verified_structure_format(first[0],library_query) if structure else first[0]
         if continue_output:
             from .response_continuation import extend_response
             from .workspace import materialization_budget
