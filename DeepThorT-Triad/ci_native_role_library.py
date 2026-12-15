@@ -9,6 +9,7 @@ import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -134,16 +135,23 @@ def native_inference(build,output,role='receptionist'):
     from deepthort_local.role_library import MARKER, REFACTORING_SELECTION
     from deepthort_local.triad_profiles import ALL_PROFILES,MODEL_ID,smoke_verified
     from triad_openvino_worker import Engine
+    from ci_memory_evidence_cases import statement, check
+    lane={'memory-active':'active','memory-long-term':'long_term'}.get(role)
+    model_role='memory' if lane else role
     verify_root_cap(include_cpu=True)
-    if not installed(ROOT) or not smoke_verified(role,ROOT):
+    if not installed(ROOT) or not smoke_verified(model_role,ROOT):
         raise RuntimeError('Original libraries and selected pinned model were not provisioned')
-    question={'receptionist':QUESTION,'janus':PLAN_QUESTION,'implementation':CODE_QUESTION,
+    session='plain-owner-library-case'
+    if lane:
+        session,question,_=statement(lane)
+    else:
+        question={'receptionist':QUESTION,'janus':PLAN_QUESTION,'implementation':CODE_QUESTION,
               'sentinel':REVIEW_QUESTION}[role]
     calls=[]
     packets=[]
     attempted_modes=[]
     tools=[]
-    engine=Engine(role)
+    engine=Engine(model_role)
     def trace(mode,data,**kwargs):
         attempted_modes.append(mode)
         value=original_invoke(mode,data,**kwargs)
@@ -151,12 +159,12 @@ def native_inference(build,output,role='receptionist'):
         return value
     def transport(request,timeout):
         body=json.loads(request.data)
-        if body['triad_role']!=role or body['model']!=MODEL_ID:
+        if body['triad_role']!=model_role or body['model']!=MODEL_ID or body.get('memory_lane')!=lane:
             raise ValueError('Wrong original role or model')
         packets.append(body['messages'])
         answer=engine.generate(body['messages'],body['max_tokens'])
         calls.append(answer)
-        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':role,
+        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':model_role,
             'choices':[{'message':{'content':answer},'finish_reason':'stop'}]}).encode('utf-8'))
     with TemporaryDirectory(prefix='cobble-native-library-role-') as temp:
         client=LocalModelClient(Path(temp)/'original-role.sqlite3')
@@ -164,7 +172,7 @@ def native_inference(build,output,role='receptionist'):
         # generations and actual original capped library dispatch run in full.
         with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)), \
              patch('deepthort_local.intelligence_runtime.invoke',side_effect=trace):
-            answer=client.chat_as(role,'plain-owner-library-case',question,
+            answer=client.chat_as(model_role,session,question,
                                   max_tokens=280 if role=='receptionist' else 360,library_request=question)
     # Only the disposable, hard-coded synthetic questions are ever used here.
     # Print the final reply (not private reasoning) and classify whether the
@@ -187,7 +195,9 @@ def native_inference(build,output,role='receptionist'):
             any(selected(value) for value in (*calls[:-2],calls[-1])) or len(tools)!=1):
         raise ValueError('Native role did not independently choose and consume one local tool')
     mode,inputs,result=tools[0]
-    if role=='janus':
+    if lane:
+        check(lane,mode,inputs,result,answer)
+    elif role=='janus':
         check_planner_tool(mode,inputs,result,answer)
     elif role=='implementation':
         check_coding_tool(mode,inputs,result,answer)
@@ -205,12 +215,15 @@ def native_inference(build,output,role='receptionist'):
             raise ValueError('The native model did not use the checked result in its answer')
     receipt=verify_receipt(build)
     value={'platform':'win32','source_commit':receipt['source_commit'],
-           'setup_sha256':receipt['setup_sha256'],'role':role,'model_revision':ALL_PROFILES[role][2],
+           'setup_sha256':receipt['setup_sha256'],'role':model_role,'model_revision':ALL_PROFILES[model_role][2],
            'live_model_inference':True,'original_library_smoke_verified':True,
            'model_selected_tool_without_manual_tool_name':True,
            'native_role_used_tool_values_in_answer':True,'native_full_team_verified':False,
            'whole_release_verified':False,'engine_source_sha256':sha256((ROOT/'triad_openvino_worker.py').read_bytes()).hexdigest()}
-    if role=='receptionist':
+    if lane:
+        value.update(memory_lane=lane,isolated_probe_pid=os.getpid(),
+                     original_scoped_rank_verified=True,production_broker_verified=False)
+    elif role=='receptionist':
         value.update(receptionist_revision=ALL_PROFILES[role][2],original_math_substitution_verified=True)
     elif role=='janus':
         value.update(original_precedence_cycle_verified=True)
@@ -225,6 +238,7 @@ def native_inference(build,output,role='receptionist'):
 def provision_and_verify(build,output,role):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.triad_profiles import runtime_path
+    model_role='memory' if role in ('memory-active','memory-long-term') else role
     from contextlib import redirect_stderr,redirect_stdout
     import traceback
     # The production supervisor starts this child without a console and does
@@ -242,7 +256,7 @@ def provision_and_verify(build,output,role):
                 if status:
                     raise RuntimeError(f'{phase} failed with process status {status}')
             for phase,arguments in (('runtime and original libraries',['--runtime-only']),
-                                    ('pinned '+role,['--role',role])):
+                                    ('pinned '+model_role,['--role',model_role])):
                 run(phase,[sys.executable,'-E',str(ROOT/'download_model.py'),*arguments])
             run('live original library choice and answer',
                 [str(runtime_path(ROOT)),'-I',__file__,'--phase','infer','--role',role,str(build),str(output)])
@@ -256,7 +270,7 @@ def main():
     from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
     p=argparse.ArgumentParser()
     p.add_argument('--phase',choices=('launch','provision','infer'),default='launch')
-    p.add_argument('--role',choices=('receptionist','janus','implementation','sentinel'),default='receptionist')
+    p.add_argument('--role',choices=('receptionist','janus','implementation','sentinel','memory-active','memory-long-term'),default='receptionist')
     p.add_argument('build',type=Path)
     p.add_argument('proof',type=Path)
     args=p.parse_args()

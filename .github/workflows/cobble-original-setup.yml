@@ -8,6 +8,7 @@ on:
       - 'DeepThorT-Triad/deepthort_local/client.py'
       - 'DeepThorT-Triad/deepthort_local/role_library.py'
       - 'DeepThorT-Triad/tests/test_review_library_evidence.py'
+      - 'DeepThorT-Triad/ci_memory_evidence_cases.py'
       - 'DeepThorT-Triad/deepthort_local/desktop_runtime_payload.py'
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
       - '.github/workflows/cobble-original-setup.yml'
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   clean-setup-and-boot:
     runs-on: windows-2022
-    timeout-minutes: 215
+    timeout-minutes: 275
     defaults:
       run:
         shell: pwsh
@@ -203,6 +204,36 @@ jobs:
               $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'Native review library proof does not match this installation or scope'
           }
+      - name: Verify each memory role uses only its scoped records
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $installed = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $installed 'ci_native_role_library.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $processes = @()
+          foreach ($lane in @('active','long-term')) {
+            $testReceipt = Join-Path $out "Native-memory-$lane-library-proof.json"
+            & $python -E $fixture --role "memory-$lane" $build $testReceipt
+            if ($LASTEXITCODE -ne 0) { throw "Native memory $lane did not select and use the scoped ranking library" }
+            $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+            if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+                $observed.setup_sha256 -ne $original.setup_sha256 -or $observed.role -ne 'memory' -or
+                $observed.memory_lane -ne $lane.Replace('-','_') -or $observed.isolated_probe_pid -le 0 -or
+                $observed.model_revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or
+                -not $observed.original_scoped_rank_verified -or -not $observed.original_library_smoke_verified -or
+                -not $observed.live_model_inference -or -not $observed.model_selected_tool_without_manual_tool_name -or
+                -not $observed.native_role_used_tool_values_in_answer -or $observed.production_broker_verified -ne $false -or
+                $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
+              throw "Native memory $lane library proof does not match this installation or scope"
+            }
+            $processes += $observed.isolated_probe_pid
+          }
+          if ($processes[0] -eq $processes[1]) { throw 'The memory probes did not report separate processes' }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-original-setup-boot-evidence
@@ -213,4 +244,6 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-planner-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-coding-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-review-library-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-memory-active-library-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-memory-long-term-library-proof.json
           if-no-files-found: error
