@@ -132,7 +132,7 @@ def native_inference(build,output,role='receptionist'):
     from deepthort_local.client import LocalModelClient
     from deepthort_local.intelligence_plugins import installed
     from deepthort_local.intelligence_runtime import invoke as original_invoke
-    from deepthort_local.role_library import MARKER, REFACTORING_SELECTION
+    from deepthort_local.role_library import MARKER, RECALL_SELECTION, REFACTORING_SELECTION
     from deepthort_local.triad_profiles import ALL_PROFILES,MODEL_ID,smoke_verified
     from triad_openvino_worker import Engine
     from ci_memory_evidence_cases import statement, check
@@ -179,9 +179,11 @@ def native_inference(build,output,role='receptionist'):
     # host offered a tool, the model requested one, and dispatch succeeded.
     def selected(value):
         return value.lstrip().startswith(MARKER) or (
-            role=='sentinel' and value.strip()==REFACTORING_SELECTION)
+            role=='sentinel' and value.strip()==REFACTORING_SELECTION) or (
+            lane and value.strip()==RECALL_SELECTION)
     offered=any('Available evidence tools' in item['content'] or (
-        role=='sentinel' and REFACTORING_SELECTION in item['content'])
+        role=='sentinel' and REFACTORING_SELECTION in item['content']) or (
+        lane and RECALL_SELECTION in item['content'])
         for packet in packets for item in packet if item['role']=='system')
     print('Synthetic model tool trace:',json.dumps({
         'role':role,
@@ -190,7 +192,7 @@ def native_inference(build,output,role='receptionist'):
         'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
-    budget=(2,3) if role in ('janus','implementation','sentinel') else (2,)
+    budget=(2,3) if lane or role in ('janus','implementation','sentinel') else (2,)
     if (not offered or len(calls) not in budget or not selected(calls[-2]) or
             any(selected(value) for value in (*calls[:-2],calls[-1])) or len(tools)!=1):
         raise ValueError('Native role did not independently choose and consume one local tool')

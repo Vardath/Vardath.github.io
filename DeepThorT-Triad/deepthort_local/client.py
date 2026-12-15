@@ -330,12 +330,13 @@ class LocalModelClient:
                     attempt+=1
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
-        from .role_library import (FINAL, PRECEDENCE_GUIDANCE, REFACTORING_GUIDANCE, STRUCTURE_GUIDANCE, UNCHECKED_PRECEDENCE,
-                                   UNCHECKED_REFACTORING, UNCHECKED_STRUCTURE, checked_refactoring_answer, checked_refactoring_request,
+        from .role_library import (FINAL, PRECEDENCE_GUIDANCE, RECALL_GUIDANCE, REFACTORING_GUIDANCE, STRUCTURE_GUIDANCE, UNCHECKED_PRECEDENCE,
+                                   UNCHECKED_RECALL, UNCHECKED_REFACTORING, UNCHECKED_STRUCTURE, checked_recall_answer,
+                                   checked_recall_request, checked_refactoring_answer, checked_refactoring_request,
                                    checked_structure_request, guidance,
                                    is_request, literal_math, needs_precedence_evidence, offered,
                                    prepare_precedence_request, refactoring_comparison, refactoring_evidence_input, run_request, structural_evidence_input,
-                                   verified_structure_format)
+                                   recall_order, scoped_recall_input, scoped_recall_requested, verified_structure_format)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
         # Offer tools from what the owner actually asked, not prompt boilerplate.
@@ -346,8 +347,11 @@ class LocalModelClient:
         must_verify=False
         structure=structural_evidence_input(role,library_query)
         review=refactoring_evidence_input(role,library_query)
-        exact_operation='structural-source' if structure else 'verify-refactoring' if review else None
-        exact_failure=UNCHECKED_STRUCTURE if structure else UNCHECKED_REFACTORING
+        recall=scoped_recall_input(role,library_query)
+        scoped_recall=scoped_recall_requested(role,library_query)
+        if scoped_recall:options=('rank-recall',) if enabled and recall else ()
+        exact_operation='structural-source' if structure else 'verify-refactoring' if review else 'rank-recall' if scoped_recall else None
+        exact_failure=UNCHECKED_STRUCTURE if structure else UNCHECKED_REFACTORING if review else UNCHECKED_RECALL
         def report(**info):
             record(self.db.parent,'model_client','role_library_operation',role=role,session_id=session_id[:36],**info)
             private_trace.record(self.db.parent,'role_library_operation',recipient=role,session=session_id,**info)
@@ -357,14 +361,14 @@ class LocalModelClient:
                 raise WorkerFailure('worker_busy','Local library request cancelled')
         if options and sum(len(m['content']) for m in messages)<=6200:
             check_cancel()
-            automatic=literal_math(library_query,report=report)
+            automatic='' if scoped_recall else literal_math(library_query,report=report)
             if automatic:
                 messages=[*messages[:-1],{'role':'user','content':prompt+FINAL.format(result=automatic)}]
                 options=()
                 enhanced=messages
             elif max_tokens>=128:
                 must_verify=needs_precedence_evidence(role,library_query,options)
-                guide=REFACTORING_GUIDANCE if review else guidance(options)+(
+                guide=REFACTORING_GUIDANCE if review else RECALL_GUIDANCE if recall else guidance(options)+(
                     PRECEDENCE_GUIDANCE if must_verify else STRUCTURE_GUIDANCE if structure else '')
                 enhanced=[{'role':'system','content':system+guide},*messages[1:]]
             else:
@@ -377,6 +381,7 @@ class LocalModelClient:
             if must_verify:return prepare_precedence_request(reply,library_query)
             if structure:return checked_structure_request(reply,structure)
             if review:return checked_refactoring_request(reply,review[0])
+            if recall:return checked_recall_request(reply,recall)
             return reply
         if exact_operation and exact_operation not in options:
             first=(exact_failure,'stop',{})
@@ -387,32 +392,38 @@ class LocalModelClient:
             check_cancel()
             retry=[*enhanced[:-1],{'role':'user','content':prompt+
                 ('\nReturn the single tool-selection line for this verification now. No answer before evidence.'+
-                 (REFACTORING_GUIDANCE if review else ''))}]
+                 (REFACTORING_GUIDANCE if review else RECALL_GUIDANCE if recall else ''))}]
             first=ask(retry)
             frame=selection(first[0])
         evidence=''
         verified_review=None
+        verified_recall=None
         if options and is_request(frame):
             check_cancel()
             evidence=run_request(frame,options,report=report)
             if review:
                 verified_review=refactoring_comparison(evidence,review)
+            if recall:
+                verified_recall=recall_order(evidence,recall)
             # Don't invite a model to fill missing planner evidence with guesses.
             if (not must_verify or evidence.startswith('symbolic output on the supplied data only: ')) and (
-                    (verified_review is not None if review else not exact_operation or
+                    (verified_review is not None if review else verified_recall is not None if recall else not exact_operation or
                      evidence.startswith(exact_operation+' output on the supplied data only: '))):
                 if review:
                     verified='Exact line comparison from the local concrete-syntax verifier: '+json.dumps(
                         verified_review,separators=(',',':'))
                     written=prompt+FINAL.format(result=verified)+(
                         '\nUse those checked fields exactly; do not recalculate line positions from the snippets.')
+                elif recall:
+                    verified='Verified scoped ordering: '+json.dumps(verified_recall,separators=(',',':'))
+                    written=prompt+FINAL.format(result=verified)
                 else:
                     written=prompt+FINAL.format(result=evidence)
                 if must_verify:
                     written+='\nName the constraint IDs in the verified result exactly. Do not use example or renumbered IDs.'
                 messages=[*messages[:-1],{'role':'user','content':written}]
                 first=ask(messages)
-        if exact_operation and ((review and verified_review is None) or
+        if exact_operation and ((review and verified_review is None) or (recall and verified_recall is None) or
                 not evidence.startswith(exact_operation+' output on the supplied data only: ')):
             content=exact_failure
         elif must_verify and not evidence.startswith('symbolic output on the supplied data only: '):
@@ -421,6 +432,7 @@ class LocalModelClient:
             if is_request(first[0]):
                 raise ValueError('Model requested another library operation instead of finishing the task')
             if review:content=checked_refactoring_answer(first[0],library_query,verified_review)
+            elif recall:content=checked_recall_answer(first[0],library_query,verified_recall)
             else:content=verified_structure_format(first[0],library_query) if structure else first[0]
         if continue_output:
             from .response_continuation import extend_response

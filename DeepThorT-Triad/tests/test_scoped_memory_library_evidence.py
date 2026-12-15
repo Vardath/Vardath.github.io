@@ -1,0 +1,55 @@
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from ci_memory_evidence_cases import statement
+from deepthort_local.client import LocalModelClient
+from deepthort_local.role_library import RECALL_SELECTION, UNCHECKED_RECALL
+
+
+class ScopedMemoryEvidenceTests(unittest.TestCase):
+    def test_guess_is_not_accepted_without_model_selected_tool(self):
+        for lane in ('active','long_term'):
+            session,question,expected=statement(lane)
+            order=[row['id'] for row in reversed(expected['records'])]
+            for behavior in ('selected','skipped','extra_text','wrong_lane','bad_proof','wrong_final','bad_input'):
+                with self.subTest(lane=lane,behavior=behavior), TemporaryDirectory() as root:
+                    valid=json.dumps({'order':order},separators=(',',':'))
+                    guess='```json\n'+valid+'\n```'
+                    replies=[guess,RECALL_SELECTION,guess]
+                    if behavior=='skipped':
+                        replies[1]=guess
+                    if behavior=='extra_text':
+                        replies[1]=RECALL_SELECTION+'\n'+guess
+                    if behavior=='wrong_lane':
+                        other=statement('long_term' if lane=='active' else 'active')[2]
+                        replies[1]='COBBLE_LIBRARY_REQUEST '+json.dumps({'operation':'rank-recall','input':other})
+                    if behavior=='wrong_final':
+                        replies[2]=json.dumps({'order':order[::-1]})
+                    proof={'order':order if behavior!='bad_proof' else [order[0],order[0]]}
+                    owner=question if behavior!='bad_input' else question.replace('"query":','"query": 7,"query":',1)
+                    packets=[]
+                    def ask(req,timeout):
+                        packets.append(json.loads(req.data))
+                        return io.BytesIO(json.dumps({'model':'deepthort-triad','triad_role':'memory',
+                            'choices':[{'message':{'content':replies[len(packets)-1]}}]}).encode())
+                    client=LocalModelClient(Path(root)/'memory.sqlite3')
+                    with (patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(__file__)),
+                          patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=ask)),
+                          patch('deepthort_local.intelligence_runtime.invoke',return_value=proof) as invoke):
+                        answer=client.chat_as('memory',session,owner,360)
+                    if behavior in ('selected','bad_proof','wrong_final'):
+                        invoke.assert_called_once_with('--rank-recall',expected,timeout=8)
+                    else:
+                        invoke.assert_not_called()
+                    self.assertEqual(answer,valid if behavior=='selected' else UNCHECKED_RECALL)
+                    if behavior in ('selected','wrong_final'):
+                        self.assertIn('Verified scoped ordering: '+valid,packets[-1]['messages'][-1]['content'])
+                    if behavior=='bad_input':
+                        self.assertEqual(packets,[])
+                    for packet in packets:
+                        self.assertEqual(packet['memory_lane'],lane)

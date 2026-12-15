@@ -1,6 +1,8 @@
 """Synthetic, lane-isolated role evidence; does not pretend to start the worker pool."""
 from __future__ import annotations
 
+import json
+
 from deepthort_local.structured_source import strict_json
 
 CASES={
@@ -17,11 +19,11 @@ CASES={
 
 def statement(lane):
     session,query,rows=CASES[lane]
-    fragments=' '.join(row['id']+': '+row['observation'] for row in rows)
-    prompt=(f'Rank the records against the recall query "{query}". Use only these two '
-            f'already scoped records. {fragments} Return only JSON with the key "order": '
-            'an array of the two record IDs, most relevant first. Do not alter or write memories.')
-    return session,prompt,{'query':query,'records':rows}
+    data={'query':query,'records':rows}
+    prompt=('Rank the records by relevance to the recall query. Use only the already scoped '
+            'records. Return JSON only with an order array of record IDs, most relevant first. '
+            'Do not alter or write memories.\n\nScoped recall input:\n```json\n'+json.dumps(data)+'\n```')
+    return session,prompt,data
 
 
 def check(lane,mode,data,tool_result,answer):
