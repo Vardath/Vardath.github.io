@@ -131,7 +131,7 @@ def native_inference(build,output,role='receptionist'):
     from deepthort_local.client import LocalModelClient
     from deepthort_local.intelligence_plugins import installed
     from deepthort_local.intelligence_runtime import invoke as original_invoke
-    from deepthort_local.role_library import MARKER
+    from deepthort_local.role_library import MARKER, REFACTORING_SELECTION
     from deepthort_local.triad_profiles import ALL_PROFILES,MODEL_ID,smoke_verified
     from triad_openvino_worker import Engine
     verify_root_cap(include_cpu=True)
@@ -169,16 +169,22 @@ def native_inference(build,output,role='receptionist'):
     # Only the disposable, hard-coded synthetic questions are ever used here.
     # Print the final reply (not private reasoning) and classify whether the
     # host offered a tool, the model requested one, and dispatch succeeded.
+    def selected(value):
+        return value.lstrip().startswith(MARKER) or (
+            role=='sentinel' and value.strip()==REFACTORING_SELECTION)
+    offered=any('Available evidence tools' in item['content'] or (
+        role=='sentinel' and REFACTORING_SELECTION in item['content'])
+        for packet in packets for item in packet if item['role']=='system')
     print('Synthetic model tool trace:',json.dumps({
         'role':role,
-        'offered':any('Available evidence tools' in item['content'] for packet in packets for item in packet),
+        'offered':offered,
         'replies':[value[:600] for value in calls],
         'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
     budget=(2,3) if role in ('janus','implementation','sentinel') else (2,)
-    if (len(calls) not in budget or not calls[-2].lstrip().startswith(MARKER) or
-            any(value.lstrip().startswith(MARKER) for value in calls[:-2]) or len(tools)!=1):
+    if (not offered or len(calls) not in budget or not selected(calls[-2]) or
+            any(selected(value) for value in (*calls[:-2],calls[-1])) or len(tools)!=1):
         raise ValueError('Native role did not independently choose and consume one local tool')
     mode,inputs,result=tools[0]
     if role=='janus':

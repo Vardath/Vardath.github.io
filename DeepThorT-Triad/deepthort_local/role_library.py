@@ -164,27 +164,37 @@ def refactoring_evidence_input(role,query):
     return {'source':original[1],'old':approved[1],'new':approved[2],'locations':locations},proposed[1]
 
 
-def checked_refactoring_answer(answer,query,evidence,review):
+def refactoring_comparison(evidence,review):
+    """Derive exact mismatch positions from the original parser's checked text."""
     from itertools import zip_longest
     from .structured_source import strict_json
     prefix='verify-refactoring output on the supplied data only: '
     if not evidence.startswith(prefix):
-        return UNCHECKED_REFACTORING
+        return None
     expected,proposed=review
     try:
         proof=strict_json(evidence[len(prefix):])
-        if (set(proof)!={'matched','source'} or type(proof['matched']) is not int
-                or proof['matched']!=len(expected['locations']) or not isinstance(proof['source'],str)):
-            return UNCHECKED_REFACTORING
+        if (not isinstance(proof,dict) or set(proof)!={'matched','source'}
+                or type(proof['matched']) is not int or proof['matched']!=len(expected['locations'])
+                or not isinstance(proof['source'],str)):
+            return None
         lines=[index for index,(want,seen) in enumerate(zip_longest(
             proof['source'].split('\n'),proposed.split('\n')),1) if want!=seen]
+        return {'exact':not lines,'mismatched_lines':lines}
+    except (KeyError,ValueError,TypeError,RecursionError):
+        return None
+
+
+def checked_refactoring_answer(answer,query,comparison):
+    from .structured_source import strict_json
+    if comparison is None:
+        return UNCHECKED_REFACTORING
+    try:
         value=verified_structure_format(answer,query)
         decoded=strict_json(value)
-        if (not isinstance(decoded,dict) or set(decoded)!={'exact','mismatched_lines'}
-                or type(decoded['exact']) is not bool or decoded['exact'] is not (not lines)
-                or not isinstance(decoded['mismatched_lines'],list)
-                or any(type(i) is not int for i in decoded['mismatched_lines'])
-                or decoded['mismatched_lines']!=lines):
+        if (not isinstance(decoded,dict) or set(decoded)!=set(comparison)
+                or type(decoded['exact']) is not bool or not isinstance(decoded['mismatched_lines'],list)
+                or any(type(i) is not int for i in decoded['mismatched_lines']) or decoded!=comparison):
             return UNCHECKED_REFACTORING
         return value
     except (KeyError,ValueError,TypeError,RecursionError):

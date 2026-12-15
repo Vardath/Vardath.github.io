@@ -334,7 +334,7 @@ class LocalModelClient:
                                    UNCHECKED_REFACTORING, UNCHECKED_STRUCTURE, checked_refactoring_answer, checked_refactoring_request,
                                    checked_structure_request, guidance,
                                    is_request, literal_math, needs_precedence_evidence, offered,
-                                   prepare_precedence_request, refactoring_evidence_input, run_request, structural_evidence_input,
+                                   prepare_precedence_request, refactoring_comparison, refactoring_evidence_input, run_request, structural_evidence_input,
                                    verified_structure_format)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
@@ -391,25 +391,36 @@ class LocalModelClient:
             first=ask(retry)
             frame=selection(first[0])
         evidence=''
+        verified_review=None
         if options and is_request(frame):
             check_cancel()
             evidence=run_request(frame,options,report=report)
+            if review:
+                verified_review=refactoring_comparison(evidence,review)
             # Don't invite a model to fill missing planner evidence with guesses.
             if (not must_verify or evidence.startswith('symbolic output on the supplied data only: ')) and (
-                    not exact_operation or evidence.startswith(exact_operation+' output on the supplied data only: ')):
-                written=prompt+FINAL.format(result=evidence)
+                    (verified_review is not None if review else not exact_operation or
+                     evidence.startswith(exact_operation+' output on the supplied data only: '))):
+                if review:
+                    verified='Exact line comparison from the local concrete-syntax verifier: '+json.dumps(
+                        verified_review,separators=(',',':'))
+                    written=prompt+FINAL.format(result=verified)+(
+                        '\nUse those checked fields exactly; do not recalculate line positions from the snippets.')
+                else:
+                    written=prompt+FINAL.format(result=evidence)
                 if must_verify:
                     written+='\nName the constraint IDs in the verified result exactly. Do not use example or renumbered IDs.'
                 messages=[*messages[:-1],{'role':'user','content':written}]
                 first=ask(messages)
-        if exact_operation and not evidence.startswith(exact_operation+' output on the supplied data only: '):
+        if exact_operation and ((review and verified_review is None) or
+                not evidence.startswith(exact_operation+' output on the supplied data only: ')):
             content=exact_failure
         elif must_verify and not evidence.startswith('symbolic output on the supplied data only: '):
             content=UNCHECKED_PRECEDENCE
         else:
             if is_request(first[0]):
                 raise ValueError('Model requested another library operation instead of finishing the task')
-            if review:content=checked_refactoring_answer(first[0],library_query,evidence,review)
+            if review:content=checked_refactoring_answer(first[0],library_query,verified_review)
             else:content=verified_structure_format(first[0],library_query) if structure else first[0]
         if continue_output:
             from .response_continuation import extend_response
