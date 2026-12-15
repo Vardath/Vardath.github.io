@@ -63,7 +63,7 @@ REVIEW_QUESTION=(
     'Check the proposed text against the exact approved result. Ignore neither missed references '
     'nor changes to comments. Do not run or edit code. Return JSON only with keys exact '
     '(true or false) and mismatched_lines (an array of 1-based line numbers).'
-    '\n\nOriginal Python:\n'+REVIEW_ORIGINAL+'\n\nProposed Python:\n'+REVIEW_PROPOSAL
+    '\n\nOriginal Python:\n```python\n'+REVIEW_ORIGINAL+'\n```\n\nProposed Python:\n```python\n'+REVIEW_PROPOSAL+'\n```'
 )
 
 
@@ -176,7 +176,7 @@ def native_inference(build,output,role='receptionist'):
         'attempted_operations':attempted_modes,
         'completed_operations':[mode for mode,_,_ in tools],
     }),flush=True)
-    budget=(2,3) if role in ('janus','implementation') else (2,)
+    budget=(2,3) if role in ('janus','implementation','sentinel') else (2,)
     if (len(calls) not in budget or not calls[-2].lstrip().startswith(MARKER) or
             any(value.lstrip().startswith(MARKER) for value in calls[:-2]) or len(tools)!=1):
         raise ValueError('Native role did not independently choose and consume one local tool')

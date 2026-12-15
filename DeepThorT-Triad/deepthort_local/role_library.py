@@ -122,7 +122,69 @@ def verified_structure_format(answer,query):
         return 'The code was checked, but I could not return a valid JSON answer.'
 
 
-def checked_structure_request(reply,expected):
+UNCHECKED_REFACTORING='I could not verify the proposed refactoring against the approved source and locations.'
+REFACTORING_GUIDANCE=(
+    '\nFor this explicit comparison, select verify-refactoring before judging any line. '
+    'Use the Original Python block as source, with its fence lines removed. '
+    'Copy the approved old and new names and every location exactly. '
+    'The locations are objects with line and utf8_column integer keys, columns counted from zero. '
+    'Do not use the Proposed Python block as source. Return only the one tool selection line.'
+)
+
+
+def refactoring_evidence_input(role,query):
+    if role!='sentinel' or not re.search(r'\bverify this Python refactoring\b',query,re.I):
+        return None
+    if query.count('```')!=4:
+        return None
+    def block(label):
+        return re.search(r'(?:^|\n)'+label+r' Python:[ \t]*\r?\n```(?:python|py)\r?\n'
+                         r'([^\0]+?)\r?\n```[ \t]*(?:\r?\n|$)',query)
+    original,proposed=block('Original'),block('Proposed')
+    if (not original or not proposed or original.end()>proposed.start()+1
+            or any(len(m[1])>1000 for m in (original,proposed))):
+        return None
+    approved=re.search(r'\bapproved rename is ([A-Za-z_][A-Za-z0-9_]*) to ([A-Za-z_][A-Za-z0-9_]*) at '
+                       r'((?:line [1-9]\d{0,3} UTF-8 column \d{1,4})(?:(?:, | and )'
+                       r'line [1-9]\d{0,3} UTF-8 column \d{1,4})*)\b',query[:original.start()],re.I)
+    if not approved or approved[1]==approved[2] or not re.match(
+            r'[ \t]*(?:\(columns start at zero\))?\.',query[approved.end():],re.I):
+        return None
+    locations=[{'line':int(line),'utf8_column':int(col)} for line,col in re.findall(
+        r'line (\d+) UTF-8 column (\d+)',approved[3],re.I)]
+    if not 1<=len(locations)<=16 or len({(x['line'],x['utf8_column']) for x in locations})!=len(locations):
+        return None
+    return {'source':original[1],'old':approved[1],'new':approved[2],'locations':locations},proposed[1]
+
+
+def checked_refactoring_answer(answer,query,evidence,review):
+    from itertools import zip_longest
+    from .structured_source import strict_json
+    prefix='verify-refactoring output on the supplied data only: '
+    if not evidence.startswith(prefix):
+        return UNCHECKED_REFACTORING
+    expected,proposed=review
+    try:
+        proof=strict_json(evidence[len(prefix):])
+        if (set(proof)!={'matched','source'} or type(proof['matched']) is not int
+                or proof['matched']!=len(expected['locations']) or not isinstance(proof['source'],str)):
+            return UNCHECKED_REFACTORING
+        lines=[index for index,(want,seen) in enumerate(zip_longest(
+            proof['source'].split('\n'),proposed.split('\n')),1) if want!=seen]
+        value=verified_structure_format(answer,query)
+        decoded=strict_json(value)
+        if (not isinstance(decoded,dict) or set(decoded)!={'exact','mismatched_lines'}
+                or type(decoded['exact']) is not bool or decoded['exact'] is not (not lines)
+                or not isinstance(decoded['mismatched_lines'],list)
+                or any(type(i) is not int for i in decoded['mismatched_lines'])
+                or decoded['mismatched_lines']!=lines):
+            return UNCHECKED_REFACTORING
+        return value
+    except (KeyError,ValueError,TypeError,RecursionError):
+        return UNCHECKED_REFACTORING
+
+
+def checked_structure_request(reply,expected,operation='structural-source'):
     if not is_request(reply) or len(reply.strip())>_MAX_INPUT:
         return ''
     from .structured_source import strict_json
@@ -130,7 +192,7 @@ def checked_structure_request(reply,expected):
         frame=strict_json(reply.lstrip()[len(MARKER):])
     except (ValueError,TypeError):
         return ''
-    return reply if frame=={'operation':'structural-source','input':expected} else ''
+    return reply if frame=={'operation':operation,'input':expected} else ''
 
 
 def needs_precedence_evidence(role,query,options):

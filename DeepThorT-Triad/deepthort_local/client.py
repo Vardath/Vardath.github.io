@@ -330,10 +330,10 @@ class LocalModelClient:
                     attempt+=1
         if continue_output and triad_role is not None:
             raise ValueError('Structured role responses must not use conversational continuation')
-        from .role_library import (FINAL, PRECEDENCE_GUIDANCE, STRUCTURE_GUIDANCE, UNCHECKED_PRECEDENCE,
-                                   UNCHECKED_STRUCTURE, checked_structure_request, guidance,
+        from .role_library import (FINAL, PRECEDENCE_GUIDANCE, REFACTORING_GUIDANCE, STRUCTURE_GUIDANCE, UNCHECKED_PRECEDENCE,
+                                   UNCHECKED_REFACTORING, UNCHECKED_STRUCTURE, checked_refactoring_answer, checked_structure_request, guidance,
                                    is_request, literal_math, needs_precedence_evidence, offered,
-                                   prepare_precedence_request, run_request, structural_evidence_input,
+                                   prepare_precedence_request, refactoring_evidence_input, run_request, structural_evidence_input,
                                    verified_structure_format)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
@@ -344,6 +344,9 @@ class LocalModelClient:
         automatic=''
         must_verify=False
         structure=structural_evidence_input(role,library_query)
+        review=refactoring_evidence_input(role,library_query)
+        exact_operation='structural-source' if structure else 'verify-refactoring' if review else None
+        exact_failure=UNCHECKED_STRUCTURE if structure else UNCHECKED_REFACTORING
         def report(**info):
             record(self.db.parent,'model_client','role_library_operation',role=role,session_id=session_id[:36],**info)
             private_trace.record(self.db.parent,'role_library_operation',recipient=role,session=session_id,**info)
@@ -360,7 +363,7 @@ class LocalModelClient:
                 enhanced=messages
             elif max_tokens>=128:
                 must_verify=needs_precedence_evidence(role,library_query,options)
-                guide=guidance(options)+(PRECEDENCE_GUIDANCE if must_verify else STRUCTURE_GUIDANCE if structure else '')
+                guide=guidance(options)+(PRECEDENCE_GUIDANCE if must_verify else STRUCTURE_GUIDANCE if structure else REFACTORING_GUIDANCE if review else '')
                 enhanced=[{'role':'system','content':system+guide},*messages[1:]]
             else:
                 options=()
@@ -371,13 +374,14 @@ class LocalModelClient:
         def selection(reply):
             if must_verify:return prepare_precedence_request(reply,library_query)
             if structure:return checked_structure_request(reply,structure)
+            if review:return checked_structure_request(reply,review[0],exact_operation)
             return reply
-        if structure and 'structural-source' not in options:
-            first=(UNCHECKED_STRUCTURE,'stop',{})
+        if exact_operation and exact_operation not in options:
+            first=(exact_failure,'stop',{})
         else:
             first=ask(enhanced)
         frame=selection(first[0])
-        if (must_verify or structure and 'structural-source' in options) and not frame:
+        if (must_verify or exact_operation and exact_operation in options) and not frame:
             check_cancel()
             retry=[*enhanced[:-1],{'role':'user','content':prompt+
                 '\nReturn the single tool-selection line for this verification now. No answer before evidence.'}]
@@ -389,20 +393,21 @@ class LocalModelClient:
             evidence=run_request(frame,options,report=report)
             # Don't invite a model to fill missing planner evidence with guesses.
             if (not must_verify or evidence.startswith('symbolic output on the supplied data only: ')) and (
-                    not structure or evidence.startswith('structural-source output on the supplied data only: ')):
+                    not exact_operation or evidence.startswith(exact_operation+' output on the supplied data only: ')):
                 written=prompt+FINAL.format(result=evidence)
                 if must_verify:
                     written+='\nName the constraint IDs in the verified result exactly. Do not use example or renumbered IDs.'
                 messages=[*messages[:-1],{'role':'user','content':written}]
                 first=ask(messages)
-        if structure and not evidence.startswith('structural-source output on the supplied data only: '):
-            content=UNCHECKED_STRUCTURE
+        if exact_operation and not evidence.startswith(exact_operation+' output on the supplied data only: '):
+            content=exact_failure
         elif must_verify and not evidence.startswith('symbolic output on the supplied data only: '):
             content=UNCHECKED_PRECEDENCE
         else:
             if is_request(first[0]):
                 raise ValueError('Model requested another library operation instead of finishing the task')
-            content=verified_structure_format(first[0],library_query) if structure else first[0]
+            if review:content=checked_refactoring_answer(first[0],library_query,evidence,review)
+            else:content=verified_structure_format(first[0],library_query) if structure else first[0]
         if continue_output:
             from .response_continuation import extend_response
             from .workspace import materialization_budget
