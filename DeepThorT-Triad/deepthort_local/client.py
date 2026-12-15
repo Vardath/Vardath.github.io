@@ -336,7 +336,7 @@ class LocalModelClient:
                                    checked_structure_request, guidance,
                                    is_request, literal_math, needs_precedence_evidence, offered,
                                    prepare_precedence_request, refactoring_comparison, refactoring_evidence_input, run_request, structural_evidence_input,
-                                   recall_order, scoped_recall_input, scoped_recall_requested, verified_structure_format)
+                                   recall_order, recall_selection_prompt, scoped_recall_input, scoped_recall_requested, verified_structure_format)
         from .triad_profiles import runtime_path
         # A generated briefing may contain names and examples from records.
         # Offer tools from what the owner actually asked, not prompt boilerplate.
@@ -370,7 +370,11 @@ class LocalModelClient:
                 must_verify=needs_precedence_evidence(role,library_query,options)
                 guide=REFACTORING_GUIDANCE if review else RECALL_GUIDANCE if recall else guidance(options)+(
                     PRECEDENCE_GUIDANCE if must_verify else STRUCTURE_GUIDANCE if structure else '')
-                enhanced=[{'role':'system','content':system+guide},*messages[1:]]
+                if recall:
+                    enhanced=[{'role':'system','content':guide},
+                              {'role':'user','content':recall_selection_prompt(recall)}]
+                else:
+                    enhanced=[{'role':'system','content':system+guide},*messages[1:]]
             else:
                 options=()
                 enhanced=messages
@@ -390,9 +394,10 @@ class LocalModelClient:
         frame=selection(first[0])
         if (must_verify or exact_operation and exact_operation in options) and not frame:
             check_cancel()
-            retry=[*enhanced[:-1],{'role':'user','content':prompt+
+            retry=[*enhanced[:-1],{'role':'user','content':recall_selection_prompt(recall,retry=True)
+                if recall else prompt+
                 ('\nReturn the single tool-selection line for this verification now. No answer before evidence.'+
-                 (REFACTORING_GUIDANCE if review else RECALL_GUIDANCE if recall else ''))}]
+                 (REFACTORING_GUIDANCE if review else ''))}]
             first=ask(retry)
             frame=selection(first[0])
         evidence=''
@@ -416,7 +421,9 @@ class LocalModelClient:
                         '\nUse those checked fields exactly; do not recalculate line positions from the snippets.')
                 elif recall:
                     verified='Verified scoped ordering: '+json.dumps(verified_recall,separators=(',',':'))
-                    written=prompt+FINAL.format(result=verified)
+                    written=('The local ranking tool has already ranked the scoped records. '
+                             'Return its JSON below exactly, including record IDs and order. '
+                             'Do not calculate another result.\n'+verified)
                 else:
                     written=prompt+FINAL.format(result=evidence)
                 if must_verify:

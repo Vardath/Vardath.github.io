@@ -132,7 +132,7 @@ def native_inference(build,output,role='receptionist'):
     from deepthort_local.client import LocalModelClient
     from deepthort_local.intelligence_plugins import installed
     from deepthort_local.intelligence_runtime import invoke as original_invoke
-    from deepthort_local.role_library import MARKER, RECALL_SELECTION, REFACTORING_SELECTION
+    from deepthort_local.role_library import MARKER, RECALL_GUIDANCE, REFACTORING_SELECTION, is_recall_selection
     from deepthort_local.triad_profiles import ALL_PROFILES,MODEL_ID,smoke_verified
     from triad_openvino_worker import Engine
     from ci_memory_evidence_cases import statement, check
@@ -180,10 +180,10 @@ def native_inference(build,output,role='receptionist'):
     def selected(value):
         return value.lstrip().startswith(MARKER) or (
             role=='sentinel' and value.strip()==REFACTORING_SELECTION) or (
-            lane and value.strip()==RECALL_SELECTION)
+            lane and is_recall_selection(value))
     offered=any('Available evidence tools' in item['content'] or (
         role=='sentinel' and REFACTORING_SELECTION in item['content']) or (
-        lane and RECALL_SELECTION in item['content'])
+        lane and RECALL_GUIDANCE in item['content'])
         for packet in packets for item in packet if item['role']=='system')
     print('Synthetic model tool trace:',json.dumps({
         'role':role,

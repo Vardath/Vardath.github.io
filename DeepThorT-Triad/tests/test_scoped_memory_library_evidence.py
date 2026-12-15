@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from ci_memory_evidence_cases import statement
 from deepthort_local.client import LocalModelClient
-from deepthort_local.role_library import RECALL_SELECTION, UNCHECKED_RECALL
+from deepthort_local.role_library import RECALL_CHOICE, RECALL_SELECTION, UNCHECKED_RECALL
 
 
 class ScopedMemoryEvidenceTests(unittest.TestCase):
@@ -16,11 +16,13 @@ class ScopedMemoryEvidenceTests(unittest.TestCase):
         for lane in ('active','long_term'):
             session,question,expected=statement(lane)
             order=[row['id'] for row in reversed(expected['records'])]
-            for behavior in ('selected','skipped','extra_text','wrong_lane','bad_proof','wrong_final','bad_input'):
+            for behavior in ('selected','plain_choice','skipped','extra_text','wrong_lane','bad_proof','wrong_final','bad_input'):
                 with self.subTest(lane=lane,behavior=behavior), TemporaryDirectory() as root:
                     valid=json.dumps({'order':order},separators=(',',':'))
                     guess='```json\n'+valid+'\n```'
-                    replies=[guess,RECALL_SELECTION,guess]
+                    replies=[guess,'```json\n'+RECALL_CHOICE+'\n```',guess]
+                    if behavior=='plain_choice':
+                        replies=[RECALL_CHOICE,guess]
                     if behavior=='skipped':
                         replies[1]=guess
                     if behavior=='extra_text':
@@ -42,14 +44,20 @@ class ScopedMemoryEvidenceTests(unittest.TestCase):
                           patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=ask)),
                           patch('deepthort_local.intelligence_runtime.invoke',return_value=proof) as invoke):
                         answer=client.chat_as('memory',session,owner,360)
-                    if behavior in ('selected','bad_proof','wrong_final'):
+                    if behavior in ('selected','plain_choice','bad_proof','wrong_final'):
                         invoke.assert_called_once_with('--rank-recall',expected,timeout=8)
                     else:
                         invoke.assert_not_called()
-                    self.assertEqual(answer,valid if behavior=='selected' else UNCHECKED_RECALL)
-                    if behavior in ('selected','wrong_final'):
+                    self.assertEqual(answer,valid if behavior in ('selected','plain_choice') else UNCHECKED_RECALL)
+                    if behavior in ('selected','plain_choice','wrong_final'):
                         self.assertIn('Verified scoped ordering: '+valid,packets[-1]['messages'][-1]['content'])
                     if behavior=='bad_input':
                         self.assertEqual(packets,[])
                     for packet in packets:
                         self.assertEqual(packet['memory_lane'],lane)
+                        content=packet['messages'][-1]['content']
+                        for row in expected['records']:
+                            self.assertNotIn(row['observation'],content)
+                        if 'Available operations:' in content:
+                            for row in expected['records']:
+                                self.assertNotIn(row['id'],content)
