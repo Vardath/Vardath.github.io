@@ -70,9 +70,14 @@ jobs:
       - name: Prove embedded WebView2 can render the owned offline fixture
         run: |
           $ErrorActionPreference = 'Stop'
+          python -m unittest discover -s tests -p test_owned_webview_payload.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser payload contract failed' }
+          $published = Join-Path $env:RUNNER_TEMP 'cobble-webview-published'
           $output = Join-Path $env:RUNNER_TEMP 'cobble-webview-smoke-build'
-          dotnet build ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --output $output --source https://api.nuget.org/v3/index.json
-          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser smoke host did not build' }
+          dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --runtime win-x64 --self-contained false --output $published --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser smoke host did not publish' }
+          python -E ci_stage_owned_webview.py $published $output
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser payload did not match the package contract' }
           python -E ci_cobble_embedded_webview.py
           if ($LASTEXITCODE -ne 0) { throw 'Capped embedded browser smoke did not render and clean its own profile' }
           $proof = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'Cobble-capped-WebView-proof.json') -Raw
