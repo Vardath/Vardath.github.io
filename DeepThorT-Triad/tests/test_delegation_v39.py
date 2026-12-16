@@ -77,6 +77,52 @@ class DelegationTests(unittest.TestCase):
         self.assertEqual(self.conversations.get(req)['state'],'responded')
         self.assertEqual(self.conversations.get(other)['state'],'pending')
 
+    def test_desktop_music_lane_keeps_another_chat_running(self):
+        # Run the real desktop controller, event drain and SQLite stores.
+        # Tk painting, broker lifetime and model inference are fixture boundaries.
+        from queue import Queue
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        from desktop_app import DeepThorTDesktop
+        from ci_gemma_midi_evidence import EXPECTED
+
+        other=self.conversations.submit('chat-b','project-b','chat','Explain sector economics.')
+        self.conversations.change(other,'running','Fixture foreground',allowed=('pending',))
+        controller=SimpleNamespace(
+            _project_midi_pending=None,_quitting=False,queue_paused=True,
+            _explicit_model_stop=False,node_ready=True,node=SimpleNamespace(poll=lambda:None),
+            _latest_test_thread=None,install_process=None,media_process=None,
+            tool_process=None,_creative_lane_thread=None,conversations=self.conversations,
+            delegations=self.store,active_conversation=other,_queue_view=lambda:None,
+            events=Queue(),_log=MagicMock(),_reload_chat=MagicMock(),after=MagicMock())
+        controller._handle_events=lambda:DeepThorTDesktop._handle_events(controller)
+        DeepThorTDesktop._creative_lane_tick(controller)
+        self.assertIsNone(controller._creative_lane_thread)
+        self.assertEqual(self.conversations.get(self.req)['state'],'pending')
+        controller.queue_paused=False
+        with patch('desktop_app.record'), patch('deepthort_local.creative_core.create_midi',
+                side_effect=lambda **call:self.stage(dict(scope=call['scope'],brief=call['brief'],attempt=1))) as compose:
+            DeepThorTDesktop._creative_lane_tick(controller)
+            worker=controller._creative_lane_thread
+            self.assertIsNotNone(worker)
+            worker.join(timeout=5)
+            self.assertFalse(worker.is_alive())
+            controller._handle_events()
+            DeepThorTDesktop._creative_lane_tick(controller)
+            compose.assert_called_once()
+            self.assertEqual(compose.call_args.kwargs['brief'],self.brief)
+
+        self.assertEqual(controller.active_conversation,other)
+        self.assertEqual(self.conversations.get(other)['state'],'running')
+        restarted=ConversationStore(self.conversations.path)
+        saved=restarted.get(self.req)
+        self.assertEqual(restarted.get(other)['state'],'waiting_restart')
+        self.assertEqual(saved['state'],'responded',saved)
+        self.assertIn('score.mid',saved['response'])
+        score=(self.assets/'media-fixture-1'/'score.mid').read_bytes()
+        self.assertEqual(score,EXPECTED)
+        self.assertEqual(controller._reload_chat.call_count,2)
+
     def test_cancelled_request_never_delivers(self):
         self.assertTrue(self.store.start(self.req))
         task=self.store.claim(self.req,'multimedia')
