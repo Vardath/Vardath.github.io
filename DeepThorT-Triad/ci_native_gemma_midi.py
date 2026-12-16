@@ -67,6 +67,36 @@ def persisted_chat_probe(root, workspace, compose):
     return result
 
 
+def native_stage_evidence(staging,turn):
+    """Only fixed markers and coarse error classes, no prompt, URL or raw log."""
+    markers=('request.json','worker.log','worker-ready.json','admitted.flag',
+             'native-result.json','score.mid','receipt.json','failure.json')
+    folders=sorted(p for p in staging.glob('media-*') if p.is_dir() and not p.is_symlink())[:4]
+    evidence=[]
+    for folder in folders:
+        observed={k:(folder/k).is_file() for k in markers}
+        failure=folder/'failure.json'
+        if observed['failure.json'] and not failure.is_symlink() and failure.stat().st_size<512:
+            try:
+                kind=json.loads(failure.read_text(encoding='utf-8')).get('error_type')
+                if isinstance(kind,str) and kind.isascii() and kind.isidentifier() and len(kind)<45:
+                    observed['error_class']=kind
+            except (OSError,AttributeError,ValueError):
+                pass
+        evidence.append(observed)
+    detail=(turn.get('detail') or '').casefold()[:400]
+    categories=('creative memory','job object','headroom','checkpoint','runtime','membership',
+                'not verified','native fourth worker failed','cancelled','native fourth-core result',
+                'artifact','score','json','not serializable','no window','access is denied',
+                'not found','importerror','modulenotfounderror','permissionerror')
+    matches=[prefix for prefix in categories if prefix in detail]
+    known_code=None
+    for code in (2,3,5,32,87,126,127,193,206,740,995,1114,1455):
+        if f'winerror {code}]' in detail:
+            known_code=code
+    return {'files':evidence,'reason_categories':matches,'windows_error':known_code}
+
+
 def installed_composer_probe(progress):
     """Click the installed Tk composer while executing the real capped worker."""
     from time import monotonic,sleep
@@ -143,13 +173,23 @@ def installed_composer_probe(progress):
         saved=chat.get(ident)
         other=chat.get(separate)
         summary=app.delegations.summary(ident)
-        if (saved['state']!='responded' or saved['prompt']!=CHAT_BRIEF or not saved['response']
-                or not other or other['state']!='pending' or summary['state']!='complete' or summary['attempt']!=1
-                or {(item['role'],item['state']) for item in summary['stages']}
-                    !={('multimedia','complete'),('host','complete')}
-                or 'score.mid' not in saved['response']
-                or saved['response'] not in view.chat.transcript.get('1.0','end-1c')
-                or view.chat.composer.get('1.0','end-1c') or app.jobs.items(app._project_key())):
+        checks={
+            'responded':saved['state']=='responded',
+            'exact_prompt':saved['prompt']==CHAT_BRIEF,
+            'has_reply':bool(saved['response']),
+            'other_pending':bool(other) and other['state']=='pending',
+            'batch_complete':bool(summary) and summary['state']=='complete',
+            'first_attempt':bool(summary) and summary['attempt']==1,
+            'stages_complete':bool(summary) and {(item['role'],item['state']) for item in summary['stages']}
+                =={('multimedia','complete'),('host','complete')},
+            'score_in_reply':'score.mid' in (saved['response'] or ''),
+            'reply_painted':bool(saved['response']) and saved['response'] in view.chat.transcript.get('1.0','end-1c'),
+            'composer_cleared':not view.chat.composer.get('1.0','end-1c'),
+            'no_general_build':not app.jobs.items(app._project_key()),
+        }
+        progress('composer checks '+json.dumps(checks,sort_keys=True))
+        if not all(checks.values()):
+            progress('native stage evidence '+json.dumps(native_stage_evidence(staging,saved),sort_keys=True))
             raise RuntimeError('Installed window did not display the verified persisted music result')
         receipts=list(staging.glob('media-*/receipt.json'))
         if len(receipts)!=1:

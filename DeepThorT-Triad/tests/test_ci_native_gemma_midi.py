@@ -66,3 +66,21 @@ class PersistedChatMidiProbeTests(unittest.TestCase):
                     generate=lambda *args:(json.dumps({'bpm':100,'notes':[[p,480] for p in (60,62,64,65)]}),123))
             with self.assertRaisesRegex(ValueError,'native receipt invalid'):
                 persisted_chat_probe(root,root,compose)
+
+
+class NativeStageEvidenceTests(unittest.TestCase):
+    def test_only_known_evidence_leaves_the_synthetic_runner(self):
+        from ci_native_gemma_midi import native_stage_evidence
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            folder=root/'media-test';folder.mkdir()
+            (folder/'request.json').write_text('private note',encoding='utf-8')
+            (folder/'admitted.flag').touch()
+            (folder/'failure.json').write_text('{"error_type":"OSError"}',encoding='utf-8')
+            info=native_stage_evidence(root,{'detail':'[WinError 5] Access is denied: private.example'})
+            self.assertEqual(info['windows_error'],5)
+            self.assertEqual(info['reason_categories'],['access is denied'])
+            self.assertTrue(info['files'][0]['admitted.flag'])
+            self.assertFalse(info['files'][0]['native-result.json'])
+            self.assertEqual(info['files'][0]['error_class'],'OSError')
+            self.assertNotIn('private',json.dumps(info))
