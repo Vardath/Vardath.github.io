@@ -70,3 +70,18 @@ class WindowsWebViewPayloadTests(unittest.TestCase):
         self.config.write_text(self.config.read_text().replace('net8.0', 'net9.0'))
         with self.assertRaises(ValueError):
             stage_members(self.root)
+
+    def test_installer_reserves_the_exact_portable_payload_paths(self):
+        from deepthort_local.windows_installer import _destination, _script, build
+        for member in FILES:
+            self.assertEqual(_destination(PREFIX + member, portable=True),
+                             ('runtime/cobble-webview', member))
+        for member in ('other.exe', '../WebView2Loader.dll'):
+            with self.assertRaises(ValueError):
+                _destination(PREFIX + member, portable=True)
+        with self.assertRaises(ValueError):
+            _destination(PREFIX + FILES[0])
+        with self.assertRaises(ValueError):
+            build(None, None, None, webview_publish=self.root)
+        self.assertIn(b'DestName: "WebView2Loader.dll"',
+                      _script([PREFIX + 'WebView2Loader.dll'], portable=True))

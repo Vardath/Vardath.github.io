@@ -24,11 +24,21 @@ def verified(data,commit):
     return data
 
 
-def hosted_paths(env,platform):
+def hosted_paths(env,platform,*,installed=False):
     if platform!='win32' or env.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Only disposable hosted Windows is permitted')
     temp=Path(env['RUNNER_TEMP']).resolve(strict=True)
-    build=temp/'cobble-webview-smoke-build'
+    if installed:
+        from deepthort_local.source_security import linked
+        root=Path(env['COBBLE_WEBVIEW_INSTALL']).absolute()
+        if (root.parent!=temp or not re.fullmatch(r'cobble webview [0-9a-f]{32}',root.name)
+                or root.resolve(strict=True)!=root or linked(root)):
+            raise ValueError('Expected the disposable clean WebView install root')
+        build=root/'runtime'/'cobble-webview'
+        if build.resolve(strict=True)!=build or linked(build) or linked(build.parent):
+            raise ValueError('Unexpected installed WebView runtime directory')
+    else:
+        build=temp/'cobble-webview-smoke-build'
     executable=build/'CobbleWebViewSmoke.exe'
     if (build.is_symlink() or executable.is_symlink() or not executable.is_file()
             or executable.resolve(strict=True).parent!=build):
@@ -66,14 +76,15 @@ def run_child(temp,exe,proof):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--capped',action='store_true')
+    parser.add_argument('--installed',action='store_true')
     args=parser.parse_args()
-    temp,exe,proof=hosted_paths(os.environ,sys.platform)
+    temp,exe,proof=hosted_paths(os.environ,sys.platform,installed=args.installed)
     if args.capped:
         run_child(temp,exe,proof)
         return 0
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
     from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
-    result=run_capped([sys.executable,'-E',__file__,'--capped'],
+    result=run_capped([sys.executable,'-E',__file__,'--capped']+(['--installed'] if args.installed else []),
         cwd=str(Path(__file__).resolve().parent),percent=DESKTOP_CPU_PERCENT,
         ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
         policy_event=lambda line:print(line,flush=True))

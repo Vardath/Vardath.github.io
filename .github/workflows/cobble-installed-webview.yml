@@ -1,0 +1,104 @@
+name: Cobble embedded browser from fresh Windows setup
+on:
+  push:
+    branches: [cobble-fresh-windows]
+    paths:
+      - '.github/workflows/cobble-installed-webview.yml'
+      - 'DeepThorT-Triad/ci_cobble_embedded_webview.py'
+      - 'DeepThorT-Triad/ci_webview2/**'
+      - 'DeepThorT-Triad/ci_build_windows_package.py'
+      - 'DeepThorT-Triad/deepthort_local/owned_webview_payload.py'
+      - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: cobble-installed-webview-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  installed-embedded-browser:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision pinned installer builder and Windows desktop runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          python -m unittest discover -s tests -p 'test_desktop_runtime_payload.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime payload validation failed' }
+          python -m unittest discover -s tests -p test_owned_webview_payload.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'WebView packing contract failed' }
+          $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
+          if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
+          $p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup provisioning failed: $($p.ExitCode)" }
+          $runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'
+          $url = (python -c "from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)").Trim()
+          Invoke-WebRequest $url -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Unexpected desktop runtime digest' }
+      - name: Build installer from the exact checked-out original engine
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong original source commit' }
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $published = Join-Path $env:RUNNER_TEMP 'cobble-webview-published'
+          dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --runtime win-x64 --self-contained false --output $published --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser host did not publish' }
+          python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz') --webview-publish $published
+          if ($LASTEXITCODE -ne 0) { throw 'Fresh installer construction failed' }
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Setup and original source receipt differ' }
+      - name: Verify the installed WebView files and render from the installed host
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          $target = Join-Path $env:RUNNER_TEMP ('cobble webview ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Fresh WebView setup exited $($install.ExitCode)" }
+          $expected = $build.webview_sha256.PSObject.Properties
+          if (@($expected).Count -ne 7) { throw 'Setup did not record exactly seven WebView members' }
+          $browser = Join-Path $target 'runtime\cobble-webview'
+          if (@(Get-ChildItem -LiteralPath $browser -Force).Count -ne 7) { throw 'Unexpected installed embedded-browser directory' }
+          foreach ($entry in $expected) {
+            if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+                $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Installed browser file hash mismatch' }
+          }
+          $env:COBBLE_WEBVIEW_INSTALL = $target
+          $installedPython = Join-Path $target 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $target 'ci_cobble_embedded_webview.py'
+          & $installedPython -E $fixture --installed
+          if ($LASTEXITCODE -ne 0) { throw 'Installed embedded browser could not render offline under the app resource cap' }
+          $proof = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'Cobble-capped-WebView-proof.json') -Raw | ConvertFrom-Json
+          if ($proof.source_commit -ne $build.source_commit -or $proof.embedded_webview2 -ne $true -or
+              $proof.supervised -ne $true -or $proof.separate_profile_cleaned -ne $true -or
+              $proof.personal_tabs_used -ne $false -or $proof.from_cobble_chat -ne $false -or
+              $proof.full_browser_feature_verified -ne $false -or $proof.observed_text -ne 'Preview length: 42 seconds') { throw 'Unexpected embedded browser evidence' }
+          [ordered]@{
+            source_commit=$build.source_commit; source_tree=$build.source_tree; setup_sha256=$build.setup_sha256
+            installed_webview_members_verified=$true; webview_sha256=$build.webview_sha256
+            observed_text=$proof.observed_text; runtime_version=$proof.runtime_version
+            separate_profile_cleaned=$true; supervised=$true; embedded_webview2=$true
+            from_cobble_chat=$false; full_browser_feature_verified=$false; whole_release_verified=$false
+          } | ConvertTo-Json -Depth 4 | Tee-Object -FilePath (Join-Path $out 'Installed-WebView-proof.json')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-installed-WebView-evidence
+          path: |
+            ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
+            ${{ runner.temp }}/cobble-original-setup-files/Installed-WebView-proof.json
+          if-no-files-found: error

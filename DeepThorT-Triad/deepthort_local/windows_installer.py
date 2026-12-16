@@ -19,6 +19,7 @@ PORTABLE_PAYLOAD_LIMIT=512*1024*1024
 # within the existing atomic publisher's supported 64 MiB range.
 PORTABLE_SETUP_LIMIT=64*1024*1024
 DESKTOP_RUNTIME_PREFIX='runtime/desktop-python/'
+from .owned_webview_payload import PREFIX as WEBVIEW_PREFIX, FILES as WEBVIEW_FILES
 COMMAND=re.compile(r'(?i)(?:please\s+)?(?:build|compile|create|make|package)\s+'
                    r'(?:(?:it\s+as)\s+)?(?:(?:an?|the)\s+)?(?:Windows\s+)?'
                    r'(?:Cobble\s+)?(?:installer|setup(?:\.exe)?)(?:\s+for\s+Cobble)?\.?')
@@ -43,7 +44,10 @@ def _iscc():
 
 def _destination(name,*,portable=False):
     # Do not pass workspace filenames, preprocessor code or paths to ISCC.
-    if portable and name.startswith(DESKTOP_RUNTIME_PREFIX):
+    if portable and name.startswith(WEBVIEW_PREFIX):
+        if name not in {WEBVIEW_PREFIX+entry for entry in WEBVIEW_FILES}:
+            raise ValueError('Unsupported WebView installer path: '+name)
+    elif portable and name.startswith(DESKTOP_RUNTIME_PREFIX):
         from .desktop_runtime_payload import relative_member
         relative_member('python/'+name[len(DESKTOP_RUNTIME_PREFIX):])
     else:
@@ -136,7 +140,9 @@ def _compile(stage,cancelled,*,max_output=tool.MAX_OUTPUT):
     return raw
 
 
-def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime=None):
+def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime=None,webview_publish=None):
+    if webview_publish is not None and desktop_runtime is None:
+        raise ValueError('A WebView payload requires the verified fresh desktop runtime.')
     root=exe.rebuild_project(live,state,project)
     installed=Path(live).resolve(strict=True)
     if root==installed or root in installed.parents or installed in root.parents:
@@ -165,12 +171,21 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
             if not extras or set(extras)&set(names):
                 raise ValueError('Runtime and app payload names must not overlap')
             names=names+sorted(extras)
+        webview={}
+        webview_receipt=None
+        if webview_publish is not None:
+            from .owned_webview_payload import stage_members
+            webview,webview_receipt=stage_members(webview_publish)
+            if set(webview)&set(names) or any(name.casefold() in exclude for name in webview):
+                raise ValueError('WebView payload collides with or is excluded from the installer.')
+            names=names+sorted(webview)
         total=0
         launcher=exe._compile(exe.LAUNCHER_SOURCE,cancelled)
         for index,name in enumerate(names):
             if cancelled():raise ValueError('Installer build cancelled; no setup output was saved.')
             _destination(name,portable=desktop_runtime is not None)
             if name=='Cobble.exe':raw=launcher
+            elif name in webview:raw=webview[name]
             elif name in extras:raw=_read_runtime_member(extras[name])
             else:
                 path=checkout._target(root,name)
@@ -196,4 +211,4 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
     digest=(tool.publish(raw,output,verify,max_output=PORTABLE_SETUP_LIMIT) if runtime_receipt
             else tool.publish(raw,output,verify))
     return {'output':str(output),'sha256':digest,'bytes':len(raw),'files':len(names),
-            'installed':False,'executed':False,'desktop_runtime':runtime_receipt}
+            'installed':False,'executed':False,'desktop_runtime':runtime_receipt,'webview_sha256':webview_receipt}
