@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -18,6 +19,15 @@ sealed class OfflineWindow : Form
 static class Program
 {
     const string Baseline = "Preview length: 42 seconds";
+    const string FixtureUri = "https://cobble-fixture.invalid/index.html";
+    const string FixtureDocument = """
+        <!doctype html><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-embeddedsmoke'; base-uri 'none'; form-action 'none'">
+        <h1>Still loading</h1><script nonce="embeddedsmoke">
+        document.querySelector('h1').textContent = 'Preview length: ' + (6 * 7) + ' seconds';
+        </script>
+        """;
+
 
     [STAThread]
     static int Main()
@@ -55,18 +65,31 @@ static class Program
                     core.NewWindowRequested += (_, e) => e.Handled = true;
                     core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
                     core.DownloadStarting += (_, e) => e.Cancel = true;
-                    core.NavigationStarting += (_, e) => e.Cancel = e.Uri != "about:blank";
+                    ulong? fixtureNavigation = null;
+                    core.NavigationStarting += (_, e) =>
+                    {
+                        e.Cancel = e.Uri != FixtureUri;
+                        if (!e.Cancel) fixtureNavigation = e.NavigationId;
+                    };
                     core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
                     core.WebResourceRequested += (_, e) =>
                     {
-                        if (e.Request.Uri != "about:blank")
+                        if (e.Request.Uri == FixtureUri && e.Request.Method == "GET")
+                            e.Response = env.CreateWebResourceResponse(
+                                new MemoryStream(Encoding.UTF8.GetBytes(FixtureDocument)),
+                                200, "OK", "Content-Type: text/html; charset=utf-8");
+                        else
                             e.Response = env.CreateWebResourceResponse(null, 403, "Offline fixture only", "");
                     };
                     core.NavigationCompleted += async (_, e) =>
                     {
+                        if (fixtureNavigation != e.NavigationId) return;
                         try
                         {
-                            if (!e.IsSuccess) throw new InvalidOperationException("Owned embedded fixture did not load.");
+                            if (!e.IsSuccess)
+                                throw new InvalidOperationException("Owned embedded fixture did not load: " + e.WebErrorStatus);
+                            if (core.Source != FixtureUri)
+                                throw new InvalidOperationException("Unexpected embedded fixture origin.");
                             string encoded = await core.ExecuteScriptAsync("document.querySelector('h1').textContent");
                             if (JsonSerializer.Deserialize<string>(encoded) != Baseline)
                                 throw new InvalidOperationException("Embedded runtime did not compute the expected heading.");
@@ -81,13 +104,7 @@ static class Program
                         catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); }
                         finally { timer.Stop(); form.Close(); }
                     };
-                    core.NavigateToString("""
-                      <!doctype html><meta charset="utf-8">
-                      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-embeddedsmoke'; base-uri 'none'; form-action 'none'">
-                      <h1>Still loading</h1><script nonce="embeddedsmoke">
-                      document.querySelector('h1').textContent = 'Preview length: ' + (6 * 7) + ' seconds';
-                      </script>
-                      """);
+                    core.Navigate(FixtureUri);
                 }
                 catch (Exception ex)
                 {
