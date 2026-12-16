@@ -114,7 +114,10 @@ jobs:
           $build = Join-Path $out 'Build-receipt.json'
           $testReceipt = Join-Path $out 'Native-Gemma-MIDI-proof.json'
           & $python -E $fixture $build $testReceipt
-          if ($LASTEXITCODE -ne 0) { throw 'The native installed multimedia worker did not produce independently verified MIDI' }
+          $composerExit = $LASTEXITCODE
+          $progressFile = Join-Path $out 'Native-Gemma-progress.log'
+          if (Test-Path -LiteralPath $progressFile) { Get-Content -LiteralPath $progressFile -Tail 25 }
+          if ($composerExit -ne 0) { throw "The installed composer did not prove MIDI delivery (exit $composerExit)" }
           $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
           $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
           if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or

@@ -6,7 +6,6 @@ from pathlib import Path
 import subprocess
 import sys
 from contextlib import ExitStack
-from tempfile import TemporaryDirectory
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
@@ -68,31 +67,34 @@ def persisted_chat_probe(root, workspace, compose):
     return result
 
 
-def installed_composer_probe(workspace):
+def installed_composer_probe(progress):
     """Click the installed Tk composer while executing the real capped worker."""
     from time import monotonic,sleep
     from types import SimpleNamespace
     from unittest.mock import patch
 
     import desktop_app
-    from deepthort_local import creative_core
     from deepthort_local.conversation_workflow import ConversationStore
     from deepthort_local.delegation import scope
     from deepthort_local.memory_observer import MemoryObserver
-    state=Path(workspace)/'state'
-    real_compose=creative_core.create_midi
+    # The installed worker rejects creative staging outside this exact root.
+    # This clean hosted install has no user data; do not relocate production state.
+    state=ROOT/'state'
+    staging=state/'creative-tasks'
+    if (state.is_symlink() or staging.is_symlink()
+            or (staging.exists() and any(staging.iterdir()))):
+        raise RuntimeError('Expected empty owned creative staging before the composer probe')
+    progress('constructing installed Tk')
     with ExitStack() as stack:
-        stack.enter_context(patch.object(desktop_app,'STATE',state))
         stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))
         for name in ('_refresh_inventory','_auto_start_if_installed','_start_sentinel','_start_approved_process_host',
                      '_scheduler','_automatic_tool_tick','_tool_probe_tick','_project_work_tick',
                      '_poll_server','_council_tick','_plain_model_status_tick','_process_snapshot','_refresh_janus_view'):
             stack.enter_context(patch.object(desktop_app.DeepThorTDesktop,name,lambda *a,**kw:None))
-        def isolated_compose(**call):
-            # Real native_generate still uses the installed runtime and model;
-            # only the owned staging destination is different.
-            return real_compose(root=workspace,**call)
-        stack.enter_context(patch.object(creative_core,'create_midi',isolated_compose))
+        def unexpected_dialog(*args,**kwargs):
+            raise RuntimeError('Unexpected modal dialog in installed composer smoke test')
+        for name in ('showerror','showwarning','showinfo','askyesno','askokcancel','askquestion'):
+            stack.enter_context(patch.object(desktop_app.messagebox,name,unexpected_dialog))
         app=desktop_app.DeepThorTDesktop()
         stack.callback(app._quit)
         app.update()
@@ -106,13 +108,20 @@ def installed_composer_probe(workspace):
         view.chat.composer.insert('1.0',CHAT_BRIEF)
         controls=view.chat.composer.master.winfo_children()
         send=next(w for w in controls if w.winfo_class()=='Button' and w.cget('text')=='Send')
+        failures=[]
+        def callback_error(kind,error,trace):
+            failures.append(kind.__name__)
+        app.report_callback_exception=callback_error
         send.invoke()
+        if failures:
+            raise RuntimeError('Composer callback raised: '+failures[0])
         app.update()
         rows=[row for row in app.conversations.thread(app.current_chat) if row['prompt']==CHAT_BRIEF]
         if len(rows)!=1 or rows[0]['state']!='pending':
             raise RuntimeError('Installed Send did not preserve the exact music request')
         turn=rows[0]
         ident=turn['id']
+        progress('exact composer request saved; starting creative lane')
         app._creative_lane_tick()
         worker=app._creative_lane_thread
         if worker is None:
@@ -125,8 +134,11 @@ def installed_composer_probe(workspace):
             app._creative_lane_stop.set()
             worker.join(8)
             raise RuntimeError('Installed multimedia gate exceeded its test window')
+        progress('creative lane returned; checking transcript and receipt')
         app._handle_events()
         app.update()
+        if failures:
+            raise RuntimeError('Composer callback raised: '+failures[0])
         chat=ConversationStore(app.conversations.path)
         saved=chat.get(ident)
         other=chat.get(separate)
@@ -139,7 +151,7 @@ def installed_composer_probe(workspace):
                 or saved['response'] not in view.chat.transcript.get('1.0','end-1c')
                 or view.chat.composer.get('1.0','end-1c') or app.jobs.items(app._project_key())):
             raise RuntimeError('Installed window did not display the verified persisted music result')
-        receipts=list((state/'creative-tasks').glob('media-*/receipt.json'))
+        receipts=list(staging.glob('media-*/receipt.json'))
         if len(receipts)!=1:
             raise RuntimeError('Expected exactly one staged native music receipt')
         receipt=json.loads(receipts[0].read_text(encoding='utf-8'))
@@ -150,15 +162,14 @@ def installed_composer_probe(workspace):
         return result
 
 
-def native(record,proof):
+def native(record,proof,progress):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT
     from deepthort_local.creative_profile import installed
     verify_root_cap(include_cpu=True)
     if not installed(ROOT):
         raise RuntimeError('The exact pinned native Gemma checkpoint was not provisioned')
-    with TemporaryDirectory(prefix='original-midi-chat-',dir=proof.parent) as temp:
-        result=installed_composer_probe(temp)
+    result=installed_composer_probe(progress)
     result.update(platform='win32',source_commit=record['source_commit'],
                   setup_sha256=record['setup_sha256'],desktop_cpu_policy_percent=DESKTOP_CPU_PERCENT,
                   scope='installed-gemma-native-composer-midi')
@@ -174,18 +185,35 @@ def main():
     parser.add_argument('--phase',choices=('launch','provision','infer'),default='launch')
     args=parser.parse_args()
     record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
+    phases=proof.with_name('Native-Gemma-progress.log')
+    def progress(message):
+        with phases.open('a',encoding='utf-8') as out:
+            out.write(message+'\n')
     if args.phase=='infer':
-        return native(record,proof)
+        progress('starting installed model and window checks')
+        try:
+            return native(record,proof,progress)
+        except Exception as exc:
+            progress('installed composer failed: '+type(exc).__name__)
+            raise
     if args.phase=='provision':
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
-        for command in (
-            [sys.executable,'-E',str(ROOT/'download_model.py'),'--runtime-only'],
-            [sys.executable,'-E',str(ROOT/'download_creative.py')],
-            [sys.executable,'-E',__file__,'--phase','infer',str(build),str(proof)],
+        for label,command in (
+            ('native runtime',[sys.executable,'-E',str(ROOT/'download_model.py'),'--runtime-only']),
+            ('pinned Gemma model',[sys.executable,'-E',str(ROOT/'download_creative.py')]),
+            ('installed composer',[sys.executable,'-E',__file__,'--phase','infer',str(build),str(proof)]),
         ):
-            subprocess.run(command,cwd=ROOT,check=True)
+            progress(label+' started')
+            try:
+                subprocess.run(command,cwd=ROOT,check=True)
+            except subprocess.CalledProcessError as exc:
+                progress(label+' exit '+str(exc.returncode))
+                raise
+            progress(label+' finished')
         return
+    if phases.exists() or phases.is_symlink():
+        raise RuntimeError('Expected a new hosted phase log')
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
     from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
     raise SystemExit(run_capped(
