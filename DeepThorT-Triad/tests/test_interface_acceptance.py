@@ -56,6 +56,65 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.assertTrue(view.visible)
         self.assertIn(row['response'],view.chat.transcript.get('1.0','end-1c'))
 
+    def test_simple_composer_delivers_midi_through_the_native_chat_widgets(self):
+        # The Tk widgets, controller, stores and staged-artifact checks are real.
+        # Only the broker availability and multimedia inference are simulated.
+        import json
+        from types import SimpleNamespace
+        from ci_gemma_midi_evidence import EXPECTED
+        from ci_native_gemma_midi import CHAT_BRIEF
+        from deepthort_local.agent_contract import validate_creative_assignment
+        from deepthort_local.creative_core import digest, request_packet
+
+        app=self.app
+        view=app._simple_view
+        app.update()
+        self.assertTrue(view.visible and view.frame.winfo_ismapped())
+        app.node=SimpleNamespace(poll=lambda:None,terminate=lambda:None)
+        app.node_ready=True
+        calls=[]
+        folder=self.state/'creative-tasks'/'native-widget-fixture'
+
+        def compose(**call):
+            calls.append(call['brief'])
+            packet=request_packet(call['requester'],call['scope'],call['brief'])
+            folder.mkdir(parents=True)
+            (folder/'score.mid').write_bytes(EXPECTED)
+            receipt=dict(status='artifact_created',requester='user',scope=call['scope'],
+                assigned_role='multimedia',assignment_sha256=validate_creative_assignment(packet),
+                artifact='score.mid',sha256=digest(EXPECTED),notes=4,bpm=100,
+                native_inference_verified=True,project_publication_authorized=False)
+            (folder/'request.json').write_text(json.dumps(packet),encoding='utf-8')
+            (folder/'receipt.json').write_text(json.dumps(receipt),encoding='utf-8')
+            return folder,receipt
+
+        view.chat.composer.insert('1.0',CHAT_BRIEF)
+        controls=view.chat.composer.master.winfo_children()
+        send=next(w for w in controls if w.winfo_class()=='Button' and w.cget('text')=='Send')
+        with patch('deepthort_local.creative_core.create_midi',side_effect=compose):
+            send.invoke()
+            app.update()
+            submitted=[row for row in app.conversations.thread(app.current_chat)
+                       if row['prompt']==CHAT_BRIEF]
+            self.assertEqual(len(submitted),1)
+            self.assertEqual(submitted[0]['state'],'pending')
+            app._creative_lane_tick()
+            worker=app._creative_lane_thread
+            self.assertIsNotNone(worker)
+            worker.join(5)
+            self.assertFalse(worker.is_alive())
+        app._handle_events()
+        app.update()
+
+        result=app.conversations.get(submitted[0]['id'])
+        self.assertEqual(calls,[CHAT_BRIEF])
+        self.assertEqual(result['state'],'responded',result)
+        self.assertEqual((folder/'score.mid').read_bytes(),EXPECTED)
+        self.assertIn('score.mid',result['response'])
+        self.assertIn(result['response'],view.chat.transcript.get('1.0','end-1c'))
+        self.assertEqual(view.chat.composer.get('1.0','end-1c'),'')
+        self.assertFalse(app.jobs.items(app._project_key()))
+
     def test_cobble_title_and_legacy_launcher_compatibility(self):
         self.assertEqual(self.app.title(),'Cobble — Local intelligent workspace')
         root=Path(__file__).resolve().parents[1]

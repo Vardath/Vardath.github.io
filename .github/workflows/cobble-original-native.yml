@@ -38,6 +38,8 @@ jobs:
           $env:PYTHONPATH = 'tests'
           python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_workspace_uses_the_original_native_transcript_without_a_team_job
           if ($LASTEXITCODE -ne 0) { throw 'The combined native workspace did not pass' }
+          python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_composer_delivers_midi_through_the_native_chat_widgets
+          if ($LASTEXITCODE -ne 0) { throw 'The native composer did not deliver staged MIDI through original chat' }
       - name: Keep original work, safety, and library contracts
         run: |
           $tests = @(
