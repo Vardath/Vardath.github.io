@@ -100,7 +100,10 @@ jobs:
           $chatFixture = Join-Path $target 'ci_cobble_owned_edge.py'
           $chatProof = Join-Path $env:RUNNER_TEMP 'Cobble-chat-WebView-proof.json'
           & $installedPython -E $chatFixture $chatProof --embedded-chat
-          if ($LASTEXITCODE -ne 0) { throw 'The installed chat could not render the offline page through embedded Edge' }
+          $chatExit = $LASTEXITCODE
+          $chatTrace = Join-Path $env:RUNNER_TEMP 'Cobble-chat-WebView-proof.trace'
+          if (Test-Path -LiteralPath $chatTrace) { Get-Content -LiteralPath $chatTrace -Tail 32 }
+          if ($chatExit -ne 0) { throw 'The installed chat could not render the offline page through embedded Edge' }
           $chat = Get-Content -LiteralPath $chatProof -Raw | ConvertFrom-Json
           if ($chat.source_commit -ne $build.source_commit -or $chat.from_cobble_chat -ne $true -or
               $chat.embedded_webview2 -ne $true -or $chat.disposable_profile_cleaned -ne $true -or

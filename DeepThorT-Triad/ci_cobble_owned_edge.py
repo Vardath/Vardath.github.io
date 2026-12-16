@@ -36,7 +36,32 @@ def render(proof,*,chat=False,embedded=False):
                 self.observed=self._exercise_background_browser_chat(embedded=embedded)
 
         test=LiveComposer('live_edge')
-        outcome=unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([test]))
+        if embedded:
+            # Capped children need not inherit a visible stderr. Keep bounded,
+            # hosted-only unittest output for the fixed synthetic fixture.
+            from unittest.mock import patch
+            from deepthort_local import owned_webview_preview
+
+            real_render=owned_webview_preview.render
+            trace=proof.with_suffix('.trace')
+            with trace.open('x',encoding='utf-8') as stream:
+                def observed_render(*args,**kwargs):
+                    stream.write('Renderer entered\n')
+                    stream.flush()
+                    try:
+                        value=real_render(*args,**kwargs)
+                    except (OSError,RuntimeError,ValueError) as error:
+                        stream.write(type(error).__name__+': '+str(error)[:240]+'\n')
+                        stream.flush()
+                        raise
+                    stream.write('Renderer returned verified fixture\n')
+                    stream.flush()
+                    return value
+
+                with patch.object(owned_webview_preview,'render',side_effect=observed_render):
+                    outcome=unittest.TextTestRunner(stream=stream,verbosity=2).run(unittest.TestSuite([test]))
+        else:
+            outcome=unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([test]))
         if not outcome.wasSuccessful() or outcome.testsRun!=1 or outcome.skipped:
             raise RuntimeError('The hosted live composer test did not pass')
         if test.state.exists():

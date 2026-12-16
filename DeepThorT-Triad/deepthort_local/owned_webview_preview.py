@@ -61,8 +61,17 @@ def render(root, state, cancelled=lambda: False):
                 time.sleep(.15)
             with output.open('rb') as stream:
                 raw = stream.read(MAX_LOG + 1)
-            if (len(raw) > MAX_LOG or alive.code() != 0
-                    or any(stage.glob('cobble-webview-*'))):
+            code = alive.code()
+            if len(raw) > MAX_LOG:
+                raise RuntimeError('Built-in browser output exceeded its inspection bound')
+            if code != 0:
+                markers = (b'Unexpected WebView2 profile.', b'Owned embedded fixture did not load',
+                           b'Unexpected embedded fixture origin.', b'Embedded runtime did not compute',
+                           b'Embedded fixture timed out.')
+                marker = next((value.decode('ascii') for value in markers if value in raw), None)
+                raise RuntimeError(f'Built-in browser host exited with code {code}' +
+                                   (f': {marker}' if marker else ''))
+            if any(stage.glob('cobble-webview-*')):
                 raise RuntimeError('The built-in browser did not cleanly finish the fixture')
             observed = verify_result(json.loads(raw.decode('utf-8-sig')))
     if cancelled():
