@@ -6,6 +6,7 @@ disposable instance of the production broker; no owner records are consulted.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stderr,redirect_stdout
 import json
 import os
 import secrets
@@ -13,6 +14,7 @@ import subprocess
 from pathlib import Path
 import sys
 import time
+import traceback
 from urllib.error import URLError
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -79,6 +81,7 @@ def exercise(client, health, invoke, *, pid):
             result=invoke(mode,data,**kwargs)
             calls.append((mode,data,result,chosen,selected_generations))
             return result
+        print('START scoped broker recall: '+duty,flush=True)
         with patch('deepthort_local.intelligence_runtime.invoke',side_effect=observe):
             answer=client.chat_as('memory',session,question,360,library_request=question)
         after=current()
@@ -87,6 +90,7 @@ def exercise(client, health, invoke, *, pid):
         mode,data,proof,chosen,selected_generations=calls[0]
         order=check(duty,mode,data,proof,answer)
         snapshots(chosen,after,duty,generations=1)
+        print('PASS scoped broker recall: '+duty,flush=True)
         rows.append({**snapshots(before,after,duty,generations=selected_generations+1),
                      'selection_generations':selected_generations,'verified_order':order})
     if rows[0]['memory_worker_pid']==rows[1]['memory_worker_pid']:
@@ -109,6 +113,15 @@ def owned_broker(command, cwd, log, token, action):
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=15)
+
+
+def write_diagnostics(path,action):
+    with path.open('x',encoding='utf-8',buffering=1) as log, redirect_stdout(log), redirect_stderr(log):
+        try:
+            return action()
+        except Exception:
+            traceback.print_exc(file=log)
+            raise
 
 
 def main():
@@ -137,6 +150,10 @@ def main():
                            str(args.build_receipt),str(args.output)],cwd=str(ROOT),
                           percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
                           free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True)
+        evidence=args.output.with_suffix('.diagnostics.log')
+        if evidence.is_file():
+            print(evidence.read_text(encoding='utf-8')[-10000:],flush=True)
+        print(f'Capped broker proof exit status {status} (0x{status&0xffffffff:08x})',flush=True)
         raise SystemExit(status)
     token=secrets.token_hex(32) if args.supervise else os.environ.get('DEEPTHORT_TRIAD_TOKEN','')
     if len(token)<32:
@@ -158,10 +175,13 @@ def main():
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
             raise RuntimeError('Provision all pinned native text models before running full broker proof')
         def launched(process):
+            print('START readiness check for two resident memory workers',flush=True)
             wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None)
+            print('PASS readiness check for two resident memory workers',flush=True)
             return verify(process.pid)
-        rows=owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
-                          args.output.with_suffix('.broker.log'),token,launched)
+        rows=write_diagnostics(args.output.with_suffix('.diagnostics.log'),
+            lambda:owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
+                                args.output.with_suffix('.broker.log'),token,launched))
     else:
         rows=verify(args.pid)
     result={'platform':'win32','source_commit':build['source_commit'],'setup_sha256':build['setup_sha256'],

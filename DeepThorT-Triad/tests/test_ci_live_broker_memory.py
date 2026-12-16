@@ -108,3 +108,30 @@ class OwnedBrokerTests(unittest.TestCase):
         child.terminate.assert_called_once()
         child.wait.assert_called_once_with(timeout=15)
         child.kill.assert_not_called()
+
+
+class NativeBrokerDiagnosticsTests(unittest.TestCase):
+    def test_no_console_failure_is_available_to_parent(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import write_diagnostics
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'proof.diagnostics.log'
+            def fail():
+                print('two workers ready')
+                raise ValueError('isolated diagnostic')
+            with self.assertRaises(ValueError):
+                write_diagnostics(path,fail)
+            saved=path.read_text()
+            self.assertIn('two workers ready',saved)
+            self.assertIn('ValueError: isolated diagnostic',saved)
+
+    def test_receptionist_uses_its_existing_cap_without_raising_memory_or_auxiliary_limits(self):
+        from deepthort_local.triad_job import validate_child_memory_limit
+        gib=1024**3
+        validate_child_memory_limit(5*gib,specialist_role='receptionist')
+        validate_child_memory_limit(3*gib,specialist_role='memory')
+        for limit,role in ((5*gib+1,'receptionist'),(3*gib+1,'memory'),(512*1024**2+1,None),
+                           (gib,'implementation'),(True,'memory')):
+            with self.subTest(role=role,limit=limit),self.assertRaises(ValueError):
+                validate_child_memory_limit(limit,specialist_role=role)

@@ -118,6 +118,12 @@ def dedicated_worker_limit(role):
     raise ValueError('No dedicated allocation for this worker')
 
 
+def validate_child_memory_limit(limit,*,specialist_role=None):
+    ceiling=dedicated_worker_limit(specialist_role) if specialist_role is not None else 512*1024**2
+    if type(limit) is not int or not 1<=limit<=ceiling:
+        raise ValueError('Invalid auxiliary child memory limit')
+
+
 def memory_specialist_fits(cap,available,total,peak):
     # A worker's maximum allocation is not its required allocation.
     # Attempt native allocation with remaining job commit, regardless of free RAM.
@@ -244,8 +250,7 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
         limits=ExtendedLimitInfo()
         limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if memory_limit is not None:
-            if type(memory_limit) is not int or not 1<=memory_limit<=(MEMORY_SPECIALIST_LIMIT if memory_specialist else 512*1024**2):
-                raise ValueError('Invalid auxiliary child memory limit')
+            validate_child_memory_limit(memory_limit,specialist_role=command[3] if memory_specialist else None)
             limits.BasicLimitInformation.LimitFlags|=JOB_OBJECT_LIMIT_JOB_MEMORY
             limits.JobMemoryLimit=memory_limit
         if process_limit is not None:
