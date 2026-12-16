@@ -40,6 +40,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The combined native workspace did not pass' }
           python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_composer_delivers_midi_through_the_native_chat_widgets
           if ($LASTEXITCODE -ne 0) { throw 'The native composer did not deliver staged MIDI through original chat' }
+      - name: Render a fixed offline fixture in a separate Edge profile
+        run: |
+          python -m unittest discover -s tests -p test_ci_cobble_render_fixture.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Offline rendering fixture contract failed' }
+          $proof = Join-Path $env:RUNNER_TEMP 'Cobble-owned-Edge-proof.json'
+          python -E ci_cobble_owned_edge.py $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Owned offline Edge smoke failed' }
+          $result = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($result.source_commit -ne $env:GITHUB_SHA -or $result.observed_text -ne 'Preview length: 42 seconds' -or
+              -not $result.disposable_profile_cleaned -or $result.embedded_webview2 -ne $false -or
+              $result.full_browser_feature_verified -ne $false -or $result.from_cobble_chat -ne $false) {
+            throw 'Offline Edge smoke did not prove the expected limited behavior'
+          }
+          Get-Content -LiteralPath $proof -Raw
       - name: Keep original work, safety, and library contracts
         run: |
           $tests = @(
