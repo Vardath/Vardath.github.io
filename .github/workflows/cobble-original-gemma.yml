@@ -102,7 +102,7 @@ jobs:
             actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
-      - name: Verify the installed capped Gemma worker creates exact MIDI
+      - name: Verify ordinary chat reaches the capped Gemma worker and returns exact MIDI
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
@@ -121,6 +121,8 @@ jobs:
               $observed.setup_sha256 -ne $original.setup_sha256 -or $observed.worker_pid -le 0 -or
               $observed.model_revision -ne '81a7dc381261ebcea9aac4849aac35496475b389' -or
               -not $observed.native_midi_verified -or $observed.full_team_concurrency_verified -ne $false -or
+              -not $observed.through_conversation_store_verified -or -not $observed.exact_brief_preserved -or
+              -not $observed.separate_chat_left_pending -or
               $observed.through_desktop_chat_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'The native Gemma receipt does not match this exact installer and limited test scope'
           }

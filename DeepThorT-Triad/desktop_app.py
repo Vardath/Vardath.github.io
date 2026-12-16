@@ -7994,15 +7994,9 @@ class DeepThorTDesktop(tk.Tk):
                              overlap_allowed=overlap_allowed)
                     record(STATE,'desktop','team_delegation_completed',request_id=ident)
                     return
-                task=self.delegations.claim(ident,'multimedia')
-                if not task or stopped():raise RuntimeError('Creative assignment interrupted before inference')
-                folder,receipt=create_midi(requester='user',scope=task['scope'],brief=task['brief'],
-                    cancelled=stopped,notify=lambda message:self.events.put(('log','Gemma: '+message)))
-                if stopped():raise RuntimeError('Creative assignment interrupted before handoff')
-                self.delegations.composed(task,folder,receipt)
-                check=self.delegations.claim(ident,'host')
-                if not check or stopped():raise RuntimeError('Creative verification interrupted')
-                self.delegations.verify_and_deliver(check)
+                from deepthort_local.delegation import run_midi_turn
+                _,receipt,_=run_midi_turn(self.delegations,ident,create_midi,stopped,
+                    lambda message:self.events.put(('log','Gemma: '+message)))
                 record(STATE,'desktop','creative_delegation_completed',request_id=ident,
                     artifact_sha256=receipt['sha256'])
             except Exception as exc:

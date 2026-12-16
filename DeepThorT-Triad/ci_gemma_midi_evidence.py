@@ -19,15 +19,15 @@ EXPECTED=bytes.fromhex(
 )
 
 
-def verify(folder, receipt):
+def verify(folder, receipt, *, scope=SCOPE, brief=BRIEF):
     if (receipt.get('revision')!=REVISION or receipt.get('kind')!='midi'
-            or receipt.get('scope')!=SCOPE or receipt.get('artifact')!='score.mid'
+            or receipt.get('scope')!=scope or receipt.get('artifact')!='score.mid'
             or receipt.get('assigned_role')!='multimedia'
             or receipt.get('status')!='artifact_created'
             or receipt.get('native_inference_verified') is not True
             or receipt.get('project_publication_authorized') is not False
             or type(receipt.get('pid')) is not int or receipt['pid']<=0
-            or receipt.get('brief_sha256')!=sha256(BRIEF.encode('utf-8')).hexdigest()):
+            or receipt.get('brief_sha256')!=sha256(brief.encode('utf-8')).hexdigest()):
         raise ValueError('Native multimedia run lacks the exact requested task identity')
     artifact=Path(folder)/'score.mid'
     if artifact.is_symlink():

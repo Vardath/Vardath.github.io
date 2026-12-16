@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from ci_native_gemma_midi import hosted_paths
+from ci_native_gemma_midi import CHAT_BRIEF, hosted_paths, persisted_chat_probe
 
 
 class HostedGemmaGuardTests(unittest.TestCase):
@@ -27,3 +27,42 @@ class HostedGemmaGuardTests(unittest.TestCase):
             proof.touch()
             with self.assertRaises(ValueError):
                 hosted_paths(work,build,proof,env=env,platform='win32')
+
+
+class PersistedChatMidiProbeTests(unittest.TestCase):
+    def test_new_harness_checks_original_scope_and_leaves_other_chat_pending(self):
+        from ci_gemma_midi_evidence import EXPECTED, REVISION
+        from deepthort_local.agent_contract import validate_creative_assignment
+        from deepthort_local.creative_core import digest, request_packet
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            def compose(**call):
+                # Synthetic fixture to exercise the harness shape, not real attestation.
+                self.assertEqual((call['requester'],call['brief']),('user',CHAT_BRIEF))
+                self.assertFalse(call['cancelled']())
+                packet=request_packet('user',call['scope'],call['brief'])
+                folder=root/'state'/'creative-tasks'/'fixture'
+                folder.mkdir(parents=True)
+                (folder/'score.mid').write_bytes(EXPECTED)
+                receipt=dict(status='artifact_created',requester='user',scope=call['scope'],
+                    assigned_role='multimedia',assignment_sha256=validate_creative_assignment(packet),
+                    brief_sha256=digest(CHAT_BRIEF.encode()),revision=REVISION,pid=123,
+                    kind='midi',artifact='score.mid',sha256=digest(EXPECTED),notes=4,bpm=100,
+                    native_inference_verified=True,project_publication_authorized=False)
+                (folder/'request.json').write_text(json.dumps(packet),'utf-8')
+                (folder/'receipt.json').write_text(json.dumps(receipt),'utf-8')
+                return folder,receipt
+            proof=persisted_chat_probe(root,root,compose)
+            self.assertTrue(proof['through_conversation_store_verified'])
+            self.assertTrue(proof['separate_chat_left_pending'])
+            self.assertFalse(proof['whole_release_verified'])
+
+    def test_actual_production_path_rejects_non_native_output_in_live_gate(self):
+        from deepthort_local.creative_core import create_midi
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            def compose(**call):
+                return create_midi(**call,root=root,
+                    generate=lambda *args:(json.dumps({'bpm':100,'notes':[[p,480] for p in (60,62,64,65)]}),123))
+            with self.assertRaisesRegex(ValueError,'native receipt invalid'):
+                persisted_chat_probe(root,root,compose)

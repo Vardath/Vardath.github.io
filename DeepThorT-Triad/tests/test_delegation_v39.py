@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from deepthort_local.conversation_workflow import ConversationStore
-from deepthort_local.delegation import DelegationStore,DelegationError
+from deepthort_local.delegation import DelegationStore,DelegationError,run_midi_turn
 from deepthort_local.creative_core import request_packet,midi
 from deepthort_local.agent_contract import validate_creative_assignment
 
@@ -66,13 +66,14 @@ class DelegationTests(unittest.TestCase):
         self.assertEqual(self.store.next_foreground()['id'],other)
         self.assertFalse(self.store.start(other))
         self.assertTrue(self.store.start(req))
-        task=self.store.claim(req,'multimedia')
-        self.assertEqual(task['brief'],prompt)
-        folder,receipt=self.stage(task)
+        def compose(**request):
+            self.assertEqual(request['requester'],'user')
+            self.assertEqual(request['brief'],prompt)
+            self.assertFalse(request['cancelled']())
+            return self.stage({'scope':request['scope'],'brief':request['brief'],'attempt':1})
+        folder,_,answer=run_midi_turn(self.store,req,compose,lambda:False,lambda message:None)
         self.assertEqual(json.loads((folder/'request.json').read_text('utf-8'))['brief'],prompt)
-        self.store.composed(task,folder,receipt)
-        check=self.store.claim(req,'host')
-        self.assertIn('score.mid',self.store.verify_and_deliver(check))
+        self.assertIn('score.mid',answer)
         self.assertEqual(self.conversations.get(req)['state'],'responded')
         self.assertEqual(self.conversations.get(other)['state'],'pending')
 

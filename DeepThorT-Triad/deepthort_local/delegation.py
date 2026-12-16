@@ -32,6 +32,22 @@ def scope(row,attempt):
 
 class DelegationError(ValueError):pass
 
+def run_midi_turn(store, ident, compose, cancelled, notify):
+    """Run one already-claimed ordinary-chat MIDI turn through the real stores."""
+    task=store.claim(ident,'multimedia')
+    if not task or cancelled():
+        raise RuntimeError('Creative assignment interrupted before inference')
+    folder,receipt=compose(requester='user',scope=task['scope'],brief=task['brief'],
+                           cancelled=cancelled,notify=notify)
+    if cancelled():
+        raise RuntimeError('Creative assignment interrupted before handoff')
+    store.composed(task,folder,receipt)
+    check=store.claim(ident,'host')
+    if not check or cancelled():
+        raise RuntimeError('Creative verification interrupted')
+    return folder,receipt,store.verify_and_deliver(check)
+
+
 class DelegationStore:
     def __init__(self,path,artifact_root):
         self.path=Path(path)

@@ -5,11 +5,13 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from functools import partial
+from tempfile import TemporaryDirectory
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 
-from ci_gemma_midi_evidence import BRIEF,SCOPE,verify
+from ci_gemma_midi_evidence import BRIEF,verify
 from ci_native_role_library import verify_receipt
 
 
@@ -29,6 +31,43 @@ def hosted_paths(root, build, proof, *, env, platform):
     return record,build,proof
 
 
+
+CHAT_BRIEF=BRIEF.replace('60, 62, 64, 65','60, 62, 64, and 65')
+
+
+def persisted_chat_probe(root, workspace, compose):
+    from deepthort_local.conversation_workflow import ConversationStore
+    from deepthort_local.team_delegation import TeamDelegationStore
+    from deepthort_local.delegation import run_midi_turn,scope
+    path=Path(workspace)/'conversation-proof.sqlite3'
+    chats=ConversationStore(path)
+    store=TeamDelegationStore(path,Path(root)/'state'/'creative-tasks')
+    ident=chats.submit('audio-fixture','(general)','chat',CHAT_BRIEF)
+    separate=chats.submit('separate-fixture','(general)','chat','Explain tempo in plain English.')
+    candidate=store.next_candidate()
+    other=store.next_foreground()
+    if (not candidate or candidate['id']!=ident or candidate['prompt']!=CHAT_BRIEF
+            or not other or other['id']!=separate or not store.start(ident)):
+        raise RuntimeError('Exact ordinary prompt did not enter the original multimedia lane')
+    bound=scope(chats.get(ident),1)
+    folder,receipt,answer=run_midi_turn(store,ident,compose,
+        lambda:not store.current(ident),lambda message:print(message,flush=True))
+    result=verify(folder,receipt,scope=bound,brief=CHAT_BRIEF)
+    reopened=ConversationStore(path)
+    turn=reopened.get(ident)
+    other_turn=reopened.get(separate)
+    stages=store.summary(ident)
+    if (turn['state']!='responded' or turn['response']!=answer or turn['prompt']!=CHAT_BRIEF
+            or 'score.mid' not in answer or other_turn['state']!='pending'
+            or stages['state']!='complete' or stages['attempt']!=1
+            or {(s['role'],s['state']) for s in stages['stages']}
+                !={('multimedia','complete'),('host','complete')}):
+        raise RuntimeError('Verified score and separate chat did not persist correctly')
+    result.update(through_conversation_store_verified=True,
+                  exact_brief_preserved=True, separate_chat_left_pending=True)
+    return result
+
+
 def native(record,proof):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT
@@ -37,11 +76,11 @@ def native(record,proof):
     verify_root_cap(include_cpu=True)
     if not installed(ROOT):
         raise RuntimeError('The exact pinned native Gemma checkpoint was not provisioned')
-    folder,receipt=create_midi(requester='acceptance',scope=SCOPE,brief=BRIEF,root=ROOT)
-    result=verify(folder,receipt)
+    with TemporaryDirectory(prefix='original-midi-chat-',dir=proof.parent) as temp:
+        result=persisted_chat_probe(ROOT,temp,partial(create_midi,root=ROOT))
     result.update(platform='win32',source_commit=record['source_commit'],
                   setup_sha256=record['setup_sha256'],desktop_cpu_policy_percent=DESKTOP_CPU_PERCENT,
-                  scope=SCOPE,through_desktop_chat_verified=False)
+                  scope='installed-gemma-ordinary-midi-chat',through_desktop_chat_verified=False)
     with proof.open('x',encoding='utf-8') as file:
         json.dump(result,file,indent=2)
     print(json.dumps(result),flush=True)
