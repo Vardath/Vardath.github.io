@@ -54,6 +54,20 @@ jobs:
             throw 'Offline Edge smoke did not prove the expected limited behavior'
           }
           Get-Content -LiteralPath $proof -Raw
+      - name: Prove embedded WebView2 can render the owned offline fixture
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = Join-Path $env:RUNNER_TEMP 'cobble-webview-smoke-build'
+          dotnet build ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --output $output --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser smoke host did not build' }
+          $proof = & (Join-Path $output 'CobbleWebViewSmoke.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser smoke did not render and clean its own profile' }
+          $result = $proof | ConvertFrom-Json
+          if ($result.source_commit -ne $env:GITHUB_SHA -or -not $result.embedded_webview2 -or
+              $result.observed_text -ne 'Preview length: 42 seconds' -or -not $result.separate_profile -or
+              $result.personal_tabs_used -ne $false -or $result.from_cobble_chat -ne $false -or
+              $result.full_browser_feature_verified -ne $false) { throw 'Unexpected embedded browser proof' }
+          $proof
       - name: Keep original work, safety, and library contracts
         run: |
           $tests = @(
