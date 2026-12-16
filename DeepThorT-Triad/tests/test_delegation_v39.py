@@ -56,6 +56,26 @@ class DelegationTests(unittest.TestCase):
         self.assertEqual(self.store.summary(self.req)['state'],'complete')
         self.assertEqual(self.store.next_foreground()['id'],same)
         with self.assertRaises(DelegationError):self.store.verify_and_deliver(check)
+    def test_ordinary_numeric_note_list_is_forwarded_unchanged(self):
+        self.conversations.change(self.req,'cancelled','Cancelled',allowed=('pending',))
+        prompt='Produce MIDI at 100 BPM with quarter notes: pitches 60, 62, 64, and 65 in this order.'
+        req=self.conversations.submit('chat-a','project-a','chat',prompt)
+        separate='Create a MIDI file with pitches 60, 62, 64 and 65. Then edit my project.'
+        other=self.conversations.submit('chat-b','project-b','chat',separate)
+        self.assertEqual(self.store.next_candidate()['id'],req)
+        self.assertEqual(self.store.next_foreground()['id'],other)
+        self.assertFalse(self.store.start(other))
+        self.assertTrue(self.store.start(req))
+        task=self.store.claim(req,'multimedia')
+        self.assertEqual(task['brief'],prompt)
+        folder,receipt=self.stage(task)
+        self.assertEqual(json.loads((folder/'request.json').read_text('utf-8'))['brief'],prompt)
+        self.store.composed(task,folder,receipt)
+        check=self.store.claim(req,'host')
+        self.assertIn('score.mid',self.store.verify_and_deliver(check))
+        self.assertEqual(self.conversations.get(req)['state'],'responded')
+        self.assertEqual(self.conversations.get(other)['state'],'pending')
+
     def test_cancelled_request_never_delivers(self):
         self.assertTrue(self.store.start(self.req))
         task=self.store.claim(self.req,'multimedia')

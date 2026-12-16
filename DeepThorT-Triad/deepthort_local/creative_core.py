@@ -24,9 +24,28 @@ CREATORS=frozenset({'user','implementation','janus','sentinel','acceptance'})
 MIDI_REQUEST=re.compile(r'^\s*(?:please\s+)?(?:compose|create|generate|make|write|produce)\b[^\n]{0,600}\bMIDI\b',re.I)
 
 
+# Treat an explicit, bounded list of MIDI pitches as data, not as a second
+# user instruction. Keep every other conjunction in the compound-work guard.
+PITCH_LIST=re.compile(
+    r'\b(?:midi\s+)?(?:pitches|notes)\s*:?\s*'
+    r'(?P<earlier>[0-9]{1,3}(?:\s*,\s*[0-9]{1,3}){1,46})'
+    r'\s*,?\s+and\s+(?P<last>[0-9]{1,3})'
+    r'(?=\s*(?:[.!?]|$|in\s+(?:this|that)\s+order\b))',re.I)
+
+
+def _without_pitch_list_conjunction(brief):
+    def replace(match):
+        pitches=[*match['earlier'].split(','),match['last']]
+        if not all(0<=int(pitch)<=127 for pitch in pitches):
+            return match[0]
+        return re.sub(r'\band\b',' ',match[0],count=1,flags=re.I)
+    return PITCH_LIST.sub(replace,brief)
+
+
 def is_midi_request(brief):
     return isinstance(brief,str) and bool(MIDI_REQUEST.search(brief)) and not re.search(
-        r'\b(?:explain|tutorial|how to|code|script|program|application|game|mod|and|then)\b',brief,re.I)
+        r'\b(?:explain|tutorial|how to|code|script|program|application|game|mod|and|then)\b',
+        _without_pitch_list_conjunction(brief),re.I)
 
 
 def digest(data):

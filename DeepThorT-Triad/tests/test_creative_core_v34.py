@@ -52,6 +52,22 @@ class CreativeCoreTests(unittest.TestCase):
         self.assertFalse(is_midi_request('Create a game with MIDI music'))
         self.assertFalse(is_midi_request('Create a MIDI file and edit my project'))
 
+    def test_numeric_pitch_lists_do_not_bypass_compound_request_guard(self):
+        for brief in (
+            'Create MIDI pitches 60, 62, 64, and 65.',
+            'Please make MIDI with notes 60, 62, 64 and 65 in this order.',
+        ):
+            self.assertTrue(is_midi_request(brief),brief)
+        for brief in (
+            'Create MIDI pitches 60, 62, 64, and 128.',
+            'Create MIDI pitches 60, 62, 64, and 65 and edit my project.',
+            'Create MIDI pitches 60, 62, 64, and 65, edit my project.',
+            'Create MIDI pitches 60, 62, 64, and 65. Then edit my project.',
+            'Create a game with MIDI pitches 60, 62, 64, and 65.',
+            'Write a script and generate MIDI pitches 60, 62, 64, and 65.',
+        ):
+            self.assertFalse(is_midi_request(brief),brief)
+
     def test_strict_score_validation(self):
         for invalid in (
             {'bpm':True,'notes':SCORE['notes']},
