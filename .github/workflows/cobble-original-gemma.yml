@@ -102,6 +102,38 @@ jobs:
             actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Verify the fresh installer delivers the real background Edge route
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $target 'ci_cobble_owned_edge.py'
+          $rawProof = Join-Path $env:RUNNER_TEMP 'Cobble-chat-Edge-proof.json'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $receipt = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          foreach ($file in @('ci_cobble_owned_edge.py', 'desktop_app.py', 'tests/test_interface_acceptance.py', 'deepthort_local/owned_browser_preview.py', 'deepthort_local/owned_browser_fixture.py')) {
+            $expected = (git rev-parse "${env:GITHUB_SHA}:DeepThorT-Triad/$file").Trim()
+            $installed = Join-Path $target $file
+            $actual = (git hash-object --no-filters -- $installed).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -ne $expected) { throw "Incorrect installed browser file: $file" }
+          }
+          Push-Location $target
+          try {
+            & $python -E $fixture $rawProof --chat
+            if ($LASTEXITCODE -ne 0) { throw 'Freshly installed Cobble did not render the real offline page from chat' }
+          } finally { Pop-Location }
+          $observed = Get-Content -LiteralPath $rawProof -Raw | ConvertFrom-Json
+          if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $receipt.source_commit -or
+              $observed.source_commit -ne $env:GITHUB_SHA -or $observed.observed_text -ne 'Preview length: 42 seconds' -or
+              $observed.from_cobble_chat -ne $true -or $observed.disposable_profile_cleaned -ne $true -or
+              $observed.external_accounts_used -ne $false -or $observed.embedded_webview2 -ne $false -or
+              $observed.full_browser_feature_verified -ne $false) { throw 'Unexpected installed offline Edge proof' }
+          [ordered]@{
+            platform='win32'; source_commit=$receipt.source_commit; source_tree=$receipt.source_tree; setup_sha256=$receipt.setup_sha256
+            installed_browser_source_verified=$true; from_cobble_chat=$true; browser='Microsoft Edge'
+            observed_text=$observed.observed_text; disposable_profile_cleaned=$true; external_accounts_used=$false
+            embedded_webview2=$false; full_browser_feature_verified=$false; whole_release_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-Edge-chat-proof.json')
       - name: Verify installed Windows composer reaches capped Gemma and displays exact MIDI
         run: |
           $ErrorActionPreference = 'Stop'
@@ -130,6 +162,12 @@ jobs:
               $observed.scope -ne 'installed-gemma-native-composer-midi' -or $observed.whole_release_verified -ne $false) {
             throw 'The native Gemma receipt does not match this exact installer and limited test scope'
           }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cobble-installed-Edge-chat-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Installed-Edge-chat-proof.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-native-Gemma-MIDI-evidence
