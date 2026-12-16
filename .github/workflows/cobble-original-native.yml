@@ -60,10 +60,12 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP 'cobble-webview-smoke-build'
           dotnet build ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --output $output --source https://api.nuget.org/v3/index.json
           if ($LASTEXITCODE -ne 0) { throw 'Embedded browser smoke host did not build' }
-          $proof = & (Join-Path $output 'CobbleWebViewSmoke.exe')
-          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser smoke did not render and clean its own profile' }
+          python -E ci_cobble_embedded_webview.py
+          if ($LASTEXITCODE -ne 0) { throw 'Capped embedded browser smoke did not render and clean its own profile' }
+          $proof = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'Cobble-capped-WebView-proof.json') -Raw
           $result = $proof | ConvertFrom-Json
           if ($result.source_commit -ne $env:GITHUB_SHA -or -not $result.embedded_webview2 -or
+              -not $result.supervised -or -not $result.separate_profile_cleaned -or
               $result.observed_text -ne 'Preview length: 42 seconds' -or -not $result.separate_profile -or
               $result.personal_tabs_used -ne $false -or $result.from_cobble_chat -ne $false -or
               $result.full_browser_feature_verified -ne $false) { throw 'Unexpected embedded browser proof' }
