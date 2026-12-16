@@ -42,6 +42,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The native composer did not deliver staged MIDI through original chat' }
           python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_chat_can_request_the_background_browser_diagnostic
           if ($LASTEXITCODE -ne 0) { throw 'The native chat did not route the offline browser diagnostic' }
+          python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_chat_can_request_the_built_in_browser_diagnostic
+          if ($LASTEXITCODE -ne 0) { throw 'The native chat did not route the embedded offline browser diagnostic' }
       - name: Render a fixed offline fixture in a separate Edge profile
         run: |
           python -m unittest discover -s tests -p test_ci_cobble_render_fixture.py -v

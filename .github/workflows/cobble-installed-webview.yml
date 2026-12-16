@@ -6,6 +6,8 @@ on:
       - '.github/workflows/cobble-installed-webview.yml'
       - 'DeepThorT-Triad/ci_cobble_embedded_webview.py'
       - 'DeepThorT-Triad/ci_webview2/**'
+      - 'DeepThorT-Triad/deepthort_local/owned_webview_preview.py'
+      - 'DeepThorT-Triad/ci_cobble_owned_edge.py'
       - 'DeepThorT-Triad/ci_build_windows_package.py'
       - 'DeepThorT-Triad/deepthort_local/owned_webview_payload.py'
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
@@ -36,7 +38,7 @@ jobs:
           $ProgressPreference = 'SilentlyContinue'
           python -m unittest discover -s tests -p 'test_desktop_runtime_payload.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Runtime payload validation failed' }
-          python -m unittest discover -s tests -p test_owned_webview_payload.py -v
+          python -m unittest discover -s tests -p 'test_owned_webview*.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'WebView packing contract failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
           Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
@@ -95,10 +97,22 @@ jobs:
             separate_profile_cleaned=$true; supervised=$true; embedded_webview2=$true
             from_cobble_chat=$false; full_browser_feature_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json -Depth 4 | Tee-Object -FilePath (Join-Path $out 'Installed-WebView-proof.json')
+          $chatFixture = Join-Path $target 'ci_cobble_owned_edge.py'
+          $chatProof = Join-Path $env:RUNNER_TEMP 'Cobble-chat-WebView-proof.json'
+          & $installedPython -E $chatFixture $chatProof --embedded-chat
+          if ($LASTEXITCODE -ne 0) { throw 'The installed chat could not render the offline page through embedded Edge' }
+          $chat = Get-Content -LiteralPath $chatProof -Raw | ConvertFrom-Json
+          if ($chat.source_commit -ne $build.source_commit -or $chat.from_cobble_chat -ne $true -or
+              $chat.embedded_webview2 -ne $true -or $chat.disposable_profile_cleaned -ne $true -or
+              $chat.external_accounts_used -ne $false -or $chat.full_browser_feature_verified -ne $false -or
+              $chat.observed_text -ne 'Preview length: 42 seconds') { throw 'Unexpected embedded chat evidence' }
+          Copy-Item -LiteralPath $chatProof -Destination (Join-Path $out 'Installed-WebView-chat-proof.json')
+          Get-Content -LiteralPath $chatProof -Raw
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-installed-WebView-evidence
           path: |
             ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
             ${{ runner.temp }}/cobble-original-setup-files/Installed-WebView-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Installed-WebView-chat-proof.json
           if-no-files-found: error

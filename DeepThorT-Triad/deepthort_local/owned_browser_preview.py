@@ -7,12 +7,15 @@ from pathlib import Path
 from .owned_browser_fixture import MAX_HTML,fixture,verify_rendered_document
 
 _REQUESTS={'run the background browser test','test the background browser','test cobble’s background browser','test cobble\'s background browser'}
-_CANCEL={'cancel the background browser test','stop the background browser test'}
+_EMBEDDED={'test the built-in browser','test the built in browser','run the built-in browser test'}
+_CANCEL={'cancel the background browser test','stop the background browser test',
+         'cancel the built-in browser test','stop the built-in browser test'}
 
 
 def intent(prompt):
     value=' '.join(prompt.strip().rstrip('.!?').split()).casefold()
     if value in _REQUESTS:return 'test'
+    if value in _EMBEDDED:return 'test_embedded'
     if value in _CANCEL:return 'cancel'
     return None
 

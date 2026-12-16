@@ -11664,7 +11664,6 @@ class DeepThorTDesktop(tk.Tk):
             raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
 
     def _background_browser_diagnostic(self,prompt,action):
-        from deepthort_local.owned_browser_preview import render
         task=getattr(self,'_background_browser_task',None)
         if action=='cancel':
             owned=task and self.conversations.get(task[0])
@@ -11678,8 +11677,16 @@ class DeepThorTDesktop(tk.Tk):
         if task and task[2].is_alive():
             self._direct_chat_notice(prompt,'A background browser test is already running. No second browser was started.')
             return
+        if action=='test_embedded':
+            from deepthort_local.owned_webview_preview import render
+            browser_name='Built-in Edge'
+        elif action=='test':
+            from deepthort_local.owned_browser_preview import render
+            browser_name='Background Edge'
+        else:
+            raise ValueError('Unrecognised browser diagnostic')
         ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt)
-        self.conversations.change(ident,'running','Testing a fixed offline page in an isolated Edge profile',allowed=('pending',))
+        self.conversations.change(ident,'running','Testing a fixed offline page in an isolated '+browser_name+' profile',allowed=('pending',))
         self.input.delete('1.0','end')
         self._reload_chat()
         stop=threading.Event()
@@ -11689,12 +11696,12 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 text=render(ROOT,STATE,lambda:self._quitting or stop.is_set())
                 if text!=EXPECTED:raise ValueError('Unexpected diagnostic result')
-                answer=('Background Edge test passed. It rendered the offline heading “'+text+
+                answer=(browser_name+' test passed. It rendered the offline heading “'+text+
                         '” in a separate temporary profile and removed it. No personal tabs or websites were used.')
                 self.events.put(('owned_browser_reply',ident,answer,True))
             except (OSError,RuntimeError,ValueError):
                 self.events.put(('owned_browser_reply',ident,
-                    'The background Edge test did not complete. No result was verified.',False))
+                    browser_name+' test did not complete. No result was verified.',False))
 
         worker=threading.Thread(target=work,name='CobbleBackgroundBrowserCheck',daemon=True)
         self._background_browser_task=(ident,stop,worker)

@@ -124,7 +124,13 @@ class IntegratedInterfaceTests(unittest.TestCase):
             self._exercise_background_browser_chat()
             render.assert_called_once()
 
-    def _exercise_background_browser_chat(self):
+    def test_simple_chat_can_request_the_built_in_browser_diagnostic(self):
+        from deepthort_local.owned_browser_fixture import EXPECTED
+        with patch('deepthort_local.owned_webview_preview.render',return_value=EXPECTED) as render:
+            self._exercise_background_browser_chat(embedded=True)
+            render.assert_called_once()
+
+    def _exercise_background_browser_chat(self, *, embedded=False):
         from deepthort_local.owned_browser_fixture import EXPECTED
         import time
 
@@ -132,13 +138,13 @@ class IntegratedInterfaceTests(unittest.TestCase):
         view=app._simple_view
         app.update()
         self.assertTrue(view.visible and view.frame.winfo_ismapped())
-        prompt='Test the background browser.'
+        prompt='Test the built-in browser.' if embedded else 'Test the background browser.'
         view.chat.composer.insert('1.0',prompt)
         controls=view.chat.composer.master.winfo_children()
         send=next(w for w in controls if w.winfo_class()=='Button' and w.cget('text')=='Send')
         send.invoke()
         ident,_,worker=app._background_browser_task
-        deadline=time.monotonic()+55
+        deadline=time.monotonic()+(78 if embedded else 55)
         while worker.is_alive() and time.monotonic()<deadline:
             app.update()
             worker.join(timeout=.04)
@@ -149,9 +155,10 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.assertEqual(row['prompt'],prompt)
         self.assertEqual(row['state'],'responded',row.get('response'))
         self.assertIn(EXPECTED,row['response'])
+        self.assertIn('Built-in Edge' if embedded else 'Background Edge',row['response'])
         self.assertIn(row['response'],view.chat.transcript.get('1.0','end-1c'))
         self.assertFalse(app.jobs.items(app._project_key()))
-        self.assertEqual(list(self.state.glob('cobble-offline-edge-*')),[])
+        self.assertEqual(list(self.state.glob('cobble-offline-*')),[])
         return EXPECTED
 
     def test_cobble_title_and_legacy_launcher_compatibility(self):

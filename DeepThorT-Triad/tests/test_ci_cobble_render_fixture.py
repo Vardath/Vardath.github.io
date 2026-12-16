@@ -54,8 +54,11 @@ class BrowserChatIntentTests(__import__('unittest').TestCase):
     def test_exact_offline_diagnostic_never_takes_a_url_or_compound_request(self):
         from deepthort_local.owned_browser_preview import intent
         self.assertEqual(intent('Test the background browser.'),'test')
+        self.assertEqual(intent('Test the built-in browser.'),'test_embedded')
+        self.assertEqual(intent('Cancel the built-in browser test'),'cancel')
         self.assertEqual(intent('Cancel the background browser test'),'cancel')
         for prompt in ('Test the background browser and go to example.org',
+                       'Test the built-in browser https://example.org',
                        'Test the background browser https://example.org',
                        'What is a background browser?'):
             self.assertIsNone(intent(prompt))

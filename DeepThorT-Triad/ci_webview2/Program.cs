@@ -30,14 +30,25 @@ static class Program
 
 
     [STAThread]
-    static int Main()
+    static int Main(string[] args)
     {
-        if (!OperatingSystem.IsWindows() ||
-            Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
-            return 2;
-        var temp = Environment.GetEnvironmentVariable("RUNNER_TEMP");
-        if (temp is null || !Path.IsPathFullyQualified(temp)) return 2;
-        temp = Path.GetFullPath(temp);
+        if (!OperatingSystem.IsWindows()) return 2;
+        bool owned = args.Length == 1 && args[0] == "--owned-offline";
+        string? temp;
+        if (owned)
+        {
+            temp = Path.GetFullPath(Directory.GetCurrentDirectory());
+            if (!Path.GetFileName(temp).StartsWith("cobble-offline-webview-", StringComparison.Ordinal) ||
+                (File.GetAttributes(temp) & FileAttributes.ReparsePoint) != 0)
+                return 2;
+        }
+        else
+        {
+            if (args.Length != 0 || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return 2;
+            temp = Environment.GetEnvironmentVariable("RUNNER_TEMP");
+            if (temp is null || !Path.IsPathFullyQualified(temp)) return 2;
+            temp = Path.GetFullPath(temp);
+        }
         var profile = Path.Combine(temp, "cobble-webview-" + Guid.NewGuid().ToString("N"));
         ApplicationConfiguration.Initialize();
         int exit = 1;
@@ -94,7 +105,7 @@ static class Program
                             if (JsonSerializer.Deserialize<string>(encoded) != Baseline)
                                 throw new InvalidOperationException("Embedded runtime did not compute the expected heading.");
                             Console.WriteLine(JsonSerializer.Serialize(new {
-                                source_commit = Environment.GetEnvironmentVariable("GITHUB_SHA"),
+                                source_commit = owned ? null : Environment.GetEnvironmentVariable("GITHUB_SHA"),
                                 runtime_version = env.BrowserVersionString, observed_text = Baseline,
                                 embedded_webview2 = true, owned_offline_fixture = true, separate_profile = true,
                                 personal_tabs_used = false, from_cobble_chat = false, full_browser_feature_verified = false
