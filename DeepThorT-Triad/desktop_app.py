@@ -3998,6 +3998,12 @@ class DeepThorTDesktop(tk.Tk):
         if hasattr(self,'_visible_chats') and self.current_chat is None:
             if not prompt and not self.imported_spec_source:return
             self._new_chat()
+        if mode=='chat' and not self.imported_spec_source and not self.attachments:
+            from deepthort_local.owned_browser_preview import intent as browser_preview_intent
+            browser_action=browser_preview_intent(prompt)
+            if browser_action:
+                self._background_browser_diagnostic(prompt,browser_action)
+                return
         if mode=='chat' and not self.imported_spec_source and not self.attachments and command(prompt)[0] in ('status','greet'):
             if DeepThorTDesktop._chat_work_control(self,prompt):return
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
@@ -11657,6 +11663,43 @@ class DeepThorTDesktop(tk.Tk):
         if not self._self_install_idle():
             raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
 
+    def _background_browser_diagnostic(self,prompt,action):
+        from deepthort_local.owned_browser_preview import render
+        task=getattr(self,'_background_browser_task',None)
+        if action=='cancel':
+            owned=task and self.conversations.get(task[0])
+            if not owned or owned['chat_id']!=self.current_chat or not self.conversations.change(
+                    task[0],'cancelled','Background browser test cancelled',allowed=('running',)):
+                self._direct_chat_notice(prompt,'There is no running background browser test in this chat.')
+                return
+            task[1].set()
+            self._direct_chat_notice(prompt,'Stopping this chat’s background browser test.')
+            return
+        if task and task[2].is_alive():
+            self._direct_chat_notice(prompt,'A background browser test is already running. No second browser was started.')
+            return
+        ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt)
+        self.conversations.change(ident,'running','Testing a fixed offline page in an isolated Edge profile',allowed=('pending',))
+        self.input.delete('1.0','end')
+        self._reload_chat()
+        stop=threading.Event()
+
+        def work():
+            from deepthort_local.owned_browser_fixture import EXPECTED
+            try:
+                text=render(ROOT,STATE,lambda:self._quitting or stop.is_set())
+                if text!=EXPECTED:raise ValueError('Unexpected diagnostic result')
+                answer=('Background Edge test passed. It rendered the offline heading “'+text+
+                        '” in a separate temporary profile and removed it. No personal tabs or websites were used.')
+                self.events.put(('owned_browser_reply',ident,answer,True))
+            except (OSError,RuntimeError,ValueError):
+                self.events.put(('owned_browser_reply',ident,
+                    'The background Edge test did not complete. No result was verified.',False))
+
+        worker=threading.Thread(target=work,name='CobbleBackgroundBrowserCheck',daemon=True)
+        self._background_browser_task=(ident,stop,worker)
+        worker.start()
+
     def _direct_chat_notice(self,prompt,response):
         ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt)
         self.conversations.change(ident,'responded','Explicit local chat work',response=response,allowed=('pending',))
@@ -12323,6 +12366,12 @@ class DeepThorTDesktop(tk.Tk):
                 if event[1].startswith('[AI] '):
                     self.recent_ai_logs.append(event[1][5:])
                     self.recent_ai_logs=self.recent_ai_logs[-24:]
+            elif kind=='owned_browser_reply':
+                ident,answer,ok=event[1:]
+                if self.conversations.change(ident,'responded' if ok else 'failed',
+                        'Background browser diagnostic finished' if ok else answer,
+                        response=answer if ok else None,allowed=('running',)):
+                    self._reload_chat()
             elif kind=='interactive_chat_reply':
                 ident,answer,ok=event[1:]
                 if getattr(self,'_interactive_reply_id',None)==ident:self._interactive_reply_id=None

@@ -115,6 +115,29 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.assertEqual(view.chat.composer.get('1.0','end-1c'),'')
         self.assertFalse(app.jobs.items(app._project_key()))
 
+    def test_simple_chat_can_request_the_background_browser_diagnostic(self):
+        from deepthort_local.owned_browser_fixture import EXPECTED
+        app=self.app
+        view=app._simple_view
+        app.update()
+        prompt='Test the background browser.'
+        view.chat.composer.insert('1.0',prompt)
+        controls=view.chat.composer.master.winfo_children()
+        send=next(w for w in controls if w.winfo_class()=='Button' and w.cget('text')=='Send')
+        with patch('deepthort_local.owned_browser_preview.render',return_value=EXPECTED) as render:
+            send.invoke()
+            ident,_,worker=app._background_browser_task
+            worker.join(timeout=5)
+            self.assertFalse(worker.is_alive())
+            app._handle_events()
+            app.update()
+            render.assert_called_once()
+        row=app.conversations.get(ident)
+        self.assertEqual(row['prompt'],prompt)
+        self.assertEqual(row['state'],'responded')
+        self.assertIn(EXPECTED,view.chat.transcript.get('1.0','end-1c'))
+        self.assertFalse(app.jobs.items(app._project_key()))
+
     def test_cobble_title_and_legacy_launcher_compatibility(self):
         self.assertEqual(self.app.title(),'Cobble — Local intelligent workspace')
         root=Path(__file__).resolve().parents[1]

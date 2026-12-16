@@ -41,3 +41,14 @@ class HostedBrowserLaunchTests(__import__('unittest').TestCase):
             self.assertIn('--user-data-dir='+str(base/'fresh-profile'),args)
             self.assertTrue(any(a.startswith('--proxy-server=http://127.0.0.1:') for a in args))
             self.assertFalse(any(a.startswith('--remote-debugging-') for a in args))
+
+
+class BrowserChatIntentTests(__import__('unittest').TestCase):
+    def test_exact_offline_diagnostic_never_takes_a_url_or_compound_request(self):
+        from deepthort_local.owned_browser_preview import intent
+        self.assertEqual(intent('Test the background browser.'),'test')
+        self.assertEqual(intent('Cancel the background browser test'),'cancel')
+        for prompt in ('Test the background browser and go to example.org',
+                       'Test the background browser https://example.org',
+                       'What is a background browser?'):
+            self.assertIsNone(intent(prompt))
