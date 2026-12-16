@@ -33,6 +33,13 @@ class HostedBrowserLaunchTests(__import__('unittest').TestCase):
             env={'RUNNER_TEMP':str(base),'GITHUB_ACTIONS':'true'}
             evidence=base/'Cobble-owned-Edge-proof.json'
             self.assertEqual(hosted_output(evidence,env,'win32'),evidence)
+            chat=base/'Cobble-chat-Edge-proof.json'
+            self.assertEqual(hosted_output(chat,env,'win32',chat=True),chat)
+            with self.assertRaises(ValueError):
+                hosted_output(evidence,env,'win32',chat=True)
+            chat.touch()
+            with self.assertRaises(ValueError):
+                hosted_output(chat,env,'win32',chat=True)
             for denied,platform in ((evidence,'linux'),(base/'unexpected.json','win32')):
                 with self.assertRaises(ValueError):hosted_output(denied,env,platform)
             page=base/'owned-fixture.html'

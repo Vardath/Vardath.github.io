@@ -56,6 +56,17 @@ jobs:
             throw 'Offline Edge smoke did not prove the expected limited behavior'
           }
           Get-Content -LiteralPath $proof -Raw
+      - name: Drive the actual Cobble Send button through capped Edge
+        run: |
+          $proof = Join-Path $env:RUNNER_TEMP 'Cobble-chat-Edge-proof.json'
+          python -E ci_cobble_owned_edge.py $proof --chat
+          if ($LASTEXITCODE -ne 0) { throw 'Cobble chat did not prove live offline rendering' }
+          $result = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($result.source_commit -ne $env:GITHUB_SHA -or $result.observed_text -ne 'Preview length: 42 seconds' -or
+              $result.from_cobble_chat -ne $true -or $result.disposable_profile_cleaned -ne $true -or
+              $result.external_accounts_used -ne $false -or $result.embedded_webview2 -ne $false -or
+              $result.full_browser_feature_verified -ne $false) { throw 'Unexpected live Cobble Edge proof' }
+          Get-Content -LiteralPath $proof -Raw
       - name: Prove embedded WebView2 can render the owned offline fixture
         run: |
           $ErrorActionPreference = 'Stop'

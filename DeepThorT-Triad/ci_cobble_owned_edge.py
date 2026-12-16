@@ -8,25 +8,45 @@ import sys
 from deepthort_local.owned_browser_preview import fixture_command,render as render_preview
 
 
-def hosted_output(path,env,platform):
+def hosted_output(path,env,platform,*,chat=False):
     if platform!='win32' or env.get('GITHUB_ACTIONS')!='true':
         raise ValueError('Disposable hosted Windows required')
     base=Path(env['RUNNER_TEMP']).resolve(strict=True)
     path=path.absolute()
     parent=path.parent.resolve(strict=True)
-    if parent!=base or path.name!='Cobble-owned-Edge-proof.json' or path.exists() or path.is_symlink():
+    filename='Cobble-chat-Edge-proof.json' if chat else 'Cobble-owned-Edge-proof.json'
+    if parent!=base or path.name!=filename or path.exists() or path.is_symlink():
         raise ValueError('New evidence file under runner temporary root required')
     return parent/path.name
 
 
-def render(proof):
+def render(proof,*,chat=False):
     from deepthort_local.browser_devtools import disposable_browser_directory
     root=Path(__file__).resolve().parent
-    with disposable_browser_directory(prefix='cobble-browser-state-',dir=root) as workspace:
-        observed=render_preview(root,workspace)
+    if chat:
+        import unittest
+        sys.path.insert(0,str(root/'tests'))
+        from test_interface_acceptance import IntegratedInterfaceTests
+
+        class LiveComposer(IntegratedInterfaceTests):
+            state_workspace=root
+
+            def live_edge(self):
+                self.observed=self._exercise_background_browser_chat()
+
+        test=LiveComposer('live_edge')
+        outcome=unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([test]))
+        if not outcome.wasSuccessful() or outcome.testsRun!=1 or outcome.skipped:
+            raise RuntimeError('The hosted live composer test did not pass')
+        if test.state.exists():
+            raise RuntimeError('The hosted live composer state was not cleaned')
+        observed=test.observed
+    else:
+        with disposable_browser_directory(prefix='cobble-browser-state-',dir=root) as workspace:
+            observed=render_preview(root,workspace)
     result=dict(platform='win32',source_commit=os.environ['GITHUB_SHA'],browser='Microsoft Edge',
          observed_text=observed,owned_offline_fixture=True,disposable_profile_cleaned=True,
-         external_accounts_used=False,from_cobble_chat=False,embedded_webview2=False,
+         external_accounts_used=False,from_cobble_chat=chat,embedded_webview2=False,
          full_browser_feature_verified=False)
     with proof.open('x',encoding='utf-8') as f:
         json.dump(result,f,indent=2)
@@ -35,15 +55,16 @@ def render(proof):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('proof',type=Path)
+    parser.add_argument('--chat',action='store_true')
     parser.add_argument('--capped',action='store_true')
     args=parser.parse_args()
-    proof=hosted_output(args.proof,os.environ,sys.platform)
+    proof=hosted_output(args.proof,os.environ,sys.platform,chat=args.chat)
     if args.capped:
-        render(proof)
+        render(proof,chat=args.chat)
     else:
         from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
         from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
-        return run_capped([sys.executable,'-E',__file__,str(proof),'--capped'],
+        return run_capped([sys.executable,'-E',__file__,str(proof),'--capped']+(['--chat'] if args.chat else []),
             cwd=str(Path(__file__).resolve().parent),percent=DESKTOP_CPU_PERCENT,
             ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
             policy_event=lambda line:print(line,flush=True))

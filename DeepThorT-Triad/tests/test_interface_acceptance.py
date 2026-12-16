@@ -12,13 +12,16 @@ from unittest.mock import patch
 
 @unittest.skipUnless(os.name == 'nt' or os.environ.get('DISPLAY'), 'Tk display required')
 class IntegratedInterfaceTests(unittest.TestCase):
+    # Hosted live diagnostics override this to stage under the app root.
+    state_workspace = None
+
     def setUp(self):
         import desktop_app
         from deepthort_local.memory_observer import MemoryObserver
         self.stack=ExitStack()
         self.addCleanup(self.stack.close)
-        tmp=self.stack.enter_context(tempfile.TemporaryDirectory())
-        self.state=Path(tmp)/'state'
+        tmp=self.stack.enter_context(tempfile.TemporaryDirectory(dir=self.state_workspace))
+        self.state=Path(tmp) if self.state_workspace is not None else Path(tmp)/'state'
         self.stack.enter_context(patch.object(desktop_app,'STATE',self.state))
         self.stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))
         cls=desktop_app.DeepThorTDesktop
@@ -117,26 +120,39 @@ class IntegratedInterfaceTests(unittest.TestCase):
 
     def test_simple_chat_can_request_the_background_browser_diagnostic(self):
         from deepthort_local.owned_browser_fixture import EXPECTED
+        with patch('deepthort_local.owned_browser_preview.render',return_value=EXPECTED) as render:
+            self._exercise_background_browser_chat()
+            render.assert_called_once()
+
+    def _exercise_background_browser_chat(self):
+        from deepthort_local.owned_browser_fixture import EXPECTED
+        import time
+
         app=self.app
         view=app._simple_view
         app.update()
+        self.assertTrue(view.visible and view.frame.winfo_ismapped())
         prompt='Test the background browser.'
         view.chat.composer.insert('1.0',prompt)
         controls=view.chat.composer.master.winfo_children()
         send=next(w for w in controls if w.winfo_class()=='Button' and w.cget('text')=='Send')
-        with patch('deepthort_local.owned_browser_preview.render',return_value=EXPECTED) as render:
-            send.invoke()
-            ident,_,worker=app._background_browser_task
-            worker.join(timeout=5)
-            self.assertFalse(worker.is_alive())
-            app._handle_events()
+        send.invoke()
+        ident,_,worker=app._background_browser_task
+        deadline=time.monotonic()+55
+        while worker.is_alive() and time.monotonic()<deadline:
             app.update()
-            render.assert_called_once()
+            worker.join(timeout=.04)
+        self.assertFalse(worker.is_alive(),'The browser worker did not exit')
+        app._handle_events()
+        app.update()
         row=app.conversations.get(ident)
         self.assertEqual(row['prompt'],prompt)
-        self.assertEqual(row['state'],'responded')
-        self.assertIn(EXPECTED,view.chat.transcript.get('1.0','end-1c'))
+        self.assertEqual(row['state'],'responded',row.get('response'))
+        self.assertIn(EXPECTED,row['response'])
+        self.assertIn(row['response'],view.chat.transcript.get('1.0','end-1c'))
         self.assertFalse(app.jobs.items(app._project_key()))
+        self.assertEqual(list(self.state.glob('cobble-offline-edge-*')),[])
+        return EXPECTED
 
     def test_cobble_title_and_legacy_launcher_compatibility(self):
         self.assertEqual(self.app.title(),'Cobble — Local intelligent workspace')
