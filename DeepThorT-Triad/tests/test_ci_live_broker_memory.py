@@ -1,6 +1,9 @@
+from contextlib import redirect_stdout
 from copy import deepcopy
+from io import BytesIO, StringIO
 import json
 import unittest
+from urllib.error import HTTPError
 
 from ci_live_broker_memory import exercise
 from deepthort_local.triad_profiles import MEMORY_PROFILE
@@ -26,6 +29,12 @@ class ProofSequenceTests(unittest.TestCase):
                 owner.assertEqual((role,prompt,library_request),('memory',expected,expected))
                 target=rows[int(duty=='long_term') if mode!='fallback' else 1]
                 selected=2 if mode=='bounded-retry' else 3 if mode=='too-many-selection' else 1
+                if mode=='long-term-http-failure' and duty=='long_term':
+                    target['attempted']+=1
+                    target['failed']+=1
+                    target['last_error']='empty_answer'
+                    raw=json.dumps({'code':'empty_answer','detail':'do not expose this detail'}).encode()
+                    raise HTTPError('http://127.0.0.1',500,'test',{},BytesIO(raw))
                 target['attempted']+=selected
                 target['completed']+=selected
                 if mode=='no-tool':
@@ -52,6 +61,29 @@ class ProofSequenceTests(unittest.TestCase):
     def test_one_selection_retry_is_witnessed_before_the_tool(self):
         rows=self.harness('bounded-retry')
         self.assertEqual([(r['selection_generations'],r['completed_generations']) for r in rows],[(2,3),(2,3)])
+
+    def test_collects_classified_failure_and_exact_lane_counters_without_passing(self):
+        out=StringIO()
+        with redirect_stdout(out),self.assertRaises(HTTPError):
+            self.harness('long-term-http-failure')
+        line=out.getvalue().split('BROKER_DISPATCH_FAILURE ',1)[1]
+        data=json.loads(line)
+        self.assertEqual((data['duty'],data['http_status'],data['code']),('long_term',500,'empty_answer'))
+        self.assertEqual(data['memory_instances']['active']['completed'],2)
+        self.assertEqual(data['memory_instances']['long_term']['failed'],1)
+        self.assertEqual(data['memory_instances']['long_term']['last_error'],'empty_answer')
+        self.assertNotIn('do not expose',line)
+
+    def test_missing_health_does_not_prevent_classified_error_reporting(self):
+        from ci_live_broker_memory import report_dispatch_failure
+        error=HTTPError('http://127.0.0.1',500,'test',{},BytesIO(b'not-json'))
+        out=StringIO()
+        def offline():
+            raise ConnectionError('do not expose this detail')
+        with redirect_stdout(out):
+            report_dispatch_failure(error, 'long_term', offline, 700)
+        data=json.loads(out.getvalue().split(' ',1)[1])
+        self.assertEqual(data,{'duty':'long_term','http_status':500,'code':'transport_error'})
 
     def test_rejects_fallback_missing_tool_wrong_scope_and_model(self):
         for mode in ('fallback','no-tool','other-scope','other-model','too-many-selection','extra-final'):

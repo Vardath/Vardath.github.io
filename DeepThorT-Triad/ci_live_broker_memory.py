@@ -15,7 +15,7 @@ from pathlib import Path
 import sys
 import time
 import traceback
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -26,6 +26,7 @@ from ci_broker_memory_evidence import instances, snapshots
 from ci_memory_evidence_cases import check, statement
 from ci_native_role_library import verify_receipt
 from deepthort_local.client import LocalModelClient
+from deepthort_local.triad_errors import CODES, http_failure
 from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
@@ -52,6 +53,36 @@ def wait_for_broker(health, *, pid, alive, seconds=600,
                 return
         pause(1)
     raise TimeoutError('The disposable broker did not admit two resident memory workers before the deadline')
+
+
+def report_dispatch_failure(error, duty, health, pid):
+    """Retain only classification and bounded health counters in hosted CI."""
+    failure = http_failure(error)
+    report = {'duty': duty, 'http_status': error.code, 'code': failure.code}
+    try:
+        value = health()
+        if value.get('pid') == pid and value.get('backend') == 'native-openvino-ir-cpu':
+            model = value.get('memory_model') or {}
+            rows = model.get('instances')
+            if model.get('revision') == MEMORY_PROFILE[2] and isinstance(rows, list) and len(rows) == 2:
+                lanes = {}
+                for row in rows:
+                    lane = row.get('duty')
+                    if lane not in ('active', 'long_term') or lane in lanes:
+                        break
+                    selected = {key: row[key] for key in ('pid', 'attempted', 'completed', 'failed', 'restart_attempts')
+                                if type(row.get(key)) is int and row[key] >= 0}
+                    selected['resident'] = row.get('resident') is True
+                    last = row.get('last_error')
+                    if isinstance(last, str) and last in CODES:
+                        selected['last_error'] = last
+                    lanes[lane] = selected
+                if len(lanes) == 2:
+                    report['memory_instances'] = lanes
+    except Exception:
+        # A dead broker must not mask the original classified failure.
+        pass
+    print('BROKER_DISPATCH_FAILURE ' + json.dumps(report, sort_keys=True), flush=True)
 
 
 def exercise(client, health, invoke, *, pid):
@@ -83,7 +114,11 @@ def exercise(client, health, invoke, *, pid):
             return result
         print('START scoped broker recall: '+duty,flush=True)
         with patch('deepthort_local.intelligence_runtime.invoke',side_effect=observe):
-            answer=client.chat_as('memory',session,question,360,library_request=question)
+            try:
+                answer=client.chat_as('memory',session,question,360,library_request=question)
+            except HTTPError as error:
+                report_dispatch_failure(error, duty, health, pid)
+                raise
         after=current()
         if len(calls)!=1:
             raise ValueError('Scoped recall did not dispatch one original tool')
