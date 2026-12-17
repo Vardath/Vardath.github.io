@@ -25,6 +25,26 @@ from ci_native_gemma_midi import hosted_paths
 PROMPT='Translate the attached books into French'
 
 
+def ensure_fixture_chat(app,frame):
+    # A fresh simplified workspace deliberately opens with no chat. Use
+    # the real New chat control before seeding the unselected fixture.
+    if app.current_chat is None:
+        pending=[frame]
+        matches=[]
+        while pending:
+            widget=pending.pop()
+            if widget.winfo_class() in ('Button','TButton') and widget.cget('text')=='New chat':
+                matches.append(widget)
+            pending.extend(widget.winfo_children())
+        if len(matches)!=1:
+            raise RuntimeError('Cannot find the installed New chat control')
+        matches[0].invoke()
+        app.update()
+    if not isinstance(app.current_chat,str) or not app.current_chat:
+        raise RuntimeError('The installed New chat control did not create a chat')
+    return app.current_chat
+
+
 def composer_probe(work, transport):
     import desktop_app
     from deepthort_local.book_library import BookLibrary
@@ -62,7 +82,8 @@ def composer_probe(work, transport):
             raise RuntimeError('Installed chat is not visible')
         app.node=SimpleNamespace(poll=lambda:None,terminate=lambda:None)
         app.node_ready=True
-        BookLibrary(state/'book-library.sqlite3').ingest(app.current_chat,unrelated)
+        chat=ensure_fixture_chat(app,view.frame)
+        BookLibrary(state/'book-library.sqlite3').ingest(chat,unrelated)
         separate=app.conversations.submit('separate-translation-fixture','(general)','chat','What is a glossary?')
         app._add_attachments()  # Real validated attach handler, fixture dialog only.
         if app.attachments != paths:
