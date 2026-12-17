@@ -55,7 +55,7 @@ def run_child(temp,exe,proof):
     verify_root_cap(include_cpu=True)
     with disposable_browser_directory(prefix='cobble-webview-output-',dir=temp) as owned:
         output=Path(owned)/'stdout'
-        with child_server([str(exe)],exe.parent,output) as (pid,alive):
+        with child_server([str(exe)],Path(owned),output) as (pid,alive):
             if not alive.member(pid):
                 raise RuntimeError('WebView host is outside the supervised job')
             deadline=time.monotonic()+65
@@ -68,6 +68,8 @@ def run_child(temp,exe,proof):
             if len(log)>MAX_LOG or alive.code()!=0:
                 raise RuntimeError('Supervised WebView did not finish its owned fixture')
             data=verified(json.loads(log.decode('utf-8-sig')),os.environ['GITHUB_SHA'])
+    if Path(owned).exists():
+        raise RuntimeError('Hosted WebView profile cleanup did not complete')
     data.update(supervised=True,separate_profile_cleaned=True)
     with proof.open('x',encoding='utf-8') as stream:
         json.dump(data,stream)

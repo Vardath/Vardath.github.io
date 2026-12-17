@@ -71,9 +71,9 @@ def render(root, state, cancelled=lambda: False):
                 marker = next((value.decode('ascii') for value in markers if value in raw), None)
                 raise RuntimeError(f'Built-in browser host exited with code {code}' +
                                    (f': {marker}' if marker else ''))
-            if any(stage.glob('cobble-webview-*')):
-                raise RuntimeError('The built-in browser did not cleanly finish the fixture')
             observed = verify_result(json.loads(raw.decode('utf-8-sig')))
+    if stage.exists():
+        raise RuntimeError('Built-in browser profile cleanup did not complete')
     if cancelled():
         raise RuntimeError('Built-in browser diagnostic cancelled')
     return observed

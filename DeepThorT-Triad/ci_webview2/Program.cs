@@ -34,21 +34,13 @@ static class Program
     {
         if (!OperatingSystem.IsWindows()) return 2;
         bool owned = args.Length == 1 && args[0] == "--owned-offline";
-        string? temp;
-        if (owned)
-        {
-            temp = Path.GetFullPath(Directory.GetCurrentDirectory());
-            if (!Path.GetFileName(temp).StartsWith("cobble-offline-webview-", StringComparison.Ordinal) ||
-                (File.GetAttributes(temp) & FileAttributes.ReparsePoint) != 0)
-                return 2;
-        }
-        else
-        {
-            if (args.Length != 0 || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return 2;
-            temp = Environment.GetEnvironmentVariable("RUNNER_TEMP");
-            if (temp is null || !Path.IsPathFullyQualified(temp)) return 2;
-            temp = Path.GetFullPath(temp);
-        }
+        if (!owned && (args.Length != 0 ||
+            Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")) return 2;
+        var temp = Path.GetFullPath(Directory.GetCurrentDirectory());
+        var prefix = owned ? "cobble-offline-webview-" : "cobble-webview-output-";
+        if (!Path.GetFileName(temp).StartsWith(prefix, StringComparison.Ordinal) ||
+            (File.GetAttributes(temp) & FileAttributes.ReparsePoint) != 0)
+            return 2;
         var profile = Path.Combine(temp, "cobble-webview-" + Guid.NewGuid().ToString("N"));
         ApplicationConfiguration.Initialize();
         int exit = 1;
@@ -126,15 +118,8 @@ static class Program
             };
             Application.Run(form);
         }
-        // The process owned only a freshly generated profile. Windows may
-        // retain a WebView subprocess handle briefly after disposal.
-        for (int i = 0; i < 30 && Directory.Exists(profile); i++)
-        {
-            try { Directory.Delete(profile, true); }
-            catch (IOException) { Thread.Sleep(150); }
-            catch (UnauthorizedAccessException) { Thread.Sleep(150); }
-        }
-        if (Directory.Exists(profile)) return 3;
+        // The parent owns the scratch directory and waits for every process
+        // in its browser job to close before deleting the profile.
         return exit;
     }
 }

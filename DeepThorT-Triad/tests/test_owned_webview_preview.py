@@ -75,13 +75,15 @@ class OfflineWebViewLifecycleTests(unittest.TestCase):
             try:
                 yield 101, Child()
             finally:
+                if leak:
+                    self.assertTrue((Path(cwd) / 'cobble-webview-incomplete').is_dir())
                 events.append('closed')
 
         with patch.object(preview.sys, 'platform', 'win32'), patch.object(
                 self.job, 'verify_root_cap') as cap, patch.object(
                     self.job, 'child_server', child_server):
-            if cancel or leak:
-                with self.assertRaisesRegex(RuntimeError, 'cancelled' if cancel else 'cleanly finish'):
+            if cancel:
+                with self.assertRaisesRegex(RuntimeError, 'cancelled'):
                     preview.render(self.root, self.state, lambda: cancel and bool(events))
             else:
                 self.assertEqual(preview.render(self.root, self.state), RECEIPT['observed_text'])
@@ -92,8 +94,23 @@ class OfflineWebViewLifecycleTests(unittest.TestCase):
     def test_cancellation_unwinds_child_and_temporary_state(self):
         self._exercise(cancel=True)
 
-    def test_does_not_accept_a_result_with_a_leftover_profile(self):
+    def test_parent_removes_profile_only_after_child_context_closes(self):
         self._exercise(leak=True)
 
     def test_use_verified_output_and_clean_up_the_output_directory(self):
         self._exercise()
+
+    def test_does_not_report_success_if_temporary_profile_cleanup_fails(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from deepthort_local import browser_devtools
+
+        @contextmanager
+        def retain_profile(*, prefix, dir):
+            scratch = dir / (prefix + 'fixture')
+            scratch.mkdir()
+            yield str(scratch)
+
+        with patch.object(browser_devtools, 'disposable_browser_directory', retain_profile):
+            with self.assertRaisesRegex(RuntimeError, 'cleanup did not complete'):
+                self._exercise(leak=True)
