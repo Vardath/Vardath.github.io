@@ -25,7 +25,7 @@ concurrency:
 jobs:
   clean-setup-and-boot:
     runs-on: windows-2022
-    timeout-minutes: 345
+    timeout-minutes: 350
     defaults:
       run:
         shell: pwsh
@@ -61,7 +61,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong original source commit' }
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
-          python ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz')
+          $published = Join-Path $env:RUNNER_TEMP 'cobble-webview-published'
+          dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --runtime win-x64 --self-contained false --output $published --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser host did not publish' }
+          python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz') --webview-publish $published
           if ($LASTEXITCODE -ne 0) { throw 'Fresh installer construction failed' }
           $setup = Join-Path $out 'Cobble-Setup.exe'
           $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
@@ -114,6 +117,38 @@ jobs:
             actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Verify the built-in browser through the same fresh installed app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = $env:COBBLE_NATIVE_INSTALL
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          $expected = @($build.webview_sha256.PSObject.Properties)
+          if ($expected.Count -ne 7) { throw 'Setup did not record exactly seven WebView members' }
+          foreach ($entry in $expected) {
+            if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+                $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Installed browser file hash mismatch' }
+          }
+          $installedPython = Join-Path $target 'runtime\desktop-python\python.exe'
+          $chatFixture = Join-Path $target 'ci_cobble_owned_edge.py'
+          $chatProof = Join-Path $env:RUNNER_TEMP 'Cobble-chat-WebView-proof.json'
+          & $installedPython -E $chatFixture $chatProof --embedded-chat
+          $chatExit = $LASTEXITCODE
+          $chatTrace = Join-Path $env:RUNNER_TEMP 'Cobble-chat-WebView-proof.trace'
+          if (Test-Path -LiteralPath $chatTrace) { Get-Content -LiteralPath $chatTrace -Tail 32 }
+          if ($chatExit -ne 0) { throw 'Installed Cobble chat did not render the offline page in its built-in browser' }
+          $chat = Get-Content -LiteralPath $chatProof -Raw | ConvertFrom-Json
+          if ($chat.source_commit -ne $build.source_commit -or $chat.from_cobble_chat -ne $true -or
+              $chat.embedded_webview2 -ne $true -or $chat.owned_offline_fixture -ne $true -or
+              $chat.disposable_profile_cleaned -ne $true -or $chat.external_accounts_used -ne $false -or
+              $chat.full_browser_feature_verified -ne $false -or
+              $chat.observed_text -ne 'Preview length: 42 seconds') { throw 'Unexpected built-in browser chat evidence' }
+          [ordered]@{
+            source_commit=$build.source_commit; source_tree=$build.source_tree; setup_sha256=$build.setup_sha256
+            embedded_webview2=$true; from_cobble_chat=$true; owned_offline_fixture=$true
+            disposable_profile_cleaned=$true; external_accounts_used=$false; installed_webview_members_verified=$true
+            observed_text=$chat.observed_text; whole_release_verified=$false
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Native-WebView-chat-proof.json')
       - name: Verify native model tool choice against the installed original library suite
         run: |
           $ErrorActionPreference = 'Stop'
@@ -272,6 +307,34 @@ jobs:
               $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'Installed broker memory proof does not match this installation or scope'
           }
+      - name: Verify installed Windows composer reaches capped Gemma and displays exact MIDI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $installed = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $installed 'ci_native_gemma_midi.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $testReceipt = Join-Path $out 'Native-Gemma-MIDI-proof.json'
+          & $python -E $fixture $build $testReceipt
+          $composerExit = $LASTEXITCODE
+          $progressFile = Join-Path $out 'Native-Gemma-progress.log'
+          if (Test-Path -LiteralPath $progressFile) { Get-Content -LiteralPath $progressFile -Tail 25 }
+          if ($composerExit -ne 0) { throw "The installed composer did not prove MIDI delivery (exit $composerExit)" }
+          $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+          $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+              $observed.setup_sha256 -ne $original.setup_sha256 -or $observed.worker_pid -le 0 -or
+              $observed.model_revision -ne '81a7dc381261ebcea9aac4849aac35496475b389' -or
+              -not $observed.native_midi_verified -or $observed.full_team_concurrency_verified -ne $false -or
+              -not $observed.through_conversation_store_verified -or -not $observed.exact_brief_preserved -or
+              -not $observed.separate_chat_left_pending -or
+              -not $observed.through_desktop_chat_verified -or $observed.secondary_live_role_verified -ne $false -or
+              $observed.scope -ne 'installed-gemma-native-composer-midi' -or $observed.whole_release_verified -ne $false) {
+            throw 'The native Gemma receipt does not match this exact installer and limited test scope'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-original-setup-boot-evidence
@@ -285,4 +348,6 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-memory-active-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-memory-long-term-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-WebView-chat-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-MIDI-proof.json
           if-no-files-found: error
