@@ -1,0 +1,125 @@
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from deepthort_local.phonetic_replay import _stage, replay
+
+
+class Replay(TestCase):
+    def test_refuses_changed_script_before_any_execution(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'tools').mkdir()
+            (root/'tools'/'test_original_language_origin_hypothesis.py').write_text(
+                'raise RuntimeError("do not execute")',encoding='utf-8')
+            with patch('deepthort_local.phonetic_replay.subprocess.Popen') as runner:
+                with self.assertRaisesRegex(ValueError,'reviewed website version'):
+                    replay(root)
+                runner.assert_not_called()
+
+    def test_cancellation_is_checked_before_staging(self):
+        with patch('deepthort_local.phonetic_replay._stage') as stage:
+            with self.assertRaises(InterruptedError):
+                replay('unused',cancelled=lambda:True)
+            stage.assert_not_called()
+
+    def test_reviewed_bytes_are_copied_exactly_not_executed_at_source(self):
+        with TemporaryDirectory() as source, TemporaryDirectory() as scratch:
+            path=Path(source)/'tools'/'example.py'
+            path.parent.mkdir()
+            raw=b'# Synthetic reviewed script\n'
+            path.write_bytes(raw)
+            with patch.dict('deepthort_local.phonetic_replay.INPUTS',
+                            {'tools/example.py':(100,sha256(raw).hexdigest())},clear=True):
+                self.assertEqual(_stage(Path(source),Path(scratch)),{'tools/example.py':sha256(raw).hexdigest()})
+            self.assertEqual((Path(scratch)/'tools/example.py').read_bytes(),raw)
+            self.assertEqual(path.read_bytes(),raw)
+
+
+class ChatReplay(TestCase):
+    def test_intent_does_not_treat_questions_paths_or_negation_as_work(self):
+        from deepthort_local.phonetic_replay import intent
+        self.assertEqual(intent('Can you please run the Vardath website phonetics benchmark?'),'run')
+        self.assertEqual(intent('Cancel the Vardath website phonetics test.'),'cancel')
+        for text in ('How do I run the Vardath website phonetics benchmark?',
+                     'Do not run the Vardath website phonetics test',
+                     'Run the Vardath website phonetics test from D:/scripts',
+                     'Run the Vardath website phonetics test and publish results'):
+            self.assertIsNone(intent(text),text)
+
+    def test_send_routes_fixed_fixture_away_from_model_and_persists_result(self):
+        from functools import partial
+        from queue import Queue
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import desktop_app
+        from deepthort_local.conversation_workflow import ConversationStore
+        from deepthort_local.phonetic_replay import BASELINE
+        UI=desktop_app.DeepThorTDesktop
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            saved=ConversationStore(root/'turns.sqlite3')
+            prompt='Run the Vardath website phonetics test'
+            app=SimpleNamespace(current_chat='request',_project_key=lambda:str(root),
+                  conversations=saved,input=Mock(),_quitting=False,_reload_chat=Mock(),events=Queue(),
+                  imported_spec_source=None,attachments=[],status=Mock())
+            app._direct_chat_notice=partial(UI._direct_chat_notice,app)
+            app._clear_imported_specification=Mock()
+            app.after=Mock();app._handle_events=Mock()
+            def replay(directory, *, stage,cancelled):
+                self.assertEqual(directory,str(root))
+                self.assertFalse(cancelled())
+                stage('Verified fixture stage')
+                return dict(shards=20,entries=12000,profiles=348,held_out_families=143,result_sha256=BASELINE)
+            with (patch.object(UI,'_restart_chat_control',return_value=False),
+                  patch('deepthort_local.phonetic_replay.replay',side_effect=replay) as run):
+                UI._queue_input(app,'chat',prompt_override=prompt)
+                app._background_phonetic_task[1].join(3)
+                self.assertFalse(app._background_phonetic_task[1].is_alive())
+                run.assert_called_once()
+            UI._handle_events(app)
+            row=saved.get(app._background_phonetic_task[0])
+            self.assertEqual((row['prompt'],row['state']),(prompt,'responded'))
+            self.assertIn(BASELINE,row['response'])
+            self.assertIn('not language ancestry',row['response'])
+
+    def test_cancel_uses_original_chat_and_discards_late_success(self):
+        from functools import partial
+        from queue import Queue
+        from threading import Event
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import desktop_app
+        from deepthort_local.conversation_workflow import ConversationStore
+        UI=desktop_app.DeepThorTDesktop
+        with TemporaryDirectory() as tmp:
+            saved=ConversationStore(Path(tmp)/'cancel.sqlite3')
+            app=SimpleNamespace(current_chat='original',_project_key=lambda:tmp,conversations=saved,
+                input=Mock(),_quitting=False,_reload_chat=Mock(),events=Queue(),after=Mock(),
+                _handle_events=Mock(),_clear_imported_specification=Mock(),
+                imported_spec_source=None,attachments=[],status=Mock())
+            app._direct_chat_notice=partial(UI._direct_chat_notice,app)
+            entered,finish,saw_cancel=Event(),Event(),Event()
+            def replay(directory,*,stage,cancelled):
+                entered.set()
+                if not finish.wait(5):raise RuntimeError('test wait expired')
+                if cancelled():saw_cancel.set()
+                return dict(shards=20,entries=12000,profiles=348,held_out_families=143,result_sha256='never')
+            with (patch.object(UI,'_restart_chat_control',return_value=False),
+                  patch('deepthort_local.phonetic_replay.replay',side_effect=replay)):
+                UI._queue_input(app,'chat',prompt_override='Run Vardath website phonetics test')
+                ident,work=app._background_phonetic_task
+                self.assertTrue(entered.wait(2))
+                app.current_chat='other'
+                UI._queue_input(app,'chat',prompt_override='Cancel Vardath website phonetics test')
+                self.assertEqual(saved.get(ident)['state'],'running')
+                app.current_chat='original'
+                UI._queue_input(app,'chat',prompt_override='Cancel Vardath website phonetics test')
+                finish.set()
+                work.join(2)
+                self.assertTrue(saw_cancel.is_set())
+            UI._handle_events(app)
+            self.assertEqual(saved.get(ident)['state'],'cancelled')
+            self.assertFalse(saved.get(ident).get('response'))

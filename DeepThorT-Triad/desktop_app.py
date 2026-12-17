@@ -3998,6 +3998,15 @@ class DeepThorTDesktop(tk.Tk):
         if hasattr(self,'_visible_chats') and self.current_chat is None:
             if not prompt and not self.imported_spec_source:return
             self._new_chat()
+        if mode=='chat' and not self.imported_spec_source:
+            from deepthort_local.phonetic_replay import intent as phonetic_intent
+            phonetic_action=phonetic_intent(prompt)
+            if phonetic_action and not self.attachments:
+                DeepThorTDesktop._background_phonetic_replay(self,prompt,phonetic_action)
+                return
+            if phonetic_action:
+                self.status.set('Website phonetics uses the selected project folder, not attachments.')
+                return
         if mode=='chat' and not self.imported_spec_source and not self.attachments:
             from deepthort_local.owned_browser_preview import intent as browser_preview_intent
             browser_action=browser_preview_intent(prompt)
@@ -5238,6 +5247,13 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 if cancelled():return
                 original=request['prompt']
+                from deepthort_local.phonetic_replay import intent as phonetic_intent
+                if request['mode']=='chat' and phonetic_intent(original):
+                    # This fixed local route never enters model inference, including
+                    # a prior background request returned by restart recovery.
+                    self.events.put(('conversation_reply',ident,
+                      'The earlier website phonetics run did not finish. Ask to run the Vardath website phonetics test again; no result was verified.'))
+                    return
                 from deepthort_local.interactive_chat import discussion_only,advisory_packet,chat_history
                 if request['mode']=='chat' and not json.loads(request.get('attachments') or '[]') and (request.get('discussion_chat') or discussion_only(original) or
                          self.conversations.discussion_chat(ident)):
@@ -11663,6 +11679,50 @@ class DeepThorTDesktop(tk.Tk):
         if not self._self_install_idle():
             raise ValueError('Queue paused. Allow active work to finish, then open the review again.')
 
+    def _background_phonetic_replay(self,prompt,action):
+        from deepthort_local.phonetic_replay import replay
+        task=getattr(self,'_background_phonetic_task',None)
+        project=self._project_key()
+        if action=='cancel':
+            row=task and self.conversations.get(task[0])
+            if (row and (row['project'],row['chat_id'])==(project,self.current_chat)
+                    and self.conversations.change(task[0],'cancelled','Website phonetics cancelled',allowed=('running',))):
+                self._direct_chat_notice(prompt,'Stopping this chat’s website phonetics test.')
+            else:
+                self._direct_chat_notice(prompt,'There is no running website phonetics test in this chat.')
+            return
+        if project=='(general)':
+            self._direct_chat_notice(prompt,'Open the local Vardath website checkout as the current project, then ask again. No files were searched.')
+            return
+        if task and task[1].is_alive():
+            self._direct_chat_notice(prompt,'A website phonetics test is already running. No second test was started.')
+            return
+        ident=self.conversations.submit(self.current_chat,project,'chat',prompt)
+        if not self.conversations.change(ident,'running','Checking the pinned website benchmark inputs',allowed=('pending',)):
+            return
+        self.input.delete('1.0','end')
+        self._reload_chat()
+        def stopped():
+            row=self.conversations.get(ident)
+            return self._quitting or not row or row['state']!='running'
+        def work():
+            try:
+                proof=replay(project,cancelled=stopped,
+                             stage=lambda message:self.events.put(('phonetic_replay',ident,'stage',message)))
+                if stopped():return
+                answer=(f"Vardath website phonetics test passed: {proof['shards']} shards, "
+                        f"{proof['entries']:,} entries, {proof['profiles']} profiles and "
+                        f"{proof['held_out_families']} held-out families. The result matches the published bytes.\n"
+                        f"SHA-256: {proof['result_sha256']}\n"
+                        "This tests structural similarity, not language ancestry. No website files were changed.")
+                self.events.put(('phonetic_replay',ident,'responded',answer))
+            except (OSError,ValueError,RuntimeError) as error:
+                if not stopped():
+                    self.events.put(('phonetic_replay',ident,'failed','Website phonetics did not verify: '+str(error)))
+        worker=threading.Thread(target=work,name='CobbleWebsitePhonetics',daemon=True)
+        self._background_phonetic_task=(ident,worker)
+        worker.start()
+
     def _background_browser_diagnostic(self,prompt,action):
         task=getattr(self,'_background_browser_task',None)
         if action=='cancel':
@@ -12373,6 +12433,11 @@ class DeepThorTDesktop(tk.Tk):
                 if event[1].startswith('[AI] '):
                     self.recent_ai_logs.append(event[1][5:])
                     self.recent_ai_logs=self.recent_ai_logs[-24:]
+            elif kind=='phonetic_replay':
+                ident,phase,data=event[1:]
+                if self.conversations.change(ident,'running' if phase=='stage' else phase,data if phase!='responded' else
+                        'Website phonetics verified',response=data if phase=='responded' else None,allowed=('running',)):
+                    self._reload_chat()
             elif kind=='owned_browser_reply':
                 ident,answer,ok=event[1:]
                 if self.conversations.change(ident,'responded' if ok else 'failed',

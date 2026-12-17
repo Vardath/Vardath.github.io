@@ -12,6 +12,8 @@ on:
       - 'DeepThorT-Triad/ci_live_broker_memory.py'
       - 'DeepThorT-Triad/ci_book_translation_evidence.py'
       - 'DeepThorT-Triad/ci_native_book_translation.py'
+      - 'DeepThorT-Triad/ci_native_phonetic_chat.py'
+      - 'DeepThorT-Triad/deepthort_local/phonetic_replay.py'
       - 'DeepThorT-Triad/deepthort_local/book_library.py'
       - 'DeepThorT-Triad/deepthort_local/book_translation.py'
       - 'DeepThorT-Triad/ci_broker_memory_evidence.py'
@@ -36,6 +38,11 @@ jobs:
         working-directory: DeepThorT-Triad
     steps:
       - uses: actions/checkout@v4
+        env:
+          # The phonetics acceptance compares reviewed source byte hashes.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -369,6 +376,32 @@ jobs:
               $observed.unseen_language_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'Translation evidence did not match this exact installer and limited test scope'
           }
+      - name: Verify the website phonetics benchmark from installed Windows chat
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $installed = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $installed 'ci_native_phonetic_chat.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $testReceipt = Join-Path $out 'Native-website-phonetics-proof.json'
+          & $python -E $fixture $build $testReceipt
+          if ($LASTEXITCODE -ne 0) { throw 'The installed chat did not reproduce the exact website phonetics benchmark' }
+          $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+          $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+              $observed.source_tree -ne $original.source_tree -or $observed.setup_sha256 -ne $original.setup_sha256 -or
+              $observed.scope -ne 'installed-website-phonetics-chat' -or $observed.shards -ne 20 -or
+              $observed.entries -ne 12000 -or $observed.profiles -ne 348 -or $observed.held_out_families -ne 143 -or
+              $observed.result_sha256 -ne 'dc1d498cffac302fb8aea33616716d9dbb0d25a97b26af09cbfc84d5884e9c92' -or
+              -not $observed.installed_send_verified -or -not $observed.persisted_reply_verified -or
+              -not $observed.separate_chat_left_pending -or -not $observed.website_fixture_unchanged -or
+              $observed.live_model_tool_selection_verified -ne $false -or
+              $observed.historical_ancestry_proven -ne $false -or $observed.whole_release_verified -ne $false) {
+            throw 'Website phonetics evidence did not match the exact setup and limited benchmark scope'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-original-setup-boot-evidence
@@ -385,4 +418,5 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-WebView-chat-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-MIDI-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-book-translation-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-website-phonetics-proof.json
           if-no-files-found: error
