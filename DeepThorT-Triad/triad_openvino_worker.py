@@ -12,7 +12,7 @@ from importlib.metadata import version
 from deepthort_local.triad_profiles import ROOT,ALL_PROFILES as PROFILES,RUNTIME_VERSION,model_path,installed_files
 from deepthort_local.inference_metrics import measured,runtime_counts
 from deepthort_local.triad_job import verify_root_cap
-from deepthort_local.triad_errors import native_error,synthetic
+from deepthort_local.triad_errors import native_error,native_generation_hint,synthetic
 
 def probe():
     from deepthort_local.native_offline import disable_openvino_telemetry
@@ -139,7 +139,13 @@ class Engine:
         # Tokenized preflight is for length only; generate uses native history.
         with measured(ROOT/'state',self.role,'native',budget_tokens=tokens,input_tokens=count,omitted_exchanges=removed) as metrics:
             self.failure_stage='native_generation'
-            out=self.pipe.generate(history,config)
+            try:
+                out=self.pipe.generate(history,config)
+            except Exception as failure:
+                if self.role=='memory':
+                    print('Native generation observation: memory',native_generation_hint(failure),
+                          count,tokens,self.cache_profile.blocks,flush=True)
+                raise
             self.failure_stage='generation_receipt'
             observed=runtime_counts(out)
             metrics.update(observed)

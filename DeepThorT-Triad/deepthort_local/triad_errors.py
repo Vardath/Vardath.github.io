@@ -26,6 +26,32 @@ def native_error(error):
     if re.search(r'exceeds \d+-token triad profile',text) or text=='active input fills native context; use indexed planning':return 'context_limit'
     return 'native_error'
 
+NATIVE_GENERATION_HINTS=frozenset((
+    'allocator', 'kv_cache_capacity', 'infer_request_busy', 'cancelled',
+    'tensor_shape', 'kernel_or_plugin', 'unclassified',
+))
+
+
+def native_generation_hint(error):
+    """Return a fixed hint, never native text or a retry decision."""
+    text=str(error).casefold()[:4096]
+    patterns=(
+        ('allocator', ('bad_alloc','out of memory','not enough memory','allocation failed',
+                       'failed to allocate','commitment limit','paging file is too small')),
+        ('kv_cache_capacity', ('not enough free blocks','no free blocks','out of kv cache',
+                               'kv cache is full','not enough kv cache')),
+        ('infer_request_busy', ('infer request is busy','inferrequest is busy','request is busy')),
+        ('cancelled', ('inference was cancelled','inference was canceled','infer_cancelled')),
+        ('tensor_shape', ('incompatible shape','incompatible tensor','shape mismatch','invalid tensor shape')),
+        ('kernel_or_plugin', ('could not execute a primitive','could not create a primitive',
+                              'unsupported primitive','plugin exception')),
+    )
+    for hint, terms in patterns:
+        if any(term in text for term in terms):
+            return hint
+    return 'unclassified'
+
+
 class WorkerFailure(RuntimeError):
     def __init__(self,code,detail=''):
         self.code=code if code in CODES else 'transport_error'

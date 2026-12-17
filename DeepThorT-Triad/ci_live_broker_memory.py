@@ -77,13 +77,26 @@ def memory_failure_stage(log_dir, duty, code):
             lines = stream.read(8192).decode('utf-8', errors='replace').splitlines()
     except OSError:
         return None
-    for line in reversed(lines):
+    for index in range(len(lines)-1, -1, -1):
+        line = lines[index]
         if not line.startswith('Native inference failure: memory '):
             continue
         match = re.fullmatch(r'Native inference failure: memory ([a-z_]+) ([a-z_]+) (' +
                              _EXCEPTION_CLASS + ')', line)
         if match and match[1] == code and match[2] in _FAILURE_STAGES:
-            return {'stage': match[2], 'exception_class': match[3]}
+            result = {'stage': match[2], 'exception_class': match[3]}
+            if match[2] == 'native_generation':
+                from deepthort_local.triad_errors import NATIVE_GENERATION_HINTS
+                # The observation is written by the same native memory process
+                # immediately before its exception classification.
+                if index > 0:
+                    observed = re.fullmatch(r'Native generation observation: memory ([a-z_]+) '
+                                            r'([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,6})',
+                                            lines[index-1])
+                    if observed and observed[1] in NATIVE_GENERATION_HINTS:
+                        result['generation'] = {'hint':observed[1],'input_tokens':int(observed[2]),
+                            'output_budget':int(observed[3]),'kv_blocks':int(observed[4])}
+            return result
         return None
     return None
 

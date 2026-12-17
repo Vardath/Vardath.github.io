@@ -124,6 +124,28 @@ class ProofSequenceTests(unittest.TestCase):
                 stream.write('Native inference failure: memory native_error bad_stage arbitrary text\n')
             self.assertIsNone(memory_failure_stage(logs,'long_term','native_error'))
 
+    def test_generation_hint_and_counts_allowlist_and_same_failure(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import memory_failure_stage
+        from deepthort_local.triad_errors import native_generation_hint
+        self.assertEqual(native_generation_hint(RuntimeError("private: no free blocks")),
+                         "kv_cache_capacity")
+        self.assertEqual(native_generation_hint(RuntimeError("private unexpected text")),
+                         "unclassified")
+        with TemporaryDirectory() as tmp:
+            logs=Path(tmp).resolve()
+            log=logs/'triad-memory-2-native.log'
+            failure='Native inference failure: memory native_error native_generation RuntimeError\n'
+            evidence='Native generation observation: memory kv_cache_capacity 100 80 256\n'
+            log.write_text(evidence+failure)
+            self.assertEqual(memory_failure_stage(logs,'long_term','native_error')['generation'],
+                             dict(hint='kv_cache_capacity',input_tokens=100,output_budget=80,kv_blocks=256))
+            for line in (evidence+'unrelated\n',evidence.replace('kv_cache_capacity','private'),
+                         evidence.replace('100','12345678')):
+                log.write_text(line+failure)
+                self.assertNotIn('generation',memory_failure_stage(logs,'long_term','native_error'))
+
     def test_rejects_fallback_missing_tool_wrong_scope_and_model(self):
         for mode in ('fallback','no-tool','other-scope','other-model','too-many-selection','extra-final'):
             with self.subTest(mode=mode),self.assertRaises((ValueError,TypeError)):
