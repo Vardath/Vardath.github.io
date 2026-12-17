@@ -100,6 +100,30 @@ class ProofSequenceTests(unittest.TestCase):
         data=json.loads(out.getvalue().split(' ',1)[1])
         self.assertEqual(data,{'duty':'long_term','http_status':500,'code':'transport_error'})
 
+    def test_native_failure_reports_only_exact_lane_stage_and_exception(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import memory_failure_stage, report_dispatch_failure
+        with TemporaryDirectory() as tmp:
+            logs=Path(tmp).resolve()
+            (logs/'triad-memory-1-native.log').write_text(
+                'Native inference failure: memory native_error final_answer ValueError\n')
+            long=logs/'triad-memory-2-native.log'
+            long.write_text('Unrelated private text\nNative inference failure: memory native_error native_generation RuntimeError\n')
+            body=b'{"code":"native_error","detail":"RuntimeError"}'
+            error=HTTPError('http://127.0.0.1',500,'test',{},BytesIO(body))
+            out=StringIO()
+            with redirect_stdout(out):
+                report_dispatch_failure(error,'long_term',lambda:{},700,log_dir=logs)
+            report=json.loads(out.getvalue().split(' ',1)[1])
+            self.assertEqual(report['exception_class'],'RuntimeError')
+            self.assertEqual(report['worker_failure'],{'stage':'native_generation','exception_class':'RuntimeError'})
+            self.assertNotIn('private text',out.getvalue())
+            self.assertIsNone(memory_failure_stage(logs,'long_term','empty_answer'))
+            with long.open('a') as stream:
+                stream.write('Native inference failure: memory native_error bad_stage arbitrary text\n')
+            self.assertIsNone(memory_failure_stage(logs,'long_term','native_error'))
+
     def test_rejects_fallback_missing_tool_wrong_scope_and_model(self):
         for mode in ('fallback','no-tool','other-scope','other-model','too-many-selection','extra-final'):
             with self.subTest(mode=mode),self.assertRaises((ValueError,TypeError)):

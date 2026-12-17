@@ -9,6 +9,7 @@ import argparse
 from contextlib import redirect_stderr,redirect_stdout
 import json
 import os
+import re
 import secrets
 import subprocess
 from pathlib import Path
@@ -55,10 +56,48 @@ def wait_for_broker(health, *, pid, alive, seconds=600,
     raise TimeoutError('The disposable broker did not admit two resident memory workers before the deadline')
 
 
-def report_dispatch_failure(error, duty, health, pid):
+_FAILURE_STAGES = frozenset(('request_validation', 'chat_template', 'tokenization',
+                             'context_preflight', 'generation_configuration', 'native_generation',
+                             'generation_receipt', 'response_extraction', 'final_answer'))
+_EXCEPTION_CLASS = r'(?:RuntimeError|ValueError|TypeError|KeyError|IndexError|MemoryError|OSError|'
+_EXCEPTION_CLASS += r'AssertionError|OverflowError|AttributeError|ConnectionError|TimeoutError)'
+
+
+def memory_failure_stage(log_dir, duty, code):
+    # Only structured, finite-label evidence from the exact fixture's own lane.
+    number = {'active': 1, 'long_term': 2}.get(duty)
+    if number is None:
+        return None
+    path = log_dir / f'triad-memory-{number}-native.log'
+    try:
+        if path.is_symlink() or path.resolve(strict=True) != path.absolute():
+            return None
+        with path.open('rb') as stream:
+            stream.seek(max(0, stream.seek(0, os.SEEK_END) - 8192))
+            lines = stream.read(8192).decode('utf-8', errors='replace').splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        if not line.startswith('Native inference failure: memory '):
+            continue
+        match = re.fullmatch(r'Native inference failure: memory ([a-z_]+) ([a-z_]+) (' +
+                             _EXCEPTION_CLASS + ')', line)
+        if match and match[1] == code and match[2] in _FAILURE_STAGES:
+            return {'stage': match[2], 'exception_class': match[3]}
+        return None
+    return None
+
+
+def report_dispatch_failure(error, duty, health, pid, *, log_dir=None):
     """Retain only classification and bounded health counters in hosted CI."""
-    failure = http_failure(error)
+    failure = http_failure(error, include_detail=True)
     report = {'duty': duty, 'http_status': error.code, 'code': failure.code}
+    if re.fullmatch(_EXCEPTION_CLASS, failure.detail):
+        report['exception_class'] = failure.detail
+    if log_dir is not None:
+        worker = memory_failure_stage(log_dir, duty, failure.code)
+        if worker is not None:
+            report['worker_failure'] = worker
     try:
         value = health()
         if value.get('pid') == pid and value.get('backend') == 'native-openvino-ir-cpu':
@@ -117,7 +156,7 @@ def exercise(client, health, invoke, *, pid):
             try:
                 answer=client.chat_as('memory',session,question,360,library_request=question)
             except HTTPError as error:
-                report_dispatch_failure(error, duty, health, pid)
+                report_dispatch_failure(error, duty, health, pid, log_dir=ROOT/'state'/'logs')
                 raise
         after=current()
         if len(calls)!=1:
