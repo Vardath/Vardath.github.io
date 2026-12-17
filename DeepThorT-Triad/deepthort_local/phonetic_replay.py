@@ -110,6 +110,16 @@ def _run(script,args,root,deadline,cancelled):
                 p.wait(timeout=5)
 
 
+def _canonical_result(raw):
+    """Allow only the reviewed writer's uniform Windows newline conversion."""
+    if b'\r' not in raw:
+        return raw
+    candidate=raw.replace(b'\r\n',b'\n')
+    if b'\r' in candidate or candidate.replace(b'\n',b'\r\n')!=raw:
+        raise ValueError('Benchmark output has mixed or invalid line endings')
+    return candidate
+
+
 def replay(source,*,cancelled=lambda:False,stage=lambda message:None):
     """Run all 20 exact shards and the exact merge, with no write to the checkout."""
     if cancelled():raise InterruptedError('Website phonetics replay stopped')
@@ -126,7 +136,7 @@ def replay(source,*,cancelled=lambda:False,stage=lambda message:None):
         output=scratch/RESULT
         if linked(output) or not output.is_file() or not 0<output.stat().st_size<=500_000:
             raise ValueError('Missing or oversized original benchmark output')
-        raw=output.read_bytes()
+        raw=_canonical_result(output.read_bytes())
         result=json.loads(raw)
         digest=sha256(raw).hexdigest()
         if (digest!=BASELINE or result.get('shards')!=20 or result.get('dictionary_entries')!=12_000

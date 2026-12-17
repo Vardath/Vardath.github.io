@@ -35,12 +35,13 @@ def verify_sources(site,members):
             raise ValueError('Website fixture bytes changed')
 
 
-def native(build,proof):
+def native(build,proof,progress):
     import desktop_app
     from deepthort_local.memory_observer import MemoryObserver
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.conversation_workflow import ConversationStore
     verify_root_cap(include_cpu=True)
+    progress("checking pinned input bytes")
     site,members=pinned_website()
     verify_sources(site,members)
     if desktop_app.STATE.resolve()!=ROOT/'state':
@@ -53,6 +54,7 @@ def native(build,proof):
             stack.enter_context(patch.object(desktop_app.DeepThorTDesktop,name,lambda *a,**kw:None))
         stack.enter_context(patch('deepthort_local.client.local_opener',
                                   side_effect=AssertionError('Benchmark must not enter the inference transport')))
+        progress("creating installed chat")
         app=desktop_app.DeepThorTDesktop()
         stack.callback(app._quit)
         errors=[]
@@ -72,6 +74,7 @@ def native(build,proof):
         view.composer.insert('1.0',PROMPT)
         button=next(w for w in view.composer.master.winfo_children()
                     if w.winfo_class()=='Button' and w.cget('text')=='Send')
+        progress("sending benchmark request")
         button.invoke()
         task=getattr(app,'_background_phonetic_task',None)
         if errors or task is None:
@@ -79,6 +82,7 @@ def native(build,proof):
         ident,worker=task
         if ident in previous:
             raise RuntimeError('Send did not start a new scoped request')
+        progress("waiting for exact replay")
         deadline=time.monotonic()+31*60
         while worker.is_alive() and time.monotonic()<deadline:
             app.update()
@@ -92,6 +96,18 @@ def native(build,proof):
         row=reopened.get(ident)
         display=view.transcript.get('1.0','end-1c')
         reply=row.get('response') or ''
+        detail=row.get('detail') or ''
+        for marker,label in (
+            ('did not reproduce the published benchmark result','canonical result mismatch'),
+            ('mixed or invalid line endings','invalid output line endings'),
+            ('reviewed benchmark failed','benchmark subprocess failed'),
+            ('does not match the reviewed website version','pinned input mismatch'),
+            ('test budget','replay timed out'),
+        ):
+            if marker in detail:
+                progress(label)
+                break
+        progress("checking saved and visible result")
         if (errors or row['state']!='responded' or row['project']!=str(site) or row['prompt']!=PROMPT
                 or '20 shards, 12,000 entries, 348 profiles and 143 held-out families' not in reply
                 or PUBLISHED not in reply or PUBLISHED not in display
@@ -104,6 +120,7 @@ def native(build,proof):
             'installed_send_verified':True,'persisted_reply_verified':True,'website_fixture_unchanged':True,
             'separate_chat_left_pending':True,'live_model_tool_selection_verified':False,
             'historical_ancestry_proven':False,'whole_release_verified':False}
+    progress("writing proof")
     with proof.open('x',encoding='utf-8') as handle:
         json.dump(result,handle,indent=2)
 
@@ -115,15 +132,28 @@ def main():
     parser.add_argument('--inner',action='store_true')
     args=parser.parse_args()
     record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
+    phases=proof.with_name('Native-website-phonetics-progress.log')
     if args.inner:
-        native(record,proof)
+        def progress(message):
+            with phases.open('a',encoding='utf-8') as handle:
+                handle.write(message+'\n')
+        try:
+            native(record,proof,progress)
+        except (OSError,RuntimeError,ValueError):
+            progress('installed phonetics check failed')
+            raise
         return
+    if phases.exists():
+        raise ValueError('Expected a new phonetics progress file')
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
     from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
-    raise SystemExit(run_capped([sys.executable,'-I',__file__,'--inner',str(build),str(proof)],cwd=str(ROOT),
+    code=run_capped([sys.executable,'-I',__file__,'--inner',str(build),str(proof)],cwd=str(ROOT),
                     percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
                     free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
-                    policy_event=lambda message:print(message,flush=True)))
+                    policy_event=lambda message:print(message,flush=True))
+    if phases.is_file() and phases.stat().st_size<=4096:
+        print(phases.read_text('utf-8'),flush=True)
+    raise SystemExit(code)
 
 
 if __name__=='__main__':

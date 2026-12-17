@@ -4,10 +4,21 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from deepthort_local.phonetic_replay import _stage, replay
+from deepthort_local.phonetic_replay import _canonical_result, _stage, replay
 
 
 class Replay(TestCase):
+    def test_windows_writers_can_only_change_uniform_line_endings(self):
+        raw=b'{\n  "score": 7,\n  "literal": "\\r\\n"\n}'
+        windows=raw.replace(b'\n',b'\r\n')
+        self.assertEqual(_canonical_result(raw),raw)
+        self.assertNotEqual(sha256(windows).digest(),sha256(raw).digest())
+        self.assertEqual(sha256(_canonical_result(windows)).digest(),sha256(raw).digest())
+        self.assertNotEqual(_canonical_result(windows.replace(b'7',b'8')),raw)
+        for invalid in (raw.replace(b'\n',b'\r\n',1),raw.replace(b'\n',b'\r',1)):
+            with self.assertRaises(ValueError):
+                _canonical_result(invalid)
+
     def test_refuses_changed_script_before_any_execution(self):
         with TemporaryDirectory() as tmp:
             root=Path(tmp)

@@ -11712,7 +11712,7 @@ class DeepThorTDesktop(tk.Tk):
                 if stopped():return
                 answer=(f"Vardath website phonetics test passed: {proof['shards']} shards, "
                         f"{proof['entries']:,} entries, {proof['profiles']} profiles and "
-                        f"{proof['held_out_families']} held-out families. The result matches the published bytes.\n"
+                        f"{proof['held_out_families']} held-out families. The result matches the published checksum using LF line endings.\n"
                         f"SHA-256: {proof['result_sha256']}\n"
                         "This tests structural similarity, not language ancestry. No website files were changed.")
                 self.events.put(('phonetic_replay',ident,'responded',answer))
