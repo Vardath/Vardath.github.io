@@ -9,7 +9,7 @@ def health():
         'configured_instances': 2, 'resident_instances': 2,
         'instances': [
             {'duty': duty, 'pid': pid, 'resident': True, 'attempted': 0,
-             'completed': 0, 'failed': 0, 'restart_attempts': 0}
+             'completed': 0, 'failed': 0, 'empty_answers': 0, 'restart_attempts': 0}
             for duty, pid in (('active', 101), ('long_term', 102))
         ]}}
 

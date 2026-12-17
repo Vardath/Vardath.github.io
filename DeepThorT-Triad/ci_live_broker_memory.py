@@ -124,10 +124,12 @@ def exercise(client, health, invoke, *, pid):
             raise ValueError('Scoped recall did not dispatch one original tool')
         mode,data,proof,chosen,selected_generations=calls[0]
         order=check(duty,mode,data,proof,answer)
-        snapshots(chosen,after,duty,generations=1)
-        print('PASS scoped broker recall: '+duty,flush=True)
-        rows.append({**snapshots(before,after,duty,generations=selected_generations+1),
-                     'selection_generations':selected_generations,'verified_order':order})
+        failed_final=instances(after)[1][duty]['failed']-instances(chosen)[1][duty]['failed']
+        recovered=failed_final==1
+        snapshots(chosen,after,duty,generations=1,recovered_empty_final=recovered)
+        print('PASS scoped broker recall: '+duty+((' (recovered empty final reply)') if recovered else ''),flush=True)
+        rows.append({**snapshots(before,after,duty,generations=selected_generations+1,recovered_empty_final=recovered),
+                     'selection_generations':selected_generations,'recovered_empty_final':recovered,'verified_order':order})
     if rows[0]['memory_worker_pid']==rows[1]['memory_worker_pid']:
         raise ValueError('The same native process served both duties')
     return rows

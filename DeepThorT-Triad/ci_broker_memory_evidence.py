@@ -8,7 +8,7 @@ a disposable installation with no other callers.
 DUTIES = {'active', 'long_term'}
 
 
-def snapshots(before, after, duty, *, generations=2):
+def snapshots(before, after, duty, *, generations=2, recovered_empty_final=False):
     """Verify the requested memory worker handled every native generation."""
     if duty not in DUTIES or type(generations) is not int or generations < 1:
         raise ValueError('Invalid expected memory dispatch')
@@ -21,8 +21,12 @@ def snapshots(before, after, duty, *, generations=2):
         if first['pid'] != last['pid'] or first['restart_attempts'] != last['restart_attempts']:
             raise ValueError('Memory worker restarted during scoped recall')
         expected = generations if lane == duty else 0
-        for key in ('attempted', 'completed', 'failed'):
-            if last[key] - first[key] != (0 if key == 'failed' else expected):
+        recovered = int(lane == duty and recovered_empty_final)
+        if last['empty_answers'] - first['empty_answers'] != recovered:
+            raise ValueError('Retry did not recover a classified empty final reply')
+        counters = {'attempted': expected + recovered, 'completed': expected, 'failed': recovered}
+        for key, count in counters.items():
+            if last[key] - first[key] != count:
                 raise ValueError('Scoped recall used the wrong worker, failed, or retried')
     return {'broker_pid': finish_pid, 'duty': duty, 'completed_generations': generations,
             'memory_worker_pid': finish[duty]['pid']}
@@ -51,7 +55,7 @@ def instances(report):
         if (not isinstance(duty, str) or duty not in DUTIES or duty in by_duty
                 or row.get('resident') is not True or not _positive_integer(worker) or worker == pid):
             raise ValueError('Unexpected or duplicate memory worker identity')
-        for key in ('attempted', 'completed', 'failed', 'restart_attempts'):
+        for key in ('attempted', 'completed', 'failed', 'empty_answers', 'restart_attempts'):
             if type(row.get(key)) is not int or row[key] < 0:
                 raise ValueError('Missing or invalid memory worker counters')
         by_duty[duty] = row

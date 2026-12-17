@@ -87,7 +87,7 @@ class Pool:
         self.resource_sample_at=-float('inf')
         self.children={};self.memory_child=None;self.memory_children={};self.memory_stage='not installed';self.locks={r:RoleInbox(r) for r in ALL_PROFILES}
         self.memory_cursor=0;self.memory_busy=set();self.memory_completed={}
-        self.memory_attempted={};self.memory_failed={};self.memory_last_error={}
+        self.memory_attempted={};self.memory_failed={};self.memory_last_error={};self.memory_empty_answers={}
         self.memory_stacks={};self.memory_restart_count={};self.memory_retry_at={}
         self.memory_restart_state={};self.memory_restart_enabled=False
         self.role_stacks={};self.role_restart_count={};self.role_retry_at={}
@@ -471,6 +471,8 @@ class Pool:
                     with self.admission_lock:
                         self.memory_failed[index]=self.memory_failed.get(index,0)+1
                         self.memory_last_error[index]=code
+                        if code=='empty_answer':
+                            self.memory_empty_answers[index]=self.memory_empty_answers.get(index,0)+1
                     if attempt or not exited or not self.role_ready('memory'):
                         raise
                     print(f'Memory instance {index+1} exited during inference; retrying once on a surviving instance',flush=True)
@@ -497,6 +499,7 @@ class Pool:
                           'completed':self.memory_completed.get(i,0),
                           'failed':self.memory_failed.get(i,0),
                           'last_error':self.memory_last_error.get(i),
+                          'empty_answers':self.memory_empty_answers.get(i,0),
                           'restart_attempts':self.memory_restart_count.get(i,0),
                           'restart_state':self.memory_restart_state.get(i)}
                          for i,c in ([(i,workers.get(i)) for i in range(MEMORY_INSTANCES)]

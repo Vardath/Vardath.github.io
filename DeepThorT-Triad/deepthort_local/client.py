@@ -429,7 +429,26 @@ class LocalModelClient:
                 if must_verify:
                     written+='\nName the constraint IDs in the verified result exactly. Do not use example or renumbered IDs.'
                 messages=[*messages[:-1],{'role':'user','content':written}]
-                first=ask(messages)
+                try:
+                    first=ask(messages)
+                except HTTPError as error:
+                    from .triad_errors import http_failure
+                    if not recall or error.code!=500:
+                        raise
+                    try:raw=error.read(4097)
+                    finally:error.close()
+                    restored=HTTPError(error.url,error.code,error.reason,error.headers,io.BytesIO(raw))
+                    candidate=HTTPError(error.url,error.code,error.reason,error.headers,io.BytesIO(raw))
+                    if len(raw)>4096 or http_failure(candidate).code!='empty_answer':
+                        raise restored from error
+                    # Scoped recall already ran its tool. Retry only final
+                    # presentation, using the same verified result and lane.
+                    check_cancel()
+                    record(self.db.parent,'model_client','scoped_recall_empty_final_retry',
+                           session_id=session_id[:36],role=role)
+                    recovery=('Copy the complete JSON object on the next line as your answer.\n'
+                              +json.dumps(verified_recall,separators=(',',':')))
+                    first=ask([*messages[:-1],{'role':'user','content':recovery}])
         if exact_operation and ((review and verified_review is None) or (recall and verified_recall is None) or
                 not evidence.startswith(exact_operation+' output on the supplied data only: ')):
             content=exact_failure

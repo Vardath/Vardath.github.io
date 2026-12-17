@@ -12,7 +12,7 @@ from deepthort_local.triad_profiles import MEMORY_PROFILE
 class ProofSequenceTests(unittest.TestCase):
     def harness(self,mode='correct'):
         rows=[{'resident':True,'pid':100+i,'duty':d,'attempted':0,'completed':0,
-               'failed':0,'restart_attempts':0} for i,d in enumerate(('active','long_term'))]
+               'failed':0,'empty_answers':0,'restart_attempts':0} for i,d in enumerate(('active','long_term'))]
         owner=self
         health={'pid':700,'ready':True,'backend':'native-openvino-ir-cpu',
                 'memory_model':{'revision':MEMORY_PROFILE[2],'configured_instances':2,
@@ -43,6 +43,12 @@ class ProofSequenceTests(unittest.TestCase):
                     if mode=='other-scope':
                         data=statement('long_term' if duty=='active' else 'active')[2]
                     order=invoke('--rank-recall',data)['order']
+                if mode in ('recovered-final','unrelated-retry','double-empty') and duty=='long_term':
+                    failures=2 if mode=='double-empty' else 1
+                    target['attempted']+=failures
+                    target['failed']+=failures
+                    if mode!='unrelated-retry':
+                        target['empty_answers']+=failures
                 finished=2 if mode=='extra-final' else 1
                 target['attempted']+=finished
                 target['completed']+=finished
@@ -57,6 +63,15 @@ class ProofSequenceTests(unittest.TestCase):
         rows=self.harness()
         self.assertEqual([(r['memory_worker_pid'],r['verified_order']) for r in rows],
                          [(100,['A7','D3']),(101,['L2','X4'])])
+
+    def test_one_empty_final_is_witnessed_after_the_tool(self):
+        active,long_term=self.harness('recovered-final')
+        self.assertFalse(active['recovered_empty_final'])
+        self.assertTrue(long_term['recovered_empty_final'])
+        self.assertEqual(long_term['completed_generations'],2)
+        for mode in ('unrelated-retry','double-empty'):
+            with self.subTest(mode=mode),self.assertRaises(ValueError):
+                self.harness(mode)
 
     def test_one_selection_retry_is_witnessed_before_the_tool(self):
         rows=self.harness('bounded-retry')
