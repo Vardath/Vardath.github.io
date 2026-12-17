@@ -68,6 +68,48 @@ class Books(TestCase):
         self.assertTrue(library.ingest('series',self.first))
         self.assertFalse(library.search('series','compass'))
         self.assertTrue(library.search('series','artichokes'))
+    def test_whole_book_read_allows_revision_then_refuses_stale_answer(self):
+        library=BookLibrary(self.db)
+        library.ingest('series',self.first)
+        library.ingest('series',self.second)
+        original=self.first.read_bytes()
+        revised='The new edition has a glass compass.'
+        updates=[]
+        class RevisingModel(Model):
+            def chat(model,session,prompt,**kwargs):
+                if not updates:
+                    self.first.write_text(revised,encoding='utf-8')
+                    updates.append(library.ingest('series',self.first))
+                return super().chat(session,prompt,**kwargs)
+        client=RevisingModel()
+        with self.assertRaisesRegex(ValueError,'index changed'):
+            analyse(library,client,'series','Compare the attached books')
+        self.assertEqual(updates,[True])
+        self.assertNotEqual(self.first.read_bytes(),original)
+        self.assertEqual(library.search('series','glass compass')[0]['body'],revised)
+        self.assertIn(revised,analyse(library,client,'series','Compare the attached books'))
+
+    def test_whole_book_rejects_revision_restored_with_same_digest(self):
+        library=BookLibrary(self.db)
+        library.ingest('series',self.first)
+        original=self.first.read_bytes()
+        original_books=library.books('series')
+        responses=[]
+        class RestoringModel:
+            def chat(model,session,prompt,**kwargs):
+                if not responses:
+                    self.first.write_text('Interim edition.',encoding='utf-8')
+                    self.assertTrue(library.ingest('series',self.first))
+                    self.first.write_bytes(original)
+                    self.assertTrue(library.ingest('series',self.first))
+                responses.append(session)
+                return '{"finding":"No supported finding.","sources":[]}'
+        with self.assertRaisesRegex(ValueError,'index changed'):
+            analyse(library,RestoringModel(),'series','Summarize the whole book')
+        end=library.books('series')
+        self.assertEqual(end[0]['digest'],original_books[0]['digest'])
+        self.assertNotEqual(end[0]['revision'],original_books[0]['revision'])
+
     def test_refusal_and_cancellation_do_not_commit_book(self):
         library=BookLibrary(self.db)
         with self.assertRaises(InterruptedError):library.ingest('series',self.first,lambda:True)

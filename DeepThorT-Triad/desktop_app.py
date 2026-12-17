@@ -4027,14 +4027,14 @@ class DeepThorTDesktop(tk.Tk):
         book_turn=(mode=='chat' and not discussion and not self.imported_spec_source and not document_order and
                    book_intent(prompt,self.attachments))
         if mode=='chat' and prompt.casefold().strip(' .!') in (
-                'stop reading','stop book analysis','cancel book analysis'):
+                'stop reading','stop book analysis','cancel book analysis','stop book translation','cancel book translation'):
             running=self.conversations.get(self.active_conversation) if self.active_conversation else None
             if (running and running['chat_id']==self.current_chat and running['mode']=='chat' and
                 book_intent(running['prompt'],json.loads(running.get('attachments') or '[]')) and
-                self.conversations.change(running['id'],'cancelled','Book analysis stopped from chat',allowed=('running',))):
+                self.conversations.change(running['id'],'cancelled','Book work stopped from chat',allowed=('running',))):
                 self.active_conversation=None
                 self.reply_stage=''
-                self._direct_chat_notice(prompt,'Book analysis stopped. Indexed books and completed reading passes are kept.')
+                self._direct_chat_notice(prompt,'Book work stopped. Indexed books and completed model passes are kept.')
                 return
         if self.imported_spec_source:
             try:

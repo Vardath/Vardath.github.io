@@ -12,3 +12,18 @@ The collection is private to the selected chat and kept locally. Later messages 
 Limits: 8 files per message, 64 per chat, 24 MiB per book, and 1,500 pages per PDF. ZIP and extracted-text limits also apply. DRM, scanned-only PDFs, and image-only book content are not supported. Convert those to a readable local text format first.
 
 Say “Stop book analysis” in the same chat to stop a reading job. Completed indexing and model exchanges remain saved so sending the same question again can reuse completed reading passes. The books are never run as code.
+
+## Draw up a passage-aligned translation
+
+Ask “Translate this book into French” with a supported book attached, or
+“Translate the indexed books into French” in their existing chat. The app uses the
+local model and saves a private HTML draft, with the original and translated
+fragments side by side, their source locations and the indexed edition's hash.
+This is a draft, not a certified or independently checked translation. The report
+counts ambiguous and untranslated fragments separately and covers only the
+indexed text (not scanned pages, illustrations, or inscriptions).
+
+Say “Stop book translation” in the same chat to cancel. An interrupted export
+is not published. Repeating the same request against the same editions can reuse
+completed model passes. Reattaching a new edition while work is running will
+prevent publication of a stale draft.

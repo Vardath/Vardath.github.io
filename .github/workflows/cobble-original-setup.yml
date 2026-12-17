@@ -10,6 +10,10 @@ on:
       - 'DeepThorT-Triad/tests/test_review_library_evidence.py'
       - 'DeepThorT-Triad/ci_memory_evidence_cases.py'
       - 'DeepThorT-Triad/ci_live_broker_memory.py'
+      - 'DeepThorT-Triad/ci_book_translation_evidence.py'
+      - 'DeepThorT-Triad/ci_native_book_translation.py'
+      - 'DeepThorT-Triad/deepthort_local/book_library.py'
+      - 'DeepThorT-Triad/deepthort_local/book_translation.py'
       - 'DeepThorT-Triad/ci_broker_memory_evidence.py'
       - 'DeepThorT-Triad/deepthort_local/desktop_runtime_payload.py'
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
@@ -47,6 +51,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Reviewer evidence replay failed' }
           python -m unittest discover -s tests -p 'test_scoped_memory_library_evidence.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Scoped recall evidence replay failed' }
+          python -m unittest discover -s tests -p 'test_book_translation*.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Book translation workflows or independent evidence checks failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
           Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
           if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
@@ -335,6 +341,34 @@ jobs:
               $observed.scope -ne 'installed-gemma-native-composer-midi' -or $observed.whole_release_verified -ne $false) {
             throw 'The native Gemma receipt does not match this exact installer and limited test scope'
           }
+      - name: Verify two synthetic translations through the installed Windows chat
+        timeout-minutes: 55
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $installed = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $installed 'ci_native_book_translation.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $testReceipt = Join-Path $out 'Native-book-translation-proof.json'
+          & $python -E $fixture $build $testReceipt
+          if ($LASTEXITCODE -ne 0) { throw 'The installed planner did not translate both bounded synthetic book fixtures' }
+          $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+          $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
+              $observed.source_tree -ne $original.source_tree -or $observed.setup_sha256 -ne $original.setup_sha256 -or
+              $observed.scope -ne 'installed-short-book-translation' -or $observed.fixture_passages -ne 2 -or
+              $observed.clauses_checked -ne 4 -or $observed.native_generation_calls -notin @(2,3,4) -or
+              $observed.model_revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $observed.report_sha256 -notmatch '^[a-f0-9]{64}$' -or
+              -not $observed.source_and_edition_provenance_checked -or -not $observed.unselected_book_excluded -or
+              -not $observed.installed_desktop_verified -or $observed.production_broker_verified -ne $false -or
+              $observed.book_length_translation_verified -ne $false -or
+              $observed.unseen_language_verified -ne $false -or $observed.whole_release_verified -ne $false) {
+            throw 'Translation evidence did not match this exact installer and limited test scope'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-original-setup-boot-evidence
@@ -350,4 +384,5 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-WebView-chat-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-MIDI-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-book-translation-proof.json
           if-no-files-found: error

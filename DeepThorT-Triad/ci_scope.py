@@ -903,6 +903,10 @@ BOOK_TESTS=frozenset({'test_book_library.py','test_document_build_chat.py','test
 for module in ('book_formats','book_library','pdf_knowledge_worker','pdf_knowledge','media_tools'):
     path=ROOT+'deepthort_local/'+module+'.py'
     MAPPING[path]=MAPPING.get(path,frozenset())|BOOK_TESTS
+for module in ('book_library','book_translation'):
+    path=ROOT+'deepthort_local/'+module+'.py'
+    MAPPING[path]=MAPPING.get(path,frozenset())|BOOK_TESTS|{'test_book_translation.py','test_book_translation_evidence.py'}
+MAPPING[ROOT+'ci_book_translation_evidence.py']=frozenset({'test_book_translation_evidence.py'})
 DOCS.add(ROOT+'BOOK_ANALYSIS.md')
 
 

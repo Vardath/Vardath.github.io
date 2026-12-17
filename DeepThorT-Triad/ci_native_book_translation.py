@@ -1,0 +1,179 @@
+"""Held hosted smoke gate for installed Cobble with real capped model inference.
+
+Only the fixture chooser and local transport boundary are substituted. The
+OpenVINO model, installed controller, book index and report renderer are real.
+This is not a test of production broker connectivity or full-book quality.
+"""
+import argparse
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import sys
+import re
+from tempfile import TemporaryDirectory
+import time
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+from ci_book_translation_evidence import CASES, OUTSIDE_FIXTURE, verify
+from ci_native_gemma_midi import hosted_paths
+
+PROMPT='Translate the attached books into French'
+
+
+def composer_probe(work, transport):
+    import desktop_app
+    from deepthort_local.book_library import BookLibrary
+    from deepthort_local.conversation_workflow import ConversationStore
+    from deepthort_local.memory_observer import MemoryObserver
+
+    state=desktop_app.STATE.resolve()
+    if state != ROOT/'state' or any(
+        (state/name).exists() for name in ('book-library.sqlite3','book-translation-drafts')
+    ):
+        raise RuntimeError('Need a clean hosted app with no existing book data')
+    paths=[]
+    for case in CASES:
+        file=(work/case.filename).resolve()
+        file.write_bytes(case.source.encode('utf-8'))
+        paths.append(str(file))
+    unrelated=work/'Unselected.txt'
+    unrelated.write_bytes(OUTSIDE_FIXTURE.encode('utf-8'))
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))
+        for name in ('_refresh_inventory','_auto_start_if_installed','_start_sentinel','_start_approved_process_host',
+                     '_scheduler','_automatic_tool_tick','_tool_probe_tick','_project_work_tick','_poll_server',
+                     '_council_tick','_plain_model_status_tick','_process_snapshot','_refresh_janus_view'):
+            stack.enter_context(patch.object(desktop_app.DeepThorTDesktop,name,lambda *a,**kw:None))
+        stack.enter_context(patch.object(desktop_app.filedialog,'askopenfilenames',return_value=tuple(paths)))
+        stack.enter_context(patch('deepthort_local.client.local_opener',
+                                  return_value=SimpleNamespace(open=transport)))
+        errors=[]
+        app=desktop_app.DeepThorTDesktop()
+        stack.callback(app._quit)
+        app.report_callback_exception=lambda kind,*_:errors.append(kind.__name__)
+        app.update()
+        view=app._simple_view
+        if not view.visible or not view.frame.winfo_ismapped():
+            raise RuntimeError('Installed chat is not visible')
+        app.node=SimpleNamespace(poll=lambda:None,terminate=lambda:None)
+        app.node_ready=True
+        BookLibrary(state/'book-library.sqlite3').ingest(app.current_chat,unrelated)
+        separate=app.conversations.submit('separate-translation-fixture','(general)','chat','What is a glossary?')
+        app._add_attachments()  # Real validated attach handler, fixture dialog only.
+        if app.attachments != paths:
+            raise RuntimeError('The desktop did not attach the requested synthetic editions')
+        view.chat.composer.insert('1.0',PROMPT)
+        send=next(w for w in view.chat.composer.master.winfo_children()
+                  if w.winfo_class()=='Button' and w.cget('text')=='Send')
+        send.invoke()
+        rows=[r for r in app.conversations.thread(app.current_chat) if r['prompt']==PROMPT]
+        if errors or len(rows)!=1 or rows[0]['state']!='pending':
+            raise RuntimeError('Installed Send did not queue exactly one synthetic translation')
+        start=rows[0]
+        ident=start['id']
+        app._execute_conversation(start)
+        deadline=time.monotonic()+45*60
+        while time.monotonic()<deadline:
+            app.update()
+            app._handle_events()
+            current=app.conversations.get(ident)
+            if current and current['state'] not in ('pending','running'):
+                break
+            time.sleep(.08)
+        app.update()
+        store=ConversationStore(app.conversations.path)
+        turn=store.get(ident)
+        reports=list((state/'book-translation-drafts').glob('*.html'))
+        attachments=json.loads(turn.get('attachments') or '[]')
+        text=turn.get('response') or ''
+        if (errors or turn['state']!='responded' or turn['prompt']!=PROMPT or attachments!=paths
+                or len(reports)!=1 or str(reports[0]) not in text
+                or text not in view.chat.transcript.get('1.0','end-1c')
+                or app.jobs.items(app._project_key()) or store.get(separate)['state']!='pending'):
+            raise RuntimeError('Installed GUI failed to retain and paint the scoped translation result')
+        return verify(reports[0],work)
+
+
+def native(build,proof):
+    if not re.fullmatch(r'[0-9a-f]{40}',str(build.get('source_tree',''))):
+        raise ValueError("Need an exact installed source tree")
+    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.triad_profiles import ALL_PROFILES, MODEL_ID, smoke_verified
+    from triad_openvino_worker import Engine
+    verify_root_cap(include_cpu=True)
+    if not smoke_verified('janus',ROOT):
+        raise RuntimeError('The exact installed planner checkpoint must be provisioned first')
+    engine=None
+    observed=[]
+    def transport(request,timeout):
+        nonlocal engine
+        body=json.loads(request.data)
+        if (body.get('triad_role')!='janus' or body.get('model')!=MODEL_ID
+                or body.get('max_tokens')!=900 or len(body.get('messages',[]))!=2):
+            raise ValueError('Unexpected route or context for the held translation case')
+        packet=body['messages'][-1]['content'].split('\nTRANSLATION INPUT:\n',1)[1]
+        evidence=json.loads(packet.split('\nCheck the required',1)[0])
+        source=evidence.get('source')
+        if evidence.get('target')!='French' or source not in {case.source for case in CASES}:
+            raise ValueError('The model should only see the two selected synthetic source passages')
+        if engine is None:
+            engine=Engine('janus')
+        answer=engine.generate(body['messages'],body['max_tokens'])
+        observed.append(source)
+        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'janus',
+                                   'choices':[{'message':{'content':answer},'finish_reason':'stop'}]}
+                                  ).encode('utf-8'))
+    with TemporaryDirectory(dir=os.environ['RUNNER_TEMP'],prefix='cobble-translation-') as work:
+        result=composer_probe(Path(work),transport)
+    if set(observed)!={case.source for case in CASES} or not 2<=len(observed)<=4:
+        raise RuntimeError('Both exact synthetic passages must have reached native inference')
+    result.update(platform='win32',scope='installed-short-book-translation',
+                  source_commit=build['source_commit'],source_tree=build['source_tree'],
+                  setup_sha256=build['setup_sha256'],native_generation_calls=len(observed),
+                  model_revision=ALL_PROFILES['janus'][2],
+                  installed_desktop_verified=True,production_broker_verified=False,
+                  whole_release_verified=False)
+    with proof.open('x',encoding='utf-8') as handle:
+        json.dump(result,handle,indent=2)
+
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('build',type=Path)
+    p.add_argument('proof',type=Path)
+    p.add_argument('--infer',action='store_true')
+    args=p.parse_args()
+    record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
+    if args.infer:
+        with proof.with_suffix('.diagnostics.log').open('x',encoding='utf-8',buffering=1) as log:
+            with redirect_stdout(log), redirect_stderr(log):
+                try:
+                    native(record,proof)
+                except Exception:
+                    import traceback
+                    traceback.print_exc(file=log)
+                    raise
+    else:
+        from deepthort_local.triad_profiles import runtime_path
+        from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
+        from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
+        runtime=runtime_path(ROOT)
+        if not runtime.is_file():
+            raise RuntimeError('Run native runtime and planner provisioning first')
+        code=run_capped([str(runtime),'-I',__file__,'--infer',str(build),str(proof)],cwd=str(ROOT),
+                        percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
+                        free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
+                        policy_event=lambda message:print(message,flush=True))
+        log=proof.with_suffix('.diagnostics.log')
+        if code and log.is_file():
+            print(log.read_text(encoding='utf-8',errors='replace')[-8000:],flush=True)
+        raise SystemExit(code)
+
+
+if __name__=='__main__':
+    main()

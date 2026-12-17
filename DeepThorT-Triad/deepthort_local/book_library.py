@@ -27,6 +27,9 @@ def intent(question,paths):
     # Native portability/spec/build routes are separate; merely writing the
     # word 'book' in a project brief cannot activate this path.
     named=bool(re.search(NAME,text))
+    from .book_translation import requested
+    if requested(question) and (named or paths):
+        return True
     if re.match(r'\s*(?:please\s+)?(?:build|create|code|develop|make|write|schedule|install|update|fix)\b',text):return False
     if '.epub' in formats:return True
     if not paths:return named and (bool(re.search(READ,text)) or '?' in text)
@@ -56,6 +59,10 @@ class BookLibrary:
     def __init__(self,path):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         with self._db() as db:
+            # A whole-book cursor stays open during slow model exchanges.
+            # Let editors commit a replacement without blocking that reader.
+            # Its snapshot is checked again before any answer is published.
+            db.execute('PRAGMA journal_mode=WAL').fetchone()
             db.executescript("""
             CREATE TABLE IF NOT EXISTS book(id INTEGER PRIMARY KEY AUTOINCREMENT,chat TEXT NOT NULL,
                 path TEXT NOT NULL,name TEXT NOT NULL,digest TEXT NOT NULL,UNIQUE(chat,path));
@@ -115,12 +122,23 @@ class BookLibrary:
         return True
     def books(self,chat):
         with self._db() as db:
-            return [dict(row) for row in db.execute('''SELECT b.id,b.name,b.digest,count(p.id) AS passages
+            return [dict(row) for row in db.execute('''SELECT b.id,b.name,b.digest,count(p.id) AS passages, max(p.id) AS revision
                 FROM book b JOIN passage p ON p.book=b.id WHERE b.chat=? GROUP BY b.id ORDER BY b.id''',(chat,))]
-    def batches(self,chat):
+    def attachment_ids(self,chat,paths):
+        keys={os.path.normcase(str(Path(path).resolve(strict=True))) for path in paths}
         with self._db() as db:
-            cursor=db.execute('''SELECT p.id,b.id AS book,b.name,p.locator,p.body FROM passage p JOIN book b ON p.book=b.id
-                WHERE b.chat=? ORDER BY b.id,p.ordinal''',(chat,))
+            scoped={row['path']:row['id'] for row in db.execute(
+                'SELECT id,path FROM book WHERE chat=?',(chat,))}
+        if not keys.issubset(scoped):
+            raise ValueError('An attached edition was not indexed for this chat')
+        return tuple(sorted(scoped[key] for key in keys))
+    def batches(self,chat,selected=None):
+        if selected is not None and not selected:
+            return
+        subset='' if selected is None else ' AND b.id IN ('+','.join('?' for _ in selected)+')'
+        with self._db() as db:
+            cursor=db.execute('''SELECT p.id,b.id AS book,b.name,p.locator,p.body FROM passage p JOIN book b ON b.id=p.book
+                WHERE b.chat=?'''+subset+' ORDER BY b.id,p.ordinal',(chat,*(selected or ())))
             while batch:=cursor.fetchmany(3):
                 yield [dict(r) for r in batch]
     def search(self,chat,question):
@@ -192,7 +210,10 @@ def analyse(library,client,chat,question,cancelled=lambda:False,stage=lambda _:N
     if len(question)>1600:raise ValueError('Keep the book analysis question under 1,600 characters')
     broad=bool(re.search(r'\b(?:summari[sz]e|overview|in full|entire|whole|every chapter|themes|synopsis)\b',question,re.I)
         or re.match(r'\s*(?:please\s+)?(?:compare|contrast|analyse|analyze|read)\b',question,re.I))
-    identity=hashlib.sha256(json.dumps([chat,question,books],sort_keys=True).encode()).hexdigest()[:28]
+    # Preserve completed model exchanges from before the revision fence.
+    # Passage IDs and source text are still part of each exact cached prompt.
+    editions=[{k:v for k,v in b.items() if k!='revision'} for b in books]
+    identity=hashlib.sha256(json.dumps([chat,question,editions],sort_keys=True).encode()).hexdigest()[:28]
     per_book=[]
     if broad:
         count=sum(b['passages'] for b in books)
@@ -250,6 +271,8 @@ def analyse(library,client,chat,question,cancelled=lambda:False,stage=lambda _:N
             ('\n\nSource passages:\n'+citations if citations else ''))
 
 def run_turn(db,client,chat,question,paths,cancelled,stage):
+    from .book_translation import requested, target_language, translate
+    language=target_language(question) if requested(question) else None
     library=BookLibrary(db)
     for i,path in enumerate(paths,1):
         _stop(cancelled)
@@ -259,4 +282,10 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
             r'\b(?:analyse|analyze|compare|summari[sz]e|contrast)\b',question,re.I):
         books=library.books(chat)
         return 'Books indexed for this chat:\n'+'\n'.join(f'- {r["name"]} ({r["passages"]:,} passages)' for r in books) if books else 'No books are indexed in this chat.'
+    if language is not None:
+        selected=library.attachment_ids(chat,paths) if paths else None
+        plural=re.search(r'\b(?:books|series|volumes|collection|all)\b',question,re.I)
+        if selected is None and not plural and len(library.books(chat))>1:
+            raise ValueError('Attach the book you want translated, or ask to translate the indexed books')
+        return translate(library,client,chat,language,cancelled,stage,selected=selected)
     return analyse(library,client,chat,question,cancelled,stage)
