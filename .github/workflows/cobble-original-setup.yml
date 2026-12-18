@@ -302,7 +302,19 @@ jobs:
           if ($proofExit -ne 0) {
             $brokerLog = [IO.Path]::ChangeExtension($testReceipt,'.broker.log')
             if (Test-Path -LiteralPath $brokerLog) { Get-Content -LiteralPath $brokerLog -Tail 35 }
-            if ($output -match 'BROKER_DISPATCH_FAILURE .*"hint": "unclassified".*"stage": "native_generation"') {
+            $reverse = $false
+            foreach ($line in $output) {
+              if ($line -notmatch '^BROKER_DISPATCH_FAILURE (\{.*\})$') { continue }
+              try { $failure = $Matches[1] | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+              if ($failure.http_status -ne 500 -or $failure.duty -ne 'long_term') { continue }
+              $worker = $failure.worker_failure
+              $unknownNative = $failure.code -eq 'native_error' -and
+                $worker.stage -eq 'native_generation' -and $worker.generation.hint -eq 'unclassified'
+              $emptyAfterRanking = $failure.code -eq 'empty_answer' -and
+                $worker.stage -eq 'response_extraction' -and $failure.ranking_completed -eq $true
+              if ($unknownNative -or $emptyAfterRanking) { $reverse = $true; break }
+            }
+            if ($reverse) {
               $diagnostic = Join-Path $out 'Diagnostic-broker-reverse-order.json'
               Write-Output 'Diagnosing failure with a fresh capped broker and long-term memory first; not an acceptance retry.'
               & $python -E $fixture --launch-capped --diagnose-reverse $build $diagnostic

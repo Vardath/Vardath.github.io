@@ -92,6 +92,7 @@ class ProofSequenceTests(unittest.TestCase):
         line=out.getvalue().split('BROKER_DISPATCH_FAILURE ',1)[1]
         data=json.loads(line)
         self.assertEqual((data['duty'],data['http_status'],data['code']),('long_term',500,'empty_answer'))
+        self.assertFalse(data['ranking_completed'])
         self.assertEqual(data['memory_instances']['active']['completed'],2)
         self.assertEqual(data['memory_instances']['long_term']['failed'],1)
         self.assertEqual(data['memory_instances']['long_term']['last_error'],'empty_answer')
@@ -122,8 +123,9 @@ class ProofSequenceTests(unittest.TestCase):
             error=HTTPError('http://127.0.0.1',500,'test',{},BytesIO(body))
             out=StringIO()
             with redirect_stdout(out):
-                report_dispatch_failure(error,'long_term',lambda:{},700,log_dir=logs)
+                report_dispatch_failure(error,'long_term',lambda:{},700,log_dir=logs,ranking_completed=True)
             report=json.loads(out.getvalue().split(' ',1)[1])
+            self.assertTrue(report['ranking_completed'])
             self.assertEqual(report['exception_class'],'RuntimeError')
             self.assertEqual(report['worker_failure'],{'stage':'native_generation','exception_class':'RuntimeError'})
             self.assertNotIn('private text',out.getvalue())

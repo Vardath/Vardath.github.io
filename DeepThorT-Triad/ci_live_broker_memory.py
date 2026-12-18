@@ -101,10 +101,12 @@ def memory_failure_stage(log_dir, duty, code):
     return None
 
 
-def report_dispatch_failure(error, duty, health, pid, *, log_dir=None):
+def report_dispatch_failure(error, duty, health, pid, *, log_dir=None, ranking_completed=None):
     """Retain only classification and bounded health counters in hosted CI."""
     failure = http_failure(error, include_detail=True)
     report = {'duty': duty, 'http_status': error.code, 'code': failure.code}
+    if type(ranking_completed) is bool:
+        report['ranking_completed'] = ranking_completed
     if re.fullmatch(_EXCEPTION_CLASS, failure.detail):
         report['exception_class'] = failure.detail
     if log_dir is not None:
@@ -169,7 +171,8 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False):
             try:
                 answer=client.chat_as('memory',session,question,360,library_request=question)
             except HTTPError as error:
-                report_dispatch_failure(error, duty, health, pid, log_dir=ROOT/'state'/'logs')
+                report_dispatch_failure(error, duty, health, pid, log_dir=ROOT/'state'/'logs',
+                                        ranking_completed=len(calls)==1)
                 raise
         after=current()
         if len(calls)!=1:
