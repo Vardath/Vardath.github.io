@@ -320,6 +320,11 @@ jobs:
               & $python -E $fixture --launch-capped --diagnose-reverse $build $diagnostic
               Write-Output "Reverse-order diagnostic exit: $LASTEXITCODE"
               if (Test-Path -LiteralPath $diagnostic) { throw 'The diagnostic unexpectedly wrote a proof receipt' }
+              $warm = Join-Path $out 'Diagnostic-broker-warm-long-term.json'
+              Write-Output 'Testing cold long-term, active, then the same warm long-term worker; not an acceptance retry.'
+              & $python -E $fixture --launch-capped --diagnose-warm-long $build $warm
+              Write-Output "Warm long-term diagnostic exit: $LASTEXITCODE"
+              if (Test-Path -LiteralPath $warm) { throw 'The warm diagnostic unexpectedly wrote a proof receipt' }
             }
             throw 'The installed capped broker did not verify scoped use by both memory workers'
           }

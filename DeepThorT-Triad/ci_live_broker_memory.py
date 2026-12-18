@@ -154,7 +154,17 @@ def report_dispatch_failure(error, duty, health, pid, *, log_dir=None, ranking_c
     print('BROKER_DISPATCH_FAILURE ' + json.dumps(report, sort_keys=True), flush=True)
 
 
-def exercise(client, health, invoke, *, pid, diagnostic_reverse=False):
+def diagnostic_order(*, reverse=False, warm_long=False):
+    if reverse and warm_long:
+        raise ValueError('Select only one diagnostic order')
+    if reverse:
+        return ('long_term', 'active')
+    if warm_long:
+        return ('long_term', 'active', 'long_term')
+    return ('active', 'long_term')
+
+
+def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnostic_warm_long=False):
     """Collect exact, same-process dispatch and original-library evidence."""
     def current():
         value=health()
@@ -165,8 +175,11 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False):
         return value
 
     rows=[]
-    for duty in (('long_term','active') if diagnostic_reverse else ('active','long_term')):
+    for duty in diagnostic_order(reverse=diagnostic_reverse, warm_long=diagnostic_warm_long):
         session,question,expected=statement(duty)
+        if diagnostic_warm_long and len(rows)==2:
+            # Keep the same native lane, but do not replay chat history.
+            session += '-warm-control'
         calls=[]
         before=current()
         def observe(mode,data,**kwargs):
@@ -202,6 +215,8 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False):
                      'selection_generations':selected_generations,'recovered_empty_final':recovered,'verified_order':order})
     if rows[0]['memory_worker_pid']==rows[1]['memory_worker_pid']:
         raise ValueError('The same native process served both duties')
+    if diagnostic_warm_long and rows[0]['memory_worker_pid']!=rows[2]['memory_worker_pid']:
+        raise ValueError('The warmed long-term process changed before comparison')
     return rows
 
 
@@ -239,11 +254,16 @@ def main():
     mode.add_argument('--pid',type=int)
     mode.add_argument('--supervise',action='store_true')
     mode.add_argument('--launch-capped',action='store_true')
-    p.add_argument('--diagnose-reverse',action='store_true',
+    diagnostic=p.add_mutually_exclusive_group()
+    diagnostic.add_argument('--diagnose-reverse',action='store_true',
                    help='Hosted error investigation only: reverse order and never emit a proof receipt')
+    diagnostic.add_argument('--diagnose-warm-long',action='store_true',
+                            help='Check long-term, active, then the same warm long-term worker; no receipt')
     args=p.parse_args()
-    if args.diagnose_reverse and args.pid is not None:
-        p.error('The reverse diagnostic needs a fresh, owned broker')
+    diagnostic_flag=('--diagnose-reverse' if args.diagnose_reverse else
+                     '--diagnose-warm-long' if args.diagnose_warm_long else None)
+    if diagnostic_flag and args.pid is not None:
+        p.error('Diagnostics need a fresh, owned broker')
     temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
     if (sys.platform!='win32' or os.environ.get('GITHUB_ACTIONS')!='true'
             or not ROOT.is_relative_to(temp)
@@ -259,7 +279,7 @@ def main():
         from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
         status=run_capped([sys.executable,'-E',__file__,'--supervise',
                            str(args.build_receipt),str(args.output),
-                           *(['--diagnose-reverse'] if args.diagnose_reverse else [])],cwd=str(ROOT),
+                           *([diagnostic_flag] if diagnostic_flag else [])],cwd=str(ROOT),
                           percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
                           free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True)
         evidence=args.output.with_suffix('.diagnostics.log')
@@ -281,7 +301,8 @@ def main():
     def verify(pid):
         with TemporaryDirectory(prefix='cobble-live-broker-memory-',dir=temp) as folder:
             client=LocalModelClient(Path(folder)/'proof.sqlite3')
-            return exercise(client,health,invoke,pid=pid,diagnostic_reverse=args.diagnose_reverse)
+            return exercise(client,health,invoke,pid=pid,diagnostic_reverse=args.diagnose_reverse,
+                            diagnostic_warm_long=args.diagnose_warm_long)
 
     if args.supervise:
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
@@ -296,8 +317,8 @@ def main():
                                 args.output.with_suffix('.broker.log'),token,launched))
     else:
         rows=verify(args.pid)
-    if args.diagnose_reverse:
-        print('Reverse-order diagnostic completed; original acceptance result unchanged.',flush=True)
+    if diagnostic_flag:
+        print('Order diagnostic completed; original acceptance result unchanged.',flush=True)
         return
     result={'platform':'win32','source_commit':build['source_commit'],'setup_sha256':build['setup_sha256'],
             'memory_revision':MEMORY_PROFILE[2],'broker_routed_memory_verified':True,
