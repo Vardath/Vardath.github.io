@@ -3,6 +3,8 @@ import argparse
 from contextlib import ExitStack
 from hashlib import sha256
 import json
+from collections import Counter
+import math
 import os
 from pathlib import Path
 import sys
@@ -35,6 +37,51 @@ def verify_sources(site,members):
             raise ValueError('Website fixture bytes changed')
 
 
+def difference_profile(expected, actual):
+    """Describe structure and numeric drift only; never emit fixture values."""
+    counts=Counter()
+    groups=Counter()
+    def visit(left,right,group):
+        if type(left) is not type(right):
+            label='type'
+        elif isinstance(left,dict):
+            if left.keys()!=right.keys():
+                counts['keys']+=1
+                groups[group]+=1
+            elif tuple(left)!=tuple(right):
+                counts['key_order']+=1
+                groups[group]+=1
+            for key in left.keys() & right.keys():
+                visit(left[key],right[key],group)
+            return
+        elif isinstance(left,list):
+            if len(left)!=len(right):
+                counts['length']+=1
+                groups[group]+=1
+            for a,b in zip(left,right):
+                visit(a,b,group)
+            return
+        elif left==right:
+            return
+        elif isinstance(left,float):
+            label='tiny_float' if math.isclose(left,right,rel_tol=1e-12,abs_tol=1e-15) else 'other_float'
+        elif isinstance(left,int) and not isinstance(left,bool):
+            label='integer'
+        else:
+            label='value'
+        counts[label]+=1
+        groups[group]+=1
+    allowed=('ranking','heldout_family_ranking','focal_languages','romance_enrichment','interpretation')
+    if isinstance(expected,dict) and isinstance(actual,dict) and expected.keys()==actual.keys():
+        if tuple(expected)!=tuple(actual):
+            counts['key_order']+=1
+        for key in expected:
+            visit(expected[key],actual[key],key if key in allowed else 'other')
+    else:
+        visit(expected,actual,'other')
+    return {'differences':dict(counts),'groups':dict(groups)}
+
+
 def native(build,proof,progress):
     import desktop_app
     from deepthort_local.memory_observer import MemoryObserver
@@ -46,7 +93,27 @@ def native(build,proof,progress):
     verify_sources(site,members)
     if desktop_app.STATE.resolve()!=ROOT/'state':
         raise RuntimeError('Need the disposable installed Cobble state')
+    from deepthort_local import phonetic_replay
+    from deepthort_local.phonetic_replay import RESULT
+    reference=(site/RESULT).read_bytes()
+    if sha256(reference).hexdigest()!=PUBLISHED:
+        raise ValueError('The reviewed comparison reference changed')
+    canonical=phonetic_replay._canonical_result
+
+    def observed_canonical(raw):
+        result=canonical(raw)
+        if sha256(result).hexdigest()!=PUBLISHED:
+            summary={'observed_sha256':sha256(result).hexdigest(),
+                     'bytes':len(result),'python':list(sys.version_info[:3])}
+            try:
+                summary.update(difference_profile(json.loads(reference),json.loads(result)))
+            except (ValueError,RecursionError):
+                summary['comparison']='invalid_json_structure'
+            progress('PHONETICS_RESULT_DIFF '+json.dumps(summary,sort_keys=True))
+        return result
+
     with ExitStack() as stack:
+        stack.enter_context(patch.object(phonetic_replay,'_canonical_result',observed_canonical))
         stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))
         for name in ('_refresh_inventory','_auto_start_if_installed','_start_sentinel','_start_approved_process_host',
                      '_scheduler','_automatic_tool_tick','_tool_probe_tick','_project_work_tick','_poll_server',
