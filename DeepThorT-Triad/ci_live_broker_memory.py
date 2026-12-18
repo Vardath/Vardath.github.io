@@ -137,7 +137,7 @@ def report_dispatch_failure(error, duty, health, pid, *, log_dir=None):
     print('BROKER_DISPATCH_FAILURE ' + json.dumps(report, sort_keys=True), flush=True)
 
 
-def exercise(client, health, invoke, *, pid):
+def exercise(client, health, invoke, *, pid, diagnostic_reverse=False):
     """Collect exact, same-process dispatch and original-library evidence."""
     def current():
         value=health()
@@ -148,7 +148,7 @@ def exercise(client, health, invoke, *, pid):
         return value
 
     rows=[]
-    for duty in ('active','long_term'):
+    for duty in (('long_term','active') if diagnostic_reverse else ('active','long_term')):
         session,question,expected=statement(duty)
         calls=[]
         before=current()
@@ -221,7 +221,11 @@ def main():
     mode.add_argument('--pid',type=int)
     mode.add_argument('--supervise',action='store_true')
     mode.add_argument('--launch-capped',action='store_true')
+    p.add_argument('--diagnose-reverse',action='store_true',
+                   help='Hosted error investigation only: reverse order and never emit a proof receipt')
     args=p.parse_args()
+    if args.diagnose_reverse and args.pid is not None:
+        p.error('The reverse diagnostic needs a fresh, owned broker')
     temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
     if (sys.platform!='win32' or os.environ.get('GITHUB_ACTIONS')!='true'
             or not ROOT.is_relative_to(temp)
@@ -236,7 +240,8 @@ def main():
         from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
         from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
         status=run_capped([sys.executable,'-E',__file__,'--supervise',
-                           str(args.build_receipt),str(args.output)],cwd=str(ROOT),
+                           str(args.build_receipt),str(args.output),
+                           *(['--diagnose-reverse'] if args.diagnose_reverse else [])],cwd=str(ROOT),
                           percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
                           free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True)
         evidence=args.output.with_suffix('.diagnostics.log')
@@ -258,7 +263,7 @@ def main():
     def verify(pid):
         with TemporaryDirectory(prefix='cobble-live-broker-memory-',dir=temp) as folder:
             client=LocalModelClient(Path(folder)/'proof.sqlite3')
-            return exercise(client,health,invoke,pid=pid)
+            return exercise(client,health,invoke,pid=pid,diagnostic_reverse=args.diagnose_reverse)
 
     if args.supervise:
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
@@ -273,6 +278,9 @@ def main():
                                 args.output.with_suffix('.broker.log'),token,launched))
     else:
         rows=verify(args.pid)
+    if args.diagnose_reverse:
+        print('Reverse-order diagnostic completed; original acceptance result unchanged.',flush=True)
+        return
     result={'platform':'win32','source_commit':build['source_commit'],'setup_sha256':build['setup_sha256'],
             'memory_revision':MEMORY_PROFILE[2],'broker_routed_memory_verified':True,
             'memory_results':rows,'native_full_team_verified':False,'whole_release_verified':False}

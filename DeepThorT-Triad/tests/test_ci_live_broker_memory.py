@@ -10,7 +10,7 @@ from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
 class ProofSequenceTests(unittest.TestCase):
-    def harness(self,mode='correct'):
+    def harness(self,mode='correct', *, diagnostic_reverse=False):
         rows=[{'resident':True,'pid':100+i,'duty':d,'attempted':0,'completed':0,
                'failed':0,'empty_answers':0,'restart_attempts':0} for i,d in enumerate(('active','long_term'))]
         owner=self
@@ -57,12 +57,20 @@ class ProofSequenceTests(unittest.TestCase):
         def dispatch(mode,data):
             owner.assertEqual(mode,'--rank-recall')
             return {'order':[r['id'] for r in reversed(data['records'])]}
-        return exercise(Client(),lambda:deepcopy(health),dispatch,pid=700)
+        return exercise(Client(),lambda:deepcopy(health),dispatch,pid=700,diagnostic_reverse=diagnostic_reverse)
 
     def test_independent_observed_workers_and_answers(self):
         rows=self.harness()
         self.assertEqual([(r['memory_worker_pid'],r['verified_order']) for r in rows],
                          [(100,['A7','D3']),(101,['L2','X4'])])
+
+    def test_reverse_diagnostic_keeps_the_same_scoped_proof_requirements(self):
+        rows=self.harness(diagnostic_reverse=True)
+        self.assertEqual([r['duty'] for r in rows],['long_term','active'])
+        self.assertEqual([r['verified_order'] for r in rows],[['L2','X4'],['A7','D3']])
+        with redirect_stdout(StringIO()) as stream,self.assertRaises(HTTPError):
+            self.harness('long-term-http-failure',diagnostic_reverse=True)
+        self.assertNotIn('START scoped broker recall: active', stream.getvalue())
 
     def test_one_empty_final_is_witnessed_after_the_tool(self):
         active,long_term=self.harness('recovered-final')

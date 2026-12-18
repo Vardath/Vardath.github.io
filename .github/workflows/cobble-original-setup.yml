@@ -296,10 +296,19 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
           $build = Join-Path $out 'Build-receipt.json'
           $testReceipt = Join-Path $out 'Native-broker-memory-proof.json'
-          & $python -E $fixture --launch-capped $build $testReceipt
-          if ($LASTEXITCODE -ne 0) {
+          $output = @(& $python -E $fixture --launch-capped $build $testReceipt)
+          $proofExit = $LASTEXITCODE
+          $output | Write-Output
+          if ($proofExit -ne 0) {
             $brokerLog = [IO.Path]::ChangeExtension($testReceipt,'.broker.log')
             if (Test-Path -LiteralPath $brokerLog) { Get-Content -LiteralPath $brokerLog -Tail 35 }
+            if ($output -match 'BROKER_DISPATCH_FAILURE .*"hint": "unclassified".*"stage": "native_generation"') {
+              $diagnostic = Join-Path $out 'Diagnostic-broker-reverse-order.json'
+              Write-Output 'Diagnosing failure with a fresh capped broker and long-term memory first; not an acceptance retry.'
+              & $python -E $fixture --launch-capped --diagnose-reverse $build $diagnostic
+              Write-Output "Reverse-order diagnostic exit: $LASTEXITCODE"
+              if (Test-Path -LiteralPath $diagnostic) { throw 'The diagnostic unexpectedly wrote a proof receipt' }
+            }
             throw 'The installed capped broker did not verify scoped use by both memory workers'
           }
           $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
