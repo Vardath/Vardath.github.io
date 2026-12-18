@@ -61,6 +61,31 @@ class NativeMemoryTests(unittest.TestCase):
         with patch.object(e,'generate_raw',return_value='<think>unfinished scratch'):
             with self.assertRaises(ValueError):e.generate([],768)
 
+    def test_final_memory_recovery_keeps_maximum_and_uses_native_reply(self):
+        from triad_server import memory_final_recovery
+        self.assertFalse(memory_final_recovery({},'memory'))
+        self.assertTrue(memory_final_recovery({'memory_final_retry':True},'memory'))
+        for invalid,role in ((1,'memory'),('true','memory'),(True,'receptionist')):
+            with self.assertRaises(ValueError):
+                memory_final_recovery({'memory_final_retry':invalid},role)
+        engine=Engine.__new__(Engine)
+        engine.role='memory'
+        engine.cache_profile=SimpleNamespace(blocks=256,context=4096)
+        engine.genai=SimpleNamespace(GenerationConfig=SimpleNamespace)
+        used=[]
+        def native(history,config):
+            used.append((history,config.max_new_tokens,getattr(config,'min_new_tokens',0)))
+            return SimpleNamespace(texts=['{"order":["native"]}'])
+        engine.pipe=SimpleNamespace(generate=native)
+        with patch('deepthort_local.context_compaction.fit_native_output',
+                   side_effect=lambda m,b,c,p:('test history',264,0,b)):
+            self.assertEqual(engine.generate([],360),'{"order":["native"]}')
+            self.assertEqual(engine.generate([],360,memory_final_retry=True),'{"order":["native"]}')
+            self.assertEqual(engine.generate([],1,memory_final_retry=True),'{"order":["native"]}')
+            engine.role='receptionist'
+            with self.assertRaises(ValueError):engine.generate([],360,memory_final_retry=True)
+        self.assertEqual(used,[('test history',360,0),('test history',360,2),('test history',1,1)])
+
     def test_context_errors_stay_classified(self):
         from deepthort_local.triad_errors import native_error
         self.assertEqual(native_error(ValueError('Input 1500 + output 768 exceeds 2048-token Triad profile; use indexed planning')),'context_limit')

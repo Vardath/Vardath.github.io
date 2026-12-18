@@ -37,6 +37,12 @@ def validate(body,default):
     if type(tokens) is not int or not 1<=tokens<=MAX_REQUEST_OUTPUT_TOKENS:raise ValueError('Invalid token limit')
     return role,[{'role':m['role'],'content':m['content']} for m in messages],tokens
 
+def memory_final_recovery(body,role):
+    enabled=body.get('memory_final_retry',False)
+    if type(enabled) is not bool or (enabled and role!='memory'):
+        raise ValueError('Invalid memory final recovery flag')
+    return enabled
+
 def command(role,port,key,context=None):
     if role not in ALL_PROFILES:raise ValueError('Unknown role')
     argv=[str(runtime_path()),'-I',str(ROOT/'triad_openvino_worker.py'),role,str(port),key]
@@ -376,7 +382,7 @@ class Pool:
             self.resource_sample_at=now
         return min(1,self.resource_slots) if self.serial_memory_mode else self.resource_slots
 
-    def _generate(self,role,messages,tokens,memory_index=None,memory_child=None):
+    def _generate(self,role,messages,tokens,memory_index=None,memory_child=None,*,memory_final_retry=False):
         # All four text roles are required workers. Recall runs independently,
         # with a lower initial rank but the same bounded aging as other calls.
         # Admission waits occur in the caller's own thread, never the GUI.
@@ -422,8 +428,10 @@ class Pool:
             if trace_id:
                 private_trace.record(ROOT/'state','broker_to_worker',trace_id=trace_id,sender='broker',
                     recipient=role,worker_pid=pid,memory_instance=None if memory_index is None else memory_index+1)
+            packet={'model':role,'messages':messages,'max_tokens':tokens,'temperature':0,'stream':False}
+            if memory_final_retry:packet['memory_final_retry']=True
             result=supervised_response(lambda:request(port,'/v1/chat/completions',key,
-                {'model':role,'messages':messages,'max_tokens':tokens,'temperature':0,'stream':False},timeout=INFERENCE_SECONDS),alive)
+                packet,timeout=INFERENCE_SECONDS),alive)
             if result.get('model')!=role:raise ValueError('Worker role mismatch')
             answer=result['choices'][0]['message']['content']
             if not isinstance(answer,str) or not answer.strip():raise ValueError('Model returned no final text')
@@ -446,10 +454,10 @@ class Pool:
             with self.admission_lock:
                 self.generating.discard(slot)
                 self.admission_lock.notify_all()
-    def infer(self,role,messages,tokens,*,memory_lane=None):
+    def infer(self,role,messages,tokens,*,memory_lane=None,memory_final_retry=False):
         with measured(ROOT/'state',role,'broker',budget_tokens=tokens):
-            return self._infer(role,messages,tokens,memory_lane=memory_lane)
-    def _infer(self,role,messages,tokens,*,memory_lane=None):
+            return self._infer(role,messages,tokens,memory_lane=memory_lane,memory_final_retry=memory_final_retry)
+    def _infer(self,role,messages,tokens,*,memory_lane=None,memory_final_retry=False):
         from deepthort_local.role_inbox import check_waiter
         check_waiter()
         if not self.role_ready(role):raise WorkerFailure('worker_exit')
@@ -461,7 +469,8 @@ class Pool:
                 check_waiter()
                 index,child=self.claim_memory(memory_lane if attempt==0 else None)
                 try:
-                    result=self._generate(role,messages,tokens,index,child)
+                    result=(self._generate(role,messages,tokens,index,child,memory_final_retry=True)
+                            if memory_final_retry else self._generate(role,messages,tokens,index,child))
                     with self.admission_lock:self.memory_last_error.pop(index,None)
                     return result
                 except Exception as error:
@@ -576,6 +585,7 @@ def handler(pool,token,council):
                 body=json.loads(self.rfile.read(size))
                 role,messages,tokens=validate(body,'janus' if council else 'implementation')
                 lane=body.get('memory_lane')
+                recover=memory_final_recovery(body,role)
                 if lane is not None and (role!='memory' or lane not in MEMORY_DUTIES):raise ValueError('Invalid Memory duty')
                 from deepthort_local.role_inbox import request_waiter,peer_disconnected
                 trace_id=self.headers.get('X-Cobble-Trace-Id','')
@@ -588,7 +598,10 @@ def handler(pool,token,council):
                     private_trace.record(ROOT/'state','broker_received',trace_id=trace_id,recipient=role,memory_lane=lane)
                 else:trace_id=None
                 with private_trace.linked_request(trace_id),request_waiter(lambda:peer_disconnected(self.connection)):
-                    answer=pool.infer(role,messages,tokens,memory_lane=lane) if lane is not None else pool.infer(role,messages,tokens)
+                    options={}
+                    if lane is not None:options['memory_lane']=lane
+                    if recover:options['memory_final_retry']=True
+                    answer=pool.infer(role,messages,tokens,**options)
                 generation=getattr(answer,'generation',{})
                 reason='length' if generation.get('budget_observed') is True and generation.get('finish_reason')=='length' else 'stop'
                 self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':str(answer)},'finish_reason':reason}],'generation':generation})

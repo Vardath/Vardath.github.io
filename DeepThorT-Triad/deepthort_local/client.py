@@ -231,13 +231,14 @@ class LocalModelClient:
         messages=[{'role':'system','content':system}, *history,{'role':'user','content':prompt}]
         if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:
             raise ValueError('Active prompt exceeds transport envelope; use indexed planning')
-        def ask_once(packet,budget):
+        def ask_once(packet,budget,*,memory_final_retry=False):
             body={'model':MODEL_ID,'triad_role':role,'messages':packet,
                   'max_tokens':budget,'stream':False}
             # Existing asynchronous observer owns long-term research; direct
             # governed recall prefers Active Memory. Both use shared stores
             # and remain eligible for fallback to the other available worker.
             if role=='memory':
+                if memory_final_retry:body['memory_final_retry']=True
                 if session_id.startswith('observer-'):body['memory_lane']='long_term'
                 elif session_id.startswith('memory-'):body['memory_lane']='active'
             payload=json.dumps(body).encode('utf8')
@@ -276,7 +277,7 @@ class LocalModelClient:
                    seconds=round(time.monotonic()-started,2),response_characters=len(content),
                    finish_reason=choice.get('finish_reason','unknown'))
             return content,choice.get('finish_reason','unknown'),reply.get('generation',{})
-        def ask(packet):
+        def ask(packet,*,memory_final_retry=False):
             # Retry only a classified refusal or confirmed worker exit from
             # the authenticated local broker. Native cleanup and original
             # receiver drain are complete before it returns worker_exit.
@@ -289,7 +290,7 @@ class LocalModelClient:
             while True:
                 if cancelled():
                     raise WorkerFailure('worker_busy','Local inference cancelled before retry')
-                try:return ask_once(packet,budget)
+                try:return ask_once(packet,budget,memory_final_retry=memory_final_retry)
                 except HTTPError as error:
                     if error.code!=500 and not (self.timeout is None and error.code==503):raise
                     try:raw=error.read(4097)
@@ -448,7 +449,7 @@ class LocalModelClient:
                            session_id=session_id[:36],role=role)
                     recovery=('Copy the complete JSON object on the next line as your answer.\n'
                               +json.dumps(verified_recall,separators=(',',':')))
-                    first=ask([*messages[:-1],{'role':'user','content':recovery}])
+                    first=ask([*messages[:-1],{'role':'user','content':recovery}],memory_final_retry=True)
         if exact_operation and ((review and verified_review is None) or (recall and verified_recall is None) or
                 not evidence.startswith(exact_operation+' output on the supplied data only: ')):
             content=exact_failure

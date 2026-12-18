@@ -110,7 +110,7 @@ class Engine:
         self.tokenizer=self.pipe.get_tokenizer()
         print('Resident native OpenVINO CPU model ready:',role,flush=True)
 
-    def generate_raw(self,messages,tokens):
+    def generate_raw(self,messages,tokens,*,memory_final_retry=False):
         from deepthort_local.context_compaction import fit_native_output
         def prepare(current):
             self.failure_stage='chat_template'
@@ -136,6 +136,11 @@ class Engine:
         config.max_new_tokens=tokens
         config.do_sample=False
         config.num_beams=1
+        if memory_final_retry:
+            if self.role!='memory':raise ValueError('Recovery is scoped to memory')
+            # Allow the model an opening past the observed one-token blank.
+            # A native stop is only a hypothesis; exact answer checks still apply.
+            config.min_new_tokens=min(2,tokens)
         # Tokenized preflight is for length only; generate uses native history.
         with measured(ROOT/'state',self.role,'native',budget_tokens=tokens,input_tokens=count,omitted_exchanges=removed) as metrics:
             self.failure_stage='native_generation'
@@ -168,8 +173,9 @@ class Engine:
                 raise RuntimeError('Native inference produced no text')
         return raw
 
-    def generate(self,messages,tokens):
-        raw=self.generate_raw(messages,tokens)
+    def generate(self,messages,tokens,*,memory_final_retry=False):
+        raw=(self.generate_raw(messages,tokens,memory_final_retry=True)
+             if memory_final_retry else self.generate_raw(messages,tokens))
         self.failure_stage='final_answer'
         # Plain roles return final answers directly. Ignore a complete
         # outer scratch block when a native template emits one anyway.
@@ -219,12 +225,12 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
                 from deepthort_local.context_compaction import MAX_TRANSPORT_BYTES
                 if not 1<=n<=MAX_TRANSPORT_BYTES:raise ValueError('Invalid request length')
                 body=json.loads(self.rfile.read(n))
-                from triad_server import validate
+                from triad_server import validate,memory_final_recovery
                 selected,messages,tokens=validate({'model':'deepthort-triad','triad_role':body['model'],
                     'messages':body['messages'],'max_tokens':body['max_tokens'],'stream':body.get('stream',False)},role)
                 if selected!=role:raise ValueError('Wrong worker role')
                 with engine.lock:
-                    answer=engine.generate(messages,tokens)
+                    answer=engine.generate(messages,tokens,memory_final_retry=memory_final_recovery(body,role))
                     generation=dict(engine.last_generation)
                 self.reply(200,{'model':role,'choices':[{'message':{'role':'assistant','content':answer},
                     'finish_reason':generation.get('finish_reason','stop')}],'generation':generation})

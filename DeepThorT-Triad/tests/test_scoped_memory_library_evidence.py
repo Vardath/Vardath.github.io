@@ -104,6 +104,9 @@ class ScopedMemoryEvidenceTests(unittest.TestCase):
                     invoke.assert_not_called()
                 else:
                     invoke.assert_called_once_with('--rank-recall',expected,timeout=8)
+                self.assertEqual([q.get('memory_final_retry',False) for q in packets],
+                                 [False]*(len(packets)-1)+[len(outcomes)==3])
+                self.assertTrue(all(q['max_tokens']==360 for q in packets))
                 if len(outcomes)==3:
                     retry=packets[-1]['messages'][-1]['content']
                     self.assertTrue(retry.endswith(valid))
