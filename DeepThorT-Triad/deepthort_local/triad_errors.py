@@ -52,6 +52,24 @@ def native_generation_hint(error):
     return 'unclassified'
 
 
+# Native source locations are useful to match a failure against the pinned
+# runtime. Do not log its exception text, paths, or assertion expression.
+_NATIVE_SOURCE_FILES=frozenset((
+    'continuous_batching_pipeline.cpp', 'continuous_batching_pipeline_impl.cpp',
+    'llm_pipeline.cpp', 'llm_pipeline_impl.cpp', 'scheduler.cpp',
+    'block_manager.cpp', 'cache_manager.cpp', 'sequence_group.cpp',
+    'sampler.cpp', 'infer_request.cpp', 'compiled_model.cpp',
+))
+
+
+def native_generation_source(error):
+    for name,line in re.findall(r'(?:/|\\|\bat )([a-z_]+\.cpp):([1-9][0-9]{0,5})(?=[:\s]|$)',
+                                str(error)[:4096].casefold()):
+        if name in _NATIVE_SOURCE_FILES:
+            return name+':'+line
+    return None
+
+
 class WorkerFailure(RuntimeError):
     def __init__(self,code,detail=''):
         self.code=code if code in CODES else 'transport_error'

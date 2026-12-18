@@ -86,16 +86,20 @@ def memory_failure_stage(log_dir, duty, code):
         if match and match[1] == code and match[2] in _FAILURE_STAGES:
             result = {'stage': match[2], 'exception_class': match[3]}
             if match[2] == 'native_generation':
-                from deepthort_local.triad_errors import NATIVE_GENERATION_HINTS
+                from deepthort_local.triad_errors import NATIVE_GENERATION_HINTS, native_generation_source
                 # The observation is written by the same native memory process
                 # immediately before its exception classification.
                 if index > 0:
                     observed = re.fullmatch(r'Native generation observation: memory ([a-z_]+) '
-                                            r'([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,6})',
+                                            r'([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,6})'
+                                            r'(?: (unknown|[a-z_]+\.cpp:[1-9][0-9]{0,5}))?',
                                             lines[index-1])
                     if observed and observed[1] in NATIVE_GENERATION_HINTS:
                         result['generation'] = {'hint':observed[1],'input_tokens':int(observed[2]),
                             'output_budget':int(observed[3]),'kv_blocks':int(observed[4])}
+                        source = native_generation_source('at '+observed[5]) if observed[5] else None
+                        if source:
+                            result['generation']['source'] = source
             if match[2] == 'response_extraction' and index > 0:
                 observed = re.fullmatch(r'Native empty observation: memory '
                                         r'(no_candidates|non_text|empty_text|whitespace_only) '

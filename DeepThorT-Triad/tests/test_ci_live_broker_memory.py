@@ -176,6 +176,28 @@ class ProofSequenceTests(unittest.TestCase):
                 log.write_text(line+failure)
                 self.assertNotIn('generation',memory_failure_stage(logs,'long_term','native_error'))
 
+    def test_native_source_diagnostic_never_includes_runtime_text_or_paths(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import memory_failure_stage
+        from deepthort_local.triad_errors import native_generation_source
+        self.assertEqual(native_generation_source(RuntimeError(
+            r'Check (private text) failed at D:\private\src\scheduler.cpp:341: secret')),
+            'scheduler.cpp:341')
+        self.assertIsNone(native_generation_source(RuntimeError('at private_name.cpp:42')))
+        self.assertIsNone(native_generation_source(RuntimeError('at scheduler.cpp:9999999')))
+        with TemporaryDirectory() as tmp:
+            logs=Path(tmp).resolve()
+            log=logs/'triad-memory-2-native.log'
+            failure='Native inference failure: memory native_error native_generation RuntimeError\n'
+            for label,expected in (('scheduler.cpp:341','scheduler.cpp:341'),
+                                   ('private_name.cpp:42',None),('unknown',None)):
+                log.write_text('Native generation observation: memory unclassified 339 360 256 '
+                               +label+'\n'+failure)
+                result=memory_failure_stage(logs,'long_term','native_error')
+                self.assertEqual(result['generation'].get('source'),expected)
+                self.assertNotIn('private',str(result))
+
     def test_rejects_fallback_missing_tool_wrong_scope_and_model(self):
         for mode in ('fallback','no-tool','other-scope','other-model','too-many-selection','extra-final'):
             with self.subTest(mode=mode),self.assertRaises((ValueError,TypeError)):
