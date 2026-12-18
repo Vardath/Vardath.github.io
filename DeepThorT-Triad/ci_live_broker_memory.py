@@ -96,6 +96,17 @@ def memory_failure_stage(log_dir, duty, code):
                     if observed and observed[1] in NATIVE_GENERATION_HINTS:
                         result['generation'] = {'hint':observed[1],'input_tokens':int(observed[2]),
                             'output_budget':int(observed[3]),'kv_blocks':int(observed[4])}
+            if match[2] == 'response_extraction' and index > 0:
+                observed = re.fullmatch(r'Native empty observation: memory '
+                                        r'(no_candidates|non_text|empty_text|whitespace_only) '
+                                        r'([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,6}|unknown) ([0-9]{1,6})',
+                                        lines[index-1])
+                if observed:
+                    result['empty_generation'] = {
+                        'shape': observed[1], 'input_tokens': int(observed[2]),
+                        'output_budget': int(observed[3]), 'kv_blocks': int(observed[5]),
+                        'generated_tokens': None if observed[4]=='unknown' else int(observed[4]),
+                    }
             return result
         return None
     return None

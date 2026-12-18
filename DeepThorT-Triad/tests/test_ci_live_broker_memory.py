@@ -134,6 +134,26 @@ class ProofSequenceTests(unittest.TestCase):
                 stream.write('Native inference failure: memory native_error bad_stage arbitrary text\n')
             self.assertIsNone(memory_failure_stage(logs,'long_term','native_error'))
 
+    def test_empty_generation_counts_are_bounded_and_do_not_guess(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import memory_failure_stage
+        with TemporaryDirectory() as tmp:
+            logs=Path(tmp).resolve()
+            log=logs/'triad-memory-2-native.log'
+            failure='Native inference failure: memory empty_answer response_extraction RuntimeError\n'
+            for sample, expected in (
+                ('empty_text 101 360 0 256', dict(shape='empty_text',input_tokens=101,
+                     output_budget=360,generated_tokens=0,kv_blocks=256)),
+                ('whitespace_only 102 360 unknown 256',dict(shape='whitespace_only',input_tokens=102,
+                     output_budget=360,generated_tokens=None,kv_blocks=256)),
+                ('private arbitrary text',None),
+                ('empty_text 101 360 1000000 256',None),
+            ):
+                log.write_text('Native empty observation: memory '+sample+'\n'+failure)
+                self.assertEqual(memory_failure_stage(logs,'long_term','empty_answer').get('empty_generation'),expected)
+                self.assertIsNone(memory_failure_stage(logs,'active','empty_answer'))
+
     def test_generation_hint_and_counts_allowlist_and_same_failure(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

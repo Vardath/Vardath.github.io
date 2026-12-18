@@ -154,8 +154,18 @@ class Engine:
                                   'finish_reason':'length' if generated is not None and generated>=tokens else 'stop',
                                   'budget_observed':generated is not None}
             self.failure_stage='response_extraction'
-            raw=out.texts[0]
-            if not isinstance(raw,str) or not raw.strip():raise RuntimeError('Native inference produced no text')
+            texts=out.texts
+            raw=texts[0] if texts else None
+            if not isinstance(raw,str) or not raw.strip():
+                if self.role=='memory':
+                    shape=('no_candidates' if not texts else 'non_text' if not isinstance(raw,str)
+                           else 'empty_text' if not raw else 'whitespace_only')
+                    print('Native empty observation: memory',shape,count,tokens,
+                          generated if generated is not None else 'unknown',
+                          self.cache_profile.blocks,flush=True)
+                if not texts:
+                    return texts[0]  # Preserve the runtime's existing missing-candidate error.
+                raise RuntimeError('Native inference produced no text')
         return raw
 
     def generate(self,messages,tokens):
