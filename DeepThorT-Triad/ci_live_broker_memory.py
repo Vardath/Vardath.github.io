@@ -267,6 +267,48 @@ def write_diagnostics(path,action):
             raise
 
 
+def isolated_control(pool, folder, invoke):
+    """Compare a real supervised worker with no other native roles loaded.
+
+    Only the full-team serving gate and HTTP broker envelope are replaced in
+    this disposable synthetic control. Actual worker requests and caps stay.
+    """
+    from io import BytesIO
+    from types import SimpleNamespace
+    from triad_server import MODEL_ID, memory_final_recovery, validate
+    if pool.ready or pool.children or set(pool.memory_workers())!={0}:
+        raise ValueError('Control requires an unloaded team and one isolated memory worker')
+    worker=pool.memory_workers()[0]
+    if not worker[3]():
+        raise ValueError('Isolated memory worker is not running')
+    lane='active'
+    session,question,expected=statement(lane)
+    ranked=[]
+    def rank(mode,data,**kwargs):
+        if ranked or mode!='--rank-recall' or data!=expected:
+            raise ValueError('Control did not select exactly the scoped ranking')
+        proof=invoke(mode,data,**kwargs)
+        ranked.append((mode,data,proof))
+        return proof
+    def transport(req,timeout):
+        body=json.loads(req.data)
+        role,messages,tokens=validate(body,'implementation')
+        if role!='memory' or body.get('memory_lane')!=lane or tokens!=360:
+            raise ValueError('Control changed the requested scope or budget')
+        result=pool.infer(role,messages,tokens,memory_lane=lane,
+                          memory_final_retry=memory_final_recovery(body,role))
+        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':role,
+                   'choices':[{'message':{'role':'assistant','content':str(result)},'finish_reason':'stop'}]}).encode())
+    client=LocalModelClient(folder/'control.sqlite3',timeout=None)
+    with patch.object(pool,'serving',return_value=True), \
+            patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)), \
+            patch('deepthort_local.intelligence_runtime.invoke',side_effect=rank):
+        answer=client.chat_as('memory',session,question,360,library_request=question)
+    if len(ranked)!=1 or pool.memory_workers().get(0) is not worker or not worker[3]():
+        raise ValueError('Control changed worker identity or did not invoke ranking')
+    check(lane,*ranked[0],answer)
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('build_receipt',type=Path)
@@ -280,11 +322,14 @@ def main():
                    help='Hosted error investigation only: reverse order and never emit a proof receipt')
     diagnostic.add_argument('--diagnose-warm-long',action='store_true',
                             help='Check long-term, active, then the same warm long-term worker; no receipt')
+    diagnostic.add_argument('--diagnose-isolated',action='store_true',
+                            help='Compare one supervised capped memory worker without resident peers; no receipt')
     diagnostic.add_argument('--verify-reverse',action='store_true',
                             help='Strict reverse order on an independently started broker; writes proof')
     args=p.parse_args()
     diagnostic_flag=('--diagnose-reverse' if args.diagnose_reverse else
-                     '--diagnose-warm-long' if args.diagnose_warm_long else None)
+                     '--diagnose-warm-long' if args.diagnose_warm_long else
+                     '--diagnose-isolated' if args.diagnose_isolated else None)
     order_flag=diagnostic_flag or ('--verify-reverse' if args.verify_reverse else None)
     if order_flag and args.pid is not None:
         p.error('Order checks need a fresh, owned broker')
@@ -328,6 +373,33 @@ def main():
             return exercise(client,health,invoke,pid=pid,diagnostic_reverse=args.diagnose_reverse or args.verify_reverse,
                             diagnostic_warm_long=args.diagnose_warm_long,sample_commit=observe_root_commit)
 
+    if args.diagnose_isolated:
+        from contextlib import ExitStack
+        from deepthort_local.triad_job import model_group
+        from triad_server import Pool
+        def control():
+            if not smoke_verified('memory',ROOT):
+                raise RuntimeError('Provision the pinned native memory model first')
+            with TemporaryDirectory(prefix='cobble-isolated-memory-',dir=temp) as folder,ExitStack() as stack:
+                group,budget=stack.enter_context(model_group())
+                pool=Pool()
+                pool.worker_commit_limit=budget
+                pool.start_memory(stack,group,Path(folder))
+                from deepthort_local.kv_cache_policy import profile
+                from deepthort_local.triad_job import dedicated_worker_limit
+                if pool.cache_profiles.get('memory')!=profile('memory'):
+                    raise RuntimeError('Control did not use the same baseline memory cache')
+                worker=pool.memory_workers()[0]
+                bounds=worker[3].job_commit()
+                child,shared=bounds.get('worker'),bounds.get('model_group')
+                if (not child or child['cap_bytes']!=dedicated_worker_limit('memory')
+                        or not shared or shared['cap_bytes']!=pool.worker_commit_limit):
+                    raise RuntimeError('Control could not verify matching worker and model-group caps')
+                print('START isolated supervised Active recall; no resident peers',flush=True)
+                isolated_control(pool,Path(folder),invoke)
+                print('PASS isolated supervised Active recall; not a release proof',flush=True)
+        write_diagnostics(args.output.with_suffix('.diagnostics.log'),control)
+        return
     if args.supervise:
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
             raise RuntimeError('Provision all pinned native text models before running full broker proof')

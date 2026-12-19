@@ -358,3 +358,45 @@ class HostedNestedMemoryAccountingTests(unittest.TestCase):
             Pool._report_ci_memory_commit(child,'worker_error')
         self.assertEqual(observe.call_count,2)
         self.assertEqual(out.getvalue().count('CI_MEMORY_JOB_COMMIT '),1)
+
+
+class IsolatedSupervisedMemoryControlTests(unittest.TestCase):
+    def test_same_scoped_client_offers_ranking_and_uses_only_original_result(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock, patch
+        from ci_live_broker_memory import isolated_control
+        from ci_memory_evidence_cases import statement
+        from triad_server import Pool
+        _,_,want=statement('active')
+        pool=Pool()
+        alive=Mock(return_value=True)
+        pool.memory_children[0]=(23,'unused',81,alive)
+        pool.infer=Mock(side_effect=['{"operation":"rank-recall"}','{"order":["A7","D3"]}'])
+        rank=Mock(return_value={'order':['A7','D3']})
+        with TemporaryDirectory() as folder:
+            from deepthort_local.role_library import recall_selection_prompt
+            fake_runtime=Path(folder)/'present-python.exe';fake_runtime.touch()
+            with patch('deepthort_local.triad_profiles.runtime_path',return_value=fake_runtime):
+                isolated_control(pool,Path(folder),rank)
+        self.assertFalse(pool.serving())
+        self.assertEqual(pool.infer.call_count,2)
+        for event in pool.infer.call_args_list:
+            self.assertEqual((event.args[0],event.args[2],event.kwargs),
+                             ('memory',360,{'memory_lane':'active','memory_final_retry':False}))
+        self.assertEqual(pool.infer.call_args_list[0].args[1][-1]['content'],recall_selection_prompt(want))
+        self.assertIn('A7',pool.infer.call_args_list[1].args[1][-1]['content'])
+        rank.assert_called_once_with('--rank-recall',want,timeout=8)
+
+    def test_refuses_any_team_or_dead_control_worker_before_dispatch(self):
+        from pathlib import Path
+        from unittest.mock import Mock
+        from ci_live_broker_memory import isolated_control
+        from triad_server import Pool
+        for peer in (False,True):
+            p=Pool()
+            p.infer=Mock()
+            p.memory_children[0]=(23,'unused',81,lambda:peer)
+            if peer:p.children['receptionist']=(24,'unused',82,lambda:True)
+            with self.assertRaises(ValueError):isolated_control(p,Path('.'),None)
+            p.infer.assert_not_called()
