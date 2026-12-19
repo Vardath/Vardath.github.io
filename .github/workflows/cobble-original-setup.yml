@@ -10,6 +10,8 @@ on:
       - 'DeepThorT-Triad/tests/test_review_library_evidence.py'
       - 'DeepThorT-Triad/ci_memory_evidence_cases.py'
       - 'DeepThorT-Triad/ci_live_broker_memory.py'
+      - 'DeepThorT-Triad/triad_server.py'
+      - 'DeepThorT-Triad/tests/test_triad_inference_recovery.py'
       - 'DeepThorT-Triad/ci_book_translation_evidence.py'
       - 'DeepThorT-Triad/ci_native_book_translation.py'
       - 'DeepThorT-Triad/ci_native_phonetic_chat.py'
@@ -63,6 +65,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "One-worker recall or memory store contract failed: $file" }
           }
           python -m unittest discover -s tests -p 'test_book_translation*.py' -v
+          python -m unittest tests.test_triad_inference_recovery tests.test_memory_core_v35 -v
           if ($LASTEXITCODE -ne 0) { throw 'Book translation workflows or independent evidence checks failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
           Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
