@@ -384,6 +384,19 @@ class Pool:
             self.resource_sample_at=now
         return min(1,self.resource_slots) if self.serial_memory_mode else self.resource_slots
 
+    @staticmethod
+    def _report_ci_memory_commit(child,stage):
+        # Sandbox fixture only. A missed sample must never change inference.
+        if (os.environ.get('GITHUB_ACTIONS')!='true'
+                or os.environ.get('RUNNER_OS')!='Windows'
+                or os.environ.get('COBBLE_CI_TRACE_MEMORY_JOBS')!='1'):
+            return
+        try:
+            state=child[3].job_commit()
+            print('CI_MEMORY_JOB_COMMIT '+json.dumps({'stage':stage,**state},sort_keys=True),flush=True)
+        except (AttributeError,OSError,RuntimeError,TypeError,ValueError):
+            return
+
     def _generate(self,role,messages,tokens,memory_index=None,memory_child=None,*,memory_final_retry=False):
         # All four text roles are required workers. Recall runs independently,
         # with a lower initial rank but the same bounded aging as other calls.
@@ -435,6 +448,7 @@ class Pool:
                     recipient=role,worker_pid=pid,memory_instance=None if memory_index is None else memory_index+1)
             packet={'model':role,'messages':messages,'max_tokens':tokens,'temperature':0,'stream':False}
             if memory_final_retry:packet['memory_final_retry']=True
+            if memory_index is not None:self._report_ci_memory_commit(child,'before_worker')
             result=supervised_response(lambda:request(port,'/v1/chat/completions',key,
                 packet,timeout=INFERENCE_SECONDS),alive)
             if result.get('model')!=role:raise ValueError('Worker role mismatch')
@@ -449,6 +463,7 @@ class Pool:
                 with self.admission_lock:self.memory_completed[memory_index]=self.memory_completed.get(memory_index,0)+1
             return GenerationText(answer,generation)
         except WorkerFailure as error:
+            if memory_index is not None:self._report_ci_memory_commit(child,'worker_error')
             if error.code=='memory_pressure':
                 with self.admission_lock:
                     if not self.serial_memory_mode:

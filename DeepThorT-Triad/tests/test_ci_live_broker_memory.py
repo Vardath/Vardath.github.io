@@ -313,3 +313,48 @@ class HostedRecallAccountingTests(unittest.TestCase):
             observe_recall('after','active',{},lambda: {'cap_bytes':4096,'commit_bytes':4000,
                             'peak_bytes':4001,'commit_basis':'peak_fallback'})
         self.assertEqual(out.getvalue(),'')
+
+
+class HostedNestedMemoryAccountingTests(unittest.TestCase):
+    def test_job_scope_uses_only_valid_numeric_snapshot(self):
+        from deepthort_local.triad_job import (observe_held_job_commit,ExtendedLimitInfo,
+                                              JobMemoryUsage,JobObjectExtendedLimitInformation)
+        def query(current,cap=4000,peak=3500,accessible=True):
+            def measure(handle,kind,buffer,length,unused):
+                if kind==JobObjectExtendedLimitInformation:
+                    info=buffer._obj
+                    assert isinstance(info,ExtendedLimitInfo)
+                    info.JobMemoryLimit=cap
+                    info.PeakJobMemoryUsed=peak
+                    return accessible
+                info=buffer._obj
+                assert isinstance(info,JobMemoryUsage)
+                info.JobMemory=current
+                info.PeakJobMemoryUsed=4000
+                return bool(current)
+            return measure
+        self.assertEqual(observe_held_job_commit(query(3200),1),
+                         dict(cap_bytes=4000,peak_bytes=3500,commit_bytes=3200,commit_basis='current'))
+        self.assertEqual(observe_held_job_commit(query(0),1),
+                         dict(cap_bytes=4000,peak_bytes=3500,commit_bytes=3500,commit_basis='peak_fallback'))
+        for invalid in (query(3600),query(3200,peak=4100),query(3200,accessible=False)):
+            self.assertIsNone(observe_held_job_commit(invalid,1))
+
+    def test_ci_snapshot_is_explicit_and_non_blocking(self):
+        import contextlib
+        import io
+        import os
+        from unittest.mock import Mock,patch
+        from triad_server import Pool
+        observe=Mock(side_effect=[{'worker':None,'model_group':None},OSError('unavailable')])
+        child=(None,None,None,Mock(job_commit=observe))
+        env=dict(GITHUB_ACTIONS='true',RUNNER_OS='Windows',COBBLE_CI_TRACE_MEMORY_JOBS='1')
+        with patch.dict(os.environ,{},clear=True),contextlib.redirect_stdout(io.StringIO()) as out:
+            Pool._report_ci_memory_commit(child,'before_worker')
+        self.assertEqual(out.getvalue(),'')
+        self.assertEqual(observe.call_count,0)
+        with patch.dict(os.environ,env,clear=True),contextlib.redirect_stdout(io.StringIO()) as out:
+            Pool._report_ci_memory_commit(child,'before_worker')
+            Pool._report_ci_memory_commit(child,'worker_error')
+        self.assertEqual(observe.call_count,2)
+        self.assertEqual(out.getvalue().count('CI_MEMORY_JOB_COMMIT '),1)

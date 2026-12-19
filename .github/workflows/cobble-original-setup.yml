@@ -294,6 +294,8 @@ jobs:
           }
           if ($processes[0] -eq $processes[1]) { throw 'The memory probes did not report separate processes' }
       - name: Verify both recall scopes through the installed single capped worker
+        env:
+          COBBLE_CI_TRACE_MEMORY_JOBS: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $env:PYTHONIOENCODING = 'utf-8'
@@ -326,11 +328,19 @@ jobs:
               Write-Output 'Diagnosing failure with a fresh capped broker and long-term memory first; not an acceptance retry.'
               & $python -E $fixture --launch-capped --diagnose-reverse $build $diagnostic
               Write-Output "Reverse-order diagnostic exit: $LASTEXITCODE"
+              $snapshots = [IO.Path]::ChangeExtension($diagnostic,'.broker.log')
+              if (Test-Path -LiteralPath $snapshots) {
+                Get-Content -LiteralPath $snapshots | Where-Object { $_ -match '^CI_MEMORY_JOB_COMMIT ' } | Select-Object -Last 6
+              }
               if (Test-Path -LiteralPath $diagnostic) { throw 'The diagnostic unexpectedly wrote a proof receipt' }
               $warm = Join-Path $out 'Diagnostic-broker-warm-long-term.json'
               Write-Output 'Testing cold long-term, active, then the same warm long-term worker; not an acceptance retry.'
               & $python -E $fixture --launch-capped --diagnose-warm-long $build $warm
               Write-Output "Warm long-term diagnostic exit: $LASTEXITCODE"
+              $snapshots = [IO.Path]::ChangeExtension($warm,'.broker.log')
+              if (Test-Path -LiteralPath $snapshots) {
+                Get-Content -LiteralPath $snapshots | Where-Object { $_ -match '^CI_MEMORY_JOB_COMMIT ' } | Select-Object -Last 6
+              }
               if (Test-Path -LiteralPath $warm) { throw 'The warm diagnostic unexpectedly wrote a proof receipt' }
             }
             throw 'The installed capped broker did not verify both scopes on one memory worker'

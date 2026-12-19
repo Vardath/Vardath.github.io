@@ -74,6 +74,22 @@ def admission_commit(query,job,peak):
         pass
     return int(peak),'peak_fallback'
 
+def observe_held_job_commit(query,job):
+    """Read numeric limits from an already-held Windows job; never expose handles."""
+    info=ExtendedLimitInfo()
+    if not job or not query(job,JobObjectExtendedLimitInformation,ctypes.byref(info),ctypes.sizeof(info),None):
+        return None
+    cap,peak=int(info.JobMemoryLimit),int(info.PeakJobMemoryUsed)
+    if not 0<peak<=cap:
+        return None
+    current,basis=admission_commit(query,job,peak)
+    if current>peak:
+        # An allocation advanced the peak during the second call; don't
+        # present inconsistent samples as one atomic measurement.
+        return None
+    return {'cap_bytes':cap,'peak_bytes':peak,'commit_bytes':current,'commit_basis':basis}
+
+
 CONTROL_RESERVE_BYTES=1024**3
 
 def worker_budget(root_limit):
@@ -398,6 +414,12 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
         alive.code=code
         alive.failure=failure
         alive.member=member
+        if memory_specialist and command[3]=='memory':
+            def job_commit():
+                query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
+                return {'worker':observe_held_job_commit(query,job),
+                        'model_group':observe_held_job_commit(query,group)}
+            alive.job_commit=job_commit
         yield int(proc.dwProcessId),alive
     finally:
         # Retain the supervising caller's runtime lease until every process
