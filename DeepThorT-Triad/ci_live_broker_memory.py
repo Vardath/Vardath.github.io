@@ -259,11 +259,14 @@ def main():
                    help='Hosted error investigation only: reverse order and never emit a proof receipt')
     diagnostic.add_argument('--diagnose-warm-long',action='store_true',
                             help='Check long-term, active, then the same warm long-term worker; no receipt')
+    diagnostic.add_argument('--verify-reverse',action='store_true',
+                            help='Strict reverse order on an independently started broker; writes proof')
     args=p.parse_args()
     diagnostic_flag=('--diagnose-reverse' if args.diagnose_reverse else
                      '--diagnose-warm-long' if args.diagnose_warm_long else None)
-    if diagnostic_flag and args.pid is not None:
-        p.error('Diagnostics need a fresh, owned broker')
+    order_flag=diagnostic_flag or ('--verify-reverse' if args.verify_reverse else None)
+    if order_flag and args.pid is not None:
+        p.error('Order checks need a fresh, owned broker')
     temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
     if (sys.platform!='win32' or os.environ.get('GITHUB_ACTIONS')!='true'
             or not ROOT.is_relative_to(temp)
@@ -279,7 +282,7 @@ def main():
         from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
         status=run_capped([sys.executable,'-E',__file__,'--supervise',
                            str(args.build_receipt),str(args.output),
-                           *([diagnostic_flag] if diagnostic_flag else [])],cwd=str(ROOT),
+                           *([order_flag] if order_flag else [])],cwd=str(ROOT),
                           percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
                           free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True)
         evidence=args.output.with_suffix('.diagnostics.log')
@@ -301,7 +304,7 @@ def main():
     def verify(pid):
         with TemporaryDirectory(prefix='cobble-live-broker-memory-',dir=temp) as folder:
             client=LocalModelClient(Path(folder)/'proof.sqlite3')
-            return exercise(client,health,invoke,pid=pid,diagnostic_reverse=args.diagnose_reverse,
+            return exercise(client,health,invoke,pid=pid,diagnostic_reverse=args.diagnose_reverse or args.verify_reverse,
                             diagnostic_warm_long=args.diagnose_warm_long)
 
     if args.supervise:
@@ -322,7 +325,8 @@ def main():
         return
     result={'platform':'win32','source_commit':build['source_commit'],'setup_sha256':build['setup_sha256'],
             'memory_revision':MEMORY_PROFILE[2],'broker_routed_memory_verified':True,
-            'memory_results':rows,'native_full_team_verified':False,'whole_release_verified':False}
+            'memory_results':rows,'native_full_team_verified':False,'whole_release_verified':False,
+            'proof_order':'long-term-first' if args.verify_reverse else 'active-first'}
     with args.output.open('x',encoding='utf8') as fp:
         json.dump(result,fp,indent=2)
 

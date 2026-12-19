@@ -346,6 +346,51 @@ jobs:
               $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'Installed broker memory proof does not match this installation or scope'
           }
+      - name: Verify independent shared-memory repeats in both orders
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $installed = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $installed 'ci_live_broker_memory.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $main = Get-Content -LiteralPath (Join-Path $out 'Native-broker-memory-proof.json') -Raw | ConvertFrom-Json
+          $seen = @($main.memory_results[0].broker_pid)
+          foreach ($order in @('active-first','long-term-first')) {
+            $reverse = $order -eq 'long-term-first'
+            if ($reverse) {
+              $proof = Join-Path $out 'Native-broker-memory-reverse-proof.json'
+              & $python -E $fixture --launch-capped --verify-reverse $build $proof
+            } else {
+              $proof = Join-Path $out 'Native-broker-memory-repeat-proof.json'
+              & $python -E $fixture --launch-capped $build $proof
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Strict shared memory repeat failed: $order" }
+            $r = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+            $a = $r.memory_results[0]
+            $b = $r.memory_results[1]
+            if ($r.source_commit -ne $env:GITHUB_SHA -or $r.setup_sha256 -ne $main.setup_sha256 -or
+                $r.platform -ne 'win32' -or $r.memory_revision -ne $main.memory_revision -or
+                $r.proof_order -ne $order -or -not $r.broker_routed_memory_verified -or
+                $r.native_full_team_verified -ne $false -or $r.whole_release_verified -ne $false -or
+                $r.memory_results.Count -ne 2 -or $a.broker_pid -le 0 -or $a.broker_pid -ne $b.broker_pid -or
+                $a.broker_pid -in $seen -or $a.memory_worker_pid -le 0 -or $b.memory_worker_pid -le 0 -or
+                $a.memory_worker_pid -eq $b.memory_worker_pid -or
+                ($reverse -and ($a.duty -ne 'long_term' -or $b.duty -ne 'active')) -or
+                (-not $reverse -and ($a.duty -ne 'active' -or $b.duty -ne 'long_term'))) {
+              throw "Strict shared memory repeat proof identity mismatch: $order"
+            }
+            foreach ($row in $r.memory_results) {
+              if ($row.selection_generations -notin @(1,2) -or
+                  $row.completed_generations -ne ($row.selection_generations+1) -or
+                  $row.recovered_empty_final -isnot [bool]) {
+                throw "Strict shared memory repeat worker evidence mismatch: $order"
+              }
+            }
+            $seen += $a.broker_pid
+          }
       - name: Verify installed Windows composer reaches capped Gemma and displays exact MIDI
         run: |
           $ErrorActionPreference = 'Stop'
@@ -451,6 +496,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-memory-active-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-memory-long-term-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-repeat-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-reverse-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-WebView-chat-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-MIDI-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-book-translation-proof.json
