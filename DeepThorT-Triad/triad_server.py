@@ -82,7 +82,7 @@ class GenerationText(str):
         result.generation=dict(generation) if isinstance(generation,dict) else {}
         return result
 
-MEMORY_INSTANCES=2
+MEMORY_INSTANCES=1
 MEMORY_DUTIES=('active','long_term')
 
 class Pool:
@@ -91,8 +91,8 @@ class Pool:
         self.resource_capacity=resource_capacity
         self.resource_slots=0 if resource_sample is not None else 4
         self.resource_sample_at=-float('inf')
-        self.children={};self.memory_child=None;self.memory_children={};self.memory_stage='not installed';self.locks={r:RoleInbox(r) for r in ALL_PROFILES}
-        self.memory_cursor=0;self.memory_busy=set();self.memory_completed={}
+        self.children={};self.memory_child=None;self.memory_children={};self.memory_stage='not installed';self.locks={r:RoleInbox(r,allow_memory_queue=r=='memory') for r in ALL_PROFILES}
+        self.memory_busy=set();self.memory_completed={}
         self.memory_attempted={};self.memory_failed={};self.memory_last_error={};self.memory_empty_answers={}
         self.memory_stacks={};self.memory_restart_count={};self.memory_retry_at={}
         self.memory_restart_state={};self.memory_restart_enabled=False
@@ -223,6 +223,7 @@ class Pool:
         self.memory_stage=f'{count}/{MEMORY_INSTANCES} resident'+('; blocked '+', '.join(failures) if failures else '')
 
     def launch_memory_instance(self,index,group,logs):
+        if type(index) is not int or index != 0:raise ValueError('Only one production Memory worker is configured')
         # Each slot owns its child cleanup stack, not the baseline worker stack.
         with ExitStack() as trial:
             child=self.start_cached_worker(trial,group,logs,'memory',instance=index)
@@ -326,26 +327,23 @@ class Pool:
         raise RuntimeError('No protected cache profile started')
 
     def memory_workers(self):
-        # Legacy single-child callers keep the same logical Memory role.
-        return self.memory_children or ({0:self.memory_child} if self.memory_child is not None else {})
+        # Only slot zero is a production worker, regardless of logical recall scope.
+        child=self.memory_children.get(0) or self.memory_child
+        return {0:child} if child is not None else {}
 
     def memory_ready(self):
         with self.admission_lock:return any(c[3]() for c in self.memory_workers().values())
 
     def claim_memory(self,lane=None):
+        if lane is not None and lane not in MEMORY_DUTIES:
+            raise WorkerFailure('invalid_request','Unknown Memory duty')
         with self.admission_lock:
-            workers=self.memory_workers()
-            first=MEMORY_DUTIES.index(lane) if lane in MEMORY_DUTIES else self.memory_cursor
-            for offset in range(MEMORY_INSTANCES):
-                index=(first+offset)%MEMORY_INSTANCES
-                child=workers.get(index)
-                if child is not None and child[3]() and index not in self.memory_busy:
-                    self.memory_busy.add(index)
-                    self.memory_attempted[index]=self.memory_attempted.get(index,0)+1
-                    self.memory_cursor=(index+1)%MEMORY_INSTANCES
-                    return index,child
-            if not self.memory_ready():raise WorkerFailure('worker_exit')
-            raise WorkerFailure('worker_busy','All resident Memory instances are occupied')
+            child=self.memory_workers().get(0)
+            if child is None or not child[3]():raise WorkerFailure('worker_exit')
+            if 0 in self.memory_busy:raise WorkerFailure('worker_busy','Memory worker is occupied')
+            self.memory_busy.add(0)
+            self.memory_attempted[0]=self.memory_attempted.get(0,0)+1
+            return 0,child
 
     def activate_resident_pool(self):
         if (self.worker_commit_limit<=0 or set(self.children)!=set(PROFILES)
@@ -462,12 +460,11 @@ class Pool:
         check_waiter()
         if not self.role_ready(role):raise WorkerFailure('worker_exit')
         if role=='memory':
-            # Pure inference has no external side effect. Retry once on a distinct
-            # surviving worker only when the first process is confirmed exited.
-            # Preserve the failed instance's counter; never replay a live request.
-            for attempt in range(2):
+            # Distinct logical recall requests queue on the same capped worker.
+            # A dead process is recovered by the supervisor, never a hidden peer.
+            with self.locks[role]:
                 check_waiter()
-                index,child=self.claim_memory(memory_lane if attempt==0 else None)
+                index,child=self.claim_memory(memory_lane)
                 try:
                     result=(self._generate(role,messages,tokens,index,child,memory_final_retry=True)
                             if memory_final_retry else self._generate(role,messages,tokens,index,child))
@@ -475,16 +472,13 @@ class Pool:
                     return result
                 except Exception as error:
                     from deepthort_local.triad_errors import error_record
-                    exited=not child[3]()
-                    code='worker_exit' if exited else error_record(error)['code']
+                    code=error_record(error)['code'] if child[3]() else 'worker_exit'
                     with self.admission_lock:
                         self.memory_failed[index]=self.memory_failed.get(index,0)+1
                         self.memory_last_error[index]=code
                         if code=='empty_answer':
                             self.memory_empty_answers[index]=self.memory_empty_answers.get(index,0)+1
-                    if attempt or not exited or not self.role_ready('memory'):
-                        raise
-                    print(f'Memory instance {index+1} exited during inference; retrying once on a surviving instance',flush=True)
+                    raise
                 finally:
                     with self.admission_lock:
                         self.memory_busy.discard(index)
@@ -502,7 +496,7 @@ class Pool:
             active=set(self.generating);serial=self.serial_memory_mode;retries=self.memory_retries
             slots=self._slots_locked();waiting=len(self.serial_waiters)
             workers=self.memory_workers()
-            memory_rows=[{'instance':i+1,'duty':MEMORY_DUTIES[i] if i<len(MEMORY_DUTIES) else 'diagnostic','pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
+            memory_rows=[{'instance':i+1,'duty':'shared','pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
                           'busy':i in self.memory_busy,'generating':f'memory:{i}' in active,
                           'attempted':self.memory_attempted.get(i,0),
                           'completed':self.memory_completed.get(i,0),
@@ -549,7 +543,8 @@ class Pool:
                 'resident':bool(resident),'pid':resident[0]['pid'] if resident else None,
                 'busy':bool(resident) and all(r['busy'] for r in resident),
                 'generating':any(r['generating'] for r in resident),'stage':(f'{memory_count}/{MEMORY_INSTANCES} resident' if self.ready else self.memory_stage),
-                'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows},
+                'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows,
+                'recall_scopes':['active','long_term','useful']},
             'models':models,'receptionist_model':receptionist}
 
 def handler(pool,token,council):

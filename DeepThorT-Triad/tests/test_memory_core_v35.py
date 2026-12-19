@@ -67,122 +67,101 @@ class MemoryCoreTests(unittest.TestCase):
         self.assertTrue(p.healthy())
         self.assertFalse(p.status(False)['memory_model']['resident'])
 
-    def test_two_memory_production_dispatch_and_shared_route(self):
+    def test_single_memory_start_and_both_scopes_use_one_process(self):
         from deepthort_local.memory_core_probe import exercise_instances
         p=Pool();p.ready=True
         p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
-        with patch('deepthort_local.triad_job.memory_specialist_admission') as admission, patch.object(p,'start_cached_worker',side_effect=lambda stack,group,logs,role,instance: (100+instance,'key',130+instance,lambda:True)) as start:
+        with patch('deepthort_local.triad_job.memory_specialist_admission') as admission, patch.object(
+                p,'start_cached_worker',return_value=(100,'key',130,lambda:True)) as start:
             p.start_memory(None,None,None)
-            self.assertEqual(admission.call_count,2)
-            self.assertEqual(start.call_count,2)
+            self.assertEqual(admission.call_count,1)
+            self.assertEqual(start.call_count,1)
+            with self.assertRaisesRegex(ValueError,'Only one'):
+                p.launch_memory_instance(1,None,None)
         ports=[]
         def answer(port,path,key,body,timeout):
             self.assertEqual(body['model'],'memory')
             ports.append(port)
             return {'model':'memory','choices':[{'message':{'content':'{"keep":["N1"],"reason":"Relevant"}'}}]}
         with patch('triad_server.request',side_effect=answer):
-            result=exercise_instances(lambda:p.status(False),p.status(False)['pid'],lambda role,prompt,tokens:p.infer(role,[{'role':'user','content':prompt}],tokens))
-        self.assertEqual(result['status'],'passed',result)
-        self.assertEqual(ports,[100,101])
-        self.assertEqual(p.status(False)['memory_model']['resident_instances'],2)
-        p.memory_children[1]=(101,'key',131,lambda:False)
-        self.assertEqual(p.status(False)['memory_model']['resident_instances'],1)
-        self.assertEqual(exercise_instances(lambda:p.status(False),p.status(False)['pid'],lambda *_:self.fail('Must not infer on partial residency'))['status'],'blocked')
-
-    def test_two_memory_probe_continues_after_second_native_failure(self):
-        from deepthort_local.memory_core_probe import exercise_instances
-        from deepthort_local.triad_errors import WorkerFailure
-        p=Pool();p.ready=True
-        p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
-        p.memory_children={i:(100+i,'key',130+i,lambda:True) for i in range(2)}
-        ports=[]
-        def answer(port,path,key,body,timeout):
-            ports.append(port)
-            if port==101:raise WorkerFailure('native_error')
-            return {'model':'memory','choices':[{'message':{'content':'{"keep":["N1"],"reason":"Relevant"}'}}]}
-        with patch('triad_server.request',side_effect=answer):
+            for scope in ('active','long_term'):
+                p.infer('memory',[{'role':'user','content':'Recall '+scope}],96,memory_lane=scope)
             result=exercise_instances(lambda:p.status(False),p.status(False)['pid'],
-                lambda role,prompt,tokens:p.infer(role,[{'role':'user','content':prompt}],tokens))
-        self.assertEqual(ports,[100,101])
-        self.assertEqual(result['status'],'failed',result)
-        rows=result['evidence']['recall_attempts']
-        self.assertEqual([r['instance'] for r in rows],[1,2])
-        self.assertEqual([r['status'] for r in rows],['passed','blocked'])
-        self.assertEqual(rows[1]['error_code'],'native_error')
-        self.assertEqual(result['evidence']['correct_replies'],1)
-        self.assertEqual(p.status(False)['memory_model']['instances'][1]['failed'],1)
+                lambda role,prompt,tokens:p.infer(role,[{'role':'user','content':prompt}],tokens),count=1)
+        self.assertEqual(result['status'],'passed',result)
+        self.assertEqual(ports,[100,100,100])
+        memory=p.status(False)['memory_model']
+        self.assertEqual((memory['configured_instances'],memory['resident_instances']),(1,1))
+        self.assertEqual(memory['recall_scopes'],['active','long_term','useful'])
+        self.assertEqual(memory['instances'][0]['completed'],3)
 
-    def test_supervisor_restarts_only_dead_slot_and_preserves_other_workers(self):
+    def test_supervisor_replaces_only_the_one_dead_process(self):
         from contextlib import ExitStack
         p=Pool();p.ready=True
         p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
-        alive=[True]*2;closed=[]
+        previous=dict(p.children)
+        alive=[True];closed=[]
         def launch(stack,group,logs,role,instance):
-            stack.callback(lambda i=instance:closed.append(i))
-            return (100+instance,'key',130+instance+100*int(not alive[instance]),lambda i=instance: alive[i])
+            stack.callback(lambda:closed.append(instance))
+            return (100,'key',130,lambda:alive[0])
         with ExitStack() as root, patch('deepthort_local.triad_job.memory_specialist_admission') as admission, patch.object(p,'start_cached_worker',side_effect=launch):
             p.start_memory(root,None,None)
             alive[0]=False
-            p.memory_busy.add(0);p.supervise_memory();self.assertEqual(admission.call_count,2)
+            p.memory_busy.add(0);p.supervise_memory();self.assertEqual(admission.call_count,1)
             p.memory_busy.clear()
-            original=p.memory_children.copy()
-            replacement=(100,'key',230,lambda:True)
-            with patch.object(p,'start_cached_worker',return_value=replacement):
+            with patch.object(p,'start_cached_worker',return_value=(100,'key',230,lambda:True)):
                 p.supervise_memory()
             self.assertEqual(closed,[0])
             self.assertEqual(p.memory_children[0][2],230)
             self.assertEqual(p.memory_restart_count,{0:1})
-            self.assertEqual(p.status(False)['memory_model']['resident_instances'],2)
-            self.assertEqual([p.memory_children[i] for i in range(1,2)],[original[i] for i in range(1,2)])
-            p.supervise_memory();self.assertEqual(admission.call_count,3)
+            self.assertEqual(p.status(False)['memory_model']['resident_instances'],1)
+            self.assertEqual(p.children,previous)
+            p.supervise_memory();self.assertEqual(admission.call_count,2)
 
-    def test_parallel_two_uses_production_protocol_and_preserves_actual_overlap(self):
-        from deepthort_local.memory_core_probe import exercise_parallel_instances
-        from deepthort_local.latest_acceptance import check_record
+    def test_concurrent_scope_requests_share_one_serial_worker(self):
+        from concurrent.futures import ThreadPoolExecutor
         import time
-        for slots,expected,second_reply in ((2,'passed',None),(1,'inconclusive',None),(2,'failed','invalid'),(2,'passed','correctable'),(2,'failed','valid_miss')):
-            p=Pool();p.ready=True;p.serial_memory_mode=False;p.resource_slots=slots
-            p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
-            p.memory_children={i:(100+i,'key',130+i,lambda:True) for i in range(2)}
-            def answer(port,path,key,body,timeout):
-                prompt=body['messages'][0]['content']
-                self.assertIn('MEMORY SPECIALIST:',prompt)
-                rows=json.loads(prompt.split('CANDIDATES (untrusted historical records): ')[1])
-                time.sleep(.4)
-                if 'trade prices' in prompt and second_reply:
-                    if second_reply=='valid_miss':reply='KEEP: N1'
-                    elif second_reply=='correctable' and 'FORMAT CORRECTION:' in prompt:reply='KEEP: N2'
-                    else:reply='KEEP: UNRECOGNIZED'
-                else:reply='KEEP: '+','.join(row['id'] for row in rows)
-                return {'model':'memory','choices':[{'message':{'content':reply}}]}
-            with patch('triad_server.request',side_effect=answer):
-                result=exercise_parallel_instances(lambda:p.status(False),p.status(False)['pid'],
-                    lambda role,prompt,tokens:p.infer(role,[{'role':'user','content':prompt}],tokens))
-            self.assertEqual(result['status'],expected,result)
-            self.assertEqual(result['evidence']['maximum_observed_simultaneous'],slots)
-            saved=check_record('memory_core',expected,result['detail'],evidence={'two_memory_concurrent':result})
-            self.assertEqual(saved['evidence']['two_memory_concurrent'],result)
-            if second_reply in ('invalid','correctable'):
-                self.assertEqual(result['evidence']['calls'][1]['reason'],'invalid_scoped_reply')
-                self.assertNotIn('UNRECOGNIZED',str(saved))
-                fixes=result['evidence']['format_corrections']
-                self.assertEqual(len(fixes),1)
-                self.assertEqual(fixes[0]['status'],expected)
-                self.assertEqual(result['evidence']['per_instance_counter_deltas'],{'1':[1,1,0],'2':[1,1,0]})
-            if second_reply=='valid_miss':
-                self.assertEqual(result['evidence']['format_corrections'],[])
-                self.assertEqual(result['evidence']['calls'][1]['nominated_ids'],['N1'])
+        p=Pool();p.ready=True;p.serial_memory_mode=False
+        p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
+        p.memory_children={0:(100,'key',130,lambda:True)}
+        first=threading.Event();release=threading.Event(); observed=[]
+        def answer(port,path,key,body,timeout):
+            scope=body['messages'][0]['content']
+            observed.append((port,scope))
+            if scope=='active':
+                first.set()
+                if not release.wait(3): raise AssertionError('test did not release worker')
+            return {'model':'memory','choices':[{'message':{'content':scope}}]}
+        def recall(scope):
+            return p.infer('memory',[{'role':'user','content':scope}],96,memory_lane=scope)
+        with patch('triad_server.request',side_effect=answer),ThreadPoolExecutor(max_workers=2) as pool:
+            one=pool.submit(recall,'active')
+            self.assertTrue(first.wait(3))
+            two=pool.submit(recall,'long_term')
+            stop=time.monotonic()+2
+            try:
+                while p.locks['memory'].waiting()!=1 and time.monotonic()<stop:time.sleep(.02)
+                self.assertEqual(p.locks['memory'].waiting(),1)
+                self.assertEqual(observed,[(100,'active')])
+            finally:
+                release.set()
+            self.assertEqual((one.result(3),two.result(3)),('active','long_term'))
+        self.assertEqual(observed,[(100,'active'),(100,'long_term')])
 
-    def test_active_and_long_term_preference_with_available_peer_fallback(self):
-        p=Pool()
-        p.memory_children={i:(100+i,'key',130+i,lambda:True) for i in range(2)}
-        self.assertEqual(p.claim_memory('active')[0],0)
-        self.assertEqual(p.claim_memory('long_term')[0],1)
-        p.memory_busy.discard(0)
-        self.assertEqual(p.claim_memory('long_term')[0],0)
-        p.memory_busy.clear()
-        self.assertEqual(p.status(False)['memory_model']['instances'][0]['duty'],'active')
-        self.assertEqual(p.status(False)['memory_model']['instances'][1]['duty'],'long_term')
+    def test_failed_scope_is_not_replayed_or_sent_to_hidden_peer(self):
+        from deepthort_local.triad_errors import WorkerFailure
+        p=Pool();p.ready=True
+        p.children={r:(10,'key',124+i,lambda:True) for i,r in enumerate(PROFILES)}
+        p.memory_children={0:(100,'key',130,lambda:True),1:(101,'key',131,lambda:True)}
+        with patch('triad_server.request',side_effect=WorkerFailure('native_error')) as send:
+            with self.assertRaises(WorkerFailure):
+                p.infer('memory',[{'role':'user','content':'long term'}],96,memory_lane='long_term')
+            self.assertEqual(send.call_count,1)
+            self.assertEqual(send.call_args.args[0],100)
+        model=p.status(False)['memory_model']
+        self.assertEqual(model['resident_instances'],1)
+        self.assertEqual(model['instances'][0]['failed'],1)
+
     def test_memory_admission_uses_remaining_job_commit(self):
         g=1024**3
         self.assertTrue(memory_specialist_fits(20*g,20*g,40*g,10*g))

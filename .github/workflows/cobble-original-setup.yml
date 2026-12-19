@@ -58,6 +58,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Reviewer evidence replay failed' }
           python -m unittest discover -s tests -p 'test_scoped_memory_library_evidence.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Scoped recall evidence replay failed' }
+          foreach ($file in @('test_ci*broker_memory*.py','test_memory_core_v35.py','test_permanent_memory.py','test_conversation_memory_v66.py','test_cross_project_memory_v69.py')) {
+            python -m unittest discover -s tests -p $file -v
+            if ($LASTEXITCODE -ne 0) { throw "One-worker recall or memory store contract failed: $file" }
+          }
           python -m unittest discover -s tests -p 'test_book_translation*.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Book translation workflows or independent evidence checks failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
@@ -286,7 +290,7 @@ jobs:
             $processes += $observed.isolated_probe_pid
           }
           if ($processes[0] -eq $processes[1]) { throw 'The memory probes did not report separate processes' }
-      - name: Verify both memory workers through the installed capped broker
+      - name: Verify both recall scopes through the installed single capped worker
         run: |
           $ErrorActionPreference = 'Stop'
           $env:PYTHONIOENCODING = 'utf-8'
@@ -326,7 +330,7 @@ jobs:
               Write-Output "Warm long-term diagnostic exit: $LASTEXITCODE"
               if (Test-Path -LiteralPath $warm) { throw 'The warm diagnostic unexpectedly wrote a proof receipt' }
             }
-            throw 'The installed capped broker did not verify scoped use by both memory workers'
+            throw 'The installed capped broker did not verify both scopes on one memory worker'
           }
           $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
           $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -341,7 +345,9 @@ jobs:
               $active.completed_generations -ne ($active.selection_generations + 1) -or
               $long.completed_generations -ne ($long.selection_generations + 1) -or
               $active.memory_worker_pid -le 0 -or $long.memory_worker_pid -le 0 -or
-              $active.memory_worker_pid -eq $long.memory_worker_pid -or
+              $active.memory_worker_pid -ne $long.memory_worker_pid -or
+              $active.memory_worker_pid -eq $active.broker_pid -or $observed.physical_memory_workers -ne 1 -or
+              ($observed.recall_scopes -join ',') -ne 'active,long_term,useful' -or
               $active.broker_pid -le 0 -or $active.broker_pid -ne $long.broker_pid -or
               $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'Installed broker memory proof does not match this installation or scope'
@@ -377,7 +383,9 @@ jobs:
                 $r.native_full_team_verified -ne $false -or $r.whole_release_verified -ne $false -or
                 $r.memory_results.Count -ne 2 -or $a.broker_pid -le 0 -or $a.broker_pid -ne $b.broker_pid -or
                 $a.broker_pid -in $seen -or $a.memory_worker_pid -le 0 -or $b.memory_worker_pid -le 0 -or
-                $a.memory_worker_pid -eq $b.memory_worker_pid -or
+                $a.memory_worker_pid -ne $b.memory_worker_pid -or
+                $a.memory_worker_pid -eq $a.broker_pid -or $r.physical_memory_workers -ne 1 -or
+                ($r.recall_scopes -join ',') -ne 'active,long_term,useful' -or
                 ($reverse -and ($a.duty -ne 'long_term' -or $b.duty -ne 'active')) -or
                 (-not $reverse -and ($a.duty -ne 'active' -or $b.duty -ne 'long_term'))) {
               throw "Strict shared memory repeat proof identity mismatch: $order"

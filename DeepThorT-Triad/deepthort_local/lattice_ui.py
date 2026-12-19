@@ -525,7 +525,7 @@ def memory_instance_rows(health,broker_pid):
     if not isinstance(health,dict) or not broker_pid or health.get('pid')!=broker_pid:return []
     pool=health.get('memory_model')
     count=pool.get('configured_instances') if isinstance(pool,dict) else None
-    if type(count) is not int or count not in (2,4):return []
+    if type(count) is not int or count not in (1,2,4):return []
     instances=pool.get('instances',[])
     if not isinstance(instances,list):instances=[]
     by_slot={r['instance']:r for r in instances if isinstance(r,dict)
@@ -540,7 +540,8 @@ def memory_instance_rows(health,broker_pid):
         if not live and r.get('last_error')=='worker_exit' and state=='Not resident':state='Exited'
         attempts=r.get('restart_attempts',0)
         if type(attempts) is int and attempts>0:state+=f' · {attempts} restart attempts'
-        rows.append((f'memory-{i}',(f'Memory {i}','Independent contextual retrieval',state,r['pid'] if live else '—')))
+        rows.append((f'memory-{i}',('Memory' if count==1 else f'Memory {i}',
+                         'Active, long-term and useful recall' if count==1 else 'Independent contextual retrieval',state,r['pid'] if live else '—')))
     return rows
 
 

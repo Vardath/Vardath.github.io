@@ -51,9 +51,10 @@ def check_waiter():
         raise WorkerFailure('transport_error','Request client disconnected before native dispatch')
 
 class RoleInbox:
-    def __init__(self,role,*,max_waiting=MAX_WAITING,wait_seconds=WAIT_SECONDS,clock=monotonic):
+    def __init__(self,role,*,max_waiting=MAX_WAITING,wait_seconds=WAIT_SECONDS,clock=monotonic,allow_memory_queue=False):
         if role not in {*SERIAL_PRIORITY,'memory'}:raise ValueError('Unknown role inbox')
         self.role=role
+        self.allow_memory_queue=allow_memory_queue
         self.max_waiting=max_waiting
         self.wait_seconds=wait_seconds
         self.clock=clock
@@ -70,8 +71,8 @@ class RoleInbox:
     def __enter__(self):
         with self.cv:
             check_waiter()
-            # The dedicated observer owns its backlog; only one recall may enter the broker.
-            if self.role=='memory' and (self.active or self.queue):
+            # A single-worker broker opts in to the bounded FIFO for both scopes.
+            if self.role=='memory' and not self.allow_memory_queue and (self.active or self.queue):
                 raise WorkerFailure('worker_busy','Memory observer already has an active recall')
             if not self.active and not self.queue:
                 self.active=True

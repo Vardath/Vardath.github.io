@@ -11,12 +11,12 @@ from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 class ProofSequenceTests(unittest.TestCase):
     def harness(self,mode='correct', *, diagnostic_reverse=False):
-        rows=[{'resident':True,'pid':100+i,'duty':d,'attempted':0,'completed':0,
-               'failed':0,'empty_answers':0,'restart_attempts':0} for i,d in enumerate(('active','long_term'))]
+        from test_ci_broker_memory_evidence import health as shared_health
+        health=shared_health()
+        health.update(pid=700,backend='native-openvino-ir-cpu')
+        health['memory_model']['revision']=MEMORY_PROFILE[2]
+        rows=health['memory_model']['instances']
         owner=self
-        health={'pid':700,'ready':True,'backend':'native-openvino-ir-cpu',
-                'memory_model':{'revision':MEMORY_PROFILE[2],'configured_instances':2,
-                    'resident_instances':2,'instances':rows}}
         if mode=='other-model':
             health['memory_model']['revision']='some-other-revision'
 
@@ -27,7 +27,8 @@ class ProofSequenceTests(unittest.TestCase):
                 duty='long_term' if session.startswith('observer-') else 'active'
                 _,expected,data=statement(duty)
                 owner.assertEqual((role,prompt,library_request),('memory',expected,expected))
-                target=rows[int(duty=='long_term') if mode!='fallback' else 1]
+                target=rows[0]
+                if mode=='fallback': target['pid']=111
                 selected=2 if mode=='bounded-retry' else 3 if mode=='too-many-selection' else 1
                 if mode=='long-term-http-failure' and duty=='long_term':
                     target['attempted']+=1
@@ -62,7 +63,7 @@ class ProofSequenceTests(unittest.TestCase):
     def test_independent_observed_workers_and_answers(self):
         rows=self.harness()
         self.assertEqual([(r['memory_worker_pid'],r['verified_order']) for r in rows],
-                         [(100,['A7','D3']),(101,['L2','X4'])])
+                         [(101,['A7','D3']),(101,['L2','X4'])])
 
     def test_reverse_diagnostic_keeps_the_same_scoped_proof_requirements(self):
         rows=self.harness(diagnostic_reverse=True)
@@ -93,9 +94,9 @@ class ProofSequenceTests(unittest.TestCase):
         data=json.loads(line)
         self.assertEqual((data['duty'],data['http_status'],data['code']),('long_term',500,'empty_answer'))
         self.assertFalse(data['ranking_completed'])
-        self.assertEqual(data['memory_instances']['active']['completed'],2)
-        self.assertEqual(data['memory_instances']['long_term']['failed'],1)
-        self.assertEqual(data['memory_instances']['long_term']['last_error'],'empty_answer')
+        self.assertEqual(data['memory_instances']['shared']['completed'],2)
+        self.assertEqual(data['memory_instances']['shared']['failed'],1)
+        self.assertEqual(data['memory_instances']['shared']['last_error'],'empty_answer')
         self.assertNotIn('do not expose',line)
 
     def test_missing_health_does_not_prevent_classified_error_reporting(self):
@@ -117,7 +118,7 @@ class ProofSequenceTests(unittest.TestCase):
             logs=Path(tmp).resolve()
             (logs/'triad-memory-1-native.log').write_text(
                 'Native inference failure: memory native_error final_answer ValueError\n')
-            long=logs/'triad-memory-2-native.log'
+            long=logs/'triad-memory-1-native.log'
             long.write_text('Unrelated private text\nNative inference failure: memory native_error native_generation RuntimeError\n')
             body=b'{"code":"native_error","detail":"RuntimeError"}'
             error=HTTPError('http://127.0.0.1',500,'test',{},BytesIO(body))
@@ -140,7 +141,7 @@ class ProofSequenceTests(unittest.TestCase):
         from ci_live_broker_memory import memory_failure_stage
         with TemporaryDirectory() as tmp:
             logs=Path(tmp).resolve()
-            log=logs/'triad-memory-2-native.log'
+            log=logs/'triad-memory-1-native.log'
             failure='Native inference failure: memory empty_answer response_extraction RuntimeError\n'
             for sample, expected in (
                 ('empty_text 101 360 0 256', dict(shape='empty_text',input_tokens=101,
@@ -152,7 +153,7 @@ class ProofSequenceTests(unittest.TestCase):
             ):
                 log.write_text('Native empty observation: memory '+sample+'\n'+failure)
                 self.assertEqual(memory_failure_stage(logs,'long_term','empty_answer').get('empty_generation'),expected)
-                self.assertIsNone(memory_failure_stage(logs,'active','empty_answer'))
+                self.assertIsNone(memory_failure_stage(logs,'unknown','empty_answer'))
 
     def test_generation_hint_and_counts_allowlist_and_same_failure(self):
         from pathlib import Path
@@ -165,7 +166,7 @@ class ProofSequenceTests(unittest.TestCase):
                          "unclassified")
         with TemporaryDirectory() as tmp:
             logs=Path(tmp).resolve()
-            log=logs/'triad-memory-2-native.log'
+            log=logs/'triad-memory-1-native.log'
             failure='Native inference failure: memory native_error native_generation RuntimeError\n'
             evidence='Native generation observation: memory kv_cache_capacity 100 80 256\n'
             log.write_text(evidence+failure)
@@ -188,7 +189,7 @@ class ProofSequenceTests(unittest.TestCase):
         self.assertIsNone(native_generation_source(RuntimeError('at scheduler.cpp:9999999')))
         with TemporaryDirectory() as tmp:
             logs=Path(tmp).resolve()
-            log=logs/'triad-memory-2-native.log'
+            log=logs/'triad-memory-1-native.log'
             failure='Native inference failure: memory native_error native_generation RuntimeError\n'
             for label,expected in (('scheduler.cpp:341','scheduler.cpp:341'),
                                    ('private_name.cpp:42',None),('unknown',None)):

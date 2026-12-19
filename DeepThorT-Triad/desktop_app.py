@@ -1748,20 +1748,14 @@ class DeepThorTDesktop(tk.Tk):
             return receptionist_smoke(health,ask_acceptance_role,expected_primary,cancel)
 
         def memory_instances_probe():
-            from deepthort_local.memory_core_probe import exercise_instances, exercise_parallel_instances
+            from deepthort_local.memory_core_probe import exercise_instances
             if not observed['resident']:
                 return {'status':'blocked','detail':'Resident native models required'}
             if self.active_job is not None or self.active_conversation is not None or getattr(self,'_verification_preflight',False):
                 return {'status':'inconclusive','detail':'Active project work; isolated Memory counter check deferred'}
-            pair=exercise_instances(health,expected_primary,ask_acceptance_role,cancelled=cancel.is_set)
-            result=dict(pair)
-            result['evidence']={'two_memory_instances':pair}
-            if pair['status']!='passed':return result
-            parallel=exercise_parallel_instances(health,expected_primary,ask_acceptance_role,cancelled=cancel.is_set)
-            result['status']=parallel['status']
-            result['detail']+=' '+parallel['detail']
-            result['evidence']['two_memory_concurrent']=parallel
-            return result
+            observed_single=exercise_instances(health,expected_primary,ask_acceptance_role,
+                                               cancelled=cancel.is_set,count=1)
+            return {**observed_single,'evidence':{'single_memory_instance':observed_single}}
 
         def memory_core_probe():
             from deepthort_local.memory_core_probe import exercise

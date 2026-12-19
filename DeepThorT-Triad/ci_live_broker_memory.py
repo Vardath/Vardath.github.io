@@ -48,12 +48,12 @@ def wait_for_broker(health, *, pid, alive, seconds=600,
         memory=value.get('memory_model') or {}
         if memory.get('revision')!=MEMORY_PROFILE[2]:
             raise ValueError('The installed broker reported a different memory model')
-        if value.get('ready') is True and memory.get('resident_instances')==2:
+        if value.get('ready') is True and memory.get('resident_instances')==1:
             instances(value)
             if type(value.get('admission_slots')) is int and value['admission_slots']>0:
                 return
         pause(1)
-    raise TimeoutError('The disposable broker did not admit two resident memory workers before the deadline')
+    raise TimeoutError('The disposable broker did not admit one resident memory worker before the deadline')
 
 
 _FAILURE_STAGES = frozenset(('request_validation', 'chat_template', 'tokenization',
@@ -65,7 +65,7 @@ _EXCEPTION_CLASS += r'AssertionError|OverflowError|AttributeError|ConnectionErro
 
 def memory_failure_stage(log_dir, duty, code):
     # Only structured, finite-label evidence from the exact fixture's own lane.
-    number = {'active': 1, 'long_term': 2}.get(duty)
+    number = 1 if duty in ('active','long_term') else None
     if number is None:
         return None
     path = log_dir / f'triad-memory-{number}-native.log'
@@ -131,23 +131,13 @@ def report_dispatch_failure(error, duty, health, pid, *, log_dir=None, ranking_c
     try:
         value = health()
         if value.get('pid') == pid and value.get('backend') == 'native-openvino-ir-cpu':
-            model = value.get('memory_model') or {}
-            rows = model.get('instances')
-            if model.get('revision') == MEMORY_PROFILE[2] and isinstance(rows, list) and len(rows) == 2:
-                lanes = {}
-                for row in rows:
-                    lane = row.get('duty')
-                    if lane not in ('active', 'long_term') or lane in lanes:
-                        break
-                    selected = {key: row[key] for key in ('pid', 'attempted', 'completed', 'failed', 'restart_attempts')
-                                if type(row.get(key)) is int and row[key] >= 0}
-                    selected['resident'] = row.get('resident') is True
-                    last = row.get('last_error')
-                    if isinstance(last, str) and last in CODES:
-                        selected['last_error'] = last
-                    lanes[lane] = selected
-                if len(lanes) == 2:
-                    report['memory_instances'] = lanes
+            if (value.get('memory_model') or {}).get('revision') == MEMORY_PROFILE[2]:
+                _, row = instances(value)
+                scopes=('pid','attempted','completed','failed','restart_attempts')
+                worker={key:row[key] for key in scopes}
+                worker['resident']=True
+                if row.get('last_error') in CODES:worker['last_error']=row['last_error']
+                report['memory_instances']={'shared':worker}
     except Exception:
         # A dead broker must not mask the original classified failure.
         pass
@@ -213,8 +203,8 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             if calls or mode!='--rank-recall' or data!=expected:
                 raise ValueError('Native worker did not choose the exact synthetic ranking only')
             chosen=current()
-            selected_generations=(instances(chosen)[1][duty]['completed']-
-                                  instances(before)[1][duty]['completed'])
+            selected_generations=(instances(chosen)[1]['completed']-
+                                  instances(before)[1]['completed'])
             if selected_generations not in (1,2):
                 raise ValueError('Scoped ranking was not chosen within one allowed retry')
             snapshots(before,chosen,duty,generations=selected_generations)
@@ -238,14 +228,14 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             raise ValueError('Scoped recall did not dispatch one original tool')
         mode,data,proof,chosen,selected_generations=calls[0]
         order=check(duty,mode,data,proof,answer)
-        failed_final=instances(after)[1][duty]['failed']-instances(chosen)[1][duty]['failed']
+        failed_final=instances(after)[1]['failed']-instances(chosen)[1]['failed']
         recovered=failed_final==1
         snapshots(chosen,after,duty,generations=1,recovered_empty_final=recovered)
         print('PASS scoped broker recall: '+duty+((' (recovered empty final reply)') if recovered else ''),flush=True)
         rows.append({**snapshots(before,after,duty,generations=selected_generations+1,recovered_empty_final=recovered),
                      'selection_generations':selected_generations,'recovered_empty_final':recovered,'verified_order':order})
-    if rows[0]['memory_worker_pid']==rows[1]['memory_worker_pid']:
-        raise ValueError('The same native process served both duties')
+    if len({row['memory_worker_pid'] for row in rows}) != 1:
+        raise ValueError('Logical recall scopes did not use the same single worker')
     if diagnostic_warm_long and rows[0]['memory_worker_pid']!=rows[2]['memory_worker_pid']:
         raise ValueError('The warmed long-term process changed before comparison')
     return rows
@@ -342,9 +332,9 @@ def main():
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
             raise RuntimeError('Provision all pinned native text models before running full broker proof')
         def launched(process):
-            print('START readiness check for two resident memory workers',flush=True)
+            print('START readiness check for one resident memory worker',flush=True)
             wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None)
-            print('PASS readiness check for two resident memory workers',flush=True)
+            print('PASS readiness check for one resident memory worker',flush=True)
             return verify(process.pid)
         rows=write_diagnostics(args.output.with_suffix('.diagnostics.log'),
             lambda:owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
@@ -356,6 +346,7 @@ def main():
         return
     result={'platform':'win32','source_commit':build['source_commit'],'setup_sha256':build['setup_sha256'],
             'memory_revision':MEMORY_PROFILE[2],'broker_routed_memory_verified':True,
+            'physical_memory_workers':1,'recall_scopes':['active','long_term','useful'],
             'memory_results':rows,'native_full_team_verified':False,'whole_release_verified':False,
             'proof_order':'long-term-first' if args.verify_reverse else 'active-first'}
     with args.output.open('x',encoding='utf8') as fp:

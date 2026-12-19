@@ -73,7 +73,11 @@ class PermanentMemoryTests(unittest.TestCase):
             self.assertEqual(len(rows),2)
             self.assertEqual(rows.preferred_ids,{entry['id']})
             self.assertEqual(prioritize_retained(list(reversed(rows)),rows),rows)
-            self.assertEqual(retrieve(jobs.path,**args,read_only=True),rows)
+            reopened=JobStore(jobs.path)
+            self.assertEqual(retrieve(reopened.path,**args,read_only=True),rows)
+            for override in ({'project':str(root/'other')},{'chat_id':'other'}):
+                with self.assertRaisesRegex(ValueError,'different project or chat'):
+                    retrieve(reopened.path,**dict(args,**override),read_only=True)
             fallback=retrieve(jobs.path,**dict(args,focus='docking clearance'))
             self.assertEqual(len(fallback),1)
             self.assertFalse(fallback.preferred_ids)
