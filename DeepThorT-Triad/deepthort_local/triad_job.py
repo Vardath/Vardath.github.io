@@ -129,6 +129,24 @@ def memory_specialist_fits(cap,available,total,peak):
     # Attempt native allocation with remaining job commit, regardless of free RAM.
     return 0<peak<cap
 
+def observe_root_commit():
+    """Read-only bounded accounting; current and historical peak are distinct."""
+    k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p
+    close=fn(k,'CloseHandle',[H],wintypes.BOOL)
+    name=os.environ['DEEPTHORT_TRIAD_ROOT_JOB']
+    root=fn(k,'OpenJobObjectW',[D,wintypes.BOOL,wintypes.LPCWSTR],H)(0x0004,False,name)
+    check(root,'Open root for commit observation')
+    try:
+        limits=ExtendedLimitInfo()
+        query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
+        check(query(root,JobObjectExtendedLimitInformation,ctypes.byref(limits),ctypes.sizeof(limits),None),
+              'Read root commit limits')
+        commit,source=admission_commit(query,root,int(limits.PeakJobMemoryUsed))
+        return {'cap_bytes':int(limits.JobMemoryLimit),'commit_bytes':commit,
+                'commit_basis':source,'peak_bytes':int(limits.PeakJobMemoryUsed)}
+    finally:close(root)
+
+
 def memory_specialist_admission():
     cap,available,total=effective_admission_sample()
     k=kernel();H=wintypes.HANDLE;D=wintypes.DWORD;P=ctypes.c_void_p

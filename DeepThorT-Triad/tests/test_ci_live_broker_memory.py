@@ -280,3 +280,35 @@ class NativeBrokerDiagnosticsTests(unittest.TestCase):
                            (gib,'implementation'),(True,'memory')):
             with self.subTest(role=role,limit=limit),self.assertRaises(ValueError):
                 validate_child_memory_limit(limit,specialist_role=role)
+
+
+class HostedRecallAccountingTests(unittest.TestCase):
+    def test_fixed_accounting_does_not_emit_native_or_health_detail(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+        from ci_live_broker_memory import observe_recall
+        out = StringIO()
+        with redirect_stdout(out):
+            observe_recall('failed','long_term',{'admission_slots':2,
+                'receptionist_model':{'resident':False,'stage':'restart_blocked','detail':'private'}},
+                lambda: {'cap_bytes':4096,'commit_bytes':4000,'peak_bytes':4050,
+                         'commit_basis':'current','native_detail':'private'})
+        line=out.getvalue()
+        self.assertNotIn('private',line)
+        receipt=json.loads(line.removeprefix('BROKER_RECALL_ACCOUNTING '))
+        self.assertEqual(receipt['commit_bytes'],4000)
+        self.assertEqual(receipt['receptionist_restart_state'],'restart_blocked')
+
+    def test_inconsistent_fallback_or_failed_probe_is_not_evidence(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from ci_live_broker_memory import observe_recall
+        def unavailable():
+            raise OSError('private')
+        out = StringIO()
+        with redirect_stdout(out):
+            observe_recall('before','active',{},unavailable)
+            observe_recall('after','active',{},lambda: {'cap_bytes':4096,'commit_bytes':4000,
+                            'peak_bytes':4001,'commit_basis':'peak_fallback'})
+        self.assertEqual(out.getvalue(),'')

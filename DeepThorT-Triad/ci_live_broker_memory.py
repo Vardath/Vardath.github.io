@@ -164,7 +164,33 @@ def diagnostic_order(*, reverse=False, warm_long=False):
     return ('active', 'long_term')
 
 
-def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnostic_warm_long=False):
+def observe_recall(stage,duty,health,sample_commit):
+    """Hosted synthetic diagnostics only; never change an acceptance result."""
+    try:
+        sample=sample_commit()
+        keys=('cap_bytes','commit_bytes','peak_bytes')
+        amounts={k:sample[k] for k in keys}
+        basis=sample['commit_basis']
+        if (basis not in ('current','peak_fallback') or
+            any(type(v) is not int or not 0<=v<=2**64-1 for v in amounts.values()) or
+            not amounts['cap_bytes'] or
+            basis=='peak_fallback' and amounts['commit_bytes']!=amounts['peak_bytes']):
+            return
+        front=health.get('receptionist_model') or {}
+        out={**amounts,'commit_basis':basis,'stage':stage,'duty':duty,
+             'receptionist_resident':front.get('resident') is True}
+        state=front.get('stage')
+        if state in ('restarting','restart_blocked','cleanup_unconfirmed'):
+            out['receptionist_restart_state']=state
+        slots=health.get('admission_slots')
+        if type(slots) is int and 0<=slots<=64:
+            out['admission_slots']=slots
+        print('BROKER_RECALL_ACCOUNTING '+json.dumps(out,sort_keys=True),flush=True)
+    except (OSError,ValueError,RuntimeError,TypeError,KeyError,AttributeError):
+        return
+
+
+def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnostic_warm_long=False, sample_commit=None):
     """Collect exact, same-process dispatch and original-library evidence."""
     def current():
         value=health()
@@ -182,6 +208,7 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             session += '-warm-control'
         calls=[]
         before=current()
+        if sample_commit is not None:observe_recall('before',duty,before,sample_commit)
         def observe(mode,data,**kwargs):
             if calls or mode!='--rank-recall' or data!=expected:
                 raise ValueError('Native worker did not choose the exact synthetic ranking only')
@@ -199,10 +226,14 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             try:
                 answer=client.chat_as('memory',session,question,360,library_request=question)
             except HTTPError as error:
+                if sample_commit is not None:
+                    try: observe_recall('failed',duty,health(),sample_commit)
+                    except (OSError,ValueError,RuntimeError,TypeError,KeyError): pass
                 report_dispatch_failure(error, duty, health, pid, log_dir=ROOT/'state'/'logs',
                                         ranking_completed=len(calls)==1)
                 raise
         after=current()
+        if sample_commit is not None:observe_recall('after',duty,after,sample_commit)
         if len(calls)!=1:
             raise ValueError('Scoped recall did not dispatch one original tool')
         mode,data,proof,chosen,selected_generations=calls[0]
@@ -293,7 +324,7 @@ def main():
     token=secrets.token_hex(32) if args.supervise else os.environ.get('DEEPTHORT_TRIAD_TOKEN','')
     if len(token)<32:
         raise RuntimeError('The capped launcher must supply the temporary local broker credential')
-    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.triad_job import observe_root_commit, verify_root_cap
     from deepthort_local.intelligence_runtime import invoke
     from triad_server import request
     from deepthort_local.triad_profiles import ALL_PROFILES, smoke_verified
@@ -305,7 +336,7 @@ def main():
         with TemporaryDirectory(prefix='cobble-live-broker-memory-',dir=temp) as folder:
             client=LocalModelClient(Path(folder)/'proof.sqlite3')
             return exercise(client,health,invoke,pid=pid,diagnostic_reverse=args.diagnose_reverse or args.verify_reverse,
-                            diagnostic_warm_long=args.diagnose_warm_long)
+                            diagnostic_warm_long=args.diagnose_warm_long,sample_commit=observe_root_commit)
 
     if args.supervise:
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
