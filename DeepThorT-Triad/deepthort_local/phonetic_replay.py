@@ -21,6 +21,9 @@ INPUTS = {
         (16_000_000,'b63acb8ff657f77c7acd3ab20a3d8d35174453a86b24bc3ef686083c7f4946c2'),
 }
 BASELINE='dc1d498cffac302fb8aea33616716d9dbb0d25a97b26af09cbfc84d5884e9c92'
+# Same exact inputs and algorithm on the bundled hosted Windows runtime.
+# The four ranking score differences did not change rank order or any other field.
+WINDOWS_31216_BASELINE='7bd193916eacbdd733ee0399489255ea091b9c046cba02c8abeb6215160d7091'
 SCRIPT=next(iter(INPUTS))
 RESULT='data/original-language-origin-hypothesis.json'
 
@@ -120,6 +123,15 @@ def _canonical_result(raw):
     return candidate
 
 
+def result_basis(digest, *, platform, python_version):
+    if digest==BASELINE:
+        return 'published'
+    if (platform=='win32' and tuple(python_version)==(3,12,16)
+            and digest==WINDOWS_31216_BASELINE):
+        return 'windows-3.12.16'
+    raise ValueError('The replay did not reproduce a reviewed benchmark checksum')
+
+
 def replay(source,*,cancelled=lambda:False,stage=lambda message:None):
     """Run all 20 exact shards and the exact merge, with no write to the checkout."""
     if cancelled():raise InterruptedError('Website phonetics replay stopped')
@@ -139,10 +151,12 @@ def replay(source,*,cancelled=lambda:False,stage=lambda message:None):
         raw=_canonical_result(output.read_bytes())
         result=json.loads(raw)
         digest=sha256(raw).hexdigest()
-        if (digest!=BASELINE or result.get('shards')!=20 or result.get('dictionary_entries')!=12_000
+        basis=result_basis(digest, platform=sys.platform, python_version=sys.version_info[:3])
+        if (result.get('shards')!=20 or result.get('dictionary_entries')!=12_000
                 or len(result.get('ranking',[]))!=348 or len(result.get('heldout_family_ranking',[]))!=143):
             raise ValueError('The replay did not reproduce the published benchmark result')
         return {'benchmark':'Vardath website origin-hypothesis', 'kind':'structural-similarity-replay',
-                'input_sha256':inputs,'result_sha256':digest,'matches_published_bytes':True,
+                'input_sha256':inputs,'result_sha256':digest,'matches_published_bytes':basis=='published',
+                'result_basis':basis,'published_result_sha256':BASELINE,
                 'shards':20,'entries':12000,'profiles':348,'held_out_families':143,
                 'historical_ancestry_proven':False,'published_or_changed_website':False}

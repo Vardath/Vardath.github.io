@@ -83,7 +83,7 @@ class ChatReplay(TestCase):
                 self.assertEqual(directory,str(root))
                 self.assertFalse(cancelled())
                 stage('Verified fixture stage')
-                return dict(shards=20,entries=12000,profiles=348,held_out_families=143,result_sha256=BASELINE)
+                return dict(shards=20,entries=12000,profiles=348,held_out_families=143,result_sha256=BASELINE,matches_published_bytes=True)
             with (patch.object(UI,'_restart_chat_control',return_value=False),
                   patch('deepthort_local.phonetic_replay.replay',side_effect=replay) as run):
                 UI._queue_input(app,'chat',prompt_override=prompt)
@@ -134,3 +134,18 @@ class ChatReplay(TestCase):
             UI._handle_events(app)
             self.assertEqual(saved.get(ident)['state'],'cancelled')
             self.assertFalse(saved.get(ident).get('response'))
+
+
+class ReviewedResultBasisTests(unittest.TestCase):
+    def test_exact_published_and_platform_digest_are_distinct(self):
+        from deepthort_local.phonetic_replay import BASELINE, WINDOWS_31216_BASELINE, result_basis
+        self.assertEqual(result_basis(BASELINE,platform='linux',python_version=(3,12,16)),'published')
+        self.assertEqual(result_basis(WINDOWS_31216_BASELINE,platform='win32',python_version=(3,12,16)),
+                         'windows-3.12.16')
+        for digest,platform,version in (
+            (WINDOWS_31216_BASELINE,'linux',(3,12,16)),
+            (WINDOWS_31216_BASELINE,'win32',(3,12,15)),
+            (WINDOWS_31216_BASELINE[:-1]+'0','win32',(3,12,16)),
+        ):
+            with self.assertRaisesRegex(ValueError,'reviewed benchmark checksum'):
+                result_basis(digest,platform=platform,python_version=version)

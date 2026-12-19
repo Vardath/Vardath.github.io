@@ -94,15 +94,18 @@ def native(build,proof,progress):
     if desktop_app.STATE.resolve()!=ROOT/'state':
         raise RuntimeError('Need the disposable installed Cobble state')
     from deepthort_local import phonetic_replay
-    from deepthort_local.phonetic_replay import RESULT
+    from deepthort_local.phonetic_replay import RESULT, WINDOWS_31216_BASELINE
     reference=(site/RESULT).read_bytes()
     if sha256(reference).hexdigest()!=PUBLISHED:
         raise ValueError('The reviewed comparison reference changed')
     canonical=phonetic_replay._canonical_result
 
+    observation={}
     def observed_canonical(raw):
         result=canonical(raw)
-        if sha256(result).hexdigest()!=PUBLISHED:
+        digest=sha256(result).hexdigest()
+        observation.update(digest=digest, profile=difference_profile(json.loads(reference),json.loads(result)))
+        if digest!=PUBLISHED:
             summary={'observed_sha256':sha256(result).hexdigest(),
                      'bytes':len(result),'python':list(sys.version_info[:3])}
             try:
@@ -165,7 +168,7 @@ def native(build,proof,progress):
         reply=row.get('response') or ''
         detail=row.get('detail') or ''
         for marker,label in (
-            ('did not reproduce the published benchmark result','canonical result mismatch'),
+            ('did not reproduce a reviewed benchmark checksum','canonical result mismatch'),
             ('mixed or invalid line endings','invalid output line endings'),
             ('reviewed benchmark failed','benchmark subprocess failed'),
             ('does not match the reviewed website version','pinned input mismatch'),
@@ -175,14 +178,23 @@ def native(build,proof,progress):
                 progress(label)
                 break
         progress("checking saved and visible result")
-        if (errors or row['state']!='responded' or row['project']!=str(site) or row['prompt']!=PROMPT
+        digest=observation.get('digest')
+        profile=observation.get('profile')
+        published=digest==PUBLISHED and profile=={'differences':{},'groups':{}}
+        reviewed_win=(digest==WINDOWS_31216_BASELINE and tuple(sys.version_info[:3])==(3,12,16)
+                      and profile=={'differences':{'tiny_float':4},'groups':{'ranking':4}})
+        label='published checksum' if published else 'reviewed Windows checksum'
+        if (not (published or reviewed_win) or errors or row['state']!='responded' or row['project']!=str(site) or row['prompt']!=PROMPT
                 or '20 shards, 12,000 entries, 348 profiles and 143 held-out families' not in reply
-                or PUBLISHED not in reply or PUBLISHED not in display
+                or digest not in reply or digest not in display or label not in reply
                 or reopened.get(other)['state']!='pending' or app.jobs.items(app._project_key())):
             raise RuntimeError('Installed Send, scope or persisted website receipt was not verified: '+str(row.get('detail')))
     verify_sources(site,members)
     result={'platform':'win32','scope':'installed-website-phonetics-chat','source_commit':build['source_commit'],
-            'source_tree':build['source_tree'],'setup_sha256':build['setup_sha256'],'result_sha256':PUBLISHED,
+            'source_tree':build['source_tree'],'setup_sha256':build['setup_sha256'],'result_sha256':digest,
+            'published_result_sha256':PUBLISHED,'matches_published_bytes':published,
+            'result_basis':'published' if published else 'windows-3.12.16',
+            'comparison':profile,
             'shards':20,'entries':12000,'profiles':348,'held_out_families':143,
             'installed_send_verified':True,'persisted_reply_verified':True,'website_fixture_unchanged':True,
             'separate_chat_left_pending':True,'live_model_tool_selection_verified':False,

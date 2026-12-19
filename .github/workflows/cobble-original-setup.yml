@@ -417,11 +417,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The installed chat did not reproduce the exact website phonetics benchmark' }
           $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
           $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $published = $observed.result_sha256 -eq 'dc1d498cffac302fb8aea33616716d9dbb0d25a97b26af09cbfc84d5884e9c92' -and
+            $observed.result_basis -eq 'published' -and $observed.matches_published_bytes -eq $true -and
+            @($observed.comparison.differences.PSObject.Properties).Count -eq 0 -and
+            @($observed.comparison.groups.PSObject.Properties).Count -eq 0
+          $windows = $observed.result_sha256 -eq '7bd193916eacbdd733ee0399489255ea091b9c046cba02c8abeb6215160d7091' -and
+            $observed.result_basis -eq 'windows-3.12.16' -and $observed.matches_published_bytes -eq $false -and
+            @($observed.comparison.differences.PSObject.Properties).Count -eq 1 -and
+            @($observed.comparison.groups.PSObject.Properties).Count -eq 1 -and
+            $observed.comparison.differences.tiny_float -eq 4 -and $observed.comparison.groups.ranking -eq 4
           if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
               $observed.source_tree -ne $original.source_tree -or $observed.setup_sha256 -ne $original.setup_sha256 -or
               $observed.scope -ne 'installed-website-phonetics-chat' -or $observed.shards -ne 20 -or
               $observed.entries -ne 12000 -or $observed.profiles -ne 348 -or $observed.held_out_families -ne 143 -or
-              $observed.result_sha256 -ne 'dc1d498cffac302fb8aea33616716d9dbb0d25a97b26af09cbfc84d5884e9c92' -or
+              $observed.published_result_sha256 -ne 'dc1d498cffac302fb8aea33616716d9dbb0d25a97b26af09cbfc84d5884e9c92' -or
+              -not ($published -or $windows) -or
               -not $observed.installed_send_verified -or -not $observed.persisted_reply_verified -or
               -not $observed.separate_chat_left_pending -or -not $observed.website_fixture_unchanged -or
               $observed.live_model_tool_selection_verified -ne $false -or

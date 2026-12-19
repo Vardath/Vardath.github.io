@@ -11710,9 +11710,13 @@ class DeepThorTDesktop(tk.Tk):
                 proof=replay(project,cancelled=stopped,
                              stage=lambda message:self.events.put(('phonetic_replay',ident,'stage',message)))
                 if stopped():return
+                match=("The result matches the published checksum using LF line endings."
+                       if proof['matches_published_bytes'] else
+                       "The result matches the reviewed Windows checksum. Four ranking scores differ slightly "
+                       "from the published bytes; the rank order is unchanged.")
                 answer=(f"Vardath website phonetics test passed: {proof['shards']} shards, "
                         f"{proof['entries']:,} entries, {proof['profiles']} profiles and "
-                        f"{proof['held_out_families']} held-out families. The result matches the published checksum using LF line endings.\n"
+                        f"{proof['held_out_families']} held-out families. {match}\n"
                         f"SHA-256: {proof['result_sha256']}\n"
                         "This tests structural similarity, not language ancestry. No website files were changed.")
                 self.events.put(('phonetic_replay',ident,'responded',answer))
