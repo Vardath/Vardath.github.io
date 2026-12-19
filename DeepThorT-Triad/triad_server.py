@@ -173,6 +173,10 @@ class Pool:
         for role in tuple(PROFILES)+(('receptionist',) if self.receptionist_configured else ()):
             with self.admission_lock:
                 child=self.children.get(role)
+                # Avoid the Windows contention observed when receptionist
+                # restoration allocates its model during native memory inference.
+                if role=='receptionist' and any(slot.startswith('memory:') for slot in self.generating):
+                    continue
                 if (role in self.generating or (child is not None and child[3]())
                         or self.role_restart_state.get(role)=='cleanup_unconfirmed'
                         or now<self.role_retry_at.get(role,0)):
@@ -406,7 +410,10 @@ class Pool:
                         team_active=len(self.generating-{'receptionist'})
                         if team_active>=slots-1:
                             waiters=[w for w in waiters if w[2]=='receptionist']
-                    if admission_ready(self.generating,waiters,ticket,slots,rank,time.monotonic()):
+                    receptionist_loading=self.role_restart_state.get('receptionist')=='restarting'
+                    if receptionist_loading:
+                        waiters=[w for w in waiters if not w[2].startswith('memory:')]
+                    if not (role=='memory' and receptionist_loading) and admission_ready(self.generating,waiters,ticket,slots,rank,time.monotonic()):
                         break
                     check_waiter()
                     if not self.role_ready(role):raise WorkerFailure('worker_exit')

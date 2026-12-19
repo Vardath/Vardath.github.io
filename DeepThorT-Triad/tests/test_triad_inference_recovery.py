@@ -119,6 +119,39 @@ class TriadInferenceRecovery(unittest.TestCase):
             self.assertEqual(launch.call_count,1)
         p.close_role_workers()
 
+    def test_receptionist_recovery_waits_for_native_memory_generation(self):
+        p=make_pool()
+        p.role_restart_enabled=True;p.receptionist_configured=True;p.role_group=None;p.role_logs=None
+        with patch('deepthort_local.triad_job.memory_specialist_admission'), patch.object(p,'launch_role') as launch:
+            p.generating.add('memory:0')
+            p.supervise_roles(now=0)
+            launch.assert_not_called()
+            p.generating.clear()
+            p.supervise_roles(now=0)
+            self.assertEqual(launch.call_args.args[0],'receptionist')
+
+    def test_memory_waits_for_receptionist_start_but_not_after_blocked_restart(self):
+        p=make_pool()
+        p.memory_child=(20,'memory-key',54,lambda:True)
+        p.role_restart_state['receptionist']='restarting'
+        reply={'model':'memory','choices':[{'message':{'content':'ok'}}]}
+        waiting=threading.Event()
+        original=p.admission_lock.wait
+        def wait(timeout):
+            waiting.set()
+            return original(timeout)
+        with patch.object(p.admission_lock,'wait',side_effect=wait), patch('triad_server.request',return_value=reply) as request:
+            with ThreadPoolExecutor(1) as pool:
+                future=pool.submit(p.infer,'memory',[],2,memory_lane='active')
+                try:
+                    self.assertTrue(waiting.wait(2))
+                    request.assert_not_called()
+                finally:
+                    with p.admission_lock:
+                        p.role_restart_state['receptionist']='restart_blocked'
+                        p.admission_lock.notify_all()
+                self.assertEqual(future.result(timeout=2),'ok')
+
     def test_baseline_restart_blocked_and_cleanup_unconfirmed(self):
         from contextlib import ExitStack
         p=make_pool();p.role_restart_enabled=True;p.role_group=None;p.role_logs=None
@@ -159,7 +192,7 @@ class TriadInferenceRecovery(unittest.TestCase):
                 with self.assertRaises(WorkerFailure):p.infer('janus',[],2)
                 self.assertEqual(req.call_count,n)
             self.assertEqual(p.generating,set())
-    def test_memory_exit_retries_only_once_on_survivor(self):
+    def test_memory_exit_does_not_replay_on_an_extra_worker(self):
         from triad_server import Pool
         from deepthort_local.triad_errors import WorkerFailure
         pool=Pool()
@@ -173,8 +206,8 @@ class TriadInferenceRecovery(unittest.TestCase):
                 raise WorkerFailure('transport_error')
             return 'valid selection'
         with patch.object(pool,'healthy',return_value=True), patch.object(pool,'_generate',side_effect=generate):
-            self.assertEqual(pool._infer('memory',[],10),'valid selection')
-        self.assertEqual(calls,[0,1])
+            with self.assertRaises(WorkerFailure):pool._infer('memory',[],10)
+        self.assertEqual(calls,[0])
         self.assertEqual(pool.memory_last_error,{0:'worker_exit'})
         self.assertEqual(pool.memory_failed,{0:1})
         self.assertFalse(pool.memory_busy)
