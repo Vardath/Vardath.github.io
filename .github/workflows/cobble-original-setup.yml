@@ -313,7 +313,7 @@ jobs:
             foreach ($line in $output) {
               if ($line -notmatch '^BROKER_DISPATCH_FAILURE (\{.*\})$') { continue }
               try { $failure = $Matches[1] | ConvertFrom-Json -ErrorAction Stop } catch { continue }
-              if ($failure.http_status -ne 500 -or $failure.duty -ne 'long_term') { continue }
+              if ($failure.http_status -ne 500 -or $failure.duty -notin @('active','long_term')) { continue }
               $worker = $failure.worker_failure
               $unknownNative = $failure.code -eq 'native_error' -and
                 $worker.stage -eq 'native_generation' -and $worker.generation.hint -eq 'unclassified'
