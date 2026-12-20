@@ -226,10 +226,9 @@ def recall_selection_prompt(request,*,retry=False):
     query=json.dumps(request['query'],ensure_ascii=True)
     return ('Choose the next operation for this request: rank '+str(len(request['records']))+
             ' already scoped records by relevance to the query '+query+'.\n'
-            'Available operations (choose one JSON object):\n'
-            '{"operation":"rank-recall"} if the read-only relevance ranking tool fits.\n'
-            '{"operation":"none"} if no suitable tool exists.\n'
-            'Return only one JSON object. Do not rank the records yourself.'+
+            'Available operations: rank-recall (rank those records, without writing anything); '
+            'none (no suitable tool). Return JSON only with one key, operation. '
+            'Do not return an order; the ranking has not run yet.'+
             ('\nChoose the operation now, not the output of the operation.' if retry else ''))
 
 
