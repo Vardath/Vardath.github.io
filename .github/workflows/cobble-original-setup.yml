@@ -60,7 +60,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Reviewer evidence replay failed' }
           python -m unittest discover -s tests -p 'test_scoped_memory_library_evidence.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Scoped recall evidence replay failed' }
-          foreach ($file in @('test_ci*broker_memory*.py','test_memory_core_v35.py','test_permanent_memory.py','test_conversation_memory_v66.py','test_cross_project_memory_v69.py')) {
+          foreach ($file in @('test_ci*broker_memory*.py','test_triad_native_memory.py','test_memory_core_v35.py','test_permanent_memory.py','test_conversation_memory_v66.py','test_cross_project_memory_v69.py')) {
             python -m unittest discover -s tests -p $file -v
             if ($LASTEXITCODE -ne 0) { throw "One-worker recall or memory store contract failed: $file" }
           }

@@ -39,13 +39,17 @@ from deepthort_local.context_compaction import NATIVE_CONTEXT_TOKENS
 MAX_CONTEXT_TOKENS=NATIVE_CONTEXT_TOKENS
 KV_BLOCKS=256
 PREFILL_BATCH_TOKENS=128
+MEMORY_PREFILL_BATCH_TOKENS=32
 
-def bounded_scheduler(genai,blocks=KV_BLOCKS):
+def bounded_scheduler(genai,blocks=KV_BLOCKS,*,role=None):
     # Explicit cache block ceiling rather than the latency-oriented default
     # scheduler with unlimited prefill batch and persistent prefix cache.
     cfg=genai.SchedulerConfig()
     cfg.max_num_seqs=1
-    cfg.max_num_batched_tokens=PREFILL_BATCH_TOKENS
+    # Limit transient prefill work on the resident memory worker without
+    # cutting its context or raising the shared commit limit.
+    cfg.max_num_batched_tokens=(MEMORY_PREFILL_BATCH_TOKENS if role=='memory'
+                                else PREFILL_BATCH_TOKENS)
     cfg.num_kv_blocks=blocks
     cfg.cache_size=0
     cfg.enable_prefix_caching=False
@@ -101,11 +105,12 @@ class Engine:
         properties={'INFERENCE_NUM_THREADS':threads,'NUM_STREAMS':1,'ENABLE_MMAP':False}
         # All three replacement checkpoints use conventional attention.
         # Retain the shared worker-memory cap and explicit cache bounds.
-        properties['scheduler_config']=bounded_scheduler(genai,self.cache_profile.blocks)
+        scheduler=bounded_scheduler(genai,self.cache_profile.blocks,role=role)
+        properties['scheduler_config']=scheduler
         properties['KV_CACHE_PRECISION']='u8'
         self.pipe=genai.LLMPipeline(str(model_path(role)),'CPU',**properties)
         print('Native profile:',role,threads,'CPU threads; bounded scheduler;',
-              'KV blocks',self.cache_profile.blocks,'prefill batch',PREFILL_BATCH_TOKENS,
+              'KV blocks',self.cache_profile.blocks,'prefill batch',scheduler.max_num_batched_tokens,
               'context limit',self.cache_profile.context,flush=True)
         self.tokenizer=self.pipe.get_tokenizer()
         print('Resident native OpenVINO CPU model ready:',role,flush=True)

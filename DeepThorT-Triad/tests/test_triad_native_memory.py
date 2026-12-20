@@ -12,6 +12,18 @@ class NativeMemoryTests(unittest.TestCase):
         self.assertEqual(cfg.num_kv_blocks,256)
         self.assertEqual(MAX_CONTEXT_TOKENS,4096)
         self.assertFalse(cfg.enable_prefix_caching)
+    def test_memory_prefill_chunks_are_smaller_without_reducing_cache(self):
+        from deepthort_local.kv_cache_policy import profile
+        runtime=SimpleNamespace(SchedulerConfig=SimpleNamespace)
+        for role in ('memory','receptionist','janus','implementation','sentinel'):
+            with self.subTest(role=role):
+                cache=profile(role,4096)
+                cfg=bounded_scheduler(runtime,cache.blocks,role=role)
+                self.assertEqual(cfg.max_num_batched_tokens,32 if role=='memory' else 128)
+                self.assertEqual((cache.context,cfg.num_kv_blocks),(4096,256))
+                self.assertEqual((cfg.max_num_seqs,cfg.cache_size),(1,0))
+                self.assertFalse(cfg.enable_prefix_caching)
+
     def test_named_root_validator_is_used(self):
         with patch('deepthort_local.triad_job.verify_root_cap',return_value=(14*1024**3,24*1024**3,40*1024**3)) as verify:
             self.assertTrue(is_capped_windows_process(os_name='nt'))
