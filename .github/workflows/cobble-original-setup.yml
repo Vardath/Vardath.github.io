@@ -342,12 +342,12 @@ jobs:
                 Get-Content -LiteralPath $snapshots | Where-Object { $_ -match '^CI_MEMORY_JOB_COMMIT ' } | Select-Object -Last 6
               }
               if (Test-Path -LiteralPath $warm) { throw 'The warm diagnostic unexpectedly wrote a proof receipt' }
-              $isolated = Join-Path $out 'Diagnostic-isolated-supervised-memory.json'
-              Write-Output 'Comparing the same first Active recall with one supervised worker but no resident peers.'
-              & $python -E $fixture --launch-capped --diagnose-isolated $build $isolated
-              Write-Output "Isolated supervised diagnostic exit: $LASTEXITCODE"
-              if (Test-Path -LiteralPath $isolated) { throw 'The isolated diagnostic unexpectedly wrote a proof receipt' }
             }
+            $isolated = Join-Path $out 'Diagnostic-isolated-supervised-memory.json'
+            Write-Output 'Comparing the same first Active recall with one supervised worker but no resident peers.'
+            & $python -E $fixture --launch-capped --diagnose-isolated $build $isolated
+            Write-Output "Isolated supervised diagnostic exit: $LASTEXITCODE"
+            if (Test-Path -LiteralPath $isolated) { throw 'The isolated diagnostic unexpectedly wrote a proof receipt' }
             throw 'The installed capped broker did not verify both scopes on one memory worker'
           }
           $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
