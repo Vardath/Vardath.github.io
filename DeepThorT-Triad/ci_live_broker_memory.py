@@ -232,6 +232,19 @@ def selection_completion(fields):
             'characters':size if type(size) is int and 0<=size<=65536 else None}
 
 
+def repetitive_reply(reply):
+    """Finite-label evidence for the synthetic fixture, without reply text."""
+    if len(reply)<128:
+        return False
+    from collections import Counter
+    words=re.findall(r'\w+|[^\w\s]',reply.casefold())
+    if len(words)>=20 and max(Counter(words).values())*4>=len(words)*3:
+        return True
+    # Detect repeated fragments even when punctuation or whitespace varies.
+    return any(sum(a==b for a,b in zip(reply,reply[period:]))*100>=
+               95*(len(reply)-period) for period in range(1,33))
+
+
 @contextmanager
 def trace_selections():
     from deepthort_local.client import record
@@ -250,7 +263,8 @@ def trace_selections():
         nonlocal pending
         frame=checked_recall_request(reply,request)
         if len(attempts)<2:
-            attempts.append({'shape':selection_shape(reply,frame),'completion':pending})
+            attempts.append({'shape':selection_shape(reply,frame),'completion':pending,
+                             'repetitive':repetitive_reply(reply)})
         pending=None
         return frame
 

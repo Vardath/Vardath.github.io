@@ -98,6 +98,29 @@ class NativeMemoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):engine.generate([],360,memory_final_retry=True)
         self.assertEqual(used,[('test history',360,0),('test history',360,2),('test history',1,1)])
 
+    def test_selection_retry_changes_only_native_decoding_not_choice(self):
+        from deepthort_local.role_library import RECALL_GUIDANCE,recall_selection_prompt
+        from ci_memory_evidence_cases import statement
+        expected=statement('active')[2]
+        engine=Engine.__new__(Engine)
+        engine.role='memory'
+        engine.cache_profile=SimpleNamespace(blocks=256,context=4096)
+        engine.genai=SimpleNamespace(GenerationConfig=SimpleNamespace)
+        used=[]
+        def native(history,config):
+            used.append((config.max_new_tokens,config.do_sample,getattr(config,'repetition_penalty',1.0)))
+            return SimpleNamespace(texts=['{"operation":"none"}'])
+        engine.pipe=SimpleNamespace(generate=native)
+        packet=lambda retry:[{'role':'system','content':RECALL_GUIDANCE},
+            {'role':'user','content':recall_selection_prompt(expected,retry=retry)}]
+        with patch('deepthort_local.context_compaction.fit_native_output',
+                   side_effect=lambda m,b,c,p:('history',264,0,b)):
+            for messages in (packet(False),packet(True),packet(True)+[{'role':'user','content':'Other'}]):
+                self.assertEqual(engine.generate(messages,360),'{"operation":"none"}')
+            engine.role='receptionist'
+            self.assertEqual(engine.generate(packet(True),360),'{"operation":"none"}')
+        self.assertEqual(used,[(360,False,1.0),(360,False,1.1),(360,False,1.0),(360,False,1.0)])
+
     def test_context_errors_stay_classified(self):
         from deepthort_local.triad_errors import native_error
         self.assertEqual(native_error(ValueError('Input 1500 + output 768 exceeds 2048-token Triad profile; use indexed planning')),'context_limit')

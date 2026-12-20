@@ -86,6 +86,14 @@ class ProofSequenceTests(unittest.TestCase):
                 self.assertEqual(selection_completion({'finish_reason':'unexpected',
                     'response_characters':size}),{'finish':'other','characters':None})
 
+    def test_repetition_check_only_reports_a_boolean(self):
+        from ci_live_broker_memory import repetitive_reply
+        self.assertTrue(repetitive_reply('word '*360))
+        self.assertTrue(repetitive_reply('abc123?! '*100))
+        self.assertFalse(repetitive_reply('{"operation":"rank-recall"}'))
+        diverse=' '.join(str(i*i*i+17) for i in range(100))
+        self.assertFalse(repetitive_reply(diverse))
+
     def test_completion_envelope_reports_only_observed_length(self):
         from triad_server import MODEL_ID, completion_envelope
         class Answer(str):

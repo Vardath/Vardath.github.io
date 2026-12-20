@@ -323,6 +323,16 @@ jobs:
                 $worker.stage -eq 'response_extraction' -and $failure.ranking_completed -eq $true
               if ($unknownNative -or $emptyAfterRanking) { $reverse = $true; break }
             }
+            $invalidSelection = $false
+            foreach ($line in $output) {
+              if ($line -notmatch '^CI_MEMORY_SELECTION (\{.*\})$') { continue }
+              try { $selection = $Matches[1] | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+              if ($selection.duty -notin @('active','long_term') -or $selection.attempts.Count -ne 2) { continue }
+              if (@($selection.attempts | Where-Object { $_.shape -ne 'accepted' -and $_.completion.finish -eq 'length' }).Count -eq 2) {
+                $invalidSelection = $true
+                break
+              }
+            }
             if ($reverse) {
               $diagnostic = Join-Path $out 'Diagnostic-broker-reverse-order.json'
               Write-Output 'Diagnosing failure with a fresh capped broker and long-term memory first; not an acceptance retry.'
@@ -342,6 +352,8 @@ jobs:
                 Get-Content -LiteralPath $snapshots | Where-Object { $_ -match '^CI_MEMORY_JOB_COMMIT ' } | Select-Object -Last 6
               }
               if (Test-Path -LiteralPath $warm) { throw 'The warm diagnostic unexpectedly wrote a proof receipt' }
+            }
+            if ($reverse -or $invalidSelection) {
               $settled = Join-Path $out 'Diagnostic-broker-settled-receptionist.json'
               Write-Output 'Comparing first-use full-team recall after the receptionist settles; not an acceptance retry.'
               & $python -E $fixture --launch-capped --diagnose-settled-front $build $settled

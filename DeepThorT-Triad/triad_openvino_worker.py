@@ -87,6 +87,17 @@ def thinking_enabled(role,tokens):
     # Qwen's explicit direct-answer template; Granite reviews directly.
     return False
 
+def scoped_memory_selection_retry(role,messages):
+    # Only the existing bounded re-selection of a scoped read-only tool.
+    # Keep first-choice and final-answer generation unchanged.
+    if role!='memory' or len(messages)!=2:return False
+    from deepthort_local.role_library import RECALL_GUIDANCE,RECALL_RETRY_SUFFIX
+    return (len(messages)==2
+            and messages[0]=={'role':'system','content':RECALL_GUIDANCE}
+            and messages[1]['role']=='user'
+            and messages[1]['content'].endswith(RECALL_RETRY_SUFFIX))
+
+
 class Engine:
     def __init__(self,role,context=MAX_CONTEXT_TOKENS):
         from deepthort_local.native_offline import disable_openvino_telemetry
@@ -141,6 +152,12 @@ class Engine:
         config.max_new_tokens=tokens
         config.do_sample=False
         config.num_beams=1
+        selection_retry=scoped_memory_selection_retry(self.role,messages)
+        if selection_retry:
+            # An independent decoding strategy for the already-allowed retry
+            # after the model fails to produce a valid tool choice. Do not
+            # force a choice or replace the result with a synthetic answer.
+            config.repetition_penalty=1.1
         if memory_final_retry:
             if self.role!='memory':raise ValueError('Recovery is scoped to memory')
             # Allow the model an opening past the observed one-token blank.

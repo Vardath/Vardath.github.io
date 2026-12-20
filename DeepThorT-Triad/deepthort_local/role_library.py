@@ -222,6 +222,8 @@ RECALL_GUIDANCE=(
 )
 
 
+RECALL_RETRY_SUFFIX='\nChoose the operation now, not the output of the operation.'
+
 def recall_selection_prompt(request,*,retry=False):
     query=json.dumps(request['query'],ensure_ascii=True)
     return ('Choose the next operation for this request: rank '+str(len(request['records']))+
@@ -229,7 +231,7 @@ def recall_selection_prompt(request,*,retry=False):
             'Available operations: rank-recall (rank those records, without writing anything); '
             'none (no suitable tool). Return JSON only with one key, operation. '
             'Do not return an order; the ranking has not run yet.'+
-            ('\nChoose the operation now, not the output of the operation.' if retry else ''))
+            (RECALL_RETRY_SUFFIX if retry else ''))
 
 
 def is_recall_selection(reply):
