@@ -6,7 +6,7 @@ disposable instance of the production broker; no owner records are consulted.
 from __future__ import annotations
 
 import argparse
-from contextlib import redirect_stderr,redirect_stdout
+from contextlib import contextmanager,redirect_stderr,redirect_stdout
 import json
 import os
 import re
@@ -191,8 +191,52 @@ def selection_shape(reply, frame):
     try:
         value=strict_json(verified_structure_format(reply,'Return JSON only'))
     except (ValueError,TypeError,RecursionError):
+        # Diagnostics only: these categories never participate in dispatch.
+        # An open object is a shape, not proof of a generation length limit.
+        raw=reply.strip()
+        if raw.startswith('```'):
+            return 'invalid-fenced-json'
+        if raw.startswith('{'):
+            return 'open-json-object' if not raw.endswith('}') else 'invalid-json-object'
+        if '{' in raw and '}' in raw:
+            return 'prose-with-braces'
         return 'not-json'
     return 'explicit-none' if value=={'operation':'none'} else 'rejected-json'
+
+
+def selection_completion(fields):
+    """Allowlist only finish and size; never emit a model reply or prompt."""
+    finish=fields.get('finish_reason')
+    size=fields.get('response_characters')
+    return {'finish':finish if finish in ('length','stop') else 'other',
+            'characters':size if type(size) is int and 0<=size<=65536 else None}
+
+
+@contextmanager
+def trace_selections():
+    from deepthort_local.client import record
+    from deepthort_local.role_library import checked_recall_request
+
+    attempts=[]
+    pending=None
+
+    def telemetry(folder, component, event, *args, **fields):
+        nonlocal pending
+        if component=='model_client' and event=='request_completed':
+            pending=selection_completion(fields)
+        return record(folder,component,event,*args,**fields)
+
+    def selection(reply,request):
+        nonlocal pending
+        frame=checked_recall_request(reply,request)
+        if len(attempts)<2:
+            attempts.append({'shape':selection_shape(reply,frame),'completion':pending})
+        pending=None
+        return frame
+
+    with patch('deepthort_local.client.record',side_effect=telemetry), \
+            patch('deepthort_local.role_library.checked_recall_request',side_effect=selection):
+        yield attempts
 
 
 def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnostic_warm_long=False, sample_commit=None):
@@ -212,13 +256,6 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             # Keep the same native lane, but do not replay chat history.
             session += '-warm-control'
         calls=[]
-        shapes=[]
-        from deepthort_local.role_library import checked_recall_request
-        def selection(reply, request):
-            frame=checked_recall_request(reply, request)
-            if len(shapes)<2:
-                shapes.append(selection_shape(reply, frame))
-            return frame
         before=current()
         if sample_commit is not None:observe_recall('before',duty,before,sample_commit)
         def observe(mode,data,**kwargs):
@@ -234,8 +271,8 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             calls.append((mode,data,result,chosen,selected_generations))
             return result
         print('START scoped broker recall: '+duty,flush=True)
-        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=observe), \
-                patch('deepthort_local.role_library.checked_recall_request',side_effect=selection):
+        with trace_selections() as attempts, \
+                patch('deepthort_local.intelligence_runtime.invoke',side_effect=observe):
             try:
                 answer=client.chat_as('memory',session,question,360,library_request=question)
             except HTTPError as error:
@@ -248,7 +285,7 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
         after=current()
         if sample_commit is not None:observe_recall('after',duty,after,sample_commit)
         if len(calls)!=1:
-            print('CI_MEMORY_SELECTION '+json.dumps({'duty':duty,'attempts':shapes},sort_keys=True),flush=True)
+            print('CI_MEMORY_SELECTION '+json.dumps({'duty':duty,'attempts':attempts},sort_keys=True),flush=True)
             raise ValueError('Scoped recall did not dispatch one original tool')
         mode,data,proof,chosen,selected_generations=calls[0]
         order=check(duty,mode,data,proof,answer)
@@ -299,7 +336,7 @@ def isolated_control(pool, folder, invoke):
     """
     from io import BytesIO
     from types import SimpleNamespace
-    from triad_server import MODEL_ID, memory_final_recovery, validate
+    from triad_server import completion_envelope, memory_final_recovery, validate
     if pool.ready or pool.children or set(pool.memory_workers())!={0}:
         raise ValueError('Control requires an unloaded team and one isolated memory worker')
     worker=pool.memory_workers()[0]
@@ -321,16 +358,16 @@ def isolated_control(pool, folder, invoke):
             raise ValueError('Control changed the requested scope or budget')
         result=pool.infer(role,messages,tokens,memory_lane=lane,
                           memory_final_retry=memory_final_recovery(body,role))
-        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':role,
-                   'choices':[{'message':{'role':'assistant','content':str(result)},'finish_reason':'stop'}]}).encode())
+        return BytesIO(json.dumps(completion_envelope(result,role)).encode())
     client=LocalModelClient(folder/'control.sqlite3',timeout=None)
-    with patch.object(pool,'serving',return_value=True), \
+    with trace_selections() as attempts, patch.object(pool,'serving',return_value=True), \
             patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)), \
             patch('deepthort_local.intelligence_runtime.invoke',side_effect=rank):
         answer=client.chat_as('memory',session,question,360,library_request=question)
     if len(ranked)!=1 or pool.memory_workers().get(0) is not worker or not worker[3]():
         raise ValueError('Control changed worker identity or did not invoke ranking')
     check(lane,*ranked[0],answer)
+    print('CI_MEMORY_SELECTION_CONTROL '+json.dumps({'duty':lane,'attempts':attempts},sort_keys=True),flush=True)
 
 
 def main():

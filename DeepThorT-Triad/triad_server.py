@@ -569,6 +569,15 @@ class Pool:
                 'recall_scopes':['active','long_term','useful']},
             'models':models,'receptionist_model':receptionist}
 
+def completion_envelope(answer,role):
+    """Serialize the same successful answer in HTTP and the isolated control."""
+    generation=getattr(answer,'generation',{})
+    reason='length' if generation.get('budget_observed') is True and generation.get('finish_reason')=='length' else 'stop'
+    return {'model':MODEL_ID,'triad_role':role,
+            'choices':[{'message':{'role':'assistant','content':str(answer)},'finish_reason':reason}],
+            'generation':generation}
+
+
 def handler(pool,token,council):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
@@ -619,9 +628,7 @@ def handler(pool,token,council):
                     if lane is not None:options['memory_lane']=lane
                     if recover:options['memory_final_retry']=True
                     answer=pool.infer(role,messages,tokens,**options)
-                generation=getattr(answer,'generation',{})
-                reason='length' if generation.get('budget_observed') is True and generation.get('finish_reason')=='length' else 'stop'
-                self.reply(200,{'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'role':'assistant','content':str(answer)},'finish_reason':reason}],'generation':generation})
+                self.reply(200,completion_envelope(answer,role))
             except WorkerFailure as e:
                 if trace_id:private_trace.record(ROOT/'state','broker_refused',trace_id=trace_id,code=e.code)
                 self.reply(500,{'error':e.code,'code':e.code,'detail':e.detail})

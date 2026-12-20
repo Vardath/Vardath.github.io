@@ -66,10 +66,45 @@ class ProofSequenceTests(unittest.TestCase):
             ('', '', 'empty'), ('untrusted prose', '', 'not-json'),
             ('{"operation":"none"}', '', 'explicit-none'),
             ('{"untrusted":"text"}', '', 'rejected-json'),
+            ('```json\n{"operation":\n```', '', 'invalid-fenced-json'),
+            ('{"operation":', '', 'open-json-object'),
+            ('{"operation":}', '', 'invalid-json-object'),
+            ('I choose {"operation":"rank-recall"}', '', 'prose-with-braces'),
+            ('```json\n{"operation":"none"}\n```', '', 'explicit-none'),
             ('native prompt or answer', 'frame', 'accepted'),
         ):
             with self.subTest(category=category):
                 self.assertEqual(selection_shape(reply,frame),category)
+
+    def test_selection_completion_allowlists_only_bounded_metadata(self):
+        from ci_live_broker_memory import selection_completion
+        self.assertEqual(selection_completion({'finish_reason':'length',
+            'response_characters':42,'output':'must not appear'}),
+            {'finish':'length','characters':42})
+        for size in (-1, True, 70000, '42', None):
+            with self.subTest(size=size):
+                self.assertEqual(selection_completion({'finish_reason':'unexpected',
+                    'response_characters':size}),{'finish':'other','characters':None})
+
+    def test_completion_envelope_reports_only_observed_length(self):
+        from triad_server import MODEL_ID, completion_envelope
+        class Answer(str):
+            pass
+        for metadata, finish in (
+            (None, 'stop'),
+            ({'finish_reason':'length'}, 'stop'),
+            ({'budget_observed':False,'finish_reason':'length'}, 'stop'),
+            ({'budget_observed':True,'finish_reason':'length'}, 'length'),
+            ({'budget_observed':True,'finish_reason':'stop'}, 'stop'),
+        ):
+            with self.subTest(metadata=metadata):
+                answer=Answer('fixture answer')
+                if metadata is not None:
+                    answer.generation=metadata
+                self.assertEqual(completion_envelope(answer,'memory'),{
+                    'model':MODEL_ID,'triad_role':'memory','generation':metadata or {},
+                    'choices':[{'message':{'role':'assistant','content':'fixture answer'},'finish_reason':finish}],
+                })
 
     def test_independent_observed_workers_and_answers(self):
         rows=self.harness()
