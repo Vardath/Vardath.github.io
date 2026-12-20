@@ -31,16 +31,20 @@ from deepthort_local.triad_errors import CODES, http_failure
 from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
-def wait_for_broker(health, *, pid, alive, seconds=600,
+def wait_for_broker(health, *, pid, alive, seconds=600, stable_front=False,
                     clock=time.monotonic, pause=time.sleep):
-    """Allow native startup time without ever queuing recall against a partial pool."""
+    """Allow native startup; optionally wait for a stable front desk in a diagnostic."""
     deadline=clock()+seconds
+    front_pid=None
+    stable_count=0
     while clock()<deadline:
         if not alive():
-            raise RuntimeError('The disposable broker exited before both memory workers were ready')
+            raise RuntimeError('The disposable broker exited before the required workers were ready')
         try:
             value=health()
         except (URLError,TimeoutError,ConnectionError):
+            front_pid=None
+            stable_count=0
             pause(1)
             continue
         if value.get('pid')!=pid or value.get('backend')!='native-openvino-ir-cpu':
@@ -51,8 +55,24 @@ def wait_for_broker(health, *, pid, alive, seconds=600,
         if value.get('ready') is True and memory.get('resident_instances')==1:
             instances(value)
             if type(value.get('admission_slots')) is int and value['admission_slots']>0:
-                return
+                if not stable_front:
+                    return
+                front=value.get('receptionist_model') or {}
+                candidate=front.get('pid')
+                if (front.get('resident') is True and front.get('stage')=='resident'
+                        and front.get('busy') is False and front.get('generating') is False
+                        and type(candidate) is int and candidate>0):
+                    stable_count=stable_count+1 if candidate==front_pid else 1
+                    front_pid=candidate
+                    if stable_count==3:
+                        return
+                    pause(1)
+                    continue
+        front_pid=None
+        stable_count=0
         pause(1)
+    if stable_front:
+        raise TimeoutError('The diagnostic did not observe a stable resident receptionist and memory worker')
     raise TimeoutError('The disposable broker did not admit one resident memory worker before the deadline')
 
 
@@ -385,12 +405,15 @@ def main():
                             help='Check long-term, active, then the same warm long-term worker; no receipt')
     diagnostic.add_argument('--diagnose-isolated',action='store_true',
                             help='Compare one supervised capped memory worker without resident peers; no receipt')
+    diagnostic.add_argument('--diagnose-settled-front',action='store_true',
+                            help='Compare full-team recall after receptionist settles; no proof receipt')
     diagnostic.add_argument('--verify-reverse',action='store_true',
                             help='Strict reverse order on an independently started broker; writes proof')
     args=p.parse_args()
     diagnostic_flag=('--diagnose-reverse' if args.diagnose_reverse else
                      '--diagnose-warm-long' if args.diagnose_warm_long else
-                     '--diagnose-isolated' if args.diagnose_isolated else None)
+                     '--diagnose-isolated' if args.diagnose_isolated else
+                     '--diagnose-settled-front' if args.diagnose_settled_front else None)
     order_flag=diagnostic_flag or ('--verify-reverse' if args.verify_reverse else None)
     if order_flag and args.pid is not None:
         p.error('Order checks need a fresh, owned broker')
@@ -466,7 +489,10 @@ def main():
             raise RuntimeError('Provision all pinned native text models before running full broker proof')
         def launched(process):
             print('START readiness check for one resident memory worker',flush=True)
-            wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None)
+            wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None,
+                            stable_front=args.diagnose_settled_front)
+            if args.diagnose_settled_front:
+                print('PASS idle receptionist had the same resident PID in three checks',flush=True)
             print('PASS readiness check for one resident memory worker',flush=True)
             return verify(process.pid)
         rows=write_diagnostics(args.output.with_suffix('.diagnostics.log'),

@@ -265,6 +265,45 @@ class BrokerReadinessTests(unittest.TestCase):
                         clock=lambda:elapsed[0],pause=lambda n:elapsed.__setitem__(0,elapsed[0]+n))
         self.assertEqual(elapsed[0],2)
 
+    def test_settled_front_requires_three_consecutive_clean_polls(self):
+        from collections import deque
+        from urllib.error import URLError
+        from ci_live_broker_memory import wait_for_broker
+        from test_ci_broker_memory_evidence import health
+        final=health()
+        final.update(backend='native-openvino-ir-cpu',admission_slots=1)
+        final['memory_model']['revision']=MEMORY_PROFILE[2]
+        def with_front(pid,**options):
+            front=dict(pid=pid,resident=True,stage='resident',busy=False,generating=False)
+            front.update(options)
+            return dict(final,receptionist_model=front)
+        rows=deque([with_front(701),with_front(701),with_front(701,busy=True),
+                    with_front(701),URLError('not yet'),with_front(701),with_front(702),
+                    with_front(702),with_front(702)])
+        elapsed=[0]
+        def read():
+            row=rows.popleft()
+            if isinstance(row,Exception):
+                raise row
+            return row
+        wait_for_broker(read,pid=990,alive=lambda:True,stable_front=True,
+                        clock=lambda:elapsed[0],pause=lambda n:elapsed.__setitem__(0,elapsed[0]+n))
+        self.assertFalse(rows)
+        self.assertEqual(elapsed[0],8)
+
+    def test_settled_front_times_out_without_idle_receptionist(self):
+        from ci_live_broker_memory import wait_for_broker
+        from test_ci_broker_memory_evidence import health
+        row=health()
+        row.update(backend='native-openvino-ir-cpu',admission_slots=1,
+                   receptionist_model={'pid':701,'resident':True,'stage':'resident',
+                                       'busy':False,'generating':True})
+        row['memory_model']['revision']=MEMORY_PROFILE[2]
+        elapsed=[0]
+        with self.assertRaisesRegex(TimeoutError,'stable resident'):
+            wait_for_broker(lambda:row,pid=990,alive=lambda:True,stable_front=True,seconds=3,
+                            clock=lambda:elapsed[0],pause=lambda n:elapsed.__setitem__(0,elapsed[0]+n))
+
     def test_exited_or_unexpected_broker_never_accepted(self):
         from ci_live_broker_memory import wait_for_broker
         with self.assertRaisesRegex(RuntimeError,'exited'):
