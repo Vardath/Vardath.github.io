@@ -180,6 +180,21 @@ def observe_recall(stage,duty,health,sample_commit):
         return
 
 
+def selection_shape(reply, frame):
+    """Report a fixed category, never native text or tool inputs."""
+    if frame:
+        return 'accepted'
+    if not reply.strip():
+        return 'empty'
+    from deepthort_local.role_library import verified_structure_format
+    from deepthort_local.structured_source import strict_json
+    try:
+        value=strict_json(verified_structure_format(reply,'Return JSON only'))
+    except (ValueError,TypeError,RecursionError):
+        return 'not-json'
+    return 'explicit-none' if value=={'operation':'none'} else 'rejected-json'
+
+
 def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnostic_warm_long=False, sample_commit=None):
     """Collect exact, same-process dispatch and original-library evidence."""
     def current():
@@ -197,6 +212,13 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             # Keep the same native lane, but do not replay chat history.
             session += '-warm-control'
         calls=[]
+        shapes=[]
+        from deepthort_local.role_library import checked_recall_request
+        def selection(reply, request):
+            frame=checked_recall_request(reply, request)
+            if len(shapes)<2:
+                shapes.append(selection_shape(reply, frame))
+            return frame
         before=current()
         if sample_commit is not None:observe_recall('before',duty,before,sample_commit)
         def observe(mode,data,**kwargs):
@@ -212,7 +234,8 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
             calls.append((mode,data,result,chosen,selected_generations))
             return result
         print('START scoped broker recall: '+duty,flush=True)
-        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=observe):
+        with patch('deepthort_local.intelligence_runtime.invoke',side_effect=observe), \
+                patch('deepthort_local.role_library.checked_recall_request',side_effect=selection):
             try:
                 answer=client.chat_as('memory',session,question,360,library_request=question)
             except HTTPError as error:
@@ -225,6 +248,7 @@ def exercise(client, health, invoke, *, pid, diagnostic_reverse=False, diagnosti
         after=current()
         if sample_commit is not None:observe_recall('after',duty,after,sample_commit)
         if len(calls)!=1:
+            print('CI_MEMORY_SELECTION '+json.dumps({'duty':duty,'attempts':shapes},sort_keys=True),flush=True)
             raise ValueError('Scoped recall did not dispatch one original tool')
         mode,data,proof,chosen,selected_generations=calls[0]
         order=check(duty,mode,data,proof,answer)

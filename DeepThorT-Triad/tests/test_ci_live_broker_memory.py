@@ -60,6 +60,17 @@ class ProofSequenceTests(unittest.TestCase):
             return {'order':[r['id'] for r in reversed(data['records'])]}
         return exercise(Client(),lambda:deepcopy(health),dispatch,pid=700,diagnostic_reverse=diagnostic_reverse)
 
+    def test_failed_selection_diagnostics_use_fixed_categories(self):
+        from ci_live_broker_memory import selection_shape
+        for reply, frame, category in (
+            ('', '', 'empty'), ('untrusted prose', '', 'not-json'),
+            ('{"operation":"none"}', '', 'explicit-none'),
+            ('{"untrusted":"text"}', '', 'rejected-json'),
+            ('native prompt or answer', 'frame', 'accepted'),
+        ):
+            with self.subTest(category=category):
+                self.assertEqual(selection_shape(reply,frame),category)
+
     def test_independent_observed_workers_and_answers(self):
         rows=self.harness()
         self.assertEqual([(r['memory_worker_pid'],r['verified_order']) for r in rows],

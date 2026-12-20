@@ -13,6 +13,19 @@ from deepthort_local.role_library import RECALL_CHOICE, RECALL_SELECTION, UNCHEC
 
 
 class ScopedMemoryEvidenceTests(unittest.TestCase):
+    def test_recall_prompt_shows_the_two_json_choices_without_records(self):
+        from deepthort_local.role_library import recall_selection_prompt
+        for lane in ('active','long_term'):
+            _,_,request=statement(lane)
+            for retry in (False,True):
+                prompt=recall_selection_prompt(request,retry=retry)
+                self.assertIn(RECALL_CHOICE,prompt)
+                self.assertIn('{"operation":"none"}',prompt)
+                self.assertNotIn('"order"',prompt)
+                for row in request['records']:
+                    self.assertNotIn(row['id'],prompt)
+                    self.assertNotIn(row['observation'],prompt)
+
     def test_guess_is_not_accepted_without_model_selected_tool(self):
         for lane in ('active','long_term'):
             session,question,expected=statement(lane)
