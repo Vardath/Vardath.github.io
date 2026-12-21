@@ -467,8 +467,9 @@ class VerificationScopeTests(unittest.TestCase):
         signature=scope.broker_waiter_signature(source)
         self.assertIsNotNone(signature)
         self.assertNotEqual(scope.broker_waiter_signature(source+'\nUNRELATED=1\n'),signature)
-        altered=source.replace('    def _infer(self,role,messages,tokens,*,memory_lane=None):',
-                               '    def _infer(self,role,messages,tokens,*,memory_lane=None,extra=None):')
+        altered=source.replace('    def _infer(self,role,messages,tokens,*,memory_lane=None,memory_final_retry=False):',
+                               '    def _infer(self,role,messages,tokens,*,memory_lane=None,memory_final_retry=False,extra=None):')
+        self.assertNotEqual(source,altered)
         self.assertNotEqual(scope.broker_waiter_signature(altered),signature)
 
     def test_memory_scaling_diagnostic_scope(self):

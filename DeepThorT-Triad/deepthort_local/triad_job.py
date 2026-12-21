@@ -80,14 +80,20 @@ def observe_held_job_commit(query,job):
     if not job or not query(job,JobObjectExtendedLimitInformation,ctypes.byref(info),ctypes.sizeof(info),None):
         return None
     cap,peak=int(info.JobMemoryLimit),int(info.PeakJobMemoryUsed)
-    if not 0<peak<=cap:
+    if not 0<cap or not 0<peak:
         return None
     current,basis=admission_commit(query,job,peak)
     if current>peak:
         # An allocation advanced the peak during the second call; don't
         # present inconsistent samples as one atomic measurement.
         return None
-    return {'cap_bytes':cap,'peak_bytes':peak,'commit_bytes':current,'commit_basis':basis}
+    sample={'cap_bytes':cap,'peak_bytes':peak,'commit_bytes':current,'commit_basis':basis}
+    # Numeric kernel diagnostic only. A peak above the configured cap may
+    # reflect an allocation attempt charged before rejection. Do not hide
+    # this evidence or use it to permit another allocation.
+    if peak>cap:sample['peak_over_cap']=True
+    if current>cap:sample['commit_over_cap']=True
+    return sample
 
 
 CONTROL_RESERVE_BYTES=1024**3

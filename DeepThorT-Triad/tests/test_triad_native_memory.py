@@ -24,6 +24,15 @@ class NativeMemoryTests(unittest.TestCase):
                 self.assertEqual((cfg.max_num_seqs,cfg.cache_size),(1,0))
                 self.assertFalse(cfg.enable_prefix_caching)
 
+    def test_largest_role_uses_read_only_weight_mapping_only(self):
+        from triad_openvino_worker import native_properties
+        from deepthort_local.resource_policy import native_role_threads
+        for role in ('implementation','memory','janus','sentinel','receptionist'):
+            with self.subTest(role=role):
+                props=native_properties(role,4)
+                self.assertEqual(props,{'INFERENCE_NUM_THREADS':native_role_threads(role,4),
+                                        'NUM_STREAMS':1,'ENABLE_MMAP':role=='implementation'})
+
     def test_named_root_validator_is_used(self):
         with patch('deepthort_local.triad_job.verify_root_cap',return_value=(14*1024**3,24*1024**3,40*1024**3)) as verify:
             self.assertTrue(is_capped_windows_process(os_name='nt'))

@@ -99,6 +99,17 @@ def scoped_memory_selection(role,messages):
             and messages[1]['content'].startswith('Choose the next operation for this request: rank '))
 
 
+def native_properties(role,logical_processors):
+    from deepthort_local.resource_policy import native_role_threads
+    # The largest resident checkpoint previously forced a private copy of
+    # its 4.48 GB IR weights. OpenVINO's read-only weight mapping is its
+    # documented default and can eliminate that additional commit charge.
+    # Keep all other checkpoints, contexts, CPU ceilings, worker/job limits
+    # and generation settings unchanged for this controlled comparison.
+    return {'INFERENCE_NUM_THREADS':native_role_threads(role,logical_processors),
+            'NUM_STREAMS':1,'ENABLE_MMAP':role=='implementation'}
+
+
 class Engine:
     def __init__(self,role,context=MAX_CONTEXT_TOKENS):
         from deepthort_local.native_offline import disable_openvino_telemetry
@@ -112,9 +123,8 @@ class Engine:
         self.cache_profile=profile(role,context)
         self.lock=threading.Lock()
         # Native IR directory only. No GGUF, remote code, or runtime fallback.
-        from deepthort_local.resource_policy import native_role_threads
-        threads=native_role_threads(role,os.cpu_count() or 1)
-        properties={'INFERENCE_NUM_THREADS':threads,'NUM_STREAMS':1,'ENABLE_MMAP':False}
+        properties=native_properties(role,os.cpu_count() or 1)
+        threads=properties['INFERENCE_NUM_THREADS']
         # All three replacement checkpoints use conventional attention.
         # Retain the shared worker-memory cap and explicit cache bounds.
         scheduler=bounded_scheduler(genai,self.cache_profile.blocks,role=role)
@@ -123,7 +133,8 @@ class Engine:
         self.pipe=genai.LLMPipeline(str(model_path(role)),'CPU',**properties)
         print('Native profile:',role,threads,'CPU threads; bounded scheduler;',
               'KV blocks',self.cache_profile.blocks,'prefill batch',scheduler.max_num_batched_tokens,
-              'context limit',self.cache_profile.context,flush=True)
+              'context limit',self.cache_profile.context,
+              'weight mapping',properties['ENABLE_MMAP'],flush=True)
         self.tokenizer=self.pipe.get_tokenizer()
         print('Resident native OpenVINO CPU model ready:',role,flush=True)
 

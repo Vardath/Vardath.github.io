@@ -430,7 +430,9 @@ class HostedNestedMemoryAccountingTests(unittest.TestCase):
                          dict(cap_bytes=4000,peak_bytes=3500,commit_bytes=3200,commit_basis='current'))
         self.assertEqual(observe_held_job_commit(query(0),1),
                          dict(cap_bytes=4000,peak_bytes=3500,commit_bytes=3500,commit_basis='peak_fallback'))
-        for invalid in (query(3600),query(3200,peak=4100),query(3200,accessible=False)):
+        self.assertEqual(observe_held_job_commit(query(3200,peak=4100),1),
+                         dict(cap_bytes=4000,peak_bytes=4100,commit_bytes=3200,commit_basis='current',peak_over_cap=True))
+        for invalid in (query(3600),query(3200,accessible=False)):
             self.assertIsNone(observe_held_job_commit(invalid,1))
 
     def test_ci_snapshot_is_explicit_and_non_blocking(self):
