@@ -105,6 +105,37 @@ class LongWorkTests(unittest.TestCase):
             opener.open.assert_called_once()
             delay.assert_not_called()
 
+    def test_receptionist_confirmed_empty_answer_recovery_is_read_only_and_bounded(self):
+        import io,json
+        from urllib.error import HTTPError
+        from unittest.mock import Mock,patch
+        from deepthort_local.client import LocalModelClient,MODEL_ID
+        original='You are Cobble’s receptionist. Observed work: label WREN-361. What label?'
+        packets=[]
+        def attempt(req,timeout):
+            packets.append(json.loads(req.data))
+            if len(packets)==1:
+                raise HTTPError(req.full_url,500,'fixture',{},io.BytesIO(b'{"code":"empty_answer"}'))
+            return io.BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'receptionist',
+                'choices':[{'message':{'content':'WREN-361'},'finish_reason':'stop'}]}).encode())
+        with tempfile.TemporaryDirectory() as tmp:
+            model=LocalModelClient(Path(tmp)/'chat.sqlite3')
+            opener=Mock();opener.open.side_effect=attempt
+            with patch('deepthort_local.client.local_opener',return_value=opener):
+                self.assertEqual(model.chat_as('receptionist','front',original,256),'WREN-361')
+            self.assertEqual(len(packets),2)
+            self.assertIn(original,packets[1]['messages'][-1]['content'])
+            self.assertEqual(packets[1]['max_tokens'],128)
+            self.assertEqual([r['content'] for r in model.history('front')],[original,'WREN-361'])
+            for code,count in [('empty_answer',2),('native_error',1),('context_limit',1)]:
+                opener.open.reset_mock()
+                opener.open.side_effect=lambda req,timeout: (_ for _ in ()).throw(
+                    HTTPError(req.full_url,500,'fixture',{},io.BytesIO(json.dumps({'code':code}).encode())))
+                with patch('deepthort_local.client.local_opener',return_value=opener):
+                    with self.assertRaises(HTTPError):model.chat_as('receptionist','failed',original,256)
+                self.assertEqual(opener.open.call_count,count)
+                self.assertEqual(model.history('failed'),[])
+
     def test_native_response_watchdog_aborts_stalled_worker(self):
         import threading
         from deepthort_local.unattended_work import supervised_response

@@ -85,10 +85,14 @@ _EXCEPTION_CLASS += r'AssertionError|OverflowError|AttributeError|ConnectionErro
 
 def memory_failure_stage(log_dir, duty, code):
     # Only structured, finite-label evidence from the exact fixture's own lane.
-    number = 1 if duty in ('active','long_term') else None
-    if number is None:
+    if duty in ('active','long_term'):
+        role='memory'
+        path=log_dir/'triad-memory-1-native.log'
+    elif duty=='receptionist':
+        role='receptionist'
+        path=log_dir/'triad-receptionist-native.log'
+    else:
         return None
-    path = log_dir / f'triad-memory-{number}-native.log'
     try:
         if path.is_symlink() or path.resolve(strict=True) != path.absolute():
             return None
@@ -99,9 +103,9 @@ def memory_failure_stage(log_dir, duty, code):
         return None
     for index in range(len(lines)-1, -1, -1):
         line = lines[index]
-        if not line.startswith('Native inference failure: memory '):
+        if not line.startswith('Native inference failure: '+role+' '):
             continue
-        match = re.fullmatch(r'Native inference failure: memory ([a-z_]+) ([a-z_]+) (' +
+        match = re.fullmatch(r'Native inference failure: '+role+r' ([a-z_]+) ([a-z_]+) (' +
                              _EXCEPTION_CLASS + ')', line)
         if match and match[1] == code and match[2] in _FAILURE_STAGES:
             result = {'stage': match[2], 'exception_class': match[3]}
@@ -110,7 +114,7 @@ def memory_failure_stage(log_dir, duty, code):
                 # The observation is written by the same native memory process
                 # immediately before its exception classification.
                 if index > 0:
-                    observed = re.fullmatch(r'Native generation observation: memory ([a-z_]+) '
+                    observed = re.fullmatch(r'Native generation observation: '+role+r' ([a-z_]+) '
                                             r'([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,6})'
                                             r'(?: (unknown|[a-z_]+\.cpp:[1-9][0-9]{0,5}))?',
                                             lines[index-1])
@@ -121,7 +125,7 @@ def memory_failure_stage(log_dir, duty, code):
                         if source:
                             result['generation']['source'] = source
             if match[2] == 'response_extraction' and index > 0:
-                observed = re.fullmatch(r'Native empty observation: memory '
+                observed = re.fullmatch(r'Native empty observation: '+role+r' '
                                         r'(no_candidates|non_text|empty_text|whitespace_only) '
                                         r'([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,6}|unknown) ([0-9]{1,6})',
                                         lines[index-1])
@@ -502,7 +506,14 @@ def desktop_receptionist_probe(process,health,temp):
         original=app.planner_client.chat_as
         trace=[]
         def observe(role,session,prompt,max_tokens=96,*,library_request=None):
-            answer=original(role,session,prompt,max_tokens,library_request=library_request)
+            try:
+                answer=original(role,session,prompt,max_tokens,library_request=library_request)
+            except HTTPError as error:
+                # Synthetic fixture only: preserve exact classified broker
+                # failure in the Actions log rather than just HTTPError.
+                report_dispatch_failure(error,'receptionist',health,process.pid,
+                                        log_dir=ROOT/'state'/'logs')
+                raise
             trace.append((role,library_request,prompt,answer))
             return answer
         with patch.object(app.planner_client,'chat_as',side_effect=observe):

@@ -235,9 +235,15 @@ def advisory_packet(request, evidence, history, *, capabilities=None, job_db=Non
     record_question = bool(re.search(
         r'\b(?:current|recorded|active) (?:job|task|work|build|project)\b|'
         r'\b(?:job|task|build) (?:report|record|status|progress)\b', normalized(original)))
+    # Do not give a current-record lookup stale values as competing answers.
+    # Comparative/historical questions still receive scoped history.
+    historical = bool(re.search(r'\b(?:previous|prior|earlier|old|originally|before|last|compare)\b', normalized(original)))
+    exact_lookup = bool(re.search(r'\b(?:recorded|label|identifier|status|progress|report|state|waiting|detail|result|id)\b', normalized(original)))
+    current_record_only = record_question and exact_lookup and not historical
     focus = ('\nFor questions about the current or recorded work, use the Observed work record above as the current source. '
              'Quote any requested recorded labels, identifiers, or values exactly; if the requested value was not recorded, say so. '
-             'Do not infer a label from prior chat.' if record_question else '')
+             'Do not infer a label from prior chat.' if current_record_only else
+             '\nDistinguish current Observed work from earlier context; quote recorded values exactly and do not present old evidence as current.' if record_question else '')
     question = focus + '\nCurrent user message (verbatim):\n' + original
     used = {}
     def add(label, limit, read):
@@ -259,15 +265,15 @@ def advisory_packet(request, evidence, history, *, capabilities=None, job_db=Non
         reserve=650 if capabilities is not None and request['project']!='(general)' else 0
         room = min(room, max(0, budget-len(prompt)-reserve-len(question)))
         return history(room) if callable(history) else (history if len(history)<=room else '')
-    if history:
+    if history and not current_record_only:
         add('\nConversation context:', 1700, add_history)
-    if capabilities is not None and request['project']!='(general)':
+    if capabilities is not None and request['project']!='(general)' and not current_record_only:
         add('\nProject knowledge and verified procedures:\n', 800,
             lambda room: capabilities.retrieval_context(request['project'], original, max_chars=room))
-    if job_db is not None:
+    if job_db is not None and not current_record_only:
         add('\nPreviously reviewed recall:\n', 450,
             lambda room: advice(job_db, request, budget=room))
-    if preferences_path is not None:
+    if preferences_path is not None and not current_record_only:
         add('\nSaved preferences:\n', 250,
             lambda room: preferences(preferences_path, budget=room))
     prompt += question

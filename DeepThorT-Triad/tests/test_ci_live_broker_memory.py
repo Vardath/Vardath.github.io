@@ -225,6 +225,27 @@ class ProofSequenceTests(unittest.TestCase):
                 stream.write('Native inference failure: memory native_error bad_stage arbitrary text\n')
             self.assertIsNone(memory_failure_stage(logs,'long_term','native_error'))
 
+    def test_receptionist_failure_reports_its_own_native_stage(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import report_dispatch_failure
+        with TemporaryDirectory() as tmp:
+            logs=Path(tmp).resolve()
+            (logs/'triad-memory-1-native.log').write_text(
+                'Native inference failure: memory native_error final_answer ValueError\n')
+            (logs/'triad-receptionist-native.log').write_text(
+                'Private fixture text\nNative generation observation: receptionist kv_cache_capacity 121 256 128\n'
+                'Native inference failure: receptionist native_error native_generation RuntimeError\n')
+            error=HTTPError('http://127.0.0.1',500,'test',{},BytesIO(b'{"code":"native_error","detail":"RuntimeError"}'))
+            out=StringIO()
+            with redirect_stdout(out):
+                report_dispatch_failure(error,'receptionist',lambda:{},700,log_dir=logs)
+            data=json.loads(out.getvalue().split(' ',1)[1])
+            self.assertEqual(data['duty'],'receptionist')
+            self.assertEqual(data['worker_failure'],{'stage':'native_generation','exception_class':'RuntimeError',
+                'generation':{'hint':'kv_cache_capacity','input_tokens':121,'output_budget':256,'kv_blocks':128}})
+            self.assertNotIn('Private fixture text',out.getvalue())
+
     def test_empty_generation_counts_are_bounded_and_do_not_guess(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
