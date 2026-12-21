@@ -1635,6 +1635,22 @@
     "aliases": []
   },
   {
+    "id": "tool.book_promotion",
+    "label": "Plan book promotion…",
+    "method": "_review_typed_tool",
+    "args": [
+      "book_promotion",
+      ".json",
+      "Publishing: reviewed book promotion drafts"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "draft book promotion",
+      "rank book promotion outlets",
+      "prepare book promotion campaign"
+    ]
+  },
+  {
     "id": "tool.api_contract",
     "label": "Create API contract…",
     "method": "_review_typed_tool",
@@ -1959,6 +1975,100 @@
     ],
     "kwargs": {},
     "aliases": []
+  },
+  {
+    "id": "show_assistant_gallery",
+    "label": "Open assistant library",
+    "method": "_show_assistant_gallery",
+    "args": [],
+    "kwargs": {},
+    "aliases": ["show assistant library", "open avatar gallery", "show avatar gallery"]
+  },
+  {
+    "id": "tool.assistant_library_update",
+    "label": "Revise assistant asset library…",
+    "method": "_review_typed_tool",
+    "args": [
+      "assistant_library_update",
+      ".db",
+      "Library: reviewed assistant catalog revision"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "update assistant library",
+      "revise assistant library",
+      "add to assistant library",
+      "select library avatar"
+    ]
+  },
+  {
+    "id": "tool.gemma_inscription",
+    "label": "Identify visible signs in an inscription image…",
+    "method": "_review_typed_tool",
+    "args": ["gemma_inscription", ".json", "Research: local native inscription observation"],
+    "kwargs": {},
+    "aliases": ["identify glyphs in image", "observe inscription image", "read photographed symbols"]
+  },
+  {
+    "id": "tool.reference_discovery",
+    "label": "Find public script charts, dictionaries and reference texts…",
+    "method": "_review_typed_tool",
+    "args": ["reference_discovery", ".json", "Research: public reference discovery"],
+    "kwargs": {},
+    "aliases": ["find script chart", "find translation references", "search for game symbol dictionary"]
+  },
+  {
+    "id": "tool.canon_ledger",
+    "label": "Create or extend a branch canon ledger…",
+    "method": "_review_typed_tool",
+    "args": ["canon_ledger", ".json", "Writing: reviewed canon ledger revision"],
+    "kwargs": {},
+    "aliases": ["create canon ledger", "extend canon ledger", "add canon events"]
+  },
+  {
+    "id": "tool.canon_scene_context",
+    "label": "Prepare scene facts for a specific branch and year…",
+    "method": "_review_typed_tool",
+    "args": ["canon_scene_context", ".json", "Writing: exact branch scene facts"],
+    "kwargs": {},
+    "aliases": ["prepare scene canon", "extract branch scene facts", "scene context for timeline"]
+  },
+  {
+    "id": "tool.canon_audit",
+    "label": "Audit story and game timeline canon…",
+    "method": "_review_typed_tool",
+    "args": ["canon_audit", ".json", "Writing: source-bound canon audit"],
+    "kwargs": {},
+    "aliases": ["audit story canon", "check game book continuity", "audit timeline canon"]
+  },
+  {
+    "id": "tool.symbol_reference",
+    "label": "Decode script using reviewed references…",
+    "method": "_review_typed_tool",
+    "args": [
+      "symbol_reference",
+      ".json",
+      "Research: reviewed script references"
+    ],
+    "kwargs": {},
+    "aliases": ["decode game symbols", "decode inscription", "decode script using references", "translate game symbols"]
+  },
+  {
+    "id": "tool.assistant_library_build",
+    "label": "Create assistant asset library…",
+    "method": "_review_typed_tool",
+    "args": [
+      "assistant_library_build",
+      ".db",
+      "Library: reviewed assistant catalog"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "create assistant library",
+      "set up assistant library",
+      "populate assistant library",
+      "create avatar library"
+    ]
   },
   {
     "id": "tool.character_animation",
@@ -2805,7 +2915,7 @@
       "Research: reviewed multi-source evidence"
     ],
     "kwargs": {},
-    "aliases": []
+    "aliases": ["collect reference candidates", "open reference candidates"]
   },
   {
     "id": "tool.multi_view_reconstruction",
@@ -3048,6 +3158,33 @@
     ],
     "kwargs": {},
     "aliases": []
+  },
+  {
+    "id": "tool.scene_options",
+    "label": "Draft contrasting scenes…",
+    "method": "_review_typed_tool",
+    "args": [
+      "scene_options",
+      ".json",
+      "Writing: reviewed scene alternatives"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "draft contrasting scenes",
+      "draft alternative scenes"
+    ]
+  },
+  {
+    "id": "tool.timeline_study",
+    "label": "Compare timeline cycles…",
+    "method": "_review_typed_tool",
+    "args": [
+      "timeline_study",
+      ".json",
+      "Research: reviewed timeline comparison"
+    ],
+    "kwargs": {},
+    "aliases": ["compare timeline cycles", "compare historical cycles"]
   },
   {
     "id": "tool.physics_simulation",

@@ -28,6 +28,18 @@ GROUPED={
     'video_interpretation_lifetime':'video_interpretation',
     'windows_control_identity_ability':'gui_operation',
     'intelligence_mode_platform_fixtures':'browser_devtools',
+    'assistant_library_build':'assistant_library_build',
+    'assistant_library_update':'assistant_library_update',
+    'assistant_library':'assistant_library_build assistant_library_update',
+    'assistant_gallery':'assistant_library_build assistant_library_update',
+    'gemma_inscription':'gemma_inscription',
+    'reference_discovery':'reference_discovery',
+    'symbol_reference':'symbol_reference',
+    'canon_ledger':'canon_ledger canon_scene_context',
+    'canon_audit':'canon_audit',
+    'native_scene_probe':'canon_audit scene_options canon_scene_context',
+    'scene_options':'scene_options',
+    'timeline_study':'timeline_study',
 }
 
 def suite(name):
@@ -70,7 +82,7 @@ def build(root=ROOT):
             module=ident.partition('.')[2]
             direct=suite(module+'_ability')
             suites=([direct] if direct in available else [])+[
-                suite(name) for name,modules in GROUPED.items() if module in modules.split()]
+                suite(name) for name,modules in GROUPED.items() if module in modules.split() and suite(name) in available]
             category='typed_project_tool'
             test_design=('Submit a valid typed fixture through the reviewed operation; assert actual output with an independent reader, known result or receipt. '
                          'Reject malformed, stale and out-of-scope input. Use disposable fixtures; optional dependencies and live services must be reported separately.')

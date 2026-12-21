@@ -10,7 +10,8 @@ MAX_JSON=512*1024
 
 def retrieve(host,path,*,cancelled=None,resolver=socket.getaddrinfo,connection=PinnedHTTPS):
     # Host/path supplied only by fixed provider adapters, not user or model URLs.
-    if host not in ('commons.wikimedia.org','api.crossref.org'):
+    if host not in ('commons.wikimedia.org','api.crossref.org',
+                    'en.wikipedia.org','en.wiktionary.org','en.wikisource.org','en.wikibooks.org'):
         raise ValueError('Unsupported research provider')
     if not isinstance(path,str) or len(path)>4000 or not path.startswith('/') or path.startswith('//') or '#' in path or any(ord(c)<33 or ord(c)>126 for c in path):
         raise ValueError('Invalid provider request path')

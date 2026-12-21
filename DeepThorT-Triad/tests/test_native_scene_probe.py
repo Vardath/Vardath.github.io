@@ -1,0 +1,81 @@
+"""The live probe must not accept a mocked positive unless a real call supplies it."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from ci_native_scene_options import REQUEST, exercise, save_draft_evidence, exercise_review
+
+
+def reply(prompt,budget):
+    assert "ATTACHED CONTENT" in prompt and '"silent"' in prompt
+    assert "bell" in prompt and budget == 2048
+    assert "scope-branch" in prompt and '"B"' in prompt and "ringing" not in prompt
+    return json.dumps({"output":"scene-draft.json","spec":{"canon":"canon.json","options":[
+        {"angle":"Return the key","voice":"Sparse","viewpoint":"Ferry keeper",
+         "prose":"The bell was silent. She set the stranger's key on a dry plank.","facts":{"bell":"silent"}},
+        {"angle":"Demand a promise","voice":"Dreamlike","viewpoint":"Ferry keeper",
+         "prose":"The bell was silent, and she lent the stranger hers, and kept his key a moment longer.","facts":{"bell":"silent"}}
+    ]}})
+
+
+class NativeSceneProbeTests(unittest.TestCase):
+    def test_probe_requires_reopened_exact_draft_with_unchanged_input(self):
+        self.assertNotIn("silent",REQUEST)
+        with TemporaryDirectory() as td:
+            result=exercise(Path(td),reply)
+        self.assertTrue(result["exact_draft_reopened"])
+        self.assertTrue(result["canon_unchanged"])
+        self.assertTrue(result["branch_context_verified"])
+        self.assertTrue(result["original_ledger_preserved"])
+        self.assertTrue(result["contrary_branch_excluded"])
+        self.assertFalse(result["literary_quality_verified"])
+        self.assertFalse(result["installed_gui_verified"])
+
+    def test_probe_rejects_unrelated_output_path(self):
+        def wrong(prompt,budget):
+            return reply(prompt,budget).replace("scene-draft.json","unrequested.json")
+        with TemporaryDirectory() as td:
+            with self.assertRaisesRegex(RuntimeError,"exact reviewed"):
+                exercise(Path(td),wrong)
+            self.assertFalse((Path(td)/"unrequested.json").exists())
+
+    def test_actual_draft_bytes_preserved_and_tampering_rejected(self):
+        with TemporaryDirectory() as td:
+            root=Path(td);result=exercise(root,reply)
+            proof=root/'Native-scene-candidate-proof.json'
+            save_draft_evidence(root,proof,result)
+            saved=root/'Native-scene-drafts.json'
+            self.assertEqual(saved.read_bytes(),(root/'scene-draft.json').read_bytes())
+            with self.assertRaises(FileExistsError):save_draft_evidence(root,proof,result)
+            saved.unlink()
+            (root/'scene-draft.json').write_bytes(b'changed')
+            with self.assertRaises(RuntimeError):save_draft_evidence(root,proof,result)
+            self.assertFalse(saved.exists())
+
+    def test_independent_review_consumes_actual_draft_and_rejects_wrong_game_fact(self):
+        def reviewer(prompt,budget):
+            self.assertIn('The bell was silent.',prompt)
+            self.assertIn('The harbour bell was ringing.',prompt)
+            self.assertNotIn('"voice":',prompt)
+            claims=[]
+            for source,quote,value in [
+                ('scene-draft.json::option-1','The bell was silent.','silent'),
+                ('scene-draft.json::option-2','The bell was silent,','silent'),
+                ('game.txt','The harbour bell was ringing.','ringing')]:
+                claims.append(dict(source=source,quote=quote,value=value,branch='B',year=701,
+                                   kind='fact',subject='harbour',property='bell'))
+            return json.dumps({'output':'audit.json','spec':{'canon':'ledger.json',
+                'drafts':['scene-draft.json','game.txt'],'claims':claims}})
+        with TemporaryDirectory() as d1, TemporaryDirectory() as d2, TemporaryDirectory() as d3:
+            root=Path(d1);exercise(root,reply)
+            draft=(root/'scene-draft.json').read_bytes()
+            result=exercise_review(Path(d2),draft,reviewer)
+            self.assertEqual(result['contradictions'],1)
+            self.assertEqual(result['consistent'],2)
+            self.assertFalse(result['literary_quality_verified'])
+            def wrong(prompt,budget):
+                v=json.loads(reviewer(prompt,budget));v['spec']['claims'].pop()
+                return json.dumps(v)
+            with self.assertRaisesRegex(RuntimeError,'Independent reviewer'):
+                exercise_review(Path(d3),draft,wrong)

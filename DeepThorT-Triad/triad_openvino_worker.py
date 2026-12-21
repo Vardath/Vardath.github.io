@@ -171,6 +171,11 @@ class Engine:
             # still must check the actual selection and real rank evidence.
             config.structured_output_config=self.genai.StructuredOutputConfig(
                 grammar=MEMORY_SELECTION_GRAMMAR)
+        elif self.role in ('janus','sentinel','implementation'):
+            from deepthort_local.chat_action_router import typed_generation_schema
+            schema=typed_generation_schema(messages)
+            if schema:
+                config.structured_output_config=self.genai.StructuredOutputConfig(json_schema=schema)
         if memory_final_retry:
             if self.role!='memory':raise ValueError('Recovery is scoped to memory')
             # Allow the model an opening past the observed one-token blank.

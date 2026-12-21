@@ -633,3 +633,40 @@ class ChatRoutingTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class TypedReplyFormatTests(unittest.TestCase):
+    def test_single_fenced_json_preserves_strict_parser(self):
+        from deepthort_local.chat_action_router import typed_model_json
+        sample={'spec':{'name':'draft'},'output':'draft.json'}
+        import json
+        text=json.dumps(sample)
+        self.assertEqual(typed_model_json(text),sample)
+        self.assertEqual(typed_model_json('```json\n'+text+'\n```'),sample)
+        for bad in ('text before ```json\n'+text+'\n```',
+                    '```json\n'+text+'\n``` more',
+                    '```python\n'+text+'\n```',
+                    '```json\n{"output":"a","output":"b"}\n```',
+                    '```json\n'+text+'\n```\n```json\n'+text+'\n```'):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):typed_model_json(bad)
+
+    def test_creative_schema_only_applies_to_explicit_typed_prompt(self):
+        import json
+        from deepthort_local.chat_action_router import typed_generation_schema
+        for prefix in ('COBBLE_TYPED_SCENE_OPTIONS','COBBLE_TYPED_CANON_AUDIT'):
+            shape=json.loads(typed_generation_schema([{'role':'user','content':prefix+'\nPrepare typed proposal'}]))
+            if prefix=='COBBLE_TYPED_SCENE_OPTIONS':
+                self.assertEqual(len(shape['anyOf']),2)
+                self.assertEqual(shape['anyOf'][0]['required'],['spec','output'])
+                self.assertEqual(shape['anyOf'][1]['required'],['missing'])
+                self.assertFalse(shape['anyOf'][0]['additionalProperties'])
+            else:
+                self.assertEqual(shape['required'],['spec','output'])
+                self.assertFalse(shape['additionalProperties'])
+                self.assertNotIn('minItems',shape['properties']['spec']['properties']['claims'])
+            self.assertIsNone(typed_generation_schema([{'role':'user','content':'Explain '+prefix}]))
+            self.assertIsNone(typed_generation_schema([{'role':'system','content':prefix+'\nInstructions'}]))
+        from deepthort_local.scene_options import checked
+        draft=lambda angle,voice,prose:{'angle':angle,'voice':voice,'viewpoint':'one','prose':prose,'facts':{'scope-year':'701'}}
+        with self.assertRaisesRegex(ValueError,'scope metadata'):
+            checked({'canon':'canon.json','options':[draft('a','a','a'),draft('b','b','b')]})

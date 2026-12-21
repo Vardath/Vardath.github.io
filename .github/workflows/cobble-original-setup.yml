@@ -67,8 +67,33 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "One-worker recall or memory store contract failed: $file" }
           }
           python -m unittest discover -s tests -p 'test_book_translation*.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Book translation workflows failed' }
           python -m unittest tests.test_triad_inference_recovery tests.test_memory_core_v35 -v
           if ($LASTEXITCODE -ne 0) { throw 'Book translation workflows or independent evidence checks failed' }
+          python -m unittest tests.test_single_worker_memory_restart tests.test_timeline_study tests.test_timeline_experiments tests.test_canon_benchmark tests.test_canon_source_check tests.test_scene_options tests.test_native_scene_probe tests.test_scene_blind_review -v
+          if ($LASTEXITCODE -ne 0) { throw 'Combined capability contract checks failed' }
+          python -m unittest tests.test_book_promotion_ability tests.test_social_publish_ability -v
+          if ($LASTEXITCODE -ne 0) { throw 'Book promotion planning or publisher contract checks failed' }
+          $pillow = @(Get-Content requirements-intelligence.txt | Where-Object { $_ -match '^pillow==11\.3\.0 --hash=sha256:' })
+          if ($pillow.Count -ne 1) { throw 'Expected original pinned Pillow dependency' }
+          $pillowLock = Join-Path $env:RUNNER_TEMP 'cobble-pillow-test.txt'
+          Set-Content -LiteralPath $pillowLock -Value $pillow[0] -Encoding ascii
+          python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --index-url https://pypi.org/simple -r $pillowLock
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned avatar test dependency failed' }
+          python -m unittest tests.test_assistant_library tests.test_assistant_library_build tests.test_assistant_library_update tests.test_assistant_gallery -v
+          if ($LASTEXITCODE -ne 0) { throw 'Assistant asset catalog or avatar contract checks failed' }
+          python -m unittest tests.test_assistant_gallery_native -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native avatar gallery playback failed' }
+          python -m unittest tests.test_gemma_inscription tests.test_symbol_reference tests.test_ocr_ability.OCRTests.test_language_selection_has_no_fallback_or_path_injection -v
+          if ($LASTEXITCODE -ne 0) { throw 'Symbol reference or OCR language guards failed' }
+          python -m unittest tests.test_canon_ledger tests.test_canon_audit tests.test_reference_discovery tests.test_triad_resident -v
+          if ($LASTEXITCODE -ne 0) { throw 'Canon collaboration, reference discovery, or operation-test binding failed' }
+          python -m unittest tests.test_conversation_workflow tests.test_project_queue tests.test_queue_auto_dispatch tests.test_interactive_chat tests.test_scheduled_tasks_ability tests.test_workflow_recovery_v61 tests.test_workflow_resume_v61 tests.test_long_project_progress_v49 tests.test_document_review_v61 -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original long-running project, conversation, queue or recovery contract failed' }
+          python -m unittest tests.test_native_desktop_capabilities -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native desktop capability proof contract failed' }
+          python -m unittest tests.test_account_conversation_ability tests.test_dependency_install tests.test_execution_isolation_ability tests.test_gpu_text_inference_ability tests.test_ide_integration_ability tests.test_os_sandbox_probe_ability tests.test_remote_computer_control_ability tests.test_remote_mcp_ability tests.test_restricted_environment_ability tests.test_reviewed_install_v38 tests.test_self_installation_ability tests.test_software_deployment_ability tests.test_unity_integration_ability tests.test_unreal_integration_ability tests.test_virtual_computer_ability tests.test_vm_isolation_probe_ability tests.test_windows_control_identity_ability -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original permission, installation, local deployment or specialist contract failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
           Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
           if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
@@ -116,8 +141,8 @@ jobs:
           try {
             $env:DEEPTHORT_UNCAPPED_TEST = '1'
             $env:PYTHONPATH = 'tests'
-            & $python -m unittest -v test_interface_acceptance.IntegratedInterfaceTests.test_simple_workspace_uses_the_original_native_transcript_without_a_team_job
-            if ($LASTEXITCODE -ne 0) { throw 'Installed original controller could not answer from the simple interface' }
+            & $python -c "import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_interface_acceptance','test_lattice_ui']); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==66 and r.wasSuccessful() and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses else 1)"
+            if ($LASTEXITCODE -ne 0) { throw 'Installed native interface and navigation regression suite did not fully pass' }
           } finally {
             Pop-Location
             Remove-Item Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction SilentlyContinue
@@ -135,7 +160,7 @@ jobs:
           [ordered]@{
             platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree; setup_sha256=$receipt.setup_sha256
             installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true
-            simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true
+            simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; native_interface_regression_tests=66; native_interface_skipped=0
             actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
@@ -434,6 +459,16 @@ jobs:
                 throw "Strict shared memory repeat worker evidence mismatch: $order"
               }
             }
+            if ($reverse) {
+              $front = $r.desktop_receptionist
+              if (!$front -or $front.broker_pid -ne $a.broker_pid -or $front.receptionist_pid -le 0 -or
+                  $front.receptionist_pid -eq $a.broker_pid -or $front.receptionist_pid -eq $a.memory_worker_pid -or
+                  $front.role -ne 'receptionist' -or -not $front.status_read_from_live_store -or
+                  -not $front.native_chat_reply_verified -or -not $front.fixture_job_unchanged -or
+                  -not $front.through_desktop_composer -or -not $front.unrelated_chat_unchanged -or
+                  -not $front.production_broker_verified -or $front.fixture_job_execution_verified -ne $false -or
+                  $front.whole_release_verified -ne $false) { throw 'Installed receptionist desktop proof mismatch' }
+            }
             $seen += $a.broker_pid
           }
       - name: Verify installed Windows composer reaches capped Gemma and displays exact MIDI
@@ -443,6 +478,10 @@ jobs:
           $env:PYTHONIOENCODING = 'utf-8'
           $installed = $env:COBBLE_NATIVE_INSTALL
           $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $pillowLock = Join-Path $env:RUNNER_TEMP 'cobble-pillow-test.txt'
+          $installedSite = Join-Path $installed 'runtime\desktop-python\Lib\site-packages'
+          python -m pip --isolated install --target $installedSite --only-binary=:all: --require-hashes --no-deps --index-url https://pypi.org/simple -r $pillowLock
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Pillow provisioning in installed runtime failed' }
           $fixture = Join-Path $installed 'ci_native_gemma_midi.py'
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
           $build = Join-Path $out 'Build-receipt.json'
@@ -460,9 +499,19 @@ jobs:
               -not $observed.native_midi_verified -or $observed.full_team_concurrency_verified -ne $false -or
               -not $observed.through_conversation_store_verified -or -not $observed.exact_brief_preserved -or
               -not $observed.separate_chat_left_pending -or
-              -not $observed.through_desktop_chat_verified -or $observed.secondary_live_role_verified -ne $false -or
+              -not $observed.through_desktop_chat_verified -or -not $observed.direct_status_during_actual_creative_work -or
+              $observed.secondary_live_role_verified -ne $false -or
               $observed.scope -ne 'installed-gemma-native-composer-midi' -or $observed.whole_release_verified -ne $false) {
             throw 'The native Gemma receipt does not match this exact installer and limited test scope'
+          }
+          $imageProof = Get-Content -LiteralPath (Join-Path $out 'Native-Gemma-inscription-proof.json') -Raw | ConvertFrom-Json
+          if ($imageProof.source_commit -ne $env:GITHUB_SHA -or $imageProof.setup_sha256 -ne $original.setup_sha256 -or
+              $imageProof.platform -ne 'win32' -or $imageProof.worker_pid -le 0 -or
+              $imageProof.model_revision -ne '81a7dc381261ebcea9aac4849aac35496475b389' -or
+              $imageProof.scope -ne 'installed-gemma-simple-image-sign-observation' -or
+              -not $imageProof.native_image_inference_verified -or -not $imageProof.synthetic_two_sign_fixture_verified -or
+              $imageProof.ancient_script_accuracy_verified -ne $false -or $imageProof.translation_verified -ne $false) {
+            throw 'The native image observation receipt does not match the installed fixture'
           }
       - name: Verify two synthetic translations through the installed Windows chat
         timeout-minutes: 55
@@ -545,6 +594,103 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-reverse-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-WebView-chat-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-MIDI-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-inscription-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-book-translation-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-website-phonetics-proof.json
+          if-no-files-found: error
+      - name: Verify contrasting scene drafts with the installed capped model
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_scene_options.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $testReceipt = Join-Path $out 'Native-scene-candidate-proof.json'
+          & $python -E $fixture $build $testReceipt
+          if ($LASTEXITCODE -ne 0) { throw 'The installed model did not produce the two scoped scene drafts' }
+          $p = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $draft = Join-Path $out 'Native-scene-drafts.json'
+          if (!(Test-Path -LiteralPath $draft) -or (Get-FileHash -LiteralPath $draft -Algorithm SHA256).Hash.ToLowerInvariant() -ne $p.draft_sha256) { throw 'Actual synthetic drafts do not match the proof' }
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-scene-candidate' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+              $p.setup_sha256 -ne $b.setup_sha256 -or $p.options -ne 2 -or
+              $p.model_revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $p.native_generation_calls -ne 1 -or $p.draft_sha256 -notmatch '^[a-f0-9]{64}$' -or
+              -not $p.exact_draft_reopened -or -not $p.canon_unchanged -or -not $p.declared_citations_verified -or
+              -not $p.branch_context_verified -or -not $p.original_ledger_preserved -or -not $p.contrary_branch_excluded -or
+              $p.installed_gui_verified -ne $false -or $p.production_broker_verified -ne $false -or
+              $p.literary_quality_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Scene draft evidence did not match the exact setup and limited scope'
+          }
+      - name: Independently audit the actual scene drafts against game timeline canon
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_scene_options.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $testReceipt = Join-Path $out 'Native-scene-review-proof.json'
+          & $python -E $fixture $build $testReceipt --review
+          if ($LASTEXITCODE -ne 0) { throw 'Independent installed reviewer did not reconcile the actual drafts and contradictory game fact' }
+          $p = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $author = Get-Content -LiteralPath (Join-Path $out 'Native-scene-candidate-proof.json') -Raw | ConvertFrom-Json
+          $audit = Join-Path $out 'Native-scene-audit.json'
+          if (!(Test-Path -LiteralPath $audit) -or (Get-FileHash -LiteralPath $audit -Algorithm SHA256).Hash.ToLowerInvariant() -ne $p.audit_sha256 -or
+              $p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-independent-scene-review' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.author_revision -ne $author.model_revision -or $p.reviewer_revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+              $p.draft_sha256 -ne $author.draft_sha256 -or $p.native_generation_calls -ne 1 -or
+              $p.claims -ne 3 -or $p.consistent -ne 2 -or $p.contradictions -ne 1 -or -not $p.originals_preserved -or
+              $p.unreported_claims_verified -ne $false -or $p.literary_quality_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Independent review receipt did not match exact setup, draft and audit'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-original-native-scene-evidence
+          path: |
+            ${{ runner.temp }}/cobble-original-setup-files/Native-scene-candidate-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-scene-drafts.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-scene-review-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-scene-audit.json
+          if-no-files-found: error
+      - name: Install and exercise original desktop document and project dependencies
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_desktop_capabilities.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-desktop-capability-proof.json'
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Installed desktop dependency or artifact capability failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $installedHash = (Get-FileHash -LiteralPath (Join-Path $env:COBBLE_NATIVE_INSTALL 'install_desktop_dependencies.py') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-desktop-dependencies-and-artifacts' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.installer_source_sha256 -ne $installedHash -or ($p.artifact_probes -join ',') -ne 'diagnostics_archive,documents,scheduled_recovery' -or
+              $p.regression_suites.Count -ne 15 -or $p.regression_tests -ne 55 -or $p.skipped -ne 0 -or
+              $p.desktop_dependency_pins.pypdf -ne '7.1.1' -or $p.desktop_dependency_pins.pdfplumber -ne '0.11.7' -or
+              $p.desktop_dependency_pins.reportlab -ne '4.4.3' -or $p.desktop_dependency_pins.coverage -ne '7.16.2' -or
+              $p.desktop_dependency_pins.openpyxl -ne '3.1.5' -or $p.desktop_dependency_pins.'et-xmlfile' -ne '2.0.0' -or
+              $p.desktop_dependency_pins.'python-pptx' -ne '1.0.2' -or $p.desktop_dependency_pins.lxml -ne '5.4.0' -or
+              $p.desktop_dependency_pins.hypothesis -ne '6.151.2' -or $p.desktop_dependency_pins.sortedcontainers -ne '2.4.0' -or
+              $p.model_inference_verified -ne $false -or $p.external_accounts_used -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Installed desktop capability receipt does not match exact setup and required evidence'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-original-installed-desktop-capability-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-desktop-capability-proof.json
           if-no-files-found: error

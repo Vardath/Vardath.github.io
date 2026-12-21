@@ -17,6 +17,41 @@ class InteractiveChatTests(unittest.TestCase):
         self.assertEqual(command('do not stop the build'),(None,None))
         self.assertEqual(command('What are you working on?'),('status',None))
 
+    def test_status_reads_actual_creative_lease_without_queuing_or_leaking(self):
+        from desktop_app import DeepThorTDesktop
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'conversation.sqlite3'
+            conv=ConversationStore(path)
+            store=DelegationStore(path,Path(folder)/'assets')
+            brief='Compose a MIDI with four rising notes at 100 BPM.'
+            ident=conv.submit('own','project','chat',brief)
+            self.assertTrue(store.start(ident))
+            ui=SimpleNamespace(conversations=conv,delegations=store,
+                active_job=None,active_conversation=None,current_chat='own',
+                _project_key=lambda:'project',_direct_chat_notice=Mock())
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Receptionist, what is the current progress?'))
+            self.assertIn('Waiting for the next stage',ui._direct_chat_notice.call_args.args[1])
+            stage=store.claim(ident,'multimedia')
+            self.assertIsNotNone(stage)
+            for prompt in ('What are you doing?', 'Are you still testing and improving?',
+                           'Which tests are running?', 'Where are we up to?'):
+                self.assertTrue(DeepThorTDesktop._chat_work_control(ui,prompt))
+                answer=ui._direct_chat_notice.call_args.args[1]
+                self.assertIn(f'Creative request #{ident}',answer)
+                self.assertIn('0/2 recorded stages complete',answer)
+                self.assertIn('Running: Multimedia model (compose)',answer)
+                self.assertNotIn('No active',answer)
+            self.assertEqual(len(conv.thread('own')),1)
+            self.assertEqual(store.summary(ident)['state'],'running')
+            ui.current_chat='other'
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Progress?'))
+            self.assertNotIn(f'Creative request #{ident}',ui._direct_chat_notice.call_args.args[1])
+            ui.current_chat='own'
+            conv.cancel_chat_requests('own','Cancelled')
+            self.assertTrue(DeepThorTDesktop._chat_work_control(ui,'Progress?'))
+            self.assertNotIn(f'Creative request #{ident}',ui._direct_chat_notice.call_args.args[1])
+            self.assertEqual(command('What are you doing? Can you build a game?'),(None,None))
+
     def test_open_job_reveals_the_exact_workspace_without_running_it(self):
         from desktop_app import DeepThorTDesktop
         with tempfile.TemporaryDirectory() as p:

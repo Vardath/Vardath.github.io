@@ -1,10 +1,12 @@
 """Local, passage-aligned translation drafts, separate from book analysis."""
+from contextlib import closing, contextmanager, ExitStack
 from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
+from stat import S_ISREG
 import re
-from tempfile import NamedTemporaryFile
+from uuid import uuid4
 
 from .source_security import linked
 
@@ -104,6 +106,45 @@ def _translate_fragment(client, session, language, locator, source, cancelled):
     return 'untranslated', '', 'The local model did not supply a valid translation response.'
 
 
+def _owned_dir(parent, name):
+    directory = parent / name
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if linked(directory) or not directory.is_dir() or directory.resolve().parent != parent.resolve():
+        raise ValueError('Translation drafts require a local app-owned directory')
+    return directory
+
+
+def _plain_if_exists(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if not S_ISREG(info.st_mode) or linked(path) or info.st_nlink != 1:
+        raise ValueError('Unsafe translation staging or lock file')
+    return True
+
+
+@contextmanager
+def _staging(parent, key):
+    from .intelligence_mode_readiness import _file_guard
+    root = _owned_dir(parent, 'book-translation-drafts')
+    locks = _owned_dir(parent, 'book-translation-locks')
+    lock = locks / (key + '.lock')
+    staged = root / ('.translation-v2-' + key + '.tmp')
+    _plain_if_exists(lock)
+    with ExitStack() as guard:
+        try:
+            guard.enter_context(_file_guard(lock))
+        except RuntimeError as error:
+            raise RuntimeError('This translation is already running; retry after it finishes') from error
+        if _plain_if_exists(staged):
+            staged.unlink()
+        try:
+            yield root, staged
+        finally:
+            staged.unlink(missing_ok=True)
+
+
 def translate(library, client, chat, language, cancelled, stage, *, selected=None):
     def edition_snapshot():
         return [book for book in library.books(chat) if selected is None or book['id'] in selected]
@@ -113,17 +154,11 @@ def translate(library, client, chat, language, cancelled, stage, *, selected=Non
     total = sum(book['passages'] for book in books)
     key = sha256(json.dumps([chat, language, books], sort_keys=True).encode()).hexdigest()[:24]
     names = {book['id']: book for book in books}
-    root = Path(library.path).parent / 'book-translation-drafts'
-    root.mkdir(mode=0o700, exist_ok=True)
-    if linked(root) or root.resolve().parent != Path(library.path).parent.resolve():
-        raise ValueError('Translation drafts require a local app-owned directory')
     counts = dict.fromkeys(('draft', 'uncertain', 'untranslated'), 0)
     done = 0
-    staged = None
-    try:
-        with NamedTemporaryFile('w', encoding='utf-8', dir=root, prefix='.draft-', suffix='.tmp',
-                                delete=False) as handle:
-            staged = Path(handle.name)
+    with _staging(Path(library.path).parent, key) as (root, staged):
+        _check(cancelled)
+        with staged.open('x', encoding='utf-8') as handle:
             handle.write('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
                          'content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'">'
                          '<title>Local book translation draft</title><style>body{max-width:76em;margin:2em auto;'
@@ -131,7 +166,6 @@ def translate(library, client, chat, language, cancelled, stage, *, selected=Non
                          'gap:1em} pre{white-space:pre-wrap;overflow-wrap:anywhere} article{margin-bottom:2em}</style>'
                          f'<h1>Local translation draft: {escape(language)}</h1><p>Machine translation, not independently '
                          'verified. Only indexed text is covered. Check extraction gaps, names, and ambiguous readings.</p>')
-            from contextlib import closing
             with closing(library.batches(chat, tuple(names))) as batches:
                 for batch in batches:
                     for row in batch:
@@ -157,12 +191,8 @@ def translate(library, client, chat, language, cancelled, stage, *, selected=Non
             handle.write(f'<footer>{done:,} indexed passages. {counts["draft"]:,} draft fragments, '
                          f'{counts["uncertain"]:,} uncertain, {counts["untranslated"]:,} untranslated.</footer>')
         _check(cancelled)
-        destination = staged.with_suffix('.html').with_name('book-translation-' + staged.stem[7:] + '.html')
+        destination = root / ('book-translation-' + uuid4().hex + '.html')
         staged.replace(destination)
-        staged = None
-    finally:
-        if staged is not None:
-            staged.unlink(missing_ok=True)
     label = 'Local translation draft' if counts['draft'] or counts['uncertain'] else 'Translation report (no fragments translated)'
     return (f'{label} ({language}): {destination}\n'
             f'Processed {done:,} indexed passages. Draft fragments: {counts["draft"]:,}; '

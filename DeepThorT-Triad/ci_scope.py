@@ -134,6 +134,7 @@ for name,tests in {
     'github_oauth_dialog':('test_github_oauth_ability.py','test_github_account_ability.py','test_chat_action_router.py','test_account_conversation_ability.py'),
     'github_account_dialog':('test_github_oauth_ability.py','test_github_account_ability.py','test_account_conversation_ability.py'),
     'social_publish':('test_social_publish_ability.py','test_credential_vault_ability.py'),
+    'book_promotion':('test_book_promotion_ability.py','test_social_publish_ability.py','test_chat_action_router.py'),
     'social_publish_dialog':('test_social_publish_ability.py','test_chat_action_router.py'),
     'gmail_send':('test_gmail_send_ability.py','test_google_oauth_ability.py','test_gmail_read_ability.py'),
     'gmail_send_dialog':('test_gmail_send_ability.py','test_google_oauth_ability.py','test_chat_action_router.py'),
@@ -193,7 +194,7 @@ PREFLIGHT_LIFETIME_PATH=ROOT+'triad_runtime_preflight.py'
 PREFLIGHT_LIFETIME_TESTS=frozenset({'test_triad_native_memory.py','test_shared_cap_35.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
 TEXT_LIFETIME_TESTS=frozenset({'test_triad_native_memory.py','test_triad_resident.py','test_triad_inference_recovery.py','test_triad_install_quality.py','test_memory_instance_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py','test_shared_cap_35.py'})
 CREATIVE_LIFETIME_PATHS={ROOT+'deepthort_local/creative_core.py':{'native_generate'},ROOT+'creative_worker.py':{'main'}}
-CREATIVE_LIFETIME_TESTS=frozenset({'test_creative_core_v34.py','test_creative_coordination_v49.py','test_gemma_preparation_v68.py','test_multimedia_core_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
+CREATIVE_LIFETIME_TESTS=frozenset({'test_gemma_inscription.py','test_creative_core_v34.py','test_creative_coordination_v49.py','test_gemma_preparation_v68.py','test_multimedia_core_probe.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py'})
 BROKER_LIFETIME_TESTS=frozenset({'test_triad_resident.py','test_triad_native_memory.py','test_triad_inference_recovery.py','test_triad_collaboration.py','test_memory_instance_probe.py','test_shared_cap_35.py','test_intelligence_mode_readiness.py','test_triad_runtime_python.py','test_workflow_doctrine_v38.py','test_adaptive_dispatch_v46.py','test_unattended_long_video.py'})
 RUNTIME_INSTALL_TESTS=frozenset({'test_triad_runtime_python.py','test_intelligence_mode_readiness.py','test_dependency_install.py'})
 MODEL_SMOKE_TESTS=RUNTIME_INSTALL_TESTS|frozenset({'test_triad_install_quality.py','test_triad_native_memory.py','test_triad_resident.py'})
@@ -906,6 +907,18 @@ for module in ('book_formats','book_library','pdf_knowledge_worker','pdf_knowled
 for module in ('book_library','book_translation'):
     path=ROOT+'deepthort_local/'+module+'.py'
     MAPPING[path]=MAPPING.get(path,frozenset())|BOOK_TESTS|{'test_book_translation.py','test_book_translation_evidence.py'}
+for module in ('assistant_library','assistant_library_build','assistant_library_update','assistant_gallery'):
+    MAPPING[ROOT+'deepthort_local/'+module+'.py']=frozenset({'test_assistant_library.py','test_assistant_library_build.py','test_assistant_library_update.py','test_assistant_gallery.py','test_chat_action_router.py','test_character_animation_ability.py'})
+MAPPING[ROOT+'deepthort_local/gemma_inscription.py']=frozenset({'test_gemma_inscription.py','test_chat_action_router.py','test_creative_core_v34.py'})
+MAPPING[ROOT+'deepthort_local/reference_discovery.py']=frozenset({'test_reference_discovery.py','test_chat_action_router.py','test_symbol_reference.py','test_multi_source_research_ability.py'})
+MAPPING[ROOT+'deepthort_local/public_json.py']=frozenset({'test_reference_discovery.py','test_academic_discovery_ability.py','test_image_discovery_ability.py','test_scientific_citations_ability.py'})
+for module in ('canon_ledger','canon_scene_context'):
+    MAPPING[ROOT+'deepthort_local/'+module+'.py']=frozenset({'test_canon_ledger.py','test_canon_audit.py','test_scene_options.py','test_chat_action_router.py'})
+MAPPING[ROOT+'ci_native_desktop_capabilities.py']=frozenset({'test_native_desktop_capabilities.py','test_document_conversion_ability.py','test_pdf_visual_quality_ability.py','test_spreadsheet_create_ability.py','test_presentation_create_ability.py'})
+MAPPING[ROOT+'ci_native_scene_options.py']=frozenset({'test_native_scene_probe.py','test_scene_options.py','test_canon_ledger.py'})
+MAPPING[ROOT+'deepthort_local/scene_options.py']=frozenset({'test_scene_options.py','test_native_scene_probe.py','test_scene_blind_review.py','test_chat_action_router.py'})
+MAPPING[ROOT+'deepthort_local/canon_audit.py']=frozenset({'test_canon_audit.py','test_canon_benchmark.py','test_chat_action_router.py'})
+MAPPING[ROOT+'deepthort_local/symbol_reference.py']=frozenset({'test_symbol_reference.py','test_chat_action_router.py','test_source_credibility_ability.py'})
 MAPPING[ROOT+'ci_book_translation_evidence.py']=frozenset({'test_book_translation_evidence.py'})
 DOCS.add(ROOT+'BOOK_ANALYSIS.md')
 

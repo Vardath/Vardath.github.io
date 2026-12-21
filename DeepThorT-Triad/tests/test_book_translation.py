@@ -1,12 +1,14 @@
 import hashlib
 from html.parser import HTMLParser
 import json
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from deepthort_local.book_library import BookLibrary, intent, run_turn
-from deepthort_local.book_translation import _fragments, _parse, target_language, translate
+from deepthort_local.book_translation import _fragments, _staging, _parse, target_language, translate
 
 
 class Model:
@@ -154,6 +156,59 @@ class Translation(TestCase):
         replies=[ev[2] for ev in app.events.queue if ev[0]=='conversation_reply']
         self.assertEqual(len(replies), 1)
         self.assertIn('Local translation draft (French)', replies[0])
+
+    def test_killed_writer_recovers_only_matching_staging_file(self):
+        key, other = 'a' * 24, 'b' * 24
+        code = ("import sys, time; from pathlib import Path\n"
+                "from deepthort_local.book_translation import _staging\n"
+                "with _staging(Path(sys.argv[1]), sys.argv[2]) as (_, stage):\n"
+                "    stage.write_text('abandoned')\n"
+                "    (Path(sys.argv[1]) / 'ready').touch()\n"
+                "    time.sleep(60)\n")
+        child = subprocess.Popen([sys.executable, '-c', code, str(self.root), key])
+        try:
+            import time
+            limit = time.monotonic() + 8
+            while not (self.root / 'ready').exists() and child.poll() is None and time.monotonic() < limit:
+                time.sleep(.02)
+            self.assertTrue((self.root / 'ready').exists())
+            root = self.root / 'book-translation-drafts'
+            previous = {'.translation-v2-' + other + '.tmp': 'unrelated',
+                        '.draft-legacy.tmp': 'legacy', 'book-translation-prior.html': 'finished'}
+            for name, content in previous.items():
+                (root / name).write_text(content)
+            with self.assertRaisesRegex(RuntimeError, 'already running'):
+                with _staging(self.root, key):
+                    self.fail('competing writer entered')
+            old_stage = root / ('.translation-v2-' + key + '.tmp')
+            self.assertEqual(old_stage.read_text(), 'abandoned')
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=8)
+        with _staging(self.root, key) as (_, stage):
+            self.assertEqual(stage, old_stage)
+            self.assertFalse(stage.exists())
+            stage.write_text('retry')
+        self.assertFalse(old_stage.exists())
+        self.assertEqual({name: (root / name).read_text() for name in previous}, previous)
+
+    def test_rejects_linked_staging_instead_of_following_it(self):
+        key = 'a' * 24
+        root = self.root / 'book-translation-drafts'
+        root.mkdir()
+        target = self.root / 'outside.txt'
+        target.write_text('do not change')
+        stage = root / ('.translation-v2-' + key + '.tmp')
+        try:
+            stage.symlink_to(target)
+        except (NotImplementedError, OSError):
+            self.skipTest('Symlink creation unavailable')
+        with self.assertRaisesRegex(ValueError, 'Unsafe translation staging'):
+            with _staging(self.root, key):
+                self.fail('unsafe staging accepted')
+        self.assertEqual(target.read_text(), 'do not change')
+        self.assertTrue(stage.is_symlink())
 
     def test_fragments_are_lossless(self):
         original = 'First line\n' + 'word ' * 200 + '字' * 700 + '\nLast line.'

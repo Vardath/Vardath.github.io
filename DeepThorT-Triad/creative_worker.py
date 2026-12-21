@@ -36,7 +36,13 @@ def main():
         if version('openvino-genai')!=RUNTIME_VERSION:raise RuntimeError('Native runtime version mismatch')
         data=json.loads((folder/'request.json').read_text('utf-8'))
         preparation=data.get('kind')=='workflow_preparation'
-        if preparation:
+        inscription=data.get('kind')=='inscription_observation'
+        if inscription:
+            from deepthort_local.gemma_inscription import make_packet,load_pixels
+            if data!=make_packet(data['image_sha256'],data['original'],data['size'],data['pixel_sha256'],data['hint']):
+                raise ValueError('Inscription observation prompt changed')
+            raw=load_pixels(folder,data)
+        elif preparation:
             from deepthort_local.gemma_preparation import make_packet
             if data!=make_packet(data['options']):
                 raise ValueError('Creative preparation prompt changed')
@@ -62,7 +68,21 @@ def main():
         config.max_new_tokens=512
         config.do_sample=False
         config.num_beams=1
-        # VLMPipeline has a different overload from LLMPipeline. This is a single text-only task.
+        if inscription:
+            import openvino as ov
+            import numpy as np
+            from deepthort_local.gemma_inscription import parse
+            width,height=data['size']
+            image=ov.Tensor(np.frombuffer(raw,dtype=np.uint8).reshape(1,height,width,3).copy())
+            with measured(ROOT/'state','gemma','native_image',budget_tokens=512) as metrics:
+                out=pipe.generate(prompt,images=[image],videos=[],generation_config=config)
+                metrics.update(runtime_counts(out))
+                answer=out.texts[0]
+            parse(answer,data['original'])
+            put(folder/'native-result.json',{'pid':os.getpid(),'revision':REVISION,'answer':answer})
+            print('Gemma: native inscription observation completed',flush=True)
+            return
+        # Existing MIDI and preparation tasks remain text-only.
         from deepthort_local.creative_core import generate_score_reply,project_report_enabled
         def generate(text):
             with measured(ROOT/'state','gemma','native',budget_tokens=512) as metrics:

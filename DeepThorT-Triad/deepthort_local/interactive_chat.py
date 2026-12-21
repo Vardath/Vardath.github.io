@@ -19,6 +19,12 @@ COMMANDS={
     'what happened to my request':'status','what happened to the rebuild':'status',
     'how is the rebuild going':'status',
     'has any work taken place yet':'status','has any work been done yet':'status',
+    'what are you doing':'status','what is the team currently working on':'status',
+    'what is the current progress':'status','what is the current status':'status',
+    'are you still testing':'status','are you still testing and improving':'status',
+    'is the app ready':'status','are the tests finished':'status',
+    'which stage are you up to':'status','what stage are we up to':'status','where are we up to':'status',
+    'how are the tests going':'status','which tests are running':'status',
 }
 def command(text):
     raw=text.strip()

@@ -404,6 +404,123 @@ def isolated_control(pool, folder, invoke):
     print('CI_MEMORY_SELECTION_CONTROL '+json.dumps({'duty':lane,'attempts':attempts},sort_keys=True),flush=True)
 
 
+RECEPTIONIST_MARKER='IRIS-729'
+RECEPTIONIST_QUESTION='Receptionist, what did the recorded job report as its verification label?'
+RECEPTIONIST_STATUS='Receptionist, what is the current progress?'
+
+
+def check_desktop_receptionist(before,after,trace,answer,status,job_before,job_after):
+    """Only real chat output grounded in the scoped job and resident role counts."""
+    front=before.get('receptionist_model') or {}
+    final=after.get('receptionist_model') or {}
+    pid=front.get('pid')
+    if (before.get('backend')!='native-openvino-ir-cpu' or
+            after.get('backend')!='native-openvino-ir-cpu' or before.get('pid')!=after.get('pid') or
+            type(pid) is not int or pid<=0 or pid==before.get('pid') or final.get('pid')!=pid or
+            front.get('resident') is not True or final.get('resident') is not True):
+        raise ValueError('Native dedicated receptionist identity changed')
+    if (not isinstance(trace,list) or len(trace)!=1 or trace[0][0]!='receptionist' or
+            trace[0][1]!=RECEPTIONIST_QUESTION or RECEPTIONIST_MARKER not in trace[0][2] or
+            RECEPTIONIST_MARKER not in trace[0][3] or answer!='Receptionist AI: '+trace[0][3] or
+            RECEPTIONIST_MARKER not in status or str(job_before['id']) not in status or
+            'running' not in status or job_after!=job_before):
+        raise ValueError('Installed direct replies did not use real scoped job evidence or changed work')
+    return {'broker_pid':before['pid'],'receptionist_pid':pid,'role':'receptionist',
+            'status_read_from_live_store':True,'native_chat_reply_verified':True,
+            'fixture_job_unchanged':True,'whole_release_verified':False}
+
+
+def desktop_receptionist_probe(process,health,temp):
+    """Actual Tk Send and native HTTP role, using a disposable synthetic job record.
+
+    The recorded task is deliberately not executing: this checks the real app's
+    foreground status/Q&A path while a running work record exists and all text
+    workers are resident. Background launch and work ticks are held to avoid
+    starting that synthetic job or a second broker. Not proof of concurrent work.
+    """
+    from contextlib import ExitStack
+    from deepthort_local.memory_observer import MemoryObserver
+    import desktop_app
+    wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None,stable_front=True)
+    with TemporaryDirectory(prefix='cobble-receptionist-desktop-',dir=temp) as folder,ExitStack() as stack:
+        stack.enter_context(patch.object(desktop_app,'STATE',Path(folder)/'state'))
+        stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))
+        for name in ('_refresh_inventory','_auto_start_if_installed','_start_sentinel','_start_approved_process_host',
+                     '_scheduler','_automatic_tool_tick','_tool_probe_tick','_project_work_tick',
+                     '_poll_server','_council_tick','_plain_model_status_tick','_process_snapshot','_refresh_janus_view'):
+            stack.enter_context(patch.object(desktop_app.DeepThorTDesktop,name,lambda *a,**kw:None))
+        def unexpected_dialog(*args,**kwargs):
+            raise RuntimeError('Unexpected modal during installed receptionist probe')
+        for name in ('showerror','showwarning','showinfo','askyesno','askokcancel','askquestion'):
+            stack.enter_context(patch.object(desktop_app.messagebox,name,unexpected_dialog))
+        app=desktop_app.DeepThorTDesktop()
+        def close():
+            # The outer native broker supervisor owns termination, not the test window.
+            app.node=None
+            app._quit()
+        stack.callback(close)
+        app.update()
+        view=app._simple_view
+        if not view.visible or not view.frame.winfo_ismapped():
+            raise RuntimeError('Installed simple chat is not visible')
+        app.node=process
+        app.node_ready=True
+        before=health()
+        app.last_server_health=before
+        app._new_chat()
+        ident=app.jobs.submit(app._project_key(),app.current_chat,'plan','Synthetic verification fixture')
+        app.jobs.change(ident,'running','Verification label '+RECEPTIONIST_MARKER+'; waiting for independent verification.')
+        app.active_job=ident
+        job_before=app.jobs.get(ident)
+        separate=app.conversations.submit('receptionist-unrelated','(general)','chat','Explain tempo.')
+        failures=[]
+        app.report_callback_exception=lambda kind,error,traceback:failures.append(kind.__name__)
+        composer=view.chat.composer
+        send=next(w for w in composer.master.winfo_children() if w.winfo_class()=='Button' and w.cget('text')=='Send')
+        def submit(prompt):
+            composer.insert('1.0',prompt)
+            send.invoke()
+            app.update()
+            replies=[r for r in app.conversations.thread(app.current_chat) if r['prompt']==prompt]
+            if len(replies)!=1 or failures:
+                raise RuntimeError('Real composer did not save exactly one request')
+            return replies[0]
+        status=submit(RECEPTIONIST_STATUS)
+        if status['state']!='responded' or status['response'] not in view.chat.transcript.get('1.0','end-1c'):
+            raise RuntimeError('Status was queued or not painted')
+        request=submit(RECEPTIONIST_QUESTION)
+        if request['state']!='pending' or app.conversations.semantic_owner(request):
+            raise RuntimeError('Read-only ordinary question was not eligible for foreground chat')
+        original=app.planner_client.chat_as
+        trace=[]
+        def observe(role,session,prompt,max_tokens=96,*,library_request=None):
+            answer=original(role,session,prompt,max_tokens,library_request=library_request)
+            trace.append((role,library_request,prompt,answer))
+            return answer
+        with patch.object(app.planner_client,'chat_as',side_effect=observe):
+            if not app._interactive_chat_tick(app._queue_view()):
+                raise RuntimeError('Dedicated receptionist did not claim the ordinary question')
+            deadline=time.monotonic()+600
+            while time.monotonic()<deadline:
+                app._handle_events()
+                app.update()
+                saved=app.conversations.get(request['id'])
+                if saved['state']!='running':break
+                time.sleep(.08)
+            if saved['state']!='responded' or failures:
+                raise RuntimeError('Native receptionist did not return to the installed transcript')
+        if (saved['response'] not in view.chat.transcript.get('1.0','end-1c') or
+                app.conversations.get(separate)['state']!='pending' or
+                len(app.jobs.items(app._project_key()))!=1):
+            raise RuntimeError('Question was not painted or unrelated queue changed')
+        result=check_desktop_receptionist(before,health(),trace,saved['response'],status['response'],
+                                          job_before,app.jobs.get(ident))
+        result.update(through_desktop_composer=True,unrelated_chat_unchanged=True,
+                      fixture_job_execution_verified=False,production_broker_verified=True)
+        print('PASS installed receptionist direct status and native grounded answer',flush=True)
+        return result
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('build_receipt',type=Path)
@@ -498,17 +615,23 @@ def main():
                 print('PASS isolated supervised Active recall; not a release proof',flush=True)
         write_diagnostics(args.output.with_suffix('.diagnostics.log'),control)
         return
+    desktop_proof=None
     if args.supervise:
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
             raise RuntimeError('Provision all pinned native text models before running full broker proof')
         def launched(process):
+            nonlocal desktop_proof
             print('START readiness check for one resident memory worker',flush=True)
             wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None,
                             stable_front=args.diagnose_settled_front)
             if args.diagnose_settled_front:
                 print('PASS idle receptionist had the same resident PID in three checks',flush=True)
             print('PASS readiness check for one resident memory worker',flush=True)
-            return verify(process.pid)
+            rows=verify(process.pid)
+            if args.verify_reverse:
+                print('START installed receptionist desktop probe',flush=True)
+                desktop_proof=desktop_receptionist_probe(process,health,temp)
+            return rows
         rows=write_diagnostics(args.output.with_suffix('.diagnostics.log'),
             lambda:owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
                                 args.output.with_suffix('.broker.log'),token,launched))
@@ -522,6 +645,9 @@ def main():
             'physical_memory_workers':1,'recall_scopes':['active','long_term','useful'],
             'memory_results':rows,'native_full_team_verified':False,'whole_release_verified':False,
             'proof_order':'long-term-first' if args.verify_reverse else 'active-first'}
+    if args.verify_reverse:
+        if not desktop_proof:raise RuntimeError('Missing installed receptionist proof')
+        result['desktop_receptionist']=desktop_proof
     with args.output.open('x',encoding='utf8') as fp:
         json.dump(result,fp,indent=2)
 

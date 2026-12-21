@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont
-from deepthort_local.ocr import checked,parse_tsv,review,execute
+from deepthort_local.ocr import checked,parse_tsv,review,execute,installed,recognize
+from unittest.mock import patch
 
 HEADER='level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
 class OCRTests(unittest.TestCase):
@@ -33,6 +34,20 @@ class OCRTests(unittest.TestCase):
     def test_malformed_and_spec(self):
         with self.assertRaises(ValueError):parse_tsv((HEADER+'5\t1\t1\t1\t1\t1\t99\t3\t10\t12\t91\tHello\n').encode(),100,100)
         with self.assertRaises(ValueError):checked({'image':'a.png','layout':'arbitrary'})
+    def test_language_selection_has_no_fallback_or_path_injection(self):
+        for language in ('../eng','eng+fra','unknown'):
+            with self.assertRaises(ValueError):checked({'image':'a.png','layout':'block','language':language})
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp).resolve();root=base/'project';root.mkdir()
+            exe=base/'tesseract';exe.write_bytes(b'fixture')
+            data=base/'tessdata';data.mkdir()
+            model=data/'grc.traineddata';model.write_bytes(b'greek fixture')
+            (data/'eng.traineddata').write_bytes(b'english fixture')
+            with patch('deepthort_local.ocr.shutil.which',return_value=str(exe)):
+                tools=installed(root,'grc')
+                self.assertEqual(Path(tools[1]['path']),model)
+                with self.assertRaises(ValueError):recognize(self.fixture(),{'image':'a.png','layout':'block','language':'fra'},tools)
+            self.assertEqual(checked({'image':'a.png','layout':'block'})['layout'],'block')
     def test_stale_and_nonoverwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();raw=self.fixture();p=root/'image.png';p.write_bytes(raw)

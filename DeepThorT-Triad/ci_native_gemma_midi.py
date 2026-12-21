@@ -157,8 +157,31 @@ def installed_composer_probe(progress):
         if worker is None:
             raise RuntimeError('Installed composer did not start the multimedia lane')
         end=monotonic()+45*60
+        status_verified=False
+        status_prompt='Receptionist, what is the current progress?'
         while worker.is_alive() and monotonic()<end:
             app.update()
+            if not status_verified:
+                current=app.delegations.active_summary(app._project_key(),app.current_chat)
+                if current and current['request_id']==ident and any(
+                        stage['role']=='multimedia' and stage['state']=='running' for stage in current['stages']):
+                    # Read the real running worker lease through the ordinary Send
+                    # button, not through a hand-assembled status response.
+                    view.chat.composer.insert('1.0',status_prompt)
+                    send.invoke()
+                    app.update()
+                    rows=[row for row in app.conversations.thread(app.current_chat)
+                          if row['prompt']==status_prompt]
+                    if len(rows)!=1 or rows[0]['state']!='responded':
+                        raise RuntimeError('Status question was queued rather than answered directly')
+                    status=rows[0]['response'] or ''
+                    if (f'Creative request #{ident}' not in status or
+                            'Running: Multimedia model (compose)' not in status or
+                            '0/2 recorded stages complete' not in status or
+                            status not in view.chat.transcript.get('1.0','end-1c')):
+                        raise RuntimeError('Status did not reflect the actual running creative lease')
+                    status_verified=True
+                    progress('Receptionist reported real creative progress without queuing')
             sleep(.08)
         if worker.is_alive():
             app._creative_lane_stop.set()
@@ -186,6 +209,7 @@ def installed_composer_probe(progress):
             'reply_painted':bool(saved['response']) and saved['response'] in view.chat.transcript.get('1.0','end-1c'),
             'composer_cleared':not view.chat.composer.get('1.0','end-1c'),
             'no_general_build':not app.jobs.items(app._project_key()),
+            'direct_status_during_actual_creative_work':status_verified,
         }
         progress('composer checks '+json.dumps(checks,sort_keys=True))
         if not all(checks.values()):
@@ -198,9 +222,48 @@ def installed_composer_probe(progress):
         result=verify(receipts[0].parent,receipt,scope=scope(turn,1),brief=CHAT_BRIEF)
         result.update(through_conversation_store_verified=True,exact_brief_preserved=True,
                       separate_chat_left_pending=True,through_desktop_chat_verified=True,
-                      secondary_live_role_verified=False)
+                      secondary_live_role_verified=False,
+                      direct_status_during_actual_creative_work=status_verified)
         return result
 
+
+def native_inscription_probe(record,proof,progress):
+    """A real image sent to the same installed native Gemma worker.
+    This is a simple unseen synthetic sign fixture, not ancient-script accuracy.
+    """
+    import io
+    from PIL import Image,ImageDraw
+    from deepthort_local.gemma_inscription import observe
+    from deepthort_local.creative_profile import REVISION
+    progress('native inscription observation starting')
+    stream=io.BytesIO()
+    with Image.new('RGB',(480,240),'white') as im:
+        draw=ImageDraw.Draw(im)
+        draw.polygon([(55,175),(115,35),(175,175)],outline='black',width=12)
+        draw.rectangle((300,50,420,170),outline='black',width=12)
+        im.save(stream,format='PNG')
+    raw=stream.getvalue()
+    result=observe(raw,'',notify=progress)
+    rows=result['observations']
+    def matching(row,labels,side):
+        x,y,w,h=row['box']
+        words={c.casefold().strip() for c in row['candidates']}
+        return bool(words&labels) and ((x+w/2<240) if side=='left' else (x+w/2>240))
+    triangle={'△','▲','triangle','triangular symbol','triangular shape','outlined triangle','triangle outline'}
+    square={'□','■','square','square symbol','square shape','outlined square','square outline','rectangle'}
+    if (not result['native_inference_verified'] or result['worker_pid']<=0 or result['revision']!=REVISION
+            or not any(matching(row,triangle,'left') for row in rows)
+            or not any(matching(row,square,'right') for row in rows)
+            or result['observations_verified'] or result['translation_verified']):
+        raise RuntimeError('Native Gemma did not identify both visible signs in their respective image halves')
+    observed={'scope':'installed-gemma-simple-image-sign-observation','platform':'win32',
+              'source_commit':record['source_commit'],'setup_sha256':record['setup_sha256'],
+              'image_sha256':result['image_sha256'],'model_revision':REVISION,'worker_pid':result['worker_pid'],
+              'native_image_inference_verified':True,'synthetic_two_sign_fixture_verified':True,
+              'ancient_script_accuracy_verified':False,'translation_verified':False}
+    with proof.with_name('Native-Gemma-inscription-proof.json').open('x',encoding='utf-8') as output:
+        json.dump(observed,output,indent=2)
+    progress('native inscription observation passed')
 
 def native(record,proof,progress):
     from deepthort_local.triad_job import verify_root_cap
@@ -216,6 +279,7 @@ def native(record,proof,progress):
     with proof.open('x',encoding='utf-8') as file:
         json.dump(result,file,indent=2)
     print(json.dumps(result),flush=True)
+    native_inscription_probe(record,proof,progress)
 
 
 def main():

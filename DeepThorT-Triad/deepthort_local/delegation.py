@@ -294,6 +294,21 @@ class DelegationStore:
                        (str(reason)[:400],ident))
             self._event(db,ident,b['attempt'],'batch',state)
             return True
+    def active_summary(self,project,chat_id):
+        """Read only current creative leases in this conversation; no claims."""
+        with self.db() as db:
+            db.execute('BEGIN')
+            row=db.execute("""SELECT c.id,b.attempt FROM conversation_requests c
+                JOIN agent_batches_v39 b ON b.request_id=c.id
+                WHERE c.project=? AND c.chat_id=? AND c.state='running'
+                AND b.state='running' ORDER BY c.id LIMIT 1""",(project,chat_id)).fetchone()
+            if not row:return None
+            # Both queries share one snapshot, including cancellation and lease state.
+            stages=[dict(r) for r in db.execute("""SELECT stage,role,state
+                FROM agent_stages_v39 WHERE request_id=? AND attempt=?
+                ORDER BY stage""",(row['id'],row['attempt']))]
+            return {'request_id':row['id'],'attempt':row['attempt'],'stages':stages}
+
     def summary(self,ident):
         with self.db() as db:
             b=db.execute('SELECT * FROM agent_batches_v39 WHERE request_id=?',(ident,)).fetchone()

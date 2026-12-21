@@ -46,6 +46,9 @@ class LongProjectProgressV49(unittest.TestCase):
         self.original = ('Create an original standalone 2D strategy game with sector combat, keyboard inputs, and tests.\n'
                          + ('Keep the network protocol and old saves compatible.\n' * 210))
         self.index.index(self.id, self.original)
+        # Fixture proposals are current game-domain reviews, not legacy
+        # unlabelled records that production intentionally retires.
+        self.index.ensure_review_domain(self.id, self.original)
         self.assertGreater(self.index.status(self.id, self.original)['sections'], 1)
 
     def populate_sections(self):

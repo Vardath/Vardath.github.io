@@ -9,6 +9,33 @@ from ci_live_broker_memory import exercise
 from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
+class DesktopReceptionistEvidenceTests(unittest.TestCase):
+    def test_real_role_scope_evidence_and_unchanged_job_required(self):
+        from ci_live_broker_memory import (check_desktop_receptionist,RECEPTIONIST_MARKER,
+                                            RECEPTIONIST_QUESTION)
+        h={'backend':'native-openvino-ir-cpu','pid':700,
+           'receptionist_model':{'pid':701,'resident':True}}
+        job={'id':81,'state':'running','detail':RECEPTIONIST_MARKER}
+        answer='The label is '+RECEPTIONIST_MARKER
+        trace=[('receptionist',RECEPTIONIST_QUESTION,'Observed '+RECEPTIONIST_MARKER,answer)]
+        args=(h,deepcopy(h),trace,'Receptionist AI: '+answer,
+              'Job #81 (running): '+RECEPTIONIST_MARKER,job,deepcopy(job))
+        self.assertTrue(check_desktop_receptionist(*args)['native_chat_reply_verified'])
+        for idx,replacement in (
+            (1,dict(h,receptionist_model={'pid':702,'resident':True})),
+            (2,[('implementation',RECEPTIONIST_QUESTION,RECEPTIONIST_MARKER,answer)]),
+            (2,[('receptionist',RECEPTIONIST_QUESTION,'No observed label',answer)]),
+            (2,[]),(3,'Receptionist AI: A task is running'),
+            (4,'No active work'),(6,dict(job,state='paused'))):
+            invalid=list(args);invalid[idx]=replacement
+            with self.subTest(idx=idx,replacement=replacement),self.assertRaises(ValueError):
+                check_desktop_receptionist(*invalid)
+        from deepthort_local.interactive_chat import command,ordinary_advice,team_handoff
+        self.assertEqual(command(RECEPTIONIST_QUESTION),(None,None))
+        self.assertTrue(ordinary_advice(RECEPTIONIST_QUESTION))
+        self.assertFalse(team_handoff(RECEPTIONIST_QUESTION))
+
+
 class ProofSequenceTests(unittest.TestCase):
     def harness(self,mode='correct', *, diagnostic_reverse=False):
         from test_ci_broker_memory_evidence import health as shared_health

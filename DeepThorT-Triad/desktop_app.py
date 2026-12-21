@@ -2449,6 +2449,8 @@ class DeepThorTDesktop(tk.Tk):
                  'skeletal_animation':('.glb','Mesh: reviewed skeletal animation'),
                  'animation_retargeting':('.glb','Mesh: reviewed animation retargeting'),
                  'physics_simulation':('.json','Scene: reviewed physics trajectory'),
+                 'timeline_study':('.json','Research: reviewed timeline comparison'),
+                 'scene_options':('.json','Writing: reviewed scene alternatives'),
                  'image_upscaling':('.png','Image: reviewed upscaling'),
                  'image_restoration':('.png','Image: reviewed restoration'),
                  'image_colourisation':('.png','Image: reviewed regional colourisation'),
@@ -2467,6 +2469,14 @@ class DeepThorTDesktop(tk.Tk):
                  'image_motion':('.mp4','Video: reviewed still motion'),
                  'neural_video':('.mp4','Video: reviewed neural generation'),
                  'neural_video_transform':('.mp4','Video: reviewed neural transformation'),
+                 'assistant_library_update':('.db','Library: reviewed assistant catalog revision'),
+                 'gemma_inscription':('.json','Research: local native inscription observation'),
+                 'reference_discovery':('.json','Research: public reference discovery'),
+                 'canon_ledger':('.json','Writing: reviewed canon ledger revision'),
+                 'canon_scene_context':('.json','Writing: exact branch scene facts'),
+                 'canon_audit':('.json','Writing: source-bound canon audit'),
+                 'symbol_reference':('.json','Research: reviewed script references'),
+                 'assistant_library_build':('.db','Library: reviewed assistant catalog'),
                  'character_animation':('.mp4','Video: reviewed cutout character animation'),
                  'cinematic_assembly':('.mp4','Video: reviewed cinematic assembly'),
                  'video_background':('.mp4','Video: reviewed chroma key'),
@@ -2537,6 +2547,7 @@ class DeepThorTDesktop(tk.Tk):
                  'predictive_modelling':('.json','Data: reviewed predictive model'),
                  'scientific_computing':('.json','Data: reviewed scientific calculation'),
                  'anomaly_detection':('.json','Data: reviewed anomaly candidates'),
+                 'book_promotion':('.json','Publishing: reviewed book promotion drafts'),
                  'time_series_forecast':('.json','Data: reviewed time-series forecast'),
                  'jupyter_notebook':('.ipynb','Data: reviewed notebook export'),
                  'live_sqlite':('.json','Database: reviewed live read'),
@@ -2594,7 +2605,7 @@ class DeepThorTDesktop(tk.Tk):
             view.insert('1.0',json.dumps(spec,ensure_ascii=False,indent=2));view.configure(state='disabled')
             approved=[False]
             def approve():approved[0]=True;dialog.destroy()
-            ttk.Button(dialog,text='Approve fixed Windows restricted-token probe' if module=='os_sandbox_probe' else 'Approve fixed QEMU guest boundary probe' if module=='vm_isolation_probe' else 'Approve trusted boot media and QEMU execution' if module=='virtual_computer' else 'Approve connection to authorised remote host' if module=='remote_computer_control' else 'Approve experimental GPU (VRAM not capped)' if module=='gpu_text_inference' else 'Confirm speaker permission, trusted engine and exact synthesis' if module=='voice_cloning' else 'Approve restricted native Python check' if module=='restricted_environment' else 'Approve native process limit probe' if module=='execution_isolation' else 'Approve installed IDE CLI + handoff' if module=='ide_integration' else 'Approve native Unity batch editor' if module=='unity_integration' else 'Approve native Unreal editor commandlet' if module=='unreal_integration' else 'Approve native autonomous keyboard play' if module=='autonomous_gameplay' else 'Approve visible Godot render fixture' if module=='visual_gameplay' else 'Approve native controller fixture' if module=='controller_input' else 'Approve bounded screen sampling + local vision' if module=='live_screen' else 'Approve trusted background desktop execution' if module=='background_desktop' else 'Approve trusted executable + exact GUI edit' if module=='gui_operation' else 'Approve owned-window input test' if module in ('mouse_control','keyboard_control') else 'Approve visible manual sign-in session' if module in ('browser_authenticated','browser_authenticated_research') else 'Approve disposable browser launch' if module in ('browser_devtools','browser_automation') else 'Approve exact file disclosure + POST' if module=='website_file_upload' else 'Approve native Godot fixture + report' if module=='end_to_end_testing' else 'Approve exact stopped-container operation + report' if module=='container_management' else 'Approve trusted Godot import + debug APK export' if module=='android_game_compilation' else 'Approve emulator launch + report' if module=='android_emulator' else 'Approve exact REST request + output' if module=='rest_api' else 'Approve remote MCP discovery + output' if module=='remote_mcp' else 'Approve local HTTP requests + output' if module in ('api_testing','application_monitoring') else 'Approve HTTPS read + new output' if module in ('webpage_retrieval','image_discovery','scientific_citations','academic_discovery','website_crawling','multi_source_research','autonomous_research','webpage_elements','website_navigation','website_control_selection','website_file_download') else 'Approve new output only',command=approve).pack(side='left',padx=8,pady=8)
+            ttk.Button(dialog,text='Approve fixed Windows restricted-token probe' if module=='os_sandbox_probe' else 'Approve fixed QEMU guest boundary probe' if module=='vm_isolation_probe' else 'Approve trusted boot media and QEMU execution' if module=='virtual_computer' else 'Approve connection to authorised remote host' if module=='remote_computer_control' else 'Approve experimental GPU (VRAM not capped)' if module=='gpu_text_inference' else 'Confirm speaker permission, trusted engine and exact synthesis' if module=='voice_cloning' else 'Approve restricted native Python check' if module=='restricted_environment' else 'Approve native process limit probe' if module=='execution_isolation' else 'Approve installed IDE CLI + handoff' if module=='ide_integration' else 'Approve native Unity batch editor' if module=='unity_integration' else 'Approve native Unreal editor commandlet' if module=='unreal_integration' else 'Approve native autonomous keyboard play' if module=='autonomous_gameplay' else 'Approve visible Godot render fixture' if module=='visual_gameplay' else 'Approve native controller fixture' if module=='controller_input' else 'Approve bounded screen sampling + local vision' if module=='live_screen' else 'Approve trusted background desktop execution' if module=='background_desktop' else 'Approve trusted executable + exact GUI edit' if module=='gui_operation' else 'Approve owned-window input test' if module in ('mouse_control','keyboard_control') else 'Approve visible manual sign-in session' if module in ('browser_authenticated','browser_authenticated_research') else 'Approve disposable browser launch' if module in ('browser_devtools','browser_automation') else 'Approve exact file disclosure + POST' if module=='website_file_upload' else 'Approve native Godot fixture + report' if module=='end_to_end_testing' else 'Approve exact stopped-container operation + report' if module=='container_management' else 'Approve trusted Godot import + debug APK export' if module=='android_game_compilation' else 'Approve emulator launch + report' if module=='android_emulator' else 'Approve exact REST request + output' if module=='rest_api' else 'Approve remote MCP discovery + output' if module=='remote_mcp' else 'Approve local HTTP requests + output' if module in ('api_testing','application_monitoring') else 'Approve HTTPS read + new output' if module in ('webpage_retrieval','image_discovery','scientific_citations','academic_discovery','website_crawling','multi_source_research','autonomous_research','reference_discovery','webpage_elements','website_navigation','website_control_selection','website_file_download') else 'Approve new output only',command=approve).pack(side='left',padx=8,pady=8)
             ttk.Button(dialog,text='Cancel',command=dialog.destroy).pack(side='right',padx=8,pady=8)
             dialog.grab_set();self.wait_window(dialog)
             if not approved[0] or not self._editor_idle(project,proposal=True):return
@@ -3412,6 +3423,20 @@ class DeepThorTDesktop(tk.Tk):
     def _send(self):
         self._queue_input('chat')
 
+    def _show_assistant_gallery(self,brief=None):
+        if not self.project:
+            return 'Select a project containing the assistant catalog, then retry.'
+        from deepthort_local.assistant_gallery import Gallery,named_catalog,open_window
+        relative=named_catalog(brief)
+        if not relative:
+            return 'Name the existing assistant catalog .db file, for example: Open assistant library "assistant.db".'
+        gallery=Gallery(self.project,relative,self.inspection_exclusions.paths(str(self.project)))
+        try:open_window(self,gallery)
+        except Exception:
+            gallery.close()
+            raise
+        return f'Opened assistant library {relative}: {len(gallery.assets)} assets. The catalog is read-only; avatar preview uses the stored frames.'
+
     def _open_simple_workspace(self):
         simple=getattr(self,'_simple_view',None)
         if simple is not None:simple.show()
@@ -3480,7 +3505,9 @@ class DeepThorTDesktop(tk.Tk):
                 if action['method']=='_review_typed_tool' and type(result) is int and result>0:
                     approved_action_id=result
                 from deepthort_local.account_chat import AccountReadResult,READ_HANDLERS
-                if isinstance(result,AccountReadResult) and action['method'] in READ_HANDLERS:
+                if action['method']=='_show_assistant_gallery' and isinstance(result,str):
+                    answer=result
+                elif isinstance(result,AccountReadResult) and action['method'] in READ_HANDLERS:
                     answer=result.text
                 elif action['method'] in READ_HANDLERS:
                     answer='No verified account read result was returned to this chat. Check the operation dialog or reconnect and retry.'
@@ -4294,6 +4321,25 @@ class DeepThorTDesktop(tk.Tk):
                     reply=f"Planning request #{failed['id']} failed: {failed['detail']} No active build is recorded here."
                 else:
                     reply='No active build or plan is recorded here.'+(' Work queue is paused.' if getattr(self,'queue_paused',False) else '')
+            # Creative work uses separate durable leases, not active_job/conversation.
+            creative=None
+            scoped=getattr(getattr(self,'delegations',None),'active_summary',None)
+            if project_key is not None and chat_id and callable(scoped):
+                try:creative=scoped(project_key,chat_id)
+                except (OSError,sqlite3.Error):
+                    reply+=' Creative task status is temporarily unavailable.'
+            if creative:
+                names={'janus':'Planning model','sentinel':'Review model',
+                       'implementation':'Coding model','multimedia':'Multimedia model','host':'Host verification'}
+                stages=creative['stages']
+                completed=sum(stage['state']=='complete' for stage in stages)
+                running=[names.get(stage['role'],'Worker')+' ('+stage['stage']+')'
+                         for stage in stages if stage['state']=='running']
+                detail=(f"Creative request #{creative['request_id']}, attempt {creative['attempt']}: "
+                        f"{completed}/{len(stages)} recorded stages complete. "
+                        +('Running: '+', '.join(running)+'.' if running else 'Waiting for the next stage.'))
+                if not active and not planning and not linked and not failed:reply=detail
+                else:reply+=' '+detail
             if arg=='eta':reply+=' There is no verified completion estimate.'
             if kind=='greet':
                 reply='I’m here. You can ask what the team is doing while it works. '+reply

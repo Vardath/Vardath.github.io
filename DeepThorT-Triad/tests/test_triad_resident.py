@@ -73,6 +73,23 @@ class TriadTests(unittest.TestCase):
         self.assertEqual(len(rows),len(actions()))
         self.assertTrue(all(r['candidate_suites'] and r['status']=='design_only' for r in rows))
         self.assertEqual(len(report['gui_tabs']),13)
+        tests=Path(__file__).resolve().parent
+        self.assertTrue(all((tests/suite).is_file() for row in rows for suite in row['candidate_suites']))
+        # Real candidate bindings are required when an operation is added;
+        # merely registering the chat action cannot constitute testing it.
+        by_id={r['operation']:r for r in rows}
+        for operation,suite in (
+            ('tool.scene_options','test_native_scene_probe.py'),
+            ('tool.canon_audit','test_canon_audit.py'),
+            ('tool.canon_ledger','test_canon_ledger.py'),
+            ('tool.canon_scene_context','test_canon_ledger.py'),
+            ('tool.gemma_inscription','test_gemma_inscription.py'),
+            ('tool.reference_discovery','test_reference_discovery.py'),
+            ('tool.symbol_reference','test_symbol_reference.py'),
+            ('tool.assistant_library_build','test_assistant_library_build.py'),
+            ('tool.assistant_library_update','test_assistant_library_update.py'),
+            ('tool.timeline_study','test_timeline_study.py')):
+            self.assertIn(suite,by_id[operation]['candidate_suites'])
 
     def test_disconnected_loopback_reply_does_not_raise_or_retry(self):
         from triad_server import handler
