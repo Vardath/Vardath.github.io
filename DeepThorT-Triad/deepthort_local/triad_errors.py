@@ -3,7 +3,7 @@ import json
 import re
 from urllib.error import HTTPError
 
-CODES=frozenset(('memory_pressure','context_limit','native_error','invalid_request','transport_error','worker_exit','reasoning_budget','empty_answer','worker_busy'))
+CODES=frozenset(('memory_pressure','context_limit','native_error','native_generation_error','invalid_request','transport_error','worker_exit','reasoning_budget','empty_answer','worker_busy'))
 WORDS={'implementation':'CODE_READY','janus':'PLAN_READY','sentinel':'REVIEW_READY'}
 
 def synthetic(role,messages):
@@ -25,6 +25,12 @@ def native_error(error):
         if text=='empty model response':return 'empty_answer'
     if re.search(r'exceeds \d+-token triad profile',text) or text=='active input fills native context; use indexed planning':return 'context_limit'
     return 'native_error'
+
+def worker_error_code(error,role,stage):
+    code=native_error(error)
+    if code=='native_error' and role=='receptionist' and stage=='native_generation' and isinstance(error,RuntimeError):
+        return 'native_generation_error'
+    return code
 
 NATIVE_GENERATION_HINTS=frozenset((
     'allocator', 'kv_cache_capacity', 'infer_request_busy', 'cancelled',
@@ -98,6 +104,7 @@ CONVERSATION_FAILURES={
     'worker_busy':'The inference worker is temporarily occupied.',
     'context_limit':'The active input does not fit the native context window; indexed planning may be required.',
     'native_error':'Native inference failed; inspect the classified worker log and inference stage.',
+    'native_generation_error':'The receptionist native generation failed; inspect the classified runtime observation.',
     'invalid_request':'The local inference request could not be validated.',
     'transport_error':'The local inference response could not be verified.',
     'worker_exit':'The selected inference worker is no longer available.',

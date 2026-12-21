@@ -12,7 +12,7 @@ from importlib.metadata import version
 from deepthort_local.triad_profiles import ROOT,ALL_PROFILES as PROFILES,RUNTIME_VERSION,model_path,installed_files
 from deepthort_local.inference_metrics import measured,runtime_counts
 from deepthort_local.triad_job import verify_root_cap
-from deepthort_local.triad_errors import native_error,native_generation_hint,native_generation_source,synthetic
+from deepthort_local.triad_errors import native_error,worker_error_code,native_generation_hint,native_generation_source,synthetic
 
 def probe():
     from deepthort_local.native_offline import disable_openvino_telemetry
@@ -187,8 +187,8 @@ class Engine:
             try:
                 out=self.pipe.generate(history,config)
             except Exception as failure:
-                if self.role=='memory':
-                    print('Native generation observation: memory',native_generation_hint(failure),
+                if self.role in ('memory','receptionist'):
+                    print('Native generation observation:',self.role,native_generation_hint(failure),
                           count,tokens,self.cache_profile.blocks,
                           native_generation_source(failure) or 'unknown',flush=True)
                 raise
@@ -276,7 +276,7 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
                 self.reply(200,{'model':role,'choices':[{'message':{'role':'assistant','content':answer},
                     'finish_reason':generation.get('finish_reason','stop')}],'generation':generation})
             except Exception as e:
-                code=native_error(e)
+                code=worker_error_code(e,role,engine.failure_stage)
                 detail=str(e)[:500] if synthetic(role,messages) else type(e).__name__
                 # Fixed stage labels and exception class only for real requests.
                 print('Native inference failure:',role,code,engine.failure_stage,detail,flush=True)

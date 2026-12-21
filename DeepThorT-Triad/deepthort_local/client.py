@@ -287,7 +287,7 @@ class LocalModelClient:
             delays=(5,15,30)
             attempt=0
             budget=max_tokens
-            recovered_empty_front=False
+            recovered_front=False
             while True:
                 if cancelled():
                     raise WorkerFailure('worker_busy','Local inference cancelled before retry')
@@ -299,19 +299,19 @@ class LocalModelClient:
                     try:value=json.loads(raw) if len(raw)<=4096 else None
                     except (ValueError,TypeError):value=None
                     code=value.get('code') if isinstance(value,dict) else None
-                    # This is a confirmed no-final-text outcome, not an
+                    # This is a confirmed no-final-text or native-generation outcome, not an
                     # ambiguous transport failure. Retry the read-only front
                     # desk once, with identical evidence and a short explicit
                     # answer request; do not turn it into a project action.
-                    if (error.code==500 and code=='empty_answer' and role=='receptionist'
+                    if (error.code==500 and code in ('empty_answer','native_generation_error') and role=='receptionist'
                             and packet[-1]['content'].startswith('You are Cobble’s receptionist. ')
-                            and not recovered_empty_front):
-                        recovered_empty_front=True
+                            and not recovered_front):
+                        recovered_front=True
                         packet=[*packet[:-1],dict(packet[-1],content=packet[-1]['content']+
                             '\nGive a short direct final answer based on that observed record.')]
                         budget=min(budget,128)
-                        record(self.db.parent,'model_client','receptionist_empty_retry',
-                               session_id=session_id[:36],role=role,budget=budget)
+                        record(self.db.parent,'model_client','receptionist_empty_retry' if code=='empty_answer' else 'receptionist_native_generation_retry',
+                               session_id=session_id[:36],role=role,budget=budget,code=code)
                         continue
                     if error.code==500 and code=='reasoning_budget':
                         if role=='sentinel' and budget>=512:

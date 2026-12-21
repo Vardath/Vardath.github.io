@@ -20,6 +20,13 @@ class TriadInferenceRecovery(unittest.TestCase):
     def test_native_classification(self):
         self.assertEqual(native_error(RuntimeError('std::bad_alloc')),'memory_pressure')
         self.assertEqual(native_error(RuntimeError('wrong shape')),'native_error')
+    def test_receptionist_generation_error_classification_is_scoped(self):
+        from deepthort_local.triad_errors import worker_error_code
+        error=RuntimeError('native runtime assertion')
+        self.assertEqual(worker_error_code(error,'receptionist','native_generation'),'native_generation_error')
+        self.assertEqual(worker_error_code(error,'memory','native_generation'),'native_error')
+        self.assertEqual(worker_error_code(error,'receptionist','tokenization'),'native_error')
+        self.assertEqual(worker_error_code(RuntimeError('out of memory'),'receptionist','native_generation'),'memory_pressure')
     def test_http_error_payload(self):
         e=HTTPError('http://localhost',500,'failure',{},io.BytesIO(b'{"code":"memory_pressure","detail":"bad_alloc"}'))
         f=http_failure(e,include_detail=True)

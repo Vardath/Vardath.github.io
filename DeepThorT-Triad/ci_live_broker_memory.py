@@ -505,6 +505,13 @@ def desktop_receptionist_probe(process,health,temp):
             raise RuntimeError('Read-only ordinary question was not eligible for foreground chat')
         original=app.planner_client.chat_as
         trace=[]
+        recoveries=[]
+        from deepthort_local import client as client_module
+        original_record=client_module.record
+        def observe_record(folder,component,event,*args,**kwargs):
+            if component=='model_client' and event in ('receptionist_empty_retry','receptionist_native_generation_retry'):
+                recoveries.append(dict(event=event,code=kwargs.get('code'),budget=kwargs.get('budget'),role=kwargs.get('role')))
+            return original_record(folder,component,event,*args,**kwargs)
         def observe(role,session,prompt,max_tokens=96,*,library_request=None):
             try:
                 answer=original(role,session,prompt,max_tokens,library_request=library_request)
@@ -516,7 +523,7 @@ def desktop_receptionist_probe(process,health,temp):
                 raise
             trace.append((role,library_request,prompt,answer))
             return answer
-        with patch.object(app.planner_client,'chat_as',side_effect=observe):
+        with patch.object(client_module,'record',side_effect=observe_record),patch.object(app.planner_client,'chat_as',side_effect=observe):
             if not app._interactive_chat_tick(app._queue_view()):
                 raise RuntimeError('Dedicated receptionist did not claim the ordinary question')
             deadline=time.monotonic()+600
@@ -546,8 +553,12 @@ def desktop_receptionist_probe(process,health,temp):
                 'changed_job_fields':sorted(k for k in job_before if job_before[k]!=(job_after or {}).get(k))
             },sort_keys=True),flush=True)
             raise
-        result.update(through_desktop_composer=True,unrelated_chat_unchanged=True,
+        if len(recoveries)>1 or any(r['role']!='receptionist' or not isinstance(r['budget'],int) or not 1<=r['budget']<=128 or
+                (r['event'],r['code']) not in (('receptionist_empty_retry','empty_answer'),('receptionist_native_generation_retry','native_generation_error')) for r in recoveries):
+            raise ValueError('Unexpected receptionist retry evidence')
+        result.update(receptionist_recovery_events=recoveries,through_desktop_composer=True,unrelated_chat_unchanged=True,
                       fixture_job_execution_verified=False,production_broker_verified=True)
+        print('CI_RECEPTIONIST_RECOVERY '+json.dumps(recoveries,sort_keys=True),flush=True)
         print('PASS installed receptionist direct status and native grounded answer',flush=True)
         return result
 

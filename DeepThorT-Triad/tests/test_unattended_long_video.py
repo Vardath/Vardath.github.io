@@ -127,7 +127,7 @@ class LongWorkTests(unittest.TestCase):
             self.assertIn(original,packets[1]['messages'][-1]['content'])
             self.assertEqual(packets[1]['max_tokens'],128)
             self.assertEqual([r['content'] for r in model.history('front')],[original,'WREN-361'])
-            for code,count in [('empty_answer',2),('native_error',1),('context_limit',1)]:
+            for code,count in [('empty_answer',2),('native_generation_error',2),('native_error',1),('context_limit',1)]:
                 opener.open.reset_mock()
                 opener.open.side_effect=lambda req,timeout: (_ for _ in ()).throw(
                     HTTPError(req.full_url,500,'fixture',{},io.BytesIO(json.dumps({'code':code}).encode())))
@@ -135,6 +135,37 @@ class LongWorkTests(unittest.TestCase):
                     with self.assertRaises(HTTPError):model.chat_as('receptionist','failed',original,256)
                 self.assertEqual(opener.open.call_count,count)
                 self.assertEqual(model.history('failed'),[])
+            packets.clear()
+            def generation_attempt(req,timeout):
+                packets.append(json.loads(req.data))
+                if len(packets)==1:
+                    raise HTTPError(req.full_url,500,'fixture',{},io.BytesIO(b'{"code":"native_generation_error"}'))
+                return io.BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'receptionist','choices':[{'message':{'content':'WREN-361'},'finish_reason':'stop'}]}).encode())
+            opener.open.side_effect=generation_attempt
+            with patch('deepthort_local.client.local_opener',return_value=opener):
+                self.assertEqual(model.chat_as('receptionist','front-native',original,256),'WREN-361')
+            self.assertEqual(len(packets),2)
+            self.assertIn(original,packets[1]['messages'][-1]['content'])
+            self.assertEqual(packets[1]['max_tokens'],128)
+            self.assertEqual([r['content'] for r in model.history('front-native')],[original,'WREN-361'])
+            for role,prompt,codes,expected in (
+                ('receptionist',original,('native_generation_error','empty_answer'),2),
+                ('receptionist',original,('empty_answer','native_generation_error'),2),
+                ('receptionist','Another receptionist message',('native_generation_error',),1),
+                ('janus',original,('native_generation_error',),1),
+            ):
+                attempts=[]
+                def reject(req,timeout):
+                    code=codes[min(len(attempts),len(codes)-1)]
+                    attempts.append(code)
+                    raise HTTPError(req.full_url,500,'fixture',{},io.BytesIO(json.dumps({'code':code}).encode()))
+                opener.open.side_effect=reject
+                with patch('deepthort_local.client.local_opener',return_value=opener):
+                    with self.assertRaises(HTTPError):
+                        model.chat_as(role,'mixed-failure',prompt,256)
+                self.assertEqual(len(attempts),expected)
+                self.assertEqual(model.history('mixed-failure'),[])
+
 
     def test_native_response_watchdog_aborts_stalled_worker(self):
         import threading
