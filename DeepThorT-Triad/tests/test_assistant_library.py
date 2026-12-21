@@ -1,5 +1,6 @@
 import concurrent.futures
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,14 +45,14 @@ class AssistantLibraryTests(unittest.TestCase):
                 self.lib.import_asset('project-a',self.root,path,name='x',category='document',origin='owner_import')
         self.assertEqual(self.lib.list_assets('project-a'),[])
     def test_failed_transaction_and_tamper(self):
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("CREATE TRIGGER fail BEFORE INSERT ON revision BEGIN SELECT RAISE(ABORT,'test'); END")
         with self.assertRaises(sqlite3.IntegrityError):self.add()
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(db.execute('SELECT count(*) FROM blob').fetchone()[0],0)
             db.execute('DROP TRIGGER fail')
         item=self.add()
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("UPDATE blob SET content=?",(b'corrupt',))
         with self.assertRaises(ValueError):self.lib.read_asset('project-a',item['id'],1)
     def test_avatar_animation_and_explicit_selection(self):
@@ -88,7 +89,7 @@ class AssistantLibraryTests(unittest.TestCase):
         second=self.lib.import_asset('other-project',self.root,'notes.md',name='other',category='document',origin='owner_import')
         self.assertNotEqual(first['id'],second['id'])
         self.assertEqual(first['sha256'],second['sha256'])
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(db.execute('SELECT count(*) FROM blob').fetchone()[0],1)
         with self.assertRaises(ValueError):
             self.add(asset_id=second['id'],expected_version=1)

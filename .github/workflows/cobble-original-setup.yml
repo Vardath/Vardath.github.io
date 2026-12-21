@@ -23,6 +23,10 @@ on:
       - 'DeepThorT-Triad/ci_broker_memory_evidence.py'
       - 'DeepThorT-Triad/deepthort_local/desktop_runtime_payload.py'
       - 'DeepThorT-Triad/deepthort_local/windows_installer.py'
+      - 'DeepThorT-Triad/deepthort_local/assistant_library*.py'
+      - 'DeepThorT-Triad/deepthort_local/assistant_gallery.py'
+      - 'DeepThorT-Triad/tests/test_assistant_library*.py'
+      - 'DeepThorT-Triad/tests/test_assistant_gallery*.py'
       - '.github/workflows/cobble-original-setup.yml'
   workflow_dispatch:
 

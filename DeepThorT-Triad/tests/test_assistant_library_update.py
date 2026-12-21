@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -49,7 +50,7 @@ class AssistantLibraryUpdateTests(unittest.TestCase):
         for stmt in ("CREATE TRIGGER surprise AFTER INSERT ON asset BEGIN DELETE FROM revision; END",
                      "UPDATE blob SET content=x'12'"):
             (self.root/'catalog.db').write_bytes(self.original)
-            with sqlite3.connect(self.root/'catalog.db') as db:db.execute(stmt)
+            with closing(sqlite3.connect(self.root/'catalog.db')) as db, db:db.execute(stmt)
             with self.assertRaises(ValueError):m.review(self.root,'update.json','revision.db')
             self.assertFalse((self.root/'revision.db').exists())
     def test_stale_and_invalid_selection(self):
