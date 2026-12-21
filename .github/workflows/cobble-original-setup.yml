@@ -11,6 +11,8 @@ on:
       - 'DeepThorT-Triad/ci_memory_evidence_cases.py'
       - 'DeepThorT-Triad/ci_live_broker_memory.py'
       - 'DeepThorT-Triad/triad_server.py'
+      - 'DeepThorT-Triad/triad_openvino_worker.py'
+      - 'DeepThorT-Triad/tests/test_triad_native_memory.py'
       - 'DeepThorT-Triad/tests/test_triad_inference_recovery.py'
       - 'DeepThorT-Triad/ci_book_translation_evidence.py'
       - 'DeepThorT-Triad/ci_native_book_translation.py'
