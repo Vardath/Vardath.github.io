@@ -208,6 +208,23 @@ class InteractiveChatTests(unittest.TestCase):
         self.assertIn('Source evidence',packet)
         self.assertIn('Reviewed memory',packet)
 
+    def test_recorded_work_question_preserves_exact_value_and_question_after_history(self):
+        from deepthort_local.interactive_chat import advisory_packet
+        question='Receptionist, what did the recorded task report as its verification label?'
+        reports=[]
+        request=dict(id=8,project='(general)',chat_id='own',prompt=question)
+        packet=advisory_packet(request,'Active source job #9: Verification label WREN-361.',
+            lambda room:'Earlier job was labelled IRIS-729.',budget=1300,
+            report=lambda **facts:reports.append(facts))
+        self.assertIn('WREN-361',packet)
+        self.assertIn('Earlier job was labelled IRIS-729.',packet)
+        self.assertIn('Quote any requested recorded labels, identifiers, or values exactly',packet)
+        self.assertTrue(packet.endswith(question))
+        self.assertLessEqual(len(packet),1300)
+        self.assertEqual(reports[0]['model_input_characters'],len(packet))
+        other=dict(request,prompt='Receptionist, explain tides.')
+        self.assertNotIn('Do not infer a label from prior chat',advisory_packet(other,'No active work is recorded.',''))
+
     def test_receptionist_conversion_goes_through_shared_verified_runtime(self):
         from deepthort_local.interactive_chat import verified_calculation
         with patch('deepthort_local.intelligence_runtime.invoke',

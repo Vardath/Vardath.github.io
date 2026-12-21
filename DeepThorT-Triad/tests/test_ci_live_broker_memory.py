@@ -30,6 +30,15 @@ class DesktopReceptionistEvidenceTests(unittest.TestCase):
             invalid=list(args);invalid[idx]=replacement
             with self.subTest(idx=idx,replacement=replacement),self.assertRaises(ValueError):
                 check_desktop_receptionist(*invalid)
+        no_label='I cannot find the verification label.'
+        bad=list(args)
+        bad[2]=[('receptionist',RECEPTIONIST_QUESTION,RECEPTIONIST_MARKER,no_label)]
+        bad[3]='Receptionist AI: '+no_label
+        with self.assertRaisesRegex(ValueError,'native_answer_contains_observed_label'):
+            check_desktop_receptionist(*bad)
+        bad=list(args);bad[6]=dict(job,state='paused')
+        with self.assertRaisesRegex(ValueError,'job_unchanged'):
+            check_desktop_receptionist(*bad)
         from deepthort_local.interactive_chat import command,ordinary_advice,team_handoff
         self.assertEqual(command(RECEPTIONIST_QUESTION),(None,None))
         self.assertTrue(ordinary_advice(RECEPTIONIST_QUESTION))

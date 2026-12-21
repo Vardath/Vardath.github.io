@@ -419,12 +419,20 @@ def check_desktop_receptionist(before,after,trace,answer,status,job_before,job_a
             type(pid) is not int or pid<=0 or pid==before.get('pid') or final.get('pid')!=pid or
             front.get('resident') is not True or final.get('resident') is not True):
         raise ValueError('Native dedicated receptionist identity changed')
-    if (not isinstance(trace,list) or len(trace)!=1 or trace[0][0]!='receptionist' or
-            trace[0][1]!=RECEPTIONIST_QUESTION or RECEPTIONIST_MARKER not in trace[0][2] or
-            RECEPTIONIST_MARKER not in trace[0][3] or answer!='Receptionist AI: '+trace[0][3] or
-            RECEPTIONIST_MARKER not in status or str(job_before['id']) not in status or
-            'running' not in status or job_after!=job_before):
-        raise ValueError('Installed direct replies did not use real scoped job evidence or changed work')
+    one=(isinstance(trace,list) and len(trace)==1 and isinstance(trace[0],(list,tuple))
+         and len(trace[0])==4 and all(isinstance(value,str) for value in trace[0]))
+    checks={'native_call':one,'native_role':one and trace[0][0]=='receptionist',
+            'original_question':one and trace[0][1]==RECEPTIONIST_QUESTION,
+            'prompt_contains_observed_label':one and RECEPTIONIST_MARKER in trace[0][2],
+            'native_answer_contains_observed_label':one and RECEPTIONIST_MARKER in trace[0][3],
+            'transcript_matches_native':one and answer=='Receptionist AI: '+trace[0][3],
+            'status_contains_label':RECEPTIONIST_MARKER in status,
+            'status_contains_job_id':str(job_before['id']) in status,
+            'status_reports_running':'running' in status,
+            'job_unchanged':job_after==job_before}
+    failed=[name for name,passed in checks.items() if not passed]
+    if failed:
+        raise ValueError('Installed direct replies failed: '+', '.join(failed))
     return {'broker_pid':before['pid'],'receptionist_pid':pid,'role':'receptionist',
             'status_read_from_live_store':True,'native_chat_reply_verified':True,
             'fixture_job_unchanged':True,'whole_release_verified':False}
@@ -513,8 +521,20 @@ def desktop_receptionist_probe(process,health,temp):
                 app.conversations.get(separate)['state']!='pending' or
                 len(app.jobs.items(app._project_key()))!=1):
             raise RuntimeError('Question was not painted or unrelated queue changed')
-        result=check_desktop_receptionist(before,health(),trace,saved['response'],status['response'],
-                                          job_before,app.jobs.get(ident))
+        job_after=app.jobs.get(ident)
+        try:
+            result=check_desktop_receptionist(before,health(),trace,saved['response'],status['response'],
+                                              job_before,job_after)
+        except ValueError:
+            # The owned CI fixture contains only these generated job/chat values.
+            # More precise evidence prevents confusing a native recall pass with
+            # a downstream receptionist answer or persistence failure.
+            print('CI_RECEPTIONIST_SYNTHETIC_FAILURE '+json.dumps({
+                'native_answer':trace[0][3][:1000] if len(trace)==1 and len(trace[0])==4 else None,
+                'status':status['response'][:1000],'transcript_answer':saved['response'][:1000],
+                'changed_job_fields':sorted(k for k in job_before if job_before[k]!=(job_after or {}).get(k))
+            },sort_keys=True),flush=True)
+            raise
         result.update(through_desktop_composer=True,unrelated_chat_unchanged=True,
                       fixture_job_execution_verified=False,production_broker_verified=True)
         print('PASS installed receptionist direct status and native grounded answer',flush=True)
