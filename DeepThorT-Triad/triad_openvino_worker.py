@@ -87,15 +87,16 @@ def thinking_enabled(role,tokens):
     # Qwen's explicit direct-answer template; Granite reviews directly.
     return False
 
-def scoped_memory_selection_retry(role,messages):
-    # Only the existing bounded re-selection of a scoped read-only tool.
-    # Keep first-choice and final-answer generation unchanged.
+# A bounded grammar constrains syntax, not the semantic tool decision.
+# Both rank-recall and none are reachable; no record ID or result is supplied.
+MEMORY_SELECTION_GRAMMAR = r'root ::= "{\"operation\":" ("\"rank-recall\"" | "\"none\"") "}"'
+
+def scoped_memory_selection(role,messages):
     if role!='memory' or len(messages)!=2:return False
-    from deepthort_local.role_library import RECALL_GUIDANCE,RECALL_RETRY_SUFFIX
-    return (len(messages)==2
-            and messages[0]=={'role':'system','content':RECALL_GUIDANCE}
+    from deepthort_local.role_library import RECALL_GUIDANCE
+    return (messages[0]=={'role':'system','content':RECALL_GUIDANCE}
             and messages[1]['role']=='user'
-            and messages[1]['content'].endswith(RECALL_RETRY_SUFFIX))
+            and messages[1]['content'].startswith('Choose the next operation for this request: rank '))
 
 
 class Engine:
@@ -152,12 +153,13 @@ class Engine:
         config.max_new_tokens=tokens
         config.do_sample=False
         config.num_beams=1
-        selection_retry=scoped_memory_selection_retry(self.role,messages)
-        if selection_retry:
-            # An independent decoding strategy for the already-allowed retry
-            # after the model fails to produce a valid tool choice. Do not
-            # force a choice or replace the result with a synthetic answer.
-            config.repetition_penalty=1.1
+        if scoped_memory_selection(self.role,messages):
+            # Repeated unconstrained text is not a usable library choice.
+            # XGrammar masks incompatible tokens, while native inference
+            # chooses between the two legitimate operations. The caller
+            # still must check the actual selection and real rank evidence.
+            config.structured_output_config=self.genai.StructuredOutputConfig(
+                grammar=MEMORY_SELECTION_GRAMMAR)
         if memory_final_retry:
             if self.role!='memory':raise ValueError('Recovery is scoped to memory')
             # Allow the model an opening past the observed one-token blank.
