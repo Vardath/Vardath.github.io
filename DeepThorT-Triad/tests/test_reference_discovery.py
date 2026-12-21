@@ -60,7 +60,7 @@ class ReferenceDiscoveryTests(unittest.TestCase):
         from deepthort_local.multi_source_research import collect
         from deepthort_local.symbol_reference import decode
         from deepthort_local.webpage_retrieval import extract
-        from test_symbol_reference import SymbolTests
+        from tests.test_symbol_reference import SymbolTests
         fixture=SymbolTests();fixture.setUp()
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();r=discover(SPEC,True)

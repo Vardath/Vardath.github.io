@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 from deepthort_local import canon_ledger as l,canon_scene_context as c,scene_options
 from deepthort_local.chat_action_router import resolve,prepare_typed
-from test_canon_audit import LEDGER,RAW,PASSAGE,ev
+from tests.test_canon_audit import LEDGER,RAW,PASSAGE,ev
 
 CREATE={'base':None,'add_branches':LEDGER['branches'],'add_events':LEDGER['events'],'retrospective':False}
 EXTEND={'base':'canon.json','add_branches':[{'id':'C','parent':'B','fork_year':900}],

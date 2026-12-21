@@ -1,6 +1,6 @@
 import json,sys,unittest
 from pathlib import Path
-from test_self_update_preparation_v71 import SelfUpdateTests
+from tests.test_self_update_preparation_v71 import SelfUpdateTests
 from deepthort_local.self_development import run_once,TARGET
 from deepthort_local import self_installation as m
 
