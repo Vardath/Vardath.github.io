@@ -1,4 +1,6 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+// The only external plugin is Android Gradle Plugin (Google Maven).
+// Avoid redundant Central requests through the Plugin Portal redirect.
+pluginManagement { repositories { google(); mavenCentral() } }
 dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
 rootProject.name = 'CobbleMobile'
 include ':app'
