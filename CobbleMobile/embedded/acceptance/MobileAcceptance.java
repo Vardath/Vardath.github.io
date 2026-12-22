@@ -338,6 +338,75 @@ public final class MobileAcceptance extends Instrumentation {
         until(()->clickWindowText(label,prefix),"Missing actionable UI label "+label,20000);
         waitForIdleSync();
     }
+    private boolean isDocumentPicker(AccessibilityNodeInfo root){
+        if(root==null||root.getPackageName()==null)return false;
+        String name=root.getPackageName().toString();
+        return name.equals("com.google.android.documentsui")||name.equals("com.android.documentsui");
+    }
+    private boolean ownsChatWindow(AccessibilityNodeInfo root){
+        return root!=null&&root.getPackageName()!=null&&root.getPackageName().toString().equals(getTargetContext().getPackageName());
+    }
+    private boolean clickPickerLabel(String label,boolean description){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(!isDocumentPicker(root))return false;
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        for(AccessibilityNodeInfo n:nodes){
+            CharSequence text=description?n.getContentDescription():n.getText();
+            if(text==null||!label.equalsIgnoreCase(text.toString())||n.getWindowId()!=root.getWindowId())continue;
+            for(AccessibilityNodeInfo node=n;node!=null&&node.getWindowId()==root.getWindowId();node=node.getParent()){
+                if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&node.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+            }
+        }
+        return false;
+    }
+    private String attachmentWindowDiagnostic(){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(root==null)return "no active accessibility window";
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        int screenshot=0,downloads=0,open=0,attach=0;
+        String positive="none";
+        for(AccessibilityNodeInfo n:nodes){
+            if(n.isPassword())continue;
+            String t=n.getText()==null?"":n.getText().toString();
+            if(t.equals("CobbleScreenshotFixture.png"))screenshot++;
+            if(t.equalsIgnoreCase("Downloads"))downloads++;
+            if(t.equalsIgnoreCase("Open")||t.equalsIgnoreCase("Select"))open++;
+            if(t.equalsIgnoreCase("Attach"))attach++;
+            if("android:id/button1".equals(n.getViewIdResourceName())){
+                android.graphics.Rect r=new android.graphics.Rect();n.getBoundsInScreen(r);
+                positive="class="+n.getClassName()+",visible="+n.isVisibleToUser()+",enabled="+n.isEnabled()+",attachLabel="+t.equalsIgnoreCase("Attach")+",bounds="+r.toShortString();
+            }
+        }
+        String kind=ownsChatWindow(root)?"owned app":isDocumentPicker(root)?"system document picker":"other window";
+        return kind+",nodes="+nodes.size()+",fixtureFile="+screenshot+",downloads="+downloads+",open/select="+open+",attach="+attach+",positive="+positive;
+    }
+    private void attachmentUntil(BooleanSupplier action,String phase,long timeout){
+        try{until(action,"Attachment UI phase: "+phase,timeout);}
+        catch(AssertionError failure){throw new AssertionError(failure.getMessage()+"; "+attachmentWindowDiagnostic());}
+        waitForIdleSync();
+    }
+    private boolean confirmOwnedAttachment(){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(!ownsChatWindow(root))return false;
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        boolean title=false,scope=false;AccessibilityNodeInfo positive=null;
+        for(AccessibilityNodeInfo n:nodes){
+            if(n.getWindowId()!=root.getWindowId()||!n.isVisibleToUser()||n.isPassword())continue;
+            String t=n.getText()==null?"":n.getText().toString();
+            if(t.equals("Attach 1 file(s)?"))title=true;
+            if(t.contains("Conversation: General / Owned attachment fixture")&&t.contains("only when you press Send."))scope=true;
+            if("android:id/button1".equals(n.getViewIdResourceName())&&t.equalsIgnoreCase("Attach")&&
+                n.isEnabled()&&n.getClassName()!=null&&"android.widget.Button".contentEquals(n.getClassName())){
+                check(positive==null,"Ambiguous owned attachment confirmation");positive=n;
+            }
+        }
+        if(!title||!scope||positive==null)return false;
+        if(positive.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+        // The verified app-owned confirmation may require a real touch.
+        android.graphics.Rect r=new android.graphics.Rect();positive.getBoundsInScreen(r);
+        if(r.isEmpty())return false;
+        realTap(r,"owned attachment confirmation");return true;
+    }
     private android.net.Uri seedFile(String name,String mime,byte[] content)throws Exception{
         android.content.ContentResolver resolver=getTargetContext().getContentResolver();
         ContentValues values=new ContentValues();values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,name);
@@ -363,19 +432,23 @@ public final class MobileAcceptance extends Instrumentation {
             // is in Downloads and may appear under Recent depending on system UI.
             main(()->{});SystemClock.sleep(800);
             button(chat,"Attach photos / files");
-            if(!clickWindowText("CobbleScreenshotFixture.png",false)){
-                List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(getUiAutomation().getRootInActiveWindow(),nodes);
-                for(AccessibilityNodeInfo node:nodes){
-                    if(node.getContentDescription()!=null&&node.getContentDescription().toString().equalsIgnoreCase("Show roots")){
-                        node.performAction(AccessibilityNodeInfo.ACTION_CLICK);break;}
-                }
-                if(clickWindowText("Downloads",false))waitForIdleSync();
-                clickText("CobbleScreenshotFixture.png",false);
-            }
-            // Single selection normally returns directly; multi-select picker
-            // may show an Open/Select button.
-            clickWindowText("Open",false);clickWindowText("Select",false);
-            clickText("Attach",false);
+            attachmentUntil(()->isDocumentPicker(getUiAutomation().getRootInActiveWindow()),"document picker launch",15000);
+            final boolean[] rootsOpened={false},downloadsOpened={false};
+            attachmentUntil(()->{
+                if(clickPickerLabel("CobbleScreenshotFixture.png",false))return true;
+                if(!rootsOpened[0]&&clickPickerLabel("Show roots",true))rootsOpened[0]=true;
+                if(!downloadsOpened[0]&&clickPickerLabel("Downloads",false))downloadsOpened[0]=true;
+                return false;
+            },"select exact synthetic screenshot",20000);
+            // OPEN_DOCUMENT can either return immediately or present a
+            // selection-confirmation action. Wait for the actual transition;
+            // never click Open/Select in an unrelated app window.
+            final boolean[] pickerConfirmed={false};
+            attachmentUntil(()->{
+                if(confirmOwnedAttachment())return true;
+                if(!pickerConfirmed[0]&&(clickPickerLabel("Open",false)||clickPickerLabel("Select",false)))pickerConfirmed[0]=true;
+                return false;
+            },"confirm screenshot into the exact shared conversation",20000);
             until(()->contains(chat,"Files: CobbleScreenshotFixture.png"),"Picker selection was not copied",20000);
             field(chat,"Message to receptionist","Can you see my attachment?");
             button(chat,"Send / retry unsent request");
@@ -385,7 +458,8 @@ public final class MobileAcceptance extends Instrumentation {
             Intent share=new Intent(getTargetContext(),MainActivity.class).setAction(Intent.ACTION_SEND)
                 .setType("text/plain").putExtra(Intent.EXTRA_STREAM,notes).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             share.setClipData(ClipData.newUri(getTargetContext().getContentResolver(),"Owned notes",notes));
-            main(()->chat.startActivity(share));clickText("Attach",false);
+            main(()->chat.startActivity(share));
+            attachmentUntil(this::confirmOwnedAttachment,"confirm shared text into the exact shared conversation",20000);
             until(()->contains(chat,"Files: CobbleNotesFixture.txt"),"Sharesheet file did not appear",20000);
             field(chat,"Message to receptionist","Can you see my attachment?");
             button(chat,"Send / retry unsent request");
