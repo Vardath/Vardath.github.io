@@ -4,6 +4,8 @@ on:
     branches: [cobble-fresh-windows]
     paths:
       - 'DeepThorT-Triad/ci_build_windows_package.py'
+      - 'DeepThorT-Triad/functional_test_inventory.py'
+      - 'DeepThorT-Triad/tests/test_triad_resident.py'
       - 'DeepThorT-Triad/ci_native_role_library.py'
       - 'DeepThorT-Triad/deepthort_local/client.py'
       - 'DeepThorT-Triad/deepthort_local/role_library.py'

@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-TABS=('Chats','Work queue','File review','Tasks','Processes','JANUS & Sentinel',
+TABS=('Chats','Work queue','File review','Tasks','Processes','Team coordination',
       'Computer & Tools','Files & Images','Command Centre','Approvals & PC Activity',
       'Knowledge & Memory','Studio','Settings & Integrations')
 
@@ -41,6 +41,17 @@ GROUPED={
     'native_scene_probe':'canon_audit scene_options canon_scene_context',
     'scene_options':'scene_options',
     'timeline_study':'timeline_study',
+    'owned_webview_search':'owned_webview_search',
+    'canon_series':'canon_series_plan canon_chapter canon_series_assemble',
+    'ci_canon_series_evidence':'canon_series_plan canon_chapter canon_series_assemble',
+    'canon_quest':'canon_quest',
+    'ci_canon_quest_evidence':'canon_quest',
+    'acoustic_runtime_bank':'acoustic_runtime_bank',
+    'ci_acoustic_bank_evidence':'acoustic_runtime_bank',
+    'acoustic_propagation':'acoustic_propagation',
+    'ci_native_audio_tools':'acoustic_propagation',
+    'instrument_stage':'instrument_stage',
+    'ci_instrument_stage_evidence':'instrument_stage',
 }
 
 def suite(name):
