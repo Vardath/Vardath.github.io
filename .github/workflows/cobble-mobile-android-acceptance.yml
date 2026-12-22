@@ -104,7 +104,21 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx cobble-owned
           cd "$STUDIO"
           printf 'NDK_VERSION=29.0.14206865\nABI_FILTERS=x86_64\nSPLIT_ENABLED=false\nBUILD_UNIVERSAL=true\nVERSION_NAME=0.2.0-preview\nVERSION_CODE=2\n' > release.properties
-          ./gradlew --no-daemon :aFreeRDP:assembleDebug :aFreeRDP:assembleDebugAndroidTest
+          # Retry only an observed official dependency-server rate limit.
+          # Keep precisely the same pinned wrapper, source, and acceptance tasks.
+          build_log="$RUNNER_TEMP/cobble-embedded-emulator-gradle.log"
+          set +e
+          ./gradlew --no-daemon :aFreeRDP:assembleDebug :aFreeRDP:assembleDebugAndroidTest 2>&1 | tee "$build_log"
+          build_result=${PIPESTATUS[0]}
+          set -e
+          if [ "$build_result" -ne 0 ]; then
+            if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+              exit "$build_result"
+            fi
+            echo 'Maven Central rate limited dependency fetch; waiting before one retry'
+            sleep 300
+            ./gradlew --no-daemon --max-workers=1 :aFreeRDP:assembleDebug :aFreeRDP:assembleDebugAndroidTest
+          fi
       - name: Start private owned emulator and signed chat fixture
         run: |
           set -euo pipefail
@@ -185,7 +199,18 @@ jobs:
           fi
           # -r requests the raw result Bundle and numeric result code; pretty
           # output only prints the stream twice and drops the result code.
+          if [ "$VIEWER" = true ]; then
+            # CI-only runner-side signal: Android cannot invoke revocation.
+            (timeout 600 sh -c 'until adb logcat -d -s CobbleLeaseFixture:I | grep -Fq REVOKE_ACTIVE_OWNED_VIEWER; do sleep 1; done' &&
+              touch "$RUNNER_TEMP/mobile-fixture/revoke-viewer") &
+            LEASE_WATCH=$!
+          fi
           adb shell am instrument "${INSTRUMENT_ARGS[@]}" "$COMPONENT" | tr -d '\r' | tee "$RUNNER_TEMP/mobile-instrumentation.txt"
+          if [ "$VIEWER" = true ]; then
+            wait "$LEASE_WATCH"
+            grep -Fx 'REVOKED' "$RUNNER_TEMP/mobile-fixture/viewer-revoked"
+            grep -Fx 'INSTRUMENTATION_RESULT: viewer_lease=Active owned viewer closed after actual host pairing revocation' "$RUNNER_TEMP/mobile-instrumentation.txt"
+          fi
           grep -Fx 'INSTRUMENTATION_RESULT: stream=Cobble instrumentation passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -Fx 'INSTRUMENTATION_RESULT: chat=Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -Fx 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/mobile-instrumentation.txt"
