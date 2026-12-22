@@ -36,6 +36,7 @@ on:
       - 'DeepThorT-Triad/tests/test_assistant_gallery*.py'
       - 'DeepThorT-Triad/tests/test_canon_*.py'
       - 'DeepThorT-Triad/tests/test_reference_discovery.py'
+      - 'DeepThorT-Triad/deepthort_local/reference_discovery.py'
       - 'DeepThorT-Triad/tests/test_self_installation_ability.py'
       - 'DeepThorT-Triad/ci_native_audio_tools.py'
       - 'DeepThorT-Triad/tests/test_ci_native_audio_tools.py'

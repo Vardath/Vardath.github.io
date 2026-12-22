@@ -78,6 +78,9 @@ def discover(s,*,approved=False,cancelled=None,transport=retrieve):
 def candidate_context(root,path,exclude):
     """Validate a bounded local candidate report; snippets are not instructions."""
     from deepthort_local.structured_source import strict_json
+    # Match typed-tool review: canonicalize the explicitly selected project root
+    # before the exact path and link guards (Windows TEMP may use a short name).
+    root=Path(root).resolve(strict=True)
     r=strict_json(guard.read_bound(guard.path_for(root,path,exclude,{'.json'},exists=True),128*1024).decode('utf-8'))
     if not isinstance(r,dict):raise ValueError('Expected a reference candidate report')
     if r.get('schema')=='cobble-owned-webview-search-v1':

@@ -52,6 +52,11 @@ class SearchProofTests(unittest.TestCase):
                'supplied_results':{'query':SPEC['query'],'results':ROWS},'browser':result(fixture=False)}
             (root/'candidates.json').write_text(json.dumps(r))
             self.assertEqual([x['url'] for x in candidate_context(root,'candidates.json',[])],[x['url'] for x in ROWS])
+            # An existing folder expressed with a noncanonical path is still
+            # the same selected root, but the relative input guard remains strict.
+            (root/'sub').mkdir()
+            self.assertEqual(candidate_context(root/'sub'/'..','candidates.json',[]),candidate_context(root.resolve(),'candidates.json',[]))
+            with self.assertRaises(ValueError):candidate_context(root,'sub/../candidates.json',[])
             client=Mock()
             draft={'spec':{'question':'moon library','urls':[x['url'] for x in ROWS]},'output':'evidence.json'}
             client.chat.return_value=json.dumps(draft)

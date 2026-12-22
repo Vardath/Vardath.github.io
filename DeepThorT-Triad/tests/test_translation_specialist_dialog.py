@@ -41,7 +41,7 @@ class DialogTest(unittest.TestCase):
     def test_nested_process_scope_closed_on_cancel(self):
         h=d.InstallHandle();closed=[]
         with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder);state=root/'state';state.mkdir()
+            root=Path(folder).resolve(strict=True);state=root/'state';state.mkdir()
             @contextmanager
             def child(*args,**kw):
                 def alive():
