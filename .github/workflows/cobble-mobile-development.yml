@@ -30,4 +30,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon assembleDebug lintDebug
+      - name: Build and lint companion (bounded Maven rate-limit recovery)
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          build_log="$RUNNER_TEMP/cobble-companion-gradle.log"
+          set +e
+          gradle --no-daemon --max-workers=2 assembleDebug lintDebug 2>&1 | tee "$build_log"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [ "$result" -eq 0 ]; then
+            exit 0
+          fi
+          # Only the observed official Maven Central 429 warrants a cooldown.
+          # No change to repositories, dependencies, TLS or validation.
+          if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+            exit "$result"
+          fi
+          echo 'Maven Central rate limited the dependency fetch; waiting before one retry'
+          sleep 120
+          gradle --no-daemon --max-workers=2 assembleDebug lintDebug

@@ -118,7 +118,7 @@ jobs:
           python -m pip install -r CobbleMobile/host/requirements.txt
       - name: Provision authenticated benign RDP fixture only on disposable runner
         if: github.event_name == 'push' || inputs.viewer
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           set -euo pipefail
           bash CobbleMobile/embedded/acceptance/setup_rdp_fixture.sh

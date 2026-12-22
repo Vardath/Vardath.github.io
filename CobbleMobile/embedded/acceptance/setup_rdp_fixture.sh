@@ -15,7 +15,7 @@ fixture_failed() {
     sudo systemctl status xrdp.service xrdp-sesman.service --no-pager || true
     sudo journalctl -u xrdp.service -u xrdp-sesman.service --no-pager -n 80 || true
     ss -H -ltn 'sport = :3389' || true
-    sudo systemctl unmask --runtime xrdp.service xrdp-sesman.service >/dev/null 2>&1 || true
+    # Leave services masked if provisioning fails; this runner is disposable.
     exit "$code"
 }
 trap fixture_failed ERR
@@ -24,8 +24,21 @@ trap fixture_failed ERR
 apt_options=(-o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 -o DPkg::Lock::Timeout=60)
 echo 'Updating fixture package index (bounded)'
 sudo timeout --kill-after=15s 300s apt-get "${apt_options[@]}" update -q
-echo 'Installing fixture packages (bounded)'
-sudo timeout --kill-after=15s 420s apt-get "${apt_options[@]}" install -y xrdp xorgxrdp python3-tk dbus-x11
+# The actual fixture is a Tk Xorg session, not a full GNOME desktop.
+# Retain Xorg, Xsession, authentication and fonts explicitly; no optional
+# desktop/browser/media/graphics driver stack is used by this test.
+fixture_packages=(xrdp xorgxrdp xserver-xorg-core x11-common xauth xfonts-base x11-xserver-utils python3-tk dbus-x11)
+echo 'Downloading minimal fixture packages (bounded)'
+sudo timeout --kill-after=15s 600s apt-get "${apt_options[@]}" --no-install-recommends --download-only install -y "${fixture_packages[@]}"
+echo 'Installing downloaded fixture packages (bounded, offline install)'
+sudo timeout --kill-after=15s 180s env DEBIAN_FRONTEND=noninteractive apt-get "${apt_options[@]}" --no-install-recommends --no-download install -y "${fixture_packages[@]}"
+for package in "${fixture_packages[@]}"; do
+    test "$(dpkg-query -W -f='${db:Status-Status}' "$package")" = installed
+done
+test -x /usr/lib/xorg/Xorg
+test -x /usr/bin/xauth
+test -f /etc/X11/Xsession
+/usr/bin/python3 -c 'import tkinter'
 echo 'Fixture dependencies installed'
 sudo useradd -m -s /bin/bash cobblefixture
 # Synthetic disposable credential; no user or actual account.
