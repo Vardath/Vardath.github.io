@@ -210,6 +210,8 @@ jobs:
             wait "$LEASE_WATCH"
             grep -Fx 'REVOKED' "$RUNNER_TEMP/mobile-fixture/viewer-revoked"
             grep -Fx 'INSTRUMENTATION_RESULT: viewer_lease=Active owned viewer closed after actual host pairing revocation' "$RUNNER_TEMP/mobile-instrumentation.txt"
+            grep -Fx 'INSTRUMENTATION_RESULT: viewer_bookmark=Obsolete cached bookmark skipped; paired endpoint displayed' "$RUNNER_TEMP/mobile-instrumentation.txt"
+            grep -Fx 'INSTRUMENTATION_RESULT: viewer_reopen=Saved viewer cannot reopen after actual host revocation' "$RUNNER_TEMP/mobile-instrumentation.txt"
           fi
           grep -Fx 'INSTRUMENTATION_RESULT: stream=Cobble instrumentation passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -Fx 'INSTRUMENTATION_RESULT: chat=Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed' "$RUNNER_TEMP/mobile-instrumentation.txt"

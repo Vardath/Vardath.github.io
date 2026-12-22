@@ -553,10 +553,31 @@ public final class MobileAcceptance extends Instrumentation {
                 fixture.setUsername("cobblefixture");fixture.setPassword("TestOnly4739");
                 fixture.getAdvancedSettings().setRedirectClipboard(false);
                 fixture.getAdvancedSettings().setRedirectSDCard(false);
-                new ManualBookmarkGateway(AppDatabase.getInstance(getTargetContext()).bookmarkDao()).insert(fixture);
+                ManualBookmarkGateway ownedBookmarks=new ManualBookmarkGateway(AppDatabase.getInstance(getTargetContext()).bookmarkDao());
+                ownedBookmarks.insert(fixture);
+                // Simulate an obsolete saved connection ID after changing the
+                // RDP port. The obsolete bookmark is loopback-only and no
+                // listener is provisioned on this port. Never accept its use.
+                BookmarkBase stale=new BookmarkBase();
+                stale.setLabel("Obsolete owned fixture");stale.setHostname("127.0.0.1");stale.setPort(3390);
+                stale.setUsername("cobblefixture");
+                stale.getAdvancedSettings().setRedirectClipboard(false);
+                stale.getAdvancedSettings().setRedirectSDCard(false);
+                ownedBookmarks.insert(stale);
+                long staleId=-1,fixtureId=-1;
+                for(BookmarkBase candidate:ownedBookmarks.findAll()){
+                    if("Obsolete owned fixture".equals(candidate.getLabel()))staleId=candidate.getId();
+                    if("Owned RDP fixture".equals(candidate.getLabel()))fixtureId=candidate.getId();
+                }
+                check(staleId>0&&fixtureId>0&&staleId!=fixtureId,"Fixture bookmark IDs not distinct");
+                check(chat.getSharedPreferences("paired",Context.MODE_PRIVATE).edit().putLong("viewer_bookmark",staleId).commit(),
+                    "Could not seed obsolete saved bookmark preference");
                 SessionActivity s=openViewer(chat);
                 until(()->{acceptOwnedCertificate();return colorVisible(0xff0dcc4a);},"Remote fixture colour not displayed",90000);
                 check(certificateAccepted>=1,"First owned session did not prove explicit certificate acceptance");
+                check(chat.getSharedPreferences("paired",Context.MODE_PRIVATE).getLong("viewer_bookmark",-1)==fixtureId,
+                    "Obsolete bookmark ID reused instead of selected paired endpoint");
+                result.putString("viewer_bookmark","Obsolete cached bookmark skipped; paired endpoint displayed");
                 until(()->keyboardHidden(s),"Keyboard must be hidden initially",10000);
                 tapViewCenter(s);
                 until(()->colorVisible(0xffd2119a),"Remote fixture did not receive actual pointer click",15000);
@@ -586,6 +607,16 @@ public final class MobileAcceptance extends Instrumentation {
                 AtomicReference<Boolean> ended=new AtomicReference<>(false);
                 runOnMainSync(()->ended.set(again.isFinishing()||again.isDestroyed()));
                 check(ended.get(),"Revoked viewer Activity still active");
+                // A saved bookmark and old Windows login must not reopen a
+                // viewer after the authenticated Cobble pairing is revoked.
+                ActivityMonitor deniedReopen=addMonitor(SessionActivity.class.getName(),null,false);
+                try{
+                    button(viewerChat,"Desktop view");
+                    until(()->contains(viewerChat,"Desktop session not authorised or unavailable"),"Revoked saved viewer did not report denial",20000);
+                    check(waitForMonitorWithTimeout(deniedReopen,1500)==null,"Revoked saved viewer reopened");
+                    check(chatHasFocus(viewerChat),"Chat lost focus after denied viewer reopen");
+                }finally{removeMonitor(deniedReopen);}
+                result.putString("viewer_reopen","Saved viewer cannot reopen after actual host revocation");
                 result.putString("viewer_lease","Active owned viewer closed after actual host pairing revocation");
                 result.putString("viewer","Owned xrdp/TLS fixture displayed; actual pointer, keys, keyboard toggle and reconnect passed; no Windows or UAC claim");
             }
