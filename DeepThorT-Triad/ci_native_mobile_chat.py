@@ -16,9 +16,12 @@ class InstalledMobile(unittest.TestCase):
         import desktop_app
         from deepthort_local.memory_observer import MemoryObserver
         from tkinter import messagebox,simpledialog
+        from deepthort_local import mobile_controller
         from deepthort_local.mobile_controller import mobile_folder
+        from functools import partial
         with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
             root=Path(folder)
+            stack.enter_context(patch.object(mobile_controller,'protect',partial(mobile_controller.protect,diagnostic=True)))
             stack.enter_context(patch.dict(os.environ,{'LOCALAPPDATA':str(root/'profile'),'DEEPTHORT_UNCAPPED_TEST':'1'}))
             stack.enter_context(patch.object(desktop_app,'STATE',root/'state'))
             stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))

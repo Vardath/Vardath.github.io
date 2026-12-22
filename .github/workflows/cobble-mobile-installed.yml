@@ -25,6 +25,8 @@ jobs:
           architecture: x64
       - name: Verify bounded mobile runtime staging and original installer contracts
         run: python -m unittest tests.test_mobile_runtime_payload tests.test_desktop_runtime_payload tests.test_installer_project_ability -v
+      - name: Verify Windows private ACLs with synthetic fixtures before installer construction
+        run: python -m unittest tests.test_mobile_acl -v
       - name: Provision reviewed builder, runtime and exact mobile wheels
         run: |
           $ErrorActionPreference = 'Stop'

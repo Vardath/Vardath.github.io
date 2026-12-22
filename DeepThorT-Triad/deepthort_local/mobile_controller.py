@@ -8,42 +8,88 @@ def mobile_folder():
     if not root:raise ValueError('Local Windows application data directory unavailable')
     return Path(root)/'CobbleMobilePrivate'
 
-def protect(folder):
-    """Apply user-only inherited ACL in the app's own local profile directory."""
+def protect(folder, *, diagnostic=False):
+    """Apply and independently verify private DACLs without changing ownership or elevating."""
+    import base64
     folder=Path(folder)
     folder.mkdir(parents=True,exist_ok=True)
     if folder.is_symlink() or bool(getattr(folder.stat(),'st_file_attributes',0)&0x400):
         raise ValueError('Mobile private directory must not be a reparse point')
     if os.name!='nt':return
-    # Native Windows ACL APIs; no elevation, no shell expansion or arbitrary path.
-    # User and SYSTEM retain access. Existing known files must inherit this DACL.
+    # Keep existing owner/group, replace only DACL on this private directory and
+    # its known state files. Typed .NET enums avoid PowerShell overload ambiguity.
     script=r"""$ErrorActionPreference='Stop'
 $p=$env:COBBLE_MOBILE_PRIVATE_FOLDER
 $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User
 $system=[System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
-$acl=[System.Security.AccessControl.DirectorySecurity]::new()
-$acl.SetOwner($sid)
-$acl.SetAccessRuleProtection($true,$false)
-foreach($id in @($sid,$system)){
- $r=[System.Security.AccessControl.FileSystemAccessRule]::new($id,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
- $acl.AddAccessRule($r)
-}
-Set-Acl -LiteralPath $p -AclObject $acl
-foreach($file in @('host.pem','host-key.pem','mobile.sqlite3','mobile.sqlite3-journal','mobile.sqlite3-wal','mobile.sqlite3-shm','config.json','config.tmp')){
- $f=Join-Path $p $file
- if(Test-Path -LiteralPath $f -PathType Leaf){
-  if((Get-Item -LiteralPath $f).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected mobile state reparse point'}
-  $fa=[System.Security.AccessControl.FileSecurity]::new()
-  $fa.SetOwner($sid);$fa.SetAccessRuleProtection($true,$false)
-  foreach($id in @($sid,$system)){$fa.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($id,'FullControl','Allow'))}
-  Set-Acl -LiteralPath $f -AclObject $fa
+$admins=[System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$ids=@($sid)
+if($sid.Value -ne $system.Value){$ids+= $system}
+$allow=[System.Security.AccessControl.AccessControlType]::Allow
+$rights=[System.Security.AccessControl.FileSystemRights]::FullControl
+$none=[System.Security.AccessControl.PropagationFlags]::None
+$stage='initialization'
+function SetPrivateAcl([string]$target,[bool]$directory){
+ $script:stage='read current descriptor'
+ $item=Get-Item -LiteralPath $target -Force
+ if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($item.PSIsContainer -ne $directory)){throw 'Unexpected mobile state object'}
+ $acl=Get-Acl -LiteralPath $target
+ $owner=$acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+ if($owner -notin @($sid.Value,$system.Value,$admins.Value)){throw 'Unexpected owner of mobile state'}
+ $script:stage='replace access rules'
+ $acl.SetAccessRuleProtection($true,$false)
+ foreach($rule in @($acl.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier]))){
+  $acl.RemoveAccessRuleSpecific($rule)
  }
+ $inherit=[System.Security.AccessControl.InheritanceFlags]::None
+ if($directory){$inherit=[System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit}
+ foreach($id in $ids){
+  $rule=[System.Security.AccessControl.FileSystemAccessRule]::new($id,$rights,$inherit,$none,$allow)
+  $acl.AddAccessRule($rule)
+ }
+ $script:stage='write private DACL'
+ Set-Acl -LiteralPath $target -AclObject $acl
+ $script:stage='verify private DACL'
+ $actual=Get-Acl -LiteralPath $target
+ if(!$actual.AreAccessRulesProtected -or $actual.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $owner){throw 'Unexpected ACL protection or owner'}
+ $rules=@($actual.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))
+ if($rules.Count -ne $ids.Count){throw 'Unexpected access rule count'}
+ foreach($id in $ids){
+  $matching=@($rules | Where-Object {
+   $_.IdentityReference.Value -eq $id.Value -and $_.AccessControlType -eq $allow -and
+   $_.FileSystemRights -eq $rights -and $_.InheritanceFlags -eq $inherit -and
+   $_.PropagationFlags -eq $none -and !$_.IsInherited
+  })
+  if($matching.Count -ne 1){throw 'Unexpected private access rule'}
+ }
+}
+try{
+ SetPrivateAcl $p $true
+ foreach($file in @('host.pem','host-key.pem','mobile.sqlite3','mobile.sqlite3-journal','mobile.sqlite3-wal','mobile.sqlite3-shm','config.json','config.tmp')){
+  $f=Join-Path $p $file
+  if(Test-Path -LiteralPath $f){SetPrivateAcl $f $false}
+ }
+}catch{
+ [Console]::Error.WriteLine($stage+': '+$_.Exception.Message)
+ exit 1
 }
 """
     env=dict(os.environ,COBBLE_MOBILE_PRIVATE_FOLDER=str(folder))
     executable=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
-    subprocess.run([str(executable),'-NoProfile','-NonInteractive','-Command',script],env=env,
-                   check=True,capture_output=True,timeout=30,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    # EncodedCommand prevents command-line quoting from reinterpreting the
+    # script; the only runtime data is its literal-path environment variable.
+    encoded=base64.b64encode(script.encode('utf-16le')).decode('ascii')
+    try:
+        subprocess.run([str(executable),'-NoProfile','-NonInteractive','-EncodedCommand',encoded],env=env,
+                       check=True,capture_output=True,timeout=30,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    except subprocess.CalledProcessError as exc:
+        message='Windows could not establish and verify private mobile state permissions.'
+        if diagnostic:
+            # Only the synthetic CI test opts in; do not dump the script or actual owner data.
+            message+=' Fixture ACL diagnostic: '+(exc.stderr or b'').decode('utf-8','replace')[-1200:]
+        raise RuntimeError(message) from None
+    except (OSError,subprocess.TimeoutExpired):
+        raise RuntimeError('Windows mobile state permission verification could not run.') from None
 
 class _StatusScope:
     """Read-only status path from the original desktop, without switching tabs."""
