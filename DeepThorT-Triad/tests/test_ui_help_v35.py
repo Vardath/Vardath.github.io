@@ -8,6 +8,19 @@ from deepthort_local.ui_help import TOOLTIPS, TABS, _tab_description
 from deepthort_local.computer_inventory import INSTALL_CATALOG, plan_tool_needs
 from deepthort_local.tool_sources import OFFICIAL_SOURCES, official_source
 
+class CoordinationPageTests(unittest.TestCase):
+    def test_help_and_display_preferences_match_current_pages(self):
+        from deepthort_local.interface_preferences import PAGES, SCHEMA, validated
+        self.assertEqual(set(TABS),set(PAGES))
+        self.assertIn('Team coordination',TABS)
+        self.assertNotIn('JANUS & Sentinel',TABS)
+        for page in ('JANUS & Sentinel','Team coordination'):
+            with self.subTest(page=page):
+                self.assertEqual(validated({'schema':SCHEMA,'page':page})['page'],
+                                 'Team coordination')
+        self.assertEqual(validated({'schema':SCHEMA,'page':'unknown'})['page'],'Chats')
+
+
 class OfficialSourceTests(unittest.TestCase):
     def test_all_installable_packages_have_reviewed_publisher_page(self):
         self.assertEqual(set(OFFICIAL_SOURCES), set(INSTALL_CATALOG))

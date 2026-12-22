@@ -3,7 +3,7 @@ from pathlib import Path
 from .diagnostic_evidence import read_snapshot,save_snapshot
 
 SCHEMA='deepthortriad-display-v1'
-PAGES=('Chats','Work queue','File review','Tasks','Processes','JANUS & Sentinel',
+PAGES=('Chats','Work queue','File review','Tasks','Processes','Team coordination',
        'Computer & Tools','Files & Images','Command Centre','Approvals & PC Activity',
        'Knowledge & Memory','Studio','Settings & Integrations')
 FILTERS={'job_filter':('All states','Active','Waiting / blocked','Completed / stopped'),
@@ -28,7 +28,9 @@ def validated(raw):
         for key in SPLIT_KEYS:
             value=ratios.get(key)
             if type(value) in (int,float) and .15<=value<=.85:out['split_ratios'][key]=float(value)
-    if raw.get('page') in PAGES:out['page']=raw['page']
+    page=raw.get('page')
+    if page=='JANUS & Sentinel':page='Team coordination'
+    if page in PAGES:out['page']=page
     for key in ('expanded_composer','follow_activity','inspector_visible'):
         if type(raw.get(key)) is bool:out[key]=raw[key]
     for key,values in FILTERS.items():

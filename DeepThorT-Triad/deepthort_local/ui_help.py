@@ -180,7 +180,6 @@ TABS = {
     'Tasks': 'Keep durable manual project tasks; do not confuse task checkmarks with test evidence.',
     'Processes': 'See actual events, output and process cancellation controls.',
     'Team coordination': 'Review direct Planner and Reviewer observations, recommendations and approved process states.',
-    'JANUS & Sentinel': 'Legacy label for direct team coordination.',
     'Computer & Tools': 'Inspect tools; configure standing routine installs/upgrades and Windows UAC handling; review unknown third-party software separately.',
     'Files & Images': 'Attach local documents/images and use optional offline vision and generation tools.',
 }

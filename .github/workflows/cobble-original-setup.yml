@@ -94,6 +94,9 @@ on:
       - 'DeepThorT-Triad/ci_native_webview_search.py'
       - 'DeepThorT-Triad/deepthort_local/owned_webview_search.py'
       - 'DeepThorT-Triad/tests/test_owned_webview_search.py'
+      - 'DeepThorT-Triad/deepthort_local/ui_help.py'
+      - 'DeepThorT-Triad/deepthort_local/interface_preferences.py'
+      - 'DeepThorT-Triad/tests/test_ui_help_v35.py'
       - 'DeepThorT-Triad/deepthort_local/role_observation.py'
       - 'DeepThorT-Triad/tests/test_direct_role_observation.py'
       - 'DeepThorT-Triad/tests/test_workflow_attention_v59.py'
@@ -185,7 +188,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native avatar gallery playback failed' }
           python -m unittest tests.test_gemma_inscription tests.test_symbol_reference tests.test_ocr_ability.OCRTests.test_language_selection_has_no_fallback_or_path_injection -v
           if ($LASTEXITCODE -ne 0) { throw 'Symbol reference or OCR language guards failed' }
-          python -m unittest tests.test_canon_ledger tests.test_canon_audit tests.test_reference_discovery tests.test_owned_webview_search tests.test_triad_resident -v
+          python -m unittest tests.test_canon_ledger tests.test_canon_audit tests.test_reference_discovery tests.test_owned_webview_search tests.test_triad_resident tests.test_ui_help_v35.CoordinationPageTests -v
           if ($LASTEXITCODE -ne 0) { throw 'Canon collaboration, reference discovery, or operation-test binding failed' }
           python -m unittest tests.test_conversation_workflow tests.test_project_queue tests.test_queue_auto_dispatch tests.test_interactive_chat tests.test_scheduled_tasks_ability tests.test_workflow_recovery_v61 tests.test_workflow_resume_v61 tests.test_long_project_progress_v49 tests.test_document_review_v61 -v
           if ($LASTEXITCODE -ne 0) { throw 'Original long-running project, conversation, queue or recovery contract failed' }
