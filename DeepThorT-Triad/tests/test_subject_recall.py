@@ -54,6 +54,81 @@ class SubjectRecallTests(unittest.TestCase):
         for prompt in ('Review the project source code','Build a cosmology tool','Review the subject of 8; then delete files','Review the subject of 8 and build a game'):
             self.assertIsNone(intent(prompt),prompt)
 
+
+    def test_bounded_cancel_poll_exact_boundary_and_sticky_stop(self):
+        from deepthort_local.subject_recall import review_cancellation
+        time=[0.0];state=[False];checks=[]
+        def check():checks.append(time[0]);return state[0]
+        poll,force=review_cancellation(check,clock=lambda:time[0])
+        self.assertFalse(poll())
+        for _ in range(2000):self.assertFalse(poll())
+        self.assertEqual(len(checks),1)
+        time[0]=0.05;state[0]=True
+        self.assertFalse(poll()) # scan poll is bounded, not permission to infer
+        self.assertTrue(force()) # exact check refuses the revoked boundary
+        state[0]=False;time[0]=1.0
+        self.assertTrue(poll());self.assertTrue(force());self.assertEqual(len(checks),2)
+
+    def test_boundary_stop_prevents_inference_and_promotion_even_with_scan_poll_false(self):
+        source=self.add(self.p1,'history','Cobalt priority note','saved response')
+        row=self.request('Review the subject of cobalt in this project only')
+        calls=[];boundary_checks=[]
+        def boundary():
+            boundary_checks.append(True)
+            return len(boundary_checks)>=2
+        with self.assertRaises(InterruptedError):
+            review(self.store.path,self.jobs,self.root,row,ask=lambda packet,n:calls.append(packet) or 'C'+str(source),
+                   cancelled=lambda:False,boundary_cancelled=boundary)
+        self.assertEqual(calls,[])
+        receipt=next((self.root/'subject-reviews').glob('subject-'+str(row['id'])+'-*.sqlite3'))
+        with closing(sqlite3.connect(receipt)) as db,db:
+            self.assertEqual(db.execute('SELECT count(*) FROM batches').fetchone()[0],0)
+            self.assertFalse(json.loads(db.execute("SELECT value FROM metadata WHERE key='coverage'").fetchone()[0])['complete_model_review'])
+
+
+    def test_shared_registry_visibility_cached_by_page_but_rechecked_at_model_boundary(self):
+        rows=[]
+        for n in range(20000):
+            prompt='Unrelated historical note'
+            if n==10:prompt='Cobalt primary record'
+            rows.append(('registered',self.p1,'chat',prompt,'responded','stored'))
+        rows.append(('unregistered',self.p1,'chat','Cobalt hidden record','responded','private'))
+        with closing(sqlite3.connect(self.store.path)) as db,db:
+            db.executemany('INSERT INTO conversation_requests(chat_id,project,mode,prompt,state,response) VALUES(?,?,?,?,?,?)',rows)
+        ident=self.store.submit('current',self.p1,'chat','Review the subject of cobalt',discussion=True)
+        row=dict(self.store.get(ident),mobile_discussion=True)
+        scope={'route':'shared_projects','project':self.p1,'thread':'current','projects':(self.p1,)}
+        visibility_calls=[];packets=[]
+        def visible(project,chat):
+            visibility_calls.append((project,chat))
+            return project==self.p1 and chat=='registered'
+        response=review(self.store.path,self.jobs,self.root,row,
+            ask=lambda packet,n:packets.append(packet) or 'Cobalt primary record.',
+            remote_scope=scope,source_visible=visible)
+        self.assertIn('Cobalt primary record',response)
+        self.assertNotIn('Cobalt hidden record',''.join(packets))
+        # Source scan and later-correction pass each validate at most one chat per page.
+        self.assertLess(len(visibility_calls),700)
+        self.assertTrue(packets)
+        # Removal just after the scan, or after inference begins, cannot
+        # authorize a reply or promotion using cached registry visibility.
+        for remove_after_inference in (False,True):
+            other=self.store.submit('current',self.p1,'chat','Review the subject of cobalt',discussion=True)
+            source=dict(self.store.get(other),mobile_discussion=True);allowed=[True];calls=[]
+            def verify(project,chat):
+                return allowed[0] and project==self.p1 and chat=='registered'
+            def progress(**facts):
+                if not remove_after_inference and facts.get('complete_scan'):allowed[0]=False
+            def ask(packet,n):
+                calls.append(packet);allowed[0]=False;return 'Cobalt primary record.'
+            with self.assertRaises(InterruptedError):
+                review(self.store.path,self.jobs,self.root,source,ask=ask,progress=progress,
+                       remote_scope=scope,source_visible=verify)
+            self.assertEqual(len(calls),1 if remove_after_inference else 0)
+            receipt=next((self.root/'subject-reviews').glob('subject-'+str(other)+'-*.sqlite3'))
+            with closing(sqlite3.connect(receipt)) as db,db:
+                self.assertEqual(db.execute('SELECT count(*) FROM batches').fetchone()[0],0)
+
     def test_dedicated_subject_turn_cannot_fall_into_normal_team_lane(self):
         from types import SimpleNamespace
         from deepthort_local.delegation import DelegationStore

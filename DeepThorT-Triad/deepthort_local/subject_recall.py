@@ -109,10 +109,14 @@ def _scan_conversations(path,db,request,scope,chat_scope,words,stats,cancelled,p
         with closing(open_read(path)) as source:
             rows=source.execute('SELECT '+columns+' FROM conversation_requests WHERE '+constraint+' ORDER BY id LIMIT ?', (cursor,before,*params,PAGE)).fetchall()
             if not rows:break
+            visibility={}
             for row in rows:
                 if cancelled():raise InterruptedError('Subject review cancelled')
                 ident=cursor=row['id']
-                if source_visible is not None and not source_visible(row['project'],row['chat_id']):continue
+                if source_visible is not None:
+                    key=(row['project'],row['chat_id'])
+                    if key not in visibility:visibility[key]=bool(source_visible(*key))
+                    if not visibility[key]:continue
                 stats['conversation_rows_scanned']+=1
                 if derived_review(row['prompt'],row['response']):continue
                 fields={'Stored user request (may contain assembled brief)':row['prompt'],'AI/recorded reply':row['response'] or ''}
@@ -128,7 +132,7 @@ def _scan_conversations(path,db,request,scope,chat_scope,words,stats,cancelled,p
                     _conversation_record(db,after,False)
         db.commit();progress(**stats)
 
-def _correction_context(path,db,before,stats,cancelled):
+def _correction_context(path,db,before,stats,cancelled,source_visible=None):
     """Retain later explicit correction leads in matched original conversations.
     They are candidates for the model, not assumed corrections to this subject.
     """
@@ -139,6 +143,8 @@ def _correction_context(path,db,before,stats,cancelled):
         cursor=group['first']
         while cursor<before:
             if cancelled():raise InterruptedError('Subject review cancelled')
+            if source_visible is not None and not source_visible(group['project'],group['chat']):
+                raise InterruptedError('Shared subject source no longer visible')
             with closing(open_read(path)) as source:
                 rows=source.execute('SELECT '+columns+' FROM conversation_requests WHERE project=? AND chat_id=? AND id>? AND id<? AND NOT subject_review_prompt(prompt) ORDER BY id LIMIT ?', (group['project'],group['chat'],cursor,before,PAGE)).fetchall()
             if not rows:break
@@ -298,10 +304,38 @@ def _suggested_search_terms(topic,response):
     return tuple(result)
 
 
-def review(conversation_path,jobs_path,state,request,*,ask,cancelled=lambda:False,progress=lambda **facts:None,promote_remote=None,remote_scope=None,source_visible=None):
+def review_cancellation(check, *, interval=0.10, clock=None):
+    """Bound expensive DB checks during scans; exact checks at trust boundaries.
+
+    A stop is sticky. The poll callback never delays a detected stop; the
+    exact callback must be used before/after local inference and archival.
+    """
+    if not 0<interval<=0.25:raise ValueError('Invalid subject cancellation interval')
+    if clock is None:
+        from time import monotonic as clock
+    last=float('-inf');stopped=False
+    def force():
+        nonlocal last,stopped
+        if not stopped:
+            stopped=bool(check());last=clock()
+        return stopped
+    def poll():
+        return stopped or (force() if clock()-last>=interval else False)
+    return poll,force
+
+
+def review(conversation_path,jobs_path,state,request,*,ask,cancelled=lambda:False,progress=lambda **facts:None,boundary_cancelled=None,promote_remote=None,remote_scope=None,source_visible=None):
     """Search all retained records, write exact ledger, then use reception model only.
     ask(packet, index) is the already-admitted dedicated receptionist.
     """
+    if boundary_cancelled is not None:
+        if boundary_cancelled():raise InterruptedError('Subject review cancelled')
+        model_ask=ask
+        def ask(packet,index):
+            if boundary_cancelled():raise InterruptedError('Subject review cancelled')
+            result=model_ask(packet,index)
+            if boundary_cancelled():raise InterruptedError('Subject review cancelled')
+            return result
     query=intent(request['prompt'])
     if not query:raise ValueError('Not an explicit subject review')
     ident=int(request['id']);words=set(query['terms'])
@@ -336,6 +370,20 @@ def review(conversation_path,jobs_path,state,request,*,ask,cancelled=lambda:Fals
             CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);""")
         db.execute('INSERT INTO metadata VALUES(?,?)',('query',canonical(query)))
         db.execute('INSERT INTO metadata VALUES(?,?)',('binding',canonical({'request_id':ident,'project':request['project'],'chat_id':request['chat_id'],'scope':scope,'scope_chat':chat_scope,'remote':remote,'shared_projects':shared_projects})))
+        def validate_shared_sources():
+            if shared_projects is not None:
+                for project,chat in db.execute('SELECT DISTINCT project,chat FROM sources'):
+                    if project not in shared_projects or not source_visible(project,chat):
+                        raise InterruptedError('Shared subject source no longer visible')
+        if shared_projects is not None:
+            authorized_ask=ask
+            def ask(packet,index):
+                # Page-level registry caching never authorizes inference.
+                # Revalidate every retained source scope at the exact boundary.
+                validate_shared_sources()
+                result=authorized_ask(packet,index)
+                validate_shared_sources()
+                return result
         def scan(counts,report,matcher=None):
             if shared_projects is not None:
                 for selected in shared_projects:
@@ -344,7 +392,7 @@ def review(conversation_path,jobs_path,state,request,*,ask,cancelled=lambda:Fals
                 _scan_conversations(conversation_path,db,request,scope,chat_scope,words,counts,cancelled,report,matcher=matcher)
                 _scan_notes(jobs_path,db,scope,chat_scope,words,counts,cancelled,stamp,matcher=matcher)
                 _scan_permanent(jobs_path,db,scope,chat_scope,words,counts,cancelled,stamp,matcher=matcher)
-            _correction_context(conversation_path,db,ident,counts,cancelled)
+            _correction_context(conversation_path,db,ident,counts,cancelled,source_visible=source_visible if shared_projects is not None else None)
         scan(stats,progress)
         stats['complete_scan']=True
         stats['matched_sources']=db.execute('SELECT count(*) FROM sources WHERE matched=1').fetchone()[0]
@@ -433,8 +481,9 @@ def review(conversation_path,jobs_path,state,request,*,ask,cancelled=lambda:Fals
                     else:stats['synthesis_unavailable']=True
                 except InterruptedError:raise
                 except Exception:stats['synthesis_unavailable']=True
-        if cancelled():raise InterruptedError('Subject review cancelled')
+        if (boundary_cancelled or cancelled)():raise InterruptedError('Subject review cancelled')
         # Promotion is a distinct scoped commit only after successful review.
+        validate_shared_sources()
         try:
             from .permanent_memory import promote_subject_records
             if remote:
@@ -443,9 +492,11 @@ def review(conversation_path,jobs_path,state,request,*,ask,cancelled=lambda:Fals
                     stats['useful_memory_promoted']=0
                 else:stats['useful_memory_promoted']=promote_remote(db)
             else:stats['useful_memory_promoted']=promote_subject_records(
-                jobs_path,conversation_path,db,request,cancelled=cancelled)
+                jobs_path,conversation_path,db,request,cancelled=boundary_cancelled or cancelled)
         except (OSError,sqlite3.Error,ValueError,TypeError,KeyError):
             stats['useful_memory_promotion_deferred']=True
+        if boundary_cancelled is not None and boundary_cancelled():raise InterruptedError('Subject review cancelled')
+        validate_shared_sources()
         headline=(f"Subject review: {query['topic']}\nScope: {stats['scope']}. "
             f"Scanned {stats['conversation_rows_scanned']} retained primary conversation rows ({stats.get('derived_review_rows_excluded',0)} derived review summaries excluded), {stats['task_notes_scanned']} task notes "
             f"and {stats['permanent_rows_scanned']} permanent records; {stats['matched_sources']} lexical candidates and "

@@ -4547,8 +4547,8 @@ class DeepThorTDesktop(tk.Tk):
             try:
                 from deepthort_local.interactive_chat import advisory_packet, chat_history, verified_calculation
                 if subject_review:
-                    from deepthort_local.subject_recall import review
-                    def cancelled():
+                    from deepthort_local.subject_recall import review,review_cancellation
+                    def check_cancelled():
                         row=self.conversations.get(ident)
                         if self._quitting or not row or row['state']!='running':return True
                         if remote_subject:
@@ -4557,6 +4557,7 @@ class DeepThorTDesktop(tk.Tk):
                                 self._mobile_controller.bridge.subject_scope(row)
                             except (PermissionError,ValueError,OSError,__import__('sqlite3').Error):return True
                         return False
+                    cancelled,boundary_cancelled=review_cancellation(check_cancelled)
                     last_progress=[0.0]
                     def progress(**facts):
                         now=time.monotonic()
@@ -4564,13 +4565,13 @@ class DeepThorTDesktop(tk.Tk):
                             last_progress[0]=now
                             self.events.put(('interactive_subject_progress',ident,
                                 facts.get('conversation_rows_scanned',0),facts.get('batches_completed',0),bool(facts.get('complete_scan'))))
-                        record(STATE,'desktop','subject_recall_coverage',request_id=ident,**facts)
+                            record(STATE,'desktop','subject_recall_coverage',request_id=ident,**facts)
                     answer=review(self.conversations.path,job_db,STATE,request,
                         ask=lambda packet,number:self.planner_client.chat_as('receptionist',
                             f'subject-recall-{ident}-{number}',packet,max_tokens=256,library_request=request['prompt']),
-                        cancelled=cancelled,progress=progress,
+                        cancelled=cancelled,progress=progress,boundary_cancelled=boundary_cancelled,
                         promote_remote=(lambda ledger:self._mobile_controller.bridge.promote_subject(
-                            request,job_db,ledger,cancelled)) if remote_subject else None,
+                            request,job_db,ledger,boundary_cancelled)) if remote_subject else None,
                         remote_scope=remote_scope,
                         source_visible=self._mobile_controller.bridge.subject_source_visible if remote_subject else None)
                 elif attachment_advice:
