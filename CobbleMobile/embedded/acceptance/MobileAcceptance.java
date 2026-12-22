@@ -338,6 +338,84 @@ public final class MobileAcceptance extends Instrumentation {
         until(()->clickWindowText(label,prefix),"Missing actionable UI label "+label,20000);
         waitForIdleSync();
     }
+    /** UI-only owned bookmark setup. Never seed the real 3389 bookmark in Room. */
+    private boolean clickOwnedBookmarkAction(String label,String resourceSuffix){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(!ownsChatWindow(root))return false;
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        for(AccessibilityNodeInfo n:nodes){
+            if(n.getWindowId()!=root.getWindowId()||!n.isVisibleToUser()||!n.isEnabled()||n.isPassword())continue;
+            String text=n.getText()==null?"":n.getText().toString();
+            String desc=n.getContentDescription()==null?"":n.getContentDescription().toString();
+            String id=n.getViewIdResourceName();
+            if(resourceSuffix!=null&&(id==null||!id.endsWith(resourceSuffix)))continue;
+            if(label!=null&&!label.equals(text)&&!label.equals(desc))continue;
+            for(AccessibilityNodeInfo target=n;target!=null&&target.getWindowId()==root.getWindowId();target=target.getParent()){
+                if(target.isVisibleToUser()&&target.isEnabled()&&target.isClickable()){
+                    if(target.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+                    android.graphics.Rect bounds=new android.graphics.Rect();target.getBoundsInScreen(bounds);
+                    if(!bounds.isEmpty()){realTap(bounds,"owned bookmark control");return true;}
+                }
+            }
+        }
+        return false;
+    }
+    private void ownedBookmarkAction(String label,String suffix){
+        until(()->clickOwnedBookmarkAction(label,suffix),"Owned bookmark action unavailable: "+label,15000);
+        waitForIdleSync();
+    }
+    private boolean setOwnedBookmarkEdit(String value,boolean password){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(!ownsChatWindow(root))return false;
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        AccessibilityNodeInfo edit=null;
+        for(AccessibilityNodeInfo n:nodes){
+            if(n.getWindowId()!=root.getWindowId()||!n.isVisibleToUser()||!n.isEnabled()||
+                !n.isEditable()||n.isPassword()!=password)continue;
+            if(edit!=null)return false;
+            edit=n;
+        }
+        if(edit==null)return false;
+        Bundle set=new Bundle();
+        set.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+        return edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,set);
+    }
+    private void editOwnedBookmarkPreference(String field,String value,boolean password,String confirm){
+        ownedBookmarkAction(field,null);
+        until(()->setOwnedBookmarkEdit(value,password),"Owned bookmark editor refused field: "+field,15000);
+        ownedBookmarkAction(confirm,":id/button1");
+    }
+    private void setupOwnedBookmark(MainActivity chat,ManualBookmarkGateway gateway){
+        check(gateway.findAll().isEmpty(),"Expected no saved bookmarks in fresh owned fixture");
+        ActivityMonitor editorMonitor=addMonitor(com.freerdp.freerdpcore.presentation.BookmarkActivity.class.getName(),null,false);
+        try{
+            button(chat,"Desktop view");
+            ownedBookmarkAction("Connection settings",":id/button1");
+            Activity opened=waitForMonitorWithTimeout(editorMonitor,20000);
+            check(opened instanceof com.freerdp.freerdpcore.presentation.BookmarkActivity,"Ordinary bookmark editor did not open");
+        }finally{removeMonitor(editorMonitor);}
+        String ok=getTargetContext().getString(android.R.string.ok);
+        editOwnedBookmarkPreference(getTargetContext().getString(R.string.settings_label),"Owned RDP fixture",false,ok);
+        editOwnedBookmarkPreference(getTargetContext().getString(R.string.settings_hostname),"127.0.0.1",false,ok);
+        editOwnedBookmarkPreference(getTargetContext().getString(R.string.settings_port),"3389",false,ok);
+        ownedBookmarkAction(getTargetContext().getString(R.string.settings_credentials),null);
+        editOwnedBookmarkPreference(getTargetContext().getString(R.string.settings_username),"cobblefixture",false,ok);
+        editOwnedBookmarkPreference("Remember Windows password (optional)","TestOnly4739",true,"Remember on Save");
+        check(!getTargetContext().getSharedPreferences("TEMP",Context.MODE_PRIVATE).contains("bookmark.password"),
+            "Password unexpectedly persisted in editor preferences");
+        // Ordinary toolbar Save action; the Room database is only read below.
+        ownedBookmarkAction(null,":id/action_save");
+        until(()->chatHasFocus(chat),"Bookmark Save did not return to paired chat",20000);
+        List<BookmarkBase> saved=gateway.findAll();
+        check(saved.size()==1,"UI Save did not produce exactly one bookmark");
+        BookmarkBase fixture=saved.get(0);
+        check("Owned RDP fixture".equals(fixture.getLabel())&&"127.0.0.1".equals(fixture.getHostname())&&
+            fixture.getPort()==3389&&"cobblefixture".equals(fixture.getUsername())&&
+            "TestOnly4739".equals(fixture.getPassword()),"UI bookmark fields or explicit encrypted remember were not saved");
+        android.content.SharedPreferences temp=getTargetContext().getSharedPreferences("TEMP",Context.MODE_PRIVATE);
+        check(!temp.contains("bookmark.password")&&!temp.contains("bookmark.gateway_password"),
+            "Plaintext editor password keys survived Save");
+    }
     private boolean isDocumentPicker(AccessibilityNodeInfo root){
         if(root==null||root.getPackageName()==null)return false;
         String name=root.getPackageName().toString();
@@ -547,14 +625,8 @@ public final class MobileAcceptance extends Instrumentation {
             if("true".equals(args.getString("attachments"))){chat=attachmentProof(reopened);result.putString("attachments","Owned Android picker and share attached original bytes to existing desktop conversation");}
             final MainActivity viewerChat=chat;
             if("true".equals(args.getString("viewer"))){
-                // Fixture bookmark is seeded through upstream's own database API. UI bookmark editor remains a separate manual gate.
-                BookmarkBase fixture=new BookmarkBase();
-                fixture.setLabel("Owned RDP fixture");fixture.setHostname("127.0.0.1");fixture.setPort(3389);
-                fixture.setUsername("cobblefixture");fixture.setPassword("TestOnly4739");
-                fixture.getAdvancedSettings().setRedirectClipboard(false);
-                fixture.getAdvancedSettings().setRedirectSDCard(false);
                 ManualBookmarkGateway ownedBookmarks=new ManualBookmarkGateway(AppDatabase.getInstance(getTargetContext()).bookmarkDao());
-                ownedBookmarks.insert(fixture);
+                setupOwnedBookmark(chat,ownedBookmarks);
                 // Simulate an obsolete saved connection ID after changing the
                 // RDP port. The obsolete bookmark is loopback-only and no
                 // listener is provisioned on this port. Never accept its use.
@@ -575,6 +647,7 @@ public final class MobileAcceptance extends Instrumentation {
                 SessionActivity s=openViewer(chat);
                 until(()->{acceptOwnedCertificate();return colorVisible(0xff0dcc4a);},"Remote fixture colour not displayed",90000);
                 check(certificateAccepted>=1,"First owned session did not prove explicit certificate acceptance");
+                result.putString("viewer_setup","First-time ordinary bookmark editor saved owned endpoint and remembered password; verified certificate and actual desktop");
                 check(chat.getSharedPreferences("paired",Context.MODE_PRIVATE).getLong("viewer_bookmark",-1)==fixtureId,
                     "Obsolete bookmark ID reused instead of selected paired endpoint");
                 result.putString("viewer_bookmark","Obsolete cached bookmark skipped; paired endpoint displayed");
