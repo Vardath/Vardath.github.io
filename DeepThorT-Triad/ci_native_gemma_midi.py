@@ -284,13 +284,15 @@ def native_inscription_probe(record,proof,progress):
         json.dump(observed,output,indent=2)
     progress('native inscription observation passed')
 
-def native(record,proof,progress):
+def native(record,proof,progress,*,image_first=False):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT
     from deepthort_local.creative_profile import installed
     verify_root_cap(include_cpu=True)
     if not installed(ROOT):
         raise RuntimeError('The exact pinned native Gemma checkpoint was not provisioned')
+    if image_first:
+        native_inscription_probe(record,proof,progress)
     result=installed_composer_probe(progress)
     result.update(platform='win32',source_commit=record['source_commit'],
                   setup_sha256=record['setup_sha256'],desktop_cpu_policy_percent=DESKTOP_CPU_PERCENT,
@@ -298,7 +300,8 @@ def native(record,proof,progress):
     with proof.open('x',encoding='utf-8') as file:
         json.dump(result,file,indent=2)
     print(json.dumps(result),flush=True)
-    native_inscription_probe(record,proof,progress)
+    if not image_first:
+        native_inscription_probe(record,proof,progress)
 
 
 def main():
@@ -315,7 +318,7 @@ def main():
     if args.phase=='infer':
         progress('starting installed model and window checks')
         try:
-            return native(record,proof,progress)
+            return native(record,proof,progress,image_first=os.environ.get("COBBLE_CI_GEMMA_IMAGE_FIRST")=="1")
         except Exception as exc:
             progress('installed composer failed: '+type(exc).__name__)
             raise

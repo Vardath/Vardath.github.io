@@ -134,13 +134,23 @@ jobs:
             observed_text=$observed.observed_text; disposable_profile_cleaned=$true; external_accounts_used=$false
             embedded_webview2=$false; full_browser_feature_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-Edge-chat-proof.json')
-      - name: Verify installed Windows composer reaches capped Gemma and displays exact MIDI
+      - name: Verify installed Gemma image observation then exact MIDI
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
           $env:PYTHONIOENCODING = 'utf-8'
           $installed = $env:COBBLE_NATIVE_INSTALL
           $python = Join-Path $installed 'runtime\desktop-python\python.exe'
+          $pillow = @(Get-Content requirements-intelligence.txt | Where-Object { $_ -match '^pillow==11\.3\.0 --hash=sha256:' })
+          if ($pillow.Count -ne 1) { throw 'Expected original pinned Pillow dependency' }
+          $pillowLock = Join-Path $env:RUNNER_TEMP 'cobble-pillow-test.txt'
+          Set-Content -LiteralPath $pillowLock -Value $pillow[0] -Encoding ascii
+          $installedSite = Join-Path $installed 'runtime\desktop-python\Lib\site-packages'
+          python -m pip --isolated install --target $installedSite --only-binary=:all: --require-hashes --no-deps --index-url https://pypi.org/simple -r $pillowLock
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Pillow provisioning in installed runtime failed' }
+          & $python -I -c "from PIL import Image, ImageDraw; import PIL; assert PIL.__version__ == '11.3.0'; ImageDraw.Draw(Image.new('RGB',(4,4)))"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed Pillow image runtime failed preflight' }
+          $env:COBBLE_CI_GEMMA_IMAGE_FIRST = '1'
           $fixture = Join-Path $installed 'ci_native_gemma_midi.py'
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
           $build = Join-Path $out 'Build-receipt.json'
@@ -149,7 +159,7 @@ jobs:
           $composerExit = $LASTEXITCODE
           $progressFile = Join-Path $out 'Native-Gemma-progress.log'
           if (Test-Path -LiteralPath $progressFile) { Get-Content -LiteralPath $progressFile -Tail 25 }
-          if ($composerExit -ne 0) { throw "The installed composer did not prove MIDI delivery (exit $composerExit)" }
+          if ($composerExit -ne 0) { throw "The installed Gemma image or MIDI proof failed (exit $composerExit)" }
           $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
           $original = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
           if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
@@ -161,6 +171,15 @@ jobs:
               -not $observed.through_desktop_chat_verified -or $observed.secondary_live_role_verified -ne $false -or
               $observed.scope -ne 'installed-gemma-native-composer-midi' -or $observed.whole_release_verified -ne $false) {
             throw 'The native Gemma receipt does not match this exact installer and limited test scope'
+          }
+          $imageProof = Get-Content -LiteralPath (Join-Path $out 'Native-Gemma-inscription-proof.json') -Raw | ConvertFrom-Json
+          if ($imageProof.source_commit -ne $env:GITHUB_SHA -or $imageProof.setup_sha256 -ne $original.setup_sha256 -or
+              $imageProof.platform -ne 'win32' -or $imageProof.worker_pid -le 0 -or
+              $imageProof.model_revision -ne '81a7dc381261ebcea9aac4849aac35496475b389' -or
+              $imageProof.scope -ne 'installed-gemma-simple-image-sign-observation' -or
+              -not $imageProof.native_image_inference_verified -or -not $imageProof.synthetic_two_sign_fixture_verified -or
+              $imageProof.ancient_script_accuracy_verified -ne $false -or $imageProof.translation_verified -ne $false) {
+            throw 'The native image observation receipt does not match the installed fixture'
           }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -175,4 +194,5 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
             ${{ runner.temp }}/cobble-original-setup-files/Installed-boot-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-MIDI-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-Gemma-inscription-proof.json
           if-no-files-found: error

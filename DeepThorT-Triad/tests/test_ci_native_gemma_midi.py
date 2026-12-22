@@ -94,3 +94,22 @@ class NativeImageEvidenceTests(unittest.TestCase):
         self.assertIn('tensor ready',info['categories'])
         self.assertIn('allocation',info['categories'])
         self.assertNotIn('private path',json.dumps(info))
+
+
+class NativeGemmaProbeOrderTests(unittest.TestCase):
+    def test_focused_image_first_and_default_full_order_both_require_both(self):
+        from unittest.mock import patch
+        from ci_native_gemma_midi import native
+        for image_first,expected in ((False,['midi','image']),(True,['image','midi'])):
+            with TemporaryDirectory() as tmp, patch('deepthort_local.triad_job.verify_root_cap'), patch('deepthort_local.creative_profile.installed',return_value=True):
+                proof=Path(tmp)/'midi.json'
+                called=[]
+                def composer(progress):
+                    called.append('midi')
+                    return {}
+                def image(record,path,progress):
+                    called.append('image')
+                with patch('ci_native_gemma_midi.installed_composer_probe',side_effect=composer), patch('ci_native_gemma_midi.native_inscription_probe',side_effect=image):
+                    native({'source_commit':'a'*40,'setup_sha256':'b'*64},proof,lambda message:None,image_first=image_first)
+                self.assertEqual(called,expected)
+                self.assertTrue(proof.is_file())
