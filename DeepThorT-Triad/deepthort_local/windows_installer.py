@@ -140,7 +140,9 @@ def _compile(stage,cancelled,*,max_output=tool.MAX_OUTPUT):
     return raw
 
 
-def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime=None,webview_publish=None):
+def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime=None,webview_publish=None,mobile_wheels=None):
+    if mobile_wheels is not None and desktop_runtime is None:
+        raise ValueError('Mobile wheels require the verified fresh desktop runtime.')
     if webview_publish is not None and desktop_runtime is None:
         raise ValueError('A WebView payload requires the verified fresh desktop runtime.')
     root=exe.rebuild_project(live,state,project)
@@ -166,6 +168,9 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
             from .desktop_runtime_payload import stage_desktop_runtime
             runtime=stage/'verified-desktop-python'
             runtime_receipt=stage_desktop_runtime(desktop_runtime,runtime)
+            if mobile_wheels is not None:
+                from .mobile_runtime_payload import stage_mobile_wheels
+                runtime_receipt['mobile_wheels']=stage_mobile_wheels(mobile_wheels,runtime)
             extras={DESKTOP_RUNTIME_PREFIX+path.relative_to(runtime).as_posix():path
                     for path in runtime.rglob('*') if path.is_file()}
             if not extras or set(extras)&set(names):

@@ -111,6 +111,7 @@ def write_config(folder,data):
 
 def restore(app):
     """Restart access only after the owner previously explicitly enabled it."""
+    if getattr(app,'_mobile_controller',None) is not None:return
     try:
         folder=mobile_folder();path=folder/'config.json'
         if not path.is_file():return

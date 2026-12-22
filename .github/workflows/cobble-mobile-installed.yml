@@ -1,0 +1,69 @@
+name: Cobble mobile installed Windows entry point
+on:
+  push:
+    branches: [cobble-mobile-development]
+    paths:
+      - 'DeepThorT-Triad/**'
+      - '.github/workflows/cobble-mobile-installed.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installed-mobile:
+    if: github.ref == 'refs/heads/cobble-mobile-development'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify bounded mobile runtime staging and original installer contracts
+        run: python -m unittest tests.test_mobile_runtime_payload tests.test_desktop_runtime_payload tests.test_installer_project_ability -v
+      - name: Provision reviewed builder, runtime and exact mobile wheels
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
+          if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
+          $p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Inno setup provisioning failed' }
+          $runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'
+          $url = (python -c "from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)").Trim()
+          Invoke-WebRequest $url -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Unexpected desktop runtime digest' }
+          python -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed' }
+      - name: Construct exact source installer and install into empty folder
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong source revision' }
+          $out = Join-Path $env:RUNNER_TEMP 'mobile-exact-installer'
+          python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz') --mobile-wheels (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
+          if ($LASTEXITCODE -ne 0) { throw 'Mobile installer construction failed' }
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $receipt = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ($receipt.source_commit -ne $env:GITHUB_SHA -or $receipt.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -or $receipt.desktop_runtime.mobile_wheels.runtime_crypto_verified -ne $true) { throw 'Unexpected build receipt' }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble mobile ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Fresh installer exited $($install.ExitCode)" }
+          "COBBLE_MOBILE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Verify installed original Tk chat, signed reconnect and local revocation
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = $env:COBBLE_MOBILE_NATIVE_INSTALL
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -B -c "import cryptography,cffi,pycparser,tkinter; assert cryptography.__version__=='51.0.1'; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed crypto or Tk cannot launch' }
+          Push-Location $target
+          try {
+            & $python -E -B ci_native_mobile_chat.py
+            if ($LASTEXITCODE -ne 0) { throw 'Installed original mobile chat acceptance failed' }
+          } finally { Pop-Location }
+          Write-Host 'Installed Windows desktop chat UI, TLS transport, restart and local revocation passed. Model inference boundary simulated; no physical Android or remote desktop proof.'
