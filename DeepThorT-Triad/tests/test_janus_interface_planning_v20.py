@@ -11,8 +11,8 @@ from deepthort_local.agent_plan import (
     build_plan_prompt, build_revision_prompt, generate_model_plan,
     remaining_plan_gaps, PlanError,
 )
-from test_model_planning_v13 import REQUEST, VALID
-from test_model_planning_v13 import files, ScriptedLocalModel
+from tests.test_model_planning_v13 import REQUEST, VALID
+from tests.test_model_planning_v13 import files, ScriptedLocalModel
 
 
 class JanusInterfaceTests(unittest.TestCase):

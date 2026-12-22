@@ -3,7 +3,7 @@ import json
 import unittest
 from deepthort_local.janus_counsel import LocalCounsel
 from deepthort_local.workflow_attention import choose,finish,advice,run_once
-import test_memory_duty_v47 as previous
+from tests import test_memory_duty_v47 as previous
 
 def response(finding='Ownership can be lost during deserialization.'):
     return json.dumps({'kind':'advice','finding':finding,'guidance':'Check the actual saved owner field against the approved requirement.'})
@@ -147,7 +147,7 @@ class AttentionTests(unittest.TestCase):
         self.assertIsNone(choose(jobs.path,'sentinel'))
 
     def test_reviewed_decisions_survive_restart_and_invalidate_old_review(self):
-        from test_corrective_coordination_v50 import CorrectiveCoordinationTests
+        from tests.test_corrective_coordination_v50 import CorrectiveCoordinationTests
         from deepthort_local.workflow_attention import evidence
         from deepthort_local.corrective_coordination import approved,requeue,consume
         from deepthort_local.job_queue import JobStore
@@ -194,7 +194,7 @@ class AttentionTests(unittest.TestCase):
 
     def test_corrective_outcome_uses_stable_test_of_exact_saved_bytes(self):
         import sys
-        from test_corrective_coordination_v50 import CorrectiveCoordinationTests
+        from tests.test_corrective_coordination_v50 import CorrectiveCoordinationTests
         from deepthort_local.corrective_coordination import approved,requeue,consume
         from deepthort_local.project_assignment_probe import fixture_receipt
         from deepthort_local.project_authority import record_file
@@ -249,7 +249,7 @@ class AttentionTests(unittest.TestCase):
         self.assertIsNone(finish(f.jobs.path,'sentinel',packet,response()))
 
     def test_admitted_worker_choice_is_durable_and_scope_bound(self):
-        from test_corrective_coordination_v50 import CorrectiveCoordinationTests
+        from tests.test_corrective_coordination_v50 import CorrectiveCoordinationTests
         from deepthort_local.workflow_attention import evidence
         from deepthort_local.job_queue import JobStore
         from deepthort_local.project_assignments import ProjectAssignments

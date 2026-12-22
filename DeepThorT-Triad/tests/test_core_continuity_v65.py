@@ -3,7 +3,7 @@ import json
 import unittest
 from deepthort_local.core_deliberation import ORDER,step,choose,snapshot,select_lane
 from deepthort_local.workflow_attention import advice
-import test_workflow_attention_v59 as prior
+from tests import test_workflow_attention_v59 as prior
 
 class Counsel:
     def __init__(self):self.calls=[]
