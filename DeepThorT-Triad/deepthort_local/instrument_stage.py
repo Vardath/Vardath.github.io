@@ -48,6 +48,8 @@ def context(raw):
     return spec
 
 def paths(root,spec,exclude):
+    # Canonical selected project root, retaining every descendant source guard.
+    root=Path(root).resolve(strict=True)
     checked(spec)
     source=guard.path_for(root,spec['synthesis'],exclude,{'.json'},exists=True)
     raw=guard.read_bound(source,32768)

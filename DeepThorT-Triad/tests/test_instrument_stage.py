@@ -45,6 +45,8 @@ class StageTests(unittest.TestCase):
             root=Path(folder);(root/'music.json').write_text(json.dumps(cfg));(root/'score.mid').write_bytes(score_bytes())
             result=prepare_typed(client,'stage',resolve(request),request,root,paths=['music.json','score.mid'])
             self.assertEqual(result['spec'],dict(d,synthesis_sha256=hashlib.sha256((root/'music.json').read_bytes()).hexdigest()))
+            (root/'child').mkdir()
+            self.assertEqual(stage.paths(root/'child'/'..',result['spec'],[]),stage.paths(root.resolve(),result['spec'],[]))
             (root/'music.json').write_text(json.dumps(cfg)+' ')
             with self.assertRaisesRegex(ValueError,'changed after design'):
                 stage.paths(root,result['spec'],[])
