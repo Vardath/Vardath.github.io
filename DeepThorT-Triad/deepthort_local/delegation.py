@@ -134,19 +134,20 @@ class DelegationStore:
             for row in rows:
                 if not eligible(row):return dict(row)
             return None
-    def next_interactive(self,project,chat_id,*,priority,dedicated=False):
+    def next_interactive(self,project,chat_id,*,priority,dedicated=False,mobile_only=False):
         """Find a read-only foreground turn without consuming queued work."""
         from .interactive_chat import ordinary_advice,team_handoff
         if dedicated and callable(getattr(priority,'is_removed',None)) and priority.is_removed(project):
             return None
         with self.db() as db:
+            mobile_filter=(" AND EXISTS(SELECT 1 FROM mobile_request_receipts m WHERE m.request_id=c.id)" if mobile_only else "")
             rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
                 WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
                 WHERE c.state='pending' AND c.mode='chat' AND c.project=? AND c.chat_id=?
                 AND length(c.prompt)<=3200 AND c.attachments='[]'
                 AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER)
                 AND NOT EXISTS(SELECT 1 FROM semantic_owner_requests owner WHERE owner.request_id=c.id)
-                ORDER BY c.id""",(project,chat_id))
+                """+mobile_filter+" ORDER BY c.id",(project,chat_id))
             for row in rows:
                 row=dict(row)
                 if not dedicated and not priority.allowed(row):return None

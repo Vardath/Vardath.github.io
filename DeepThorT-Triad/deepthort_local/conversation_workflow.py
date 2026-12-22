@@ -614,6 +614,17 @@ class ConversationStore:
                               ORDER BY id DESC LIMIT ?) ORDER BY id''',(chat_id,limit)).fetchall()
             return [dict(r) for r in rows]
 
+    def mobile_history(self, chat_id, project, *, before_id=None, limit=30):
+        """Exact authorised shared scope; newest complete exchanges, older pages by id."""
+        with self._db() as db:
+            args=[project,chat_id]
+            condition='project=? AND chat_id=?'
+            if before_id is not None:
+                condition+=' AND id<?';args.append(int(before_id))
+            args.append(max(1,min(31,int(limit))))
+            rows=db.execute('SELECT id,prompt,state,response,detail,mode FROM conversation_requests WHERE '+condition+
+                            ' ORDER BY id DESC LIMIT ?',args).fetchall()
+        return [dict(row) for row in reversed(rows)]
     def discussion_chat(self, request_id):
         with self._db() as db:
             return db.execute('SELECT 1 FROM discussion_chat_requests WHERE request_id=?',(request_id,)).fetchone() is not None
@@ -627,14 +638,17 @@ class ConversationStore:
         return row[0] if row else ''
 
 
-    def recent_chat_exchange(self, chat_id, project):
-        """Read the immediately preceding same-project chat turn without queuing work."""
+    def recent_chat_exchange(self, chat_id, project, *, before_id=None):
+        """Read immediately preceding same-project turn, optionally before an already inserted request."""
         with self._db() as db:
+            where="project=? AND chat_id=? AND mode='chat'"
+            args=[project,chat_id]
+            if before_id is not None:
+                where+=' AND id<?';args.append(int(before_id))
             row=db.execute("""SELECT substr(prompt,1,640) AS prompt,state,
                               substr(response,1,160) AS response
-                              FROM conversation_requests
-                              WHERE project=? AND chat_id=? AND mode='chat'
-                              ORDER BY id DESC LIMIT 1""",(project,chat_id)).fetchone()
+                              FROM conversation_requests WHERE """+where+
+                           " ORDER BY id DESC LIMIT 1",args).fetchone()
         return dict(row) if row else None
 
     def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None, action_recovery=None,

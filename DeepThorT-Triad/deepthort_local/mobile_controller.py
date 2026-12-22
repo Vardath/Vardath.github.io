@@ -102,11 +102,18 @@ try{
     except (OSError,subprocess.TimeoutExpired):
         raise RuntimeError('Windows mobile state permission verification could not run.') from None
 
+class _StatusConversations:
+    def __init__(self,store,ident):self._store=store;self._ident=ident
+    def __getattr__(self,name):return getattr(self._store,name)
+    def recent_chat_exchange(self,chat,project):
+        return self._store.recent_chat_exchange(chat,project,before_id=self._ident)
+
 class _StatusScope:
     """Read-only status path from the original desktop, without switching tabs."""
     def __init__(self,app,project,chat,ident):
         self._app=app;self._scope=project;self.current_chat=chat;self.ident=ident
         self.project=None if project=='(general)' else Path(project)
+        self.conversations=_StatusConversations(app.conversations,ident)
     def __getattr__(self,name):return getattr(self._app,name)
     def _project_key(self):return self._scope
     def _direct_chat_notice(self,prompt,response):
@@ -125,16 +132,22 @@ class MobileController:
         if row and (row['project'],row['chat_id'])==(self.project,self.chat_id(device)):
             return {'state':row['state'],'response':row['response']}
         return None
-    def submit(self,device,key,prompt,kind):
+    def submit(self,device,key,prompt,kind,*,project=None,chat=None):
         # Called only from the original Tk scheduler, never HTTP worker threads.
         from .interactive_chat import command,discussion_only,team_handoff,ordinary_advice
         from .team_plan import is_team_request
         from .production_intent import is_complete_project_request
-        chat=self.app.chats.ensure_mobile(self.project,device)
-        if chat!=self.chat_id(device):raise ValueError('Mobile registry identity mismatch')
+        if project is None:
+            project=self.project
+            chat=self.app.chats.ensure_mobile(project,device)
+            if chat!=self.chat_id(device):raise ValueError('Mobile registry identity mismatch')
+        elif not self.app.chats.mobile_thread(project,chat):
+            raise ValueError('Unknown shared chat')
         kind_cmd,arg=command(prompt)
-        read_status=kind_cmd in ('status','greet')
+        read_status=kind_cmd in ('status','greet','status_followup')
         discussion=discussion_only(prompt)
+        if not discussion and '?' in prompt and len(prompt)<=160:
+            discussion=discussion_only(prompt,previous=self.app.conversations.recent_chat_prompt(chat,project))
         team=is_team_request(prompt) and not discussion
         explicit=kind=='work' or (not discussion and (team_handoff(prompt) or team))
         if not discussion and not ordinary_advice(prompt) and not read_status:
@@ -143,16 +156,25 @@ class MobileController:
             explicit=explicit or team_handoff('Receptionist, '+prompt) or is_complete_project_request(prompt)
         semantic=explicit and not team and not read_status
         advisory=not explicit or read_status
-        ident=self.app.conversations.submit(chat,self.project,'chat',prompt,
+        ident=self.app.conversations.submit(chat,project,'chat',prompt,
             semantic_owner=semantic,discussion=advisory,mobile_key=device+':'+key)
         if read_status and self.app.conversations.get(ident)['state']=='pending':
-            scoped=_StatusScope(self.app,self.project,chat,ident)
+            scoped=_StatusScope(self.app,project,chat,ident)
             # Call the exact original implementation, using a read-only scope proxy.
             type(self.app)._chat_work_control(scoped,prompt)
         return ident
     def tick(self):
         for device,key,_,_ in self.bridge.pending():
             self.bridge.claim(device,key,lambda prompt,kind:self.submit(device,key,prompt,kind))
+        for device,key in self.bridge.shared_pending():
+            result=self.bridge.claim_shared(device,key)
+            if type(result) is int:
+                row=self.app.conversations.get(result)
+                reload=getattr(self.app,'_reload_chat',None)
+                scope=getattr(self.app,'_project_key',None)
+                if row and callable(reload) and callable(scope) and (row['project'],row['chat_id'])==(scope(),getattr(self.app,'current_chat',None)):
+                    # Refresh transcript only, never change the desktop selection or composer.
+                    reload()
     def next_discussion(self,view):
         pending=[]
         for device in self.bridge.paired_devices():
@@ -160,6 +182,11 @@ class MobileController:
             if row and row.get('discussion_chat'):
                 row=dict(row,mobile_discussion=True)
                 pending.append(row)
+        for project in self.bridge.authorised_shared_scopes():
+            for chat in self.app.chats.mobile_threads(project):
+                if chat['closed']:continue
+                row=self.app.delegations.next_interactive(project,chat['id'],priority=view,dedicated=True,mobile_only=True)
+                if row and row.get('discussion_chat'):pending.append(dict(row,mobile_discussion=True))
         return min(pending,key=lambda row:row['id']) if pending else None
     def stop(self):self.bridge.stop()
 
@@ -204,6 +231,17 @@ def setup(app):
             controller.bridge.start();app._mobile_controller=controller
             write_config(folder,{'enabled':True,'address':address.strip(),'project':project})
         host=controller.bridge
-        code=host.new_code()
+        # Sharing existing desktop conversations requires explicit local consent;
+        # migrated devices remain legacy-only until locally paired with these grants.
+        selected=[]
+        if messagebox.askyesno('Share saved desktop chats?','Allow the paired phone to open and use all saved conversations in '+controller.project+'? This includes existing conversation history. Select no for a separate mobile-only chat.',parent=app):
+            selected.append(controller.project)
+            for project in app.chats.recent_projects(limit=10):
+                if project==controller.project:continue
+                if messagebox.askyesno('Add another project?','Also share saved desktop conversations in '+project+' with this phone?',parent=app):
+                    selected.append(project)
+            if '(general)' not in selected and messagebox.askyesno('Share General chats?','Also share saved General conversations with this phone?',parent=app):
+                selected.append('(general)')
+        code=host.new_code(selected)
         messagebox.showinfo('Pair Cobble Mobile App','Enter these values on your phone within five minutes:\n\nHTTPS: https://'+host.address+':'+str(host.port)+'\nSHA-256 fingerprint: '+host.pin+'\nOne-time code: '+code,parent=app)
     except Exception as exc:messagebox.showerror('Mobile chat unavailable',str(exc),parent=app)

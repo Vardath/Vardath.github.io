@@ -106,6 +106,45 @@ class InstalledMobile(unittest.TestCase):
             send('b'*32,prompt)
             app.update()
             self.assertEqual(len(app.conversations.thread(chat)),2)
+            # Both surfaces use the same original desktop conversation. The
+            # explicitly approved general project was selected in the local pairing dialog.
+            app._new_chat()
+            shared=app.current_chat
+            project=app._project_key();token=sha(project.encode('utf-8'))
+            self.assertIn(token,[p['id'] for p in post('/projects',{},device)['projects']])
+            self.assertIn(shared,[t['id'] for t in post('/threads',{'project':token},device)['threads']])
+            app.input.insert('1.0','Status')
+            app._send()
+            def shared_history():return post('/shared-history',{'project':token,'thread':shared},device)['exchanges']
+            self.assertEqual(shared_history()[-1]['prompt'],'Status')
+            self.assertTrue(shared_history()[-1]['response'].startswith('Receptionist: '))
+            app.input.insert('1.0','This is my unsent desktop draft')
+            def shared_send(key,prompt,kind='chat',thread=shared):
+                return post('/shared-submit',{'project':token,'thread':thread,'request_id':key,'prompt':prompt,'kind':kind},device)
+            shared_send('c'*32,'Status')
+            pump(lambda:len(shared_history())==2 and shared_history()[-1]['state']=='responded')
+            self.assertEqual(app.current_chat,shared)
+            self.assertEqual(app.input.get('1.0','end-1c'),'This is my unsent desktop draft')
+            self.assertEqual(app.conversations.thread(shared)[-1]['response'],shared_history()[-1]['response'])
+            shared_send('d'*32,'What if the silver forest was underwater?')
+            pump(lambda:len(shared_history())==3)
+            with patch.object(app.planner_client,'chat_as',return_value='An underwater forest could sing.') as model:
+                self.assertTrue(app._interactive_chat_tick(View({}, {},paused=True)))
+                pump(lambda:shared_history()[-1]['state']=='responded')
+                model.assert_called_once()
+                self.assertEqual(model.call_args.args[0],'receptionist')
+            self.assertEqual(shared_history()[-1]['response'],'Receptionist AI: An underwater forest could sing.')
+            self.assertEqual(app.input.get('1.0','end-1c'),'This is my unsent desktop draft')
+            shared_send('e'*32,'Phone created chat','create',thread='')
+            def created_receipt():return post('/shared-result',{'project':token,'request_id':'e'*32},device)
+            pump(lambda:created_receipt()['state']=='accepted')
+            created=created_receipt()['conversation']
+            self.assertIn((created,'Phone created chat'),app.chats.list(project))
+            shared_send('e'*32,'Phone created chat','create',thread='')
+            self.assertEqual(sum(t[0]==created for t in app.chats.list(project)),1)
+            self.assertEqual(app.current_chat,shared)
+            self.assertEqual(app.input.get('1.0','end-1c'),'This is my unsent desktop draft')
+            app.input.delete('1.0','end')
             pin=host.pin
             close()
             app=cls()
@@ -113,6 +152,8 @@ class InstalledMobile(unittest.TestCase):
             self.assertEqual(app._mobile_controller.bridge.pin,pin)
             self.assertEqual(messages()[-1]['content'],'Receptionist AI: '+answer)
             self.assertEqual(len(app.conversations.thread(chat)),2)
+            self.assertEqual(shared_history()[-1]['response'],'Receptionist AI: An underwater forest could sing.')
+            self.assertIn((created,'Phone created chat'),app.chats.list(project))
             # Local UI revocation is visible and persists over restart.
             with patch.object(messagebox,'askyesnocancel',return_value=False):
                 app.update();button(app).invoke()
@@ -128,4 +169,5 @@ class InstalledMobile(unittest.TestCase):
                 button(app).invoke()
                 error.assert_not_called()
             with self.assertRaises(urllib.error.HTTPError):messages()
+            with self.assertRaises(urllib.error.HTTPError):shared_history()
 if __name__=='__main__':unittest.main(verbosity=2)

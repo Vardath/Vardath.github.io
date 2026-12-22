@@ -48,20 +48,24 @@ class MobileBridge:
         self.cert,self.key,self.pin=certificate(self.folder,self.address)
         self.db=self.folder/'mobile.sqlite3';self.port=port
         self.lock=threading.RLock();self.chat_lock=threading.Lock()
-        self.code=None;self.code_until=0;self.server=None;self.thread=None
+        self.code=None;self.code_until=0;self.code_projects=();self.server=None;self.thread=None
         with closing(sqlite3.connect(self.db)) as db,db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, pub BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS nonces (device TEXT, nonce TEXT, expires INTEGER, PRIMARY KEY(device,nonce));
                 CREATE TABLE IF NOT EXISTS mobile_inbox (device TEXT, request_key TEXT, prompt TEXT, kind TEXT, original_id INTEGER, PRIMARY KEY(device,request_key));
+                CREATE TABLE IF NOT EXISTS shared_grants(device TEXT,project TEXT,PRIMARY KEY(device,project));
+                CREATE TABLE IF NOT EXISTS shared_requests(device TEXT,request_key TEXT,project TEXT,thread TEXT,prompt TEXT,kind TEXT,original_id INTEGER,result_chat TEXT,error TEXT,PRIMARY KEY(device,request_key));
             """)
-    def new_code(self):
+    def new_code(self,projects=()):
         with self.lock:
             self.code=secrets.token_urlsafe(32);self.code_until=time.monotonic()+300
+            self.code_projects=tuple(dict.fromkeys(projects))
             return self.code
     def revoke_all(self):
         with self.lock,closing(sqlite3.connect(self.db)) as db,db:
-            db.execute('DELETE FROM devices');db.execute('DELETE FROM nonces')
+            db.execute('DELETE FROM devices');db.execute('DELETE FROM nonces');db.execute('DELETE FROM shared_grants')
+            db.execute("DELETE FROM shared_requests WHERE original_id IS NULL AND result_chat IS NULL")
             db.execute('DELETE FROM mobile_inbox WHERE original_id IS NULL')
             self.code=None;self.code_until=0
     def pair(self,data):
@@ -78,7 +82,14 @@ class MobileBridge:
                 if db.execute('SELECT count(*) FROM devices').fetchone()[0]>=5 and not db.execute('SELECT 1 FROM devices WHERE id=?',(device,)).fetchone():
                     raise PermissionError('Device limit reached')
                 db.execute('INSERT OR IGNORE INTO devices VALUES(?,?)',(device,canonical))
-            self.code=None;self.code_until=0
+                # Re-pairing locally replaces (never silently expands) shared grants.
+                db.execute('DELETE FROM shared_grants WHERE device=?',(device,))
+                for project in self.code_projects:
+                    db.execute('INSERT OR IGNORE INTO shared_grants VALUES(?,?)',(device,project))
+                db.execute("""UPDATE shared_requests SET error='Project grant revoked'
+                    WHERE device=? AND original_id IS NULL AND result_chat IS NULL AND error IS NULL
+                    AND NOT EXISTS(SELECT 1 FROM shared_grants g WHERE g.device=shared_requests.device AND g.project=shared_requests.project)""",(device,))
+            self.code=None;self.code_until=0;self.code_projects=()
             return {'device':device}
     def authenticate(self,path,headers,raw):
         device=headers.get('X-Cobble-Device','');stamp=headers.get('X-Cobble-Time','');nonce=headers.get('X-Cobble-Nonce','')
@@ -120,6 +131,7 @@ class MobileBridge:
         prompt=data['prompt'].strip();key=data['request_id'];kind=data['kind']
         with self.lock,closing(sqlite3.connect(self.db)) as db,db:
             if not db.execute('SELECT 1 FROM devices WHERE id=?',(device,)).fetchone():raise PermissionError('Device revoked')
+            if db.execute('SELECT 1 FROM shared_requests WHERE device=? AND request_key=?',(device,key)).fetchone():raise ValueError('Request identity already used')
             old=db.execute('SELECT prompt,kind,original_id FROM mobile_inbox WHERE device=? AND request_key=?',(device,key)).fetchone()
             if old:
                 if old[:2]!=(prompt,kind):raise ValueError('Request identity reused with different content')
@@ -145,6 +157,115 @@ class MobileBridge:
     def paired_devices(self):
         with self.lock,closing(sqlite3.connect(self.db)) as db:
             return [r[0] for r in db.execute('SELECT id FROM devices')]
+    def _grant(self,db,device,token):
+        if not self.controller or not db.execute('SELECT 1 FROM devices WHERE id=?',(device,)).fetchone():
+            raise PermissionError('Device revoked')
+        if not isinstance(token,str) or not re.fullmatch(r'[0-9a-f]{64}',token):
+            raise PermissionError('Unknown project scope')
+        for project, in db.execute('SELECT project FROM shared_grants WHERE device=?',(device,)):
+            if sha(project.encode('utf-8'))==token:return project
+        raise PermissionError('Unknown project scope')
+
+    def shared_projects(self,device):
+        with self.lock,closing(sqlite3.connect(self.db)) as db:
+            if not db.execute('SELECT 1 FROM devices WHERE id=?',(device,)).fetchone():raise PermissionError('Device revoked')
+            if not self.controller:return {'projects':[]}
+            projects=[{'id':sha(p.encode('utf-8')),'title':('General' if p=='(general)' else Path(p).name or 'Project')}
+                      for p, in db.execute('SELECT project FROM shared_grants WHERE device=? ORDER BY project',(device,))]
+            return {'projects':projects}
+
+    def shared_threads(self,device,data):
+        if set(data)!={'project'}:raise ValueError('Invalid thread list request')
+        with self.lock,closing(sqlite3.connect(self.db)) as db:
+            project=self._grant(db,device,data['project'])
+            return {'threads':self.controller.app.chats.mobile_threads(project)}
+
+    def shared_history(self,device,data):
+        if set(data)-{'project','thread','before'} or not {'project','thread'}<=set(data):raise ValueError('Invalid history request')
+        before=data.get('before')
+        if before is not None and (type(before) is not int or not 1<=before<=2**63-1):raise ValueError('Invalid history cursor')
+        with self.lock,closing(sqlite3.connect(self.db)) as db:
+            project=self._grant(db,device,data['project']);thread=data['thread']
+            if not isinstance(thread,str) or not self.controller.app.chats.mobile_thread(project,thread):raise PermissionError('Unknown conversation')
+            rows=self.controller.app.conversations.mobile_history(thread,project,before_id=before,limit=31)
+            older=len(rows)>30;rows=rows[-30:]
+            def exchange(row):
+                item={'id':row['id'],'state':row['state'],'mode':row['mode']}
+                prompt=row['prompt'];reply=row['response'] or ''
+                # Keep valid complete exchanges within wire budget. Full source remains in original store.
+                return dict(item,prompt=prompt[:12000],response=reply[:12000],
+                            truncated=len(prompt)>12000 or len(reply)>12000)
+            out=[exchange(r) for r in rows]
+            while len(json.dumps({'exchanges':out},ensure_ascii=True,separators=(',',':')).encode('utf-8'))>220000 and len(out)>1:
+                older=True;out.pop(0)
+            # Worst case single Unicode exchange (12k non-BMP x 2) can exceed budget.
+            while out and len(json.dumps({'exchanges':out},ensure_ascii=True).encode('utf-8'))>220000:
+                item=out[0];item['prompt']=item['prompt'][:len(item['prompt'])//2];item['response']=item['response'][:len(item['response'])//2];item['truncated']=True
+            return {'exchanges':out,'before':out[0]['id'] if older and out else None}
+
+    def shared_submit(self,device,data):
+        if set(data)!={'project','thread','request_id','prompt','kind'}:raise ValueError('Invalid shared request')
+        token,thread,key,prompt,kind=(data[k] for k in ('project','thread','request_id','prompt','kind'))
+        if (not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{32}',key) or not isinstance(thread,str)
+            or not isinstance(prompt,str) or kind not in ('chat','work','create','reopen')):raise ValueError('Invalid shared request')
+        prompt=prompt.strip()
+        if kind=='create':
+            if thread or not 1<=len(prompt)<=70:raise ValueError('Invalid chat creation')
+        elif kind=='reopen':
+            if prompt or not thread:raise ValueError('Invalid chat reopening')
+        elif not 1<=len(prompt)<=3200:raise ValueError('Invalid shared prompt')
+        with self.lock,closing(sqlite3.connect(self.db)) as db,db:
+            project=self._grant(db,device,token)
+            if kind!='create':
+                row=self.controller.app.chats.mobile_thread(project,thread)
+                if not row:raise PermissionError('Unknown conversation')
+                if row['closed'] and kind!='reopen':raise ValueError('Reopen the conversation first')
+            # Globally unique request id for this device, immutable across legacy/shared routes.
+            if db.execute('SELECT 1 FROM mobile_inbox WHERE device=? AND request_key=?',(device,key)).fetchone():raise ValueError('Request identity already used')
+            old=db.execute('SELECT project,thread,prompt,kind FROM shared_requests WHERE device=? AND request_key=?',(device,key)).fetchone()
+            if old:
+                if old!=(project,thread,prompt,kind):raise ValueError('Request identity reused with different content or scope')
+                return {'request_id':key,'accepted':True}
+            count=db.execute('SELECT count(*) FROM shared_requests WHERE device=? AND original_id IS NULL AND result_chat IS NULL AND error IS NULL',(device,)).fetchone()[0]
+            if count>=32:raise BlockingIOError('Shared inbox full')
+            db.execute('INSERT INTO shared_requests(device,request_key,project,thread,prompt,kind) VALUES(?,?,?,?,?,?)',(device,key,project,thread,prompt,kind))
+            return {'request_id':key,'accepted':True}
+
+    def shared_result(self,device,data):
+        if set(data)!={'project','request_id'} or not isinstance(data.get('request_id'),str) or not re.fullmatch(r'[0-9a-f]{32}',data['request_id']):raise ValueError('Invalid shared receipt')
+        with self.lock,closing(sqlite3.connect(self.db)) as db:
+            project=self._grant(db,device,data['project'])
+            row=db.execute('SELECT original_id,result_chat,error FROM shared_requests WHERE device=? AND project=? AND request_key=?',(device,project,data['request_id'])).fetchone()
+            if not row:raise PermissionError('Unknown shared receipt')
+            return {'state':'failed' if row[2] else 'accepted' if row[0] or row[1] else 'pending','conversation':row[1],'error':row[2]}
+
+    def shared_pending(self):
+        with self.lock,closing(sqlite3.connect(self.db)) as db:
+            return db.execute('SELECT r.device,r.request_key FROM shared_requests r JOIN shared_grants g ON r.device=g.device AND r.project=g.project JOIN devices d ON d.id=r.device WHERE r.original_id IS NULL AND r.result_chat IS NULL AND r.error IS NULL ORDER BY r.rowid LIMIT 4').fetchall()
+
+    def claim_shared(self,device,key):
+        with self.lock,closing(sqlite3.connect(self.db)) as db,db:
+            row=db.execute('SELECT r.project,r.thread,r.prompt,r.kind FROM shared_requests r JOIN shared_grants g ON r.device=g.device AND r.project=g.project JOIN devices d ON d.id=r.device WHERE r.device=? AND r.request_key=? AND r.original_id IS NULL AND r.result_chat IS NULL AND r.error IS NULL',(device,key)).fetchone()
+            if not row:return
+            project,thread,prompt,kind=row
+            try:
+                if kind=='create':
+                    result=self.controller.app.chats.mobile_create_shared(project,device,key,prompt)
+                elif kind=='reopen':
+                    if not self.controller.app.chats.mobile_thread(project,thread):raise ValueError('Unknown conversation')
+                    self.controller.app.chats.reopen(thread,project);result=thread
+                else:
+                    allowed=self.controller.app.chats.mobile_thread(project,thread)
+                    if not allowed or allowed['closed']:raise ValueError('Conversation no longer open')
+                    result=self.controller.submit(device,key,prompt,kind,project=project,chat=thread)
+            except (ValueError,PermissionError):
+                db.execute("UPDATE shared_requests SET error='Conversation or scope no longer available' WHERE device=? AND request_key=?",(device,key));return
+            column='result_chat' if kind in ('create','reopen') else 'original_id'
+            db.execute('UPDATE shared_requests SET '+column+'=? WHERE device=? AND request_key=?',(result,device,key))
+            return result
+    def authorised_shared_scopes(self):
+        with self.lock,closing(sqlite3.connect(self.db)) as db:
+            return [row[0] for row in db.execute('SELECT DISTINCT g.project FROM shared_grants g JOIN devices d ON d.id=g.device')]
     def start(self):
         if self.server:raise RuntimeError('Already running')
         bridge=self
@@ -171,7 +292,7 @@ class MobileBridge:
                 self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
             def do_POST(self):
                 try:
-                    if self.path not in ('/pair','/chat','/history'):self.reply(404,{});return
+                    if self.path not in ('/pair','/chat','/history','/projects','/threads','/shared-history','/shared-submit','/shared-result'):self.reply(404,{});return
                     length=int(self.headers.get('Content-Length','-1'))
                     if length<0 or length>MAX_BODY:raise ValueError('Invalid length')
                     raw=self.rfile.read(length)
@@ -184,6 +305,13 @@ class MobileBridge:
                         if self.path=='/history':
                             if data:raise ValueError('History requires empty JSON')
                             result=bridge.history(device)
+                        elif self.path=='/projects':
+                            if data:raise ValueError('Project list requires empty JSON')
+                            result=bridge.shared_projects(device)
+                        elif self.path=='/threads':result=bridge.shared_threads(device,data)
+                        elif self.path=='/shared-history':result=bridge.shared_history(device,data)
+                        elif self.path=='/shared-submit':result=bridge.shared_submit(device,data)
+                        elif self.path=='/shared-result':result=bridge.shared_result(device,data)
                         else: result=bridge.chat(device,data)
                     self.reply(200,result)
                 except PermissionError:self.reply(403,{})

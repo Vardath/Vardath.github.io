@@ -58,6 +58,20 @@ final class SecureClient {
         };
         SSLContext context=SSLContext.getInstance("TLS");context.init(null,new TrustManager[]{trust},new SecureRandom());return context;
     }
+    JSONObject projects() throws Exception {return request("/projects",new JSONObject(),true);}
+    JSONObject threads(String project) throws Exception {return request("/threads",new JSONObject().put("project",project),true);}
+    JSONObject sharedHistory(String project,String thread,Long before) throws Exception {
+        JSONObject data=new JSONObject().put("project",project).put("thread",thread);
+        if(before!=null)data.put("before",before.longValue());
+        return request("/shared-history",data,true);
+    }
+    JSONObject sharedSubmit(String project,String thread,String prompt,String id,String kind) throws Exception {
+        return request("/shared-submit",new JSONObject().put("project",project).put("thread",thread)
+                .put("prompt",prompt).put("request_id",id).put("kind",kind),true);
+    }
+    JSONObject sharedResult(String project,String id) throws Exception {
+        return request("/shared-result",new JSONObject().put("project",project).put("request_id",id),true);
+    }
     private JSONObject request(String path,JSONObject data,boolean signed)throws Exception {
         byte[] body=data.toString().getBytes(StandardCharsets.UTF_8);
         HttpsURLConnection conn=(HttpsURLConnection)new URL(endpoint+path).openConnection();
