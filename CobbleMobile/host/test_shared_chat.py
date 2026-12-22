@@ -1,5 +1,7 @@
 """Original registry/store shared chat scope contracts; no personal project or native model."""
-import json,tempfile,unittest
+import json,sqlite3,tempfile,unittest
+from contextlib import closing
+from unittest.mock import patch
 from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -27,6 +29,25 @@ class SharedChat(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();root=Path(self.tmp.name)
         self.app=App(root);self.private=root/'private'
+        # Hold a strong reference to every mobile database connection. This
+        # catches any missing explicit close even on platforms where an open
+        # file can be unlinked and garbage collection would hide the defect.
+        self.mobile_connections=[]
+        connect=sqlite3.connect
+        mobile_db=(self.private/'mobile.sqlite3').resolve()
+        class TrackedConnection(sqlite3.Connection):
+            explicitly_closed=False
+            def close(self):
+                super().close()
+                self.explicitly_closed=True
+        def tracked_connect(database,*args,**kwargs):
+            if Path(database).resolve()!=mobile_db:return connect(database,*args,**kwargs)
+            if 'factory' in kwargs:raise AssertionError('Unexpected mobile database factory')
+            result=connect(database,*args,factory=TrackedConnection,**kwargs)
+            self.mobile_connections.append(result)
+            return result
+        sqlite_patch=patch.object(sqlite3,'connect',side_effect=tracked_connect)
+        sqlite_patch.start();self.addCleanup(sqlite_patch.stop)
         self.p1=str(root/'Authorised');self.p2=str(root/'Not authorised')
         self.chat=self.app.chats.create(self.p1,'Existing desktop chat')
         self.other=self.app.chats.create(self.p2,'Private project chat')
@@ -41,7 +62,17 @@ class SharedChat(unittest.TestCase):
         if not hasattr(self,'keys'):self.keys={}
         self.keys[device]=private
         return device
-    def tearDown(self):self.controller.stop();self.tmp.cleanup()
+    def tearDown(self):
+        self.controller.stop()
+        self.assertTrue(self.mobile_connections)
+        for index,connection in enumerate(self.mobile_connections):
+            with self.subTest(mobile_connection=index):
+                # The HTTPS handlers own their own connections. Observe the
+                # successful close on the creating thread instead of calling
+                # a SQLite method from the teardown thread (which raises the
+                # unrelated thread-affinity error even after closure).
+                self.assertTrue(connection.explicitly_closed,'SQLite handle was not explicitly closed')
+        self.tmp.cleanup()
     def send(self,key,prompt,kind='chat',thread=None,project=None):
         return self.host.shared_submit(self.device,{'project':project or self.token,'thread':self.chat if thread is None else thread,
              'prompt':prompt,'kind':kind,'request_id':key})
@@ -173,12 +204,11 @@ class SharedChat(unittest.TestCase):
         self.assertEqual(self.app.input,'unsent desktop draft')
 
     def test_queue_control_retry_does_not_reapply_after_desktop_override_and_revocation(self):
-        import sqlite3
         self.app.project_queue.sync([(self.p1,self.chat)])
         self.send('9'*32,'','hold');self.controller.tick()
         receipt=self.host.shared_result(self.device,{'project':self.token,'request_id':'9'*32})
         # Simulate crash after the original policy+receipt commit, before the transport link.
-        with sqlite3.connect(self.host.db) as db:
+        with closing(sqlite3.connect(self.host.db)) as db,db:
             db.execute("UPDATE shared_requests SET original_id=NULL,result_chat=NULL,result_detail=NULL WHERE device=? AND request_key=?",(self.device,'9'*32))
         self.app.project_queue.hold(self.p1,self.chat,held=False)
         self.controller.tick()

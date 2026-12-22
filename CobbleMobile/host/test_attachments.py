@@ -1,5 +1,6 @@
 """Paired file transfer into original Cobble chat; synthetic file bytes only."""
 import hashlib,json,sqlite3,struct,unittest
+from contextlib import closing
 from pathlib import Path
 from test_shared_chat import SharedChat
 from deepthort_local.mobile_controller import MobileController
@@ -46,7 +47,7 @@ class AttachmentTests(SharedChat):
         self.assertEqual(len(self.app.conversations.thread(self.chat)),1)
         with self.assertRaises(ValueError):self.attach(key,ids[:2])
         with self.assertRaises(PermissionError):self.attach('5'*32,ids)
-        with sqlite3.connect(self.host.db) as db:
+        with closing(sqlite3.connect(self.host.db)) as db,db:
             self.assertEqual(db.execute('SELECT count(*) FROM mobile_uploads WHERE body IS NOT NULL').fetchone()[0],0)
         self.host.revoke_all()
         with self.assertRaises(PermissionError):self.attach(key,ids)
@@ -105,7 +106,7 @@ class AttachmentTests(SharedChat):
         row=self.app.conversations.thread(self.chat)[0]
         paths=[Path(p) for p in json.loads(row['attachments'])]
         # Transport link is lost but the original durable receipt is retained.
-        with sqlite3.connect(self.host.db) as db:
+        with closing(sqlite3.connect(self.host.db)) as db,db:
             db.execute('UPDATE shared_requests SET original_id=NULL WHERE device=? AND request_key=?',(self.device,key))
         self.host.revoke_all()
         self.assertEqual([p.read_bytes() for p in paths],[b'owned bytes',b'other bytes'])
@@ -119,7 +120,7 @@ class AttachmentTests(SharedChat):
         # The original desktop independently and explicitly attached this exact
         # private path before a mobile submission failure. Never erase it.
         self.app.conversations.submit(self.chat,self.p1,'chat','Owner attached file',attachments=[str(path)])
-        with sqlite3.connect(self.host.db) as db:
+        with closing(sqlite3.connect(self.host.db)) as db,db:
             db.execute("UPDATE shared_requests SET error='fixture failure' WHERE device=? AND request_key=?",(self.device,key))
         self.host.cleanup_failed_uploads()
         self.assertEqual(path.read_bytes(),body)
@@ -138,7 +139,7 @@ class AttachmentTests(SharedChat):
         with self.assertRaises(ValueError):self.upload(i,'good.txt','text/plain',b'y')
         with self.assertRaises(PermissionError):self.attach('7'*32,[i],thread=self.other)
         self.host.revoke_all()
-        with sqlite3.connect(self.host.db) as db:
+        with closing(sqlite3.connect(self.host.db)) as db,db:
             self.assertEqual(db.execute('SELECT count(*) FROM mobile_uploads').fetchone()[0],0)
         with self.assertRaises(PermissionError):self.upload(i,'good.txt','text/plain',b'x')
 

@@ -2,13 +2,36 @@
 Only the resident model inference boundary is a fixture; do not certify native AI or Android hardware.
 """
 import json, os, ssl, sys, tempfile, time, secrets, sqlite3, unittest, urllib.request, urllib.error, struct, zlib, hashlib
-from contextlib import ExitStack
+from contextlib import ExitStack,closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from deepthort_local.mobile_transport import b64,sha
 from deepthort_local.project_queue import View
+
+def assert_owned_attachment_paths(test, private_root, device, originals):
+    # Windows tempfile/LOCALAPPDATA can preserve an 8.3 alias while
+    # validate_attachment() stores Path.resolve(strict=True). Compare real
+    # canonical paths, not lexical spellings, and require the EXACT device,
+    # upload ID and filename. No reparse point or hardlink is accepted.
+    private_root=Path(private_root)
+    root_info=private_root.lstat()
+    test.assertFalse(private_root.is_symlink() or bool(getattr(root_info,'st_file_attributes',0)&0x400),'Private attachment root is a reparse point')
+    root=private_root.resolve(strict=True)
+    for file_id,name,actual in originals:
+        expected=root/'attachments'/device/file_id/name
+        actual=Path(actual)
+        test.assertTrue(actual.is_absolute(),'Stored attachment is not absolute')
+        resolved=actual.resolve(strict=True)
+        test.assertTrue(resolved.is_relative_to(root),'Stored attachment escaped canonical private root')
+        test.assertEqual(resolved,expected,'Stored attachment differs from its exact paired device/upload slot')
+        test.assertEqual(actual,resolved,'Stored attachment must retain its canonical absolute path')
+        for part in (root,root/'attachments',root/'attachments'/device,expected.parent,expected):
+            info=part.lstat()
+            test.assertFalse(part.is_symlink() or bool(getattr(info,'st_file_attributes',0)&0x400),
+                             'Private attachment path contains a reparse point')
+        test.assertTrue(resolved.is_file() and resolved.stat().st_nlink==1,'Attachment is not a private regular file')
 
 class InstalledMobile(unittest.TestCase):
     def test_original_ui_pair_chat_resume_revoke(self):
@@ -245,7 +268,15 @@ class InstalledMobile(unittest.TestCase):
             original_paths=[Path(p) for p in json.loads(attachment_row['attachments'])]
             self.assertEqual([p.name for p in original_paths],['Image.png','Note.txt','Excerpt.pdf'])
             self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf])
-            self.assertTrue(all(p.is_relative_to(mobile_folder()) for p in original_paths))
+            source_slots=[(image_id,'Image.png',original_paths[0]),(text_id,'Note.txt',original_paths[1]),(pdf_id,'Excerpt.pdf',original_paths[2])]
+            assert_owned_attachment_paths(self,mobile_folder(),device,source_slots)
+            # Exact path guard must not accept even a different existing
+            # slot inside the private root, or an actual outside file.
+            with self.assertRaisesRegex(AssertionError,'exact paired'):
+                assert_owned_attachment_paths(self,mobile_folder(),device,[(image_id,'Image.png',original_paths[1])])
+            outside=root/'outside-mobile-fixture.txt';outside.write_bytes(b'Owned synthetic outside path')
+            with self.assertRaisesRegex(AssertionError,'escaped canonical'):
+                assert_owned_attachment_paths(self,mobile_folder(),device,[(image_id,'Image.png',outside)])
             self.assertEqual(attachment_history()[0]['attachments'],['Image.png','Note.txt','Excerpt.pdf'])
             # Real original extraction and dispatcher. Only the two inference
             # exits are substituted; the attachment paths, model packet, native
@@ -284,13 +315,15 @@ class InstalledMobile(unittest.TestCase):
             # Test the exact crash window after original commit and body
             # release but before transport-side durable linkage. Replaying
             # must validate original bytes and find the same original row.
-            with sqlite3.connect(host.db) as db:
+            with closing(sqlite3.connect(host.db)) as db,db:
                 db.execute('UPDATE shared_requests SET original_id=NULL WHERE device=? AND request_key=?',(device,attachment_key))
+            with self.assertRaisesRegex(sqlite3.ProgrammingError,'closed'):db.execute('SELECT 1')
             # Simulate lost transport linkage after the original hold transaction
             # committed, followed by an intentionally released hold. On restart
             # the same request must only recover its receipt, never reapply it.
-            with sqlite3.connect(host.db) as db:
+            with closing(sqlite3.connect(host.db)) as db,db:
                 db.execute('UPDATE shared_requests SET original_id=NULL,result_chat=NULL,result_detail=NULL WHERE device=? AND request_key=?',(device,'f'*32))
+            with self.assertRaisesRegex(sqlite3.ProgrammingError,'closed'):db.execute('SELECT 1')
             app.input.delete('1.0','end')
             pin=host.pin
             close()
