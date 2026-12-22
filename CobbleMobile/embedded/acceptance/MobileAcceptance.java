@@ -338,6 +338,41 @@ public final class MobileAcceptance extends Instrumentation {
         until(()->clickWindowText(label,prefix),"Missing actionable UI label "+label,20000);
         waitForIdleSync();
     }
+    private String ownedBookmarkDiagnostic(String label,String suffix){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(root==null)return "no active window";
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        int labelMatches=0,idMatches=0,both=0,visible=0,clickable=0;
+        boolean setup=false;
+        for(AccessibilityNodeInfo n:nodes){
+            if(n.isPassword()||n.getWindowId()!=root.getWindowId())continue;
+            String text=n.getText()==null?"":n.getText().toString().trim();
+            String desc=n.getContentDescription()==null?"":n.getContentDescription().toString().trim();
+            String id=n.getViewIdResourceName();
+            if("Set up Windows desktop once".equalsIgnoreCase(text))setup=true;
+            boolean matchesLabel=label==null||label.equalsIgnoreCase(text)||label.equalsIgnoreCase(desc);
+            boolean matchesId=suffix==null||(id!=null&&id.endsWith(suffix));
+            if(matchesLabel)labelMatches++;
+            if(matchesId)idMatches++;
+            if(matchesLabel&&matchesId){
+                both++;
+                if(n.isVisibleToUser()&&n.isEnabled())visible++;
+                if(n.isClickable())clickable++;
+            }
+        }
+        return "owned="+ownsChatWindow(root)+", setupTitle="+setup+
+            ", labelMatches="+labelMatches+", idMatches="+idMatches+", both="+both+
+            ", visibleEnabled="+visible+", clickable="+clickable;
+    }
+    private boolean ownedSetupTitle(){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(!ownsChatWindow(root))return false;
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        for(AccessibilityNodeInfo n:nodes)
+            if(n.getWindowId()==root.getWindowId()&&n.isVisibleToUser()&&!n.isPassword()&&n.getText()!=null&&
+                "Set up Windows desktop once".equalsIgnoreCase(n.getText().toString().trim()))return true;
+        return false;
+    }
     /** UI-only owned bookmark setup. Never seed the real 3389 bookmark in Room. */
     private boolean clickOwnedBookmarkAction(String label,String resourceSuffix){
         AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
@@ -349,7 +384,7 @@ public final class MobileAcceptance extends Instrumentation {
             String desc=n.getContentDescription()==null?"":n.getContentDescription().toString();
             String id=n.getViewIdResourceName();
             if(resourceSuffix!=null&&(id==null||!id.endsWith(resourceSuffix)))continue;
-            if(label!=null&&!label.equals(text)&&!label.equals(desc))continue;
+            if(label!=null&&!label.equalsIgnoreCase(text.trim())&&!label.equalsIgnoreCase(desc.trim()))continue;
             for(AccessibilityNodeInfo target=n;target!=null&&target.getWindowId()==root.getWindowId();target=target.getParent()){
                 if(target.isVisibleToUser()&&target.isEnabled()&&target.isClickable()){
                     if(target.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
@@ -361,7 +396,8 @@ public final class MobileAcceptance extends Instrumentation {
         return false;
     }
     private void ownedBookmarkAction(String label,String suffix){
-        until(()->clickOwnedBookmarkAction(label,suffix),"Owned bookmark action unavailable: "+label,15000);
+        try{until(()->clickOwnedBookmarkAction(label,suffix),"Owned bookmark action unavailable: "+label,15000);}
+        catch(AssertionError failed){throw new AssertionError(failed.getMessage()+"; "+ownedBookmarkDiagnostic(label,suffix));}
         waitForIdleSync();
     }
     private boolean setOwnedBookmarkEdit(String value,boolean password){
@@ -390,6 +426,25 @@ public final class MobileAcceptance extends Instrumentation {
         ActivityMonitor editorMonitor=addMonitor(com.freerdp.freerdpcore.presentation.BookmarkActivity.class.getName(),null,false);
         try{
             button(chat,"Desktop view");
+            // The saved attachment UI may just have completed its last async
+            // refresh. Retry at most once only on the actual front-desk
+            // not-ready message and only while chat still has focus.
+            boolean retried=false;
+            long deadline=SystemClock.elapsedRealtime()+15000;
+            while(!ownedSetupTitle()&&SystemClock.elapsedRealtime()<deadline){
+                if(!retried&&chatHasFocus(chat)&&contains(chat,"Connect to your paired PC first.")){
+                    retried=true;SystemClock.sleep(500);
+                    if(chatHasFocus(chat)&&!ownedSetupTitle())button(chat,"Desktop view");
+                }
+                SystemClock.sleep(150);
+            }
+            check(ownedSetupTitle(),"Owned setup dialog missing; "+ownedBookmarkDiagnostic("Connection settings",":id/button1")+
+                ", notReady="+contains(chat,"Connect to your paired PC first.")+
+                ", denied="+contains(chat,"Desktop session not authorised or unavailable")+
+                ", locked="+contains(chat,"Unlock a securely protected phone")+", chatFocus="+chatHasFocus(chat));
+            // Native AlertDialog themes may transform button labels to
+            // uppercase. Require the exact title, exact positive-button ID
+            // and case-insensitive exact label; never click a random dialog.
             ownedBookmarkAction("Connection settings",":id/button1");
             Activity opened=waitForMonitorWithTimeout(editorMonitor,20000);
             check(opened instanceof com.freerdp.freerdpcore.presentation.BookmarkActivity,"Ordinary bookmark editor did not open");
