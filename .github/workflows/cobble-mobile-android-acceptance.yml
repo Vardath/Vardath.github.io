@@ -27,7 +27,7 @@ jobs:
           python-version: '3.12'
       - name: Build exact embedded app and CI-only instrumentation
         env:
-          VIEWER: ${{ inputs.viewer || 'false' }}
+          VIEWER: ${{ github.event_name == 'push' && 'true' || inputs.viewer || 'false' }}
         run: |
           set -euo pipefail
           git clone --branch 3.35.0 --single-branch --depth 1 https://github.com/FreeRDP/FreeRDP.git "$RUNNER_TEMP/freerdp"
@@ -117,7 +117,7 @@ jobs:
           adb reverse tcp:8768 tcp:8768
           python -m pip install -r CobbleMobile/host/requirements.txt
       - name: Provision authenticated benign RDP fixture only on disposable runner
-        if: inputs.viewer
+        if: github.event_name == 'push' || inputs.viewer
         run: |
           set -euo pipefail
           bash CobbleMobile/embedded/acceptance/setup_rdp_fixture.sh
@@ -128,7 +128,7 @@ jobs:
           adb shell input keyevent 66
       - name: Execute actual owned emulator UI/keystore and optional RDP session
         env:
-          VIEWER: ${{ inputs.viewer || 'false' }}
+          VIEWER: ${{ github.event_name == 'push' && 'true' || inputs.viewer || 'false' }}
         run: |
           set -euo pipefail
           STUDIO="$RUNNER_TEMP/freerdp/client/Android/Studio"
@@ -170,6 +170,7 @@ jobs:
           grep -Fx 'INSTRUMENTATION_RESULT: chat=Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -Fx 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/mobile-instrumentation.txt"
           if [ "$VIEWER" = true ]; then
+            grep -Fx 'INSTRUMENTATION_RESULT: viewer=Owned xrdp/TLS fixture displayed; actual pointer, keys, keyboard toggle and reconnect passed; no Windows or UAC claim' "$RUNNER_TEMP/mobile-instrumentation.txt"
             for event in READY CLICK KEY_A ESC; do sudo grep -Fx "$event" /home/cobblefixture/cobble-rdp-events.txt; done
           fi
       - name: Stop owned emulator and fixture
