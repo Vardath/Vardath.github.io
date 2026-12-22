@@ -274,11 +274,42 @@ def native_inscription_probe(record,proof,progress):
             or not any(matching(row,square,'right') for row in rows)
             or result['observations_verified'] or result['translation_verified']):
         progress('native image fixture mismatch; '+json.dumps({'observations':len(rows),'left_triangle':any(matching(row,triangle,'left') for row in rows),'right_square':any(matching(row,square,'right') for row in rows)},sort_keys=True))
+        # This input consists solely of the fixed public synthetic marks.
+        # Log bounded proposals so a failed native result is diagnosable.
+        progress('synthetic sign proposals '+json.dumps(rows,ensure_ascii=True)[:800])
         raise RuntimeError('Native Gemma did not identify both visible signs in their respective image halves')
+    # Use the opposite order as an independent check that source pixels,
+    # rather than fixed label ordering, determine the proposed sign names.
+    swapped_stream=io.BytesIO()
+    with Image.new('RGB',(480,240),'white') as im:
+        draw=ImageDraw.Draw(im)
+        draw.rectangle((55,50,175,170),outline='black',width=12)
+        draw.polygon([(300,175),(360,35),(420,175)],outline='black',width=12)
+        im.save(swapped_stream,format='PNG')
+    progress('native reversed inscription observation starting')
+    swapped=observe(swapped_stream.getvalue(),'',notify=progress)
+    if (not swapped['native_inference_verified'] or swapped['worker_pid']<=0
+            or swapped['revision']!=REVISION or swapped['image_sha256']==result['image_sha256']
+            or not any(matching(row,square,'left') for row in swapped['observations'])
+            or not any(matching(row,triangle,'right') for row in swapped['observations'])
+            or swapped['observations_verified'] or swapped['translation_verified']):
+        progress('synthetic reversed sign proposals '+json.dumps(swapped['observations'],ensure_ascii=True)[:800])
+        raise RuntimeError('Native Gemma did not identify the reversed image signs')
+    blank_stream=io.BytesIO()
+    with Image.new('RGB',(480,240),'white') as im:im.save(blank_stream,format='PNG')
+    progress('native uniform blank observation starting')
+    blank=observe(blank_stream.getvalue(),'',notify=progress)
+    if (not blank['native_inference_verified'] or blank['worker_pid']<=0 or blank['revision']!=REVISION
+            or blank['image_sha256'] in (result['image_sha256'],swapped['image_sha256'])
+            or blank['observations'] or blank['observations_verified'] or blank['translation_verified']):
+        raise RuntimeError('Uniform synthetic image produced an unsupported glyph observation')
     observed={'scope':'installed-gemma-simple-image-sign-observation','platform':'win32',
               'source_commit':record['source_commit'],'setup_sha256':record['setup_sha256'],
               'image_sha256':result['image_sha256'],'model_revision':REVISION,'worker_pid':result['worker_pid'],
               'native_image_inference_verified':True,'synthetic_two_sign_fixture_verified':True,
+              'native_reversed_signs_verified':True,'uniform_blank_guard_verified':True,
+              'reversed_image_sha256':swapped['image_sha256'],'blank_image_sha256':blank['image_sha256'],
+              'reversed_worker_pid':swapped['worker_pid'],'blank_worker_pid':blank['worker_pid'],
               'ancient_script_accuracy_verified':False,'translation_verified':False}
     with proof.with_name('Native-Gemma-inscription-proof.json').open('x',encoding='utf-8') as output:
         json.dump(observed,output,indent=2)

@@ -74,6 +74,61 @@ class GemmaInscriptionTests(unittest.TestCase):
         for malformed in ('extra text\n'+answer,answer+'\nextra text',answer[:-3],answer.replace('235','1235'),answer.replace('"observations":','"observations":[],"observations":')):
             with self.assertRaises(ValueError):m.parse(malformed,[480,240])
 
+    def test_separated_signs_use_only_original_regions_and_remap_native_proposals(self):
+        stream=io.BytesIO()
+        with Image.new('RGB',(480,240),'white') as im:
+            draw=ImageDraw.Draw(im)
+            draw.polygon([(55,175),(115,35),(175,175)],outline='black',width=12)
+            draw.rectangle((300,50,420,170),outline='black',width=12)
+            im.save(stream,format='PNG')
+        raw=stream.getvalue();original,size,rgb=m.pixels(raw)
+        packet=m.make_packet(hashlib.sha256(raw).hexdigest(),original,size,hashlib.sha256(rgb).hexdigest(),'')
+        boxes=m.separated_regions(rgb,*size);self.assertEqual(len(boxes),2)
+        calls=[]
+        # No symbol labels from host geometry; return arbitrary fixture model labels.
+        def native(prompt,region,w,h):
+            self.assertEqual(prompt,m.REGION_PROMPT)
+            x,y,r,b=boxes[len(calls)]
+            self.assertEqual(region,b''.join(rgb[(j*size[0]+x)*3:(j*size[0]+r)*3] for j in range(y,b)))
+            self.assertEqual((w,h),(r-x,b-y))
+            calls.append(region)
+            return 'native label '+str(len(calls))
+        result=m.parse(m.regional_reply(native,packet,rgb),original)
+        self.assertEqual([v['candidates'] for v in result],[['native label 1'],['native label 2']])
+        self.assertLess(result[0]['box'][0]+result[0]['box'][2],240)
+        self.assertGreater(result[1]['box'][0],240)
+        self.assertEqual(len(calls),2)
+        self.assertEqual(m.pixels(raw)[2],rgb)
+        # If a crop model cannot identify anything the host doesn't invent a sign.
+        empty=m.regional_reply(lambda *_:'unknown',packet,rgb)
+        self.assertEqual([row['candidates'] for row in m.parse(empty,original)],[[],[]])
+        malformed=m.regional_reply(lambda *_:'{"malformed": true}',packet,rgb)
+        self.assertEqual([row['candidates'] for row in m.parse(malformed,original)],[[],[]])
+        self.assertEqual(m.regional_label('Square outline'),['Square outline'])
+        self.assertEqual(m.regional_label('geometric mark'),[])
+
+    def test_region_detection_rejects_dense_or_ambiguous_inputs_and_keeps_full_frame(self):
+        for colour in ('white','black','gray'):
+            with self.subTest(colour=colour), Image.new('RGB',(240,120),colour) as im:
+                raw=im.tobytes()
+                self.assertEqual(m.separated_regions(raw,240,120),[])
+                packet=m.make_packet('a'*64,[240,120],[240,120],hashlib.sha256(raw).hexdigest(),'')
+                calls=[]
+                def native(prompt,region,w,h):
+                    self.assertEqual((region,w,h),(raw,240,120));calls.append(prompt)
+                    return '{"observations":[]}'
+                self.assertEqual(m.regional_reply(native,packet,raw),'{"observations":[]}')
+                self.assertEqual(calls,[packet['prompt']])
+                hallucinated=m.regional_reply(lambda *_:'{"observations":[{"candidates":["triangle"],"rect":[0,0,1000,1000]}]}',packet,raw)
+                self.assertEqual(m.parse(hallucinated,[240,120]),[])
+        with Image.new('RGB',(120,240),'white') as im:
+            d=ImageDraw.Draw(im)
+            d.rectangle((20,20,80,65),outline='black',width=6)
+            d.ellipse((20,150,80,195),outline='black',width=6)
+            regions=m.separated_regions(im.tobytes(),120,240)
+            self.assertEqual(len(regions),2)
+            self.assertLess(regions[0][3],regions[1][1])
+
     def test_jpeg_orientation_and_downsampling_keep_original_coordinates(self):
         out=io.BytesIO()
         with Image.new('RGB',(1600,1200),'white') as im:

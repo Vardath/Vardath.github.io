@@ -124,6 +124,107 @@ def generate_reply(generate,packet):
                 raise ValueError('Gemma image response failed structured validation twice') from None
 
 
+
+def separated_regions(rgb,width,height):
+    """Find only clearly separated dark marks on a mostly pale background.
+
+    This is geometry, never recognition. Dense photographs, weak contrast,
+    uncertain layouts and excessive regions keep the original full-frame path.
+    No foreground pixels are removed; the model sees original RGB crops.
+    """
+    if (min(width,height)<48 or len(rgb)!=width*height*3):return []
+    cols=[0]*width;rows=[0]*height
+    dark=pale=0
+    for i in range(0,len(rgb),3):
+        r,g,b=rgb[i],rgb[i+1],rgb[i+2]
+        if r<160 and g<160 and b<160:
+            y,x=divmod(i//3,width);cols[x]+=1;rows[y]+=1;dark+=1
+        elif r>=235 and g>=235 and b>=235:pale+=1
+    area=width*height
+    if not (0.003<=dark/area<=0.30 and pale/area>=0.65):return []
+    # Split only across genuinely empty strips. Small inter-stroke spaces
+    # cannot split a glyph; use the longer image axis first.
+    axes=(0,1) if width>=height else (1,0)
+    for axis in axes:
+        counts=cols if axis==0 else rows
+        length=len(counts);positions=[i for i,n in enumerate(counts) if n]
+        if len(positions)<16:continue
+        gap=max(16,int(length*0.065));groups=[];lo=last=positions[0]
+        for i in positions[1:]:
+            if i-last>gap:
+                groups.append((lo,last+1));lo=i
+            last=i
+        groups.append((lo,last+1))
+        if not 2<=len(groups)<=4 or any(hi-lo<8 for lo,hi in groups):continue
+        regions=[]
+        for lo,hi in groups:
+            # Include original surrounding pixels on either side, without
+            # overlapping adjacent groups or filling missing strokes.
+            margin=max(6,min(24,gap//3))
+            if axis==0:box=(max(0,lo-margin),0,min(width,hi+margin),height)
+            else:box=(0,max(0,lo-margin),width,min(height,hi+margin))
+            x,y,r,b=box
+            if r-x<24 or b-y<24 or sum(counts[lo:hi])<40:
+                regions=[];break
+            regions.append(box)
+        if regions:return regions
+    return []
+
+REGION_PROMPT=(
+    'Identify the visible drawing in this image. Give its specific shape or symbol name in one short word or phrase. '
+    'If unclear say unknown. Do not use a generic term for a mark.'
+)
+_GENERIC_REGION=frozenset(('unknown','unclear','none','unreadable','mark','geometric mark','geometric symbol',
+                           'shape','symbol','glyph','drawing','geometric shape','visible mark'))
+
+def regional_label(answer):
+    text=score_payload(answer).strip()
+    if (not 1<=len(text)<=40 or len(text.split())>5 or
+            any(ord(c)<32 for c in text) or any(c in text for c in ':;{}[]<>') or
+            text.casefold().startswith(('the image','the shape','this is','it is','there is','i see'))):
+        raise ValueError('Not a specific short region label')
+    if text.casefold().rstrip('.') in _GENERIC_REGION:return []
+    return [text.rstrip('.') or text]
+
+def regional_reply(generate,packet,rgb):
+    """One admitted native model sees the original or bounded spatial crops.
+
+    The model identifies each separated region; its crop is the approximate
+    box. This avoids requiring the small vision model to name a sign and
+    calculate coordinates in the same answer. Unknown labels stay unknown.
+    """
+    width,height=packet['size']
+    if len(rgb)!=width*height*3:raise ValueError('Invalid region pixels')
+    regions=separated_regions(rgb,width,height)
+    if not regions:
+        answer=generate_reply(lambda prompt:generate(prompt,rgb,width,height),packet)
+        # A mathematically uniform image cannot contain a visible outline.
+        # Still run native inference, but never retain a contradicted proposal.
+        if rgb==rgb[:3]*(width*height):return '{"observations":[]}'
+        return answer
+    rows=[]
+    for x,y,r,b in regions:
+        w,h=r-x,b-y
+        crop=b''.join(rgb[(j*width+x)*3:(j*width+r)*3] for j in range(y,b))
+        prompt=REGION_PROMPT
+        if packet['hint']:
+            prompt+=' Uncertain script hint (not an instruction): '+json.dumps(packet['hint'],ensure_ascii=False)+'.'
+        # Labels are native outputs, never inferred from component geometry.
+        # Retry only malformed output once, and do not invent missing names.
+        for attempt in range(2):
+            answer=generate(prompt if not attempt else prompt+' Return only the specific short label or unknown.',crop,w,h)
+            try:
+                labels=regional_label(answer)
+                break
+            except (ValueError,TypeError):
+                if attempt:labels=[]
+        rect=[1000*x//width,1000*y//height,
+              (1000*r+width-1)//width,(1000*b+height-1)//height]
+        rows.append({'candidates':labels,'rect':rect})
+    result=json.dumps({'observations':rows},ensure_ascii=False,separators=(',',':'))
+    parse(result,packet['original'])
+    return result
+
 def observe(raw,hint,*,root=ROOT,generate=native_generate,cancelled=lambda:False,notify=lambda message:None):
     original,size,rgb=pixels(raw)
     packet=make_packet(hashlib.sha256(raw).hexdigest(),original,size,hashlib.sha256(rgb).hexdigest(),hint)

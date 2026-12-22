@@ -3,6 +3,9 @@ on:
   push:
     branches: [cobble-fresh-windows]
     paths:
+      - 'DeepThorT-Triad/deepthort_local/gemma_inscription.py'
+      - 'DeepThorT-Triad/creative_worker.py'
+      - 'DeepThorT-Triad/tests/test_gemma_inscription.py'
       - 'DeepThorT-Triad/ci_native_gemma_midi.py'
       - 'DeepThorT-Triad/ci_gemma_midi_evidence.py'
       - '.github/workflows/cobble-original-gemma.yml'
@@ -178,6 +181,11 @@ jobs:
               $imageProof.model_revision -ne '81a7dc381261ebcea9aac4849aac35496475b389' -or
               $imageProof.scope -ne 'installed-gemma-simple-image-sign-observation' -or
               -not $imageProof.native_image_inference_verified -or -not $imageProof.synthetic_two_sign_fixture_verified -or
+              -not $imageProof.native_reversed_signs_verified -or -not $imageProof.uniform_blank_guard_verified -or
+              $imageProof.reversed_worker_pid -le 0 -or $imageProof.blank_worker_pid -le 0 -or
+              $imageProof.reversed_image_sha256 -notmatch '^[0-9a-f]{64}$' -or $imageProof.blank_image_sha256 -notmatch '^[0-9a-f]{64}$' -or
+              $imageProof.reversed_image_sha256 -eq $imageProof.image_sha256 -or $imageProof.blank_image_sha256 -eq $imageProof.image_sha256 -or
+              $imageProof.blank_image_sha256 -eq $imageProof.reversed_image_sha256 -or
               $imageProof.ancient_script_accuracy_verified -ne $false -or $imageProof.translation_verified -ne $false) {
             throw 'The native image observation receipt does not match the installed fixture'
           }

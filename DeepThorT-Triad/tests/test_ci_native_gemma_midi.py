@@ -96,6 +96,41 @@ class NativeImageEvidenceTests(unittest.TestCase):
         self.assertNotIn('private path',json.dumps(info))
 
 
+    def test_image_gate_checks_reversed_model_labels_and_blank_before_proof(self):
+        import hashlib
+        from unittest.mock import patch
+        from ci_native_gemma_midi import native_inscription_probe
+        from deepthort_local.creative_profile import REVISION
+        for mode in ('ok','wrong_order','blank_hallucination'):
+            with self.subTest(mode=mode), TemporaryDirectory() as tmp:
+                root=Path(tmp);calls=[]
+                def observe(raw,hint,notify):
+                    calls.append(hashlib.sha256(raw).hexdigest())
+                    names=(['triangle','square'] if len(calls)==1 else
+                           ['square','triangle'] if len(calls)==2 else [])
+                    if len(calls)==2 and mode=='wrong_order':names.reverse()
+                    if len(calls)==3 and mode=='blank_hallucination':names=['triangle']
+                    return {'native_inference_verified':True,'worker_pid':123+len(calls),'revision':REVISION,
+                            'image_sha256':calls[-1],'observations_verified':False,'translation_verified':False,
+                            'observations':[{'candidates':[n],'box':[20+240*i,0,100,100]}
+                                            for i,n in enumerate(names)]}
+                proof=root/'Native-Gemma-inscription-proof.json'
+                with patch('deepthort_local.gemma_inscription.observe',side_effect=observe):
+                    if mode=='ok':
+                        native_inscription_probe({'source_commit':'a'*40,'setup_sha256':'b'*64},
+                                                  root/'main.json',lambda message:None)
+                        result=json.loads(proof.read_text())
+                        self.assertTrue(result['native_reversed_signs_verified'])
+                        self.assertTrue(result['uniform_blank_guard_verified'])
+                        self.assertEqual([result[k] for k in ('image_sha256','reversed_image_sha256','blank_image_sha256')],calls)
+                        self.assertEqual(len(set(calls)),3)
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            native_inscription_probe({'source_commit':'a'*40,'setup_sha256':'b'*64},
+                                                      root/'main.json',lambda message:None)
+                        self.assertFalse(proof.exists())
+
+
 class NativeGemmaProbeOrderTests(unittest.TestCase):
     def test_focused_image_first_and_default_full_order_both_require_both(self):
         from unittest.mock import patch

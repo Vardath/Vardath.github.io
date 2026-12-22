@@ -71,19 +71,18 @@ def main():
         if inscription:
             import openvino as ov
             import numpy as np
-            from deepthort_local.gemma_inscription import generate_reply
-            width,height=data['size']
-            image=ov.Tensor(np.frombuffer(raw,dtype=np.uint8).reshape(1,height,width,3).copy())
+            from deepthort_local.gemma_inscription import regional_reply
             print('Gemma image stage: tensor ready',flush=True)
-            def image_generate(text):
+            def image_generate(text,region,width,height):
+                tensor=ov.Tensor(np.frombuffer(region,dtype=np.uint8).reshape(1,height,width,3).copy())
                 print('Gemma image stage: inference starting',flush=True)
                 with measured(ROOT/'state','gemma','native_image',budget_tokens=512) as metrics:
-                    out=pipe.generate(text,images=[image],videos=[],generation_config=config)
+                    out=pipe.generate(text,images=[tensor],videos=[],generation_config=config)
                     metrics.update(runtime_counts(out))
                     answer=out.texts[0]
                 print('Gemma image stage: response returned',flush=True)
                 return answer
-            answer=generate_reply(image_generate,data)
+            answer=regional_reply(image_generate,data,raw)
             print('Gemma image stage: response validated',flush=True)
             put(folder/'native-result.json',{'pid':os.getpid(),'revision':REVISION,'answer':answer})
             print('Gemma: native inscription observation completed',flush=True)
