@@ -39,7 +39,13 @@ jobs:
           from pathlib import Path
           p=Path(sys.argv[1]);s=p.read_text()
           anchor='applicationId "org.vardath.cobblemobile"';assert s.count(anchor)==1
-          p.write_text(s.replace(anchor,anchor+'\n        testInstrumentationRunner "org.vardath.cobblemobile.MobileAcceptance"'))
+          s=s.replace(anchor,anchor+'\n        testInstrumentationRunner "org.vardath.cobblemobile.MobileAcceptance"')
+          dependency="    implementation project(':freeRDPCore')"
+          assert s.count(dependency)==1
+          # The instrumentation calls SessionActivity, which extends AppCompatActivity.
+          # Match the pinned upstream library's version on the test compile path.
+          s=s.replace(dependency,dependency+"\n    androidTestImplementation 'androidx.appcompat:appcompat:1.7.1'")
+          p.write_text(s)
           PY
           sudo apt-get update -q
           sudo apt-get install -y nasm
