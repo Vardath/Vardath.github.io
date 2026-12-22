@@ -25,7 +25,7 @@ sudo useradd -m -s /bin/bash cobblefixture
 # Synthetic disposable credential; no user or actual account.
 printf 'cobblefixture:TestOnly4739\n' | sudo chpasswd
 sudo install -m 0644 CobbleMobile/embedded/acceptance/rdp_scene.py /home/cobblefixture/rdp_scene.py
-printf '#!/bin/sh\nexec /usr/bin/python3 /home/cobblefixture/rdp_scene.py\n' | sudo tee /home/cobblefixture/.xsession >/dev/null
+printf '#!/bin/sh\nexec /usr/bin/python3 -u /home/cobblefixture/rdp_scene.py >> /home/cobblefixture/cobble-rdp-scene.log 2>&1\n' | sudo tee /home/cobblefixture/.xsession >/dev/null
 sudo chmod 700 /home/cobblefixture/.xsession
 sudo chown cobblefixture:cobblefixture /home/cobblefixture/.xsession /home/cobblefixture/rdp_scene.py
 sudo python3 - <<'PY'
@@ -34,6 +34,11 @@ p=Path('/etc/xrdp/xrdp.ini');s=p.read_text();a,b=s.split('[Logging]',1)
 import re
 a,n=re.subn(r'^port=.*$', 'port=tcp://127.0.0.1:3389',a,count=1,flags=re.M);assert n==1
 a,n=re.subn(r'^security_layer=.*$', 'security_layer=tls',a,count=1,flags=re.M);assert n==1
+# xrdp's normal autorun chooses Xorg only after valid username/password.
+a,n=re.subn(r'^[;#]?[ \t]*autorun=.*$', 'autorun=Xorg',a,flags=re.M)
+if n==0:a=a.replace('[Globals]','[Globals]\nautorun=Xorg',1)
+assert n<=1 and '[Xorg]' in b
+assert re.findall(r'^autorun=(.*)$',a,re.M)==['Xorg']
 assert re.findall(r'^port=(.*)$',a,re.M)==['tcp://127.0.0.1:3389']
 assert re.findall(r'^security_layer=(.*)$',a,re.M)==['tls']
 p.write_text(a+'[Logging]'+b)

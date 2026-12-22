@@ -182,12 +182,18 @@ def replace_span(path,start,end,replacement):
 replace(lib,'\t\tString hostname = bookmark.getHostname();','''\t\tString hostname = bookmark.getHostname();
         android.content.SharedPreferences paired=context.getSharedPreferences("paired",Context.MODE_PRIVATE);
         android.app.KeyguardManager keyguard=(android.app.KeyguardManager)context.getSystemService(Context.KEYGUARD_SERVICE);
-        if(keyguard==null||!keyguard.isDeviceSecure()||keyguard.isDeviceLocked())return false;
+        if(keyguard==null||!keyguard.isDeviceSecure()||keyguard.isDeviceLocked()){
+            android.util.Log.w("CobbleRdpPolicy","RDP rejected: protected phone is locked or not secured");return false;
+        }
         if(!com.freerdp.freerdpcore.security.CobbleRdpPolicy.allowsEndpoint(
-                paired.getString("endpoint",""),paired.getString("rdp",""),hostname,port))return false;
+                paired.getString("endpoint",""),paired.getString("rdp",""),hostname,port)){
+            android.util.Log.w("CobbleRdpPolicy","RDP rejected: paired endpoint mismatch");return false;
+        }
         if(bookmark.getEnableGatewaySettings()||advanced.getConsoleMode()||advanced.getVmConnectMode()
                 ||!advanced.getRemoteProgram().isEmpty()||!advanced.getAlternateShell().isEmpty()
-                ||!advanced.getWorkDir().isEmpty()||!advanced.getLoadBalanceInfo().isEmpty())return false;''')
+                ||!advanced.getWorkDir().isEmpty()||!advanced.getLoadBalanceInfo().isEmpty()){
+            android.util.Log.w("CobbleRdpPolicy","RDP rejected: unsupported gateway or shell override");return false;
+        }''')
 replace_span(lib,'\t\tfinal int level = advanced.getTlsSecLevel();','\t\targ = bookmark.getUsername();',
     '\t\t// Keep pinned FreeRDP TLS >=1.2 defaults; negotiate modern TLS normally.\n\t\targs.add("/tls:seclevel:2");\n\n')
 replace_span(lib,'\t\tif (advanced.getConsoleMode())','\t\targs.add("/network:auto");',
@@ -234,8 +240,24 @@ replace(jni,'''\tstatus =
             freerdp_settings_get_bool(settings, FreeRDP_AutoReconnectionEnabled) ||
             !freerdp_settings_get_bool(settings, '''+('FreeRDP_TlsSecurity' if fixture else 'FreeRDP_NlaSecurity')+''') ||
             freerdp_settings_get_bool(settings, '''+('FreeRDP_NlaSecurity' if fixture else 'FreeRDP_TlsSecurity')+'''))
+        {
+            WLog_WARN(TAG, "CobbleRdpPolicy rejected effective settings: rdp=%d legacy=%d ignoreCert=%d gateway=%d remoteApp=%d auth=%d tlsMin=0x%x tlsMax=0x%x autoReconnect=%d tls=%d nla=%d",
+                (int)freerdp_settings_get_bool(settings, FreeRDP_RdpSecurity),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_UseRdpSecurityLayer),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_IgnoreCertificate),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_GatewayEnabled),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_RemoteApplicationMode),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_Authentication),
+                (unsigned int)freerdp_settings_get_uint16(settings, FreeRDP_TLSMinVersion),
+                (unsigned int)freerdp_settings_get_uint16(settings, FreeRDP_TLSMaxVersion),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_AutoReconnectionEnabled),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_TlsSecurity),
+                (int)freerdp_settings_get_bool(settings, FreeRDP_NlaSecurity));
             status = 1;
-    }''')
+        }
+    }
+    else
+        WLog_WARN(TAG, "CobbleRdpPolicy native argument parser rejected settings (%d)", status);''')
 # Upstream encrypted bookmark storage is appropriate, but its editor writes
 # password into plaintext TEMP preferences. Keep optional password in the
 # editor ViewModel only and persist directly into SQLCipher on explicit Save.

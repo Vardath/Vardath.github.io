@@ -20,12 +20,16 @@ import com.freerdp.freerdpcore.services.ManualBookmarkGateway;
 /** CI-only instrumentation; never included in production APK. */
 public final class MobileAcceptance extends Instrumentation {
     private Bundle args;
+    private int certificateSeen=0,certificateAccepted=0;
+    private String lastScreen="no screenshot yet",lastWindow="no window yet";
+    private SessionActivity viewerActivity;
     private static final String PACKAGE="org.vardath.cobblemobile";
     @Override public void onCreate(Bundle arguments){super.onCreate(arguments);args=arguments;start();}
     private void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     private void until(BooleanSupplier test,String why,long timeout){
         long end=SystemClock.elapsedRealtime()+timeout;
         while(SystemClock.elapsedRealtime()<end){if(test.getAsBoolean())return;SystemClock.sleep(150);}
+        if(viewerActivity!=null)recordWindowState();
         throw new AssertionError(why);
     }
     private void main(Runnable action){runOnMainSync(action);waitForIdleSync();}
@@ -66,29 +70,85 @@ public final class MobileAcceptance extends Instrumentation {
         AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
         List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
         StringBuilder content=new StringBuilder();
-        for(AccessibilityNodeInfo n:nodes)if(n.getText()!=null)content.append(n.getText()).append(" ");
-        String actual=content.toString().toLowerCase(Locale.ROOT).replace(":","").replace(" ","");
-        String sha256=args.getString("rdp_sha256","").toLowerCase(Locale.ROOT).replace(":","");
-        String sha1=args.getString("rdp_sha1","").toLowerCase(Locale.ROOT).replace(":","");
-        if(!actual.contains("fingerprint")||(!actual.contains(sha256)&&!actual.contains(sha1)))return false;
-        check(sha256.length()==64&&sha1.length()==40,"Fixture certificate fingerprint missing");
+        for(AccessibilityNodeInfo n:nodes)if(n.getText()!=null&&!n.isPassword())content.append(n.getText()).append("\n");
+        String text=content.toString();
+        String expected=args.getString("rdp_sha256","").toLowerCase(Locale.ROOT).replace(":","");
+        check(expected.matches("[0-9a-f]{64}"),"Owned fixture SHA-256 fingerprint missing");
+        java.util.regex.Matcher fp=java.util.regex.Pattern.compile(
+            "(?i)fingerprint\\s*:\\s*((?:[0-9a-f]{2}[:\\s]*){31}[0-9a-f]{2})(?![0-9a-f])").matcher(text);
+        String actual=null;
+        if(fp.find())actual=fp.group(1).replaceAll("[:\\s]","").toLowerCase(Locale.ROOT);
+        else if(text.contains("-----BEGIN CERTIFICATE-----")){
+            // Some native callback versions present PEM, not a digest.
+            // Verify the actual parsed certificate against the same fixture pin.
+            java.util.regex.Matcher pem=java.util.regex.Pattern.compile(
+                "-----BEGIN CERTIFICATE-----\\s+[A-Za-z0-9+/=\\s]+?-----END CERTIFICATE-----").matcher(text);
+            if(pem.find())try{
+                java.security.cert.Certificate cert=java.security.cert.CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new java.io.ByteArrayInputStream(pem.group().getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+                byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(cert.getEncoded());
+                StringBuilder hex=new StringBuilder();for(byte b:hash)hex.append(String.format(Locale.ROOT,"%02x",b&255));
+                actual=hex.toString();
+            }catch(java.security.GeneralSecurityException invalid){throw new AssertionError("Invalid owned fixture certificate");}
+        }
+        if(actual==null)return false;
+        certificateSeen++;
+        check(text.contains("RDP-Server: 127.0.0.1:3389"),"Certificate dialog is not for the expected owned RDP listener");
+        check(expected.equals(actual),"Owned RDP certificate SHA-256 mismatch; not accepted");
         for(AccessibilityNodeInfo n:nodes){
-            if(n.getText()!=null&&n.getText().toString().equalsIgnoreCase("yes")){
-                return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            if(n.getText()!=null&&n.getText().toString().equalsIgnoreCase("yes")&&n.isClickable()){
+                boolean clicked=n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                if(clicked)certificateAccepted++;
+                return clicked;
             }
         }
         return false;
     }
+    private void recordWindowState(){
+        try{
+            AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+            boolean cert=false,credential=false,connecting=false,error=false;
+            for(AccessibilityNodeInfo n:nodes){
+                CharSequence text=n.isPassword()?null:n.getText();
+                if(text==null)continue;
+                String v=text.toString().toLowerCase(Locale.ROOT);
+                cert|=v.contains("fingerprint")||v.contains("certificate");
+                credential|=v.contains("credentials")||v.contains("username");
+                connecting|=v.contains("connecting");
+                error|=v.contains("failed")||v.contains("error")||v.contains("unable");
+            }
+            final AtomicReference<String> viewState=new AtomicReference<>("no viewer");
+            java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+                try{
+                    if(viewerActivity!=null){
+                        View view=viewerActivity.findViewById(R.id.sessionView);
+                        viewState.set("finishing="+viewerActivity.isFinishing()+",focus="+viewerActivity.hasWindowFocus()+
+                            ",view="+(view==null?"missing":view.getWidth()+"x"+view.getHeight()+"/visible="+view.isShown()));
+                    }
+                }finally{done.countDown();}
+            });
+            if(!done.await(700,java.util.concurrent.TimeUnit.MILLISECONDS))viewState.set("viewer UI did not respond to diagnostics");
+            lastWindow="nodes="+nodes.size()+",certDialog="+cert+",credentials="+credential+",connecting="+connecting+
+                ",error="+error+",certSeen="+certificateSeen+",certAccepted="+certificateAccepted+","+viewState.get();
+        }catch(Exception e){lastWindow="window diagnostic unavailable: "+e.getClass().getSimpleName();}
+    }
     private boolean colorVisible(int wanted){
         Bitmap bitmap=getUiAutomation().takeScreenshot();
-        if(bitmap==null)return false;
+        if(bitmap==null){lastScreen="screenshot unavailable";return false;}
         try {
-            int hits=0,total=0;
+            int hits=0,total=0;java.util.Map<Integer,Integer> colors=new java.util.HashMap<>();
             for(int x=bitmap.getWidth()/4;x<bitmap.getWidth()*3/4;x+=20)
               for(int y=bitmap.getHeight()/4;y<bitmap.getHeight()*3/4;y+=20){
                 int c=bitmap.getPixel(x,y);total++;
+                int bucket=c&0x00f0f0f0;colors.put(bucket,colors.getOrDefault(bucket,0)+1);
                 if(Math.abs(Color.red(c)-Color.red(wanted))<22&&Math.abs(Color.green(c)-Color.green(wanted))<22&&Math.abs(Color.blue(c)-Color.blue(wanted))<22)hits++;
               }
+            java.util.List<java.util.Map.Entry<Integer,Integer>> common=new java.util.ArrayList<>(colors.entrySet());
+            common.sort((a,b)->Integer.compare(b.getValue(),a.getValue()));
+            StringBuilder dominant=new StringBuilder();for(int i=0;i<Math.min(3,common.size());i++)dominant.append(String.format(Locale.ROOT,"#%06x:%d ",common.get(i).getKey(),common.get(i).getValue()));
+            lastScreen=bitmap.getWidth()+"x"+bitmap.getHeight()+", expected="+String.format(Locale.ROOT,"#%06x",wanted&0xffffff)+", hits="+hits+"/"+total+", dominant="+dominant;
             return total>0&&hits*2>total;
         } finally {bitmap.recycle();}
     }
@@ -116,7 +176,7 @@ public final class MobileAcceptance extends Instrumentation {
         button(chat,"Desktop view");
         Activity s=waitForMonitorWithTimeout(monitor,30000);removeMonitor(monitor);
         check(s instanceof SessionActivity,"Internal viewer did not open");
-        return (SessionActivity)s;
+        viewerActivity=(SessionActivity)s;return viewerActivity;
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
@@ -172,6 +232,7 @@ public final class MobileAcceptance extends Instrumentation {
             result.putString("stream","Cobble instrumentation passed");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable failure){
+            if(viewerActivity!=null){recordWindowState();result.putString("viewer_diagnostic",lastWindow+"; "+lastScreen);}
             result.putString("stream","Cobble instrumentation failed: "+failure.toString());
             finish(Activity.RESULT_CANCELED,result);
         }

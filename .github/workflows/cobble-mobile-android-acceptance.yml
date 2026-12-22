@@ -173,6 +173,27 @@ jobs:
             grep -Fx 'INSTRUMENTATION_RESULT: viewer=Owned xrdp/TLS fixture displayed; actual pointer, keys, keyboard toggle and reconnect passed; no Windows or UAC claim' "$RUNNER_TEMP/mobile-instrumentation.txt"
             for event in READY CLICK KEY_A ESC; do sudo grep -Fx "$event" /home/cobblefixture/cobble-rdp-events.txt; done
           fi
+      - name: Diagnose failed owned RDP session before teardown
+        if: ${{ failure() && (github.event_name == 'push' || inputs.viewer) }}
+        run: |
+          # All data is from the isolated synthetic fixture. Do not dump the
+          # app's preferences, keys, passwords, chat data or raw UI tree.
+          set +e
+          echo 'Owned Android viewer state:'
+          timeout 15 adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | tail -8
+          timeout 15 adb logcat -d -v brief | grep -Ei 'CobbleRdpPolicy|FreeRDP|AndroidRuntime' | sed -E 's/TestOnly4739/[fixture password redacted]/g' | tail -100
+          echo 'Owned xrdp service and session evidence:'
+          sudo systemctl is-active xrdp.service xrdp-sesman.service
+          sudo ss -H -ltn 'sport = :3389'
+          for file in /var/log/xrdp.log /var/log/xrdp-sesman.log /home/cobblefixture/cobble-rdp-scene.log /home/cobblefixture/cobble-rdp-events.txt; do
+            if sudo test -f "$file"; then
+              echo "=== $file ==="
+              sudo tail -60 "$file" | sed -E 's/TestOnly4739/[fixture password redacted]/g'
+            fi
+          done
+          # xorgxrdp logs may be dotfiles in the fixture user's directory.
+          sudo find /home/cobblefixture -maxdepth 1 -type f -name '.xorgxrdp.*.log' -print -exec tail -35 {} \; 2>/dev/null | head -100
+          true
       - name: Stop owned emulator and fixture
         if: always()
         run: |
