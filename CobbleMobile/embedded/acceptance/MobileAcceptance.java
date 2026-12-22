@@ -20,7 +20,8 @@ import com.freerdp.freerdpcore.services.ManualBookmarkGateway;
 /** CI-only instrumentation; never included in production APK. */
 public final class MobileAcceptance extends Instrumentation {
     private Bundle args;
-    private int certificateSeen=0,certificateAccepted=0;
+    private int certificateSeen=0,certificateAccepted=0,lastAcceptedCertWindow=-1;
+    private String lastCertButtons="none observed";
     private String lastScreen="no screenshot yet",lastWindow="no window yet";
     private SessionActivity viewerActivity;
     private static final String PACKAGE="org.vardath.cobblemobile";
@@ -91,18 +92,72 @@ public final class MobileAcceptance extends Instrumentation {
                 actual=hex.toString();
             }catch(java.security.GeneralSecurityException invalid){throw new AssertionError("Invalid owned fixture certificate");}
         }
-        if(actual==null)return false;
+        if(actual==null){lastAcceptedCertWindow=-1;return false;}
         certificateSeen++;
         check(text.contains("RDP-Server: 127.0.0.1:3389"),"Certificate dialog is not for the expected owned RDP listener");
         check(expected.equals(actual),"Owned RDP certificate SHA-256 mismatch; not accepted");
+        // FreeRDP uses android.R.string.yes, which is "OK" on Android 15,
+        // not the literal "yes". Match the exact positive button resource ID
+        // AND the framework-resolved localized label, never arbitrary text.
+        String label=getTargetContext().getString(android.R.string.yes).trim();
+        String negative=getTargetContext().getString(android.R.string.no).trim();
+        lastCertButtons=buttonDiagnostics(nodes,label,negative);
+        if(root==null||root.getWindowId()==lastAcceptedCertWindow)return false;
+        AccessibilityNodeInfo positive=null;
         for(AccessibilityNodeInfo n:nodes){
-            if(n.getText()!=null&&n.getText().toString().equalsIgnoreCase("yes")&&n.isClickable()){
-                boolean clicked=n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                if(clicked)certificateAccepted++;
-                return clicked;
+            if(isVerifiedPositive(n,label,root.getWindowId())){
+                check(positive==null,"Ambiguous owned certificate positive button");
+                positive=n;
             }
         }
-        return false;
+        if(positive==null)return false;
+        boolean clicked=positive.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        if(!clicked){
+            // If the actual verified positive button lacks an accessibility
+            // click action, use a real pointer tap inside its visible bounds.
+            // Recheck the same node and active dialog window before tapping.
+            AccessibilityNodeInfo current=getUiAutomation().getRootInActiveWindow();
+            if(current==null||current.getWindowId()!=root.getWindowId()||
+                    !positive.refresh()||!isVerifiedPositive(positive,label,root.getWindowId()))return false;
+            android.graphics.Rect bounds=new android.graphics.Rect(),window=new android.graphics.Rect();
+            positive.getBoundsInScreen(bounds);current.getBoundsInScreen(window);
+            if(bounds.isEmpty()||!window.contains(bounds.centerX(),bounds.centerY()))return false;
+            long now=SystemClock.uptimeMillis();
+            MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,bounds.centerX(),bounds.centerY(),0);
+            MotionEvent up=MotionEvent.obtain(now,now+80,MotionEvent.ACTION_UP,bounds.centerX(),bounds.centerY(),0);
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try{
+                boolean downSent=getUiAutomation().injectInputEvent(down,true);
+                boolean upSent=getUiAutomation().injectInputEvent(up,true);
+                clicked=downSent&&upSent;
+            }finally{down.recycle();up.recycle();}
+        }
+        if(clicked){certificateAccepted++;lastAcceptedCertWindow=root.getWindowId();}
+        return clicked;
+    }
+    private boolean isVerifiedPositive(AccessibilityNodeInfo node,String expectedLabel,int windowId){
+        CharSequence text=node.getText(),kind=node.getClassName();
+        return "android:id/button1".equals(node.getViewIdResourceName())&&node.getWindowId()==windowId
+            &&node.isVisibleToUser()&&node.isEnabled()&&!node.isPassword()
+            &&text!=null&&expectedLabel.equalsIgnoreCase(text.toString().trim())
+            &&kind!=null&&kind.toString().endsWith("Button");
+    }
+    private String buttonDiagnostics(List<AccessibilityNodeInfo> nodes,String positive,String negative){
+        StringBuilder out=new StringBuilder();int count=0;
+        for(AccessibilityNodeInfo n:nodes){
+            CharSequence kind=n.getClassName();String id=n.getViewIdResourceName();
+            if((kind==null||!kind.toString().endsWith("Button"))&&
+                (id==null||!id.startsWith("android:id/button")))continue;
+            if(count++>=8)break;
+            android.graphics.Rect bounds=new android.graphics.Rect();n.getBoundsInScreen(bounds);
+            String text=n.isPassword()||n.getText()==null?"":n.getText().toString().trim();
+            String label=text.equalsIgnoreCase(positive)?positive:text.equalsIgnoreCase(negative)?negative:"[other]";
+            String safeId=id==null?"missing":id.startsWith("android:id/button")?id:"[other-id]";
+            out.append(safeId).append('/').append(kind).append('/').append(label).append('/')
+                .append(bounds.flattenToString()).append("/clickable=").append(n.isClickable())
+                .append("/enabled=").append(n.isEnabled()).append("/visible=").append(n.isVisibleToUser()).append(';');
+        }
+        return out.length()==0?"none exposed":out.toString();
     }
     private void recordWindowState(){
         try{
@@ -131,7 +186,7 @@ public final class MobileAcceptance extends Instrumentation {
             });
             if(!done.await(700,java.util.concurrent.TimeUnit.MILLISECONDS))viewState.set("viewer UI did not respond to diagnostics");
             lastWindow="nodes="+nodes.size()+",certDialog="+cert+",credentials="+credential+",connecting="+connecting+
-                ",error="+error+",certSeen="+certificateSeen+",certAccepted="+certificateAccepted+","+viewState.get();
+                ",error="+error+",certSeen="+certificateSeen+",certAccepted="+certificateAccepted+",certButtons="+lastCertButtons+","+viewState.get();
         }catch(Exception e){lastWindow="window diagnostic unavailable: "+e.getClass().getSimpleName();}
     }
     private boolean colorVisible(int wanted){
@@ -181,6 +236,14 @@ public final class MobileAcceptance extends Instrumentation {
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
+            // The Android framework dialog positive ID is a necessary part of
+            // the fixture-only trust-button selection. No text-only fallback.
+            android.accessibilityservice.AccessibilityServiceInfo service=getUiAutomation().getServiceInfo();
+            check(service!=null,"Owned UI automation service unavailable");
+            service.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+            getUiAutomation().setServiceInfo(service);
+            check((getUiAutomation().getServiceInfo().flags&android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS)!=0,
+                "Could not request Android view IDs");
             check(args.getString("pin","").matches("[a-f0-9]{64}"),"Missing owned fixture chat pin");
             check(args.getString("code","").length()>20,"Missing owned fixture pairing code");
             MainActivity chat=launch();
@@ -208,6 +271,7 @@ public final class MobileAcceptance extends Instrumentation {
                 new ManualBookmarkGateway(AppDatabase.getInstance(getTargetContext()).bookmarkDao()).insert(fixture);
                 SessionActivity s=openViewer(chat);
                 until(()->{acceptOwnedCertificate();return colorVisible(0xff0dcc4a);},"Remote fixture colour not displayed",90000);
+                check(certificateAccepted>=1,"First owned session did not prove explicit certificate acceptance");
                 check(!keyboardVisible(s),"Keyboard must be hidden initially");
                 tapViewCenter(s);
                 until(()->colorVisible(0xffd2119a),"Remote fixture did not receive actual pointer click",15000);
