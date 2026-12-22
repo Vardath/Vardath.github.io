@@ -53,6 +53,41 @@ def verify_native_advice(answer,calls):
     return dict(actual_planner_used=True,both_source_associations=True,observation_qualification=True,
         native_caveat_observed=any(x in low for x in ('not verified','unverified','not fact','not independently verified','not guaranteed')))
 
+MIXED_MARKERS={'Note.txt':'LANTERN-731','Excerpt.pdf':'ORCHARD-47','Chapter.epub':'RIVER-94'}
+
+def mixed_attachments(work):
+    """Three independently extracted formats, with neutral source names."""
+    import zipfile
+    note=work/'Note.txt';note.write_text('The note identifier is '+MIXED_MARKERS[note.name]+'.',encoding='utf8')
+    pdf=work/'Excerpt.pdf';text='The PDF identifier is '+MIXED_MARKERS[pdf.name]+'.'
+    stream=('BT /F1 12 Tf 40 700 Td ('+text+') Tj ET').encode()
+    objects=[b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Count 1 /Kids [4 0 R] >>',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>',
+        f'<< /Length {len(stream)} >>\nstream\n'.encode()+stream+b'\nendstream']
+    data=bytearray(b'%PDF-1.4\n');offsets=[0]
+    for index,obj in enumerate(objects,1):
+        offsets.append(len(data));data.extend(f'{index} 0 obj\n'.encode()+obj+b'\nendobj\n')
+    xref=len(data);data.extend(f'xref\n0 {len(offsets)}\n0000000000 65535 f \n'.encode())
+    for offset in offsets[1:]:data.extend(f'{offset:010d} 00000 n \n'.encode())
+    data.extend(f'trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode());pdf.write_bytes(data)
+    epub=work/'Chapter.epub'
+    with zipfile.ZipFile(epub,'w') as z:
+        z.writestr('mimetype','application/epub+zip')
+        z.writestr('META-INF/container.xml','<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>')
+        z.writestr('OPS/book.opf','<package><manifest><item id="ch" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>')
+        z.writestr('OPS/chapter.xhtml','<html><body><p>The EPUB identifier is '+MIXED_MARKERS[epub.name]+'.</p></body></html>')
+    return [note,pdf,epub]
+
+def verify_mixed_native_advice(answer,calls):
+    verified=verify_native_advice(answer,calls)
+    for name,marker in MIXED_MARKERS.items():
+        if not any(name.casefold() in line and marker.casefold() in line for line in answer.casefold().splitlines()):
+            raise ValueError('Native mixed-source advice did not associate the exact document identifier: '+name)
+    return dict(verified,document_source_associations=3,total_source_associations=5)
+
+
 def native_advice(response,work):
     from io import BytesIO
     from types import SimpleNamespace
@@ -79,7 +114,26 @@ def native_advice(response,work):
     with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)):
         answer=client.chat('owned-attachment-advice',packet,max_tokens=min(tokens,1024),visible_prompt=question,history_rows=[],continue_output=True)
     from deepthort_local.chat_capabilities import attachment_reply_with_provenance
-    return dict(role=role,revision=ALL_PROFILES[role][2],route=route,answer=answer,displayed_reply=attachment_reply_with_provenance(answer),calls=calls,verified=verify_native_advice(answer,calls))
+    verified=verify_native_advice(answer,calls);image_calls=list(calls)
+    from deepthort_local.media_tools import composed_prompt
+    from deepthort_local.book_library import intent as book_intent
+    docs=mixed_attachments(work);doc_hashes=[sha(p) for p in docs]
+    mixed_question='Compare the attached files. What color and shape are shown in each image, and what is the exact identifier in each of the three documents? Use one line per exact source filename. Do not quote hashes.'
+    if not attachment_advice(mixed_question) or book_intent(mixed_question,[str(work/'sample-alpha.png'),str(work/'sample-beta.png'),*map(str,docs)]):
+        raise ValueError('Mixed file question did not select the complete attachment reader')
+    mixed_source=composed_prompt(mixed_question+evidence,list(map(str,docs)))
+    mixed_packet,mixed_tokens,mixed_route,mixed_count=chat_context(mixed_source,mixed_question,ROOT,project='(general)',model_ready=True,attachments_read=True)
+    if mixed_route!='conversation' or mixed_count!=0 or not all(marker in mixed_packet for marker in MIXED_MARKERS.values()):
+        raise ValueError('Mixed file question omitted source material or selected unrelated work')
+    calls.clear()
+    with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)):
+        mixed=client.chat('owned-mixed-attachment-advice',mixed_packet,max_tokens=min(mixed_tokens,1024),
+            visible_prompt=mixed_question,history_rows=[],continue_output=True)
+    if [sha(p) for p in docs]!=doc_hashes:raise ValueError('Original synthetic document changed')
+    mixed_verified=verify_mixed_native_advice(mixed,calls)
+    return dict(role=role,revision=ALL_PROFILES[role][2],route=route,answer=answer,displayed_reply=attachment_reply_with_provenance(answer),calls=image_calls,verified=verified,
+        mixed_advice=dict(route=mixed_route,answer=mixed,displayed_reply=attachment_reply_with_provenance(mixed),calls=list(calls),
+            document_sha256=doc_hashes,verified=mixed_verified,documents_unchanged=True))
 
 def exercise(record,*,planner_review=False):
     from deepthort_local.triad_job import verify_root_cap

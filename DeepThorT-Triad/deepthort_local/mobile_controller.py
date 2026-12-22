@@ -254,7 +254,14 @@ class MobileController:
             for chat in self.app.chats.mobile_threads(project):
                 if chat['closed']:continue
                 row=self.app.delegations.next_interactive(project,chat['id'],priority=view,dedicated=True,mobile_only=True)
-                if row and row.get('discussion_chat'):pending.append(dict(row,mobile_discussion=True))
+                if row and row.get('discussion_chat'):
+                    pending.append(dict(row,mobile_discussion=True))
+                elif row and row.get('attachments')!='[]':
+                    try:self.bridge.attachment_reply_scope(row)
+                    except (PermissionError,ValueError,OSError,__import__('sqlite3').Error):
+                        self.app.conversations.change(row['id'],'cancelled','Mobile attachment authorization expired',allowed=('pending',))
+                        continue
+                    pending.append(dict(row,mobile_discussion=True))
         return min(pending,key=lambda row:row['id']) if pending else None
     def stop(self):self.bridge.stop()
 

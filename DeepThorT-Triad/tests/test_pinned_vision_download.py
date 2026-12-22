@@ -65,6 +65,14 @@ class PinnedVisionTests(unittest.TestCase):
         paths[1].write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'attachment changed'):
             verify_observations(good,paths,hashes,calls)
+
+    def test_mixed_native_advice_requires_all_five_exact_source_associations(self):
+        from ci_native_attachment_vision import verify_mixed_native_advice
+        calls=[{'generation':{'budget_observed':True}}]
+        answer='sample-alpha.png: red circle.\nsample-beta.png: blue square.\nNote.txt: LANTERN-731.\nExcerpt.pdf: ORCHARD-47.\nChapter.epub: RIVER-94.'
+        self.assertEqual(verify_mixed_native_advice(answer,calls)['total_source_associations'],5)
+        with self.assertRaisesRegex(ValueError,'exact document identifier'):
+            verify_mixed_native_advice(answer.replace('ORCHARD-47','RIVER-94'),calls)
     def test_actual_planner_advice_rejects_swapped_file_associations(self):
         from ci_native_attachment_vision import verify_native_advice
         calls=[{'generation':{'budget_observed':True}}]

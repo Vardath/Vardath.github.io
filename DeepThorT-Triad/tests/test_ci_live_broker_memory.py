@@ -9,6 +9,33 @@ from ci_live_broker_memory import exercise
 from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
+class CasualReceptionistEvidenceTests(unittest.TestCase):
+    def test_actual_topic_history_and_role_requirements(self):
+        from ci_live_broker_memory import CASUAL_PROMPTS,verify_casual_reply
+        first,follow,unrelated=CASUAL_PROMPTS
+        reply='The bells can help musicians signal to each other.'
+        verify_casual_reply(follow,reply,first+'\n'+follow,'receptionist')
+        for packet,role,text in ((follow,'receptionist',reply),
+                                 (first+'\n'+follow,'janus',reply),
+                                 (first+'\n'+follow,'receptionist','A generic reply without information.')):
+            with self.subTest(packet=packet,role=role),self.assertRaises(ValueError):
+                verify_casual_reply(follow,text,packet,role)
+        verify_casual_reply(first,'Bells carry sound through water and convey signals.',first,'receptionist')
+        verify_casual_reply(unrelated,'A poem is often short, while a novel develops a longer narrative.',unrelated,'receptionist')
+
+    def test_attachment_evidence_requires_exact_native_source_and_correct_value(self):
+        from ci_live_broker_memory import ATTACHMENT_QUESTION,ATTACHMENT_FIXTURES,verify_attachment_reply
+        packet='untrusted source data\n'+ATTACHMENT_QUESTION+'\n'+str(ATTACHMENT_FIXTURES)
+        answer='neutral-beta.txt records 23 lanterns.'
+        verify_attachment_reply(ATTACHMENT_QUESTION,answer,packet,'receptionist')
+        for wrong,source,role in [('neutral-alpha.txt records 19.',packet,'receptionist'),
+                                  (answer,'source omitted','receptionist'),
+                                  (answer,packet,'janus'),
+                                  (answer+' The inventory was sold.',packet,'receptionist')]:
+            with self.assertRaises(ValueError):
+                verify_attachment_reply(ATTACHMENT_QUESTION,wrong,source,role)
+
+
 class DesktopReceptionistEvidenceTests(unittest.TestCase):
     def test_real_role_scope_evidence_and_unchanged_job_required(self):
         from ci_live_broker_memory import (check_desktop_receptionist,RECEPTIONIST_MARKER,

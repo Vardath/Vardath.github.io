@@ -24,7 +24,7 @@ jobs:
           python-version: '3.12'
           architecture: x64
       - name: Verify bounded mobile runtime staging and original installer contracts
-        run: python -m unittest tests.test_mobile_runtime_payload tests.test_desktop_runtime_payload tests.test_installer_project_ability tests.test_media tests.test_pinned_vision_download tests.test_chat_capabilities tests.test_book_library.Books.test_mixed_image_and_epub_question_uses_original_attachment_reader -v
+        run: python -m unittest tests.test_mobile_runtime_payload tests.test_desktop_runtime_payload tests.test_installer_project_ability tests.test_media tests.test_pinned_vision_download tests.test_chat_capabilities tests.test_book_library.Books.test_mixed_image_and_epub_question_uses_original_attachment_reader tests.test_subject_recall tests.test_subject_useful_memory tests.test_conversation_recall_index tests.test_interactive_attachments -v
       - name: Verify Windows private ACLs with synthetic fixtures before installer construction
         run: python -m unittest tests.test_mobile_acl -v
       - name: Provision reviewed builder, runtime and exact mobile wheels

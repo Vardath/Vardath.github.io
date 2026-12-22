@@ -143,4 +143,65 @@ class AttachmentTests(SharedChat):
             self.assertEqual(db.execute('SELECT count(*) FROM mobile_uploads').fetchone()[0],0)
         with self.assertRaises(PermissionError):self.upload(i,'good.txt','text/plain',b'x')
 
+
+    def test_ordinary_mobile_media_receipt_epoch_survives_restart_not_repair(self):
+        from desktop_app import DeepThorTDesktop
+        from cryptography.hazmat.primitives import serialization
+        from bridge import b64
+        from types import SimpleNamespace
+        file_id='1'*32;key='2'*32
+        self.upload(file_id,'Picture.png','image/png',self.png)
+        self.attach(key,[file_id],prompt='Describe the attached picture.')
+        self.controller.tick()
+        row=self.app.conversations.get(self.host.shared_result(self.device,{'project':self.token,'request_id':key})['request'])
+        ui=SimpleNamespace(conversations=self.app.conversations,_mobile_controller=self.controller)
+        self.assertTrue(DeepThorTDesktop._mobile_attachment_authorized(ui,row))
+        self.assertTrue(self.host.attachment_request_scope(row))
+        with self.assertRaises(PermissionError):self.host.attachment_reply_scope(row)
+        # The already accepted original file is retained, but the revoked
+        # request cannot begin a delayed model action or deliver new output.
+        self.host.revoke_all()
+        self.assertFalse(DeepThorTDesktop._mobile_attachment_authorized(ui,row))
+        pub=self.keys[self.device].public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.host.pair({'public_key':b64(pub),'code':self.host.new_code([self.p1])})
+        self.assertFalse(DeepThorTDesktop._mobile_attachment_authorized(ui,row))
+        self.assertEqual(Path(json.loads(row['attachments'])[0]).read_bytes(),self.png)
+        with self.assertRaises(PermissionError):self.attach(key,[file_id],prompt=row['prompt'])
+
+    def test_bounded_mobile_attachment_foreground_receipt_scope_and_revocation(self):
+        from deepthort_local.chat_capabilities import interactive_attachment_packet
+        file_id='1'*32;key='2'*32
+        self.upload(file_id,'Owned.txt','text/plain',b'Marker: Eight lanterns')
+        self.attach(key,[file_id],prompt='What does the attached note say?')
+        self.controller.tick()
+        receipt=self.host.shared_result(self.device,{'project':self.token,'request_id':key})
+        row=self.app.conversations.get(receipt['request'])
+        self.assertFalse(self.app.conversations.discussion_chat(row['id']))
+        self.assertTrue(self.host.attachment_reply_scope(row))
+        view=self.app.project_queue.snapshot()
+        pending=self.controller.next_discussion(view)
+        self.assertEqual(pending['id'],row['id'])
+        self.assertTrue(pending['mobile_discussion'])
+        self.assertIn('Marker: Eight lanterns',interactive_attachment_packet(row['prompt'],json.loads(row['attachments'])))
+        self.assertEqual(self.app.current_chat,'untouched desktop selection')
+        self.assertEqual(self.app.input,'unsent desktop draft')
+        with self.assertRaises(PermissionError):self.host.attachment_reply_scope(dict(row,project=self.p2))
+        with self.assertRaises(PermissionError):self.host.attachment_reply_scope(dict(row,attachments='[]'))
+        self.host.revoke_all()
+        with self.assertRaises(PermissionError):self.host.attachment_reply_scope(row)
+        self.assertIsNone(self.controller.next_discussion(view))
+        self.assertEqual(Path(json.loads(row['attachments'])[0]).read_bytes(),b'Marker: Eight lanterns')
+        # Re-pairing the same public key with the same grant must not
+        # resurrect the previously revoked foreground request.
+        from cryptography.hazmat.primitives import serialization
+        from bridge import b64
+        pub=self.keys[self.device].public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.assertEqual(self.host.pair({'public_key':b64(pub),'code':self.host.new_code([self.p1])})['device'],self.device)
+        with self.assertRaises(PermissionError):self.host.attachment_reply_scope(row)
+        with self.assertRaises(PermissionError):self.attach(key,[file_id],prompt=row['prompt'])
+        self.assertIsNone(self.controller.next_discussion(view))
+        self.assertEqual(self.app.conversations.get(row['id'])['state'],'cancelled')
+        self.assertEqual(Path(json.loads(row['attachments'])[0]).read_bytes(),b'Marker: Eight lanterns')
+
+
 if __name__=='__main__':unittest.main()

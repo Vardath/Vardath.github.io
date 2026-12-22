@@ -11,6 +11,8 @@ from cryptography.x509.oid import NameOID
 
 from . import mobile_attachments as files
 
+from . import mobile_subject_access as subject_access
+
 MAX_BODY=16384
 def b64(value): return base64.urlsafe_b64encode(value).rstrip(b'=').decode('ascii')
 def unb64(value):
@@ -63,6 +65,7 @@ class MobileBridge:
                 db.execute('ALTER TABLE shared_requests ADD COLUMN result_detail TEXT')
             files.schema(db);files.cleanup(db)
         self.upload_slots=threading.BoundedSemaphore(2)
+        with closing(sqlite3.connect(self.db)) as db,db:subject_access.schema(db)
     def new_code(self,projects=()):
         with self.lock:
             self.code=secrets.token_urlsafe(32);self.code_until=time.monotonic()+300
@@ -71,6 +74,7 @@ class MobileBridge:
     def revoke_all(self):
         with self.lock,closing(sqlite3.connect(self.db)) as db,db:
             if self.controller:files.cleanup_materialized(db,self.folder,self.controller.app.conversations,revoking=True)
+            subject_access.revoke_pair_epochs(db)
             db.execute('DELETE FROM devices');db.execute('DELETE FROM nonces');db.execute('DELETE FROM shared_grants')
             db.execute("DELETE FROM shared_requests WHERE original_id IS NULL AND result_chat IS NULL")
             db.execute('DELETE FROM mobile_inbox WHERE original_id IS NULL')
@@ -91,6 +95,7 @@ class MobileBridge:
                 if db.execute('SELECT count(*) FROM devices').fetchone()[0]>=5 and not db.execute('SELECT 1 FROM devices WHERE id=?',(device,)).fetchone():
                     raise PermissionError('Device limit reached')
                 db.execute('INSERT OR IGNORE INTO devices VALUES(?,?)',(device,canonical))
+                subject_access.renew_pair_epoch(db,device)
                 # Re-pairing locally replaces (never silently expands) shared grants.
                 db.execute('DELETE FROM shared_grants WHERE device=?',(device,))
                 for project in self.code_projects:
@@ -118,6 +123,72 @@ class MobileBridge:
             try:db.execute('INSERT INTO nonces VALUES(?,?,?)',(device,nonce,now+181))
             except sqlite3.IntegrityError as exc:raise PermissionError('Replay rejected') from exc
         return device
+    def attachment_request_scope(self,request,*,foreground=False):
+        """Recheck the precise original mobile attachment receipt and live grant.
+        This is not permission to read another project or run an executable."""
+        from .subject_recall import open_read
+        from .chat_capabilities import interactive_text_attachment
+        with self.lock,closing(open_read(self.controller.app.conversations.path)) as original,closing(sqlite3.connect(self.db)) as db:
+            device,key=subject_access.original_identity(original,request)
+            project=self._grant(db,device,sha(request['project'].encode('utf-8')))
+            thread=request['chat_id']
+            subject_access.validated_attachment(db,device,key,project,thread)
+            receipt=db.execute('SELECT project,thread,prompt,kind,original_id,error FROM shared_requests WHERE device=? AND request_key=?',(device,key)).fetchone()
+            if not receipt or tuple(receipt)!=(project,thread,request['prompt'],'chat',request['id'],None):
+                raise PermissionError('No exact current shared attachment receipt')
+            row=original.execute('SELECT attachments FROM conversation_requests WHERE id=?',(request['id'],)).fetchone()
+            if not row or row[0]!=request.get('attachments'):
+                raise PermissionError('Original attachment selection changed')
+            paths=json.loads(row[0])
+            if foreground and not interactive_text_attachment(request['prompt'],paths):
+                raise PermissionError('Not a read-only text attachment request')
+            uploads=db.execute('SELECT file_id,name,digest,size FROM mobile_uploads WHERE device=? AND project=? AND thread=? AND request_key=? ORDER BY file_id',(device,project,thread,key)).fetchall()
+            if not uploads or len(uploads)!=len(paths) or sum(r[3] for r in uploads)>(4800 if foreground else files.MAX_TOTAL):
+                raise PermissionError('Attachment selection is missing or outside the byte budget')
+            root=self.folder.resolve(strict=True)
+            for raw,(file_id,name,digest,size) in zip(paths,uploads):
+                expected=root/'attachments'/device/file_id/name
+                source=Path(raw)
+                if (source!=expected or source.resolve(strict=True)!=expected
+                        or not files.regular_private(source) or source.stat().st_size!=size):
+                    raise PermissionError('Original mobile attachment changed')
+                if foreground:
+                    with source.open('rb') as handle:content=handle.read(size+1)
+                    if len(content)!=size or sha(content)!=digest:raise PermissionError('Original mobile attachment changed')
+            return True
+
+    def attachment_reply_scope(self,request):
+        return self.attachment_request_scope(request,foreground=True)
+
+    def subject_scope(self,request,*,expected_device=None):
+        """Exact original receipt and current pairing; current chat only."""
+        from .subject_recall import open_read
+        with self.lock,closing(open_read(self.controller.app.conversations.path)) as original,closing(sqlite3.connect(self.db)) as db:
+            device,key=subject_access.original_identity(original,request)
+            if expected_device is not None and device!=expected_device:raise PermissionError('Another device owns subject evidence')
+            route=db.execute('SELECT route FROM mobile_subject_admissions WHERE device=? AND request_key=?',(device,key)).fetchone()
+            if not route:raise PermissionError('No durable subject admission')
+            legacy=route[0]=='legacy'
+            if legacy and (request['project'],request['chat_id'])!=(self.controller.project,self.controller.chat_id(device)):
+                raise PermissionError('Legacy subject scope changed')
+            return subject_access.validated(db,device,key,request['project'],request['chat_id'],
+                require_original=request['id'],legacy=legacy)
+    def subject_source_visible(self,project,chat):
+        # Shared-history uses this exact registry predicate (including closed tabs).
+        return bool(self.controller and self.controller.app.chats.mobile_thread(project,chat))
+    def promote_subject(self,request,jobs_path,ledger,cancelled):
+        """Serialize the exact current admission with the local archival write."""
+        from .permanent_memory import promote_subject_records
+        with self.lock:
+            if cancelled():raise InterruptedError('Mobile subject authorization expired')
+            scope=self.subject_scope(request)
+            return promote_subject_records(jobs_path,self.controller.app.conversations.path,
+                ledger,request,cancelled=cancelled,remote_scope=dict(scope,source_visible=self.subject_source_visible))
+    def subject_visible(self,device,row,project,chat):
+        from .subject_recall import derived_review
+        if not derived_review(row['prompt'],row.get('response')):return True
+        try:self.subject_scope(dict(row,project=project,chat_id=chat),expected_device=device);return True
+        except (OSError,ValueError,TypeError,PermissionError,sqlite3.Error):return False
     def history(self,device):
         with self.lock,closing(sqlite3.connect(self.db)) as db:
             if not db.execute('SELECT 1 FROM devices WHERE id=?',(device,)).fetchone():raise PermissionError('Device revoked')
@@ -128,7 +199,12 @@ class MobileBridge:
                 state=row['state'] if row else 'pending'
                 messages.append({'role':'user','content':prompt,'state':state,'request_id':key})
                 if row and row.get('response'):
-                    messages.append({'role':'assistant','content':row['response'][:10000],'state':state,'request_id':key})
+                    response=row['response']
+                    from .subject_recall import derived_review
+                    if derived_review(prompt,response):
+                        if not self.subject_visible(device,dict(row,prompt=prompt,id=original_id,mode='chat'),self.controller.project,self.controller.chat_id(device)):
+                            response='[Restricted subject review. Open its evidence on Cobble desktop.]'
+                    messages.append({'role':'assistant','content':response[:10000],'state':state,'request_id':key})
             # The Android client enforces a 256 KiB response boundary. Keep
             # complete recent exchanges within a conservative UTF-8 wire budget;
             # older original conversation records remain in the desktop store.
@@ -140,16 +216,21 @@ class MobileBridge:
         if set(data)!={'prompt','request_id','kind'} or not isinstance(data['prompt'],str) or not 1<=len(data['prompt'].strip())<=3200 or not isinstance(data['request_id'],str) or not re.fullmatch(r'[0-9a-f]{32}',data['request_id']) or data['kind'] not in ('chat','work'):
             raise ValueError('Invalid mobile request')
         prompt=data['prompt'].strip();key=data['request_id'];kind=data['kind']
+        from .subject_recall import intent as subject_intent
+        review=subject_intent(prompt)
+        if review and (kind!='chat' or not self.controller):raise ValueError('Subject review needs an ordinary chat')
         with self.lock,closing(sqlite3.connect(self.db)) as db,db:
             if not db.execute('SELECT 1 FROM devices WHERE id=?',(device,)).fetchone():raise PermissionError('Device revoked')
             if db.execute('SELECT 1 FROM shared_requests WHERE device=? AND request_key=?',(device,key)).fetchone():raise ValueError('Request identity already used')
             old=db.execute('SELECT prompt,kind,original_id FROM mobile_inbox WHERE device=? AND request_key=?',(device,key)).fetchone()
             if old:
                 if old[:2]!=(prompt,kind):raise ValueError('Request identity reused with different content')
+                if review:subject_access.validated(db,device,key,self.controller.project,self.controller.chat_id(device),legacy=True)
                 return {'request_id':key,'accepted':True}
             if db.execute('SELECT count(*) FROM mobile_inbox WHERE device=? AND original_id IS NULL',(device,)).fetchone()[0]>=32:
                 raise BlockingIOError('Mobile inbox full')
             db.execute('INSERT INTO mobile_inbox(device,request_key,prompt,kind) VALUES(?,?,?,?)',(device,key,prompt,kind))
+            if review:subject_access.admit(db,device,key,self.controller.project,self.controller.chat_id(device),prompt,legacy=True)
         return {'request_id':key,'accepted':True}
     def pending(self):
         # main-thread desktop scheduler only; authenticate again before linking
@@ -162,6 +243,11 @@ class MobileBridge:
             row=db.execute('SELECT i.prompt,i.kind,i.original_id FROM mobile_inbox i JOIN devices d ON i.device=d.id WHERE i.device=? AND i.request_key=?',(device,key)).fetchone()
             if not row:return
             if row[2] is not None:return row[2]
+            from .subject_recall import intent as subject_intent
+            if subject_intent(row[0]):
+                try:subject_access.validated(db,device,key,self.controller.project,self.controller.chat_id(device),legacy=True)
+                except PermissionError:
+                    db.execute('DELETE FROM mobile_inbox WHERE device=? AND request_key=? AND original_id IS NULL',(device,key));return None
             original=submit(row[0],row[1])
             db.execute('UPDATE mobile_inbox SET original_id=? WHERE device=? AND request_key=?',(original,device,key))
             return original
@@ -204,6 +290,8 @@ class MobileBridge:
                 item={'id':row['id'],'state':row['state'],'mode':row['mode'],
                       'attachments':[Path(p).name for p in json.loads(row.get('attachments') or '[]')]}
                 prompt=row['prompt'];reply=row['response'] or ''
+                if not self.subject_visible(device,row,project,thread):
+                    prompt='[Restricted subject review]';reply='[Open its evidence on Cobble desktop.]'
                 # Keep valid complete exchanges within wire budget. Full source remains in original store.
                 return dict(item,prompt=prompt[:12000],response=reply[:12000],
                             truncated=len(prompt)>12000 or len(reply)>12000)
@@ -249,6 +337,9 @@ class MobileBridge:
         if (not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{32}',key) or not isinstance(thread,str)
             or not isinstance(prompt,str) or kind not in ('chat','work','create','reopen','hold','resume')):raise ValueError('Invalid shared request')
         prompt=prompt.strip()
+        from .subject_recall import intent as subject_intent
+        review=subject_intent(prompt) if kind in ('chat','work') else None
+        if review and (kind!='chat' or data.get('files')):raise ValueError('Subject review requires ordinary chat with no attachments')
         if kind=='create':
             if thread or not 1<=len(prompt)<=70:raise ValueError('Invalid chat creation')
         elif kind in ('reopen','hold','resume'):
@@ -266,11 +357,16 @@ class MobileBridge:
             if old:
                 bound=[r[0] for r in db.execute('SELECT file_id FROM mobile_uploads WHERE device=? AND request_key=? ORDER BY file_id',(device,key))]
                 if old!=(project,thread,prompt,kind) or bound!=attachment_ids:raise ValueError('Request identity reused with different content or scope')
+                if review:subject_access.validated(db,device,key,project,thread)
+                if attachment_ids:subject_access.validated_attachment(db,device,key,project,thread)
                 return {'request_id':key,'accepted':True}
             count=db.execute('SELECT count(*) FROM shared_requests WHERE device=? AND original_id IS NULL AND result_chat IS NULL AND error IS NULL',(device,)).fetchone()[0]
             if count>=32:raise BlockingIOError('Shared inbox full')
-            if attachment_ids:files.bind(db,device,project,thread,key,attachment_ids)
+            if attachment_ids:
+                files.bind(db,device,project,thread,key,attachment_ids)
+                subject_access.admit_attachment(db,device,key,project,thread)
             db.execute('INSERT INTO shared_requests(device,request_key,project,thread,prompt,kind) VALUES(?,?,?,?,?,?)',(device,key,project,thread,prompt,kind))
+            if review:subject_access.admit(db,device,key,project,thread,prompt)
             return {'request_id':key,'accepted':True}
 
     def shared_result(self,device,data):
@@ -307,6 +403,10 @@ class MobileBridge:
                     if not self.controller.app.chats.mobile_thread(project,thread):raise ValueError('Unknown conversation')
                     self.controller.app.chats.reopen(thread,project);result=thread
                 else:
+                    from .subject_recall import intent as subject_intent
+                    if subject_intent(prompt):subject_access.validated(db,device,key,project,thread)
+                    if db.execute('SELECT 1 FROM mobile_uploads WHERE device=? AND request_key=?',(device,key)).fetchone():
+                        subject_access.validated_attachment(db,device,key,project,thread)
                     allowed=self.controller.app.chats.mobile_thread(project,thread)
                     if not allowed or allowed['closed']:raise ValueError('Conversation no longer open')
                     paths=files.materialize(db,self.folder,device,project,thread,key)

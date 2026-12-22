@@ -225,6 +225,50 @@ class InstalledMobile(unittest.TestCase):
             other_id=app.conversations.submit(other_chat,other_project,'chat','Unshared marker',discussion=True)
             untouched_other=app.conversations.get(other_id)
             untouched_draft=app.input.get('1.0','end-1c')
+            # Real signed subject-review route in an unselected authorized
+            # conversation while the original work records stay active.
+            # Only the native model response boundary is substituted here.
+            subject_chat=app.chats.create(work_project,'Owned subject review')
+            source_id=app.conversations.submit(subject_chat,work_project,'chat','My cobalt lantern theory: COBALT-OWNED-739.')
+            app.conversations.change(source_id,'responded','Owned synthetic primary fact',response='Recorded original statement.')
+            secondary_chat=app.chats.create(project,'Owned cross-project subject history')
+            secondary_id=app.conversations.submit(secondary_chat,project,'chat','My cobalt river theory: COBALT-GENERAL-582.')
+            app.conversations.change(secondary_id,'responded','Owned synthetic second granted project',response='Recorded original second statement.')
+            foreign=app.conversations.submit(other_chat,other_project,'chat','Cobalt PRIVATE-OTHER-992.')
+            app.conversations.change(foreign,'responded','Owned synthetic private fact',response='Not shared.')
+            subject_key='a1'*16
+            subject_prompt='Review what we discussed about cobalt'
+            post('/shared-submit',{'project':work_token,'thread':subject_chat,'request_id':subject_key,
+                'prompt':subject_prompt,'kind':'chat'},device)
+            def subject_history():return post('/shared-history',{'project':work_token,'thread':subject_chat},device)['exchanges']
+            def subject_receipt():return post('/shared-result',{'project':work_token,'request_id':subject_key},device)
+            pump(lambda:subject_receipt()['state']=='accepted')
+            subject_id=subject_receipt()['request']
+            def subject_boundary(role,session,packet,**options):
+                self.assertEqual(role,'receptionist')
+                self.assertTrue(session.startswith('subject-recall-'))
+                self.assertEqual(options.get('library_request'),subject_prompt)
+                self.assertNotIn('PRIVATE-OTHER-992',packet)
+                refs=[]
+                if 'COBALT-OWNED-739' in packet:refs.append(f'C{source_id}: COBALT-OWNED-739')
+                if 'COBALT-GENERAL-582' in packet:refs.append(f'C{secondary_id}: COBALT-GENERAL-582')
+                return '; '.join(refs) or 'No further primary statement.'
+            with patch.object(app.planner_client,'chat_as',side_effect=subject_boundary) as model:
+                self.assertTrue(app._interactive_chat_tick(View({}, {},paused=True)))
+                pump(lambda:subject_history()[-1]['state']=='responded')
+                self.assertGreaterEqual(model.call_count,1)
+            subject_answer=subject_history()[-1]['response']
+            self.assertIn('COBALT-OWNED-739',subject_answer)
+            self.assertIn('COBALT-GENERAL-582',subject_answer)
+            self.assertIn('2 new exact source records retained',subject_answer)
+            self.assertNotIn('PRIVATE-OTHER-992',subject_answer)
+            from deepthort_local.permanent_memory import preferred_conversation_refs
+            self.assertEqual(set(preferred_conversation_refs(app.jobs.path,work_project,subject_chat,subject_id+1,{'cobalt'})),{source_id})
+            self.assertEqual(set(preferred_conversation_refs(app.jobs.path,project,secondary_chat,subject_id+1,{'cobalt'})),{secondary_id})
+            self.assertEqual(app.current_chat,shared)
+            self.assertEqual(app.input.get('1.0','end-1c'),untouched_draft)
+            self.assertEqual([app.jobs.get(fixture_job),app.jobs.get(approval_job)],actual_jobs)
+            self.assertEqual(app.conversations.get(other_id),untouched_other)
             # Valid 2x1 RGB PNG made with stdlib; pixels are synthetic only.
             def png_chunk(kind,data):
                 return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
@@ -351,6 +395,28 @@ class InstalledMobile(unittest.TestCase):
                 for marker in (caption,caption2,sha(png),sha(png2),pdf_marker,epub_marker,text_source.decode()):
                     self.assertIn(marker,queue_packet)
             self.assertEqual(app.jobs.get(queued_id)['result'],displayed_answer)
+            # Actual signed foreground attachment request in another
+            # authorized chat, without routing to the team or changing the PC.
+            text_chat=app.chats.create(work_project,'Owned foreground text attachment')
+            text_file='a2'*16;text_request='a3'*16
+            text_bytes=b'Original foreground note: TEXT-FOREGROUND-271.'
+            upload(text_file,'Foreground.txt','text/plain',text_bytes,thread=text_chat)
+            text_prompt='What does the attached note say?'
+            post('/shared-submit',{'project':work_token,'thread':text_chat,'request_id':text_request,
+                'prompt':text_prompt,'kind':'chat','files':[text_file]},device)
+            def text_receipt():return post('/shared-result',{'project':work_token,'request_id':text_request},device)
+            def text_history():return post('/shared-history',{'project':work_token,'thread':text_chat},device)['exchanges']
+            pump(lambda:text_receipt()['state']=='accepted')
+            text_row=app.conversations.get(text_receipt()['request'])
+            self.assertTrue(host.attachment_reply_scope(text_row))
+            with patch.object(app.planner_client,'chat_as',return_value='Foreground.txt says TEXT-FOREGROUND-271.') as model:
+                self.assertTrue(app._interactive_chat_tick(View({}, {},paused=True)))
+                pump(lambda:text_history()[-1]['state']=='responded')
+                model.assert_called_once()
+                self.assertEqual(model.call_args.args[0],'receptionist')
+                self.assertIn(text_bytes.decode(),model.call_args.args[2])
+            text_answer=text_history()[-1]['response']
+            self.assertIn('TEXT-FOREGROUND-271',text_answer)
             self.assertEqual(app.input.get('1.0','end-1c'),untouched_draft)
             self.assertEqual(app.current_chat,shared)
             self.assertEqual(app.conversations.get(other_id),untouched_other)
@@ -385,6 +451,10 @@ class InstalledMobile(unittest.TestCase):
             pump(lambda:attachment_receipt()['state']=='accepted')
             self.assertEqual(attachment_receipt()['request'],attachment_row['id'])
             self.assertEqual(attachment_history()[0]['response'],displayed_answer)
+            self.assertEqual(subject_history()[-1]['response'],subject_answer)
+            self.assertEqual(text_history()[-1]['response'],text_answer)
+            self.assertEqual(set(preferred_conversation_refs(app.jobs.path,work_project,subject_chat,subject_id+1,{'cobalt'})),{source_id})
+            self.assertEqual(set(preferred_conversation_refs(app.jobs.path,project,secondary_chat,subject_id+1,{'cobalt'})),{secondary_id})
             self.assertEqual(len(app.conversations.thread(attachment_chat)),1)
             self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf,png2,epub])
             self.assertEqual(app.conversations.get(other_id),untouched_other)
@@ -421,6 +491,8 @@ class InstalledMobile(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):work_progress()
             with self.assertRaises(urllib.error.HTTPError):work_control('2'*32,'hold')
             with self.assertRaises(urllib.error.HTTPError):attachment_history()
+            with self.assertRaises(urllib.error.HTTPError):subject_history()
+            with self.assertRaises(urllib.error.HTTPError):text_history()
             with self.assertRaises(urllib.error.HTTPError):upload(image_id,'Image.png','image/png',png)
             with self.assertRaises(urllib.error.HTTPError):post('/shared-submit',attachment_payload,device)
             self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf,png2,epub])

@@ -689,7 +689,11 @@ class ConversationStore:
                               substr(response,1,160) AS response
                               FROM conversation_requests WHERE """+where+
                            " ORDER BY id DESC LIMIT 1",args).fetchone()
-        return dict(row) if row else None
+        if not row:return None
+        result=dict(row)
+        from .subject_recall import derived_review
+        if derived_review(result['prompt'],result.get('response')):result['response']='[Derived subject review retained in local evidence; re-review primary sources explicitly.]'
+        return result
 
     def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None, action_recovery=None,
                              max_exchange_chars=None):
@@ -712,7 +716,9 @@ class ConversationStore:
         # observations per request. Older action states remain available.
         history=[]
         artifact_budget=2
+        from .subject_recall import derived_review
         for row in reversed(rows):
+            if derived_review(row['prompt'],row['response']):continue # not a primary source or ordinary model context
             response=row['response']
             action_id=row['approved_action_id']
             action=None

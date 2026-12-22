@@ -84,11 +84,11 @@ def _store(jobs_path,records):
             for row in records:
                 payload=json.loads(row[5]);source=payload['source']
                 # A repeated useful application is not a second memory copy.
-                if payload['schema'] in ('permanent-used-note-v1','permanent-used-test-example-v1'):
+                if payload['schema'] in ('permanent-used-note-v1','permanent-used-test-example-v1','permanent-explicit-recalled-note-v1'):
                     previous=db.execute("""SELECT digest,payload FROM knowledge
                         WHERE project=? AND chat_id=? AND spec_sha=? AND note_id=?""",row[1:5]).fetchall()
                     if any(sha(canonical(json.loads(old['payload'])))==old['digest']
-                           and json.loads(old['payload'])['schema']==payload['schema']
+                           and (json.loads(old['payload'])['schema']==payload['schema'] or payload['schema']=='permanent-explicit-recalled-note-v1')
                            and json.loads(old['payload'])['source']==source
                            and json.loads(old['payload'])['observation']==payload['observation'] for old in previous):
                         continue
@@ -129,6 +129,8 @@ def _valid_payload(payload):
     s=payload['source']
     if payload['schema']=='permanent-named-observation-v1':
         return s['role']=='verification' and bool(parse(s['note']))
+    if payload['schema']=='permanent-explicit-recalled-note-v1':
+        return _eligible_source(s) and payload['observation']['id']=='N'+str(s['id']) and type(payload['recall_request']) is int
     if payload['schema']=='permanent-used-test-example-v1':
         entry=payload['observation']
         if (entry.get('kind')!='cross_project_test_observation'
@@ -287,3 +289,143 @@ def assess_review_use(jobs_path,council,client,*,project,chat_id,original,sessio
                 proposal_portion_sha=sha(chunk),review_answer_sha=sha(answer))}
         records.append((sha(canonical(payload)),project,chat_id,spec_sha,before[ident]['id'],canonical(payload)))
     return _store(jobs_path,records)
+
+
+def subject_used_refs(ledger,request):
+    """Bind explicit citations or unique verbatim quotes to offered primary text.
+
+    Some capable local models describe sources accurately without obeying
+    citation formatting. A distinctive quoted phrase can identify its exact
+    source without another reasoning round; ambiguity never selects a source.
+    """
+    import re
+    normalize=lambda v:' '.join(str(v).casefold().split())
+    query=normalize(request['prompt'])
+    used=set()
+    for batch in ledger.execute('SELECT refs,summary FROM batches'):
+        offered=set(json.loads(batch[0]))
+        used.update(offered & set(re.findall(r'(?<![A-Za-z0-9])(?:C|N)[0-9]+(?![A-Za-z0-9])',batch[1])))
+        candidates={}
+        for ref in offered:
+            source=ledger.execute('SELECT source,record FROM sources WHERE ref=?',(ref,)).fetchone()
+            if not source:continue
+            row=json.loads(source[1])
+            if source[0]=='conversation':candidates[ref]=normalize(row['prompt'])
+            elif source[0]=='task_note':candidates[ref]=normalize(row['focus']+' '+row['note'])
+        for match in re.finditer(r'["“]([^"”\r\n]{8,180})["”]',batch[1]):
+            phrase=normalize(match[1])
+            if len(phrase.split())<2 or phrase in query:continue
+            hits=[ref for ref,source in candidates.items() if phrase in source]
+            if len(hits)==1:used.add(hits[0])
+    return used
+
+
+def promote_subject_records(jobs_path,conversation_path,ledger,request,*,cancelled=lambda:False,remote_scope=None):
+    """Owner-requested recall is explicit usefulness, not a new memory type.
+
+    Store primary source references in their ORIGINAL scopes, never the model
+    synthesis. Only cited or uniquely exact-quoted records offered in a successful batch qualify.
+    Mobile promotion requires the paired transport's independent admission
+    and current-origin scope. Remote task notes stay unpromoted until their
+    transitive provenance is established.
+    """
+    from contextlib import closing
+    from .subject_recall import open_read,digest,intent,mobile_origin,derived_review,terms as topic_terms,_contains_alias
+    from .conversation_memory import terms
+    import re
+    if not jobs_path or cancelled() or not intent(request['prompt']):return 0
+    with closing(open_read(conversation_path)) as conversations:
+        remote=mobile_origin(conversations,request['id']) or request.get('mobile_discussion')
+        if remote:
+            if not remote_scope or (remote_scope.get('project'),remote_scope.get('thread'))!=(request['project'],request['chat_id']):return 0
+            projects=remote_scope.get('projects')
+            if not isinstance(projects,tuple) or request['project'] not in projects:return 0
+            shared=remote_scope.get('route')=='shared_projects' and callable(remote_scope.get('source_visible'))
+            if not shared and projects!=(request['project'],):return 0
+            from .mobile_subject_access import original_identity
+            device,key=original_identity(conversations,request)
+            if (device,key)!=(remote_scope.get('device'),remote_scope.get('request_key')):return 0
+        elif remote_scope is not None:return 0
+        current=conversations.execute("SELECT project,chat_id,prompt FROM conversation_requests WHERE id=?",(request['id'],)).fetchone()
+        if not current or tuple(current)!=(request['project'],request['chat_id'],request['prompt']):return 0
+        cited=subject_used_refs(ledger,request)
+        if not cited:return 0
+        query=intent(request['prompt'])
+        topic=set(query['terms'])
+        aliases_row=ledger.execute("SELECT value FROM metadata WHERE key='query_aliases'").fetchone()
+        aliases=json.loads(aliases_row[0]) if aliases_row else []
+        def meaningful_primary(text):
+            # AI-only matches may be useful observations in a subject review,
+            # but never promote the unrelated user prompt as authoritative.
+            return bool(topic&topic_terms(text) or any(_contains_alias(text,a) for a in aliases)
+                or re.match(r"^\s*(?:no\b|actually\b|correction\b|i (?:meant|changed my mind|was wrong|no longer|take that back)\b|not quite\b)",text,re.I))
+        notes=[];statements=[]
+        for source in ledger.execute("SELECT ref,record,record_sha,source FROM sources ORDER BY ref"):
+            if cancelled():return 0
+            if source[0] not in cited or digest(source[1])!=source[2]:continue
+            row=json.loads(source[1])
+            if remote:
+                if shared:
+                    if row.get('project') not in projects or not remote_scope['source_visible'](row.get('project'),row.get('chat_id')):continue
+                elif (row.get('project'),row.get('chat_id'))!=(request['project'],request['chat_id']):continue
+            if source[3]=='conversation':
+                exact=conversations.execute("""SELECT id,project,chat_id,mode,prompt,response,state,source_job_id,created_at,updated_at
+                    FROM conversation_requests WHERE id=? AND id<? AND state='responded'""",(row['id'],request['id'])).fetchone()
+                if not exact or dict(exact)!=row or derived_review(row['prompt'],row.get('response')):continue
+                if remote and mobile_origin(conversations,row['id']):
+                    # Same current paired device's primary message only. The
+                    # source remains in its original granted conversation.
+                    try:source_device,_=original_identity(conversations,row)
+                    except PermissionError:continue
+                    if source_device!=device:continue
+                if not meaningful_primary(row['prompt']):continue
+                # Do not copy model replies or change any original statement.
+                statements.append((row['project'],row['chat_id'],row['id'],sha(row['prompt']),row['created_at'],request['id'],
+                    sorted(terms(row['prompt']))))
+            elif not remote and source[3]=='task_note' and Path(jobs_path).is_file():
+                with closing(_open(jobs_path,fast=True)) as db:
+                    exact=db.execute("""SELECT n.*,j.project,j.chat_id FROM task_memory_notes n
+                      JOIN jobs j ON j.id=n.job_id WHERE n.id=?""",(row['id'],)).fetchone()
+                    if not exact or dict(exact)!=row or not _eligible_source(row):continue
+                    entry=_entry(db,exact,row['project'],row['chat_id'],row['spec_sha'])
+                    payload={'schema':'permanent-explicit-recalled-note-v1','source':row,'observation':entry,
+                             'recall_request':request['id']}
+                    notes.append((sha(canonical(payload)),row['project'],row['chat_id'],row['spec_sha'],row['id'],canonical(payload)))
+    if cancelled():return 0
+    changed=_store(jobs_path,notes)
+    if not statements:return changed
+    with closing(_connect(jobs_path,write=True)) as db,db:
+        db.execute("""CREATE TABLE IF NOT EXISTS useful_conversation_refs(
+            project TEXT NOT NULL,chat_id TEXT NOT NULL,source_id INTEGER NOT NULL,prompt_sha TEXT NOT NULL,
+            source_stamp TEXT NOT NULL,recall_request INTEGER NOT NULL,
+            PRIMARY KEY(project,chat_id,source_id)) WITHOUT ROWID""")
+        db.execute("""CREATE TABLE IF NOT EXISTS useful_conversation_terms(
+            project TEXT NOT NULL,chat_id TEXT NOT NULL,term TEXT NOT NULL,source_id INTEGER NOT NULL,
+            PRIMARY KEY(project,chat_id,term,source_id)) WITHOUT ROWID""")
+        for project,chat,ident,fingerprint,stamp,review_id,words in statements:
+            if cancelled():raise InterruptedError('Subject recall cancelled before Useful Memory commit')
+            old=db.execute("SELECT prompt_sha FROM useful_conversation_refs WHERE project=? AND chat_id=? AND source_id=?",(project,chat,ident)).fetchone()
+            if old and old[0]==fingerprint:continue
+            db.execute("DELETE FROM useful_conversation_terms WHERE project=? AND chat_id=? AND source_id=?",(project,chat,ident))
+            db.execute("INSERT OR REPLACE INTO useful_conversation_refs VALUES(?,?,?,?,?,?)",(project,chat,ident,fingerprint,stamp,review_id))
+            db.executemany("INSERT INTO useful_conversation_terms VALUES(?,?,?,?)",((project,chat,w,ident) for w in words))
+            changed+=1
+    return changed
+
+
+def preferred_conversation_refs(jobs_path,project,chat_id,before,words):
+    """Fast indexed scope-limited hints; caller rechecks source and corrections."""
+    if not words or not location(jobs_path).is_file():return {}
+    from contextlib import closing
+    try:
+        with closing(_connect(jobs_path)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='useful_conversation_terms'").fetchone():return {}
+            slots=','.join('?' for _ in words)
+            rows=db.execute("""SELECT r.source_id,r.prompt_sha,count(*) AS matches
+                FROM useful_conversation_refs r JOIN useful_conversation_terms t
+                ON r.project=t.project AND r.chat_id=t.chat_id AND r.source_id=t.source_id
+                WHERE r.project=? AND r.chat_id=? AND r.source_id<? AND t.term IN ("""+slots+""")
+                GROUP BY r.source_id,r.prompt_sha ORDER BY matches DESC,r.source_id DESC LIMIT 64""",
+                (project,chat_id,before,*sorted(words)))
+            return {r['source_id']:r['prompt_sha'] for r in rows}
+    except (OSError,sqlite3.Error,ValueError):return {}

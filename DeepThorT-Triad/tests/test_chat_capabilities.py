@@ -67,6 +67,14 @@ class ChatCapabilityTests(unittest.TestCase):
             self.assertEqual(count, 0)
             self.assertNotIn("DO NOT EXPOSE THIS", prompt)
 
+
+    def test_natural_multi_sentence_attachment_comparison_and_actual_action_distinct(self):
+        from deepthort_local.chat_capabilities import attachment_advice
+        self.assertTrue(attachment_advice('Compare the attached files. What color and shape are shown in each image? Use one line per filename.'))
+        for question in ('Compare the attached files. Modify the document.',
+                         'Compare the attached files and then export them.',
+                         'Compare the attached files. Use the findings to build a game.'):
+            self.assertFalse(attachment_advice(question),question)
     def test_read_only_attachment_question_does_not_route_attached_instructions_as_work(self):
         with tempfile.TemporaryDirectory() as folder:
             request='Compare these two attached drawings.'
