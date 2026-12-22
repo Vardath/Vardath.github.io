@@ -126,6 +126,12 @@ jobs:
           adb shell input keyevent 82
           adb shell input text 4739
           adb shell input keyevent 66
+          # The disposable emulator advertises a hardware keyboard; explicitly
+          # permit the system IME while it is attached to test the actual popup.
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          test "$(adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')" = 1
+          IME=$(adb shell settings get secure default_input_method | tr -d '\r')
+          test -n "$IME" && test "$IME" != null
       - name: Execute actual owned emulator UI/keystore and optional RDP session
         env:
           VIEWER: ${{ github.event_name == 'push' && 'true' || inputs.viewer || 'false' }}

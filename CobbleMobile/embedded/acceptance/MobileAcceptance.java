@@ -23,6 +23,7 @@ public final class MobileAcceptance extends Instrumentation {
     private int certificateSeen=0,certificateAccepted=0,lastAcceptedCertWindow=-1;
     private String lastCertButtons="none observed";
     private String lastScreen="no screenshot yet",lastWindow="no window yet";
+    private String lastControl="no control yet",lastKeyboard="no keyboard state yet";
     private SessionActivity viewerActivity;
     private static final String PACKAGE="org.vardath.cobblemobile";
     @Override public void onCreate(Bundle arguments){super.onCreate(arguments);args=arguments;start();}
@@ -186,16 +187,75 @@ public final class MobileAcceptance extends Instrumentation {
             });
             if(!done.await(700,java.util.concurrent.TimeUnit.MILLISECONDS))viewState.set("viewer UI did not respond to diagnostics");
             lastWindow="nodes="+nodes.size()+",certDialog="+cert+",credentials="+credential+",connecting="+connecting+
-                ",error="+error+",certSeen="+certificateSeen+",certAccepted="+certificateAccepted+",certButtons="+lastCertButtons+","+viewState.get();
+                ",error="+error+",certSeen="+certificateSeen+",certAccepted="+certificateAccepted+",certButtons="+lastCertButtons+","+viewState.get()+",control="+lastControl+",keyboard="+lastKeyboard;
         }catch(Exception e){lastWindow="window diagnostic unavailable: "+e.getClass().getSimpleName();}
     }
+    // Capture only visible Android geometry on the UI thread. No test
+    // assertion escapes a Looper callback and crashes the application.
+    private android.graphics.Rect screenBounds(View v){
+        if(v==null||!v.isShown()||v.getWidth()<=0||v.getHeight()<=0)return null;
+        android.graphics.Rect rect=new android.graphics.Rect();
+        if(!v.getLocalVisibleRect(rect)||rect.isEmpty())return null;
+        int[] xy=new int[2];v.getLocationOnScreen(xy);rect.offset(xy[0],xy[1]);return rect;
+    }
+    private android.graphics.Rect readGeometry(Activity a,java.util.function.Supplier<View> selector,String name){
+        AtomicReference<android.graphics.Rect> result=new AtomicReference<>();
+        AtomicReference<String> diagnostic=new AtomicReference<>("UI did not answer");
+        java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+            try{
+                View v=selector.get();android.graphics.Rect rect=v!=null&&v.isEnabled()?screenBounds(v):null;
+                diagnostic.set(v==null?"missing":v.getClass().getSimpleName()+",shown="+v.isShown()+
+                    ",enabled="+v.isEnabled()+",size="+v.getWidth()+"x"+v.getHeight()+",bounds="+rect);
+                result.set(rect);
+            }catch(RuntimeException e){diagnostic.set(e.getClass().getSimpleName());}
+            finally{done.countDown();}
+        });
+        try{done.await(1000,java.util.concurrent.TimeUnit.MILLISECONDS);}
+        catch(InterruptedException e){Thread.currentThread().interrupt();}
+        lastControl=name+":"+diagnostic.get();return result.get();
+    }
+    private android.graphics.Rect visibleViewport(Activity a){
+        AtomicReference<android.graphics.Rect> result=new AtomicReference<>();
+        java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+            try{
+                android.graphics.Rect r=screenBounds(a.findViewById(R.id.sessionView));
+                if(r==null)return;
+                // The keyboard is deliberately a real overlay. Restrict the
+                // pixel test to the visible remote surface, not the IME/bar.
+                android.graphics.Rect keys=screenBounds(a.findViewById(R.id.extended_keyboard));
+                if(keys!=null&&keys.top>r.top)r.bottom=Math.min(r.bottom,keys.top);
+                View decor=a.getWindow().getDecorView();
+                android.view.WindowInsets insets=decor.getRootWindowInsets();
+                if(keys==null&&insets!=null&&android.os.Build.VERSION.SDK_INT>=30&&insets.isVisible(android.view.WindowInsets.Type.ime())){
+                    int[] pos=new int[2];decor.getLocationOnScreen(pos);
+                    int ime=insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                    r.bottom=Math.min(r.bottom,pos[1]+decor.getHeight()-ime);
+                }
+                if(!r.isEmpty())result.set(r);
+            }catch(RuntimeException ignored){}
+            finally{done.countDown();}
+        });
+        try{done.await(1000,java.util.concurrent.TimeUnit.MILLISECONDS);}
+        catch(InterruptedException e){Thread.currentThread().interrupt();}
+        return result.get();
+    }
     private boolean colorVisible(int wanted){
+        android.graphics.Rect region=viewerActivity==null?null:visibleViewport(viewerActivity);
+        if(region==null){lastScreen="remote viewport not visible";return false;}
         Bitmap bitmap=getUiAutomation().takeScreenshot();
         if(bitmap==null){lastScreen="screenshot unavailable";return false;}
         try {
+            if(!region.intersect(0,0,bitmap.getWidth(),bitmap.getHeight())||region.width()<48||region.height()<48){
+                lastScreen="remote visible viewport too small: "+region;return false;
+            }
             int hits=0,total=0;java.util.Map<Integer,Integer> colors=new java.util.HashMap<>();
-            for(int x=bitmap.getWidth()/4;x<bitmap.getWidth()*3/4;x+=20)
-              for(int y=bitmap.getHeight()/4;y<bitmap.getHeight()*3/4;y+=20){
+            int left=region.left+region.width()/4,right=region.right-region.width()/4;
+            int top=region.top+region.height()/4,bottom=region.bottom-region.height()/4;
+            int step=Math.max(4,Math.min(20,Math.min(right-left,bottom-top)/5));
+            for(int x=left;x<right;x+=step)
+              for(int y=top;y<bottom;y+=step){
                 int c=bitmap.getPixel(x,y);total++;
                 int bucket=c&0x00f0f0f0;colors.put(bucket,colors.getOrDefault(bucket,0)+1);
                 if(Math.abs(Color.red(c)-Color.red(wanted))<22&&Math.abs(Color.green(c)-Color.green(wanted))<22&&Math.abs(Color.blue(c)-Color.blue(wanted))<22)hits++;
@@ -203,28 +263,59 @@ public final class MobileAcceptance extends Instrumentation {
             java.util.List<java.util.Map.Entry<Integer,Integer>> common=new java.util.ArrayList<>(colors.entrySet());
             common.sort((a,b)->Integer.compare(b.getValue(),a.getValue()));
             StringBuilder dominant=new StringBuilder();for(int i=0;i<Math.min(3,common.size());i++)dominant.append(String.format(Locale.ROOT,"#%06x:%d ",common.get(i).getKey(),common.get(i).getValue()));
-            lastScreen=bitmap.getWidth()+"x"+bitmap.getHeight()+", expected="+String.format(Locale.ROOT,"#%06x",wanted&0xffffff)+", hits="+hits+"/"+total+", dominant="+dominant;
-            return total>0&&hits*2>total;
+            lastScreen=bitmap.getWidth()+"x"+bitmap.getHeight()+",viewport="+region+", expected="+String.format(Locale.ROOT,"#%06x",wanted&0xffffff)+", hits="+hits+"/"+total+", dominant="+dominant;
+            return total>=16&&hits*2>total;
         } finally {bitmap.recycle();}
     }
+    private void realTap(android.graphics.Rect bounds,String name){
+        check(bounds!=null&&!bounds.isEmpty(),"No visible tap target: "+name);
+        long t=SystemClock.uptimeMillis();
+        MotionEvent down=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,bounds.centerX(),bounds.centerY(),0);
+        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        MotionEvent up=null;
+        try{
+            boolean downSent=getUiAutomation().injectInputEvent(down,true);
+            SystemClock.sleep(70);
+            up=MotionEvent.obtain(t,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,bounds.centerX(),bounds.centerY(),0);
+            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            boolean upSent=getUiAutomation().injectInputEvent(up,true);
+            check(downSent&&upSent,"Touch injection rejected: "+name);
+        }finally{down.recycle();if(up!=null)up.recycle();}
+    }
+    private void tapControl(Activity a,java.util.function.Supplier<View> selector,String name){
+        AtomicReference<android.graphics.Rect> prior=new AtomicReference<>(),stable=new AtomicReference<>();
+        until(()->{
+            android.graphics.Rect next=readGeometry(a,selector,name),before=prior.getAndSet(next);
+            if(next!=null&&next.equals(before)){stable.set(next);return true;}
+            return false;
+        },"Visible stable viewer control unavailable: "+name,10000);
+        realTap(stable.get(),name);
+    }
     private void viewButton(Activity a,int id){
-        main(()->{View v=a.findViewById(id);check(v!=null&&v.isShown(),"Viewer button unavailable "+id);v.performClick();});
+        String name=a.getResources().getResourceEntryName(id);
+        tapControl(a,()->a.findViewById(id),name);
     }
-    private boolean keyboardVisible(Activity a){
-        AtomicReference<Boolean> r=new AtomicReference<>(false);
-        runOnMainSync(()->r.set(a.findViewById(R.id.extended_keyboard).getVisibility()==View.VISIBLE));
-        return r.get();
+    private boolean[] keyboardState(Activity a){
+        AtomicReference<boolean[]> result=new AtomicReference<>(new boolean[]{false,false,false});
+        java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+            try{
+                boolean bar=screenBounds(a.findViewById(R.id.extended_keyboard))!=null;
+                android.view.WindowInsets insets=a.getWindow().getDecorView().getRootWindowInsets();
+                boolean ime=insets!=null&&android.os.Build.VERSION.SDK_INT>=30&&insets.isVisible(android.view.WindowInsets.Type.ime());
+                result.set(new boolean[]{bar,ime,true});
+            }catch(RuntimeException ignored){}
+            finally{done.countDown();}
+        });
+        try{done.await(1000,java.util.concurrent.TimeUnit.MILLISECONDS);}
+        catch(InterruptedException e){Thread.currentThread().interrupt();}
+        boolean[] state=result.get();lastKeyboard="bar="+state[0]+",IME="+state[1]+",observed="+state[2];return state;
     }
+    private boolean keyboardOpen(Activity a){boolean[] s=keyboardState(a);return s[2]&&s[0]&&s[1];}
+    private boolean keyboardHidden(Activity a){boolean[] s=keyboardState(a);return s[2]&&!s[0]&&!s[1];}
     private void tapViewCenter(Activity a){
-        AtomicReference<int[]> point=new AtomicReference<>();
-        main(()->{View v=a.findViewById(R.id.sessionView);int[] xy=new int[2];v.getLocationOnScreen(xy);point.set(new int[]{xy[0]+v.getWidth()/2,xy[1]+v.getHeight()/2});});
-        int[] p=point.get();long t=SystemClock.uptimeMillis();
-        MotionEvent down=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,p[0],p[1],0);
-        MotionEvent up=MotionEvent.obtain(t,t+80,MotionEvent.ACTION_UP,p[0],p[1],0);
-        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        try{check(getUiAutomation().injectInputEvent(down,true),"Remote click down rejected");
-            check(getUiAutomation().injectInputEvent(up,true),"Remote click up rejected");}
-        finally{down.recycle();up.recycle();}
+        android.graphics.Rect viewport=visibleViewport(a);
+        realTap(viewport,"remote screen");
     }
     private SessionActivity openViewer(MainActivity chat){
         ActivityMonitor monitor=addMonitor(SessionActivity.class.getName(),null,false);
@@ -272,20 +363,24 @@ public final class MobileAcceptance extends Instrumentation {
                 SessionActivity s=openViewer(chat);
                 until(()->{acceptOwnedCertificate();return colorVisible(0xff0dcc4a);},"Remote fixture colour not displayed",90000);
                 check(certificateAccepted>=1,"First owned session did not prove explicit certificate acceptance");
-                check(!keyboardVisible(s),"Keyboard must be hidden initially");
+                until(()->keyboardHidden(s),"Keyboard must be hidden initially",10000);
                 tapViewCenter(s);
                 until(()->colorVisible(0xffd2119a),"Remote fixture did not receive actual pointer click",15000);
+                // Handle is gesture-driven (single confirmed tap), not an
+                // OnClickListener. Real touch + stable child geometry proves
+                // the same menu interaction an owner performs on a phone.
                 viewButton(s,R.id.floating_toolbar_handle);
                 viewButton(s,R.id.floating_toolbar_sys_keyboard);
-                until(()->keyboardVisible(s),"Explicit keyboard open failed",10000);
+                until(()->keyboardOpen(s),"Explicit keyboard open failed (key bar and IME)",15000);
                 sendKeyDownUpSync(KeyEvent.KEYCODE_A);
                 until(()->colorVisible(0xff164bd2),"Remote fixture did not receive keyboard input",15000);
-                View escape=find(s,v->v instanceof TextView&&((TextView)v).getText().toString().equals("Esc")&&v.isShown());
-                check(escape!=null,"Visible popup Esc key missing");
-                main(escape::performClick);
+                tapControl(s,()->{View bar=s.findViewById(R.id.extended_keyboard);
+                    return bar==null?null:find(bar,v->v instanceof TextView&&((TextView)v).getText().toString().equals("Esc")&&v.isShown());
+                },"popup Esc key");
                 until(()->colorVisible(0xffed8a15),"Remote fixture did not receive Escape",15000);
                 viewButton(s,R.id.floating_toolbar_sys_keyboard);
-                until(()->!keyboardVisible(s),"Explicit keyboard hide failed",10000);
+                until(()->keyboardHidden(s),"Explicit keyboard hide failed (key bar and IME)",15000);
+                until(()->colorVisible(0xffed8a15),"Remote desktop not visible after keyboard hide",10000);
                 main(s::finish);
                 until(()->chatHasFocus(reopened),"Did not return to chat after disconnect",15000);
                 SessionActivity again=openViewer(reopened);
