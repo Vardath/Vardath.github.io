@@ -156,8 +156,17 @@ for manifest in (app/'src/main/AndroidManifest.xml',core/'src/main/AndroidManife
             share=ET.SubElement(own,'intent-filter')
             ET.SubElement(share,'action',{a+'name':'android.intent.action.'+action})
             ET.SubElement(share,'category',{a+'name':'android.intent.category.DEFAULT'})
-            for mime in ["image/*","text/*","application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/epub+zip","application/octet-stream","application/json","application/xml"]:
-                ET.SubElement(share,'data',{a+'mimeType':mime})
+            # Use the standalone app's reviewed share MIME declarations so
+            # mixed-type Android Sharesheet support cannot diverge in the
+            # generated production/fixture APK. MobileFiles still validates
+            # each URI and consent precedes private staging.
+            source_manifest=ET.parse(mobile/'app/src/main/AndroidManifest.xml').getroot()
+            definitions=[f for f in source_manifest.findall('./application/activity/intent-filter')
+                if any(x.get(a+'name')=='android.intent.action.'+action for x in f.findall('action'))]
+            if len(definitions)!=1:raise ValueError('Unexpected standalone share action declaration')
+            mimes=[x.get(a+'mimeType') for x in definitions[0].findall('data')]
+            if not mimes or any(not mime for mime in mimes):raise ValueError('Missing standalone share MIME data')
+            for mime in mimes:ET.SubElement(share,'data',{a+'mimeType':mime})
     tree.write(manifest,encoding='utf-8',xml_declaration=True)
 # Cert bypass is deliberately disabled even if an upstream preference is toggled.
 presentation=core/'src/main/java/com/freerdp/freerdpcore/presentation'
