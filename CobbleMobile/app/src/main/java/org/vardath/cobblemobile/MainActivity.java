@@ -15,7 +15,10 @@ public final class MainActivity extends Activity {
     private EditText endpoint,pin,code,prompt,desktop;
     private TextView status,transcript; private ScrollView scroll; private LinearLayout pairingPanel;
     private final ExecutorService network=Executors.newSingleThreadExecutor();
-    private SecureClient client;
+    private volatile SecureClient client;
+    private volatile boolean busy=false;
+    private CheckBox workMode; private final android.os.Handler poll=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refreshTask=new Runnable(){public void run(){ if(client!=null&&!busy){busy=true;network.execute(()->{try{display(client.history());}catch(Exception e){report("Connection interrupted; refresh to reconnect.");}finally{busy=false;}});}poll.postDelayed(this,5000);}};
     private android.content.SharedPreferences prefs;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -39,7 +42,9 @@ public final class MainActivity extends Activity {
         transcript=new TextView(this);transcript.setTextIsSelectable(true);
         scroll=new ScrollView(this);scroll.addView(transcript);layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         prompt=field("Message to receptionist","");layout.addView(prompt);
-        Button send=button("Send");layout.addView(send);send.setOnClickListener(v->send());
+        workMode=new CheckBox(this);workMode.setText("Request team work (otherwise chat)");layout.addView(workMode);
+        Button send=button("Send / retry unsent request");layout.addView(send);send.setOnClickListener(v->send());
+        poll.postDelayed(refreshTask,5000);
         setContentView(layout);
         if(!prefs.getString("endpoint","").isEmpty())connect(false);
     }
@@ -47,6 +52,7 @@ public final class MainActivity extends Activity {
     private Button button(String label){Button b=new Button(this);b.setText(label);return b;}
     private void report(String text){runOnUiThread(()->status.setText(text));}
     private void connect(boolean pairing){
+        if(busy)return;busy=true;
         final String url=endpoint.getText().toString().trim(), thumb=pin.getText().toString().trim(), secret=code.getText().toString();
         code.setText("");
         network.execute(()->{try{
@@ -55,20 +61,36 @@ public final class MainActivity extends Activity {
             JSONObject result=next.history();client=next;
             prefs.edit().putString("endpoint",url).putString("pin",thumb).apply();
             display(result);runOnUiThread(()->pairingPanel.setVisibility(View.GONE));report("Paired and connected");
-        }catch(Exception e){client=null;report("Connection failed: "+e.getMessage());}});
+        }catch(Exception e){client=null;report("Connection failed: "+e.getMessage());}finally{busy=false;}});
     }
     private void send(){
-        final String message=prompt.getText().toString().trim();if(message.isEmpty())return;
-        if(message.length()>3200){status.setText("Message is too long.");return;}
-        prompt.setText("");report("Waiting for receptionist…");
+        if(busy)return;
+        String stored=prefs.getString("unsent_id","");
+        final String message,id,kind;
+        if(!stored.isEmpty()){
+            id=stored;message=prefs.getString("unsent_message","");kind=prefs.getString("unsent_kind","chat");
+        }else{
+            message=prompt.getText().toString().trim();if(message.isEmpty())return;
+            if(message.length()>3200){status.setText("Message is too long.");return;}
+            id=java.util.UUID.randomUUID().toString().replace("-","");
+            kind=workMode.isChecked()?"work":"chat";
+            if(!prefs.edit().putString("unsent_id",id).putString("unsent_message",message).putString("unsent_kind",kind).commit()){
+                status.setText("Could not save message locally.");return;
+            }
+            prompt.setText("");
+        }
+        busy=true;report("Submitting request…");
         network.execute(()->{try{
             if(client==null)throw new IllegalStateException("Connect first");
-            client.chat(message);display(client.history());report("Connected");
-        }catch(Exception e){report("Message not confirmed: "+e.getMessage());}});
+            JSONObject result=client.chat(message,id,kind);
+            if(!result.getBoolean("accepted")||!id.equals(result.getString("request_id")))throw new SecurityException("Request receipt mismatch");
+            prefs.edit().remove("unsent_id").remove("unsent_message").remove("unsent_kind").commit();
+            display(client.history());report("Request saved on desktop; waiting for Cobble.");
+        }catch(Exception e){report("Request not confirmed; press send/retry: "+e.getMessage());}finally{busy=false;}});
     }
     private void display(JSONObject data)throws JSONException{
         JSONArray rows=data.getJSONArray("messages");StringBuilder text=new StringBuilder();
-        for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);text.append(r.getString("role")).append(": ").append(r.getString("content")).append("\n\n");}
+        for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);text.append(r.getString("role")).append(" [").append(r.optString("state","")).append("]: ").append(r.getString("content")).append("\n\n");}
         runOnUiThread(()->{transcript.setText(text);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
     }
     private void desktopView(){
@@ -81,5 +103,5 @@ public final class MainActivity extends Activity {
         intent.setPackage("com.microsoft.rdc.androidx");
         try{startActivity(intent);}catch(ActivityNotFoundException e){status.setText("Install Microsoft's Windows App for Android, then set up your Windows PC connection. Keyboard toggle is in its connection bar.");}
     }
-    @Override protected void onDestroy(){network.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){poll.removeCallbacks(refreshTask);network.shutdownNow();super.onDestroy();}
 }

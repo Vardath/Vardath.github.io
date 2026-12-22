@@ -527,6 +527,13 @@ class ChatRegistry:
         with self._conn() as db:
             db.execute('INSERT INTO chat_threads(id,project,title) VALUES(?,?,?)',(ident,project,title[:70]))
         return ident
+    def ensure_mobile(self, project, device):
+        import hashlib,re
+        if not re.fullmatch(r'[0-9a-f]{64}',device) or not project:raise ValueError('Invalid mobile scope')
+        ident='mobile-'+hashlib.sha256((project+'\x00'+device).encode('utf-8')).hexdigest()
+        with self._conn() as db:
+            db.execute('INSERT OR IGNORE INTO chat_threads(id,project,title) VALUES(?,?,?)',(ident,project,'Cobble Mobile'))
+        return ident
     def list(self, project: str):
         with self._conn() as db:
             return db.execute('SELECT id,title FROM chat_threads WHERE project=? AND closed=0 ORDER BY rowid',(project,)).fetchall()

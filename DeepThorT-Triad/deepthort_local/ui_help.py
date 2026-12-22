@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 
 TOOLTIPS = {
+    'Cobble Mobile': 'Pair or revoke a phone using the private, authenticated mobile connection settings.',
     'Quick navigation': 'Use the vertical navigation rail or workspace selector. Ctrl+F6 focuses the selector.',
     'Project inspector': 'Show or hide the resizable project and context inspector without closing the project.',
     'Open work queue': 'Navigate to the current workspace queue; no action is approved or started.',

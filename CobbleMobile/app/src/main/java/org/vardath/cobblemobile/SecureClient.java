@@ -41,7 +41,7 @@ final class SecureClient {
         JSONObject data=new JSONObject().put("code",code).put("public_key",b64(keys.getCertificate(ALIAS).getPublicKey().getEncoded()));
         return request("/pair",data,false);
     }
-    JSONObject chat(String prompt) throws Exception {return request("/chat",new JSONObject().put("prompt",prompt),true);}
+    JSONObject chat(String prompt,String id,String kind) throws Exception {return request("/chat",new JSONObject().put("prompt",prompt).put("request_id",id).put("kind",kind),true);}
     JSONObject history() throws Exception {return request("/history",new JSONObject(),true);}
     private SSLContext tls() throws Exception {
         X509TrustManager trust=new X509TrustManager() {

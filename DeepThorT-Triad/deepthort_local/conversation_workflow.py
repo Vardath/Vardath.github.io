@@ -242,6 +242,10 @@ class ConversationStore:
                     ON conversation_requests(state,id);
                 CREATE INDEX IF NOT EXISTS conversation_thread
                     ON conversation_requests(chat_id,id);
+                CREATE TABLE IF NOT EXISTS mobile_request_receipts (
+                    key TEXT PRIMARY KEY, request_id INTEGER NOT NULL UNIQUE REFERENCES conversation_requests(id),
+                    prompt TEXT NOT NULL, chat_id TEXT NOT NULL, project TEXT NOT NULL, mode TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS discussion_chat_requests (
                     request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id) ON DELETE CASCADE
                 );
@@ -321,7 +325,7 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None, discussion=False):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None, discussion=False, mobile_key=None):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
@@ -342,7 +346,17 @@ class ConversationStore:
                 named=project_document_order(prompt,project)
                 if (not named or project_brief_path(project,named[0])!=Path(attachments[0]).absolute()):
                     raise ValueError('An implicit destination requires the named brief in the current project')
+        if mobile_key is not None:
+            import re
+            if not isinstance(mobile_key,str) or not re.fullmatch(r'[0-9a-f]{64}:[0-9a-f]{32}',mobile_key) or attachments or independent or direct_source or retry_of is not None or source_job_id is not None:
+                raise ValueError('Invalid authenticated mobile submission identity')
         with self._db() as db:
+            if mobile_key is not None:
+                db.execute('BEGIN IMMEDIATE')
+                previous=db.execute('SELECT request_id,prompt,chat_id,project,mode FROM mobile_request_receipts WHERE key=?',(mobile_key,)).fetchone()
+                if previous:
+                    if tuple(previous)[1:]!=(prompt,chat_id,project,mode):raise ValueError('Mobile request identity was reused with different content')
+                    return previous['request_id']
             if retry_of is not None:
                 if not semantic_owner or independent:
                     raise ValueError('A folder retry must route the same saved owner request')
@@ -381,6 +395,8 @@ class ConversationStore:
             n=db.execute('''INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,source_job_id)
                             VALUES(?,?,?,?,?,?)''',
                             (chat_id,project,mode,prompt,json.dumps(list(attachments)),source_job_id)).lastrowid
+            if mobile_key is not None:
+                db.execute('INSERT INTO mobile_request_receipts VALUES(?,?,?,?,?,?)',(mobile_key,n,prompt,chat_id,project,mode))
             if discussion:
                 from .interactive_chat import DISCUSSION_DETAIL
                 db.execute('INSERT INTO discussion_chat_requests VALUES(?)',(n,))

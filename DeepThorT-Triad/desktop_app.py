@@ -400,6 +400,15 @@ class DeepThorTDesktop(tk.Tk):
                    '; arbitrary scripts and third-party installations remain controlled.')
         self._log('Select a project and use Computer & Tools to inspect this machine. Auto-save happens only after specific consent.')
         self._refresh_inventory()
+        self.after(250,self._mobile_restore)
+
+    def _mobile_setup(self):
+        from deepthort_local.mobile_controller import setup
+        setup(self)
+
+    def _mobile_restore(self):
+        from deepthort_local.mobile_controller import restore
+        restore(self)
 
     def _theme(self):
         s=ttk.Style(self);s.theme_use('clam')
@@ -463,6 +472,7 @@ class DeepThorTDesktop(tk.Tk):
                 ('User guide',self._open_user_guide)):
             ttk.Button(commands,text=label,command=callback,
                        style='Primary.TButton' if label=='Start AI' else 'TButton').pack(side='left')
+        ttk.Button(commands,text='Cobble Mobile',command=self._mobile_setup).pack(side='left')
         action_menu(commands,'Updates',[
             ('Run self-update…',self._run_github_self_update),
             ('Export source update ZIP…',self._export_github_self_update),
@@ -4430,10 +4440,12 @@ class DeepThorTDesktop(tk.Tk):
             return False
         request=self.delegations.next_interactive(self._project_key(),self.current_chat,
                                                   priority=view,dedicated=dedicated)
+        if not request and dedicated and getattr(self,'_mobile_controller',None) is not None:
+            request=self._mobile_controller.next_discussion(view)
         if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
                 or (not request.get('discussion_chat') and not ordinary_advice(request['prompt']))):return False
         from deepthort_local.book_library import intent as book_intent
-        if book_intent(request['prompt'],json.loads(request.get('attachments') or '[]')):return False
+        if not request.get('mobile_discussion') and book_intent(request['prompt'],json.loads(request.get('attachments') or '[]')):return False
         if addressed_receptionist(request['prompt']) and role!='receptionist':
             self.conversations.change(request['id'],'responded','Dedicated receptionist model not installed',
                 response='The dedicated Receptionist model is not installed. Stop AI, click Install AI, then Start AI.',
@@ -7845,6 +7857,8 @@ class DeepThorTDesktop(tk.Tk):
     def _scheduler(self):
         """Keep the queue timer alive even if a callback fails unexpectedly."""
         try:
+            mobile=getattr(self,'_mobile_controller',None)
+            if mobile is not None:mobile.tick()
             self._scheduler_once()
             if getattr(self,'_website_monitor_controller',None) is not None:
                 self._website_monitor_controller.tick()
@@ -13163,6 +13177,8 @@ class DeepThorTDesktop(tk.Tk):
                     messagebox.showerror('Tool error',event[3])
         self.after(125,self._handle_events)
     def _quit(self):
+        mobile=getattr(self,'_mobile_controller',None)
+        if mobile is not None:mobile.stop()
         from deepthort_local.intelligence_resident import disable
         disable()
         self._save_display_preferences()
