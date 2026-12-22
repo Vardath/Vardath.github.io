@@ -420,7 +420,7 @@ def child_server(command,cwd,log_path,*,group=None,memory_limit=None,memory_spec
         alive.code=code
         alive.failure=failure
         alive.member=member
-        if memory_specialist and command[3]=='memory':
+        if memory_specialist and command[3] in ('memory','receptionist'):
             def job_commit():
                 query=fn(k,'QueryInformationJobObject',[H,ctypes.c_int,P,D,P],wintypes.BOOL)
                 return {'worker':observe_held_job_commit(query,job),

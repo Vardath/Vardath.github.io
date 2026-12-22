@@ -24,14 +24,30 @@ class NativeMemoryTests(unittest.TestCase):
                 self.assertEqual((cfg.max_num_seqs,cfg.cache_size),(1,0))
                 self.assertFalse(cfg.enable_prefix_caching)
 
-    def test_largest_role_uses_read_only_weight_mapping_only(self):
+    def test_large_roles_use_read_only_weight_mapping_only(self):
         from triad_openvino_worker import native_properties
         from deepthort_local.resource_policy import native_role_threads
         for role in ('implementation','memory','janus','sentinel','receptionist'):
             with self.subTest(role=role):
                 props=native_properties(role,4)
                 self.assertEqual(props,{'INFERENCE_NUM_THREADS':native_role_threads(role,4),
-                                        'NUM_STREAMS':1,'ENABLE_MMAP':role=='implementation'})
+                                        'NUM_STREAMS':1,'ENABLE_MMAP':role in ('implementation','receptionist')})
+
+    def test_runtime_detail_is_only_for_the_owned_public_windows_fixture(self):
+        from triad_openvino_worker import owned_front_failure_detail
+        fixture=[{'role':'user','content':"You are Cobble’s receptionist. "
+            "Verification label IRIS-729; waiting for independent verification. "
+            "Receptionist, what did the recorded job report as its verification label?"}]
+        flags={'GITHUB_ACTIONS':'true','RUNNER_OS':'Windows','COBBLE_CI_TRACE_MEMORY_JOBS':'1'}
+        error=RuntimeError('Synthetic native assertion')
+        with patch.dict('os.environ',flags,clear=True):
+            self.assertEqual(owned_front_failure_detail('receptionist',fixture,error),'Synthetic native assertion')
+            self.assertIsNone(owned_front_failure_detail('memory',fixture,error))
+            self.assertIsNone(owned_front_failure_detail('receptionist',[],error))
+            self.assertIsNone(owned_front_failure_detail('receptionist',[{'role':'user','content':'Private text'}],error))
+        for flag in flags:
+            with patch.dict('os.environ',{k:v for k,v in flags.items() if k!=flag},clear=True):
+                self.assertIsNone(owned_front_failure_detail('receptionist',fixture,error))
 
     def test_named_root_validator_is_used(self):
         with patch('deepthort_local.triad_job.verify_root_cap',return_value=(14*1024**3,24*1024**3,40*1024**3)) as verify:

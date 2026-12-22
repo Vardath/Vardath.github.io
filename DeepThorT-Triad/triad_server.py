@@ -385,7 +385,7 @@ class Pool:
         return min(1,self.resource_slots) if self.serial_memory_mode else self.resource_slots
 
     @staticmethod
-    def _report_ci_memory_commit(child,stage):
+    def _report_ci_memory_commit(child,stage,*,role='memory'):
         # Sandbox fixture only. A missed sample must never change inference.
         if (os.environ.get('GITHUB_ACTIONS')!='true'
                 or os.environ.get('RUNNER_OS')!='Windows'
@@ -393,7 +393,9 @@ class Pool:
             return
         try:
             state=child[3].job_commit()
-            print('CI_MEMORY_JOB_COMMIT '+json.dumps({'stage':stage,**state},sort_keys=True),flush=True)
+            if role not in ('memory','receptionist'):return
+            label='CI_MEMORY_JOB_COMMIT ' if role=='memory' else 'CI_RECEPTIONIST_JOB_COMMIT '
+            print(label+json.dumps({'stage':stage,**state},sort_keys=True),flush=True)
         except (AttributeError,OSError,RuntimeError,TypeError,ValueError):
             return
 
@@ -449,6 +451,7 @@ class Pool:
             packet={'model':role,'messages':messages,'max_tokens':tokens,'temperature':0,'stream':False}
             if memory_final_retry:packet['memory_final_retry']=True
             if memory_index is not None:self._report_ci_memory_commit(child,'before_worker')
+            elif role=='receptionist':self._report_ci_memory_commit(child,'before_worker',role=role)
             result=supervised_response(lambda:request(port,'/v1/chat/completions',key,
                 packet,timeout=INFERENCE_SECONDS),alive)
             if result.get('model')!=role:raise ValueError('Worker role mismatch')
@@ -461,9 +464,11 @@ class Pool:
                     worker_pid=pid,memory_instance=None if memory_index is None else memory_index+1,answer=answer)
             if memory_index is not None:
                 with self.admission_lock:self.memory_completed[memory_index]=self.memory_completed.get(memory_index,0)+1
+            if role=='receptionist':self._report_ci_memory_commit(child,'after_worker',role=role)
             return GenerationText(answer,generation)
         except WorkerFailure as error:
             if memory_index is not None:self._report_ci_memory_commit(child,'worker_error')
+            elif role=='receptionist' and 'child' in locals():self._report_ci_memory_commit(child,'worker_error',role=role)
             if error.code=='memory_pressure':
                 with self.admission_lock:
                     if not self.serial_memory_mode:

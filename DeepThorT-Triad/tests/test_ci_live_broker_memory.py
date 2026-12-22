@@ -492,6 +492,26 @@ class HostedNestedMemoryAccountingTests(unittest.TestCase):
         for invalid in (query(3600),query(3200,accessible=False)):
             self.assertIsNone(observe_held_job_commit(invalid,1))
 
+    def test_front_commit_report_only_reads_numeric_owned_samples(self):
+        import contextlib,io,json
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from ci_live_broker_memory import report_front_commit
+        with TemporaryDirectory() as temp:
+            path=Path(temp)/'broker.log'
+            sample={'stage':'worker_error','worker':{'cap_bytes':5000,'peak_bytes':4998,
+                'commit_bytes':4500,'commit_basis':'current','secret':'do not print'},
+                'model_group':{'cap_bytes':10000,'peak_bytes':9900,'commit_bytes':'private',
+                'commit_basis':'current'}}
+            path.write_text('Ordinary private log\nCI_RECEPTIONIST_JOB_COMMIT '+json.dumps(sample)+'\n')
+            output=io.StringIO()
+            with contextlib.redirect_stdout(output):report_front_commit(path)
+            self.assertNotIn('private',output.getvalue())
+            self.assertNotIn('secret',output.getvalue())
+            found=json.loads(output.getvalue().split(' ',1)[1])
+            self.assertEqual(found,{'stage':'worker_error','worker':{
+                'cap_bytes':5000,'peak_bytes':4998,'commit_bytes':4500,'commit_basis':'current'}})
+
     def test_ci_snapshot_is_explicit_and_non_blocking(self):
         import contextlib
         import io

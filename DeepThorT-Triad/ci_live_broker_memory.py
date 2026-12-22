@@ -124,6 +124,16 @@ def memory_failure_stage(log_dir, duty, code):
                         source = native_generation_source('at '+observed[5]) if observed[5] else None
                         if source:
                             result['generation']['source'] = source
+                        # Worker emits this only for the known public CI fixture.
+                        if (role=='receptionist' and index>1
+                                and os.environ.get('GITHUB_ACTIONS')=='true'
+                                and os.environ.get('RUNNER_OS')=='Windows'
+                                and os.environ.get('COBBLE_CI_TRACE_MEMORY_JOBS')=='1'
+                                and lines[index-2].startswith('CI_RECEPTIONIST_NATIVE_DETAIL ')):
+                            try:detail=json.loads(lines[index-2].split(' ',1)[1])
+                            except ValueError:detail=None
+                            if isinstance(detail,str) and len(detail)<=1500:
+                                result['ci_synthetic_runtime_detail']=detail
             if match[2] == 'response_extraction' and index > 0:
                 observed = re.fullmatch(r'Native empty observation: '+role+r' '
                                         r'(no_candidates|non_text|empty_text|whitespace_only) '
@@ -355,6 +365,31 @@ def owned_broker(command, cwd, log, token, action):
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=15)
+
+
+def report_front_commit(path):
+    # Read only numeric samples written by the owned broker. Never print
+    # arbitrary process output, tokens, or native request contents.
+    try:
+        with path.open('rb') as stream:
+            stream.seek(max(0,stream.seek(0,os.SEEK_END)-65536))
+            lines=stream.read(65536).decode('utf8',errors='replace').splitlines()
+        for line in lines:
+            if not line.startswith('CI_RECEPTIONIST_JOB_COMMIT '):continue
+            try:record=json.loads(line.split(' ',1)[1])
+            except ValueError:continue
+            if not isinstance(record,dict) or record.get('stage') not in ('before_worker','after_worker','worker_error'):continue
+            output={'stage':record['stage']}
+            for scope in ('worker','model_group'):
+                row=record.get(scope)
+                if not isinstance(row,dict):continue
+                if (row.get('commit_basis') not in ('current','peak_fallback')
+                        or any(type(row.get(key)) is not int or not 0<row[key]<2**64
+                               for key in ('cap_bytes','peak_bytes','commit_bytes'))):continue
+                output[scope]={key:row[key] for key in ('cap_bytes','peak_bytes','commit_bytes','commit_basis')}
+            if len(output)>1:print('CI_RECEPTIONIST_JOB_COMMIT '+json.dumps(output,sort_keys=True),flush=True)
+    except OSError:
+        pass
 
 
 def write_diagnostics(path,action):
@@ -674,9 +709,15 @@ def main():
                 print('START installed receptionist desktop probe',flush=True)
                 desktop_proof=desktop_receptionist_probe(process,health,temp)
             return rows
-        rows=write_diagnostics(args.output.with_suffix('.diagnostics.log'),
-            lambda:owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
-                                args.output.with_suffix('.broker.log'),token,launched))
+        broker_log=args.output.with_suffix('.broker.log')
+        def run_and_report():
+            try:
+                return owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
+                                    broker_log,token,launched)
+            finally:
+                if args.verify_reverse:
+                    report_front_commit(broker_log)
+        rows=write_diagnostics(args.output.with_suffix('.diagnostics.log'),run_and_report)
     else:
         rows=verify(args.pid)
     if diagnostic_flag:

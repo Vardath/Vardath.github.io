@@ -101,13 +101,27 @@ def scoped_memory_selection(role,messages):
 
 def native_properties(role,logical_processors):
     from deepthort_local.resource_policy import native_role_threads
-    # The largest resident checkpoint previously forced a private copy of
-    # its 4.48 GB IR weights. OpenVINO's read-only weight mapping is its
-    # documented default and can eliminate that additional commit charge.
-    # Keep all other checkpoints, contexts, CPU ceilings, worker/job limits
-    # and generation settings unchanged for this controlled comparison.
+    # The larger resident checkpoints can avoid an additional private IR
+    # weights copy via read-only mapping. The receptionist had native errors
+    # only in the capped Windows team, so reduce its private commit while
+    # retaining the exact checkpoint, context, generation and job limits.
     return {'INFERENCE_NUM_THREADS':native_role_threads(role,logical_processors),
-            'NUM_STREAMS':1,'ENABLE_MMAP':role=='implementation'}
+            'NUM_STREAMS':1,'ENABLE_MMAP':role in ('implementation','receptionist')}
+
+
+def owned_front_failure_detail(role,messages,error):
+    # Only the public, fixed synthetic Windows test may expose the exact
+    # runtime assertion. Ordinary user and local requests stay classified.
+    if (role!='receptionist' or os.environ.get('GITHUB_ACTIONS')!='true'
+            or os.environ.get('RUNNER_OS')!='Windows'
+            or os.environ.get('COBBLE_CI_TRACE_MEMORY_JOBS')!='1'):
+        return None
+    packet=messages[-1].get('content','') if messages else ''
+    if not (packet.startswith('You are Cobble’s receptionist. ')
+            and 'Verification label IRIS-729; waiting for independent verification.' in packet
+            and 'Receptionist, what did the recorded job report as its verification label?' in packet):
+        return None
+    return str(error)[:1500]
 
 
 class Engine:
@@ -188,6 +202,9 @@ class Engine:
                 out=self.pipe.generate(history,config)
             except Exception as failure:
                 if self.role in ('memory','receptionist'):
+                    detail=owned_front_failure_detail(self.role,messages,failure)
+                    if detail is not None:
+                        print('CI_RECEPTIONIST_NATIVE_DETAIL '+json.dumps(detail,ensure_ascii=True),flush=True)
                     print('Native generation observation:',self.role,native_generation_hint(failure),
                           count,tokens,self.cache_profile.blocks,
                           native_generation_source(failure) or 'unknown',flush=True)
