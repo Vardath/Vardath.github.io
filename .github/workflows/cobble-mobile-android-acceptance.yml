@@ -139,7 +139,7 @@ jobs:
           adb shell pm list instrumentation | grep -F "$COMPONENT"
           [[ "$PIN" =~ ^[a-f0-9]{64}$ ]]
           test -n "$CODE"
-          INSTRUMENT_ARGS=(-w --user "$TEST_USER" -e pin "$PIN" -e code "$CODE" -e viewer "$VIEWER")
+          INSTRUMENT_ARGS=(-w -r --user "$TEST_USER" -e pin "$PIN" -e code "$CODE" -e viewer "$VIEWER")
           # adb shell does not reliably preserve empty positional extras.
           # Certificate arguments are needed only by the actual viewer fixture.
           if [ "$VIEWER" = true ]; then
@@ -147,9 +147,12 @@ jobs:
             test "${#SHA1}" -eq 40
             INSTRUMENT_ARGS+=(-e rdp_sha256 "$SHA256" -e rdp_sha1 "$SHA1")
           fi
-          adb shell am instrument "${INSTRUMENT_ARGS[@]}" "$COMPONENT" | tee "$RUNNER_TEMP/mobile-instrumentation.txt"
-          grep -F 'Cobble instrumentation passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
-          grep -F 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/mobile-instrumentation.txt"
+          # -r requests the raw result Bundle and numeric result code; pretty
+          # output only prints the stream twice and drops the result code.
+          adb shell am instrument "${INSTRUMENT_ARGS[@]}" "$COMPONENT" | tr -d '\r' | tee "$RUNNER_TEMP/mobile-instrumentation.txt"
+          grep -Fx 'INSTRUMENTATION_RESULT: stream=Cobble instrumentation passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
+          grep -Fx 'INSTRUMENTATION_RESULT: chat=Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
+          grep -Fx 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/mobile-instrumentation.txt"
           if [ "$VIEWER" = true ]; then
             for event in READY CLICK KEY_A ESC; do sudo grep -Fx "$event" /home/cobblefixture/cobble-rdp-events.txt; done
           fi
