@@ -41,10 +41,16 @@ jobs:
           anchor='applicationId "org.vardath.cobblemobile"';assert s.count(anchor)==1
           p.write_text(s.replace(anchor,anchor+'\n        testInstrumentationRunner "org.vardath.cobblemobile.MobileAcceptance"'))
           PY
+          sudo apt-get update -q
+          sudo apt-get install -y nasm
+          nasm -v
           SDK="${ANDROID_HOME:?Android SDK missing}"
           MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
           test -x "$MANAGER"
-          "$MANAGER" --sdk_root="$SDK" "build-tools;37.0.0" "cmake;4.1.2" "emulator" "system-images;android-35;google_apis;x86_64"
+          "$MANAGER" --sdk_root="$SDK" "platform-tools" "build-tools;37.0.0" "cmake;4.1.2" "emulator" "system-images;android-35;google_apis;x86_64"
+          test -x "$SDK/platform-tools/adb"
+          "$SDK/platform-tools/adb" version
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           NDK="$SDK/ndk/29.0.14206865"
           if [ ! -f "$NDK/source.properties" ]; then
             "$MANAGER" --sdk_root="$SDK" "ndk;29.0.14206865"
