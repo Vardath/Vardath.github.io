@@ -2,7 +2,8 @@ name: Cobble Mobile owned Android emulator acceptance
 on:
   push:
     branches: [cobble-mobile-development]
-    paths: ['CobbleMobile/embedded/acceptance/**', '.github/workflows/cobble-mobile-android-acceptance.yml']
+    # Exercise the generated APK, not merely instrumentation changes.
+    paths: ['CobbleMobile/app/**', 'CobbleMobile/embedded/**', '.github/workflows/cobble-mobile-android-acceptance.yml']
   workflow_dispatch:
     inputs:
       viewer:
