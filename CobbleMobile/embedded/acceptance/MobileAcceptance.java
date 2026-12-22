@@ -600,12 +600,33 @@ public final class MobileAcceptance extends Instrumentation {
                 until(()->chatHasFocus(viewerChat),"Did not return to chat after disconnect",15000);
                 SessionActivity again=openViewer(viewerChat);
                 until(()->{acceptOwnedCertificate();return colorVisible(0xffed8a15)||colorVisible(0xff0dcc4a);},"Remote screen reconnect failed",90000);
+                // Signed readiness probe only: use the normal device key and
+                // certificate pin, without asking for a new physical code.
+                SecureClient savedClient=new SecureClient("https://127.0.0.1:8768",args.getString("pin"));
+                final String originalEpoch=savedClient.viewerEpoch();
+                android.util.Log.i("CobbleLeaseFixture","DROP_ACTIVE_OWNED_VIEWER_BRIDGE");
+                until(()->chatHasFocus(viewerChat),"Active viewer did not close during owned signed bridge outage",25000);
+                AtomicReference<Boolean> outageEnded=new AtomicReference<>(false);
+                runOnMainSync(()->outageEnded.set(again.isFinishing()||again.isDestroyed()));
+                check(outageEnded.get(),"Viewer survived loss of signed authorization");
+                android.util.Log.i("CobbleLeaseFixture","RESTORE_OWNED_VIEWER_BRIDGE");
+                // The readiness probe waits for the same real listener,
+                // persisted key and original pairing epoch; it neither pairs
+                // nor starts a viewer. The actual UI then opens it normally.
+                until(()->{
+                    try{return originalEpoch.equals(savedClient.viewerEpoch());}
+                    catch(Exception unavailable){return false;}
+                },"Original saved pairing unavailable after bridge restart",30000);
+                SessionActivity recovered=openViewer(viewerChat);
+                until(()->{acceptOwnedCertificate();return colorVisible(0xffed8a15)||colorVisible(0xff0dcc4a);},
+                    "Owned desktop did not reconnect after bridge recovery",90000);
+                result.putString("viewer_network","Active viewer closed during bridge outage; saved pairing reopened actual desktop");
                 // Host runner reacts only to this synthetic test marker and
                 // revokes the actual signed pairing while RDP is foreground.
                 android.util.Log.i("CobbleLeaseFixture","REVOKE_ACTIVE_OWNED_VIEWER");
                 until(()->chatHasFocus(viewerChat),"Active viewer did not close after Cobble pairing revocation",25000);
                 AtomicReference<Boolean> ended=new AtomicReference<>(false);
-                runOnMainSync(()->ended.set(again.isFinishing()||again.isDestroyed()));
+                runOnMainSync(()->ended.set(recovered.isFinishing()||recovered.isDestroyed()));
                 check(ended.get(),"Revoked viewer Activity still active");
                 // A saved bookmark and old Windows login must not reopen a
                 // viewer after the authenticated Cobble pairing is revoked.
