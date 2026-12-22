@@ -346,6 +346,30 @@ public final class MobileAcceptance extends Instrumentation {
     private boolean ownsChatWindow(AccessibilityNodeInfo root){
         return root!=null&&root.getPackageName()!=null&&root.getPackageName().toString().equals(getTargetContext().getPackageName());
     }
+    private boolean isShareChooser(AccessibilityNodeInfo root){
+        if(root==null||root.getPackageName()==null)return false;
+        String name=root.getPackageName().toString();
+        return name.equals("android")||name.equals("com.android.intentresolver")||name.equals("com.google.android.intentresolver");
+    }
+    private boolean clickOwnedShareTarget(String label){
+        AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+        if(!isShareChooser(root))return false;
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
+        for(AccessibilityNodeInfo n:nodes){
+            if(n.getWindowId()!=root.getWindowId()||!n.isVisibleToUser()||n.isPassword())continue;
+            String text=n.getText()==null?"":n.getText().toString();
+            String desc=n.getContentDescription()==null?"":n.getContentDescription().toString();
+            if(!label.equals(text)&&!label.equals(desc)&&!desc.startsWith(label+",")&&!desc.startsWith(label+" "))continue;
+            for(AccessibilityNodeInfo parent=n;parent!=null&&parent.getWindowId()==root.getWindowId();parent=parent.getParent()){
+                if(parent.isVisibleToUser()&&parent.isEnabled()&&parent.isClickable()){
+                    if(parent.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+                    android.graphics.Rect r=new android.graphics.Rect();parent.getBoundsInScreen(r);
+                    if(!r.isEmpty()){realTap(r,"owned Sharesheet target");return true;}
+                }
+            }
+        }
+        return false;
+    }
     private boolean clickPickerLabel(String label,boolean description){
         AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
         if(!isDocumentPicker(root))return false;
@@ -377,7 +401,7 @@ public final class MobileAcceptance extends Instrumentation {
                 positive="class="+n.getClassName()+",visible="+n.isVisibleToUser()+",enabled="+n.isEnabled()+",attachLabel="+t.equalsIgnoreCase("Attach")+",bounds="+r.toShortString();
             }
         }
-        String kind=ownsChatWindow(root)?"owned app":isDocumentPicker(root)?"system document picker":"other window";
+        String kind=ownsChatWindow(root)?"owned app":isDocumentPicker(root)?"system document picker":isShareChooser(root)?"system Sharesheet":"other window";
         return kind+",nodes="+nodes.size()+",fixtureFile="+screenshot+",downloads="+downloads+",open/select="+open+",attach="+attach+",positive="+positive;
     }
     private void attachmentUntil(BooleanSupplier action,String phase,long timeout){
@@ -467,8 +491,15 @@ public final class MobileAcceptance extends Instrumentation {
             final MainActivity sender=chat;
             String appLabel=getTargetContext().getApplicationInfo().loadLabel(getTargetContext().getPackageManager()).toString();
             main(()->sender.startActivity(Intent.createChooser(share,"Cobble owned file fixture")));
-            clickText(appLabel,false);
-            attachmentUntil(()->confirmOwnedAttachment(2),"confirm multiple shared files into the exact shared conversation",20000);
+            // On API/chooser variants a single explicitly restricted receiver
+            // can be delivered without a separate actionable app-label row.
+            // Still require the real exact two-file confirmation in our app.
+            final boolean[] shareTargetSelected={false};
+            attachmentUntil(()->{
+                if(confirmOwnedAttachment(2))return true;
+                if(!shareTargetSelected[0]&&clickOwnedShareTarget(appLabel))shareTargetSelected[0]=true;
+                return false;
+            },"select owned Sharesheet target and confirm exactly two files in the exact shared conversation",30000);
             until(()->contains(sender,"Files: CobbleNotesFixture.txt, CobbleSecondScreenshot.png"),"Multiple Sharesheet files not copied",20000);
             // No upload before Send; close the Activity, reload its exact
             // pending private spool and restore the same selected chat.
