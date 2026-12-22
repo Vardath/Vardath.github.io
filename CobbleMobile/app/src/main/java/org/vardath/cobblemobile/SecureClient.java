@@ -59,6 +59,12 @@ final class SecureClient {
         SSLContext context=SSLContext.getInstance("TLS");context.init(null,new TrustManager[]{trust},new SecureRandom());return context;
     }
     JSONObject projects() throws Exception {return request("/projects",new JSONObject(),true);}
+    String viewerEpoch() throws Exception {
+        String epoch=requestRaw("/projects",new byte[]{123,125},true,"application/json; charset=utf-8",4000,4000).getString("pairing_epoch");
+        if(!epoch.matches("[0-9a-f]{64}"))throw new SecurityException("Viewer authorization unavailable");
+        return epoch;
+    }
+
     JSONObject threads(String project) throws Exception {return request("/threads",new JSONObject().put("project",project),true);}
     JSONObject sharedHistory(String project,String thread,Long before) throws Exception {
         JSONObject data=new JSONObject().put("project",project).put("thread",thread);
@@ -93,9 +99,12 @@ final class SecureClient {
         return requestRaw(path,data.toString().getBytes(StandardCharsets.UTF_8),signed,"application/json; charset=utf-8");
     }
     private JSONObject requestRaw(String path,byte[] body,boolean signed,String contentType)throws Exception {
+        return requestRaw(path,body,signed,contentType,10000,180000);
+    }
+    private JSONObject requestRaw(String path,byte[] body,boolean signed,String contentType,int connectTimeout,int readTimeout)throws Exception {
         HttpsURLConnection conn=(HttpsURLConnection)new URL(endpoint+path).openConnection();
         conn.setSSLSocketFactory(tls().getSocketFactory()); // do not replace hostname verification
-        conn.setInstanceFollowRedirects(false); conn.setConnectTimeout(10000); conn.setReadTimeout(180000);
+        conn.setInstanceFollowRedirects(false); conn.setConnectTimeout(connectTimeout); conn.setReadTimeout(readTimeout);
         conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setFixedLengthStreamingMode(body.length);
         conn.setRequestProperty("Content-Type",contentType);
         if(signed){

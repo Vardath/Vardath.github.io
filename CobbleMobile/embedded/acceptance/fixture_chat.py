@@ -23,6 +23,9 @@ shared=app.chats.create('(general)','Owned attachment fixture')
 (root/'pair.json').write_text(json.dumps({'pin':host.pin,'code':host.new_code(['(general)'])}),encoding='utf-8')
 try:
     while True:
+        if (root/'revoke-viewer').is_file() and not (root/'viewer-revoked').exists():
+            host.revoke_all()
+            (root/'viewer-revoked').write_text('REVOKED\n',encoding='utf-8')
         controller.tick()
         for device in host.paired_devices():
             for row in app.conversations.thread(controller.chat_id(device)):

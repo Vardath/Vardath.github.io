@@ -579,7 +579,14 @@ public final class MobileAcceptance extends Instrumentation {
                 until(()->chatHasFocus(viewerChat),"Did not return to chat after disconnect",15000);
                 SessionActivity again=openViewer(viewerChat);
                 until(()->{acceptOwnedCertificate();return colorVisible(0xffed8a15)||colorVisible(0xff0dcc4a);},"Remote screen reconnect failed",90000);
-                main(again::finish);
+                // Host runner reacts only to this synthetic test marker and
+                // revokes the actual signed pairing while RDP is foreground.
+                android.util.Log.i("CobbleLeaseFixture","REVOKE_ACTIVE_OWNED_VIEWER");
+                until(()->chatHasFocus(viewerChat),"Active viewer did not close after Cobble pairing revocation",25000);
+                AtomicReference<Boolean> ended=new AtomicReference<>(false);
+                runOnMainSync(()->ended.set(again.isFinishing()||again.isDestroyed()));
+                check(ended.get(),"Revoked viewer Activity still active");
+                result.putString("viewer_lease","Active owned viewer closed after actual host pairing revocation");
                 result.putString("viewer","Owned xrdp/TLS fixture displayed; actual pointer, keys, keyboard toggle and reconnect passed; no Windows or UAC claim");
             }
             result.putString("stream","Cobble instrumentation passed");

@@ -269,7 +269,10 @@ class MobileBridge:
             if not self.controller:return {'projects':[]}
             projects=[{'id':sha(p.encode('utf-8')),'title':('General' if p=='(general)' else Path(p).name or 'Project')}
                       for p, in db.execute('SELECT project FROM shared_grants WHERE device=? ORDER BY project',(device,))]
-            return {'projects':projects}
+            # Opaque epoch only; no credentials or new control endpoint.
+            epoch=db.execute('SELECT epoch FROM mobile_pair_epochs WHERE device=?',(device,)).fetchone()
+            if not epoch:raise PermissionError('Device pairing expired')
+            return {'projects':projects,'pairing_epoch':epoch[0]}
 
     def shared_threads(self,device,data):
         if set(data)!={'project'}:raise ValueError('Invalid thread list request')

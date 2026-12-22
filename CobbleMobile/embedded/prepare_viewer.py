@@ -109,7 +109,7 @@ s=s[:start]+'''    private void desktopView(){
         android.app.KeyguardManager lock=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
         if(lock==null||!lock.isDeviceSecure()||lock.isDeviceLocked()){report("Unlock your protected phone first.");return;}
         network.execute(()->{try{
-            sessionClient.history(); // Fresh signed authorisation immediately before opening the selected bookmark.
+            final String epoch=sessionClient.viewerEpoch(); // Fresh signed physical-pairing epoch.
             runOnUiThread(()->{
                 android.app.KeyguardManager current=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
                 if(client!=sessionClient||current==null||!current.isDeviceSecure()||current.isDeviceLocked()){
@@ -119,6 +119,8 @@ s=s[:start]+'''    private void desktopView(){
                 Intent view=new Intent(this,com.freerdp.freerdpcore.presentation.SessionActivity.class);
                 view.putExtra(com.freerdp.freerdpcore.presentation.SessionActivity.PARAM_CONNECTION_REFERENCE,
                     com.freerdp.freerdpcore.domain.ConnectionReference.getBookmarkReference(bookmark));
+                view.putExtra(com.freerdp.freerdpcore.security.CobbleViewerLease.EXTRA,
+                    com.freerdp.freerdpcore.security.CobbleViewerLease.issue(()->epoch.equals(sessionClient.viewerEpoch())));
                 startActivity(view);
             });
         }catch(Exception e){report("Desktop session is not authorised or unavailable.");}});
@@ -173,6 +175,9 @@ presentation=core/'src/main/java/com/freerdp/freerdpcore/presentation'
 service=core/'src/main/java/com/freerdp/freerdpcore/services'
 lib=service/'LibFreeRDP.java'
 # Pure Java scope policy is independently testable with the host JDK.
+lease=core/'src/main/java/com/freerdp/freerdpcore/security/CobbleViewerLease.java'
+lease.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(mobile/'embedded/CobbleViewerLease.java',lease)
 policy=core/'src/main/java/com/freerdp/freerdpcore/security/CobbleRdpPolicy.java'
 policy.parent.mkdir(parents=True,exist_ok=True)
 policy.write_text((mobile/'embedded/CobbleRdpPolicy.java').read_text('utf-8').replace(
@@ -230,6 +235,33 @@ replace(lib,'args.add(addFlag("clipboard", advanced.getRedirectClipboard()));','
 replace(core/'src/main/AndroidManifest.xml','com.freerdp.freerdpcore.clipboard',app_id+'.clipboard')
 replace(core/'src/main/java/com/freerdp/freerdpcore/utils/ClipboardImageProvider.java','com.freerdp.freerdpcore.clipboard',app_id+'.clipboard')
 session=presentation/'SessionActivity.java'
+replace(session,'\tprivate SessionState session;', '''\tprivate SessionState session;
+\tprivate com.freerdp.freerdpcore.security.CobbleViewerLease cobbleLease;
+\tprivate void cobbleDenyViewer()
+\t{
+\t\tconnectCancelledByUser=true;
+\t\tif(cobbleLease!=null)cobbleLease.close();
+\t\tif(session!=null)
+\t\t{
+\t\t\tif(connectThread!=null&&connectThread.isAlive())LibFreeRDP.cancelConnection(session.getInstance());
+\t\t\tLibFreeRDP.disconnect(session.getInstance());
+\t\t}
+\t\tfinish();
+\t}''')
+replace(session,'\t\tsuper.onCreate(savedInstanceState);', '''\t\tsuper.onCreate(savedInstanceState);
+\t\tcobbleLease=com.freerdp.freerdpcore.security.CobbleViewerLease.consume(
+\t\t    getIntent().getStringExtra(com.freerdp.freerdpcore.security.CobbleViewerLease.EXTRA),this,this::cobbleDenyViewer);''')
+replace(session,'\t\t\t\t\t    processIntent(getIntent());', '''\t\t\t\t\t    if(cobbleLease==null||!cobbleLease.valid()){cobbleDenyViewer();return;}
+\t\t\t\t\t    processIntent(getIntent());''')
+replace(session,'\t\tactiveSession = this;', '''\t\tif(cobbleLease==null||!cobbleLease.valid()){cobbleDenyViewer();return;}
+\t\tactiveSession = this;''')
+replace(session,'\t\tLog.v(TAG, "Session.onStop");', '''\t\tLog.v(TAG, "Session.onStop");
+\t\tif(cobbleLease!=null)cobbleLease.close();''')
+replace(session,'\t\tLog.v(TAG, "Session.onDestroy");', '''\t\tLog.v(TAG, "Session.onDestroy");
+\t\tif(cobbleLease!=null)cobbleLease.close();''')
+replace(session,'\t\tsession.setUIEventListener(this);\n\n\t\tsessionViewModel.register(session.getInstance());', '''\t\tif(cobbleLease==null||!cobbleLease.valid()){cobbleDenyViewer();return;}
+\t\tsession.setUIEventListener(this);
+\t\tsessionViewModel.register(session.getInstance());''')
 replace(session,'\t\tif (session != null)\n\t\t\tLibFreeRDP.setForeground(session.getInstance(), false);', '''\t\tif (session != null)\n\t\t{\n\t\t\tLibFreeRDP.setForeground(session.getInstance(), false);\n\t\t\tLibFreeRDP.disconnect(session.getInstance());\n\t\t\tfinish(); // Reopen through fresh Cobble authorisation after backgrounding/lock.\n\t\t}''')
 replace(session,'\t\tif (ApplicationSettingsActivity.getAcceptAllCertificates(this))\n\t\t\treturn 0;','\t\t// Cobble: certificate validation is always enforced.',count=2)
 replace(session,'return dialogs.verifyChangedCertificate(host, port, subject, issuer, fingerprint, flags);','return 0; // Changed server identity is rejected; reset trust locally after verification.')

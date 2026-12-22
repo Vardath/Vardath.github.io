@@ -16,6 +16,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Retain official Gradle dependencies between exact owned CI runs.
+      # The pinned upstream wrapper still chooses its own Gradle version.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/cobble-mobile-development' }}
       - name: Fetch exact immutable FreeRDP release
         run: |
           git clone --branch 3.35.0 --single-branch --depth 1 https://github.com/FreeRDP/FreeRDP.git "$RUNNER_TEMP/freerdp"

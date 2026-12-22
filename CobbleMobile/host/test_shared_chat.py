@@ -82,6 +82,16 @@ class SharedChat(unittest.TestCase):
         ident=self.app.conversations.submit(chat,project,'chat',prompt,discussion=True)
         self.app.conversations.change(ident,'responded','Desktop',response=response,allowed=('pending',))
         return ident
+    def test_viewer_epoch_changes_after_same_key_pairing_and_revoke(self):
+        device=self.device
+        first=self.host.shared_projects(device)['pairing_epoch']
+        self.assertRegex(first,r'^[0-9a-f]{64}$')
+        pub=self.keys[device].public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.assertEqual(self.host.pair({'public_key':b64(pub),'code':self.host.new_code([self.p1])})['device'],device)
+        self.assertNotEqual(first,self.host.shared_projects(device)['pairing_epoch'])
+        self.host.revoke_all()
+        with self.assertRaises(PermissionError):self.host.shared_projects(device)
+
     def test_existing_original_chat_both_directions_and_local_draft(self):
         self.desktop(self.chat,self.p1,'Desktop idea','Desktop response')
         self.desktop(self.other,self.p2,'Sensitive unrelated conversation','Unrelated response')
@@ -108,7 +118,7 @@ class SharedChat(unittest.TestCase):
         with self.assertRaises(PermissionError):self.send('b'*32,'Forgery',thread=self.other)
         with self.assertRaises(PermissionError):self.host.shared_threads(self.device,{'project':self.other_token})
         legacy=self.pair([])
-        self.assertEqual(self.host.shared_projects(legacy),{'projects':[]})
+        self.assertEqual(self.host.shared_projects(legacy)['projects'],[]);self.assertRegex(self.host.shared_projects(legacy)['pairing_epoch'],r'^[0-9a-f]{64}$')
         with self.assertRaises(PermissionError):self.host.shared_history(legacy,{'project':self.token,'thread':self.chat})
     def test_creation_reopen_idempotence_and_scope_binding(self):
         self.send('c'*32,'New story','create',thread='');self.controller.tick()
