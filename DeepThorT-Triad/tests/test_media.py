@@ -37,7 +37,7 @@ class MediaTests(unittest.TestCase):
         import json,hashlib
         from deepthort_local.media_tools import caption_attached_images
         with tempfile.TemporaryDirectory() as td:
-            photos=[Path(td)/f'photo-{i}.png' for i in range(8)]
+            photos=[Path(td).resolve(strict=True)/f'photo-{i}.png' for i in range(8)]
             for p in photos:p.write_bytes(('fixture '+p.stem).encode())
             calls=[]
             def capture(paths):

@@ -9,7 +9,7 @@ class Reply(io.BytesIO):
 
 class PinnedVisionTests(unittest.TestCase):
     def setUp(self):
-        self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)/'models'/'vendor'/'model'
+        self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name).resolve(strict=True)/'models'/'vendor'/'model'
         self.rel='config.json';self.target=self.root/self.rel;self.target.parent.mkdir(parents=True)
         self.part=self.target.with_name(self.target.name+'.part')
         self.raw=b'owned exact synthetic model member';self.sha=hashlib.sha256(self.raw).hexdigest()

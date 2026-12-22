@@ -89,7 +89,7 @@ def exercise(record,*,planner_review=False):
     node=local_vision_node(ROOT)
     if not node or not portable_ready(ROOT):raise RuntimeError('Expected installed pinned portable Node runtime')
     with tempfile.TemporaryDirectory(prefix='cobble-native-vision-',dir=os.environ['RUNNER_TEMP']) as d:
-        paths=fixture(Path(d));hashes=[sha(path) for path in paths];calls=[];logs=[]
+        paths=fixture(Path(d).resolve(strict=True));hashes=[sha(path) for path in paths];calls=[];logs=[]
         def run_caption(batch):
             calls.append(batch)
             p=subprocess.run([node,str(ROOT/'vision_caption.mjs'),*batch],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
