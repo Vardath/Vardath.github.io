@@ -131,7 +131,23 @@ jobs:
             SHA256=$(sudo openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d :)
             SHA1=$(sudo openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)
           fi
-          adb shell am instrument -w -e pin "$PIN" -e code "$CODE" -e viewer "$VIEWER" -e rdp_sha256 "$SHA256" -e rdp_sha1 "$SHA1" org.vardath.cobblemobile.test/org.vardath.cobblemobile.MobileAcceptance | tee "$RUNNER_TEMP/mobile-instrumentation.txt"
+          # am instrument defaults to an unresolved current-user sentinel on
+          # this emulator image. Resolve the real owned Android user first.
+          TEST_USER=$(adb shell am get-current-user | tr -d '\r')
+          [[ "$TEST_USER" =~ ^[0-9]+$ ]]
+          COMPONENT=org.vardath.cobblemobile.test/org.vardath.cobblemobile.MobileAcceptance
+          adb shell pm list instrumentation | grep -F "$COMPONENT"
+          [[ "$PIN" =~ ^[a-f0-9]{64}$ ]]
+          test -n "$CODE"
+          INSTRUMENT_ARGS=(-w --user "$TEST_USER" -e pin "$PIN" -e code "$CODE" -e viewer "$VIEWER")
+          # adb shell does not reliably preserve empty positional extras.
+          # Certificate arguments are needed only by the actual viewer fixture.
+          if [ "$VIEWER" = true ]; then
+            test "${#SHA256}" -eq 64
+            test "${#SHA1}" -eq 40
+            INSTRUMENT_ARGS+=(-e rdp_sha256 "$SHA256" -e rdp_sha1 "$SHA1")
+          fi
+          adb shell am instrument "${INSTRUMENT_ARGS[@]}" "$COMPONENT" | tee "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -F 'Cobble instrumentation passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -F 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/mobile-instrumentation.txt"
           if [ "$VIEWER" = true ]; then
