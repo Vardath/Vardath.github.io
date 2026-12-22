@@ -317,7 +317,10 @@ class InstalledMobile(unittest.TestCase):
                 return '\n'.join(results)
             with patch.object(app,'_capture_media_process',side_effect=vision_boundary) as vision,patch.object(app.planner_client,'chat',return_value=answer_with_files) as model:
                 app._execute_conversation(attachment_row)
-                pump(lambda:attachment_history()[0]['state']=='responded')
+                pump(lambda:attachment_history()[0]['state'] not in ('pending','running','waiting_sources'))
+                actual_attachment=app.conversations.get(attachment_row['id'])
+                self.assertEqual(actual_attachment['state'],'responded',
+                    f"Original attachment route ended in {actual_attachment['state']}: {actual_attachment['detail']}")
                 vision.assert_called_once();self.assertEqual(vision.call_args.args[1],'Read chat picture');model.assert_called_once()
                 packet=model.call_args.args[1]
                 self.assertIn(text_source.decode(),packet)
@@ -339,7 +342,10 @@ class InstalledMobile(unittest.TestCase):
             app.project_queue.sync([(work_project,queue_chat)])
             with patch.object(app,'_capture_media_process',side_effect=vision_boundary) as vision,patch.object(app.client,'chat',return_value=answer_with_files) as model:
                 app._execute_job(app.jobs.get(queued_id))
-                pump(lambda:app.jobs.get(queued_id)['state']=='responded')
+                pump(lambda:app.jobs.get(queued_id)['state'] not in ('queued','running','waiting_sources'))
+                actual_queue=app.jobs.get(queued_id)
+                self.assertEqual(actual_queue['state'],'responded',
+                    f"Original queued attachment route ended in {actual_queue['state']}: {actual_queue['detail']}")
                 vision.assert_called_once();self.assertEqual(vision.call_args.args[1],'Read attached image');model.assert_called_once()
                 queue_packet=model.call_args.args[1]
                 for marker in (caption,caption2,sha(png),sha(png2),pdf_marker,epub_marker,text_source.decode()):
