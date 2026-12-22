@@ -21,6 +21,11 @@ jobs:
           git clone --branch 3.35.0 --single-branch --depth 1 https://github.com/FreeRDP/FreeRDP.git "$RUNNER_TEMP/freerdp"
           test "$(git -C "$RUNNER_TEMP/freerdp" rev-parse HEAD)" = 61927fa6a2a2176434cf9135bb70a0081da05e48
           python CobbleMobile/embedded/prepare_viewer.py "$RUNNER_TEMP/freerdp" "$GITHUB_WORKSPACE/CobbleMobile"
+      - name: Verify production paired-host and NLA policy on the host JDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/rdp-policy-production"
+          javac -d "$RUNNER_TEMP/rdp-policy-production" "$RUNNER_TEMP/freerdp/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/security/CobbleRdpPolicy.java" CobbleMobile/embedded/acceptance/RdpPolicyCheck.java
+          java -cp "$RUNNER_TEMP/rdp-policy-production" RdpPolicyCheck
       - name: Provision supported upstream toolchain
         run: |
           SDK="${ANDROID_HOME:?Android SDK missing}"

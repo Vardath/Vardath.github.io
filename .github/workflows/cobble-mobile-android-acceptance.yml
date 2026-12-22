@@ -26,24 +26,39 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build exact embedded app and CI-only instrumentation
+        env:
+          VIEWER: ${{ inputs.viewer || 'false' }}
         run: |
           set -euo pipefail
           git clone --branch 3.35.0 --single-branch --depth 1 https://github.com/FreeRDP/FreeRDP.git "$RUNNER_TEMP/freerdp"
           test "$(git -C "$RUNNER_TEMP/freerdp" rev-parse HEAD)" = 61927fa6a2a2176434cf9135bb70a0081da05e48
-          python CobbleMobile/embedded/prepare_viewer.py "$RUNNER_TEMP/freerdp" "$GITHUB_WORKSPACE/CobbleMobile"
+          PKG=org.vardath.cobblemobile
+          FIXTURE_FLAG=()
+          if [ "$VIEWER" = true ]; then
+            PKG=org.vardath.cobblemobile.fixture
+            FIXTURE_FLAG=(--owned-ci-xrdp-fixture)
+            export COBBLE_OWNED_RDP_FIXTURE=1
+          fi
+          python CobbleMobile/embedded/prepare_viewer.py "$RUNNER_TEMP/freerdp" "$GITHUB_WORKSPACE/CobbleMobile" "${FIXTURE_FLAG[@]}"
+          echo "COBBLE_ACCEPTANCE_PACKAGE=$PKG" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/rdp-policy-acceptance"
+          javac -d "$RUNNER_TEMP/rdp-policy-acceptance" "$RUNNER_TEMP/freerdp/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/security/CobbleRdpPolicy.java" CobbleMobile/embedded/acceptance/RdpPolicyCheck.java
+          if [ "$VIEWER" = true ]; then
+            java -cp "$RUNNER_TEMP/rdp-policy-acceptance" RdpPolicyCheck fixture
+          else
+            java -cp "$RUNNER_TEMP/rdp-policy-acceptance" RdpPolicyCheck
+          fi
           STUDIO="$RUNNER_TEMP/freerdp/client/Android/Studio"
           mkdir -p "$STUDIO/aFreeRDP/src/androidTest/java/org/vardath/cobblemobile"
           cp CobbleMobile/embedded/acceptance/MobileAcceptance.java "$STUDIO/aFreeRDP/src/androidTest/java/org/vardath/cobblemobile/"
-          python - "$STUDIO/aFreeRDP/build.gradle" <<'PY'
+          python - "$STUDIO/aFreeRDP/build.gradle" "$PKG" <<'PY'
           import sys
           from pathlib import Path
           p=Path(sys.argv[1]);s=p.read_text()
-          anchor='applicationId "org.vardath.cobblemobile"';assert s.count(anchor)==1
+          anchor='applicationId "'+sys.argv[2]+'"';assert s.count(anchor)==1
           s=s.replace(anchor,anchor+'\n        testInstrumentationRunner "org.vardath.cobblemobile.MobileAcceptance"')
           dependency="    implementation project(':freeRDPCore')"
           assert s.count(dependency)==1
-          # The instrumentation calls SessionActivity, which extends AppCompatActivity.
-          # Match the pinned upstream library's version on the test compile path.
           s=s.replace(dependency,dependency+"\n    androidTestImplementation 'androidx.appcompat:appcompat:1.7.1'")
           p.write_text(s)
           PY
@@ -120,6 +135,7 @@ jobs:
           APK="$(find "$STUDIO/aFreeRDP/build/outputs/apk/debug" -name '*.apk' -print -quit)"
           TEST="$(find "$STUDIO/aFreeRDP/build/outputs/apk/androidTest/debug" -name '*.apk' -print -quit)"
           test -f "$APK" && test -f "$TEST"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "$COBBLE_ACCEPTANCE_PACKAGE"
           adb install "$APK"
           adb install "$TEST"
           PYTHONPATH="$GITHUB_WORKSPACE/DeepThorT-Triad" nohup python CobbleMobile/embedded/acceptance/fixture_chat.py "$RUNNER_TEMP/mobile-fixture" >"$RUNNER_TEMP/mobile-fixture.log" 2>&1 &
@@ -135,7 +151,7 @@ jobs:
           # this emulator image. Resolve the real owned Android user first.
           TEST_USER=$(adb shell am get-current-user | tr -d '\r')
           [[ "$TEST_USER" =~ ^[0-9]+$ ]]
-          COMPONENT=org.vardath.cobblemobile.test/org.vardath.cobblemobile.MobileAcceptance
+          COMPONENT="${COBBLE_ACCEPTANCE_PACKAGE}.test/org.vardath.cobblemobile.MobileAcceptance"
           adb shell pm list instrumentation | grep -F "$COMPONENT"
           [[ "$PIN" =~ ^[a-f0-9]{64}$ ]]
           test -n "$CODE"
