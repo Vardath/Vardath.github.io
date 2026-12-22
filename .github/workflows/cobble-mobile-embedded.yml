@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   embedded-arm64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +22,15 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/freerdp" rev-parse HEAD)" = 61927fa6a2a2176434cf9135bb70a0081da05e48
           python CobbleMobile/embedded/prepare_viewer.py "$RUNNER_TEMP/freerdp" "$GITHUB_WORKSPACE/CobbleMobile"
       - name: Provision supported upstream toolchain
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;29.0.13113456" "cmake;4.1.2"
+        run: |
+          SDK="${ANDROID_HOME:?Android SDK missing}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$MANAGER"
+          "$MANAGER" --sdk_root="$SDK" "build-tools;37.0.0" "ndk;29.0.13113456" "cmake;4.1.2"
+          if [ ! -f "$SDK/platforms/android-37/android.jar" ] && [ ! -f "$SDK/platforms/android-37.0/android.jar" ]; then
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-37.0"
+          fi
+          test -f "$SDK/platforms/android-37/android.jar" || test -f "$SDK/platforms/android-37.0/android.jar"
       - name: Build internal desktop viewer and chat in one APK
         run: |
           cd "$RUNNER_TEMP/freerdp/client/Android/Studio"
