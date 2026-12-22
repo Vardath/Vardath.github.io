@@ -17,7 +17,7 @@ STATES = {'queued', 'running', 'responded', 'waiting_approval', 'needs_input', '
 TERMINAL = {'complete', 'failed', 'cancelled', 'responded'}
 
 class JobStore:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, recover_interrupted=True):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as db:
@@ -82,13 +82,17 @@ class JobStore:
             from .branch_holds import ensure_schema as ensure_holds
             ensure_holds(db)
             from .interrupted_build import INTERRUPTED,CLOSED
-            interrupted=[row[0] for row in db.execute("SELECT id FROM jobs WHERE state='running'")]
-            db.execute("""INSERT OR IGNORE INTO interrupted_job_choices(job_id)
-                SELECT id FROM jobs WHERE (state IN ('running','waiting_verification','waiting_repair') OR (state='paused' AND detail IN (?,?)))
-                AND mode NOT IN ('chat','plan','edit')""",(INTERRUPTED,CLOSED))
-            db.execute("UPDATE jobs SET state='paused', detail=? WHERE state='running'",(INTERRUPTED,))
-            for ident in interrupted:
-                db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,'Interrupted by previous shutdown; no completion inferred'))
+            # Only desktop startup reconciles lost running work. A live process
+            # host opens the database to record completion, not to restart it.
+            interrupted=[]
+            if recover_interrupted:
+                interrupted=[row[0] for row in db.execute("SELECT id FROM jobs WHERE state='running'")]
+                db.execute("""INSERT OR IGNORE INTO interrupted_job_choices(job_id)
+                    SELECT id FROM jobs WHERE (state IN ('running','waiting_verification','waiting_repair') OR (state='paused' AND detail IN (?,?)))
+                    AND mode NOT IN ('chat','plan','edit')""",(INTERRUPTED,CLOSED))
+                db.execute("UPDATE jobs SET state='paused', detail=? WHERE state='running'",(INTERRUPTED,))
+                for ident in interrupted:
+                    db.execute('INSERT INTO job_events(job_id,note) VALUES(?,?)',(ident,'Interrupted by previous shutdown; no completion inferred'))
         for ident in interrupted:self._journal(ident)
 
     def _journal(self,ident):
@@ -202,6 +206,8 @@ class JobStore:
             seen.add(rel.casefold())
             validated.append((rel,step['description']))
         with self._conn() as db:
+            # Serialize the idempotent lookup and insert across live callers.
+            db.execute('BEGIN IMMEDIATE')
             previous=db.execute('SELECT id FROM jobs WHERE approval_key=?',(approval_key,)).fetchone()
             if previous:
                 existing=db.execute('SELECT project,chat_id,prompt FROM jobs WHERE id=?',(previous[0],)).fetchone()
@@ -447,6 +453,8 @@ class JobStore:
     def change(self, ident: int, state: str, detail: str, result: str | None = None, allowed: tuple[str,...] | None = None) -> bool:
         if state not in STATES: raise ValueError('Unknown status')
         with self._conn() as db:
+            # The allowed-state check and transition must be one write transaction.
+            db.execute('BEGIN IMMEDIATE')
             row=db.execute('SELECT state FROM jobs WHERE id=?',(ident,)).fetchone()
             if row is None or (allowed is not None and row[0] not in allowed): return False
             if result is None:

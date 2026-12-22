@@ -47,7 +47,7 @@ class DesktopReceptionistEvidenceTests(unittest.TestCase):
 
 class ProofSequenceTests(unittest.TestCase):
     def harness(self,mode='correct', *, diagnostic_reverse=False):
-        from test_ci_broker_memory_evidence import health as shared_health
+        from tests.test_ci_broker_memory_evidence import health as shared_health
         health=shared_health()
         health.update(pid=700,backend='native-openvino-ir-cpu')
         health['memory_model']['revision']=MEMORY_PROFILE[2]
@@ -320,7 +320,7 @@ class BrokerReadinessTests(unittest.TestCase):
     def test_waits_for_ready_workers_and_slots(self):
         from collections import deque
         from ci_live_broker_memory import wait_for_broker
-        from test_ci_broker_memory_evidence import health
+        from tests.test_ci_broker_memory_evidence import health
         final=health()
         final.update(backend='native-openvino-ir-cpu',admission_slots=1)
         final['memory_model']['revision']=MEMORY_PROFILE[2]
@@ -334,7 +334,7 @@ class BrokerReadinessTests(unittest.TestCase):
         from collections import deque
         from urllib.error import URLError
         from ci_live_broker_memory import wait_for_broker
-        from test_ci_broker_memory_evidence import health
+        from tests.test_ci_broker_memory_evidence import health
         final=health()
         final.update(backend='native-openvino-ir-cpu',admission_slots=1)
         final['memory_model']['revision']=MEMORY_PROFILE[2]
@@ -358,7 +358,7 @@ class BrokerReadinessTests(unittest.TestCase):
 
     def test_settled_front_times_out_without_idle_receptionist(self):
         from ci_live_broker_memory import wait_for_broker
-        from test_ci_broker_memory_evidence import health
+        from tests.test_ci_broker_memory_evidence import health
         row=health()
         row.update(backend='native-openvino-ir-cpu',admission_slots=1,
                    receptionist_model={'pid':701,'resident':True,'stage':'resident',

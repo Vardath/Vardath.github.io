@@ -19,36 +19,27 @@ class ReactiveInterfaceTests(unittest.TestCase):
         self.j=JanusStore(self.root/'janus.sqlite3')
         self.s=SentinelStore(self.root/'sentinel.sqlite3')
 
-    def test_peer_routes_and_quiescence(self):
+    def test_direct_observation_is_quiescent_and_keeps_actual_stimuli(self):
         req=self.chats.submit('chat','project','chat','Assess the system constraints.')
         a=self.j.tick(self.jobs.path)
-        self.assertEqual(a['peer_exchange']['links'],59)
-        for name in SPECIALISTS:
-            self.assertEqual(set(a['cores'][name]['peer_sources']),set(SPECIALISTS)-{name})
-        for name in ('Left','Right'):
-            self.assertEqual(a['cores'][name]['peer_sources'],list(SPECIALISTS))
-        self.assertEqual(a['cores']['Front']['peer_sources'],['Left','Right'])
-        self.assertEqual(a['cores']['Interface']['peer_sources'],['Front'])
-        for c in a['cores'].values():
-            self.assertEqual(c['registered_stimuli'][0]['id'],req)
-            self.assertEqual(set(c['projection_1_3_4']),{'origin','line','off_line'})
+        self.assertNotIn('cores',a)
+        self.assertFalse(a['recursive_deliberation'])
+        self.assertEqual(a['model_calls'],0)
+        self.assertEqual(a['observation']['stimuli']['events'][0]['id'],req)
         b=self.j.tick(self.jobs.path)
-        self.assertEqual(b['peer_exchange']['links'],0)
-        for name in CORE_NAMES:
-            self.assertEqual(a['cores'][name]['weights'],b['cores'][name]['weights'])
-            self.assertEqual(a['cores'][name]['peer_turn_count'],b['cores'][name]['peer_turn_count'])
-        self.assertEqual(b['cores']['Memory']['previous_front'],a['cores']['Front'])
+        self.assertEqual(b['fingerprint'],a['fingerprint'])
+        self.assertFalse(b['changed'])
         new=self.chats.submit('chat','project','chat','New requirement: include tests.')
         c=self.j.tick(self.jobs.path)
-        self.assertEqual(c['peer_exchange']['links'],59)
-        self.assertEqual(c['cores']['Interface']['registered_stimuli'][0]['id'],new)
+        self.assertTrue(c['changed'])
+        self.assertEqual(c['observation']['stimuli']['events'][0]['id'],new)
 
-    def test_janus_unsolicited_message_requires_full_cycle_and_survives_restart(self):
+    def test_direct_advice_message_survives_restart(self):
         self.j.recommend(evidence_key='new-idea',problem='Observed failed verification',proposal='Inspect input receipts',origin='local_model')
         self.assertEqual(self.j.interface_unread(),0)
         # The completed Front -> Interface cycle still publishes while gaming.
         a=self.j.tick(self.jobs.path,gaming=True)
-        self.assertEqual(a['cores']['Interface']['message']['source_key'],'new-idea')
+        self.assertEqual(a['advisory']['candidate']['key'],'new-idea')
         self.assertEqual(self.j.interface_unread(),1)
         m=self.j.interface_messages()[0]
         self.assertIn('Inspect input receipts',m['body'])
@@ -65,7 +56,7 @@ class ReactiveInterfaceTests(unittest.TestCase):
         before=self.j.status()['cycle']
         obs={'worker_state':'running','counts':{},'warning':'Mismatch observed'}
         a=self.s.reflect(observation=obs,focus='verify',decision='review',goal='Existing goal',alternatives=['Inspect'])
-        self.assertEqual(a['cores']['Interface']['message']['source_key'],'s-one')
+        self.assertEqual(a['advisory']['candidate']['key'],'s-one')
         self.assertEqual(self.s.interface_unread(),1)
         self.s.reflect(observation=obs,focus='verify',decision='review',goal='Existing goal',alternatives=['Inspect'])
         self.assertEqual(len(self.s.interface_messages()),1)

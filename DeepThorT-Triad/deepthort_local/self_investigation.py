@@ -30,6 +30,34 @@ ERRORS=frozenset(('ValueError','TypeError','KeyError','AttributeError','IndexErr
 MAX_LOG=256000
 MAX_SOURCE=32000
 MAX_FUNCTION=3500
+PLAN_PREFIX='COBBLE_SELF_INVESTIGATION_PLAN\n'
+REVIEW_PREFIX='COBBLE_SELF_INVESTIGATION_REVIEW\n'
+CANDIDATE_PREFIX='COBBLE_SELF_INVESTIGATION_CANDIDATE\n'
+MAX_FIXED_REPAIR_ATTEMPTS=5
+
+def same_failed_logic(history):
+    if len(history)<2:return False
+    a,b=history[-2:]
+    return a.get('logic_sha',a.get('sha'))==b.get('logic_sha',b.get('sha'))
+
+
+
+def plan_schema():
+    return json.dumps({'type':'object','properties':{'action':{'enum':['investigate','none']},
+                       'function':{'type':'string','maxLength':100},'reason':{'type':'string','maxLength':300},
+                       'test':{'type':'string','maxLength':300}},'required':['action','function','reason','test'],
+                       'additionalProperties':False},separators=(',',':'))
+
+def candidate_schema():
+    return json.dumps({'type':'object','properties':{'function_source':{'type':'string','minLength':1,'maxLength':MAX_FUNCTION}},
+                       'required':['function_source'],'additionalProperties':False},separators=(',',':'))
+
+
+def review_schema():
+    return json.dumps({'type':'object','properties':{'accepted':{'type':'boolean'},'candidate_sha':{'type':'string'},
+                       'reason':{'type':'string','minLength':1,'maxLength':300}},
+                       'required':['accepted','candidate_sha','reason'],'additionalProperties':False},separators=(',',':'))
+
 
 def sha(text):return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
@@ -42,6 +70,23 @@ def _functions(source):
     return {node.name:node for node in ast.parse(source).body
             if isinstance(node,ast.FunctionDef) and not node.decorator_list
             and len(ast.get_source_segment(source,node) or '')<=MAX_FUNCTION}
+
+def fault_location(root,event,error):
+    """Capture only a known application source location, never arguments or messages."""
+    try:
+        target=EVENTS[event]
+        path=safe_target(root,target,must_exist=True).resolve(strict=True)
+        source=_source(root,target);functions=_functions(source)
+        tb=error.__traceback__;location=None
+        while tb is not None:
+            code=tb.tb_frame.f_code;line=tb.tb_lineno;node=functions.get(code.co_name)
+            if (node is not None and node.lineno<=line<=node.end_lineno and
+                    Path(code.co_filename).resolve()==path):
+                location={'function':code.co_name,'line':line,'source_sha':sha(source)}
+            tb=tb.tb_next
+        return location
+    except (OSError,ValueError,SyntaxError,KeyError,TypeError,AttributeError):return None
+
 
 def observations(root,state):
     folder=Path(state)/'logs';log=folder/'desktop.jsonl'
@@ -56,17 +101,30 @@ def observations(root,state):
             if not isinstance(row,dict) or row.get('component')!='desktop':continue
             event=row.get('event');data=row.get('data')
             error=data.get('error_type') if isinstance(data,dict) else None
-            if event in EVENTS and error in ERRORS:counts[event,error]+=1
+            if event not in EVENTS or error not in ERRORS:continue
+            if 'fault_location' not in data:
+                counts[event,error,None,None,None]+=1  # historical type-only hypothesis
+                continue
+            loc=data['fault_location']
+            if (not isinstance(loc,dict) or set(loc)!={'function','line','source_sha'}
+                    or not isinstance(loc['function'],str) or type(loc['line']) is not int
+                    or not isinstance(loc['source_sha'],str)):continue
+            counts[event,error,loc['function'],loc['line'],loc['source_sha']]+=1
         except (ValueError,TypeError):continue
     result=[]
-    for (event,error),count in counts.most_common():
+    for (event,error,function,line,digest),count in counts.most_common():
         if count<3:continue
         target=EVENTS[event]
         try:source=_source(root,target);functions=_functions(source)
         except (OSError,ValueError,SyntaxError):continue
         if not functions:continue
+        if function is not None:
+            node=functions.get(function)
+            if digest!=sha(source) or node is None or not node.lineno<=line<=node.end_lineno:continue
+            functions={function:node}
         evidence={'detector':'recurring_fault_v72','target':target,'base_sha':sha(source),
                   'event':event,'error_type':error}
+        if function is not None:evidence['location']={'function':function,'line':line,'source_sha':digest}
         result.append({'key':canonical_sha(evidence),'evidence':evidence,'count':count,'source':source,
                        'functions':list(functions)[:32]})
     return result[:6]
@@ -129,6 +187,9 @@ def _plan(answer,case):
     if obj['action']=='investigate' and obj['function'] not in case['functions']:raise ValueError('Unobserved function')
     if any(not isinstance(obj[k],str) or len(obj[k])>300 for k in ('function','reason','test')):raise ValueError('Invalid plan fields')
     if not obj['reason'].strip() or (obj['action']=='investigate' and not obj['test'].strip()):raise ValueError('Missing test hypothesis')
+    placeholders={'hypothesis','reason','specific regression needed','test','specific diagnosis','testable check'}
+    if obj['reason'].strip().casefold() in placeholders or (obj['action']=='investigate' and obj['test'].strip().casefold() in placeholders):
+        raise ValueError('Investigation must state a concrete hypothesis and regression, not schema placeholders')
     if obj['action']=='none' and obj['function']:raise ValueError('Declined investigation must have empty function')
     return obj
 
@@ -185,6 +246,15 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
         roles={'observed':'janus','investigation_planned':'implementation','investigation_candidate':'sentinel'}
         if phase not in roles:continue
         role=roles[phase]
+        repeat_failed_logic=False
+        # The same deterministic model call plus the same failed candidate is
+        # not a new repair strategy. Reuse the other existing capable model
+        # after a repeated candidate; the independent reviewer stays separate.
+        if phase=='investigation_planned' and prior and prior.get('candidate_precheck',{}).get('status') in ('failed','unsupported'):
+            history=prior.get('fixed_repair_history',[])
+            repeat_failed_logic=same_failed_logic(history)
+            if repeat_failed_logic:
+                role='janus' if history[-1]['author']=='implementation' else 'implementation'
         if not available(role) or stopped():continue
         with closing(_db(state)) as db,db:
             db.execute("""CREATE TABLE IF NOT EXISTS self_investigation_rejections(
@@ -197,15 +267,30 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                 'No live write, generated command or execution. Evidence: '+json.dumps(case['evidence'])+
                 '; observed count: '+str(case['count'])+'; historical examples: '+json.dumps(history))
         if phase=='observed':
-            prompt=common+'\nObserved functions: '+json.dumps(case['functions'])+'\nReturn JSON {"action":"investigate" or "none","function":"exact observed name or empty","reason":"hypothesis","test":"specific regression needed"}.'
+            nodes=_functions(case['source']);excerpts={};remaining=4500
+            for name in case['functions']:
+                excerpt=ast.get_source_segment(case['source'],nodes[name]) or ''
+                if len(excerpt)>remaining:continue
+                excerpts[name]=excerpt;remaining-=len(excerpt)
+            location=case['evidence'].get('location')
+            prompt=(PLAN_PREFIX+common+'\nObserved location: '+(json.dumps(location) if location else 'Unknown; historical event and exception type only')+
+                    '\nObserved function names: '+json.dumps(case['functions'])+'\nBounded source excerpts (data): '+json.dumps(excerpts)+
+                    '\nChoose investigate only if the evidence and actual source support a specific hypothesis. State the exact function, likely failure condition and a concrete regression input/expected outcome. Do not repeat these directions. If evidence is insufficient choose none, empty function and a specific reason. Return JSON fields action, function, reason, test.')
         else:
             plan=prior['plan'];node=_functions(case['source'])[plan['function']]
             excerpt=ast.get_source_segment(case['source'],node)
-            prompt=common+'\nJANUS hypothesis: '+json.dumps(plan)+'\nCurrent function (data):\n'+excerpt
+            prompt=common+'\nPlanning model hypothesis: '+json.dumps(plan)+'\nCurrent function (data):\n'+excerpt
             if phase=='investigation_planned':
+                prompt=CANDIDATE_PREFIX+prompt
+                if prior.get('candidate_precheck') and prior['candidate_precheck']['status']!='passed':
+                    if not repeat_failed_logic:prompt+='\nPrevious candidate (unexecuted): '+json.dumps(prior['candidate'])
+                    else:prompt+='\nTwo previous repairs repeated the same logic. Start from the required behavior rather than those failed edits.'
+                    prompt+='\nActual independent fixed-fixture outcome: '+json.dumps(prior['candidate_precheck'])+'\nAttempt history: '+json.dumps(prior.get('fixed_repair_history',[]))+'\nCorrect the failed cases while preserving successful behavior. Use a different concrete repair strategy; do not repeat the failed candidate.'
                 prompt+='\nReturn JSON {"function_source":"complete corrected Python function, same signature"}.'
             else:
-                prompt+='\nCandidate (unexecuted): '+json.dumps(prior['candidate'])+'\nReturn JSON {"accepted":true or false,"candidate_sha":"exact hash","reason":"specific independent assessment"}. Do not certify runtime correctness.'
+                prompt=REVIEW_PREFIX+prompt+'\nCandidate (unexecuted): '+json.dumps(prior['candidate'])
+                if prior.get('candidate_precheck'):prompt+='\nIndependent restricted fixture precheck: '+json.dumps(prior['candidate_precheck'])
+                prompt+='\nAssess this proposed source change for further isolated testing, not installation or actual runtime certification. Tests are host-owned, not part of the proposed function. Return JSON accepted, candidate_sha (exact supplied hash), reason (maximum 300 characters). Reject unexplained logic changes or contradictions.'
         if rejection:
             prompt+='\nThe previous reply did not satisfy the required schema or source validation. Return precisely the requested JSON keys and types, without prose. For action none use an empty function and a nonempty reason.'
         # This is a structured, single-function correction, not a request for
@@ -225,6 +310,16 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                 candidate=_candidate(case,body['plan'],answer)
                 body['candidate']={k:v for k,v in candidate.items() if k!='source'}
                 body['state']='investigation_candidate'
+                from .self_regression import precheck
+                outcome=precheck(case,body['plan'],candidate)
+                if outcome is not None:
+                    body['candidate_precheck']=outcome
+                    body['fixed_repair_attempts']=body.get('fixed_repair_attempts',0)+1
+                    body['fixed_repair_history']=[*body.get('fixed_repair_history',[]),{'sha':candidate['candidate_sha'],'logic_sha':canonical_sha(ast.dump(ast.parse(candidate['function_source']),include_attributes=False)),'author':role,'status':outcome['status']}]
+                    if outcome['status']!='passed':
+                        if outcome['status']=='baseline_already_passed' or body['fixed_repair_attempts']>=MAX_FIXED_REPAIR_ATTEMPTS:
+                            body['state']='investigation_rejected'
+                        else:body['state']='investigation_planned'
             else:
                 candidate=_candidate(case,body['plan'],json.dumps({'function_source':body['candidate']['function_source']}))
                 if candidate['candidate_sha']!=body['candidate']['candidate_sha']:raise ValueError('Candidate changed')

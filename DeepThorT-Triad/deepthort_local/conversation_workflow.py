@@ -611,6 +611,16 @@ class ConversationStore:
         return row[0] if row else ''
 
 
+    def recent_chat_exchange(self, chat_id, project):
+        """Read the immediately preceding same-project chat turn without queuing work."""
+        with self._db() as db:
+            row=db.execute("""SELECT substr(prompt,1,640) AS prompt,state,
+                              substr(response,1,160) AS response
+                              FROM conversation_requests
+                              WHERE project=? AND chat_id=? AND mode='chat'
+                              ORDER BY id DESC LIMIT 1""",(project,chat_id)).fetchone()
+        return dict(row) if row else None
+
     def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None, action_recovery=None,
                              max_exchange_chars=None):
         """Use the durable, completed chat turns in this exact project/thread.
@@ -717,6 +727,8 @@ class ConversationStore:
     def change(self, ident, state, detail, response=None, *, allowed=None, approved_action_id=None):
         if state not in VALID_STATES: raise ValueError('Invalid conversation state')
         with self._db() as db:
+            # Prevent duplicate claims and late results overwriting cancellation.
+            db.execute('BEGIN IMMEDIATE')
             old=db.execute('SELECT state,mode,approved_action_id FROM conversation_requests WHERE id=?',(ident,)).fetchone()
             if old is None or (allowed and old['state'] not in allowed): return False
             if approved_action_id is not None:
@@ -791,6 +803,7 @@ class ConversationStore:
 
     def approve(self, draft_id, job_id):
         with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
             r=db.execute('SELECT state,queued_job_id FROM project_drafts WHERE id=?',(draft_id,)).fetchone()
             if not r:return False
             if r['state']=='approved':return r['queued_job_id']==job_id

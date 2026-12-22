@@ -87,6 +87,25 @@ def install_coverage(root,*,run,python):
                  '--require-hashes','--no-deps','-r',str(lock)],cwd=root,check=True)
         run(probe,cwd=root,check=True)
 
+def install_pillow(root,*,run,python):
+    """Verify pinned picture decoding in the desktop interpreter used by vision tools."""
+    import json
+    import re
+    import tempfile
+    root=Path(root)
+    rows=[line.strip() for line in (root/'requirements-intelligence.txt').read_text('utf-8').splitlines()
+          if line.strip().startswith('pillow==')]
+    if len(rows)!=1 or not re.fullmatch(r'pillow==11\.3\.0(?:\s+--hash=sha256:[0-9a-f]{64})+',rows[0]):
+        raise ValueError('Missing or invalid desktop Pillow lock row')
+    probe=[python,'-E','-c',PROBE,json.dumps([{'pillow':'11.3.0'},{'pillow':'PIL.Image'}],sort_keys=True)]
+    if run(probe,cwd=root,check=False,capture_output=True,text=True).returncode:
+        with tempfile.TemporaryDirectory(prefix='triad-desktop-pillow-') as td:
+            lock=Path(td)/'pillow.txt';lock.write_text(rows[0]+'\n',encoding='utf-8')
+            run([python,'-m','pip','--isolated','install','--no-input','--only-binary=:all:',
+                 '--require-hashes','--no-deps','-r',str(lock)],cwd=root,check=True)
+        run(probe,cwd=root,check=True)
+
+
 def install_property_tests(root,*,run,python):
     """Install the existing Hypothesis pin and applicable exact dependencies in desktop Python."""
     import json
@@ -139,6 +158,13 @@ def install_groups(root=ROOT,*,run=subprocess.run,python=sys.executable):
         except (OSError,ValueError,subprocess.SubprocessError) as exc:
             failures.append(label)
             print(label+' dependency installation or verification failed: '+str(exc),flush=True)
+    print('Checking image and inscription dependencies in desktop Python...',flush=True)
+    try:
+        install_pillow(root,run=run,python=python)
+        print('Pinned desktop Pillow verified.',flush=True)
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:
+        failures.append('Pillow')
+        print('Desktop picture decoding unavailable: '+str(exc),flush=True)
     print('Checking project test Coverage.py in desktop Python...',flush=True)
     try:
         install_coverage(root,run=run,python=python)

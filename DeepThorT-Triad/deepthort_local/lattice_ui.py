@@ -512,9 +512,9 @@ def replace_readonly(widget,text):
 
 OPERATIVES = (
     ('receptionist','Receptionist','User-facing chat model'),
-    ('janus','JANUS','Executive coordination'),
-    ('sentinel','Sentinel','Independent oversight'),
-    ('implementation','Granite','Technical development'),
+    ('janus','Planner','Executive coordination'),
+    ('sentinel','Reviewer','Independent oversight'),
+    ('implementation','Coding','Technical development'),
     ('gemma','Gemma','Multimedia production'),
     ('memory','Memory','Independent contextual retrieval'),
 )

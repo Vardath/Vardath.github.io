@@ -32,12 +32,12 @@ class ReadyRoleTests(unittest.TestCase):
     def client(self,design):
         owner=self
         class Client:
-            def chat_as(self,role,session,prompt,max_tokens):
+            def chat_as(self,role,session,prompt,max_tokens,*,library_request=None):
                 owner.roles.append(role)
                 if role=='janus':return json.dumps(owner.plan)
                 if role=='implementation':
                     owner.design_started.set()
-                    try:return design()
+                    try:return json.dumps({'advice':design()})
                     finally:owner.design_finished.set()
                 if 'staged result evidence' in prompt:
                     owner.assertTrue(owner.design_finished.is_set())

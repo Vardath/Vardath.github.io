@@ -1,0 +1,83 @@
+{
+  "schema": "cobble-opus-specialist-manifest-v1",
+  "runtime": {
+    "ctranslate2": "4.9.4",
+    "sentencepiece": "0.2.1"
+  },
+  "packs": {
+    "en-fr": {
+      "url": "https://object.pouta.csc.fi/OPUS-MT-models/en-fr/opus-2020-02-26.zip",
+      "archive_sha256": "fd2431cea589bf136f11a7428f6f84ba960ce42c3e3f5009deef9e10a766d395",
+      "source": "English",
+      "target": "French",
+      "license": "CC-BY-4.0",
+      "files": {
+        "config.json": {
+          "sha256": "ab8edb706893e227a5a6435f0938210f1e36ae0ebba94acd40720110865ab347",
+          "bytes": 255
+        },
+        "model.bin": {
+          "sha256": "aa892fae1b5de0c7c3c28b71bf599dcdcd1c87ebe580b391a9eede41e717b875",
+          "bytes": 79860117
+        },
+        "shared_vocabulary.json": {
+          "sha256": "a157eb51a42817dd1ae4bc46cecf66e591ab32641df936da292bd09f2728631b",
+          "bytes": 1052697
+        },
+        "source.spm": {
+          "sha256": "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838",
+          "bytes": 778395
+        },
+        "target.spm": {
+          "sha256": "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585",
+          "bytes": 802397
+        },
+        "LICENSE": {
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9",
+          "bytes": 18652
+        },
+        "README.md": {
+          "sha256": "604f821e6a5ed81b7d4fc1f4ba31b48a12cdb2d9273e9b639649b08d61ca1fd4",
+          "bytes": 988
+        }
+      }
+    },
+    "it-fr": {
+      "url": "https://object.pouta.csc.fi/OPUS-MT-models/it-fr/opus-2020-01-16.zip",
+      "archive_sha256": "34b76796cec986dc64149c22b21536096e3c7dd0b28e88beaf680af7dc919142",
+      "source": "Italian",
+      "target": "French",
+      "license": "CC-BY-4.0",
+      "files": {
+        "config.json": {
+          "sha256": "ab8edb706893e227a5a6435f0938210f1e36ae0ebba94acd40720110865ab347",
+          "bytes": 255
+        },
+        "model.bin": {
+          "sha256": "226a5c58171418c155cc8515204fe8ff524042b8ec3776baeb07cc68198b4af4",
+          "bytes": 79775357
+        },
+        "shared_vocabulary.json": {
+          "sha256": "78f4632283553588df9bc5f00ad04a4f795d6b2523acdcfee0a9700461699da9",
+          "bytes": 1131609
+        },
+        "source.spm": {
+          "sha256": "7bdce190b91dcd93a386b7f584dbed229fa78a89d16ed0742ad1f348d9082005",
+          "bytes": 813967
+        },
+        "target.spm": {
+          "sha256": "d542c26fcaf398aa4333e92ac391c2a744586a1b1a19cfa9f557064d0555910f",
+          "bytes": 813389
+        },
+        "LICENSE": {
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9",
+          "bytes": 18652
+        },
+        "README.md": {
+          "sha256": "5ef1f034c4f94fbaac94cf53f6d5e0694f70f7d72de2b1d59a83bd25b432234e",
+          "bytes": 601
+        }
+      }
+    }
+  }
+}

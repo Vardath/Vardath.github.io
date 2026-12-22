@@ -100,7 +100,7 @@ ROOT = Path(__file__).resolve().parent
 STATE = ROOT / 'state'
 from deepthort_local.triad_profiles import MODEL_ID,ready as triad_ready
 os.environ.setdefault('DEEPTHORT_TRIAD_TOKEN',secrets.token_hex(32))
-from deepthort_local.lattice_ui import PALETTE, ToolShelf, dragon_mark, action_menu, scroll_text, composer_rows, SearchPicker, matches_query, sync_table, filter_status_rows, SourceNavigator, source_scrollbars, proposal_code, highlight_diff, measured_process_rows, replace_readonly, operative_rows, memory_instance_rows, SocietyLattice, inventory_rows, CommandCentre, command_project_rows, command_job_rows, ApprovalCentre, approval_job_rows, pc_action_rows, KnowledgeMemoryCentre, StudioCentre, studio_artifact_rows, SettingsCentre, settings_policy_rows, WorkspaceNavigator, fit_dialog, VerticalWorkspaceNavigator, lattice_border, indigo_buttons, wrap_action_row, reflow_button_rows, OperativeCards
+from deepthort_local.lattice_ui import PALETTE, ToolShelf, dragon_mark, action_menu, scroll_text, composer_rows, SearchPicker, matches_query, sync_table, filter_status_rows, SourceNavigator, source_scrollbars, proposal_code, highlight_diff, measured_process_rows, replace_readonly, operative_rows, memory_instance_rows, inventory_rows, CommandCentre, command_project_rows, command_job_rows, ApprovalCentre, approval_job_rows, pc_action_rows, KnowledgeMemoryCentre, StudioCentre, studio_artifact_rows, SettingsCentre, settings_policy_rows, WorkspaceNavigator, fit_dialog, VerticalWorkspaceNavigator, lattice_border, indigo_buttons, wrap_action_row, reflow_button_rows, OperativeCards
 BG, PANEL, INPUT, TEXT, MUTED, ACCENT = (PALETTE[k] for k in ('base','panel','input','text','muted','accent'))
 GREEN, YELLOW = PALETTE['success'], PALETTE['warning']
 MAX_INFERENCE_PROMPT = 7500  # current OpenVINO IR endpoint requires <=8000 / message
@@ -542,7 +542,7 @@ class DeepThorTDesktop(tk.Tk):
         self.tabs=ttk.Notebook(right,style='Shell.TNotebook');self.tabs.pack(fill='both',expand=True)
         chat,queue_tab,files_tab,tasks_tab,process_tab,janus_tab,hardware_tab,media_tab=(ttk.Frame(self.tabs) for _ in range(8))
         for frame,title in ((chat,'Chats'),(queue_tab,'Work queue'),(files_tab,'File review'),
-                (tasks_tab,'Tasks'),(process_tab,'Processes'),(janus_tab,'JANUS & Sentinel'),(hardware_tab,'Computer & Tools'),(media_tab,'Files & Images')):
+                (tasks_tab,'Tasks'),(process_tab,'Processes'),(janus_tab,'Team coordination'),(hardware_tab,'Computer & Tools'),(media_tab,'Files & Images')):
             self.tabs.add(frame,text=title)
         command_tab=ttk.Frame(self.tabs);self.tabs.add(command_tab,text='Command Centre')
         approval_tab=ttk.Frame(self.tabs);self.tabs.add(approval_tab,text='Approvals & PC Activity')
@@ -865,22 +865,22 @@ class DeepThorTDesktop(tk.Tk):
         # Windows DPI scaling makes the original long toolbar overflow.
         instruction_bar=ttk.Frame(janus_tab);instruction_bar.pack(fill='x',pady=(7,1))
         ttk.Button(instruction_bar,text='Instruction inbox…',command=self._show_instruction_inbox).pack(side='left',padx=3)
-        ttk.Button(instruction_bar,text='Retry latest failed JANUS instruction',
+        ttk.Button(instruction_bar,text='Retry latest failed instruction',
                    command=self._retry_latest_janus_instruction).pack(side='left',padx=3)
 
         janus_bar=ttk.Frame(janus_tab);janus_bar.pack(fill='x',pady=(2,7))
         ttk.Button(janus_bar,text='Refresh status',command=self._show_janus_status).pack(side='left',padx=3)
         ttk.Button(janus_bar,text='Set primary goal…',command=self._set_janus_goal).pack(side='left',padx=3)
-        ttk.Button(janus_bar,text='Inspect 22 core states',command=self._inspect_janus_cores).pack(side='left',padx=3)
-        ttk.Button(janus_bar,text='Pause JANUS',command=lambda:self._set_janus_paused(True)).pack(side='left',padx=3)
-        ttk.Button(janus_bar,text='Resume JANUS',command=lambda:self._set_janus_paused(False)).pack(side='left',padx=3)
+        ttk.Button(janus_bar,text='Inspect role observations',command=self._inspect_janus_cores).pack(side='left',padx=3)
+        ttk.Button(janus_bar,text='Pause coordination',command=lambda:self._set_janus_paused(True)).pack(side='left',padx=3)
+        ttk.Button(janus_bar,text='Resume coordination',command=lambda:self._set_janus_paused(False)).pack(side='left',padx=3)
         operative_tabs=ttk.Notebook(janus_tab);operative_tabs.pack(fill='both',expand=True,pady=4)
         workers=ttk.Frame(operative_tabs);societies=ttk.Frame(operative_tabs)
         approved=ttk.Frame(operative_tabs);messages=ttk.Frame(operative_tabs)
         assignments=ttk.Frame(operative_tabs)
-        for page,title in ((workers,'Model status'),(societies,'Recursive societies'),(approved,'Approved processes'),(messages,'Interface messages'),(assignments,'Assignment evidence')):
+        for page,title in ((workers,'Model status'),(societies,'Role observations'),(approved,'Approved processes'),(messages,'Interface messages'),(assignments,'Assignment evidence')):
             operative_tabs.add(page,text=title)
-        ttk.Label(workers,text='Neural worker observations, distinct from the persistent recursive societies.',style='Muted.TLabel',wraplength=620).pack(anchor='w',pady=5)
+        ttk.Label(workers,text='Actual model readiness and work observations; no simulated recursive cores.',style='Muted.TLabel',wraplength=620).pack(anchor='w',pady=5)
         worker_split=ttk.Panedwindow(workers,orient='vertical');worker_split.pack(fill='both',expand=True)
         self.operative_cards=OperativeCards(worker_split);worker_split.add(self.operative_cards,weight=2)
         worker_frame=ttk.Frame(worker_split);worker_split.add(worker_frame,weight=1)
@@ -891,7 +891,8 @@ class DeepThorTDesktop(tk.Tk):
         status_frame=ttk.Frame(workers);status_frame.pack(fill='both',expand=True,pady=(4,5))
         self.janus_status_text=self._text(status_frame,readonly=True,height=11)
         scroll_text(status_frame,self.janus_status_text)
-        self.society_lattice=SocietyLattice(societies);self.society_lattice.pack(fill='both',expand=True)
+        self.role_observation_text=self._text(societies,readonly=True,height=20)
+        scroll_text(societies,self.role_observation_text)
         assignment_bar=ttk.Frame(assignments);assignment_bar.pack(fill='x',pady=4)
         ttk.Button(assignment_bar,text='Refresh assignment evidence',command=self._refresh_assignment_evidence).pack(side='left')
         ttk.Button(assignment_bar,text='Memory receipts',command=lambda:self.tabs.select(10)).pack(side='left',padx=4)
@@ -2420,6 +2421,9 @@ class DeepThorTDesktop(tk.Tk):
                  'audio_to_midi':('.mid','Audio: reviewed MIDI transcription'),
                  'musical_arrangement':('.mid','Audio: reviewed arrangement'),
                  'instrumental_synthesis':('.wav','Audio: reviewed synthesis'),
+                 'instrument_stage':('.zip','Game: reviewed instrument stage'),
+                 'acoustic_propagation':('.wav','Audio: reviewed world acoustics'),
+                 'acoustic_runtime_bank':('.zip','Game: reviewed acoustic runtime bank'),
                  'automated_audio_mixing':('.wav','Audio: reviewed automatic mix'),
                  'automated_mastering':('.wav','Audio: reviewed mastering'),
                  'album_production':('.zip','Audio: reviewed album production'),
@@ -2472,8 +2476,13 @@ class DeepThorTDesktop(tk.Tk):
                  'assistant_library_update':('.db','Library: reviewed assistant catalog revision'),
                  'gemma_inscription':('.json','Research: local native inscription observation'),
                  'reference_discovery':('.json','Research: public reference discovery'),
+                 'owned_webview_search':('.json','Research: reviewed embedded public web search'),
                  'canon_ledger':('.json','Writing: reviewed canon ledger revision'),
                  'canon_scene_context':('.json','Writing: exact branch scene facts'),
+                 'canon_quest':('.zip','Game: reviewed branch-aware canon quest'),
+                 'canon_series_plan':('.json','Writing: reviewed series plan'),
+                 'canon_chapter':('.json','Writing: reviewed canon chapter'),
+                 'canon_series_assemble':('.txt','Writing: reviewed canon manuscript'),
                  'canon_audit':('.json','Writing: source-bound canon audit'),
                  'symbol_reference':('.json','Research: reviewed script references'),
                  'assistant_library_build':('.db','Library: reviewed assistant catalog'),
@@ -2507,6 +2516,7 @@ class DeepThorTDesktop(tk.Tk):
                  'browser_automation':('.json','Research: reviewed native browser replay'),
                  'browser_authenticated':('.json','Research: reviewed manual browser session'),
                  'browser_authenticated_research':('.json','Research: reviewed authenticated section'),
+                 'browser_authenticated_form':('.json','Research: approved signed-in form assistance'),
                  'mouse_control':('.json','Development: reviewed mouse fixture'),
                  'keyboard_control':('.json','Development: reviewed keyboard fixture'),
                  'gui_operation':('.json','Development: reviewed GUI edit'),
@@ -2605,7 +2615,7 @@ class DeepThorTDesktop(tk.Tk):
             view.insert('1.0',json.dumps(spec,ensure_ascii=False,indent=2));view.configure(state='disabled')
             approved=[False]
             def approve():approved[0]=True;dialog.destroy()
-            ttk.Button(dialog,text='Approve fixed Windows restricted-token probe' if module=='os_sandbox_probe' else 'Approve fixed QEMU guest boundary probe' if module=='vm_isolation_probe' else 'Approve trusted boot media and QEMU execution' if module=='virtual_computer' else 'Approve connection to authorised remote host' if module=='remote_computer_control' else 'Approve experimental GPU (VRAM not capped)' if module=='gpu_text_inference' else 'Confirm speaker permission, trusted engine and exact synthesis' if module=='voice_cloning' else 'Approve restricted native Python check' if module=='restricted_environment' else 'Approve native process limit probe' if module=='execution_isolation' else 'Approve installed IDE CLI + handoff' if module=='ide_integration' else 'Approve native Unity batch editor' if module=='unity_integration' else 'Approve native Unreal editor commandlet' if module=='unreal_integration' else 'Approve native autonomous keyboard play' if module=='autonomous_gameplay' else 'Approve visible Godot render fixture' if module=='visual_gameplay' else 'Approve native controller fixture' if module=='controller_input' else 'Approve bounded screen sampling + local vision' if module=='live_screen' else 'Approve trusted background desktop execution' if module=='background_desktop' else 'Approve trusted executable + exact GUI edit' if module=='gui_operation' else 'Approve owned-window input test' if module in ('mouse_control','keyboard_control') else 'Approve visible manual sign-in session' if module in ('browser_authenticated','browser_authenticated_research') else 'Approve disposable browser launch' if module in ('browser_devtools','browser_automation') else 'Approve exact file disclosure + POST' if module=='website_file_upload' else 'Approve native Godot fixture + report' if module=='end_to_end_testing' else 'Approve exact stopped-container operation + report' if module=='container_management' else 'Approve trusted Godot import + debug APK export' if module=='android_game_compilation' else 'Approve emulator launch + report' if module=='android_emulator' else 'Approve exact REST request + output' if module=='rest_api' else 'Approve remote MCP discovery + output' if module=='remote_mcp' else 'Approve local HTTP requests + output' if module in ('api_testing','application_monitoring') else 'Approve HTTPS read + new output' if module in ('webpage_retrieval','image_discovery','scientific_citations','academic_discovery','website_crawling','multi_source_research','autonomous_research','reference_discovery','webpage_elements','website_navigation','website_control_selection','website_file_download') else 'Approve new output only',command=approve).pack(side='left',padx=8,pady=8)
+            ttk.Button(dialog,text='Approve fixed Windows restricted-token probe' if module=='os_sandbox_probe' else 'Approve fixed QEMU guest boundary probe' if module=='vm_isolation_probe' else 'Approve trusted boot media and QEMU execution' if module=='virtual_computer' else 'Approve connection to authorised remote host' if module=='remote_computer_control' else 'Approve experimental GPU (VRAM not capped)' if module=='gpu_text_inference' else 'Confirm speaker permission, trusted engine and exact synthesis' if module=='voice_cloning' else 'Approve restricted native Python check' if module=='restricted_environment' else 'Approve native process limit probe' if module=='execution_isolation' else 'Approve installed IDE CLI + handoff' if module=='ide_integration' else 'Approve native Unity batch editor' if module=='unity_integration' else 'Approve native Unreal editor commandlet' if module=='unreal_integration' else 'Approve native autonomous keyboard play' if module=='autonomous_gameplay' else 'Approve visible Godot render fixture' if module=='visual_gameplay' else 'Approve native controller fixture' if module=='controller_input' else 'Approve bounded screen sampling + local vision' if module=='live_screen' else 'Approve trusted background desktop execution' if module=='background_desktop' else 'Approve trusted executable + exact GUI edit' if module=='gui_operation' else 'Approve owned-window input test' if module in ('mouse_control','keyboard_control') else 'Approve visible manual sign-in session' if module in ('browser_authenticated','browser_authenticated_research','browser_authenticated_form') else 'Approve disposable browser launch' if module in ('browser_devtools','browser_automation') else 'Approve exact file disclosure + POST' if module=='website_file_upload' else 'Approve native Godot fixture + report' if module=='end_to_end_testing' else 'Approve exact stopped-container operation + report' if module=='container_management' else 'Approve trusted Godot import + debug APK export' if module=='android_game_compilation' else 'Approve emulator launch + report' if module=='android_emulator' else 'Approve exact REST request + output' if module=='rest_api' else 'Approve remote MCP discovery + output' if module=='remote_mcp' else 'Approve local HTTP requests + output' if module in ('api_testing','application_monitoring') else 'Approve HTTPS read + new output' if module in ('webpage_retrieval','image_discovery','scientific_citations','academic_discovery','website_crawling','multi_source_research','autonomous_research','reference_discovery','owned_webview_search','webpage_elements','website_navigation','website_control_selection','website_file_download') else 'Approve new output only',command=approve).pack(side='left',padx=8,pady=8)
             ttk.Button(dialog,text='Cancel',command=dialog.destroy).pack(side='right',padx=8,pady=8)
             dialog.grab_set();self.wait_window(dialog)
             if not approved[0] or not self._editor_idle(project,proposal=True):return
@@ -4029,12 +4039,18 @@ class DeepThorTDesktop(tk.Tk):
                 self.status.set('Website phonetics uses the selected project folder, not attachments.')
                 return
         if mode=='chat' and not self.imported_spec_source and not self.attachments:
+            from deepthort_local.translation_specialist_dialog import intent as translation_pack_intent,start as start_translation_pack
+            pair=translation_pack_intent(prompt)
+            if pair:
+                start_translation_pack(self,ROOT,STATE,prompt,pair)
+                return
+        if mode=='chat' and not self.imported_spec_source and not self.attachments:
             from deepthort_local.owned_browser_preview import intent as browser_preview_intent
             browser_action=browser_preview_intent(prompt)
             if browser_action:
                 self._background_browser_diagnostic(prompt,browser_action)
                 return
-        if mode=='chat' and not self.imported_spec_source and not self.attachments and command(prompt)[0] in ('status','greet'):
+        if mode=='chat' and not self.imported_spec_source and not self.attachments and command(prompt)[0] in ('status','status_followup','greet'):
             if DeepThorTDesktop._chat_work_control(self,prompt):return
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
         if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments
@@ -4099,7 +4115,8 @@ class DeepThorTDesktop(tk.Tk):
                     return
             if DeepThorTDesktop._chat_work_control(self,prompt):return
             from deepthort_local.interactive_chat import team_handoff
-            if team_handoff(prompt):
+            from deepthort_local.team_plan import is_team_request
+            if team_handoff(prompt) and not is_team_request(prompt):
                 try:
                     ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt,semantic_owner=True)
                 except (OSError,ValueError,__import__('sqlite3').Error) as exc:
@@ -4211,15 +4228,15 @@ class DeepThorTDesktop(tk.Tk):
                     latest_action=actions[0] if actions else None,
                     latest_recommendation=recommendations[0] if recommendations else None)
                 if self.conversations.change(ident,'responded',
-                        'JANUS Interface supplied observed local state; no model inference',
+                        'Coordination status read recorded state, no model inference',
                         response=answer,allowed=('pending',)):
                     record(STATE,'desktop','janus_interface_reply',request_id=ident,
                            model_called=False,approved_job_queued=False)
                     self._reload_chat()
                     self.reply_outcome={'chat_id':self.current_chat,
-                          'message':'JANUS replied from recorded state; Cobble was not used.'}
+                          'message':'Cobble answered directly from recorded state; no model call required.'}
                     self._render_reply_notice()
-                    self.status.set('JANUS Interface responded locally; no work was approved or queued.')
+                    self.status.set('Recorded status returned; no work was approved or queued.')
                     return
             except Exception as exc:
                 # Never silently fall through to Triad and block the user. This
@@ -4227,12 +4244,12 @@ class DeepThorTDesktop(tk.Tk):
                 self.conversations.change(ident,'failed',
                     'JANUS Interface status unavailable: '+str(exc)[:300],allowed=('pending',))
                 self._reload_chat()
-                self.status.set('JANUS Interface status unavailable; inspect JANUS & Sentinel.')
+                self.status.set('JANUS Interface status unavailable; inspect Team coordination.')
                 return
         busy=self.active_job is not None or self.active_conversation is not None or getattr(self,'_github_self_update_pending',False)
         if kind=='chat' and busy and not discussion:
             self.conversations.change(ident,'pending',
-                'Receptionist: Message saved for the team. The current task is still active.',
+                'Message saved; the dedicated chat handler can respond while current work continues.',
                 allowed=('pending',))
         self._reload_chat()
         self.reply_outcome=None
@@ -4275,6 +4292,26 @@ class DeepThorTDesktop(tk.Tk):
         from deepthort_local.interactive_chat import command
         kind,arg=command(prompt)
         if kind is None:return False
+        if kind=='status_followup':
+            project=self._project_key() if hasattr(self,'_project_key') else None
+            chat=getattr(self,'current_chat',None)
+            reader=getattr(getattr(self,'conversations',None),'recent_chat_exchange',None)
+            previous=reader(chat,project) if chat and project and callable(reader) else None
+            if not previous or previous['state']!='responded':return False
+            last_kind,last_arg=command(previous['prompt'])
+            prior_reply=previous['response'] or ''
+            if prior_reply.startswith('Receptionist: Whole-project progress:') and (
+                    last_arg=='project' or last_kind=='status_followup'):
+                kind,arg='status','project'
+            elif last_kind=='status' and prior_reply.startswith('Receptionist: '):
+                kind,arg='status',None
+            else:return False
+        if kind=='status' and arg=='project':
+            from deepthort_local.receptionist_progress import project_reply
+            try:reply=project_reply(self)
+            except (OSError,sqlite3.Error):reply='I can’t read this project’s saved progress right now.'
+            self._direct_chat_notice(prompt,'Receptionist: Whole-project progress: '+reply)
+            return True
         active=self.jobs.get(self.active_job) if self.active_job is not None else None
         planning=self.conversations.get(self.active_conversation) if self.active_conversation is not None else None
         if kind in ('status','greet'):
@@ -7748,9 +7785,14 @@ class DeepThorTDesktop(tk.Tk):
         if not messagebox.askyesno('Approve build verification',
             f'Run this local project test/build?\n\n{subprocess.list2cmdline(cmd)}\n\n'
             'Tests may execute code from the project. The result will be recorded in the job queue.',parent=self):return
-        self.jobs.change(j['id'],'running','Running approved project verification',allowed=('waiting_verification',))
+        if not self.jobs.change(j['id'],'running','Running approved project verification',allowed=('waiting_verification',)):
+            self._log('Verification no longer queued; no test launched.')
+            self._refresh_jobs()
+            return
         self._refresh_jobs();self.tabs.select(4)
-        self._start_command(cmd,cwd=project,label=f"Verify job #{j['id']}",kind='verification',job_id=j['id'])
+        if not self._start_command(cmd,cwd=project,label=f"Verify job #{j['id']}",kind='verification',job_id=j['id']):
+            self.jobs.change(j['id'],'waiting_verification','Verification did not start; no test result recorded',allowed=('running',))
+            self._refresh_jobs()
 
     def _event_trigger_dialog(self):
         from deepthort_local.event_trigger_dialog import show
@@ -8068,7 +8110,9 @@ class DeepThorTDesktop(tk.Tk):
                 self.events.put(('creative_lane_finished',ident))
         self._creative_lane_thread=threading.Thread(target=work,daemon=True,name='GemmaDelegation')
         self._creative_lane_thread.start()
-        self._log(f'Gemma accepted independent staged assignment for request #{ident}; other production may continue.')
+        from deepthort_local.team_plan import is_team_request
+        lane='Team' if is_team_request(candidate['prompt']) else 'Gemma'
+        self._log(f'{lane} accepted independent staged assignment for request #{ident}; other production may continue.')
         self._reload_chat()
 
     def _technical_preparation_tick(self,now):
@@ -8110,7 +8154,9 @@ class DeepThorTDesktop(tk.Tk):
                 if item and item['result']['kind']=='advice' and not stopped():
                     self.events.put(('log','Granite independently prepared a scoped technical finding.'))
             except Exception as exc:
-                record(STATE,'desktop','technical_preparation_deferred',error_type=type(exc).__name__)
+                from deepthort_local.self_investigation import fault_location
+                record(STATE,'desktop','technical_preparation_deferred',error_type=type(exc).__name__,
+                       fault_location=fault_location(ROOT,'technical_preparation_deferred',exc))
         self._technical_preparation_thread=threading.Thread(target=work,name='Granite-technical-preparation',daemon=True)
         self._technical_preparation_thread.start()
 
@@ -8157,7 +8203,9 @@ class DeepThorTDesktop(tk.Tk):
                 if item and not stopped():
                     self.events.put(('log','Gemma independently prepared an exact multimedia tool workflow for review.'))
             except Exception as exc:
-                record(STATE,'desktop','gemma_preparation_deferred',error_type=type(exc).__name__)
+                from deepthort_local.self_investigation import fault_location
+                record(STATE,'desktop','gemma_preparation_deferred',error_type=type(exc).__name__,
+                       fault_location=fault_location(ROOT,'gemma_preparation_deferred',exc))
         self._creative_lane_thread=threading.Thread(target=work,name='Gemma-workflow-preparation',daemon=True)
         self._creative_lane_thread.start()
 
@@ -8212,6 +8260,8 @@ class DeepThorTDesktop(tk.Tk):
                         self.events.put(('log','JANUS, Granite and Sentinel prepared a recurring-fault correction for approved isolated testing. Not installed.'))
                     if item and item['state']=='investigation_regression_checked':
                         self.events.put(('log','Self-development fixed predicate regression: '+item['regression']['status']+'. No generated Python executed or installed.'))
+                    if item and item['state']=='investigation_rejected' and item.get('fixed_repair_attempts',0)>=5:
+                        self.events.put(('log','Self-development: five fixed-regression candidates failed. Review the retained evidence; original source unchanged.'))
                 if item and item['state']=='update_prepared':
                     self.events.put(('log','Self-development update preparation passed isolated diagnostic and rollback checks. No installation authorized.'))
                 if item and item['state']=='staged':
@@ -11557,12 +11607,12 @@ class DeepThorTDesktop(tk.Tk):
         except (ValueError,TypeError) as exc:
             messagebox.showerror('Could not read cores',str(exc),parent=self);return
         dialogue=tk.Toplevel(self)
-        dialogue.title('JANUS & Sentinel — 22 outer / 154 inner faculties')
+        dialogue.title('Recorded planner and reviewer observations')
         fit_dialog(dialogue,960,740);dialogue.configure(bg=BG)
         out=self._text(dialogue,readonly=True,height=34,font=('Consolas',9))
         out.pack(fill='both',expand=True,padx=10,pady=10)
-        payload={'JANUS':main,'SENTINEL':watch.get('cores',{}),
-                 'Explanation':'Recorded appraisals and observations, not private neural chain-of-thought'}
+        payload={'Planner':main,'Reviewer':watch,
+                 'Explanation':'Observed state only. Legacy historical records may retain old fields; recursive core inference is retired.'}
         self._show(out,json.dumps(payload,indent=2,ensure_ascii=False)[:250000])
 
     def _refresh_assignment_evidence(self):
@@ -11584,21 +11634,21 @@ class DeepThorTDesktop(tk.Tk):
             actions=self.janus.actions(limit=60)
             main_core=json.loads(status.get('cores_json') or '{}')
             watch_core=json.loads(watch.get('society_json') or '{}')
-            main_front=main_core.get('Front',{})
-            watch_front=(watch_core.get('cores') or {}).get('Front',{})
-            text=(f'JANUS: {"PAUSED" if status["paused"] else "ACTIVE"} | 11 cores × 7 faculties | Cycle {status["cycle"]}\n'
+            main_front=main_core if main_core.get('schema')=='cobble-direct-role-observation-v1' else {}
+            watch_front=watch_core if watch_core.get('schema')=='cobble-direct-role-observation-v1' else {}
+            text=(f'Planner coordination: {"PAUSED" if status["paused"] else "ACTIVE"} | recorded updates {status["cycle"]}\n'
                   f'Primary goal: {self.janus.goal() or main_front.get("goal") or "No goal set"}\n'
-                  f'Front focus: {status["last_focus"]} | Intention: {status["last_action"]}\n'
-                  f'Front posture: {main_front.get("posture","(no cycles)")}\n'
-                  f'SENTINEL: {watch["state"]} | 11 cores × 7 faculties | Cycle {watch.get("cycle",0)}\n'
+                  f'Observed focus: {status["last_focus"]} | Intention: {status["last_action"]}\n'
+                  f'Observation: {main_front.get("decision","not recorded")}\n'
+                  f'Independent reviewer: {watch["state"]} | recorded updates {watch.get("cycle",0)}\n'
                   f'Supervisor focus: {watch_front.get("focus", "startup")} | {watch["detail"]}\n'
-                  f'Sentinel PID: {watch["sentinel_pid"] or "none"} | JANUS PID: {watch["janus_pid"] or "none"} | Restarts: {watch["restart_count"]}\n'
+                  f'Monitor process PID: {watch["sentinel_pid"] or "none"} | Scheduler process PID: {watch["janus_pid"] or "none"} | Restarts: {watch["restart_count"]}\n'
                   f'Work queue: {counts}\n'
                   f'Neural instruction inbox: {self._council_status()}\n'
-                  'Both use retained observations and separate Front states. Local Cobble models may propose corrections; proposals cannot execute themselves.\n'
+                  'The planner and reviewer use separate native model roles; recorded status is not inference. Proposals cannot execute themselves.\n'
                   'Only explicitly approved tools/file changes run. Watchdog never duplicates execution.')
             replace_readonly(self.janus_status_text,text)
-            self.society_lattice.update_records(main_core,watch_core.get('cores',{}))
+            replace_readonly(self.role_observation_text,json.dumps({'Planner':main_front,'Reviewer':watch_front},indent=2,ensure_ascii=False)[:24000])
             sync_table(self.janus_action_tree,[(str(a['id']),(a['id'],a['status'],a['kind'],a['label'])) for a in actions])
             lines=['INDEPENDENT INTERFACE MESSAGES — no user prompt required']
             total_unread=0
@@ -11645,7 +11695,7 @@ class DeepThorTDesktop(tk.Tk):
                 if items and items[0]['id']>self._interface_last_notified[role]:
                     latest=items[0];self._interface_last_notified[role]=latest['id']
                     if latest['read_at'] is None:
-                        self.status.set(f'{role.upper()} Interface has a new message. See JANUS & Sentinel.')
+                        self.status.set(f'{role.upper()} Interface has a new message. See Team coordination.')
                         self._log(f'{role.upper()} Interface message #{latest["id"]} available for review.')
         except Exception as exc:self._log(f'Interface message check unavailable: {type(exc).__name__}')
         self.after(5000,self._refresh_janus_view)
@@ -12487,6 +12537,14 @@ class DeepThorTDesktop(tk.Tk):
                 if self.conversations.change(ident,'responded' if ok else 'failed',
                         'Background browser diagnostic finished' if ok else answer,
                         response=answer if ok else None,allowed=('running',)):
+                    self._reload_chat()
+            elif kind=='translation_pack_reply':
+                ident,answer,ok,handle=event[1:]
+                if self.install_process is handle:
+                    self.install_process=None
+                    self.installing=False
+                if self.conversations.change(ident,'responded','Translation pack operation finished',
+                                             response=answer,allowed=('running',)):
                     self._reload_chat()
             elif kind=='interactive_chat_reply':
                 ident,answer,ok=event[1:]

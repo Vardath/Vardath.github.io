@@ -17,18 +17,18 @@ def exercise(cancelled=lambda:False):
             if not store.start(req):raise ValueError('No team assignment')
             roles=[]
             class Client:
-                def chat_as(self,role,session,prompt,max_tokens):
+                def chat_as(self,role,session,prompt,max_tokens,*,library_request=None):
                     roles.append(role)
                     if store.next_foreground()['id']!=other:raise ValueError('Foreground head blocked')
                     if role=='janus':
                         return json.dumps({'tasks':[{'id':'a','kind':'design','brief':'Specify interface','depends_on':[]},
                             {'id':'b','kind':'design','brief':'Check interface','depends_on':['a']}]})
                     if role=='implementation':
-                        return 'Read-only design fixture.'
+                        return json.dumps({'advice':'Read-only design fixture.'})
                     return 'ACCEPT'
             def no_media(**kw):raise ValueError('Design fixture cannot run a creative adapter')
             answer=run_team(store,req,Client(),no_media,cancelled,lambda s:None)
-            if roles!=['janus','sentinel','implementation','implementation','sentinel'] or store.summary(req)['state']!='complete' or 'Read-only design fixture.' not in answer:
+            if roles!=['janus','sentinel','implementation','implementation','sentinel'] or store.summary(req)['state']!='complete' or 'Read-only design fixture.' not in answer or 'No MIDI or project files were produced' not in answer:
                 raise ValueError('Role graph or delivery mismatch')
         return {'status':'cancelled' if cancelled() else 'passed',
                 'detail':'Reviewed dynamic role DAG, dependency-bound staged design receipts and independent conversation head verified with scripted roles; no native inference.'}

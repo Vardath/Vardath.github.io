@@ -33,6 +33,17 @@ def command(text):
     norm=normalized(raw)
     # The name is optional; never strip it from a substantive team request.
     norm=re.sub(r'^(?:(?:hey|hi) )?receptionist ', '', norm)
+    if re.fullmatch(r'(?:i mean (?:the )?(?:whole|entire|overall) project|'
+                    r'(?:the )?(?:whole|entire|overall) project(?: progress| status)?|'
+                    r'(?:what about|how far along is|how is) (?:the )?(?:whole|entire|overall) project(?: going)?|'
+                    r'(?:(?:give|show|tell) me (?:the )?)?(?:overall )?(?:progress|status) (?:of|on|for) (?:the |my )?project)',norm):
+        return 'status','project'
+    if norm in ('and now','what about now','how about now'):
+        return 'status_followup',None
+    if re.fullmatch(r'how(?: is| s) (?:this|the|that) (?:windows )?tests? going(?: then)?',norm):
+        return 'status',None
+    if norm in ('how far along are we','from the coverage so far to what remains how far along are we'):
+        return 'status',None
     timing=r'(?:how long (?:until|before) (?:the )?(?:(?:project|build) (?:completion|is finished|finishes)|it (?:is finished|finishes))|when will (?:it|the (?:project|build)) (?:be done|finish|be finished))'
     if re.fullmatch(timing,norm):return 'status','eta'
     combined=re.fullmatch(r'(.+?) and ('+timing+r')',norm)

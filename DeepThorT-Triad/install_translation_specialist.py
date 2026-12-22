@@ -1,0 +1,83 @@
+"""Fetch and convert a fixed, explicitly selected local translation pack.
+
+A caller must present this exact option for approval before invoking the
+installer. This script never takes a URL, package name, or owner text as input.
+"""
+from __future__ import annotations
+import argparse,hashlib,json,os,subprocess,sys,tempfile
+from pathlib import Path
+from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.parse import urlsplit
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+from deepthort_local.translation_specialist import PACKS,root_default,sha
+
+class ReviewedPublisherOnly(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        raise ValueError('Publisher redirected away from the reviewed exact archive')
+
+
+def acquire(pair,root):
+    # The pack is public, fixed version, and has an independently reviewed digest.
+    url=PACKS[pair]['url']
+    target=Path(root)/'model.zip'
+    h=hashlib.sha256();total=0
+    with build_opener(ReviewedPublisherOnly()).open(Request(url,headers={'User-Agent':'Cobble local translation pack installation'}),timeout=60) as r,target.open('xb') as w:
+        final=urlsplit(r.geturl())
+        if r.geturl()!=url or final.scheme!='https' or final.hostname!='object.pouta.csc.fi':raise ValueError('Unexpected publisher download destination')
+        for block in iter(lambda:r.read(1024*1024),b''):
+            total+=len(block)
+            if total>320_000_000:raise ValueError('Publisher archive exceeds reviewed size bound')
+            h.update(block);w.write(block)
+    if h.hexdigest()!=PACKS[pair]['archive_sha256']:raise ValueError('Publisher archive differs from reviewed digest')
+    return target
+
+def install(pair):
+    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.triad_profiles import runtime_path
+    from deepthort_local.intelligence_mode_readiness import installation_guard
+    verify_root_cap(include_cpu=True)
+    if sys.platform!='win32' or pair not in PACKS:raise ValueError('Unsupported Windows specialist install')
+    runtime=runtime_path(ROOT)
+    if not runtime.is_file():raise ValueError('Install Cobble private runtime first')
+    # Run actual conversion in the same private interpreter; no Windows job or
+    # resource-limit change, no automatic model or library replacement.
+    with installation_guard(ROOT):
+        verified=subprocess.run([str(runtime),'-I',str(__file__),'--verify',pair],cwd=ROOT,capture_output=True,text=True)
+        if verified.returncode==0:
+            return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=False)
+        subprocess.run([str(runtime),'-I','-c','import struct,sys; assert sys.version_info[:2]==(3,12) and struct.calcsize("P")==8'],cwd=ROOT,check=True)
+        subprocess.run([str(runtime),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input',
+            '--index-url','https://pypi.org/simple','-r',str(ROOT/'requirements-translation-specialist-win312.txt')],cwd=ROOT,check=True)
+        verified=subprocess.run([str(runtime),'-I',str(__file__),'--verify',pair],cwd=ROOT,capture_output=True,text=True)
+        if verified.returncode==0:return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=False)
+        from deepthort_local.disk_gate import require_storage
+        from deepthort_local.source_security import linked
+        import shutil
+        base=root_default();base.mkdir(parents=True,exist_ok=True)
+        if linked(base) or linked(base.parent) or base.resolve().parent!=base.parent.resolve():
+            raise ValueError('Unreviewed translation pack directory')
+        reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
+        if shutil.disk_usage(base).free<reserve+1024**3:raise ValueError('Insufficient translation archive conversion working space')
+        with tempfile.TemporaryDirectory(prefix='cobble-reviewed-specialist-',dir=base) as folder:
+            path=acquire(pair,folder)
+            p=subprocess.run([str(runtime),'-I',str(__file__),'--convert',pair,str(path)],cwd=ROOT,check=True)
+    return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=True)
+
+def main():
+    if len(sys.argv)==3 and sys.argv[1]=='--verify':
+        from deepthort_local.triad_job import verify_root_cap
+        from deepthort_local.translation_specialist import verify
+        verify_root_cap(include_cpu=True)
+        verify(root_default(),sys.argv[2]);return
+    if len(sys.argv)==4 and sys.argv[1]=='--convert':
+        from deepthort_local.triad_job import verify_root_cap
+        from deepthort_local.translation_specialist import install_local
+        verify_root_cap(include_cpu=True)
+        pair=sys.argv[2]
+        if pair not in PACKS:raise ValueError('Unsupported specialist pair')
+        install_local(Path(sys.argv[3]),root_default(),pair)
+        return
+    p=argparse.ArgumentParser();p.add_argument('--pair',choices=tuple(PACKS),required=True);a=p.parse_args()
+    print(json.dumps(install(a.pair),sort_keys=True),flush=True)
+if __name__=='__main__':main()

@@ -129,13 +129,29 @@ class ToolAcquisitionTests(unittest.TestCase):
         prompt=self.store.learning_prompt(9,self.janus)
         self.assertIn('Create a model export',prompt)
         self.assertIn('UNTRUSTED APPROVED HELP',prompt)
+        self.assertIn('COMPLETE selected file paths',prompt)
+        from deepthort_local.chat_action_router import typed_generation_schema
+        self.assertTrue(prompt.startswith('COBBLE_TYPED_TOOL_RECIPE_SCRIPT'))
+        self.assertIsNotNone(typed_generation_schema([{'role':'user','content':prompt}]))
+
         self.assertNotIn('local-test-binary',prompt)
+        # Native Coder previously copied the erroneous single-brace syntax
+        # from the application's f-string prompt; it was not a model mistake.
+        for token in ('{{input}}','{{output}}','{{project}}','{{script}}'):
+            self.assertIn(token,prompt)
+        for token in ('{input}','{output}','{project}','{script}'):
+            with self.assertRaisesRegex(ValueError,'double-brace'):
+                self.store._validate_args([token])
+
 
     def test_bad_model_json_is_not_a_recipe(self):
         self.probe()
         self.store.start_learning(10,'Blender',self.project,'Make an asset')
         for text in ['not JSON','{}','{"title":"A","purpose":"B","args":["--help"],"artifact":""}']:
             with self.assertRaises(ValueError):self.store.propose_recipe(10,text)
+        with self.assertRaisesRegex(ValueError,'literal project-relative'):
+            self.store.propose_recipe(10,json.dumps({'title':'Bad output','purpose':'Output test file',
+                'args':['{{output}}'],'artifact':'{{output}}/result.txt'}))
         self.assertEqual(self.store.recipes(self.project),[])
 
     def test_reject_shell_code_and_remote_execution(self):

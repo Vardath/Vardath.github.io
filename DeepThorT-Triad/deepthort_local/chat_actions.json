@@ -1941,6 +1941,18 @@
     "aliases": []
   },
   {
+    "id": "tool.browser_authenticated_form",
+    "label": "Fill signed-in website form…",
+    "method": "_review_typed_tool",
+    "args": [
+      "browser_authenticated_form",
+      ".json",
+      "Research: approved signed-in form assistance"
+    ],
+    "kwargs": {},
+    "aliases": ["fill website form", "fill signed-in form", "prepare signed-in website fields"]
+  },
+  {
     "id": "tool.browser_automation",
     "label": "Replay form in browser…",
     "method": "_review_typed_tool",
@@ -2010,6 +2022,14 @@
     "aliases": ["identify glyphs in image", "observe inscription image", "read photographed symbols"]
   },
   {
+    "id": "tool.owned_webview_search",
+    "label": "Search public web in the built-in browser…",
+    "method": "_review_typed_tool",
+    "args": ["owned_webview_search", ".json", "Research: reviewed embedded public web search"],
+    "kwargs": {},
+    "aliases": ["search public web in built-in browser", "search web using built-in browser", "find public web references"]
+  },
+  {
     "id": "tool.reference_discovery",
     "label": "Find public script charts, dictionaries and reference texts…",
     "method": "_review_typed_tool",
@@ -2024,6 +2044,38 @@
     "args": ["canon_ledger", ".json", "Writing: reviewed canon ledger revision"],
     "kwargs": {},
     "aliases": ["create canon ledger", "extend canon ledger", "add canon events"]
+  },
+  {
+    "id": "tool.canon_series_plan",
+    "label": "Create canon series plan…",
+    "method": "_review_typed_tool",
+    "args": ["canon_series_plan", ".json", "Writing: reviewed series plan"],
+    "kwargs": {},
+    "aliases": ["Create canon series plan", "Plan canon novel volume"]
+  },
+  {
+    "id": "tool.canon_chapter",
+    "label": "Draft canon chapter unit…",
+    "method": "_review_typed_tool",
+    "args": ["canon_chapter", ".json", "Writing: reviewed canon chapter"],
+    "kwargs": {},
+    "aliases": ["Draft canon chapter", "Write canon chapter"]
+  },
+  {
+    "id": "tool.canon_series_assemble",
+    "label": "Assemble canon manuscript…",
+    "method": "_review_typed_tool",
+    "args": ["canon_series_assemble", ".txt", "Writing: reviewed canon manuscript"],
+    "kwargs": {},
+    "aliases": ["Assemble canon manuscript", "Assemble canon novel volume"]
+  },
+  {
+    "id": "tool.canon_quest",
+    "label": "Build branch-aware canon quest…",
+    "method": "_review_typed_tool",
+    "args": ["canon_quest", ".zip", "Game: reviewed branch-aware canon quest"],
+    "kwargs": {},
+    "aliases": ["Build branch-aware canon quest", "Create canon time travel quest", "Build playable canon quest"]
   },
   {
     "id": "tool.canon_scene_context",
@@ -2566,6 +2618,42 @@
     "aliases": []
   },
   {
+    "id": "tool.acoustic_runtime_bank",
+    "label": "Build world acoustic runtime bank…",
+    "method": "_review_typed_tool",
+    "args": [
+      "acoustic_runtime_bank",
+      ".zip",
+      "Game: reviewed acoustic runtime bank"
+    ],
+    "kwargs": {},
+    "aliases": ["Build world acoustic runtime bank", "Create game acoustic bank", "Build game environment sound bank"]
+  },
+  {
+    "id": "tool.acoustic_propagation",
+    "label": "Render world acoustics…",
+    "method": "_review_typed_tool",
+    "args": [
+      "acoustic_propagation",
+      ".wav",
+      "Audio: reviewed world acoustics"
+    ],
+    "kwargs": {},
+    "aliases": ["Render acoustic propagation","Render underwater acoustics","Render atmosphere acoustics"]
+  },
+  {
+    "id": "tool.instrument_stage",
+    "label": "Build instrument performance scene…",
+    "method": "_review_typed_tool",
+    "args": [
+      "instrument_stage",
+      ".zip",
+      "Game: reviewed instrument stage"
+    ],
+    "kwargs": {},
+    "aliases": ["Build instrument performance scene", "Create instrument performance scene", "Build 3D instrument stage"]
+  },
+  {
     "id": "tool.instrumental_synthesis",
     "label": "Synthesize instruments…",
     "method": "_review_typed_tool",
@@ -2575,7 +2663,7 @@
       "Audio: reviewed synthesis"
     ],
     "kwargs": {},
-    "aliases": []
+    "aliases": ["Synthesize custom instruments","Render synchronized instrument stem","Render virtual instrument audio"]
   },
   {
     "id": "tool.interactive_chart",

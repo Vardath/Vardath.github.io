@@ -496,6 +496,11 @@ def literal_math(prompt,*,report=lambda **kw:None):
 
 def creative_turn(generate,prompt,task,*,report=lambda **kw:None):
     options=offered(task)
+    # A fixed MIDI tempo is a render parameter, not a unit conversion.
+    # Preserve the tool when the actual request asks for a conversion.
+    if (re.search(r'\bmidi\b',task,re.I) and not re.search(
+            r'\b(?:convert|conversion|units?|dimensions?|seconds?|milliseconds?|minutes?|hours?|kilometres?|celsius)\b',task,re.I)):
+        options=tuple(name for name in options if name!='unit-conversion')
     auto=literal_math(task,report=report)
     if auto:
         result=generate(prompt+FINAL.format(result=auto))

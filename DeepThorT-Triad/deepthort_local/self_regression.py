@@ -43,6 +43,12 @@ def evaluate(node,row):
             if isinstance(node.op,ast.Or) and result:return result
         return result
     if isinstance(node,ast.UnaryOp) and isinstance(node.op,ast.Not):return not evaluate(node.operand,row)
+    if isinstance(node,ast.Compare) and len(node.ops)==1 and isinstance(node.ops[0],(ast.In,ast.NotIn)):
+        key=node.left;container=node.comparators[0]
+        if isinstance(key,ast.Constant) and key.value in ('mode','project') and isinstance(container,ast.Name) and container.id=='row':
+            present=key.value in row
+            return not present if isinstance(node.ops[0],ast.NotIn) else present
+        raise ValueError('Membership is limited to literal supported row keys')
     if isinstance(node,ast.Compare) and len(node.ops)==1 and isinstance(node.ops[0],(ast.Eq,ast.NotEq,ast.Is,ast.IsNot)):
         a,b=evaluate(node.left,row),evaluate(node.comparators[0],row)
         op=node.ops[0]
@@ -82,12 +88,16 @@ def expression(source):
     expr=returning_expression(fn.body)
     # Traverse every branch, including unreachable branches, before evaluating fixtures.
     allowed=(ast.Constant,ast.Name,ast.Load,ast.Subscript,ast.Call,ast.Attribute,ast.BoolOp,ast.And,ast.Or,
-             ast.UnaryOp,ast.Not,ast.Compare,ast.Eq,ast.NotEq,ast.Is,ast.IsNot,ast.IfExp)
+             ast.UnaryOp,ast.Not,ast.Compare,ast.Eq,ast.NotEq,ast.Is,ast.IsNot,ast.In,ast.NotIn,ast.IfExp)
     if any(not isinstance(n,allowed) for n in ast.walk(expr)):raise ValueError('Unsupported predicate syntax')
     for n in ast.walk(expr):
         if isinstance(n,ast.Name) and n.id not in ('row','bool'):raise ValueError('Unsupported name')
         if isinstance(n,ast.Attribute) and not (n.attr=='get' and isinstance(n.value,ast.Name) and n.value.id=='row'):
             raise ValueError('Unsupported attribute')
+        if isinstance(n,ast.Compare) and any(isinstance(op,(ast.In,ast.NotIn)) for op in n.ops):
+            if (len(n.ops)!=1 or not isinstance(n.left,ast.Constant) or n.left.value not in ('mode','project')
+                    or not isinstance(n.comparators[0],ast.Name) or n.comparators[0].id!='row'):
+                raise ValueError('Membership is limited to literal supported row keys')
         if isinstance(n,ast.Call):
             valid=(isinstance(n.func,ast.Name) and n.func.id=='bool' and len(n.args)==1) or (isinstance(n.func,ast.Attribute) and n.func.attr=='get' and 1<=len(n.args)<=2)
             if not valid or n.keywords:raise ValueError('Unsupported call')
@@ -101,6 +111,53 @@ def outcomes(source):
             result.append({'case':i,'passed':passed,'raised_key_error':False})
         except KeyError:result.append({'case':i,'passed':False,'raised_key_error':True})
     return result
+
+def precheck(case,plan,candidate):
+    """Only the existing named fixed predicate; no generic model-code execution."""
+    if case['evidence']['target']!=TARGET or plan['function']!=FUNCTION:return None
+    before=outcomes(case['source'])
+    if all(r['passed'] for r in before):status='baseline_already_passed';after=[]
+    else:
+        try:after=outcomes(candidate['source']);status='passed' if all(r['passed'] for r in after) else 'failed'
+        except ValueError:after=[];status='unsupported'
+    failed=[]
+    for r in after:
+        if r['passed']:continue
+        row,expected=CASES[r['case']]
+        actual=None if r['raised_key_error'] else evaluate(expression(candidate['source']),row)
+        failed.append({'row':row,'expected':expected,'observed':actual if type(actual) in (bool,str) else None,
+                       'observed_type':type(actual).__name__,
+                       'raised_key_error':r['raised_key_error']})
+    # A candidate may overfit the fixed rows (for example only accepting
+    # the project named "example"). Search for fresh witnesses before
+    # asking the independent reviewer. Discovered failures go back to the
+    # repair loop, never into a staged candidate. Unavailable optional
+    # solvers are recorded separately, not falsely reported as passing.
+    property_search={'status':'not_run','witness':None,'exhaustive':False}
+    symbolic_search={'status':'not_run','witness':None,'exhaustive':False}
+    if status=='passed':
+        from .intelligence_counterexamples import search
+        from .intelligence_symbolic_counterexamples import search as symbolic
+        property_search=search(candidate['source'])
+        if property_search['status']=='counterexample_found':status='failed'
+        else:
+            symbolic_search=symbolic(candidate['source'])
+            if symbolic_search['status']=='counterexample_found':status='failed'
+        for search_result in (property_search,symbolic_search):
+            if search_result['status']=='counterexample_found':
+                row=search_result['witness']['row']
+                observed=None
+                if not search_result['witness']['raised_key_error']:
+                    observed=evaluate(expression(candidate['source']),row)
+                failed.append({'row':row,'expected':search_result['witness']['expected'],
+                               'observed':observed if type(observed) in (bool,str) else None,
+                               'observed_type':type(observed).__name__,
+                               'raised_key_error':search_result['witness']['raised_key_error']})
+    return {'status':status,'candidate_sha':candidate['candidate_sha'],'fixture_sha':canonical_sha(CASES),
+            'property_search':property_search,'symbolic_search':symbolic_search,
+            'required_behavior':'Return a Python boolean (True or False), not a string or None. Return True only for a draft_plan with a nonempty project other than (general); missing keys, empty project or null project must return False without throwing.',
+            'failed_cases':failed,'generated_python_executed':False,'installation_authorized':False}
+
 
 def verify(root,state,case,body):
     if case['evidence']['target']!=TARGET or body['plan']['function']!=FUNCTION:return None

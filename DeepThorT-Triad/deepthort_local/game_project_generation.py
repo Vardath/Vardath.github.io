@@ -41,6 +41,61 @@ def checked(s):
     if not {goal,*items}<=seen:raise ValueError('Goal and every collectible must be reachable')
     return s
 
+def request_constraints(text):
+    """Bind unambiguous explicit dimensions, counts and coordinate pairs."""
+    result={}
+    dims=re.findall(r'\b(\d+)\s*(?:by|x|×)\s*(\d+)\s+grid\b',text,re.I)
+    if len(set(dims))==1:result.update(width=int(dims[0][0]),height=int(dims[0][1]))
+    cells=re.findall(r'\bcell size\s*(\d+)\b',text,re.I)
+    if len(set(cells))==1:result['cell_size']=int(cells[0])
+    for field,term in [('start',r'start(?:ing)?(?: cell)?'),('goal',r'goal(?: at| cell)?')]:
+        pairs=re.findall(r'\b'+term+r'\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]',text,re.I)
+        if len(set(pairs))==1:result[field]=list(map(int,pairs[0]))
+    numbers={'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,'nine':9,'ten':10}
+    for field in ('walls','collectibles'):
+        matches=re.findall(r'\b(\d+|'+ '|'.join(numbers)+r')\s+(?:distinct\s+)?'+field+r'\b',text,re.I)
+        vals={int(x) if x.isdigit() else numbers[x.lower()] for x in matches}
+        if len(vals)==1:result[field+'_count']=vals.pop()
+    return result
+
+def checked_request(spec,request):
+    checked(spec)
+    for key,value in request_constraints(request).items():
+        actual=len(spec[key[:-6]]) if key.endswith('_count') else spec[key]
+        if actual!=value:raise ValueError('Grid request requires '+key+' = '+str(value))
+    return spec
+
+
+def valid_layout_options(spec,request,limit=4):
+    """Finite deterministic alternatives for a rejected placement, not a silent repair."""
+    import random
+    constraints=request_constraints(request)
+    if set(constraints)!={'width','height','cell_size','start','goal','walls_count','collectibles_count'}:
+        return []
+    if not isinstance(spec,dict) or 'title' not in spec:return []
+    w,h,c=(constraints[k] for k in ('width','height','cell_size'))
+    if not 5<=w<=32 or not 5<=h<=24 or c not in (24,32,40):return []
+    points=[(x,y) for y in range(h) for x in range(w)
+            if [x,y] not in (constraints['start'],constraints['goal'])]
+    walls,items=constraints['walls_count'],constraints['collectibles_count']
+    if not 1<=items<=32 or walls+items>len(points):return []
+    rng=random.Random(int(hashlib.sha256(request.encode()).hexdigest()[:16],16))
+    options=[];seen=set()
+    for _ in range(128):
+        cells=rng.sample(points,walls+items)
+        key=tuple(sorted(cells[:walls])),tuple(sorted(cells[walls:]))
+        if key in seen:continue
+        seen.add(key)
+        proposal=dict(title=spec['title'],width=w,height=h,cell_size=c,
+                      start=constraints['start'],goal=constraints['goal'],
+                      walls=[list(p) for p in key[0]],collectibles=[list(p) for p in key[1]])
+        try:checked_request(proposal,request)
+        except ValueError:continue
+        options.append(proposal)
+        if len(options)>=limit:break
+    return options
+
+
 def vec(v):return 'Vector2i(%d, %d)'%tuple(v)
 def vectors(v):return '['+', '.join(map(vec,v))+']'
 

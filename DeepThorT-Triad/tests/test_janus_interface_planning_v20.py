@@ -34,8 +34,8 @@ class JanusInterfaceTests(unittest.TestCase):
             model_health={'ready': True, 'inference_busy': True},
             latest_action={'label': 'Test mod', 'status': 'approved'},
         )
-        for item in ('JANUS LOCAL INTERFACE', 'recorded cycles: 17', 'waiting for approval',
-                     'Qwen is occupied', 'Test mod', 'No action was taken'):
+        for item in ('COBBLE COORDINATION STATUS', 'recorded updates: 17', 'waiting for approval',
+                     'A native model is occupied', 'Test mod', 'No action was taken'):
             self.assertIn(item, answer)
         self.assertNotIn('I stopped', answer)
 
@@ -106,7 +106,7 @@ class JanusDesktopTests(unittest.TestCase):
                     app._send()
                     newest=app.conversations.thread(app.current_chat)[-1]
                     self.assertEqual(newest['state'],'responded')
-                    self.assertIn('Qwen is occupied',newest['response'])
+                    self.assertIn('A native model is occupied',newest['response'])
                     self.assertEqual(app.conversations.get(old)['state'],'running')
                     self.assertEqual(app.jobs.items(app._project_key()),[])
                     start.assert_not_called()

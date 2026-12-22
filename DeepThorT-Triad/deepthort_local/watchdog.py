@@ -24,7 +24,7 @@ from pathlib import Path
 
 from .runtime_recovery import db_busy
 from . import interface_outbox
-from .janus_cognition import SenseFrame, process_society
+from .role_observation import snapshot as direct_observation
 from .janus_counsel import LocalCounsel
 
 
@@ -106,70 +106,31 @@ class SentinelStore:
 
     def reflect(self, *, observation: dict, focus: str, decision: str,
                 goal: str, alternatives: list[str], neural=None) -> dict:
-        """Independent 11×7 supervisory readout, never action authority.
+        """Direct observed supervisory status, never action authority.
 
         Sentinel evaluates evidence about work and health. It cannot queue
         approved commands, modify project files, or overwrite JANUS state.
         """
         old=self.snapshot()
         prev=json.loads(old.get('society_json') or '{}')
-        previous_front=(prev.get('cores') or {}).get('Front',{})
-        prior_observation=json.loads(old.get('observation_json') or '{}')
-        frames=[SenseFrame('runtime','watchdog',
-             f'JANUS health={observation.get("worker_state")}; goal={goal}; '
-             f'work={observation.get("counts")}; warning={observation.get("warning")}',
-             salience=.9 if observation.get('warning') else .4,
-             uncertainty=.65 if observation.get('warning') else .2),
-            SenseFrame('peer','janus_public_front',
-             f'Observed JANUS: {observation.get("janus_focus")}; decision={observation.get("janus_decision")}',
-             salience=.8 if observation.get('drift') else .4)]
-        if observation.get('delegation',{}).get('available'):
-            frames.append(SenseFrame('runtime','delegation_graph',
-                 json.dumps(observation['delegation'],sort_keys=True),
-                 salience=.9 if observation.get('conflict') else .65,
-                 uncertainty=.65 if observation.get('conflict') or observation['delegation']['failed'] else .2))
-        assignments=observation.get('project_assignments',{})
-        if assignments.get('available') and (assignments.get('active') or assignments.get('recent')):
-            frames.insert(1,SenseFrame('runtime','project_role_assignments',json.dumps(assignments,sort_keys=True),salience=.7,uncertainty=.3))
-        creative=observation.get('project_midi',{})
-        if creative.get('active') or creative.get('recent'):
-            frames.insert(1,SenseFrame('runtime','project_creative_assignments',json.dumps(creative,sort_keys=True),salience=.75,uncertainty=.3))
-        reports=observation.get('worker_reports',{}).get('reports',[])
-        if reports:
-            frames.insert(1,SenseFrame('peer','production_worker_dependency_report',json.dumps(reports[:2],sort_keys=True),salience=.85,uncertainty=.7))
-        notices=observation.get('worker_reports',{}).get('notices',[])
-        if notices:
-            frames.insert(1,SenseFrame('peer','production_worker_nonblocking_notice',json.dumps(notices[:2],sort_keys=True),salience=.65,uncertainty=.7))
-        memory=observation.get('memory_duties',{})
-        if memory.get('reports'):
-            frames.insert(1,SenseFrame('memory','fifth_worker_findings',json.dumps(memory['reports'],sort_keys=True),salience=.8,uncertainty=.5))
         # Worker cycles are proof of heartbeat, but are NOT a new finding on
         # each poll. Keep them out of the issue signature to avoid log spam.
         material={k:v for k,v in observation.items() if k!='janus_cycle'}
-        from .society_stimuli import stimulus_frame
-        stimulus=stimulus_frame(material.get('stimuli',{}))
-        if stimulus:frames.insert(0,stimulus)
         with self.connect() as db:
             findings=interface_outbox.pending(db,'sentinel')
-        if findings:
-            frames.append(SenseFrame('runtime','sentinel_findings',
-                f'{len(findings)} new recorded supervisory findings await independent outward appraisal.',
-                salience=.75,uncertainty=.5))
-        society=process_society(society='sentinel',observation=material,frames=frames,neural=neural,
-            previous_front=previous_front,previous_observation=prior_observation,
-            previous_cores=prev.get('cores',{}),
+        society=direct_observation(role='sentinel',observation=material,previous=prev,
             focus=focus,decision=decision,goal=goal,alternatives=alternatives,findings=findings)
         fresh=(society['fingerprint']!=(prev.get('fingerprint') or ''))
         stamp=old.get('society_updated_at') or ''
         try:
             due=(datetime.now(timezone.utc)-datetime.fromisoformat(stamp)).total_seconds()>60
         except (TypeError,ValueError):due=True
-        if not fresh and not due:return prev
+        if not fresh and not due and not society['advisory']:return prev
         with self.connect() as db:
             db.execute("""UPDATE sentinel_status SET cycle=?,focus=?,decision=?,goal=?,
               society_json=?,observation_json=?,society_updated_at=? WHERE singleton=1""",
               (old['cycle']+1,focus,decision,goal,json.dumps(society),json.dumps(material),utc_now()))
-            interface_outbox.publish(db,'sentinel',society,old['cycle']+1,utc_now())
+            interface_outbox.publish_direct(db,'sentinel',society,old['cycle']+1,utc_now())
             issue_signature=hashlib.sha256((str(observation.get('warning') or '')+'|'+goal).encode()).hexdigest()[:24]
             if (observation.get('warning') and
                 (observation.get('drift') or observation.get('failed') or observation.get('requires_user'))
@@ -447,9 +408,8 @@ class JanusSentinel:
         alternatives=(['Inspect verified logs','Ask for guidance before retrying',
                        'Preserve existing task and approved-action state'] if warning else
                       ['Check that JANUS Front tracks a real active goal','Check outcomes against job evidence'])
-        from .core_deliberation import snapshot as neural_snapshot
         reflection=self.store.reflect(observation=observation,focus=focus,decision=decision,
-                                      goal=goal,alternatives=alternatives,neural=neural_snapshot(self.jobs_db,'sentinel'))
+                                      goal=goal,alternatives=alternatives)
         # Review exact pending JANUS corrections before general advisory work.
         # Sentinel never substitutes its own proposal or grants authority.
         pending_report=None
@@ -487,27 +447,16 @@ class JanusSentinel:
                 and (self._counsel_thread is None or not self._counsel_thread.is_alive())
                 and time.monotonic()-self._last_counsel_attempt>=60):
             from .workflow_attention import choose,run_once
-            from .core_deliberation import choose as choose_core,step as core_step,select_lane
-            ordinary=choose(self.jobs_db,'sentinel')
-            core_packet=choose_core(self.jobs_db,'sentinel')
-            lane=select_lane(ordinary,core_packet,getattr(self,'_last_attention_lane',''))
-            if lane:
-                self._last_attention_lane=lane
-                if lane!='core':core_packet=None
+            if choose(self.jobs_db,'sentinel'):
                 self._last_counsel_attempt=time.monotonic()
                 def supervise():
                     def stopped():
                         state=JanusStore(self.janus_db).status()
                         return self.stopping or state['paused']
-                    if core_packet:
-                        item=core_step(self.jobs_db,'sentinel',self._counsel,stopped,core_packet)
-                        if item and not stopped():
-                            self.store.recommend('core-'+item['round_sha'],item['result']['finding'],item['result']['guidance'],'local_model')
-                    else:
-                        item=run_once(self.jobs_db,'sentinel',self._counsel,stopped)
-                        if item and item['result']['kind']=='advice' and not stopped():
-                            self.store.recommend('attention-'+item['key'],item['result']['finding'],item['result']['guidance'],'local_model')
-                self._counsel_thread=threading.Thread(target=supervise,name='Sentinel-independent-attention',daemon=True)
+                    item=run_once(self.jobs_db,'sentinel',self._counsel,stopped)
+                    if item and item['result']['kind']=='advice' and not stopped():
+                        self.store.recommend('attention-'+item['key'],item['result']['finding'],item['result']['guidance'],'local_model')
+                self._counsel_thread=threading.Thread(target=supervise,name='Reviewer-independent-attention',daemon=True)
                 self._counsel_thread.start()
         if warning:
             case_key=hashlib.sha256((warning+'|'+goal+'|'+str(jobcounts)).encode()).hexdigest()[:24]

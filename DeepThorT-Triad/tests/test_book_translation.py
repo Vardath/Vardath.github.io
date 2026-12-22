@@ -70,6 +70,19 @@ class Translation(TestCase):
         self.assertEqual(source_bytes, self.book.read_bytes())
         self.assertEqual(self.library.books('different-chat'), [])
 
+    def test_sentence_boundaries_preserve_all_source_chars_and_schema(self):
+        from deepthort_local.book_translation import TRANSLATION_PREFIX
+        from deepthort_local.chat_action_router import typed_generation_schema
+        body=('First complete sentence. '*12)+'A second sentence must not be broken in the middle. '*5
+        rows=list(_fragments(body))
+        self.assertEqual(''.join(part for _,_,part in rows),body)
+        self.assertTrue(all(len(part)<=420 for _,_,part in rows))
+        self.assertTrue(all(part.rstrip().endswith('.') for _,_,part in rows[:-1]))
+        self.assertTrue(all(start==rows[i-1][1] for i,(start,_,_) in enumerate(rows) if i))
+        schema=json.loads(typed_generation_schema([{'role':'user','content':TRANSLATION_PREFIX+'owned fixture'}]))
+        self.assertEqual(set(schema['required']),{'status','draft','note'})
+        self.assertEqual(set(schema['properties']['status']['enum']),{'draft','uncertain','untranslated'})
+        with self.assertRaises(ValueError):_parse('{"status":"draft","status":"uncertain","draft":"bonjour","note":""}')
     def test_cancel_and_resume_reuses_identical_finished_passes(self):
         model = Model()
         self.library.ingest('work', self.book)

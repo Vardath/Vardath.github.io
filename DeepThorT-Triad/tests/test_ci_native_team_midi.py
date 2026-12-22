@@ -1,0 +1,34 @@
+import json,unittest
+from copy import deepcopy
+from ci_native_team_midi import BRIEF,verify,check_negative,EXPECTED
+from deepthort_local.creative_core import midi,digest,request_packet
+from deepthort_local.creative_profile import MODEL_NAME,REVISION
+from deepthort_local.triad_profiles import ALL_PROFILES
+from deepthort_local.agent_contract import validate_creative_assignment
+
+class TeamProofTests(unittest.TestCase):
+    def test_exact_native_score_evidence_and_mutations(self):
+        score=deepcopy(EXPECTED)
+        plan={'tasks':[{'id':'design','kind':'design','brief':'Design melody','depends_on':[]},
+                       {'id':'midi','kind':'midi','brief':'Compose exact melody','depends_on':['design']}]}
+        answers=[plan,{'accepted':True,'reason':'MIDI node depends on exact design.'},score,{'accepted':True,'reason':'Actual score matches every pitch-duration pair.'}]
+        roles=['janus','sentinel','implementation','sentinel']
+        calls=[dict(role=role,revision=ALL_PROFILES[role][2],pid=i+100,generation={'budget_observed':True},answer=json.dumps(answer)) for i,(role,answer) in enumerate(zip(roles,answers))]
+        raw=midi(score)
+        packet=request_packet('implementation','owned',BRIEF+'\nEXACT STAGED SCORE DESIGN: '+json.dumps(score,separators=(',',':')))
+        receipt={'sha256':digest(raw),'native_inference_verified':True,'model':MODEL_NAME,'revision':REVISION,
+                 'pid':200,'scope':packet['scope'],'requester':'implementation','project_publication_authorized':False,'assignment_sha256':validate_creative_assignment(packet)}
+        native={'answer':json.dumps(score),'pid':200,'revision':REVISION};summary={'state':'complete','stages':[{'stage':stage,'role':role,'state':'complete'} for stage,role in (('plan','janus'),('review_plan','sentinel'),('task:design','implementation'),('task:midi','multimedia'),('review_result','sentinel'),('deliver','host'))]}
+        self.assertTrue(verify(calls,raw,receipt,packet,native,summary)['native_gemma_score_verified'])
+        wrong=deepcopy(score);wrong['notes'][2][1]=480
+        with self.assertRaises(ValueError):verify(calls,midi(wrong),dict(receipt,sha256=digest(midi(wrong))),packet,dict(native,answer=json.dumps(wrong)),summary)
+        with self.assertRaises(ValueError):verify(calls,raw,receipt,packet,native,dict(summary,state='failed'))
+        bad=deepcopy(calls);bad[2]['answer']=json.dumps({'bpm':100,'notes':score['notes']+[[67,480]]})
+        with self.assertRaises(ValueError):verify(bad,raw,receipt,packet,native,summary)
+
+    def test_negative_review_requires_concrete_pitch_discrepancy(self):
+        base={'role':'sentinel','revision':ALL_PROFILES['sentinel'][2],'generation':{'budget_observed':True},
+              'answer':json.dumps({'accepted':False,'reason':'Pitch 60 was required; decoded pitch is 61.'})}
+        self.assertTrue(check_negative(base))
+        with self.assertRaises(ValueError):check_negative(dict(base,answer=json.dumps({'accepted':False,'reason':'Generic mismatch'})))
+        with self.assertRaises(ValueError):check_negative(dict(base,answer=json.dumps({'accepted':True,'reason':'60 differs from 61'})))

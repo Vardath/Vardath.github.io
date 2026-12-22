@@ -1,0 +1,189 @@
+"""Owned installed-native self-investigation: proposal, independent review, inert regression.
+
+No model-generated Python is run, no installed source is changed, and no
+GitHub action or update is authorized. The fixture is a disposable source copy.
+"""
+from __future__ import annotations
+import argparse,json,os,subprocess,sys
+from contextlib import redirect_stdout,redirect_stderr
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+from ci_native_gemma_midi import hosted_paths
+from deepthort_local import self_investigation as investigation,self_regression as regression
+from deepthort_local.triad_profiles import ALL_PROFILES,MODEL_ID,runtime_path
+from deepthort_local.structured_source import strict_json
+BASE="def _cross_allowed(row):\n    return row['mode']=='draft_plan' and row['project']!='(general)'\n"
+ROLES=('janus','implementation','sentinel')
+
+def fixture(work):
+    project=work/'synthetic-source'
+    target=project/regression.TARGET
+    target.parent.mkdir(parents=True)
+    target.write_bytes(BASE.encode())
+    state=work/'state';logs=state/'logs';logs.mkdir(parents=True)
+    event={'component':'desktop','event':'memory_conversation_failed','data':{'error_type':'KeyError'}}
+    (logs/'desktop.jsonl').write_text((json.dumps(event)+'\n')*3,encoding='utf8')
+    return project,state,target
+
+def verify_trace(calls,steps,final,source,manifest):
+    if not 3<=len(calls)<=7 or len(steps)!=len(calls)+1 or final!=steps[-1] or source!=BASE:
+        raise ValueError('Missing complete native investigation and original source')
+    if [c['role'] for c in calls][0]!='janus' or calls[-1]['role']!='sentinel':
+        raise ValueError('Planning and independent review must be distinct')
+    if any(c['revision']!=ALL_PROFILES[c['role']][2] or c['role'] not in ROLES
+           or type(c['pid']) is not int or c['pid']<=0 or c['generation'].get('budget_observed') is not True
+           for c in calls):
+        raise ValueError('Native worker identity or generation receipt missing')
+    from deepthort_local.chat_action_router import typed_model_json
+    if any('client_answer' in c and typed_model_json(c['answer'])!=typed_model_json(c['client_answer']) for c in calls):
+        raise ValueError('Native and client structured answers differ')
+    # Reparse each actual response and compare with saved state transition.
+    case={'source':BASE,'functions':[regression.FUNCTION],
+          'evidence':steps[0]['evidence'],'key':steps[0]['key']}
+    plan=investigation._plan(calls[0]['answer'],case)
+    if plan!=steps[0]['plan'] or plan['function']!=regression.FUNCTION or steps[0]['state']!='investigation_planned':
+        raise ValueError('Model did not identify scoped defect')
+    for c,step in zip(calls[1:-1],steps[1:-2],strict=True):
+        if c['role'] not in ('implementation','janus'):raise ValueError('Reviewer cannot author candidate')
+        candidate=investigation._candidate(case,plan,c['answer'])
+        if candidate['candidate_sha']!=step['candidate']['candidate_sha'] or candidate['function_source']!=step['candidate']['function_source']:
+            raise ValueError('Candidate does not match native model output')
+        check=step['candidate_precheck']
+        if check['candidate_sha']!=candidate['candidate_sha'] or check['generated_python_executed'] is not False:
+            raise ValueError('Precheck identity differs')
+        if step['state']=='investigation_planned':
+            if check['status'] not in ('failed','unsupported'):raise ValueError('Unexpected retry evidence')
+        elif step['state']!='investigation_candidate' or check['status']!='passed':
+            raise ValueError('Untested candidate advanced')
+    if steps[-3]['state']!='investigation_candidate':
+        raise ValueError('Review did not follow a passing candidate')
+    selected=investigation._candidate(case,plan,calls[-2]['answer'])
+    review=investigation._review(calls[-1]['answer'],selected)
+    r=final['regression']
+    if (review!=final['review'] or review['accepted'] is not True or
+        final['state']!='investigation_regression_checked' or steps[-2]['state']!='investigation_staged' or
+        r['candidate_sha']!=selected['candidate_sha'] or r['baseline_sha']!=investigation.sha(BASE) or
+        r['baseline']!=regression.outcomes(BASE) or r['candidate']!=regression.outcomes(selected['source']) or
+        r['status']!='passed' or not all(x['passed'] for x in r['candidate']) or all(x['passed'] for x in r['baseline']) or
+        any(r[k] is not False for k in ('generated_python_executed','native_runtime_verified','installation_authorized')) or
+        manifest['candidate']!=final['candidate'] or manifest['review']!=review or
+        manifest['installation_authorized'] is not False or manifest['runtime_verified'] is not False):
+        raise ValueError('Independent restricted regression or authority evidence differs')
+    for name in ('property_search','symbolic_search'):
+        if r[name]!={'status':'no_counterexample_found','witness':None,'exhaustive':False}:
+            raise ValueError('Required original library did not complete: '+name)
+    return {'fixed_cases':len(regression.CASES),'native_calls':len(calls),
+            'property_and_symbolic_search_completed':True,'original_unchanged':True,
+            'model_generated_python_executed':False,'installation_authorized':False,
+            'whole_app_self_upgrade_verified':False}
+
+def run_fixture(work,call):
+    project,state,target=fixture(work)
+    calls=[];steps=[]
+    class Client:
+        def chat_as(self,role,session,prompt,max_tokens):
+            result=call(role,session,prompt,max_tokens)
+            calls.append(result)
+            return result.get('client_answer',result['answer'])
+    for _ in range(8):
+        step=investigation.run_once(project,state,Client(),lambda:False)
+        if step is None:
+            raise ValueError('Investigation did not advance: '+json.dumps(calls))
+        steps.append(step)
+        if step['state']=='investigation_regression_checked':break
+        if step['state'] in ('investigation_declined','investigation_rejected'):
+            raise ValueError('Model repair rejected: '+json.dumps({'steps':steps,'calls':calls}))
+    final=steps[-1]
+    if final['state']!='investigation_regression_checked':raise ValueError('Incomplete investigation')
+    folder=state/'self-development'/final['key']
+    manifest=json.loads((folder/'manifest.json').read_text('utf8'))
+    selected=(folder/'candidate.py.txt').read_text('utf8')
+    if investigation.sha(selected)!=final['candidate']['candidate_sha'] or (folder/'baseline.py.txt').read_text('utf8')!=BASE:
+        raise ValueError('Staged source bytes differ')
+    proof=verify_trace(calls,steps,final,target.read_text('utf8'),manifest)
+    if investigation.run_once(project,state,Client(),lambda:False) is not None:
+        raise ValueError('Completed investigation repeated')
+    return {'calls':calls,'steps':steps,'final':final,'manifest':manifest,'verified':proof}
+
+def child(request,output):
+    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.triad_profiles import smoke_verified
+    from deepthort_local.client import LocalModelClient
+    from triad_openvino_worker import Engine
+    verify_root_cap(include_cpu=True)
+    temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
+    if sys.platform!='win32' or os.environ.get('GITHUB_ACTIONS')!='true' or not ROOT.is_relative_to(temp):
+        raise ValueError('Expected hosted installed scope')
+    if not request.resolve(strict=True).is_relative_to(temp) or not output.resolve().is_relative_to(temp) or output.exists():
+        raise ValueError('Expected new owned result')
+    packet=strict_json(request.read_text('utf8'))
+    role=packet['role']
+    if role not in ROLES or not smoke_verified(role,ROOT):raise ValueError('Expected exact native role')
+    engine=Engine(role);trace=[]
+    def transport(req,timeout):
+        body=json.loads(req.data)
+        if body.get('triad_role')!=role or body.get('model')!=MODEL_ID:raise ValueError('Native role mismatch')
+        answer=engine.generate(body['messages'],body['max_tokens'])
+        trace.append(dict(role=role,revision=ALL_PROFILES[role][2],pid=os.getpid(),answer=answer,generation=engine.last_generation.copy()))
+        return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':role,'choices':[{'message':{'content':answer},'finish_reason':'stop'}]}).encode())
+    client=LocalModelClient(request.with_suffix('.sqlite3'),timeout=None,role=role)
+    with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)):
+        answer=client.chat_as(role,packet['session'],packet['prompt'],max_tokens=packet['max_tokens'],library_request=packet.get('library_request'))
+    from deepthort_local.chat_action_router import typed_model_json
+    if not trace or any(t['generation'].get('budget_observed') is not True for t in trace) or typed_model_json(trace[-1]['answer'])!=typed_model_json(answer):
+        raise ValueError('Native response changed or unbounded')
+    final=dict(trace[-1],client_answer=answer,native_calls=len(trace))
+    with output.open('x',encoding='utf8') as f:json.dump(final,f)
+
+def exercise(record,proof):
+    from deepthort_local.triad_job import verify_root_cap
+    verify_root_cap(include_cpu=True)
+    with TemporaryDirectory(prefix='cobble-self-regression-',dir=os.environ['RUNNER_TEMP']) as folder:
+        work=Path(folder);index=0
+        def call(role,session,prompt,max_tokens):
+            nonlocal index
+            index+=1
+            packet=work/f'call-{index}.json';output=work/f'answer-{index}.json'
+            packet.write_text(json.dumps(dict(role=role,session=session,prompt=prompt,max_tokens=max_tokens)),encoding='utf8')
+            p=subprocess.run([str(runtime_path(ROOT)),'-I',__file__,'--child',str(packet),str(output)],cwd=ROOT,
+                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',errors='replace',timeout=600)
+            print(p.stdout[-16000:],flush=True)
+            if p.returncode:raise RuntimeError('Native self regression role failed: '+role)
+            result=json.loads(output.read_text('utf8'));print('RAW_SELF_ROLE '+json.dumps(result),flush=True)
+            return result
+        return dict(platform='win32',scope='installed-native-inert-self-regression',source_commit=record['source_commit'],
+            source_tree=record['source_tree'],setup_sha256=record['setup_sha256'],**run_fixture(work,call),
+            production_broker_verified=False,whole_release_verified=False)
+
+def main():
+    if len(sys.argv)>1 and sys.argv[1]=='--child':
+        child(Path(sys.argv[2]),Path(sys.argv[3]));return
+    parser=argparse.ArgumentParser();parser.add_argument('build',type=Path);parser.add_argument('proof',type=Path)
+    parser.add_argument('--capped',action='store_true');args=parser.parse_args()
+    record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
+    log=proof.with_suffix('.diagnostics.log')
+    if args.capped:
+        import traceback
+        with log.open('x',encoding='utf8',buffering=1) as f,redirect_stdout(f),redirect_stderr(f):
+            try:
+                result=exercise(record,proof)
+                with proof.open('x',encoding='utf8') as out:json.dump(result,out,indent=2)
+            except BaseException:
+                traceback.print_exc(file=f);raise
+        return
+    from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
+    from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
+    if log.exists():raise RuntimeError('Expected new diagnostics')
+    code=run_capped([sys.executable,'-E',__file__,'--capped',str(build),str(proof)],cwd=ROOT,
+        percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
+        fixed_ram_ceiling=True,policy_event=lambda m:print(m,flush=True))
+    if log.is_file():
+        with log.open('rb') as f:
+            f.seek(max(0,log.stat().st_size-24000));print(f.read().decode('utf8',errors='replace'),flush=True)
+    raise SystemExit(code)
+if __name__=='__main__':main()

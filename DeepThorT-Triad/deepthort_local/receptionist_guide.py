@@ -7,7 +7,7 @@ from .chat_action_router import actions, labels, normalized, search_terms
 # Describe product surfaces not exposed as a single desktop action.
 WORKFLOWS = (
     ('software code app build project executable exe windows installer',
-     'Source work: JANUS plans the brief, Sentinel checks scope, Granite writes and tests in the intended workspace. '
+     'Source work: the Planner interprets the brief, the independent Reviewer checks scope, the Coding model engineers and tests in the intended workspace. '
      'Packaging uses the project toolchain; a Windows executable needs a supported, available build path and a verified artifact.'),
     ('attachment document specification book books pdf read EPUB'
      ' markdown series document review requirements',
@@ -28,8 +28,8 @@ WORKFLOWS = (
 )
 ROSTER = (
     'Receptionist: answer and explain from the catalogue and observed state; relay clear orders. '
-    'JANUS: interpret, plan and coordinate. Sentinel: retain the original brief/plan and verify alignment and results. '
-    'Granite: inspect, implement, test and repair code. Gemma: media. Memory: Active and Long-term recall; JANUS/Sentinel assess relevance.'
+    'Planner: interpret, plan and coordinate. Reviewer: preserve the original brief/plan and verify alignment and results. '
+    'Coding: inspect, implement, test and repair code. Gemma: media. Memory: Active and Long-term recall; Planner/Reviewer assess relevance.'
 )
 _QUESTION = re.compile(
     r'^(?:who (?:does what|handles|is (?:janus|sentinel|granite|gemma|memory|the receptionist))\b|'

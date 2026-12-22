@@ -13,7 +13,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from .agent_contract import canonical_sha,validate_creative_assignment
-from .creative_core import is_midi_request,request_packet
+from .creative_core import is_midi_request,request_packet,inspect_midi
 from .team_plan import is_team_request,TEAM_STAGES
 
 MAX_PENDING=32
@@ -249,7 +249,13 @@ class DelegationStore:
                 or receipt.get('assignment_sha256')!=validate_creative_assignment(expected)
                 or hashlib.sha256(raw).hexdigest()!=receipt.get('sha256') or not raw.startswith(b'MThd')):
             raise DelegationError('Staged artifact or native receipt invalid')
-        return {'folder':str(folder.resolve()),'receipt':receipt}
+        # A matching digest and MThd prefix do not establish a valid score.
+        try:score=inspect_midi(raw)
+        except ValueError as error:raise DelegationError('Staged MIDI bytes failed independent decoding') from error
+        if (type(receipt.get('bpm')) is not int or receipt['bpm']!=score['bpm'] or
+                type(receipt.get('notes')) is not int or receipt['notes']!=len(score['notes'])):
+            raise DelegationError('Staged MIDI receipt differs from decoded score')
+        return {'folder':str(folder.resolve()),'receipt':receipt,'decoded_score':score}
     def composed(self,task,folder,receipt):
         if task['stage']!='compose' or task['role']!='multimedia':raise DelegationError('Wrong stage')
         data=self._artifact(folder,receipt,task)

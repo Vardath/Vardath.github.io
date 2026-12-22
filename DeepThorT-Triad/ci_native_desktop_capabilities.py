@@ -22,7 +22,8 @@ SUITES=('test_document_conversion_ability','test_pdf_document_ability',
         'test_word_document_ability','test_spreadsheet_create_ability',
         'test_spreadsheet_edit_ability','test_spreadsheet_formula_ability',
         'test_presentation_create_ability','test_presentation_edit_ability',
-        'test_presentation_template_ability','test_contract_policy_review_ability')
+        'test_presentation_template_ability','test_contract_policy_review_ability',
+        'test_queue_atomic_transitions')
 
 
 def verify_artifacts(probes):
@@ -49,7 +50,7 @@ def exercise():
     pins={}
     for _,_,manifests,modules in GROUPS:
         pins.update(group_pins(ROOT,manifests,modules))
-    pins.update({'coverage':'7.16.2','hypothesis':'6.151.2','sortedcontainers':'2.4.0'})
+    pins.update({'coverage':'7.16.2','hypothesis':'6.151.2','sortedcontainers':'2.4.0','pillow':'11.3.0'})
     if any(version(name)!=expected for name,expected in pins.items()):
         raise RuntimeError('Installed desktop dependency pins differ')
     probes=verify_artifacts(dict(documents=documents,scheduled_recovery=scheduled_recovery,

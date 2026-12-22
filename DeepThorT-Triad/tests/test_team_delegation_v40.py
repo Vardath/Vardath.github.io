@@ -51,12 +51,12 @@ class TeamTests(unittest.TestCase):
         owner=self
         class Client:
             roles=[]
-            def chat_as(self,role,session,prompt,max_tokens):
+            def chat_as(self,role,session,prompt,max_tokens,*,library_request=None):
                 self.roles.append(role)
                 owner.assertIn(owner.original,prompt)
                 owner.assertEqual(owner.store.next_foreground()['id'],other)
                 if role=='janus':return json.dumps(owner.plan)
-                if role=='implementation':return 'C4 D4 E4 F4 at 100 BPM.'
+                if role=='implementation':return json.dumps({'advice':'C4 D4 E4 F4 at 100 BPM.'})
                 return 'ACCEPT'
         c=Client()
         answer=run_team(self.store,self.ident,c,self.stage,lambda:False,lambda s:None)
@@ -89,6 +89,97 @@ class TeamTests(unittest.TestCase):
         with self.assertRaises(DelegationError):self.store.deliver_team(deliver)
         self.conversations.cancel_chat_requests('team','Cancelled')
         with self.assertRaises(DelegationError):self.store.deliver_team(deliver)
+    def test_natural_team_scope_and_native_schema(self):
+        from deepthort_local.team_plan import team_mode,plan_prompt
+        from deepthort_local.chat_action_router import typed_generation_schema
+        natural='Ask the team to design a short MIDI melody, then compose a staged MIDI from that design.'
+        self.assertEqual(team_mode(natural),'dependent_midi')
+        self.assertEqual(team_mode('Have the team provide design advice for a ferry display.'),'design')
+        for text in ('Ask the team to build a game.', 'Ask the team to provide design advice and then build it.', 'Ask the team to provide design advice for a display and then upload it.', 'What if we ask the team to design a MIDI melody?',
+                     'Do not ask the team to design a MIDI melody, then compose a MIDI from that design.',
+                     'Ask the team to design a MIDI melody, then compose MIDI from that design and upload it.'):
+            self.assertIsNone(team_mode(text),text)
+        self.assertEqual(parse_plan(json.dumps(self.plan),natural),self.plan)
+        only_midi={'tasks':[{'id':'asset','kind':'midi','brief':'Compose melody','depends_on':[]}]}
+        with self.assertRaisesRegex(ValueError,'depend on a completed design'):
+            parse_plan(json.dumps(only_midi),natural)
+        schema=json.loads(typed_generation_schema([{'role':'user','content':plan_prompt(natural)}]))
+        self.assertEqual(schema['properties']['tasks']['items']['properties']['id']['pattern'],'^[a-z][a-z0-9_]{0,15}$')
+        design_schema=json.loads(typed_generation_schema([{'role':'user','content':plan_prompt('Have the team provide design advice for a ferry display.')}]))
+        self.assertEqual(design_schema['properties']['tasks']['items']['properties']['kind']['enum'],['design'])
+        self.assertIsNone(typed_generation_schema([{'role':'user','content':'Design a game.'}]))
+
+    def test_design_that_only_echoes_assignment_is_not_completed(self):
+        review=self.start();self.store.approve(review,'ACCEPT')
+        task=self.store.claim(self.ident,'implementation')
+        node,bound,_=self.store.assignment(task)
+        with self.assertRaisesRegex(DelegationError,'restated the assignment'):
+            self.store.design_done(task,bound,node['brief']+'.')
+        self.assertIsNone(self.store.claim(self.ident,'multimedia'))
+        self.store.fail(self.ident,'No substantive design')
+
+    def test_strict_design_output_does_not_truncate_or_accept_extra_fields(self):
+        from deepthort_local.team_plan import parse_design,DESIGN_PREFIX
+        from deepthort_local.chat_action_router import typed_generation_schema
+        self.assertEqual(parse_design('{"advice":"Specified interface."}'),'Specified interface.')
+        for result in ('not JSON','{"advice":""}','{"advice":"a","grant":true}',json.dumps({'advice':'x'*401}),'{"advice":"a","advice":"b"}'):
+            with self.assertRaises(ValueError):parse_design(result)
+        schema=json.loads(typed_generation_schema([{'role':'user','content':DESIGN_PREFIX+'test'}]))
+        self.assertEqual(schema['properties']['advice']['maxLength'],400)
+
+    def test_dependent_team_midi_matches_actual_structured_design(self):
+        from deepthort_local.chat_action_router import typed_generation_schema
+        from deepthort_local.team_plan import MIDI_DESIGN_PREFIX
+        self.original='Ask the team to design a 4-note MIDI melody at 100 BPM, then compose a staged MIDI from that design.'
+        self.ident=self.conversations.submit('natural','project','chat',self.original)
+        self.assertTrue(self.store.start(self.ident))
+        exact={'bpm':100,'notes':[[60,480],[62,240],[64,720],[65,480]]}
+        owner=self
+        class Client:
+            roles=[]
+            def chat_as(self,role,session,prompt,max_tokens,*,library_request=None):
+                self.roles.append(role)
+                if role=='janus':return json.dumps(owner.plan)
+                if role=='implementation':
+                    schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
+                    owner.assertTrue(prompt.startswith(MIDI_DESIGN_PREFIX))
+                    owner.assertEqual(schema['required'],['bpm','notes'])
+                    return json.dumps(exact)
+                return json.dumps({'accepted':True,'reason':'Exact design and dependent render match the request.'})
+        def compose(incorrect=False,**kw):
+            self.assertIn(json.dumps(exact,separators=(',',':')),kw['brief'])
+            folder=self.assets/'exact-team-score';folder.mkdir()
+            packet=request_packet(kw['requester'],kw['scope'],kw['brief'])
+            score={'bpm':100,'notes':[[60,480],[62,240],[64,480],[65,480]]} if incorrect else exact
+            raw=midi(score)
+            receipt={'status':'artifact_created','artifact':'score.mid','assigned_role':'multimedia',
+                'requester':kw['requester'],'scope':kw['scope'],'project_publication_authorized':False,
+                'native_inference_verified':True,'assignment_sha256':validate_creative_assignment(packet),
+                'sha256':hashlib.sha256(raw).hexdigest(),'notes':4,'bpm':100}
+            (folder/'score.mid').write_bytes(raw)
+            (folder/'request.json').write_text(json.dumps(packet),'utf-8')
+            (folder/'receipt.json').write_text(json.dumps(receipt),'utf-8')
+            return folder,receipt
+        observed=[]
+        def retry_compose(**kw):
+            observed.append(kw['brief'])
+            self.assertTrue(kw['accept'](exact))
+            self.assertFalse(kw['accept']({'bpm':100,'notes':[[60,480],[62,240],[64,480],[65,480]]}))
+            if len(observed)==1:raise ValueError('Score failed exact task acceptance')
+            return compose(**kw)
+        answer=run_team(self.store,self.ident,Client(),retry_compose,lambda:False,lambda s:None)
+        self.assertEqual(len(observed),2)
+        self.assertEqual(observed[0],observed[1])
+        self.assertIn('score.mid',answer)
+        self.assertEqual(self.store.summary(self.ident)['state'],'complete')
+        import shutil
+        shutil.rmtree(self.assets/'exact-team-score')
+        self.ident=self.conversations.submit('natural2','project','chat',self.original)
+        self.assertTrue(self.store.start(self.ident))
+        with self.assertRaisesRegex(DelegationError,'differs from the exact'):
+            run_team(self.store,self.ident,Client(),lambda **kw:compose(True,**kw),lambda:False,lambda s:None)
+        self.assertEqual(self.store.summary(self.ident)['state'],'failed')
+
     def test_scope_and_dag_validation(self):
         self.assertTrue(is_team_request(self.original))
         self.assertFalse(is_team_request('/delegate anything'))

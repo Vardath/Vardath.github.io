@@ -173,8 +173,11 @@ class MemoryObserver:
                         # source callsites, not private prompt or reply contents.
                         from traceback import extract_tb
                         frames=extract_tb(exc.__traceback__)
+                        from .self_investigation import fault_location
+                        from .triad_profiles import ROOT
                         self._emit('memory_conversation_deferred' if transient_recall(exc) else 'memory_conversation_failed',
                                    error_type=type(exc).__name__,
+                                   fault_location=fault_location(ROOT,'memory_conversation_failed',exc),
                                    callsites=[{'function':f.name,'line':f.lineno} for f in frames[-8:]])
             with self._cv:
                 if self._closed:return

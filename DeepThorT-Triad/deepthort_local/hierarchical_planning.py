@@ -313,6 +313,20 @@ class HierarchicalPlanStore:
             raise PlanError('Milestone requirement trace does not match indexed model proposals')
         return root,rows,milestone_rows,master_steps
 
+    def recorded_progress(self, request_id, project, chat_id, source_sha):
+        """Display saved milestone evidence only; never reconcile or run probes here."""
+        with self._db() as db:
+            root=db.execute("""SELECT milestone_count FROM hierarchy_roots
+                WHERE request_id=? AND project=? AND chat_id=? AND source_sha256=?""",
+                (request_id,project,chat_id,source_sha)).fetchone()
+            if root is None or not 1<=root['milestone_count']<=10000:
+                return None
+            rows=db.execute("""SELECT ordinal,title,state,job_id FROM hierarchy_milestones
+                WHERE request_id=? ORDER BY ordinal LIMIT 10001""",(request_id,)).fetchall()
+        if [row['ordinal'] for row in rows]!=list(range(1,root['milestone_count']+1)):
+            return None
+        return [dict(row) for row in rows]
+
     def status(self, index, request_id: int, original: str) -> dict:
         root, rows, milestones, master_steps = self._checked(index,request_id,original)
         verified = sum(m['state']=='verified' for m in milestones)

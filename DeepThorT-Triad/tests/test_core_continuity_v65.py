@@ -52,7 +52,7 @@ class ContinuityTests(unittest.TestCase):
         self.assertIsNotNone(final)
         self.assertTrue(snapshot(self.jobs.path,'janus')['current_complete'])
         packet=__import__('deepthort_local.workflow_attention',fromlist=['_scope'])._scope(self.jobs.path,self.id)
-        self.assertIn('integrated core advisory',advice(self.jobs.path,self.id,self.f.f.original,packet['focus']))
+        self.assertNotIn('integrated core advisory',advice(self.jobs.path,self.id,self.f.f.original,packet['focus']))
     def test_mixed_revision_remains_internal_and_next_round_recalls(self):
         for _ in range(8):self.turn()
         old=snapshot(self.jobs.path,'janus')['round_key']

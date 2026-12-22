@@ -13,6 +13,14 @@ REQUEST=MARKER+'{"operation":"mathematical","input":{"coefficients":[[2,1],[1,-1
 RESULT={'status':'unique','values':['3','1'],'verified_by_substitution':True}
 
 class RoleLibraryTests(unittest.TestCase):
+    def test_midi_bpm_is_not_an_unrequested_unit_conversion(self):
+        generate=Mock(return_value='{"bpm":100}')
+        creative_turn(generate,'Produce exact score','Compose a MIDI score at 100 BPM with exact pitch-duration ticks.')
+        generate.assert_called_once_with('Produce exact score')
+        generate.reset_mock()
+        creative_turn(generate,'Produce exact score','Convert 100 BPM to seconds per beat for this MIDI score.')
+        self.assertIn('unit-conversion',generate.call_args[0][0])
+
     def test_read_only_evidence_does_not_have_to_bypass_receptionist_role(self):
         from deepthort_local.agent_doctrine import role_instruction
         policy=role_instruction('receptionist')

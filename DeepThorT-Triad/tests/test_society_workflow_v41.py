@@ -30,11 +30,11 @@ class SocietyWorkflowTests(unittest.TestCase):
         self.games=self.root/'games.txt'
         self.games.write_text('game.exe\n')
     def topology(self,society):
-        self.assertEqual(set(society['cores']),set(CORE_NAMES))
-        for core in society['cores'].values():
-            self.assertEqual(set(core['internal_fano_faculties']),{str(d) for d in FACULTIES})
-        self.assertEqual(society['cores']['Front']['input_sources'],['Left','Right'])
-        self.assertEqual(society['cores']['Interface']['input_sources'],['Front'])
+        self.assertEqual(society['schema'],'cobble-direct-role-observation-v1')
+        self.assertNotIn('cores',society)
+        self.assertFalse(society['recursive_deliberation'])
+        self.assertFalse(society['execution_authority'])
+        self.assertEqual(society['model_calls'],0)
     def sentinel(self):
         worker=JanusSentinel(sentinel_db=self.root/'sentinel.sqlite3',
             janus_db=self.root/'janus.sqlite3',jobs_db=self.jobs_path,
@@ -53,7 +53,7 @@ class SocietyWorkflowTests(unittest.TestCase):
             {'id':'spec','kind':'design','brief':'Specify interface','depends_on':[]}]}))
         second=self.janus.tick(self.jobs_path)
         self.topology(second)
-        self.assertEqual(second['cores']['Memory']['previous_front'],first['cores']['Front'])
+        self.assertNotEqual(second['fingerprint'],first['fingerprint'])
         self.assertEqual(self.janus.goal(),'Preserve original user goal')
         snap=observe_delegation(self.jobs_path)
         self.assertEqual(snap['active'][0]['ready_roles']['sentinel'],1)
@@ -64,8 +64,8 @@ class SocietyWorkflowTests(unittest.TestCase):
         s.step()
         society=json.loads(s.store.snapshot()['society_json'])
         self.topology(society)
-        self.assertEqual(society['society'],'sentinel')
-        self.assertEqual(society['cores']['Evidence']['observations']['delegation'],snap)
+        self.assertEqual(society['role'],'sentinel')
+        self.assertEqual(society['observation']['delegation'],snap)
         self.assertEqual(self.janus.status()['cycle'],before)
         self.assertFalse(self.janus.actions())
         self.assertEqual(self.store.summary(self.req)['state'],'running')
@@ -75,7 +75,7 @@ class SocietyWorkflowTests(unittest.TestCase):
         self.chats.cancel_chat_requests('thread','Cancelled')
         state=self.janus.tick(self.jobs_path)
         self.assertEqual(state['focus'],'delegated_team_review')
-        self.assertTrue(state['cores']['Evidence']['observations']['conflict'])
+        self.assertTrue(state['observation']['conflict'])
         self.assertFalse(self.janus.actions())
         s=self.sentinel()
         s.step()

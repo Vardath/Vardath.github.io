@@ -1,7 +1,7 @@
 """Role-owned live project attention, not a serial plan/review pipeline.
 
 Reads the existing approved jobs, steps and independently checked Memory
-findings. Each cognitive society independently chooses an unfinished
+findings. Each direct model role independently chooses an unfinished
 attention opportunity. A stable scope/progress key and bounded receipts
 prevent chatter. No result authorizes work; existing grants remain mandatory.
 """
@@ -17,6 +17,13 @@ from .structured_source import strict_json
 ROLES=('janus','sentinel')
 TTL=900
 MAX_RESULTS=256
+ATTENTION_PREFIX='COBBLE_DIRECT_ROLE_ATTENTION\n'
+
+def attention_schema():
+    return json.dumps({'type':'object','properties':{'kind':{'enum':['none','advice']},
+      'finding':{'type':'string','maxLength':220},'guidance':{'type':'string','maxLength':320}},
+      'required':['kind','finding','guidance'],'additionalProperties':False},separators=(',',':'))
+
 
 def parse(answer):
     data=strict_json(answer.strip())
@@ -344,9 +351,6 @@ def advice(job_db,job_id,original,focus,*,recipient='implementation',budget=640)
         label=' independent advisory finding' if item['key']==packet['key'] else ' pre-admission advisory finding'
         line='\n'+item['role'].upper()+label+' (not new authority or proof): '+item['result']['finding']+'; '+item['result']['guidance']
         if len(output)+len(line)<=budget:output+=line
-    if budget-len(output)>=100:
-        from .core_deliberation import advice as core_advice
-        output+=core_advice(job_db,packet,recipient,budget-len(output))
     return output if current(job_db,packet) else ''
 
 def fit_production_context(memory,supervision,peer,budget):
@@ -407,7 +411,7 @@ def recovery_context(job_db,job_id,original,*,budget=600):
         line=item['role'].upper()+': '+item['result']['finding']+'; '+item['result']['guidance']+'\n'
         if len(out)+len(line)>budget:
             # Prefer the complete actionable guidance over a clipped finding.
-            line=item['role'].upper()+' guidance: '+item['result']['guidance']+'\n'
+            line=('Planner' if item['role']=='janus' else 'Reviewer')+' guidance: '+item['result']['guidance']+'\n'
         if len(out)+len(line)<=budget:
             out+=line;seen.add(item['role'])
     if len(out)==len(header) or not current(job_db,packet):return ''
@@ -415,7 +419,7 @@ def recovery_context(job_db,job_id,original,*,budget=600):
 
 
 def run_once(job_db,role,counsel,stopped):
-    """Called only from a society's own background thread."""
+    """Called only from a direct role background thread."""
     if stopped():return None
     packet=choose(job_db,role)
     if not packet or stopped():return None

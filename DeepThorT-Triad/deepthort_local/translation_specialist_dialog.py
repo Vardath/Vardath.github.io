@@ -1,0 +1,94 @@
+"""Explicit approved installation of fixed local translation capability.
+
+No arbitrary model URL, executable, credentials, or account access.
+"""
+from __future__ import annotations
+from pathlib import Path
+import json,re,sys,tempfile,threading,time
+from .translation_specialist import PACKS
+
+def intent(prompt):
+    if not isinstance(prompt,str) or len(prompt)>160 or '\n' in prompt or '\r' in prompt:return None
+    raw=prompt.strip().casefold()
+    if raw.endswith('?') or raw.startswith(('"',"'",chr(96))):return None
+    raw=raw.rstrip('.!')
+    if raw in ('/action install_translation_en_fr','/action install_translation_it_fr'):
+        return raw.rsplit('_',2)[-2]+'-'+raw.rsplit('_',1)[-1]
+    m=re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:an? |the )?(?:(english|italian)[ -](?:to[ -])?french translation pack|translation pack (en-fr|it-fr))',raw)
+    if m:return m[2] or ('en-fr' if m[1]=='english' else 'it-fr')
+    return None
+
+def approval_text(pair):
+    row=PACKS[pair]
+    return (f"Install {row['source']} to {row['target']} translation pack?\n\n"
+        f"Publisher archive: {row['url']}\nSHA-256: {row['archive_sha256']}\n"
+        f"Data license: {row['license']}\n"
+        "Downloads the reviewed archive (under 320 MB) and pinned conversion packages; the converted pack is approximately 80 MB. "
+        "Uses Cobble's existing capped native runtime. No user text is uploaded, no new subscription or charge is required. "
+        "Existing valid packs are reused.\n\nProceed with this exact pack?")
+
+class InstallHandle:
+    def __init__(self):
+        self.cancelled=threading.Event();self.pid=None;self._code=None
+    def poll(self):return self._code
+    def terminate(self):self.cancelled.set()
+    def finish(self,code):self._code=code
+
+def checked_receipt(pair,row):
+    expected=PACKS[pair]
+    if (not isinstance(row,dict) or set(row)!={'pair','archive_sha256','model_sha256','license','downloaded'}
+            or row['pair']!=pair or row['archive_sha256']!=expected['archive_sha256']
+            or row['model_sha256']!=expected['files']['model.bin']['sha256']
+            or row['license']!=expected['license'] or type(row['downloaded']) is not bool):
+        raise ValueError('Specialist install receipt mismatch')
+    return row
+
+def supervised(root,state,pair,handle,quitting):
+    from .triad_job import child_server,verify_root_cap
+    from .source_security import linked
+    root=Path(root).resolve(strict=True);state=Path(state).absolute()
+    if pair not in PACKS or linked(state) or state.resolve(strict=True)!=state or state.parent!=root:raise ValueError('Unreviewed installation state')
+    verify_root_cap(include_cpu=True)
+    with tempfile.TemporaryDirectory(prefix='translation-install-',dir=state) as folder:
+        log=Path(folder)/'install.log'
+        if handle.cancelled.is_set() or quitting():raise InterruptedError('Installation cancelled')
+        with child_server([sys.executable,'-E',str(root/'install_translation_specialist.py'),'--pair',pair],root,log) as (pid,alive):
+            handle.pid=pid
+            if not alive.member(pid):raise RuntimeError('Installer is outside its cleanup job')
+            while alive():
+                if handle.cancelled.is_set() or quitting():raise InterruptedError('Installation cancelled')
+                if log.exists() and log.stat().st_size>2_000_000:raise ValueError('Installer output exceeded log bound')
+                time.sleep(.2)
+            if alive.code()!=0:raise RuntimeError('Approved installation did not complete')
+            if log.stat().st_size>2_000_000:raise ValueError('Installer output exceeded log bound')
+            lines=log.read_text(encoding='utf8',errors='strict').strip().splitlines()
+            if not lines:raise ValueError('Missing install receipt')
+            row=checked_receipt(pair,json.loads(lines[-1]))
+        # The nested job must have been closed successfully before success.
+    return row
+
+def start(ui,root,state,prompt,pair,*,approve=None,run=None):
+    if intent(prompt)!=pair:raise ValueError('Exact fixed-pack request required')
+    if ui.installing or (ui.install_process and ui.install_process.poll() is None):
+        ui._direct_chat_notice(prompt,'An installation is already running. No second install was started.');return
+    if approve is None:
+        from tkinter import messagebox
+        approve=lambda text:messagebox.askyesno('Review local translation pack',text,parent=ui)
+    if not approve(approval_text(pair)):
+        ui._direct_chat_notice(prompt,'Translation pack installation declined. No download or changes.');return
+    ident=ui.conversations.submit(ui.current_chat,ui._project_key(),'chat',prompt)
+    ui.conversations.change(ident,'running','Installing exact reviewed translation pack',allowed=('pending',))
+    ui.input.delete('1.0','end');ui._clear_imported_specification();ui._reload_chat()
+    handle=InstallHandle();ui.installing=True;ui.install_process=handle
+    run=run or supervised
+    def work():
+        try:
+            row=checked_receipt(pair,run(root,state,pair,handle,lambda:ui._quitting))
+            answer=f"Verified {PACKS[pair]['source']} to {PACKS[pair]['target']} local translation pack: "+('installed.' if row['downloaded'] else 'already installed; no download needed.')+" The pack is available for model-selected local translation."
+            handle.finish(0);ui.events.put(('translation_pack_reply',ident,answer,True,handle))
+        except InterruptedError:
+            handle.finish(1);ui.events.put(('translation_pack_reply',ident,'Installation cancelled. No completion was claimed; retry verifies any existing pack.',False,handle))
+        except (OSError,RuntimeError,ValueError,TypeError,KeyError):
+            handle.finish(1);ui.events.put(('translation_pack_reply',ident,'Translation pack installation did not complete or verify. Check the installed runtime, free space, and connectivity, then retry.',False,handle))
+    threading.Thread(target=work,daemon=True,name='CobbleTranslationPackInstaller').start()
+    return handle

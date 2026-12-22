@@ -7,7 +7,7 @@ from .agent_contract import canonical_sha
 from .delegation import binding
 
 LIMIT = 60
-ROLE_NAMES = {'janus':'JANUS','sentinel':'Sentinel','implementation':'Granite',
+ROLE_NAMES = {'janus':'Planner','sentinel':'Reviewer','implementation':'Coding',
               'multimedia':'Gemma','memory':'Memory','host':'Host (not AI)'}
 
 
@@ -36,8 +36,8 @@ def assignment_rows(project, graph_path, conversation_path):
                 ('janus','implementation','sentinel')):
                 raise ValueError('Source assignment contract identity mismatch')
             rows.append(('source:'+item['attempt'],
-                ('Granite','Job #'+str(item['job_id']),str(contract['path']),item['state'],
-                 'JANUS → Granite → Sentinel',item['attempt'])))
+                ('Coding','Job #'+str(item['job_id']),str(contract['path']),item['state'],
+                 'Planner → Coding → Reviewer',item['attempt'])))
     with _reader(conversation_path) as db:
         for item in db.execute("""SELECT s.request_id,s.attempt,s.stage,s.role,s.state,
             b.binding AS batch_binding,b.state AS batch_state,c.*

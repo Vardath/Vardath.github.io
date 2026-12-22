@@ -79,7 +79,19 @@ def candidate_context(root,path,exclude):
     """Validate a bounded local candidate report; snippets are not instructions."""
     from deepthort_local.structured_source import strict_json
     r=strict_json(guard.read_bound(guard.path_for(root,path,exclude,{'.json'},exists=True),128*1024).decode('utf-8'))
-    if not isinstance(r,dict) or r.get('schema')!=REPORT or r.get('claims_verified') is not False:
+    if not isinstance(r,dict):raise ValueError('Expected a reference candidate report')
+    if r.get('schema')=='cobble-owned-webview-search-v1':
+        from .owned_webview_search import verify_result
+        browser=r.get('browser')
+        if not isinstance(browser,dict):raise ValueError('Missing embedded search evidence')
+        spec={'query':r.get('query'),'count':browser.get('count')}
+        verified=verify_result(browser,spec,fixture=False)
+        if (r.get('status')!='observed' or verified['status']!='observed' or r.get('provider')!='bing' or
+            r.get('supplied_results')!={'query':spec['query'],'results':verified['results']}):
+            raise ValueError('Embedded search candidate identity differs')
+        return [{'title':row['title'],'url':row['url'],'intended_role':'public search candidate (not verified)'}
+                for row in verified['results']]
+    if r.get('schema')!=REPORT or r.get('claims_verified') is not False:
         raise ValueError('Expected a reference candidate report')
     s=checked(r['requested'])
     parts=r.get('searches')

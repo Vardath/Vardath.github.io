@@ -200,6 +200,22 @@ class CrossProjectMemoryTests(unittest.TestCase):
         self.assertNotIn(candidate['id'],retrieve(self.jobs,**args,read_only=True).preferred_ids)
         self.assertEqual(obs.advice(**args,recipient='implementation'),'')
         self.assertFalse(observe_memory_duties(self.jobs,job_id=target_job)['reports'])
+    def test_cross_scope_malformed_rows_fail_closed_and_sqlite_rows_work(self):
+        from deepthort_local.conversation_memory import _cross_allowed,_candidates,_scope
+        for row in ({},{'mode':'draft_plan'},{'project':'example'},
+                    {'mode':'draft_plan','project':None},{'mode':'draft_plan','project':''},
+                    {'mode':'draft_plan','project':'   '},{'mode':'draft_plan','project':' (general) '},
+                    {'mode':'draft_plan','project':123},{'mode':'chat','project':'example'},None):
+            self.assertIs(_cross_allowed(row),False)
+        self.assertIs(_cross_allowed({'mode':'draft_plan','project':'example'}),True)
+        with closing(sqlite3.connect(self.chats.path)) as db,db:
+            db.row_factory=sqlite3.Row
+            row=db.execute("SELECT 'draft_plan' AS mode,'example' AS project").fetchone()
+            self.assertIs(_cross_allowed(row),True)
+            self.assertIs(_cross_allowed(db.execute("SELECT 'draft_plan' AS mode").fetchone()),False)
+            db.execute("UPDATE conversation_requests SET project=' ' WHERE id=?",(self.source,))
+        candidates=_candidates(self.jobs,_scope(self.jobs,self.ident))
+        self.assertFalse(any(x['id']=='X'+str(self.source) for x in candidates))
     def test_general_and_non_planning_scope_not_expanded(self):
         from deepthort_local.conversation_memory import _candidates,_scope
         for project,mode in [('(general)','draft_plan'),('new','chat')]:

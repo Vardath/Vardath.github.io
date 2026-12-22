@@ -116,20 +116,27 @@ class DesktopConsentTests(unittest.TestCase):
         self.assertEqual(obj._pending_package_inspection,{'package_id':ID,'argv':cmd})
         obj.tabs.select.assert_called_once_with(4)
 
-    def test_inspection_is_blocked_while_gaming_or_running(self):
+    def test_approved_metadata_inspection_can_run_while_gaming_but_not_duplicate(self):
         from desktop_app import DeepThorTDesktop
         obj=MagicMock();obj._pending_package_inspection=None
         obj.disk_gate.gaming.return_value=True
-        with patch('desktop_app.simpledialog.askstring') as ask, \
-             patch('desktop_app.messagebox.showwarning'):
+        obj._start_command.return_value=True
+        cmd=['C:/winget.exe','show','--id',ID,'--exact']
+        # Gaming may slow approved work, but must not block read-only discovery.
+        with patch('desktop_app.simpledialog.askstring',return_value=ID) as ask, \
+             patch('desktop_app.winget_show_command',return_value=cmd), \
+             patch('desktop_app.messagebox.askyesno',return_value=True):
             DeepThorTDesktop._inspect_package_id(obj)
-        ask.assert_not_called()
-        obj.disk_gate.gaming.return_value=False
-        obj._pending_package_inspection={'package_id':ID}
+        ask.assert_called_once()
+        obj._start_command.assert_called_once()
+        self.assertEqual(obj._start_command.call_args.args[0],cmd)
+        self.assertEqual(obj._pending_package_inspection,{'package_id':ID,'argv':cmd})
+        obj._start_command.reset_mock()
         with patch('desktop_app.simpledialog.askstring') as ask, \
              patch('desktop_app.messagebox.showinfo'):
             DeepThorTDesktop._inspect_package_id(obj)
         ask.assert_not_called()
+        obj._start_command.assert_not_called()
 
     def test_reconcile_captures_only_a_matching_finite_report(self):
         from desktop_app import DeepThorTDesktop

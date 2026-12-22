@@ -33,6 +33,8 @@ static class Program
     static int Main(string[] args)
     {
         if (!OperatingSystem.IsWindows()) return 2;
+        if (args.Length==1 && args[0]=="--public-search") return PublicSearch.Run(false);
+        if (args.Length==1 && args[0]=="--owned-search-fixture") return PublicSearch.Run(true);
         bool owned = args.Length == 1 && args[0] == "--owned-offline";
         if (!owned && (args.Length != 0 ||
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")) return 2;

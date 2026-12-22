@@ -76,5 +76,33 @@ class ReferenceDiscoveryTests(unittest.TestCase):
             self.assertEqual(calls,urls)
             self.assertEqual(answer['provisional_transliteration'],'tor ? ? ? ?')
             self.assertFalse(answer['translation_verified'])
+    def test_model_reference_planning_is_typed_and_scoped(self):
+        from deepthort_local.chat_action_router import typed_generation_schema
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            private=root/'private-secret.txt';private.write_text('UNRELATED_PRIVATE_BODY')
+            client=Mock()
+            draft={'spec':SPEC,'output':'candidates.json'}
+            client.chat.return_value=json.dumps(draft)
+            result=prepare_typed(client,'reference',actions()['tool.reference_discovery'],
+                'Find public Tengwar script chart and Quenya dictionary. Save candidates.json.',
+                root,['private-secret.txt'],history=[{'role':'user','content':'OTHER_PRIVATE_CONTEXT'}],
+                attachment_paths=[private])
+            self.assertEqual(result,draft)
+            args=client.chat.call_args
+            prompt=args.args[1]
+            self.assertTrue(prompt.startswith('COBBLE_TYPED_REFERENCE_DISCOVERY\n'))
+            self.assertEqual(args.kwargs['max_tokens'],640)
+            for text in ('private-secret.txt','UNRELATED_PRIVATE_BODY','OTHER_PRIVATE_CONTEXT'):
+                self.assertNotIn(text,prompt)
+            schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
+            spec=schema['anyOf'][0]['properties']['spec']['properties']
+            self.assertEqual(set(spec['queries']['items']['properties']['provider']['enum']),set(d.PROVIDERS))
+            self.assertEqual(set(spec['queries']['items']['properties']['role']['enum']),set(d.ROLES))
+            self.assertFalse((root/'candidates.json').exists())
+            invalid={'spec':dict(SPEC,queries=[dict(SPEC['queries'][0],provider='unknown')]),'output':'candidates.json'}
+            client.chat.return_value=json.dumps(invalid)
+            with self.assertRaises(ValueError):
+                prepare_typed(client,'reference2',actions()['tool.reference_discovery'],'Find script chart.',root)
     def test_discovery_action_registered(self):
         self.assertEqual(resolve('find script chart')['id'],'tool.reference_discovery')

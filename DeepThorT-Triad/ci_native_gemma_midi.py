@@ -320,7 +320,8 @@ def main():
         try:
             return native(record,proof,progress,image_first=os.environ.get("COBBLE_CI_GEMMA_IMAGE_FIRST")=="1")
         except Exception as exc:
-            progress('installed composer failed: '+type(exc).__name__)
+            detail = (': '+str(exc.name)) if isinstance(exc, ModuleNotFoundError) and exc.name else ''
+            progress('installed composer failed: '+type(exc).__name__+detail)
             raise
     if args.phase=='provision':
         from deepthort_local.triad_job import verify_root_cap

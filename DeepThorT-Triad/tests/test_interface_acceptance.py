@@ -32,6 +32,25 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.app=cls()
         self.addCleanup(self.app._quit)
 
+    def test_installed_coordination_shows_direct_roles_not_recursive_core_dashboard(self):
+        app=self.app
+        self.assertFalse(hasattr(app,'society_lattice'))
+        self.assertTrue(hasattr(app,'role_observation_text'))
+        planner=app.janus.tick(app.jobs.path)
+        reviewer=app.sentinel.reflect(observation={'worker_state':'running','counts':{}},
+                                       focus='verify',decision='observe',goal='Synthetic',alternatives=['Review'])
+        self.assertFalse(planner['recursive_deliberation'])
+        self.assertFalse(reviewer['recursive_deliberation'])
+        app._show_janus_status()
+        status=app.janus_status_text.get('1.0','end-1c')
+        self.assertIn('Planner coordination',status)
+        self.assertIn('Independent reviewer',status)
+        self.assertNotIn('11 cores',status)
+        observation=app.role_observation_text.get('1.0','end-1c')
+        self.assertIn('cobble-direct-role-observation-v1',observation)
+        self.assertNotIn('internal_fano_faculties',observation)
+        self.assertFalse(app.janus.actions())
+
     def test_simple_workspace_uses_the_original_native_transcript_without_a_team_job(self):
         app=self.app
         view=app._simple_view
@@ -58,6 +77,57 @@ class IntegratedInterfaceTests(unittest.TestCase):
         app.update()
         self.assertTrue(view.visible)
         self.assertIn(row['response'],view.chat.transcript.get('1.0','end-1c'))
+
+    def test_simple_receptionist_distinguishes_project_from_running_test(self):
+        from deepthort_local.reasoning_council import sha
+        app=self.app
+        project=self.state/'Blue Survey'
+        project.mkdir()
+        app._set_project(project)
+        app.update()
+        view=app._simple_view
+        chat=app.current_chat
+        scope=app._project_key()
+        job=app.jobs.submit(scope,chat,'vision','Synthetic import work')
+        app.jobs.change(job,'running','6 of 15 test checks passed')
+        app.active_job=job
+        self.addCleanup(setattr,app,'active_job',None)
+        prompt='Approve the two-step synthetic roadmap'
+        root=app.conversations.submit(chat,scope,'draft_plan',prompt)
+        app.conversations.change(root,'responded','Roadmap saved')
+        app.roadmap_runs.approve(dict(request_id=root,project=scope,chat_id=chat,
+                                      manifest_sha256=sha('synthetic approved manifest')))
+        with app.hierarchies._db() as db:
+            db.execute("""INSERT INTO hierarchy_roots
+                (request_id,chat_id,project,source_sha256,model_steps_sha256,section_count,milestone_count)
+                VALUES(?,?,?,?,?,1,2)""",(root,chat,scope,sha(prompt),sha('fixture')))
+            for ordinal,title,state,jid in ((1,'Intake','verified',None),(2,'Review','queued',job)):
+                db.execute("""INSERT INTO hierarchy_milestones
+                    (request_id,ordinal,title,steps_json,section_ordinals_json,scope_sha256,state,job_id)
+                    VALUES(?,?,?,'[]','[]',?,?,?)""",(root,ordinal,title,sha(title),state,jid))
+
+        def send(text):
+            composer=view.chat.composer
+            composer.insert('1.0',text)
+            button=next(w for w in composer.master.winfo_children()
+                        if w.winfo_class()=='Button' and w.cget('text')=='Send')
+            button.invoke()
+            app.update()
+            row=app.conversations.thread(chat)[-1]
+            self.assertEqual((row['prompt'],row['state']),(text,'responded'))
+            self.assertIn(row['response'],view.chat.transcript.get('1.0','end-1c'))
+            return row['response']
+
+        self.assertIn('6 of 15 test checks passed',send('How far along are we?'))
+        self.assertIn('1 of 2 milestones recorded as verified',send('I mean the whole project.'))
+        app.jobs.change(job,'running','7 of 15 test checks passed')
+        reply=send('And now?')
+        self.assertIn('1 of 2 milestones recorded as verified',reply)
+        self.assertIn('7 of 15 test checks passed',reply)
+        self.assertNotIn('milestones',send("How's this Windows test going, then?"))
+        self.assertEqual([item['id'] for item in app.jobs.items(scope)],[job])
+        self.assertEqual(app.jobs.get(job)['state'],'running')
+        self.assertIsNone(app.conversations.next_pending())
 
     def test_simple_composer_delivers_midi_through_the_native_chat_widgets(self):
         # The Tk widgets, controller, stores and staged-artifact checks are real.
@@ -118,6 +188,26 @@ class IntegratedInterfaceTests(unittest.TestCase):
         self.assertEqual(view.chat.composer.get('1.0','end-1c'),'')
         self.assertFalse(app.jobs.items(app._project_key()))
 
+    def test_natural_team_advice_reaches_the_staged_lane_without_generic_queue(self):
+        app=self.app
+        view=app._simple_view
+        app.update()
+        prompt='Ask the team to provide design advice for a ferry display.'
+        view.chat.composer.insert('1.0',prompt)
+        next(w for w in view.chat.composer.master.winfo_children()
+             if w.winfo_class()=='Button' and w.cget('text')=='Send').invoke()
+        app.update()
+        rows=[row for row in app.conversations.thread(app.current_chat) if row['prompt']==prompt]
+        self.assertEqual(len(rows),1)
+        row=rows[0]
+        self.assertEqual(row['state'],'pending')
+        self.assertEqual(app.delegations.next_candidate()['id'],row['id'])
+        self.assertTrue(app.delegations.start(row['id']))
+        task=app.delegations.claim(row['id'],'janus')
+        self.assertEqual((task['stage'],task['brief']),('plan',prompt))
+        self.assertFalse(app.jobs.items(app._project_key()))
+        app.delegations.fail(row['id'],'Routing fixture ended; no native model invocation')
+
     def test_simple_chat_can_request_the_background_browser_diagnostic(self):
         from deepthort_local.owned_browser_fixture import EXPECTED
         with patch('deepthort_local.owned_browser_preview.render',return_value=EXPECTED) as render:
@@ -172,7 +262,7 @@ class IntegratedInterfaceTests(unittest.TestCase):
 
     def test_all_workspaces_reachable_and_preserve_draft(self):
         app=self.app
-        expected=('Chats','Work queue','File review','Tasks','Processes','JANUS & Sentinel',
+        expected=('Chats','Work queue','File review','Tasks','Processes','Team coordination',
                   'Computer & Tools','Files & Images','Command Centre','Approvals & PC Activity',
                   'Knowledge & Memory','Studio','Settings & Integrations')
         self.assertEqual(tuple(app.tabs.tab(t,'text') for t in app.tabs.tabs()),expected)
@@ -443,7 +533,7 @@ class IntegratedInterfaceTests(unittest.TestCase):
             app._refresh_assignment_evidence()
             run.assert_not_called()
         self.assertEqual(app.assignment_table.get_children(),('source:fixture-attempt',))
-        self.assertEqual(app.assignment_table.item('source:fixture-attempt','values')[0],'Granite')
+        self.assertEqual(app.assignment_table.item('source:fixture-attempt','values')[0],'Coding')
         self.assertFalse(assignment_rows('other',app.graphs.path,app.delegations.path))
         with app.graphs._db() as db:
             db.execute("UPDATE project_assignments_v43 SET contract_sha='wrong' WHERE attempt='fixture-attempt'")

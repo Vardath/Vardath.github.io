@@ -15,7 +15,7 @@ class JanusPanelTests(unittest.TestCase):
                 app.disk_gate.gaming = lambda: False  # This fixture exercises an idle gaming PC.
                 try:
                     titles=[app.tabs.tab(x,'text') for x in app.tabs.tabs()]
-                    self.assertIn('JANUS & Sentinel',titles)
+                    self.assertIn('Team coordination',titles)
                     app._show_janus_status()
                     self.assertIn('SENTINEL',app.janus_events_text.get('1.0','end'))
                     app._set_janus_paused(True)
@@ -24,7 +24,7 @@ class JanusPanelTests(unittest.TestCase):
                     self.assertFalse(app.janus.status()['paused'])
                     app._write_desktop_heartbeat()
                     self.assertTrue((Path(d)/'state'/'desktop-heartbeat.json').is_file())
-                    self.assertIn('JANUS',app.janus_status_text.get('1.0','end'))
+                    self.assertIn('Planner coordination',app.janus_status_text.get('1.0','end'))
                 finally:app._quit()
 
     def test_project_check_is_queued_only_after_user_confirmation(self):

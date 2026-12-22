@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
-from .janus_cognition import CORE_NAMES, SenseFrame, process_society
+from .role_observation import snapshot as direct_observation
 from . import interface_outbox
 from .action_guards import validate_guards
 APPROVED_KINDS = frozenset({'verification', 'tool'})
@@ -436,9 +436,8 @@ class JanusStore:
             alerts.append('Prioritize documented failure and verification before advancing')
         if awaiting:alerts.append('User decision required')
         previous=json.loads(old['cores_json'] or '{}')
-        previous_front=previous.get('Front',{})
         previous_observation=json.loads(old['last_observation'] or '{}')
-        from .society_stimuli import observe_stimuli,stimulus_frame
+        from .society_stimuli import observe_stimuli
         stimuli=observe_stimuli(job_db,previous_observation.get('stimuli'))
         # Stable snapshots ignore volatile PID/time fields so cycles can tell
         # whether meaningful evidence changed.
@@ -453,51 +452,18 @@ class JanusStore:
             'current_job':{k:current.get(k) for k in ('id','mode','state','detail') } if current else None,
             'latest_actions':[{'id':a['id'],'status':a['status'],'returncode':a['returncode']}
                               for a in actions[:8]],'alerts':alerts}
-        frames=[SenseFrame('runtime','job_queue',
-                f'Goal: {goal}; focus: {focus}; decision: {decision}; evidence: {counts}',
-                salience=.85 if alerts else .4, uncertainty=.6 if alerts else .15)]
-        if delegation['available'] and (team_active or delegation['failed'] or delegation['recent']):
-            frames.append(SenseFrame('runtime','delegation_graph',
-                json.dumps(delegation,sort_keys=True),salience=.9 if team_conflict else .65,
-                uncertainty=.65 if team_conflict or delegation['failed'] else .2))
-        if project_assignments['available'] and (project_assignments['active'] or project_assignments['recent']):
-            frames.insert(1,SenseFrame('runtime','project_role_assignments',json.dumps(project_assignments,sort_keys=True),salience=.7,uncertainty=.3))
-        if project_midi['active'] or project_midi['recent']:
-            frames.insert(1,SenseFrame('runtime','project_creative_assignments',json.dumps(project_midi,sort_keys=True),salience=.75,uncertainty=.3))
-        if worker_reports['reports']:
-            frames.insert(1,SenseFrame('peer','production_worker_dependency_report',json.dumps(worker_reports['reports'][:2],sort_keys=True),salience=.85,uncertainty=.7))
-        if worker_reports['notices']:
-            frames.insert(1,SenseFrame('peer','production_worker_nonblocking_notice',json.dumps(worker_reports['notices'][:2],sort_keys=True),salience=.65,uncertainty=.7))
-        if memory_duties['reports']:
-            frames.insert(1,SenseFrame('memory','fifth_worker_findings',json.dumps(memory_duties['reports'],sort_keys=True),salience=.8,uncertainty=.5))
-        for action in actions[:3]:
-            if action['status'] in ('succeeded','failed','needs_attention','cancelled'):
-                frames.append(SenseFrame('action_result',f"approved_process_{action['id']}",
-                    f"{action['status']}; exit={action['returncode']}; {action['detail'][:300]}",
-                    salience=.9 if action['status']!='succeeded' else .6,
-                    uncertainty=.65 if action['status']=='needs_attention' else .2))
-        stimulus=stimulus_frame(stimuli)
-        if stimulus:frames.insert(0,stimulus)
         with self.connect() as db:
             findings=interface_outbox.pending(db,'janus')
-        if findings:
-            frames.append(SenseFrame('runtime','janus_findings',
-                f'{len(findings)} new recorded advisory findings await independent outward appraisal.',
-                salience=.75,uncertainty=.5))
-        from .core_deliberation import snapshot as neural_snapshot
-        society=process_society(society='janus',observation=observation,frames=frames,
-            neural=neural_snapshot(job_db,'janus'),
-            previous_front=previous_front,previous_observation=previous_observation,
-            previous_cores=previous,
+        society=direct_observation(role='janus',observation=observation,previous=previous,
             focus=focus,decision=decision,goal=goal,alternatives=alternatives,findings=findings)
         cycle=old['cycle']+1
         society['cycle']=cycle;society['stamp']=utc_now()
         with self.connect() as db:
             db.execute("""UPDATE janus_status SET cycle=?,updated_at=?,last_focus=?,
                 last_action=?,last_observation=?,cores_json=? WHERE singleton=1""",
-                (cycle,society['stamp'],focus,decision,json.dumps(observation),json.dumps(society['cores'])))
-            interface_outbox.publish(db,'janus',society,cycle,society['stamp'])
-            if society['cores']['Front']['changed_from_prior'] or society['peer_exchange']['changed'] or cycle==1 or cycle%6==0:
+                (cycle,society['stamp'],focus,decision,json.dumps(observation),json.dumps(society)))
+            interface_outbox.publish_direct(db,'janus',society,cycle,society['stamp'])
+            if society['changed'] or society['advisory'] or cycle==1 or cycle%6==0:
                 db.execute('INSERT INTO janus_cycles(stamp,cycle,focus,decision,snapshot_json) VALUES(?,?,?,?,?)',
                            (society['stamp'],cycle,focus,decision,json.dumps(society)))
             db.execute('DELETE FROM janus_cycles WHERE id NOT IN (SELECT id FROM janus_cycles ORDER BY id DESC LIMIT 1000)')

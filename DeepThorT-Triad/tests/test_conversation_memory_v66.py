@@ -37,6 +37,63 @@ class RecallTests(unittest.TestCase):
         self.assertNotIn('triangle',json.dumps(observations(self.jobs)))
         self.chats.submit('same','(general)','chat','A newer synthesizer request')
         self.assertEqual(advice(self.jobs,self.chats.get(ident)),'')
+    def test_explicit_newer_correction_removes_only_contradicted_candidate(self):
+        from deepthort_local.conversation_memory import _packet,_explicit_preference
+        old=self.past('same','(general)','Use red as the indicator accent color.')
+        other=self.past('same','(general)','Use red as the background color.')
+        newest=self.past('same','(general)','Correction: use indigo as the indicator accent color, not red.')
+        foreign=self.past('other','(general)','Correction: use gold as the indicator accent color, not indigo.')
+        current=self.chats.submit('same','(general)','chat','What accent color and background color should the indicator use?')
+        candidates=_packet(self.jobs,current)['candidates'];ids={r['id'] for r in candidates}
+        self.assertNotIn('C'+str(old),ids)
+        self.assertIn('C'+str(newest),ids);self.assertIn('C'+str(other),ids)
+        self.assertNotIn('C'+str(foreign),ids)
+        self.assertEqual(self.chats.get(old)['prompt'],'Use red as the indicator accent color.')
+        self.assertEqual(_explicit_preference(self.chats.get(newest)['prompt']),('indicator accent color','indigo','red'))
+        # Explicit historical lookup must be allowed to see the old record.
+        historic=self.chats.submit('same','(general)','chat','What was the indicator accent color before the correction?')
+        self.assertIn('C'+str(old),{r['id'] for r in _packet(self.jobs,historic)['candidates']})
+
+    def test_chained_corrections_preserve_unrelated_history_and_reject_old_only_reply(self):
+        from deepthort_local.conversation_memory import _packet
+        a=self.past('same','(general)','Use red for the indicator accent color.')
+        b=self.past('same','(general)','Correction: use indigo for the indicator accent color, not red.')
+        c=self.past('same','(general)','Correction: use blue for the indicator accent color, not indigo.')
+        unrelated=self.past('same','(general)','Use indigo for the page background color.')
+        ident=self.chats.submit('same','(general)','chat','What is the indicator accent color?')
+        candidates={r['id'] for r in _packet(self.jobs,ident)['candidates']}
+        self.assertNotIn('C'+str(a),candidates);self.assertNotIn('C'+str(b),candidates)
+        self.assertIn('C'+str(c),candidates);self.assertIn('C'+str(unrelated),candidates)
+        def select(key,prompt,tokens):return json.dumps({'keep':['C'+str(a)],'reason':'stale value'})
+        self.assertIsNone(run_once(self.jobs,select))
+        self.assertEqual(advice(self.jobs,self.chats.get(ident)),'')
+        self.assertIn('not indigo',self.chats.get(c)['prompt'])
+
+    def test_old_derived_advice_is_rebuilt_without_deleting_history(self):
+        import sqlite3,time
+        from contextlib import closing
+        from deepthort_local.conversation_memory import _packet,_ensure,_identity,_focus,_path
+        from deepthort_local.agent_contract import canonical_sha
+        from deepthort_local.memory_governor import canonical
+        from deepthort_local.reasoning_council import sha
+        old=self.past('same','(general)','Use red as the indicator accent color.')
+        newest=self.past('same','(general)','Correction: use indigo as the indicator accent color, not red.')
+        current=self.chats.submit('same','(general)','chat','What indicator accent color should I use?')
+        packet=_packet(self.jobs,current)
+        original={'id':'C'+str(old),'kind':'historical_user_statement','source_offset':0,
+                  'observation':self.chats.get(old)['prompt'],'evidence':sha(self.chats.get(old)['prompt'])}
+        legacy_key=canonical_sha([packet['identity'],[original],packet['section_sha']])
+        body={'key':legacy_key,'identity':packet['identity'],'section_sha':packet['section_sha'],'selected':[original]}
+        with closing(sqlite3.connect(_path(self.jobs))) as db,db:
+            _ensure(db);db.execute('INSERT INTO conversation_memory_v66 VALUES(?,?,?,?,?)',(legacy_key,current,canonical(body),canonical_sha(body),time.time()))
+        self.assertEqual(advice(self.jobs,self.chats.get(current)),'')
+        fixed=run_once(self.jobs,lambda *a:json.dumps({'keep':['C'+str(newest)],'reason':'Current explicit correction'}))
+        self.assertEqual(fixed['selected'][0]['id'],'C'+str(newest))
+        self.assertIn('indigo',advice(self.jobs,self.chats.get(current)))
+        with closing(sqlite3.connect(_path(self.jobs))) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM conversation_memory_v66 WHERE request_id=?',(current,)).fetchone()[0],2)
+        self.assertEqual(self.chats.get(old)['prompt'],original['observation'])
+
     def test_resource_and_schema_errors_resume_without_invented_recall(self):
         import sqlite3
         from contextlib import closing

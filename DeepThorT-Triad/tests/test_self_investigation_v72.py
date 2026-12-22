@@ -44,6 +44,41 @@ class InvestigationTests(unittest.TestCase):
         result=memory_once(self.root,self.state,select)
         self.assertEqual(result['selected'][0]['id'],case['key'])
         self.assertEqual(self.tick()['state'],'investigation_planned')
+    def test_real_fault_location_groups_only_same_current_source(self):
+        from deepthort_local.self_investigation import fault_location,sha
+        source='def parse(value):\n    return value["name"]\ndef other(value):\n    return value["different"]\n'
+        self.target.write_text(source,encoding='utf8')
+        ns={};exec(compile(source,str(self.target),'exec'),ns)  # fixed host-owned fixture only
+        def locate(name):
+            try:ns[name]({})
+            except KeyError as exc:return fault_location(self.root,self.event,exc)
+        first=locate('parse');second=locate('other')
+        self.assertEqual(first,{'function':'parse','line':2,'source_sha':sha(source)})
+        self.assertEqual(second['function'],'other')
+        def write(locations):
+            self.log.write_text(''.join(json.dumps({'component':'desktop','event':self.event,'data':{'error_type':'KeyError','fault_location':v}})+'\n' for v in locations),encoding='utf8')
+        write([first,first,second,None]);self.assertEqual(observations(self.root,self.state),[])
+        write([first,first,first,second,None]);case=observations(self.root,self.state)[0]
+        self.assertEqual(case['functions'],['parse']);self.assertEqual(case['evidence']['location'],first)
+        self.assertEqual(case['count'],3);self.assertNotIn(str(self.root),json.dumps(case['evidence']))
+        self.target.write_text(source+'# new version\n',encoding='utf8')
+        self.assertEqual(observations(self.root,self.state),[])
+
+    def test_native_prompt_uses_source_and_rejects_placeholder_hypothesis(self):
+        from deepthort_local.self_investigation import _plan,PLAN_PREFIX
+        from deepthort_local.chat_action_router import typed_generation_schema
+        case=observations(self.root,self.state)[0]
+        with self.assertRaisesRegex(ValueError,'schema placeholders'):
+            _plan(json.dumps({'action':'investigate','function':'parse','reason':'hypothesis','test':'specific regression needed'}),case)
+        prompts=[];outer=self.client
+        class Trace:
+            def chat_as(self,role,session,prompt,max_tokens):
+                prompts.append(prompt);return outer.chat_as(role,session,prompt,max_tokens)
+        self.assertEqual(run_once(self.root,self.state,Trace(),lambda:False)['state'],'investigation_planned')
+        self.assertTrue(prompts[0].startswith(PLAN_PREFIX));self.assertIn('return value',prompts[0]);self.assertIn('historical event and exception type only',prompts[0])
+        schema=json.loads(typed_generation_schema([{'role':'user','content':prompts[0]}]))
+        self.assertEqual(schema['properties']['action']['enum'],['investigate','none'])
+
     def test_native_failure_backoff_retains_phase_and_resumes(self):
         import sqlite3
         from unittest.mock import patch

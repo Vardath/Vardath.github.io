@@ -8,6 +8,7 @@ a replacement for current instructions.
 from contextlib import closing
 from pathlib import Path
 import json
+import re
 import sqlite3
 import time
 from urllib.error import HTTPError,URLError
@@ -25,6 +26,7 @@ CROSS_WINDOW=400
 CROSS_STRIDE=300
 MAX_REPORTS=256
 TTL=900
+CORRECTION_POLICY='explicit-same-chat-correction-v1'
 STATES=('pending','running','waiting_sources','responded')
 HEADER='\nPrior statements and test observations recalled by Memory (historical context only; current instructions govern):\n'
 
@@ -61,7 +63,13 @@ def _focus(job_db,row):
     return row['prompt'][:2000],None
 
 def _cross_allowed(row):
-    return row['mode']=='draft_plan' and row['project']!='(general)'
+    # Both sqlite3.Row and dict are used by the live and retained-receipt
+    # paths. Missing, empty, general or malformed project scope fails closed.
+    try:
+        mode,project=row['mode'],row['project']
+    except (KeyError,IndexError,TypeError):
+        return False
+    return mode=='draft_plan' and isinstance(project,str) and bool(project.strip()) and project.strip()!='(general)'
 
 def _cross_excerpt(text,words,minimum=2):
     """Select a strongest exact window over the complete historical statement."""
@@ -85,6 +93,7 @@ def _verified_example(job_db,job_id,target,*,words=None,expected=None):
     Delivery rechecks the same immutable completion/trace records by exact ID,
     not the foreign source tree. The claim is historical, never current proof.
     """
+    if not _cross_allowed(target):return None
     from .test_execution_trace import fingerprint,live_observation
     from .diagnostic_evidence import read_snapshot
     from .memory_duty import live_scope
@@ -93,7 +102,7 @@ def _verified_example(job_db,job_id,target,*,words=None,expected=None):
         with closing(reader(job_db,timeout=.05)) as db:
             job=db.execute("""SELECT id,project,prompt,approval_key,result FROM jobs
                 WHERE id=? AND mode='build' AND state='complete' AND project<>?
-                AND project<>'(general)'""",(job_id,target['project'])).fetchone()
+                AND trim(project)<>'(general)' AND trim(project)<>''""",(job_id,target['project'])).fetchone()
         if not job or not independent_workspaces(job['project'],target['project']):return None
         key=job['approval_key'] or ''
         if not key.startswith('draft:') or not key[6:].isdigit():return None
@@ -142,7 +151,7 @@ def _verified_candidates(job_db,row,words):
     try:
         with closing(reader(job_db,timeout=.05)) as db:
             ids=[r[0] for r in db.execute("""SELECT id FROM jobs WHERE mode='build'
-                AND state='complete' AND project<>? AND project<>'(general)'
+                AND state='complete' AND project<>? AND trim(project)<>'(general)' AND trim(project)<>''
                 AND approval_key LIKE 'draft:%' ORDER BY id DESC LIMIT 16""",(row['project'],))]
         result=[]
         for ident in ids:
@@ -176,6 +185,7 @@ def production_examples(job_db, *, project, chat_id, original, focus, job_id, ex
         bound=live_scope(job_db,job_id,request,states=DUTY_STATES,timeout=.05)
         if not bound or (bound['project'],bound['chat_id'],bound['original'])!=(str(project),chat_id,original):return []
         target={'id':request,'project':str(project),'mode':'draft_plan'}
+        if not _cross_allowed(target):return []
         words=terms(str(focus)[:500])
         def format_record(item):
             return dict(item,focus='Historical named test (not current proof)')
@@ -222,6 +232,29 @@ def _history_sources(job_db,where,params,before):
         if len(ids)<HISTORY_ID_PAGE:return
 
 
+# Narrow explicit owner statements. Do not infer that two unrelated or
+# additive preferences conflict just because they share keywords.
+_VALUE=r"[\w][\w -]{0,59}?"
+_SUBJECT=r"[\w][\w -]{0,99}?"
+_CORRECT=re.compile(r'^\s*correction:\s*use\s+('+_VALUE+r')\s+(?:as|for)\s+(?:the\s+)?('+_SUBJECT+r'),\s*not\s+('+_VALUE+r')\.?\s*$',re.I)
+_DIRECT=re.compile(r'^\s*use\s+('+_VALUE+r')\s+(?:as|for)\s+(?:the\s+)?('+_SUBJECT+r')\.?\s*$',re.I)
+_HISTORICAL_QUERY=re.compile(r'\b(?:before (?:the|that|my) correction|originally|original (?:value|preference|instruction)|old (?:value|preference|instruction))\b',re.I)
+
+
+def _explicit_preference(text):
+    def normalized(v):return ' '.join(v.casefold().split())
+    if not isinstance(text,str) or len(text)>240 or '\n' in text or '\r' in text:return None
+    match=_CORRECT.fullmatch(text)
+    if match:
+        value,subject,old=map(normalized,match.groups())
+        if value!=old:return subject,value,old
+    match=_DIRECT.fullmatch(text)
+    if match:
+        value,subject=map(normalized,match.groups())
+        return subject,value,None
+    return None
+
+
 def _candidates(job_db,row,focus=None):
     words=terms(focus if focus is not None else row['prompt'][:2000])
     if not words:return []
@@ -229,12 +262,23 @@ def _candidates(job_db,row,focus=None):
     # the best candidates for the current model packet, not whole transcripts.
     ranked=[]
     cross=[]
+    superseded=set()
+    apply_corrections=not _HISTORICAL_QUERY.search(focus if focus is not None else row['prompt'][:2000])
     def offer(ranking,entry):
         ranking.append(entry)
         ranking.sort(key=lambda x:(x[0],x[1]))
         del ranking[6:]
     for source in _history_sources(job_db,"project=? AND chat_id=? AND state='responded'",
                                    (row['project'],row['chat_id']),row['id']):
+        preference=_explicit_preference(source['prompt']) if apply_corrections else None
+        if preference:
+            subject,value,old=preference
+            # Sources are read newest first in the exact same chat/project.
+            # A correction can only override the earlier explicitly named
+            # value for the exact normalized subject. Preserve every source.
+            obsolete=(subject,value) in superseded
+            if old is not None and terms(subject)&words:superseded.add((subject,old))
+            if obsolete:continue
         hit=_cross_excerpt(source['prompt'],words,minimum=1)
         if not hit:continue
         overlap,offset,excerpt=hit
@@ -244,7 +288,7 @@ def _candidates(job_db,row,focus=None):
     # Cross-project recall remains contextual, not a grant of authority.
     if _cross_allowed(row):
         for source in _history_sources(job_db,
-                "project<>? AND project<>'(general)' AND state='responded' AND mode='draft_plan'",
+                "project<>? AND trim(project)<>'(general)' AND trim(project)<>'' AND state='responded' AND mode='draft_plan'",
                 (row['project'],),row['id']):
             hit=_cross_excerpt(source['prompt'],words)
             if not hit:continue
@@ -267,7 +311,7 @@ def _packet(job_db,ident):
     identity=_identity(row)
     focus,section_sha=_focus(job_db,row)
     candidates=_candidates(job_db,row,focus)
-    key=canonical_sha([identity,candidates,section_sha])
+    key=canonical_sha([CORRECTION_POLICY,identity,candidates,section_sha])
     return {'identity':identity,'key':key,'original':row['prompt'],'focus':focus,'section_sha':section_sha,'candidates':candidates}
 
 def _ensure(db):
@@ -292,7 +336,8 @@ def _stored(job_db,packet,*,fresh=False):
                            (packet['key'],)).fetchone()
         if not row or (fresh and not time.time()-TTL<=row['completed']<=time.time()):return None
         body=json.loads(row['body'])
-        if canonical_sha(body)!=row['receipt_sha'] or body['identity']!=packet['identity'] or body['key']!=packet['key']:return None
+        if (canonical_sha(body)!=row['receipt_sha'] or body['identity']!=packet['identity'] or body['key']!=packet['key']
+                or body.get('correction_policy')!=CORRECTION_POLICY):return None
         selected=body['selected']
         if not isinstance(selected,list) or len(selected)>3 or any(item not in packet['candidates'] for item in selected):return None
         return {'body':body,'receipt_sha':row['receipt_sha']}
@@ -370,7 +415,7 @@ def run_once(job_db,select,stopped=lambda:False):
     if stopped():return None
     fresh=_packet(job_db,packet['identity']['id'])
     if not fresh or fresh['key']!=packet['key']:return None
-    body={'key':packet['key'],'identity':packet['identity'],'section_sha':packet['section_sha'],'selected':chosen}
+    body={'key':packet['key'],'identity':packet['identity'],'section_sha':packet['section_sha'],'selected':chosen,'correction_policy':CORRECTION_POLICY}
     with closing(sqlite3.connect(_path(job_db),timeout=2)) as db,db:
         _ensure(db)
         db.execute("INSERT OR IGNORE INTO conversation_memory_v66 VALUES(?,?,?,?,?)",
@@ -397,7 +442,8 @@ def _checked_saved(job_db,request,*,section_sha=None):
                           (request['id'],request['prompt'])).fetchone():return None
         for saved in rows:
             body=json.loads(saved['body'])
-            if canonical_sha(body)!=saved['receipt_sha'] or body['identity']!=identity:continue
+            if (canonical_sha(body)!=saved['receipt_sha'] or body['identity']!=identity
+                    or body.get('correction_policy')!=CORRECTION_POLICY):continue
             if section_sha is not None and body.get('section_sha') not in (None,section_sha):continue
             selected=body['selected']
             if not isinstance(selected,list) or len(selected)>3:return None
@@ -421,7 +467,7 @@ def _checked_saved(job_db,request,*,section_sha=None):
                     if type(offset) is not int or offset<0 or offset%CROSS_STRIDE:return None
                     size=CROSS_WINDOW
                     source=db.execute("""SELECT substr(prompt,?,?),project FROM conversation_requests
-                        WHERE id=? AND id<? AND project<>? AND project<>'(general)' AND mode='draft_plan' AND state='responded'""",
+                        WHERE id=? AND id<? AND project<>? AND trim(project)<>'(general)' AND trim(project)<>'' AND mode='draft_plan' AND state='responded'""",
                         (offset+1,size,int(ident[1:]),request['id'],row['project'])).fetchone()
                     if not source or sha(source[1])!=item.get('source_project_sha'):return None
                 if source[0]!=item['observation'] or sha(source[0])!=item['evidence']:return None

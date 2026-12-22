@@ -62,6 +62,18 @@ class GemmaInscriptionTests(unittest.TestCase):
         for reply in ('{"observations":[{"candidates":["x"],"rect":[0,0,1500,900]}]}',
                       '{"observations":[{"candidates":["x"],"rect":[0,1,0,1]}]}','{"translation":"invented"}'):
             with self.assertRaises(ValueError):m.parse(reply,[200,100])
+    def test_geometric_symbol_prompt_and_complete_native_json_fence(self):
+        raw=photo()
+        original,size,rgb=m.pixels(raw)
+        packet=m.make_packet(hashlib.sha256(raw).hexdigest(),original,size,hashlib.sha256(rgb).hexdigest(),'')
+        self.assertIn('Geometric symbols count as visible signs',packet['prompt'])
+        # A real alternate native VLM returned this exact JSON fence.
+        answer='```json\n{"observations":[{"candidates":["triangle"],"rect":[65,100,235,300]},{"candidates":["square"],"rect":[500,100,670,300]}]}\n```'
+        rows=m.parse(answer,[480,240])
+        self.assertEqual([r['candidates'] for r in rows],[['triangle'],['square']])
+        for malformed in ('extra text\n'+answer,answer+'\nextra text',answer[:-3],answer.replace('235','1235'),answer.replace('"observations":','"observations":[],"observations":')):
+            with self.assertRaises(ValueError):m.parse(malformed,[480,240])
+
     def test_jpeg_orientation_and_downsampling_keep_original_coordinates(self):
         out=io.BytesIO()
         with Image.new('RGB',(1600,1200),'white') as im:

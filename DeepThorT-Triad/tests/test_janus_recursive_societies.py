@@ -76,14 +76,15 @@ class PersistentCoordinators(unittest.TestCase):
             jobs_db=self.jobs_path,games_file=self.games,gui_heartbeat=self.root/'gui.json',
             worker_command=[sys.executable,'-c','import time;time.sleep(20)'],**kwargs)
 
-    def test_goal_and_recursive_memory_survive_reopening_database(self):
+    def test_goal_and_direct_observation_survive_reopening_database(self):
         self.janus.set_goal('Create Faction Command according to existing specifications')
         first=self.janus.tick(self.jobs_path)
         second=JanusStore(self.janus_path).tick(self.jobs_path)
         self.assertEqual(JanusStore(self.janus_path).goal(),
                          'Create Faction Command according to existing specifications')
-        self.assertEqual(second['cores']['Memory']['previous_front'],first['cores']['Front'])
-        self.assertEqual(len(second['cores']['Interface']['internal_fano_faculties']),7)
+        self.assertEqual(second['fingerprint'],first['fingerprint'])
+        self.assertFalse(second['recursive_deliberation'])
+        self.assertNotIn('cores',second)
 
     def test_real_failure_proposes_repair_but_never_reruns(self):
         ident=self.jobs.submit('workspace','chat1','build','Write a game')
@@ -106,18 +107,18 @@ class PersistentCoordinators(unittest.TestCase):
         self.assertTrue(self.janus.recommendations())
         self.assertEqual(self.jobs.get(new)['state'],'queued')
 
-    def test_sentinel_has_independent_durable_eleven_core_state(self):
+    def test_reviewer_has_independent_durable_observation(self):
         worker=self.sentinel()
         try:
             worker.step()
             before=self.janus.status()['cycle']
             doc=SentinelStore(self.sentinel_path).snapshot()
-            cores=json.loads(doc['society_json'])['cores']
-            self.assertEqual(len(cores),11)
-            self.assertEqual(sum(len(c['internal_fano_faculties']) for c in cores.values()),77)
-            self.assertEqual(cores['Interface']['input_sources'],['Front'])
+            observed=json.loads(doc['society_json'])
+            self.assertNotIn('cores',observed)
+            self.assertFalse(observed['recursive_deliberation'])
+            self.assertEqual(observed['model_calls'],0)
             self.assertEqual(before,self.janus.status()['cycle'])
-            self.assertEqual(json.loads(doc['society_json'])['society'],'sentinel')
+            self.assertEqual(observed['role'],'sentinel')
         finally:worker.shutdown()
 
     def test_sentinel_detects_main_coordinator_off_task(self):

@@ -101,7 +101,7 @@ def confirmation(s,alive,deadline,sampler,log,*,research=False):
         raise ValueError('Manual sign-in cancelled or timed out')
 
 @contextmanager
-def user_session(plan,s,*,research=False):
+def user_session(plan,s,*,research=False,yield_endpoint=False):
     from deepthort_local.triad_job import verify_root_cap,child_server
     from deepthort_local.quiet_playtest import WindowsPressureSampler
     from deepthort_local.disk_gate import require_storage
@@ -124,6 +124,9 @@ def user_session(plan,s,*,research=False):
             confirmation(s,alive,deadline,sampler,log,research=research)
             verify_guards(plan['guards'])
             local_version(port,path)
+            if yield_endpoint:
+                yield port,path,alive,deadline,sampler,log
+                return
             sock=socket.create_connection(('127.0.0.1',port),timeout=3)
             try:
                 ws=websocket.create_connection(f'ws://127.0.0.1:{port}{path}',timeout=3,socket=sock,suppress_origin=True)

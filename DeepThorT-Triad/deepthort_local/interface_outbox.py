@@ -77,6 +77,25 @@ def publish(db,society,readout,cycle,stamp):
         raise ValueError('Finding was not propagated through all specialist and hemisphere readouts')
     expected=express(front)
     if expected!=message:raise ValueError('Interface message is not Front-bound')
+    return _publish_message(db,society,message,cycle,stamp)
+
+
+def publish_direct(db,role,readout,cycle,stamp):
+    # Only bound persisted observations/recommendations can produce messages.
+    # No synthetic neural intermediate states or propagated faculties.
+    if (readout.get('schema')!='cobble-direct-role-observation-v1' or
+        readout.get('role')!=role or readout.get('execution_authority') is not False or
+        readout.get('recursive_deliberation') is not False or readout.get('model_calls')!=0):
+        raise ValueError('Wrong direct role observation scope')
+    choice=readout.get('advisory')
+    if not choice:return False
+    candidate=choice['candidate']
+    if choice.get('evidence_sha')!=digest(candidate):raise ValueError('Advisory receipt changed')
+    message=express({'outward_finding':choice})
+    return _publish_message(db,role,message,cycle,stamp)
+
+
+def _publish_message(db,society,message,cycle,stamp):
     table=_table(society);field='problem' if society=='janus' else 'finding'
     row=db.execute(f"SELECT id,evidence_key,origin,recorded_at,{field},proposal FROM {table} WHERE id=?",
                    (message['source_id'],)).fetchone()

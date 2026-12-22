@@ -43,7 +43,7 @@ class DependencyInstallTests(unittest.TestCase):
             calls.append(command)
             return SimpleNamespace(returncode=1 if len(calls)==1 else 0)
         install_groups(root,run=run,python='desktop-python')
-        self.assertEqual(len(calls),7)
+        self.assertEqual(len(calls),8)
         self.assertEqual(calls[1],['desktop-python','-m','pip','--isolated','install','--no-input','--only-binary=:all:',
                                    '-r',str(root/'requirements-pdf-production.txt')])
         self.assertTrue(all(c[0]=='desktop-python' for c in calls))
@@ -58,7 +58,7 @@ class DependencyInstallTests(unittest.TestCase):
             calls.append(command)
             return SimpleNamespace(returncode=0)
         install_groups(root,run=run,python='desktop-python')
-        self.assertEqual(len(calls),5)
+        self.assertEqual(len(calls),6)
         self.assertTrue(all(c[1:3]==['-E','-c'] for c in calls))
         self.assertTrue(all("del sys.path[0]" in c[3] for c in calls))
 
@@ -72,7 +72,7 @@ class DependencyInstallTests(unittest.TestCase):
             return SimpleNamespace(returncode=0)
         with self.assertRaisesRegex(RuntimeError,'PDF'):
             install_groups(root,run=run,python='desktop-python')
-        self.assertEqual(len(calls),6)
+        self.assertEqual(len(calls),7)
 
     def test_desktop_coverage_reuses_exact_pinned_hash_row(self):
         from install_desktop_dependencies import install_coverage
@@ -89,6 +89,25 @@ class DependencyInstallTests(unittest.TestCase):
         install_coverage(root,run=run,python='desktop-python')
         self.assertEqual(len(calls),3)
         self.assertEqual(calls[0],calls[2])
+        self.assertTrue(all(c[0]=='desktop-python' for c in calls))
+        self.assertFalse(Path(calls[1][-1]).exists())
+
+    def test_desktop_pillow_reuses_exact_pinned_hash_row(self):
+        from install_desktop_dependencies import install_pillow
+        root=Path(__file__).resolve().parents[1];calls=[]
+        expected=next(line.strip() for line in (root/'requirements-intelligence.txt').read_text('utf-8').splitlines()
+                      if line.startswith('pillow=='))
+        def run(command,**kwargs):
+            calls.append(command)
+            if len(calls)==2:
+                self.assertIn('--require-hashes',command)
+                self.assertIn('--no-deps',command)
+                self.assertEqual(Path(command[-1]).read_text('utf-8').strip(),expected)
+            return SimpleNamespace(returncode=1 if len(calls)==1 else 0)
+        install_pillow(root,run=run,python='desktop-python')
+        self.assertEqual(len(calls),3)
+        self.assertEqual(calls[0],calls[2])
+        self.assertIn('PIL.Image',calls[0][-1])
         self.assertTrue(all(c[0]=='desktop-python' for c in calls))
         self.assertFalse(Path(calls[1][-1]).exists())
 

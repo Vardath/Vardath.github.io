@@ -693,11 +693,13 @@ def main():
         write_diagnostics(args.output.with_suffix('.diagnostics.log'),control)
         return
     desktop_proof=None
+    correction_proof=None
+    cross_project_proof=None
     if args.supervise:
         if not all(smoke_verified(role,ROOT) for role in ALL_PROFILES):
             raise RuntimeError('Provision all pinned native text models before running full broker proof')
         def launched(process):
-            nonlocal desktop_proof
+            nonlocal desktop_proof,correction_proof,cross_project_proof
             print('START readiness check for one resident memory worker',flush=True)
             wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None,
                             stable_front=args.diagnose_settled_front)
@@ -708,6 +710,13 @@ def main():
             if args.verify_reverse:
                 print('START installed receptionist desktop probe',flush=True)
                 desktop_proof=desktop_receptionist_probe(process,health,temp)
+                from ci_native_conversation_correction import probe
+                correction_proof=probe(process,health,temp)
+                print('PASS actual installed memory correction and scoped history',flush=True)
+                from ci_native_cross_project_memory import probe as cross_project_probe
+                print('START installed cross-project memory example probe',flush=True)
+                cross_project_proof=cross_project_probe(process,health,temp)
+                print('PASS actual installed cross-project example and scope guards',flush=True)
             return rows
         broker_log=args.output.with_suffix('.broker.log')
         def run_and_report():
@@ -731,6 +740,10 @@ def main():
     if args.verify_reverse:
         if not desktop_proof:raise RuntimeError('Missing installed receptionist proof')
         result['desktop_receptionist']=desktop_proof
+        if not correction_proof:raise RuntimeError('Missing installed conversation correction proof')
+        result['conversation_correction']=correction_proof
+        if not cross_project_proof:raise RuntimeError('Missing installed cross-project memory proof')
+        result['cross_project_memory']=cross_project_proof
     with args.output.open('x',encoding='utf8') as fp:
         json.dump(result,fp,indent=2)
 

@@ -1,0 +1,83 @@
+import json,tempfile,unittest
+from pathlib import Path
+from unittest.mock import Mock,patch
+from deepthort_local import translation_specialist as s,book_translation as b
+from deepthort_local.chat_action_router import typed_generation_schema
+
+class TranslationSpecialist(unittest.TestCase):
+    def test_model_choice_is_restricted_to_observed_pairs(self):
+        prompt=s.selection_packet('French','Lea non attraversa il ponte.',('en-fr','it-fr'))
+        schema=json.loads(typed_generation_schema([dict(role='user',content=prompt)]))
+        self.assertEqual(schema['properties']['pair']['enum'],['general','en-fr','it-fr'])
+        self.assertEqual(s.choice('{"pair":"it-fr"}',('en-fr','it-fr')),'it-fr')
+        with self.assertRaises(ValueError):s.choice('{"pair":"it-fr"}',('en-fr',))
+        with self.assertRaises(ValueError):s.selection_packet('German','Test',('en-fr',))
+    def test_reject_unreviewed_archive_without_conversion(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(s,'runtime_ok',return_value=True):
+            root=Path(tmp);p=root/'fake.zip';p.write_bytes(b'not reviewed')
+            with self.assertRaisesRegex(ValueError,'differs'):s.install_local(p,root/'packs','en-fr')
+            self.assertFalse((root/'packs').exists())
+    def test_completed_specialist_cache_is_scoped_and_not_repeated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source='Lea non attraversa il ponte.'
+            client=Mock();client.db=root/'model.sqlite3';client.completed_exchange.return_value=None
+            client.chat.return_value='{"pair":"it-fr"}'
+            from hashlib import sha256
+            pack=s.PACKS['it-fr']
+            receipt=dict(pair='it-fr',draft='Lea ne traverse pas le pont.',human_reviewed=False,
+                source_sha256=sha256(source.encode()).hexdigest(),archive_sha256=pack['archive_sha256'],
+                model_sha256=pack['files']['model.bin']['sha256'])
+            with patch.object(s,'available_for_app',return_value=('en-fr','it-fr')),patch.object(s,'invoke',return_value=receipt) as invoke:
+                with self.assertRaises(InterruptedError):
+                    b._specialist_receipt(client,'session','French',source,lambda:invoke.called)
+                resumed=b._specialist_receipt(client,'session','French',source,lambda:False)
+                self.assertEqual(resumed[1],receipt['draft']);invoke.assert_called_once()
+                self.assertIsNone(b._specialist_receipt(client,'session','French','[illegible]',lambda:False))
+                self.assertEqual(invoke.call_count,1)
+
+    def test_private_runtime_probe_uses_observed_pair_not_desktop_packages(self):
+        import sys
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            runtime=root/'private-python';runtime.write_bytes(b'fixture')
+            with patch.object(s,'ROOT',root),patch.object(s,'runtime_ok',return_value=False),patch('deepthort_local.triad_profiles.runtime_path',return_value=runtime),patch('deepthort_local.triad_job.verify_root_cap') as cap,patch('deepthort_local.intelligence_mode_readiness.runtime_read_guard',return_value=nullcontext()) as lock,patch('subprocess.run',return_value=SimpleNamespace(stdout='["it-fr"]')) as run:
+                self.assertEqual(s.available_for_app('French'),('it-fr',))
+                self.assertEqual(run.call_args.args[0],[str(runtime),'-I',str(root/'deepthort_local'/'translation_specialist.py'),'--available','French'])
+                cap.assert_called_once_with(include_cpu=True);lock.assert_called_once_with(root)
+                run.return_value.stdout='["it-fr","en-fr","it-fr"]'
+                self.assertEqual(s.available_for_app('French'),())
+                run.return_value.stdout='["unknown"]'
+                self.assertEqual(s.available_for_app('French'),())
+                self.assertEqual(s.available_for_app('German'),())
+    def test_private_runtime_busy_does_not_start_or_guess(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime=Path(tmp)/'private-python';runtime.touch()
+            with patch('deepthort_local.triad_profiles.runtime_path',return_value=runtime),patch('deepthort_local.triad_job.verify_root_cap'),patch('deepthort_local.intelligence_mode_readiness.runtime_read_guard',side_effect=RuntimeError('busy')),patch('subprocess.run') as run:
+                self.assertEqual(s.available_for_app('French'),())
+                run.assert_not_called()
+    def test_unchanged_explicit_uncertainty(self):
+        source='A [lacuna] and [...] then [illegible]'
+        valid=('uncertain','A [lacuna] et [...] puis [illegible]','missing readings')
+        self.assertEqual(b._checked_source_gaps(source,valid),valid)
+        for result in (('draft',valid[1],''),('uncertain','A [lacuna] puis [illegible]','missing readings'),('uncertain','A [lacuna] et [...] puis [illegible] [gap]','missing readings')):
+            with self.assertRaises(ValueError):b._checked_source_gaps(source,result)
+    def test_unapproved_redirect_never_followed(self):
+        from install_translation_specialist import ReviewedPublisherOnly
+        with self.assertRaises(ValueError):
+            ReviewedPublisherOnly().redirect_request(None,None,302,None,{},'https://unapproved.invalid/data.zip')
+
+    def test_independent_sentence_evidence_rejects_mutations(self):
+        from ci_book_specialist_evidence import verify_sentences
+        name='River-Hymn.txt'
+        prose="mira porte deux lampes rouges à la rivière. la porte occidentale n'est pas ouverte. le gardien demande aux voyageurs d'attendre jusqu'au matin. ils partagent trois pains avec un étranger. personne n'est autorisé à traverser le pont ce soir. l'eau est froide et les pierres sont noires. au lever du soleil le gardien ouvre la porte et les voyageurs rentrent chez eux. l'aîné se souvient du nom neris, mais ne parle pas ce nom à haute voix. mira laisse ses lampes sur la rive est et rentre à la maison sans l'étranger."
+        self.assertEqual(verify_sentences(name,prose),9)
+        for before,after in [('rive est', 'rive'), ('laisse ses lampes', 'allume ses lampes'), ("sans l'étranger", "avec l'étranger")]:
+            with self.assertRaises(ValueError):verify_sentences(name,prose.replace(before,after))
+        name='Ponte-Hymn.txt'
+        prose="lea ne traverse pas le pont. le pont est dangereux. la gardienne apporte trois clés d'argent à la rivière. la porte orientale est fermée. l'enfant attend sa mère près du jardin. personne ne boit l'eau froide. le matin, le prêtre appelle neris par son nom. le vieux n'oublie pas la promesse. la femme allume deux lampes bleues. la gardienne met les clés dans la boîte et rentre à la maison. lea trouve une lettre sous la pierre et la lit en silence."
+        self.assertEqual(verify_sentences(name,prose),11)
+        for before,after in [('porte orientale', 'porte'), ("n'oublie pas", 'ne se souvient pas'), ('ne traverse pas', 'traverse'), ('deux lampes bleues', 'deux lampes rouges')]:
+            with self.assertRaises(ValueError):verify_sentences(name,prose.replace(before,after))

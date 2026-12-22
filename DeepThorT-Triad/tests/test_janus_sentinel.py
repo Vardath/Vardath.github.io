@@ -37,13 +37,15 @@ class JanusSentinelTests(unittest.TestCase):
                 kind='tool',label='No approval')
         self.assertEqual(self.janus.actions(),[])
 
-    def test_deterministic_cycles_preserve_prior_front_and_have_eleven_roles(self):
+    def test_direct_coordination_observes_state_without_recursive_cores(self):
         self.jobs.submit('(general)','thread','chat','Test autonomous observer')
         first=self.janus.tick(self.jobs_path)
         second=self.janus.tick(self.jobs_path)
-        self.assertEqual(len(first['cores']),11)
-        self.assertEqual(second['cores']['Memory']['previous_front'],first['cores']['Front'])
-        self.assertEqual(second['cores']['Interface']['autonomous_install'],False)
+        self.assertNotIn('cores',first)
+        self.assertEqual(second['fingerprint'],first['fingerprint'])
+        self.assertFalse(second['recursive_deliberation'])
+        self.assertFalse(second['execution_authority'])
+        self.assertEqual(second['model_calls'],0)
         self.assertEqual(self.janus.status()['cycle'],2)
 
     def test_approved_process_runs_once_and_saves_real_exit_evidence(self):

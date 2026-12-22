@@ -632,7 +632,7 @@ class InteractiveChatTests(unittest.TestCase):
                      'What can Cobble do and then build it?'):
             self.assertFalse(question(text),text)
         result=overview('How would Cobble build a Windows executable?',1600)
-        for role in ('Receptionist','JANUS','Sentinel','Granite','Gemma','Memory'):
+        for role in ('Receptionist','Planner','Reviewer','Coding','Gemma','Memory'):
             self.assertIn(role,result)
         self.assertIn('project toolchain',result)
         self.assertIn('not run',result)
@@ -673,7 +673,7 @@ class InteractiveChatTests(unittest.TestCase):
             client.chat_as.assert_called_once()
             role,_,packet=client.chat_as.call_args.args
             self.assertEqual(role,'receptionist')
-            self.assertIn('Sentinel checks scope',packet)
+            self.assertIn('Reviewer checks scope',packet)
             self.assertIn('Windows executable needs a supported',packet)
             self.assertIn('Working on section twelve',packet)
             self.assertEqual(conv.get(active)['state'],'running')

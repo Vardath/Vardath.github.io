@@ -20,6 +20,7 @@ GROUPED={
     'owned_window_input': 'background_desktop controller_input gui_operation keyboard_control live_screen mouse_control visual_gameplay',
     'website_crawling_ability': 'browser_authenticated browser_authenticated_research browser_automation browser_devtools '
         'webpage_elements website_control_selection website_file_download website_file_upload website_form_completion website_navigation',
+    'browser_form_assist':'browser_authenticated_form',
     'logo_generation_ability':'editable_graphic',
     'image_composition_ability':'layered_image',
     'texture_generation_ability':'game_asset_generation',
