@@ -385,7 +385,7 @@ public final class MobileAcceptance extends Instrumentation {
         catch(AssertionError failure){throw new AssertionError(failure.getMessage()+"; "+attachmentWindowDiagnostic());}
         waitForIdleSync();
     }
-    private boolean confirmOwnedAttachment(){
+    private boolean confirmOwnedAttachment(int expectedCount){
         AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
         if(!ownsChatWindow(root))return false;
         List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(root,nodes);
@@ -393,7 +393,7 @@ public final class MobileAcceptance extends Instrumentation {
         for(AccessibilityNodeInfo n:nodes){
             if(n.getWindowId()!=root.getWindowId()||!n.isVisibleToUser()||n.isPassword())continue;
             String t=n.getText()==null?"":n.getText().toString();
-            if(t.equals("Attach 1 file(s)?"))title=true;
+            if(t.equals("Attach "+expectedCount+" file(s)?"))title=true;
             if(t.contains("Conversation: General / Owned attachment fixture")&&t.contains("only when you press Send."))scope=true;
             if("android:id/button1".equals(n.getViewIdResourceName())&&t.equalsIgnoreCase("Attach")&&
                 n.isEnabled()&&n.getClassName()!=null&&"android.widget.Button".contentEquals(n.getClassName())){
@@ -419,7 +419,7 @@ public final class MobileAcceptance extends Instrumentation {
         values.clear();values.put(android.provider.MediaStore.Downloads.IS_PENDING,0);
         resolver.update(uri,values,null,null);return uri;
     }
-    private void attachmentProof(MainActivity chat)throws Exception{
+    private MainActivity attachmentProof(MainActivity chat)throws Exception{
         button(chat,"Desktop chats");
         clickText("General (",true);clickText("Owned attachment fixture",false);
         until(()->contains(chat,"General / Owned attachment fixture"),"Shared chat selection missing",20000);
@@ -427,6 +427,8 @@ public final class MobileAcceptance extends Instrumentation {
         byte[] text="Owned fixture: Eight".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         android.net.Uri screenshot=seedFile("CobbleScreenshotFixture.png","image/png",png);
         android.net.Uri notes=seedFile("CobbleNotesFixture.txt","text/plain",text);
+        byte[] png2=android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",android.util.Base64.DEFAULT);
+        android.net.Uri second=seedFile("CobbleSecondScreenshot.png","image/png",png2);
         try{
             // Actual Android document picker: selection is explicit. The fixture
             // is in Downloads and may appear under Recent depending on system UI.
@@ -445,7 +447,7 @@ public final class MobileAcceptance extends Instrumentation {
             // never click Open/Select in an unrelated app window.
             final boolean[] pickerConfirmed={false};
             attachmentUntil(()->{
-                if(confirmOwnedAttachment())return true;
+                if(confirmOwnedAttachment(1))return true;
                 if(!pickerConfirmed[0]&&(clickPickerLabel("Open",false)||clickPickerLabel("Select",false)))pickerConfirmed[0]=true;
                 return false;
             },"confirm screenshot into the exact shared conversation",20000);
@@ -453,20 +455,34 @@ public final class MobileAcceptance extends Instrumentation {
             field(chat,"Message to receptionist","Can you see my attachment?");
             button(chat,"Send / retry unsent request");
             until(()->contains(chat,"Yes. I can see CobbleScreenshotFixture.png"),"Screenshot not attached to original chat",40000);
-            // Normal Android share action to exported singleTop receiver; it
-            // must ASK which current chat, and never upload until Send.
-            Intent share=new Intent(getTargetContext(),MainActivity.class).setAction(Intent.ACTION_SEND)
-                .setType("text/plain").putExtra(Intent.EXTRA_STREAM,notes).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            share.setClipData(ClipData.newUri(getTargetContext().getContentResolver(),"Owned notes",notes));
-            main(()->chat.startActivity(share));
-            attachmentUntil(this::confirmOwnedAttachment,"confirm shared text into the exact shared conversation",20000);
-            until(()->contains(chat,"Files: CobbleNotesFixture.txt"),"Sharesheet file did not appear",20000);
-            field(chat,"Message to receptionist","Can you see my attachment?");
-            button(chat,"Send / retry unsent request");
-            until(()->contains(chat,"Yes. I can see CobbleNotesFixture.txt"),"Shared text not in original chat",40000);
+            // Owned Android system Sharesheet with multiple original URIs.
+            // Limit implicit package resolution to this owned fixture app.
+            java.util.ArrayList<android.net.Uri> sharedFiles=new java.util.ArrayList<>();
+            sharedFiles.add(notes);sharedFiles.add(second);
+            Intent share=new Intent(Intent.ACTION_SEND_MULTIPLE).setPackage(getTargetContext().getPackageName())
+                .setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM,sharedFiles).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ClipData clip=ClipData.newUri(getTargetContext().getContentResolver(),"Owned files",notes);
+            clip.addItem(new ClipData.Item(second));share.setClipData(clip);
+            check(share.resolveActivity(getTargetContext().getPackageManager())!=null,"Owned share-multiple receiver unavailable");
+            final MainActivity sender=chat;
+            String appLabel=getTargetContext().getApplicationInfo().loadLabel(getTargetContext().getPackageManager()).toString();
+            main(()->sender.startActivity(Intent.createChooser(share,"Cobble owned file fixture")));
+            clickText(appLabel,false);
+            attachmentUntil(()->confirmOwnedAttachment(2),"confirm multiple shared files into the exact shared conversation",20000);
+            until(()->contains(sender,"Files: CobbleNotesFixture.txt, CobbleSecondScreenshot.png"),"Multiple Sharesheet files not copied",20000);
+            // No upload before Send; close the Activity, reload its exact
+            // pending private spool and restore the same selected chat.
+            main(sender::finish);
+            MainActivity resumed=launch();
+            until(()->contains(resumed,"Paired and connected")&&contains(resumed,"Files: CobbleNotesFixture.txt, CobbleSecondScreenshot.png")&&contains(resumed,"General / Owned attachment fixture"),"Multiple pending files did not survive Activity restart",30000);
+            field(resumed,"Message to receptionist","Can you see my attachment?");
+            button(resumed,"Send / retry unsent request");
+            until(()->(contains(resumed,"Yes. I can see CobbleNotesFixture.txt, CobbleSecondScreenshot.png")||contains(resumed,"Yes. I can see CobbleSecondScreenshot.png, CobbleNotesFixture.txt")),"Shared original files not in original chat",40000);
+            return resumed;
         }finally{
             getTargetContext().getContentResolver().delete(screenshot,null,null);
             getTargetContext().getContentResolver().delete(notes,null,null);
+            getTargetContext().getContentResolver().delete(second,null,null);
         }
     }
     @Override public void onStart(){
@@ -497,7 +513,8 @@ public final class MobileAcceptance extends Instrumentation {
             final MainActivity reopened=chat;
             until(()->contains(reopened,"Fixture: Your silver forest idea is saved."),"Saved Android key reconnect failed",30000);
             result.putString("chat","Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed");
-            if("true".equals(args.getString("attachments"))){attachmentProof(reopened);result.putString("attachments","Owned Android picker and share attached original bytes to existing desktop conversation");}
+            if("true".equals(args.getString("attachments"))){chat=attachmentProof(reopened);result.putString("attachments","Owned Android picker and share attached original bytes to existing desktop conversation");}
+            final MainActivity viewerChat=chat;
             if("true".equals(args.getString("viewer"))){
                 // Fixture bookmark is seeded through upstream's own database API. UI bookmark editor remains a separate manual gate.
                 BookmarkBase fixture=new BookmarkBase();
@@ -528,8 +545,8 @@ public final class MobileAcceptance extends Instrumentation {
                 until(()->keyboardHidden(s),"Explicit keyboard hide failed (key bar and IME)",15000);
                 until(()->colorVisible(0xffed8a15),"Remote desktop not visible after keyboard hide",10000);
                 main(s::finish);
-                until(()->chatHasFocus(reopened),"Did not return to chat after disconnect",15000);
-                SessionActivity again=openViewer(reopened);
+                until(()->chatHasFocus(viewerChat),"Did not return to chat after disconnect",15000);
+                SessionActivity again=openViewer(viewerChat);
                 until(()->{acceptOwnedCertificate();return colorVisible(0xffed8a15)||colorVisible(0xff0dcc4a);},"Remote screen reconnect failed",90000);
                 main(again::finish);
                 result.putString("viewer","Owned xrdp/TLS fixture displayed; actual pointer, keys, keyboard toggle and reconnect passed; no Windows or UAC claim");

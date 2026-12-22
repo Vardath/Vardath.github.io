@@ -229,7 +229,17 @@ class InstalledMobile(unittest.TestCase):
             def png_chunk(kind,data):
                 return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
             png=b'\x89PNG\r\n\x1a\n'+png_chunk(b'IHDR',struct.pack('>IIBBBBB',2,1,8,2,0,0,0))+png_chunk(b'IDAT',zlib.compress(b'\0\xff\0\0\0\xff\0'))+png_chunk(b'IEND',b'')
+            png2=b'\x89PNG\r\n\x1a\n'+png_chunk(b'IHDR',struct.pack('>IIBBBBB',2,1,8,2,0,0,0))+png_chunk(b'IDAT',zlib.compress(b'\0\0\0\xff\xff\xff\0'))+png_chunk(b'IEND',b'')
             text_source='Synthetic source marker: VARDATH-OWNED-EIGHT-731.'.encode('utf-8')
+            import io,zipfile
+            epub_marker='VARDATH-EPUB-OWNED-94'
+            ebook=io.BytesIO()
+            with zipfile.ZipFile(ebook,'w') as z:
+                z.writestr('mimetype','application/epub+zip')
+                z.writestr('META-INF/container.xml','<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>')
+                z.writestr('OPS/book.opf','<package><manifest><item id="ch" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>')
+                z.writestr('OPS/chapter.xhtml','<html><body><p>'+epub_marker+'</p></body></html>')
+            epub=ebook.getvalue()
             # Real, minimal one-page PDF with Helvetica text and valid xref.
             pdf_marker='VARDATH-PDF-OWNED-47'
             content=('BT /F1 12 Tf 10 20 Td ('+pdf_marker+') Tj ET').encode('ascii')
@@ -242,7 +252,7 @@ class InstalledMobile(unittest.TestCase):
             xref=len(pdf);pdf.extend(b'xref\n0 6\n0000000000 65535 f \n')
             for offset in offsets[1:]:pdf.extend(f'{offset:010d} 00000 n \n'.encode())
             pdf.extend(f'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode());pdf=bytes(pdf)
-            image_id='3'*32;text_id='4'*32;pdf_id='6'*32;attachment_key='5'*32
+            image_id='3'*32;text_id='4'*32;pdf_id='6'*32;attachment_key='5'*32;image2_id='7'*32;epub_id='8'*32
             def upload(file_id,name,mime,body,*,scope=work_token,thread=attachment_chat):
                 meta=json.dumps({'project':scope,'thread':thread,'file_id':file_id,'name':name,'mime':mime,
                      'size':len(body),'digest':sha(body)},separators=(',',':')).encode()
@@ -252,11 +262,13 @@ class InstalledMobile(unittest.TestCase):
             self.assertEqual(upload(image_id,'Image.png','image/png',png),{'file_id':image_id,'digest':sha(png),'size':len(png)})
             self.assertEqual(upload(text_id,'Note.txt','text/plain',text_source),{'file_id':text_id,'digest':sha(text_source),'size':len(text_source)})
             self.assertEqual(upload(pdf_id,'Excerpt.pdf','application/pdf',pdf),{'file_id':pdf_id,'digest':sha(pdf),'size':len(pdf)})
+            self.assertEqual(upload(image2_id,'Second.png','image/png',png2)['digest'],sha(png2))
+            self.assertEqual(upload(epub_id,'Chapter.epub','application/epub+zip',epub)['digest'],sha(epub))
             self.assertEqual(upload(image_id,'Image.png','image/png',png)['digest'],sha(png))
             self.assertEqual(app.conversations.thread(attachment_chat),[])
-            attachment_prompt='What is the identifying phrase in the supplied note and what does the supplied picture depict? Include the identifying PDF phrase.'
+            attachment_prompt='What is the identifying phrase in the supplied note and what do the two pictures depict? Include the identifying PDF and EPUB phrases.'
             attachment_payload={'project':work_token,'thread':attachment_chat,'request_id':attachment_key,
-                'prompt':attachment_prompt,'kind':'chat','files':[image_id,text_id,pdf_id]}
+                'prompt':attachment_prompt,'kind':'chat','files':[image_id,text_id,pdf_id,image2_id,epub_id]}
             post('/shared-submit',attachment_payload,device)
             def attachment_receipt():return post('/shared-result',{'project':work_token,'request_id':attachment_key},device)
             def attachment_history():return post('/shared-history',{'project':work_token,'thread':attachment_chat},device)['exchanges']
@@ -266,9 +278,9 @@ class InstalledMobile(unittest.TestCase):
             self.assertEqual((attachment_row['project'],attachment_row['chat_id']),(work_project,attachment_chat))
             self.assertFalse(app.conversations.discussion_chat(attachment_row['id']))
             original_paths=[Path(p) for p in json.loads(attachment_row['attachments'])]
-            self.assertEqual([p.name for p in original_paths],['Image.png','Note.txt','Excerpt.pdf'])
-            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf])
-            source_slots=[(image_id,'Image.png',original_paths[0]),(text_id,'Note.txt',original_paths[1]),(pdf_id,'Excerpt.pdf',original_paths[2])]
+            self.assertEqual([p.name for p in original_paths],['Image.png','Note.txt','Excerpt.pdf','Second.png','Chapter.epub'])
+            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf,png2,epub])
+            source_slots=[(image_id,'Image.png',original_paths[0]),(text_id,'Note.txt',original_paths[1]),(pdf_id,'Excerpt.pdf',original_paths[2]),(image2_id,'Second.png',original_paths[3]),(epub_id,'Chapter.epub',original_paths[4])]
             assert_owned_attachment_paths(self,mobile_folder(),device,source_slots)
             # Exact path guard must not accept even a different existing
             # slot inside the private root, or an actual outside file.
@@ -277,7 +289,7 @@ class InstalledMobile(unittest.TestCase):
             outside=root/'outside-mobile-fixture.txt';outside.write_bytes(b'Owned synthetic outside path')
             with self.assertRaisesRegex(AssertionError,'escaped canonical'):
                 assert_owned_attachment_paths(self,mobile_folder(),device,[(image_id,'Image.png',outside)])
-            self.assertEqual(attachment_history()[0]['attachments'],['Image.png','Note.txt','Excerpt.pdf'])
+            self.assertEqual(attachment_history()[0]['attachments'],['Image.png','Note.txt','Excerpt.pdf','Second.png','Chapter.epub'])
             # Real original extraction and dispatcher. Only the two inference
             # exits are substituted; the attachment paths, model packet, native
             # Tk event loop and durable response are exercised.
@@ -286,25 +298,53 @@ class InstalledMobile(unittest.TestCase):
             self.assertEqual(pypdf.__version__,'7.1.1')
             self.assertEqual(extract_attachment(original_paths[1]),text_source.decode())
             self.assertIn(pdf_marker,extract_attachment(original_paths[2]))
+            self.assertIn(epub_marker,extract_attachment(original_paths[4]))
             caption='synthetic red and green pixels'
-            answer_with_files='The supplied marker is VARDATH-OWNED-EIGHT-731; the image has two coloured pixels; PDF marker VARDATH-PDF-OWNED-47.'
+            caption2='synthetic blue and yellow pixels'
+            answer_with_files='The supplied marker is VARDATH-OWNED-EIGHT-731; the pictures differ; PDF marker VARDATH-PDF-OWNED-47; EPUB marker VARDATH-EPUB-OWNED-94.'
+            from deepthort_local.chat_capabilities import attachment_reply_with_provenance
+            displayed_answer=attachment_reply_with_provenance(answer_with_files)
             def vision_boundary(argv,label):
                 self.assertEqual(Path(argv[1]).name,'vision_caption.mjs')
-                self.assertEqual(Path(argv[-1]),original_paths[0])
-                self.assertEqual(Path(argv[-1]).read_bytes(),png)
-                self.assertEqual(label,'Read chat picture')
-                return 'IMAGE_CAPTION_JSON: '+json.dumps({'caption':caption})
+                paths=[Path(path) for path in argv[2:]]
+                self.assertEqual(paths,[original_paths[0],original_paths[3]])
+                self.assertIn(label,('Read chat picture','Read attached image'))
+                results=[]
+                for path in paths:
+                    expected,observation=(png,caption) if path==original_paths[0] else (png2,caption2)
+                    self.assertEqual(path.read_bytes(),expected)
+                    results.append('IMAGE_CAPTION_JSON: '+json.dumps({'caption':observation,'image':str(path)}))
+                return '\n'.join(results)
             with patch.object(app,'_capture_media_process',side_effect=vision_boundary) as vision,patch.object(app.planner_client,'chat',return_value=answer_with_files) as model:
                 app._execute_conversation(attachment_row)
                 pump(lambda:attachment_history()[0]['state']=='responded')
-                vision.assert_called_once();model.assert_called_once()
+                vision.assert_called_once();self.assertEqual(vision.call_args.args[1],'Read chat picture');model.assert_called_once()
                 packet=model.call_args.args[1]
                 self.assertIn(text_source.decode(),packet)
                 self.assertIn(caption,packet)
+                self.assertIn(caption2,packet)
+                self.assertIn('Image.png (SHA-256 '+sha(png),packet)
+                self.assertIn('Second.png (SHA-256 '+sha(png2),packet)
+                self.assertIn(epub_marker,packet)
+                self.assertIn('EPUB section 1 (chapter.xhtml)',packet)
                 self.assertIn(pdf_marker,packet)
                 self.assertIn('Excerpt.pdf',packet)
                 self.assertIn('Note.txt',packet)
-            self.assertEqual(attachment_history()[0]['response'],answer_with_files)
+            self.assertEqual(attachment_history()[0]['response'],displayed_answer)
+            # Also exercise the original queued-job entry point. This local
+            # synthetic job is a read-only legacy chat job, not team execution
+            # or an approval. Neither the phone nor this fixture may write files.
+            queue_chat=app.chats.create(work_project,'Owned queued attachment analysis')
+            queued_id=app.jobs.submit(work_project,queue_chat,'chat','Compare the two pictures and identify the text files',attachments=[str(p) for p in original_paths])
+            app.project_queue.sync([(work_project,queue_chat)])
+            with patch.object(app,'_capture_media_process',side_effect=vision_boundary) as vision,patch.object(app.client,'chat',return_value=answer_with_files) as model:
+                app._execute_job(app.jobs.get(queued_id))
+                pump(lambda:app.jobs.get(queued_id)['state']=='responded')
+                vision.assert_called_once();self.assertEqual(vision.call_args.args[1],'Read attached image');model.assert_called_once()
+                queue_packet=model.call_args.args[1]
+                for marker in (caption,caption2,sha(png),sha(png2),pdf_marker,epub_marker,text_source.decode()):
+                    self.assertIn(marker,queue_packet)
+            self.assertEqual(app.jobs.get(queued_id)['result'],displayed_answer)
             self.assertEqual(app.input.get('1.0','end-1c'),untouched_draft)
             self.assertEqual(app.current_chat,shared)
             self.assertEqual(app.conversations.get(other_id),untouched_other)
@@ -338,9 +378,9 @@ class InstalledMobile(unittest.TestCase):
             self.assertEqual(work_receipt('f'*32),hold_receipt)
             pump(lambda:attachment_receipt()['state']=='accepted')
             self.assertEqual(attachment_receipt()['request'],attachment_row['id'])
-            self.assertEqual(attachment_history()[0]['response'],answer_with_files)
+            self.assertEqual(attachment_history()[0]['response'],displayed_answer)
             self.assertEqual(len(app.conversations.thread(attachment_chat)),1)
-            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf])
+            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf,png2,epub])
             self.assertEqual(app.conversations.get(other_id),untouched_other)
             self.assertEqual(upload(image_id,'Image.png','image/png',png)['digest'],sha(png))
             post('/shared-submit',attachment_payload,device);app.update()
@@ -377,5 +417,5 @@ class InstalledMobile(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):attachment_history()
             with self.assertRaises(urllib.error.HTTPError):upload(image_id,'Image.png','image/png',png)
             with self.assertRaises(urllib.error.HTTPError):post('/shared-submit',attachment_payload,device)
-            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf])
+            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf,png2,epub])
 if __name__=='__main__':unittest.main(verbosity=2)

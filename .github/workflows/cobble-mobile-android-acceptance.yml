@@ -189,14 +189,14 @@ jobs:
           import sys,json,hashlib,base64,time
           from pathlib import Path
           p=Path(sys.argv[1]);deadline=time.monotonic()+15
-          expected={'CobbleScreenshotFixture.png':hashlib.sha256(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR28AAAAASUVORK5CYII=')).hexdigest(), 'CobbleNotesFixture.txt':hashlib.sha256(b'Owned fixture: Eight').hexdigest()}
+          expected={'CobbleScreenshotFixture.png':hashlib.sha256(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR28AAAAASUVORK5CYII=')).hexdigest(), 'CobbleNotesFixture.txt':hashlib.sha256(b'Owned fixture: Eight').hexdigest(), 'CobbleSecondScreenshot.png':hashlib.sha256(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC')).hexdigest()}
           while time.monotonic()<deadline:
               if p.exists():
                   rows=json.loads(p.read_text());actual={r['name']:r['digest'] for r in rows}
-                  if actual==expected and len(rows)==2:break
+                  if actual==expected and len(rows)==3:break
               time.sleep(.25)
           else:raise RuntimeError('Desktop original attachment digest mismatch or duplicate')
-          print('Exact two original desktop attachment receipts and SHA-256 matched')
+          print('Exact three original desktop attachment receipts and SHA-256 matched')
           PY
           fi
           if [ "$VIEWER" = true ]; then

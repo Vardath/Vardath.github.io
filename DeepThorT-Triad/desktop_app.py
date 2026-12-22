@@ -2834,7 +2834,7 @@ class DeepThorTDesktop(tk.Tk):
                             cwd=ROOT,label='Install PDF tools',kind='installation')
     def _install_vision(self):
         if not messagebox.askyesno('Install offline image reader',
-            'Download the Florence-2-base-ft ONNX vision model (several hundred MB) from Hugging Face?\n\n'
+            'Install a portable local Node.js runtime if needed, the pinned vision dependencies, and the Florence-2-base-ft local model (several hundred MB)?\n\n'
             'This is a separate local vision model; it does not use an online inference API.\n'
             'It runs only when asked to read a picture. Approve download?',parent=self):return
         self.tabs.select(4)
@@ -5667,15 +5667,15 @@ class DeepThorTDesktop(tk.Tk):
                 paths=json.loads(request.get('attachments') or '[]')
                 # No Tk calls on background threads.
                 pictures=[x for x in paths if classify(x)=='image']
-                if len(pictures)>1:
-                    raise RuntimeError('This local vision setup supports one image per request')
                 if pictures:
-                    node=shutil.which('node')
+                    from deepthort_local.media_tools import caption_attached_images
+                    from download_vision import local_vision_node
+                    node=local_vision_node(ROOT)
                     if not node:raise RuntimeError('Node is needed for the local image reader')
-                    output=self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),pictures[0]],'Read chat picture')
-                    line=next((x for x in output.splitlines() if x.startswith('IMAGE_CAPTION_JSON: ')),None)
-                    if not line:raise RuntimeError('Local vision model did not produce a caption')
-                    original+='\n\nAttached image description: '+json.loads(line.split('IMAGE_CAPTION_JSON: ',1)[1])['caption']
+                    original=caption_attached_images(original,pictures,
+                        lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),*batch],'Read chat picture'),
+                        cancelled,max_chars=MAX_INFERENCE_PROMPT)
+                    if original is None:return
                     paths=[x for x in paths if classify(x)!='image']
                 if cancelled():return
                 if request['mode']=='chat':
@@ -5726,7 +5726,9 @@ class DeepThorTDesktop(tk.Tk):
                     scoped_owner=self.conversations.semantic_owner(request)
                     exact=None if scoped_owner else resolve(request['prompt'])
                     choice=exact
-                    offered=candidates(request['prompt'],history=prior_chat) if not choice and not scoped_owner else []
+                    from deepthort_local.chat_capabilities import attachment_advice
+                    attachment_question=bool(pictures or paths) and attachment_advice(request['prompt'])
+                    offered=candidates(request['prompt'],history=prior_chat) if not choice and not scoped_owner and not attachment_question else []
                     if offered:
                         self.events.put(('conversation_stage',ident,'Selecting the existing application function for this request'))
                         try:choice=select_model(self.planner_client,f'chat-action-{ident}',request['prompt'],offered,history=prior_chat)
@@ -5748,7 +5750,10 @@ class DeepThorTDesktop(tk.Tk):
                         self.events.put(('chat_action_selected',ident,choice['id'],prepared,bool(exact)))
                         return
                 self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))
-                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000
+                # A long model observation about an attachment is context,
+                # not a request to start an indexed project plan.
+                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000 and not (
+                    request['mode']=='chat' and attachment_question)
                 from deepthort_local.production_intent import requires_mixed_roadmap
                 direct_source=request['mode']=='draft_plan' and self.conversations.direct_source(request)
                 complete_project=(request['mode']=='draft_plan' and not direct_source and requires_mixed_roadmap(original))
@@ -5982,10 +5987,10 @@ class DeepThorTDesktop(tk.Tk):
                 if request['mode']=='chat' and not large_spec:
                     from deepthort_local.chat_capabilities import chat_context
                     prompt, chat_tokens, route, sources = chat_context(
-                        prompt, original, ROOT, project=request['project'],
+                        prompt, request['prompt'], ROOT, project=request['project'],
                         inventory=getattr(self,'inventory',None),
                         model_ready=bool(getattr(self,'node_ready',False)),
-                        max_chars=MAX_INFERENCE_PROMPT)
+                        max_chars=MAX_INFERENCE_PROMPT,attachments_read=bool(paths or pictures))
                     record(STATE,'desktop','chat_capability_context',
                            request_id=ident,route=route,source_modules=sources,
                            model_input_characters=len(prompt),max_tokens=chat_tokens,
@@ -6045,6 +6050,9 @@ class DeepThorTDesktop(tk.Tk):
                             f'Ordinary planning transferred {len(handoff.steps)} unapproved candidates to indexed milestone review'))
                         answer, _ = run_indexed(handoff.steps)
                 if cancelled():return
+                if request['mode']=='chat' and attachment_question and pictures:
+                    from deepthort_local.chat_capabilities import attachment_reply_with_provenance
+                    answer=attachment_reply_with_provenance(answer)
                 self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))
                 self.events.put(('conversation_reply',ident,answer))
             except (RebuildPlanExhausted, IndexedSectionExhausted, ArtifactPlanExhausted, PlanAttemptsExhausted) as exc:
@@ -8507,21 +8515,26 @@ class DeepThorTDesktop(tk.Tk):
                 # Never replace the picture with filename-only pseudo-understanding.
                 if j['mode'] not in ('vision','image'):
                     pictures=[x for x in paths if classify(x)=='image']
-                    if len(pictures)>1:
-                        raise RuntimeError('Only one image can be analyzed per small-model request. Separate them into queued jobs.')
                     if pictures:
-                        node=shutil.which('node')
+                        from deepthort_local.media_tools import caption_attached_images
+                        from download_vision import local_vision_node
+                        node=local_vision_node(ROOT)
                         if not node:raise RuntimeError('Node.js is required for offline image reading')
-                        output=self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),pictures[0]],'Read attached image')
-                        line=next((x for x in output.splitlines() if x.startswith('IMAGE_CAPTION_JSON: ')),None)
-                        if not line:raise RuntimeError('Local vision engine did not return a caption; install the vision model first')
-                        cap=json.loads(line.split('IMAGE_CAPTION_JSON: ',1)[1])['caption']
-                        prompt += f'\n\nUSER-ATTACHED IMAGE {Path(pictures[0]).name} was described offline by the local Florence model:\n{cap}'
+                        def attachment_job_stopped():
+                            current=self.jobs.get(jobid)
+                            return (self._quitting or self.active_job!=jobid or not current
+                                or current['state']!='running'
+                                or (j['mode']=='build' and self._superseded_build(j)))
+                        prompt=caption_attached_images(prompt,pictures,
+                            lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),*batch],'Read attached image'),
+                            attachment_job_stopped,max_chars=MAX_INFERENCE_PROMPT)
+                        if prompt is None:return
                         paths=[x for x in paths if classify(x)!='image']
                 if j['mode']=='vision':
                     if len(paths)!=1 or classify(paths[0])!='image':
                         raise ValueError('Read Image requires exactly one selected picture')
-                    node=shutil.which('node')
+                    from download_vision import local_vision_node
+                    node=local_vision_node(ROOT)
                     if not node:raise RuntimeError('Node.js not installed')
                     from deepthort_local.screen_capture import PREFIX,exact_snapshot
                     if prompt.startswith(PREFIX):
@@ -9006,14 +9019,14 @@ class DeepThorTDesktop(tk.Tk):
                     old=read_project_file(project,target) if safe_target(project,target).is_file() else ''
                     if len(old)>3500:raise RuntimeError('File too large for safe one-pass local editing; split the task')
                     prompt=(f'Update file: {target}. Return ONLY the complete replacement file. '
-                            f'Preserve unspecified behaviour.\nREQUEST:\n{j["prompt"]}\nCURRENT:\n{old}')
+                            f'Preserve unspecified behaviour.\nREQUEST:\n{prompt}\nCURRENT:\n{old}')
                 elif j['mode']=='plan':
                     tools=', '.join(t['name'] for t in (inventory or {}).get('tools',[]) if t['found'])
                     needed=plan_tool_needs(j['prompt'],inventory or {})
                     missing=', '.join(t['name'] for t in needed if not t['found'])
                     prompt=(f'Plan the project in small verifiable steps. Only discovered software: {tools}. '
                             f'Tools requiring permission: {missing}. Do not claim to have run commands.\n'
-                            f'PROJECT REQUEST:\n{j["prompt"]}')
+                            f'PROJECT REQUEST:\n{prompt}')
                 elif j['mode']=='chat' and j['project']!='(general)' and include_file and selected:
                     old=read_project_file(Path(j['project']),selected)
                     prompt=f'Project file {selected}:\n{old}\n\nUser request: {prompt}'
@@ -9021,6 +9034,9 @@ class DeepThorTDesktop(tk.Tk):
                 if len(prompt)>MAX_INFERENCE_PROMPT:
                     raise ValueError(f'Full request/context is {len(prompt):,} characters. Maximum is {MAX_INFERENCE_PROMPT:,}; no text was truncated.')
                 answer=self.client.chat(j['chat_id'],prompt,max_tokens=768 if j['mode']=='edit' else 384)
+                if j['mode']=='chat' and pictures:
+                    from deepthort_local.chat_capabilities import attachment_reply_with_provenance
+                    answer=attachment_reply_with_provenance(answer)
                 self.events.put(('job_answer',jobid,answer))
             except Exception as exc:
                 from deepthort_local.worker_reports import WorkerReport
