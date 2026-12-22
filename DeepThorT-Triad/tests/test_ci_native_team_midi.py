@@ -7,6 +7,19 @@ from deepthort_local.triad_profiles import ALL_PROFILES
 from deepthort_local.agent_contract import validate_creative_assignment
 
 class TeamProofTests(unittest.TestCase):
+    def test_capped_launcher_accepts_pathlike_working_directory(self):
+        from ctypes import wintypes
+        from pathlib import Path, PureWindowsPath
+        from deepthort_local.win_cpu_cap import _normalise_cwd
+        for path in (Path("folder with spaces"), PureWindowsPath(r"C:\example folder"), "example"):
+            actual = _normalise_cwd(path)
+            self.assertEqual(actual, str(path))
+            # This is the same LPCWSTR converter used by CreateProcessW.
+            wintypes.LPCWSTR.from_param(actual)
+        self.assertIsNone(_normalise_cwd(None))
+        with self.assertRaises(TypeError):
+            _normalise_cwd(b"not Unicode")
+
     def test_exact_native_score_evidence_and_mutations(self):
         score=deepcopy(EXPECTED)
         plan={'tasks':[{'id':'design','kind':'design','brief':'Design melody','depends_on':[]},

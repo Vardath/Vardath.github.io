@@ -144,7 +144,17 @@ class ProcessInfo(ctypes.Structure):
                 ("dwProcessId", wintypes.DWORD), ("dwThreadId", wintypes.DWORD)]
 
 
-def run_capped(command: Sequence[str], cwd: str | None = None,
+def _normalise_cwd(cwd: str | os.PathLike[str] | None) -> str | None:
+    """Convert a path-like directory at the Unicode Win32 API boundary."""
+    if cwd is None:
+        return None
+    value = os.fspath(cwd)
+    if not isinstance(value, str):
+        raise TypeError("Windows working directory must be a Unicode path")
+    return value
+
+
+def run_capped(command: Sequence[str], cwd: str | os.PathLike[str] | None = None,
                percent: int = MEDIUM_CPU, ram_percent: int = MEDIUM_RAM, free_reserve_percent: int = 10,
                observe: Callable[[int, int, bool], None] | None = None,
                cpu_policy: Callable[[int, int], int] | None = None,
@@ -158,6 +168,7 @@ def run_capped(command: Sequence[str], cwd: str | None = None,
         raise ValueError(f"This launcher cannot exceed {MAX_RAM_PERCENT}% RAM-sized commit")
     if not command or not all(isinstance(x, str) and x for x in command):
         raise ValueError("Nonempty argument vector required")
+    cwd = _normalise_cwd(cwd)
     suppress_native_error_dialogs()
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     HANDLE = wintypes.HANDLE
