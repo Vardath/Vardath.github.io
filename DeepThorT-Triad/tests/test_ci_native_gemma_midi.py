@@ -84,3 +84,13 @@ class NativeStageEvidenceTests(unittest.TestCase):
             self.assertFalse(info['files'][0]['native-result.json'])
             self.assertEqual(info['files'][0]['error_class'],'OSError')
             self.assertNotIn('private',json.dumps(info))
+
+
+class NativeImageEvidenceTests(unittest.TestCase):
+    def test_diagnostic_keeps_only_fixed_categories(self):
+        from ci_native_gemma_midi import image_failure_evidence
+        info=image_failure_evidence(RuntimeError('exit 0xC0000017; Gemma image stage: tensor ready; private path; allocation'))
+        self.assertEqual(info['native_exit'],'C0000017')
+        self.assertIn('tensor ready',info['categories'])
+        self.assertIn('allocation',info['categories'])
+        self.assertNotIn('private path',json.dumps(info))

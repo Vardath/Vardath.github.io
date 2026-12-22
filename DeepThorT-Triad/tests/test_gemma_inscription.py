@@ -36,6 +36,22 @@ class GemmaInscriptionTests(unittest.TestCase):
             self.assertFalse(result['native_inference_verified'])
             self.assertFalse(result['translation_verified'])
             self.assertFalse(seen[0].exists())
+    def test_known_wrappers_and_invalid_response_recovery(self):
+        valid='{"observations":[{"candidates":["triangle"],"rect":[100,100,300,800]}]}'
+        wrapped='<|channel>thought uncertain<channel|>\n```json\n'+valid+'\n```<turn|>'
+        self.assertEqual(m.parse(wrapped,[200,100]),m.parse(valid,[200,100]))
+        prompts=[]
+        def generate(prompt):
+            prompts.append(prompt)
+            return 'not JSON' if len(prompts)==1 else wrapped
+        packet={'prompt':'Original image instructions','original':[200,100]}
+        self.assertEqual(m.generate_reply(generate,packet),wrapped)
+        self.assertEqual(prompts[0],packet['prompt'])
+        self.assertTrue(prompts[1].startswith(packet['prompt']))
+        with self.assertRaisesRegex(ValueError,'structured validation twice'):
+            m.generate_reply(lambda prompt:'not JSON',packet)
+        with self.assertRaises(ValueError):
+            m.parse('<|channel>thought unfinished',[200,100])
     def test_tampered_pixels_and_malformed_answer_fail(self):
         raw=photo()
         with tempfile.TemporaryDirectory() as tmp:

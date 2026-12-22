@@ -10,7 +10,7 @@ import sys
 import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from deepthort_local import typed_project_tool as guard
-from deepthort_local.creative_core import LOCK, ROOT, native_generate, write_json
+from deepthort_local.creative_core import LOCK, ROOT, native_generate, write_json, score_payload
 from deepthort_local.creative_profile import MODEL_NAME, REVISION
 from deepthort_local.texture_pixels import image_module
 from deepthort_local.structured_source import strict_json
@@ -87,7 +87,7 @@ def load_pixels(folder,packet):
     return raw
 
 def parse(answer,original):
-    value=strict_json(answer.strip())
+    value=strict_json(score_payload(answer))
     if not isinstance(value,dict) or set(value)!={'observations'} or not isinstance(value['observations'],list) or len(value['observations'])>MAX_SIGNS:
         raise ValueError('Invalid native glyph observation envelope')
     width,height=original
@@ -108,6 +108,21 @@ def parse(answer,original):
         end_x,end_y=(r*width+999)//1000,(b*height+999)//1000
         rows.append({'candidates':candidates,'box':[x,y,end_x-x,end_y-y]})
     return rows
+
+def generate_reply(generate,packet):
+    """Retry malformed structured output against the same original pixels."""
+    for attempt in range(2):
+        prompt=packet['prompt']
+        if attempt:
+            prompt+='\nCorrect the incomplete or invalid JSON. Return only observations with candidates and valid normalized rects; do not invent signs.'
+        answer=generate(prompt)
+        try:
+            parse(answer,packet['original'])
+            return answer
+        except (ValueError,TypeError):
+            if attempt:
+                raise ValueError('Gemma image response failed structured validation twice') from None
+
 
 def observe(raw,hint,*,root=ROOT,generate=native_generate,cancelled=lambda:False,notify=lambda message:None):
     original,size,rgb=pixels(raw)

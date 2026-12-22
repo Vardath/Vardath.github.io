@@ -227,6 +227,20 @@ def installed_composer_probe(progress):
         return result
 
 
+def image_failure_evidence(exc):
+    """Return bounded, fixed diagnostic categories from the synthetic CI failure."""
+    import re
+    detail=str(exc)
+    exit_match=re.search(r'exit 0x([0-9a-fA-F]{8})',detail)
+    categories=('tensor ready','inference starting','response returned','response validated',
+                'structured validation twice','JSONDecodeError','Invalid native glyph',
+                'Invalid normalized glyph','allocation','memory','access violation',
+                'unsupported','not identify both visible signs','TypeError','ModuleNotFoundError')
+    return {'error_class':type(exc).__name__,
+            'native_exit':exit_match.group(1) if exit_match else None,
+            'categories':[c for c in categories if c.casefold() in detail.casefold()]}
+
+
 def native_inscription_probe(record,proof,progress):
     """A real image sent to the same installed native Gemma worker.
     This is a simple unseen synthetic sign fixture, not ancient-script accuracy.
@@ -243,7 +257,11 @@ def native_inscription_probe(record,proof,progress):
         draw.rectangle((300,50,420,170),outline='black',width=12)
         im.save(stream,format='PNG')
     raw=stream.getvalue()
-    result=observe(raw,'',notify=progress)
+    try:
+        result=observe(raw,'',notify=progress)
+    except Exception as exc:
+        progress('native image failure evidence '+json.dumps(image_failure_evidence(exc),sort_keys=True))
+        raise
     rows=result['observations']
     def matching(row,labels,side):
         x,y,w,h=row['box']
@@ -255,6 +273,7 @@ def native_inscription_probe(record,proof,progress):
             or not any(matching(row,triangle,'left') for row in rows)
             or not any(matching(row,square,'right') for row in rows)
             or result['observations_verified'] or result['translation_verified']):
+        progress('native image fixture mismatch; '+json.dumps({'observations':len(rows),'left_triangle':any(matching(row,triangle,'left') for row in rows),'right_square':any(matching(row,square,'right') for row in rows)},sort_keys=True))
         raise RuntimeError('Native Gemma did not identify both visible signs in their respective image halves')
     observed={'scope':'installed-gemma-simple-image-sign-observation','platform':'win32',
               'source_commit':record['source_commit'],'setup_sha256':record['setup_sha256'],
