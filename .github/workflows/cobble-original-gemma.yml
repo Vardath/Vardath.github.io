@@ -36,6 +36,12 @@ jobs:
           $ProgressPreference = 'SilentlyContinue'
           python -m unittest discover -s tests -p 'test_desktop_runtime_payload.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Runtime payload validation failed' }
+          $pillow = @(Get-Content requirements-intelligence.txt | Where-Object { $_ -match '^pillow==11\.3\.0 --hash=sha256:' })
+          if ($pillow.Count -ne 1) { throw 'Expected original pinned Pillow dependency' }
+          $pillowLock = Join-Path $env:RUNNER_TEMP 'cobble-gemma-preflight-pillow.txt'
+          Set-Content -LiteralPath $pillowLock -Value $pillow[0] -Encoding ascii
+          python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --index-url https://pypi.org/simple -r $pillowLock
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Gemma proof test dependency failed' }
           python -m unittest discover -s tests -p 'test_ci*gemma*.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Native Gemma proof fixture failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
