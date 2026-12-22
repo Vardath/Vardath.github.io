@@ -13,6 +13,32 @@ def replace(path,old,new,count=1):
     s=path.read_text('utf-8')
     if s.count(old)!=count:raise ValueError(f'Unexpected upstream anchor in {path}: {s.count(old)}')
     path.write_text(s.replace(old,new),'utf-8')
+# Resolve Android build artifacts from their canonical Google Maven source
+# first; Maven Central was returning HTTP 429 even for the Google-only AGP.
+replace(studio/'build.gradle', '''        mavenCentral()
+        google()
+        maven {
+            url 'https://maven.google.com'
+        }''', '''        google()
+        mavenCentral()''',count=2)
+# Our immutable build provides explicit versionName/versionCode. Do not load
+# the upstream git-version plugin solely to compute unused fallback versions.
+replace(studio/'build.gradle', '''plugins {
+    id 'com.gladed.androidgitversion' version '0.4.14'
+}
+
+androidGitVersion {
+    abis = ['armeabi':1, 'armeabi-v7a':2, 'arm64-v8a':3, "riscv64":4, 'mips':5, 'mips64':6, 'x86':8, 'x86_64':9 ]
+    prefix ''
+    codeFormat 'MMNNPPRA'
+}
+''', '')
+replace(app/'build.gradle', '''        if (versionName.isEmpty())
+          versionName = androidGitVersion.name()''', '''        if (versionName.isEmpty())
+          throw new GradleException('Cobble requires explicit VERSION_NAME')''')
+replace(app/'build.gradle', '''        if (versionCode <= 0)
+          versionCode = androidGitVersion.code()''', '''        if (versionCode <= 0)
+          throw new GradleException('Cobble requires positive VERSION_CODE')''')
 replace(app/'build.gradle','applicationId "com.freerdp.afreerdp"','applicationId "org.vardath.cobblemobile"')
 java=app/'src/main/java/org/vardath/cobblemobile';java.mkdir(parents=True,exist_ok=True)
 source=mobile/'app/src/main/java/org/vardath/cobblemobile'
