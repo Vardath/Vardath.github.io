@@ -26,7 +26,12 @@ jobs:
           SDK="${ANDROID_HOME:?Android SDK missing}"
           MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
           test -x "$MANAGER"
-          "$MANAGER" --sdk_root="$SDK" "build-tools;37.0.0" "ndk;29.0.13113456" "cmake;4.1.2"
+          "$MANAGER" --sdk_root="$SDK" "build-tools;37.0.0" "cmake;4.1.2"
+          NDK="$SDK/ndk/29.0.14206865"
+          if [ ! -f "$NDK/source.properties" ]; then
+            "$MANAGER" --sdk_root="$SDK" "ndk;29.0.14206865"
+          fi
+          grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*29\.0\.14206865[[:space:]]*$' "$NDK/source.properties"
           if [ ! -f "$SDK/platforms/android-37/android.jar" ] && [ ! -f "$SDK/platforms/android-37.0/android.jar" ]; then
             "$MANAGER" --sdk_root="$SDK" "platforms;android-37.0"
           fi
@@ -34,7 +39,7 @@ jobs:
       - name: Build internal desktop viewer and chat in one APK
         run: |
           cd "$RUNNER_TEMP/freerdp/client/Android/Studio"
-          printf 'ABI_FILTERS=arm64-v8a\nSPLIT_ENABLED=false\nBUILD_UNIVERSAL=true\nVERSION_NAME=0.2.0-preview\nVERSION_CODE=2\n' > release.properties
+          printf 'NDK_VERSION=29.0.14206865\nABI_FILTERS=arm64-v8a\nSPLIT_ENABLED=false\nBUILD_UNIVERSAL=true\nVERSION_NAME=0.2.0-preview\nVERSION_CODE=2\n' > release.properties
           ./gradlew --no-daemon :aFreeRDP:assembleDebug
           find aFreeRDP/build/outputs/apk/debug -name '*.apk' -print
           test -n "$(find aFreeRDP/build/outputs/apk/debug -name '*.apk' -print -quit)"
