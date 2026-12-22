@@ -18,7 +18,25 @@ class App:
 
 root=Path(sys.argv[1]);root.mkdir()
 app=App(root);controller=MobileController(app,root/'private','127.0.0.1','(general)')
-host=controller.bridge;host.start()
+host=controller.bridge
+original_history=host.history
+poll_delay_lock=threading.Lock()
+def history_with_owned_delay(device):
+    with poll_delay_lock:
+        delay=(root/'delay-poll-history').is_file() and not (root/'poll-history-started').exists()
+        if delay:
+            if (root/'poll-send-clicked').exists():
+                raise AssertionError('Foreground click was not inside actual signed history wait')
+            (root/'poll-history-started').write_text('SIGNED HISTORY STARTED\n',encoding='utf-8')
+    if delay:
+        deadline=time.monotonic()+20
+        while not (root/'poll-send-clicked').is_file():
+            if time.monotonic()>=deadline:raise TimeoutError('Foreground click missing during signed history wait')
+            time.sleep(.05)
+        (root/'poll-history-released').write_text('RELEASED AFTER FOREGROUND CLICK\n',encoding='utf-8')
+    return original_history(device)
+host.history=history_with_owned_delay
+host.start()
 shared=app.chats.create('(general)','Owned attachment fixture')
 (root/'pair.json').write_text(json.dumps({'pin':host.pin,'code':host.new_code(['(general)'])}),encoding='utf-8')
 try:
@@ -59,6 +77,14 @@ try:
                 if row['state']=='pending' and app.conversations.discussion_chat(row['id']):
                     app.conversations.change(row['id'],'running','Fixture response',allowed=('pending',))
                     app.conversations.change(row['id'],'responded','Fixture response',response='Fixture: Your silver forest idea is saved.',allowed=('running',))
+        if (root/'poll-history-released').exists():
+            matching=[row for device in host.paired_devices()
+                for row in app.conversations.thread(controller.chat_id(device))
+                if row['prompt']=='What if we keep a copper bell under a waterfall?' and row['state']=='responded']
+            if matching:
+                if len(matching)!=1:raise AssertionError('Foreground request duplicated')
+                if not (root/'poll-foreground-receipt').exists():
+                    (root/'poll-foreground-receipt').write_text('EXACTLY ONE REQUEST RESPONDED\n',encoding='utf-8')
         attached=[]
         import hashlib
         for row in app.conversations.thread(shared):

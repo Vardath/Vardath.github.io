@@ -649,6 +649,42 @@ public final class MobileAcceptance extends Instrumentation {
             getTargetContext().getContentResolver().delete(second,null,null);
         }
     }
+    /** Observe a real automatic read without altering private flags or transport. */
+    private boolean automaticReadInFlight(MainActivity chat){
+        AtomicReference<Boolean> value=new AtomicReference<>(false);
+        runOnMainSync(()->{
+            try{
+                java.lang.reflect.Field flag=MainActivity.class.getDeclaredField("pollInFlight");
+                flag.setAccessible(true);value.set(flag.getBoolean(chat));
+            }catch(ReflectiveOperationException e){throw new AssertionError("Automatic history state unavailable");}
+        });
+        return value.get();
+    }
+    private void proveForegroundDuringHistory(MainActivity chat){
+        // Fixture marker only asks the owned host to briefly delay the next
+        // authenticated automatic history read. No transport or UI mutation.
+        android.util.Log.i("CobblePollFixture","DELAY_NEXT_OWNED_HISTORY");
+        until(()->!automaticReadInFlight(chat),"Previous automatic read still active",10000);
+        long deadline=SystemClock.elapsedRealtime()+20000,observed=0;
+        while(SystemClock.elapsedRealtime()<deadline){
+            if(automaticReadInFlight(chat)){
+                if(observed==0)observed=SystemClock.elapsedRealtime();
+                if(SystemClock.elapsedRealtime()-observed>=1000)break;
+            }else observed=0;
+            SystemClock.sleep(100);
+        }
+        check(observed!=0&&SystemClock.elapsedRealtime()-observed>=1000&&automaticReadInFlight(chat),
+            "No sustained automatic signed history response wait");
+        field(chat,"Message to receptionist","What if we keep a copper bell under a waterfall?");
+        check(automaticReadInFlight(chat),"Delayed automatic history completed before user action");
+        button(chat,"Send / retry unsent request");
+        check(!chat.getSharedPreferences("paired",Context.MODE_PRIVATE).getString("unsent_id","").isEmpty(),
+            "Foreground Send tap was discarded during automatic read");
+        android.util.Log.i("CobblePollFixture","SEND_DURING_OWNED_HISTORY");
+        until(()->contains(chat,"What if we keep a copper bell under a waterfall?")&&
+            chat.getSharedPreferences("paired",Context.MODE_PRIVATE).getString("unsent_id","").isEmpty(),
+            "Foreground request did not reach original signed conversation",30000);
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
@@ -677,6 +713,8 @@ public final class MobileAcceptance extends Instrumentation {
             final MainActivity reopened=chat;
             until(()->contains(reopened,"Fixture: Your silver forest idea is saved."),"Saved Android key reconnect failed",30000);
             result.putString("chat","Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed");
+            proveForegroundDuringHistory(reopened);
+            result.putString("chat_poll","Foreground request accepted during delayed signed automatic history and delivered to original conversation");
             if("true".equals(args.getString("attachments"))){chat=attachmentProof(reopened);result.putString("attachments","Owned Android picker and share attached original bytes to existing desktop conversation");}
             final MainActivity viewerChat=chat;
             if("true".equals(args.getString("viewer"))){

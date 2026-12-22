@@ -20,7 +20,30 @@ public final class MainActivity extends Activity {
     private volatile boolean busy=false;
     private volatile String activeProject="",activeThread=""; private TextView scopeLabel; private Long olderBefore; private volatile boolean browsingOlder=false;
     private CheckBox workMode; private final android.os.Handler poll=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable refreshTask=new Runnable(){public void run(){ if(client!=null&&!busy&&!browsingOlder){busy=true;network.execute(()->{try{displayCurrent(client);}catch(Exception e){report("Connection interrupted; refresh to reconnect.");}finally{busy=false;}});}poll.postDelayed(this,5000);}};
+    // Polling is read-only and may be slow. It must not take the foreground
+    // busy flag: a user tap is accepted and queued behind the ongoing read.
+    // Only the main thread owns these poll lifecycle flags.
+    private boolean pollInFlight=false, resumed=false;
+    private final Runnable refreshTask=new Runnable(){public void run(){
+        if(!resumed||isFinishing()||isDestroyed())return;
+        if(client!=null&&!busy&&!browsingOlder&&!pollInFlight){
+            final SecureClient session=client;
+            final String project=activeProject,thread=activeThread;
+            pollInFlight=true;
+            network.execute(()->{
+                try{displayScope(session,project,thread);}
+                catch(Exception e){runOnUiThread(()->{
+                    if(resumed&&!busy&&scopeCurrent(session,project,thread))
+                        status.setText("Connection interrupted; refresh to reconnect.");
+                });}
+                finally{runOnUiThread(()->pollInFlight=false);}
+            });
+        }
+        poll.postDelayed(this,5000);
+    }};
+    private boolean scopeCurrent(SecureClient session,String project,String thread){
+        return !isFinishing()&&!isDestroyed()&&client==session&&project.equals(activeProject)&&thread.equals(activeThread);
+    }
     private android.content.SharedPreferences prefs;
     private static final int PICK_FILES=413;
     private MobileFiles mobileFiles; private TextView attachmentLabel;
@@ -66,7 +89,6 @@ public final class MainActivity extends Activity {
         clear.setOnClickListener(v->clearFiles());
         workMode=new CheckBox(this);workMode.setText("Request team work (otherwise chat)");layout.addView(workMode);
         Button send=button("Send / retry unsent request");layout.addView(send);send.setOnClickListener(v->send());
-        poll.postDelayed(refreshTask,5000);
         setContentView(layout);
         if(!prefs.getString("endpoint","").isEmpty())connect(false);
         handleShare(getIntent());
@@ -234,12 +256,14 @@ public final class MainActivity extends Activity {
         }catch(Exception e){report("Request not confirmed; press send/retry: "+e.getMessage());}finally{busy=false;}});
     }
     private void displayCurrent(SecureClient session)throws Exception{
-        String project=activeProject,thread=activeThread;
-        if(project.isEmpty()){display(session.history());return;}
-        JSONObject result=session.sharedHistory(project,thread,null);
-        if(project.equals(activeProject)&&thread.equals(activeThread))showShared(result,false);
+        displayScope(session,activeProject,activeThread);
     }
-    private void showShared(JSONObject result,boolean prepend)throws JSONException{
+    private void displayScope(SecureClient session,String project,String thread)throws Exception{
+        if(project.isEmpty()){display(session.history(),session,project,thread);return;}
+        JSONObject result=session.sharedHistory(project,thread,null);
+        if(scopeCurrent(session,project,thread))showShared(result,false,session,project,thread);
+    }
+    private void showShared(JSONObject result,boolean prepend,SecureClient session,String project,String thread)throws JSONException{
         JSONArray rows=result.getJSONArray("exchanges");StringBuilder text=new StringBuilder();
         for(int i=0;i<rows.length();i++){
             JSONObject r=rows.getJSONObject(i);
@@ -250,16 +274,16 @@ public final class MainActivity extends Activity {
             if(r.optBoolean("truncated"))text.append("[Full original exchange remains on desktop.]\n\n");
         }
         Long before=result.isNull("before")?null:result.getLong("before");
-        runOnUiThread(()->{olderBefore=before;
+        runOnUiThread(()->{if(!scopeCurrent(session,project,thread))return;olderBefore=before;
             if(prepend){transcript.setText(text.toString()+transcript.getText());scroll.scrollTo(0,0);}
             else{transcript.setText(text);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
         });
     }
     private void loadOlder(){
         if(client==null||busy||activeProject.isEmpty()||olderBefore==null){report("No older shared page available.");return;}
-        String project=activeProject,thread=activeThread;Long before=olderBefore;browsingOlder=true;busy=true;
-        network.execute(()->{try{JSONObject page=client.sharedHistory(project,thread,before);
-            if(project.equals(activeProject)&&thread.equals(activeThread))showShared(page,true);
+        SecureClient session=client;String project=activeProject,thread=activeThread;Long before=olderBefore;browsingOlder=true;busy=true;
+        network.execute(()->{try{JSONObject page=session.sharedHistory(project,thread,before);
+            if(scopeCurrent(session,project,thread))showShared(page,true,session,project,thread);
         }catch(Exception e){report("Could not read older messages: "+e.getMessage());}finally{busy=false;}});
     }
     private void chooseProjects(){
@@ -391,10 +415,10 @@ public final class MainActivity extends Activity {
             }
         }catch(Exception e){report("Conversation operation: "+e.getMessage());}finally{busy=false;}});
     }
-    private void display(JSONObject data)throws JSONException{
+    private void display(JSONObject data,SecureClient session,String project,String thread)throws JSONException{
         JSONArray rows=data.getJSONArray("messages");StringBuilder text=new StringBuilder();
         for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);text.append(r.getString("role")).append(" [").append(r.optString("state","")).append("]: ").append(r.getString("content")).append("\n\n");}
-        runOnUiThread(()->{transcript.setText(text);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
+        runOnUiThread(()->{if(!scopeCurrent(session,project,thread))return;transcript.setText(text);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
     }
     private void desktopView(){
         String host=desktop.getText().toString().trim();
@@ -406,5 +430,11 @@ public final class MainActivity extends Activity {
         intent.setPackage("com.microsoft.rdc.androidx");
         try{startActivity(intent);}catch(ActivityNotFoundException e){status.setText("Install Microsoft's Windows App for Android, then set up your Windows PC connection. Keyboard toggle is in its connection bar.");}
     }
-    @Override protected void onDestroy(){poll.removeCallbacks(refreshTask);network.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){
+        super.onResume();resumed=true;poll.removeCallbacks(refreshTask);poll.postDelayed(refreshTask,5000);
+    }
+    @Override protected void onPause(){
+        resumed=false;poll.removeCallbacks(refreshTask);super.onPause();
+    }
+    @Override protected void onDestroy(){resumed=false;poll.removeCallbacks(refreshTask);network.shutdownNow();super.onDestroy();}
 }

@@ -212,8 +212,22 @@ jobs:
             ') &
             LEASE_WATCH=$!
           fi
+          # Read-only signed-history delay handshake exists only in owned CI.
+          (timeout 90 sh -c '
+            until adb logcat -d -s CobblePollFixture:I | grep -Fq DELAY_NEXT_OWNED_HISTORY; do sleep 1; done
+            touch "$RUNNER_TEMP/mobile-fixture/delay-poll-history"
+            until adb logcat -d -s CobblePollFixture:I | grep -Fq SEND_DURING_OWNED_HISTORY; do sleep 1; done
+            touch "$RUNNER_TEMP/mobile-fixture/poll-send-clicked"
+          ') &
+          POLL_WATCH=$!
           adb shell am instrument "${INSTRUMENT_ARGS[@]}" "$COMPONENT" | tr -d '\r' | tee "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -Fx 'INSTRUMENTATION_RESULT: stream=Cobble instrumentation passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
+          wait "$POLL_WATCH"
+          grep -Fx 'SIGNED HISTORY STARTED' "$RUNNER_TEMP/mobile-fixture/poll-history-started"
+          grep -Fx 'RELEASED AFTER FOREGROUND CLICK' "$RUNNER_TEMP/mobile-fixture/poll-history-released"
+          timeout 10 sh -c 'until [ -f "$RUNNER_TEMP/mobile-fixture/poll-foreground-receipt" ]; do sleep 1; done'
+          grep -Fx 'EXACTLY ONE REQUEST RESPONDED' "$RUNNER_TEMP/mobile-fixture/poll-foreground-receipt"
+          grep -Fx 'INSTRUMENTATION_RESULT: chat_poll=Foreground request accepted during delayed signed automatic history and delivered to original conversation' "$RUNNER_TEMP/mobile-instrumentation.txt"
           if [ "$VIEWER" = true ]; then
             wait "$LEASE_WATCH"
             grep -Fx 'STOPPED' "$RUNNER_TEMP/mobile-fixture/viewer-bridge-dropped"

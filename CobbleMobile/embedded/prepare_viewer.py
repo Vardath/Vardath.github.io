@@ -53,7 +53,7 @@ java=app/'src/main/java/org/vardath/cobblemobile';java.mkdir(parents=True,exist_
 source=mobile/'app/src/main/java/org/vardath/cobblemobile'
 for name in ('SecureClient.java','MainActivity.java','MobileFiles.java'):shutil.copyfile(source/name,java/name)
 main=java/'MainActivity.java';s=main.read_text('utf-8')
-start=s.index('    private void desktopView(){');end=s.index('    @Override protected void onDestroy()',start)
+start=s.index('    private void desktopView(){');end=s.index('    @Override protected void onResume()',start)
 s=s[:start]+'''    private void desktopView(){
         if(client==null||busy){status.setText("Connect to your paired PC first.");return;}
         android.app.KeyguardManager lock=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
