@@ -40,6 +40,11 @@ replace(app/'build.gradle', '''        if (versionCode <= 0)
           versionCode = androidGitVersion.code()''', '''        if (versionCode <= 0)
           throw new GradleException('Cobble requires positive VERSION_CODE')''')
 replace(app/'build.gradle','applicationId "com.freerdp.afreerdp"','applicationId "org.vardath.cobblemobile"')
+# MainActivity directly calls AppDatabase (which extends RoomDatabase); the
+# library's implementation dependency is not visible on the app compile path.
+replace(app/'build.gradle', "    implementation project(':freeRDPCore')",
+        "    implementation project(':freeRDPCore')\n    implementation 'androidx.room:room-runtime:2.8.4'")
+
 java=app/'src/main/java/org/vardath/cobblemobile';java.mkdir(parents=True,exist_ok=True)
 source=mobile/'app/src/main/java/org/vardath/cobblemobile'
 for name in ('SecureClient.java','MainActivity.java'):shutil.copyfile(source/name,java/name)
