@@ -28,12 +28,23 @@ if($sid.Value -ne $system.Value){$ids+= $system}
 $allow=[System.Security.AccessControl.AccessControlType]::Allow
 $rights=[System.Security.AccessControl.FileSystemRights]::FullControl
 $none=[System.Security.AccessControl.PropagationFlags]::None
+$sections=[System.Security.AccessControl.AccessControlSections]::Access -bor [System.Security.AccessControl.AccessControlSections]::Owner -bor [System.Security.AccessControl.AccessControlSections]::Group
+# Use built-in Windows .NET Framework ACL APIs directly. Inherited PS7 module
+# environment can prevent Windows PowerShell's Security cmdlets from loading.
+function ReadPrivateDescriptor([string]$target,[bool]$directory){
+ if($directory){return [IO.Directory]::GetAccessControl($target,$sections)}
+ return [IO.File]::GetAccessControl($target,$sections)
+}
+function WritePrivateDescriptor([string]$target,[bool]$directory,$descriptor){
+ if($directory){[IO.Directory]::SetAccessControl($target,$descriptor)}
+ else{[IO.File]::SetAccessControl($target,$descriptor)}
+}
 $stage='initialization'
 function SetPrivateAcl([string]$target,[bool]$directory){
  $script:stage='read current descriptor'
  $item=Get-Item -LiteralPath $target -Force
  if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($item.PSIsContainer -ne $directory)){throw 'Unexpected mobile state object'}
- $acl=Get-Acl -LiteralPath $target
+ $acl=ReadPrivateDescriptor $target $directory
  $owner=$acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
  if($owner -notin @($sid.Value,$system.Value,$admins.Value)){throw 'Unexpected owner of mobile state'}
  $script:stage='replace access rules'
@@ -48,9 +59,9 @@ function SetPrivateAcl([string]$target,[bool]$directory){
   $acl.AddAccessRule($rule)
  }
  $script:stage='write private DACL'
- Set-Acl -LiteralPath $target -AclObject $acl
+ WritePrivateDescriptor $target $directory $acl
  $script:stage='verify private DACL'
- $actual=Get-Acl -LiteralPath $target
+ $actual=ReadPrivateDescriptor $target $directory
  if(!$actual.AreAccessRulesProtected -or $actual.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $owner){throw 'Unexpected ACL protection or owner'}
  $rules=@($actual.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))
  if($rules.Count -ne $ids.Count){throw 'Unexpected access rule count'}
