@@ -119,6 +119,8 @@ class _StatusScope:
     def _direct_chat_notice(self,prompt,response):
         self.conversations.change(self.ident,'responded','Mobile status',response=response,allowed=('pending',))
 
+class QueueControlUnavailable(ValueError):pass
+
 class MobileController:
     def __init__(self,app,folder,address,project,port=8768):
         from .mobile_transport import MobileBridge
@@ -132,18 +134,53 @@ class MobileController:
         if row and (row['project'],row['chat_id'])==(self.project,self.chat_id(device)):
             return {'state':row['state'],'response':row['response']}
         return None
-    def submit(self,device,key,prompt,kind,*,project=None,chat=None):
+    def submit(self,device,key,prompt,kind,*,project=None,chat=None,attachments=()):
         # Called only from the original Tk scheduler, never HTTP worker threads.
         from .interactive_chat import command,discussion_only,team_handoff,ordinary_advice
         from .team_plan import is_team_request
         from .production_intent import is_complete_project_request
+        shared=project is not None
         if project is None:
             project=self.project
             chat=self.app.chats.ensure_mobile(project,device)
             if chat!=self.chat_id(device):raise ValueError('Mobile registry identity mismatch')
         elif not self.app.chats.mobile_thread(project,chat):
             raise ValueError('Unknown shared chat')
+        if attachments:
+            # Same original ordinary chat attachment path. Do not classify as
+            # a read-only discussion or invoke a desktop command on transfer.
+            from .media_tools import validate_attachment
+            from .large_input import attachment_presence,document_build_order
+            paths=[str(validate_attachment(p)) for p in attachments]
+            semantic=bool(len(paths)==1 and document_build_order(prompt))
+            ident=self.app.conversations.submit(chat,project,'chat',prompt,attachments=paths,
+                semantic_owner=semantic,mobile_key=device+':'+key)
+            if attachment_presence(prompt):
+                reply='Yes. I can see '+', '.join(Path(p).name for p in paths)+'. I haven’t read the contents for this reply.'
+                self.app.conversations.change(ident,'responded','Attachment metadata checked locally',response=reply,allowed=('pending',))
+            return ident
         kind_cmd,arg=command(prompt)
+        # Narrow natural control phrases describe the same reversible future
+        # admission operation as the explicit Work buttons, never a global or
+        # running-job stop. All other privileged control remains on desktop.
+        normalized=re.sub(r'^\s*@?receptionist\s*[, :]\s*','',prompt.strip(),flags=re.I).casefold().rstrip('.!')
+        typed_hold=bool(re.fullmatch(r'(?:please )?(?:hold|pause) (?:future|queued) work in this (?:conversation|chat)',normalized))
+        typed_resume=bool(re.fullmatch(r'(?:please )?resume (?:future|queued) work in this (?:conversation|chat)',normalized))
+        if typed_hold or typed_resume:
+            if shared:
+                try:
+                    ident,_=self.apply_queue_control(device,key,project,chat,'hold' if typed_hold else 'resume',prompt=prompt)
+                    return ident
+                except QueueControlUnavailable:
+                    detail='Queue control unavailable for this conversation. Open Work to inspect the existing queue entry; no conversation hold was changed.'
+            else:detail='Queue controls require an authorised named desktop conversation. Choose Desktop chats and Work; nothing was changed.'
+            ident=self.app.conversations.submit(chat,project,'chat',prompt,discussion=True,mobile_key=device+':'+key)
+            self.app.conversations.change(ident,'responded','Queue control unavailable',response='Receptionist: '+detail,allowed=('pending',))
+            return ident
+        if kind_cmd in ('stop','stop_all','stop_plan','open'):
+            ident=self.app.conversations.submit(chat,project,'chat',prompt,discussion=True,mobile_key=device+':'+key)
+            self.app.conversations.change(ident,'responded','Desktop control required',response='Receptionist: This chat has not stopped, opened, or changed a running job. Use Work for scoped future queue controls, or the desktop viewer and existing Work Queue to select the exact item.',allowed=('pending',))
+            return ident
         read_status=kind_cmd in ('status','greet','status_followup')
         discussion=discussion_only(prompt)
         if not discussion and '?' in prompt and len(prompt)<=160:
@@ -163,7 +200,38 @@ class MobileController:
             # Call the exact original implementation, using a read-only scope proxy.
             type(self.app)._chat_work_control(scoped,prompt)
         return ident
+    def shared_work_progress(self,project,chat):
+        """Original scoped queue, plan and review receipts; no raw grants or new approval."""
+        return {'policy':self.app.project_queue.mobile_scope_state(project,chat),
+                'work':self.app.jobs.mobile_scope_progress(project,chat),
+                'planning':self.app.conversations.mobile_scope_progress(project,chat)}
+
+    def apply_queue_control(self,device,key,project,chat,kind,*,prompt=None):
+        """Explicit phone control in the same existing named-project chat."""
+        if kind not in ('hold','resume'):raise QueueControlUnavailable('Unknown queue control')
+        row=self.app.chats.mobile_thread(project,chat)
+        if not row or row['closed']:raise QueueControlUnavailable('Open the conversation before changing its queue')
+        # Original queue inventory creates only genuine existing task scopes.
+        refresh=getattr(self.app,'_project_queue_rows',None)
+        if callable(refresh):refresh()
+        try:detail=self.app.project_queue.mobile_hold(project,chat,held=kind=='hold',receipt=device+':'+key)
+        except ValueError as exc:raise QueueControlUnavailable(str(exc)) from exc
+        prompt=prompt or ('Hold future work in this conversation' if kind=='hold' else 'Resume future work in this conversation')
+        try:
+            ident=self.app.conversations.submit(chat,project,'chat',prompt,discussion=True,mobile_key=device+':'+key)
+            self.app.conversations.change(ident,'responded','Existing scoped queue control',response='Receptionist: '+detail,allowed=('pending',))
+        except ValueError as exc:
+            # Policy receipt is already durable. Retry linkage without reapplying
+            # the hold and never report that no operation occurred.
+            raise RuntimeError('Queue policy operation recorded; chat receipt linkage pending') from exc
+        return ident,detail
+
     def tick(self):
+        import time
+        now=time.monotonic()
+        if now>=getattr(self,'_next_attachment_cleanup',0):
+            self._next_attachment_cleanup=now+30
+            self.bridge.cleanup_failed_uploads()
         for device,key,_,_ in self.bridge.pending():
             self.bridge.claim(device,key,lambda prompt,kind:self.submit(device,key,prompt,kind))
         for device,key in self.bridge.shared_pending():

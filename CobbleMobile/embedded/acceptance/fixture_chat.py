@@ -19,7 +19,8 @@ class App:
 root=Path(sys.argv[1]);root.mkdir()
 app=App(root);controller=MobileController(app,root/'private','127.0.0.1','(general)')
 host=controller.bridge;host.start()
-(root/'pair.json').write_text(json.dumps({'pin':host.pin,'code':host.new_code()}),encoding='utf-8')
+shared=app.chats.create('(general)','Owned attachment fixture')
+(root/'pair.json').write_text(json.dumps({'pin':host.pin,'code':host.new_code(['(general)'])}),encoding='utf-8')
 try:
     while True:
         controller.tick()
@@ -28,5 +29,12 @@ try:
                 if row['state']=='pending' and app.conversations.discussion_chat(row['id']):
                     app.conversations.change(row['id'],'running','Fixture response',allowed=('pending',))
                     app.conversations.change(row['id'],'responded','Fixture response',response='Fixture: Your silver forest idea is saved.',allowed=('running',))
+        attached=[]
+        import hashlib
+        for row in app.conversations.thread(shared):
+            for path in json.loads(row['attachments']):
+                source=Path(path);attached.append({'name':source.name,'digest':hashlib.sha256(source.read_bytes()).hexdigest()})
+        if attached:
+            tmp=root/'attachments.tmp';tmp.write_text(json.dumps(attached),encoding='utf-8');tmp.replace(root/'attachments.json')
         time.sleep(.1)
 finally:controller.stop()

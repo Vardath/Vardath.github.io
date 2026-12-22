@@ -69,16 +69,35 @@ final class SecureClient {
         return request("/shared-submit",new JSONObject().put("project",project).put("thread",thread)
                 .put("prompt",prompt).put("request_id",id).put("kind",kind),true);
     }
+    JSONObject sharedWork(String project,String thread) throws Exception {
+        return request("/shared-work",new JSONObject().put("project",project).put("thread",thread),true);
+    }
     JSONObject sharedResult(String project,String id) throws Exception {
         return request("/shared-result",new JSONObject().put("project",project).put("request_id",id),true);
     }
-    private JSONObject request(String path,JSONObject data,boolean signed)throws Exception {
-        byte[] body=data.toString().getBytes(StandardCharsets.UTF_8);
+    JSONObject upload(String project,String thread,JSONObject file,byte[] body)throws Exception{
+        JSONObject meta=new JSONObject().put("project",project).put("thread",thread)
+           .put("file_id",file.getString("id")).put("name",file.getString("name")).put("mime",file.getString("mime"))
+           .put("size",body.length).put("digest",file.getString("digest"));
+        byte[] head=meta.toString().getBytes(StandardCharsets.UTF_8);
+        if(head.length>4096||body.length<1||body.length>MobileFiles.LIMIT)throw new IOException("Attachment exceeds limit");
+        byte[] wire=new byte[4+head.length+body.length];
+        java.nio.ByteBuffer.wrap(wire).putInt(head.length).put(head).put(body);
+        return requestRaw("/shared-upload",wire,true,"application/octet-stream");
+    }
+    JSONObject sharedSubmitFiles(String project,String thread,String prompt,String id,org.json.JSONArray files)throws Exception{
+        return request("/shared-submit",new JSONObject().put("project",project).put("thread",thread)
+            .put("prompt",prompt).put("request_id",id).put("kind","chat").put("files",files),true);
+    }
+    private JSONObject request(String path,JSONObject data,boolean signed)throws Exception{
+        return requestRaw(path,data.toString().getBytes(StandardCharsets.UTF_8),signed,"application/json; charset=utf-8");
+    }
+    private JSONObject requestRaw(String path,byte[] body,boolean signed,String contentType)throws Exception {
         HttpsURLConnection conn=(HttpsURLConnection)new URL(endpoint+path).openConnection();
         conn.setSSLSocketFactory(tls().getSocketFactory()); // do not replace hostname verification
         conn.setInstanceFollowRedirects(false); conn.setConnectTimeout(10000); conn.setReadTimeout(180000);
         conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setFixedLengthStreamingMode(body.length);
-        conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+        conn.setRequestProperty("Content-Type",contentType);
         if(signed){
             byte[] nonce=new byte[32];new SecureRandom().nextBytes(nonce);
             String timestamp=Long.toString(System.currentTimeMillis()/1000), n=b64(nonce), id=deviceId();

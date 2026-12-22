@@ -9,6 +9,10 @@ on:
         description: Include isolated xrdp/TLS desktop fixture
         type: boolean
         default: false
+      attachments:
+        description: Include owned Android picker/share attachment fixture
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -138,6 +142,7 @@ jobs:
       - name: Execute actual owned emulator UI/keystore and optional RDP session
         env:
           VIEWER: ${{ github.event_name == 'push' && 'true' || inputs.viewer || 'false' }}
+          ATTACHMENTS: ${{ github.event_name == 'push' && 'true' || inputs.attachments || 'false' }}
         run: |
           set -euo pipefail
           STUDIO="$RUNNER_TEMP/freerdp/client/Android/Studio"
@@ -164,7 +169,7 @@ jobs:
           adb shell pm list instrumentation | grep -F "$COMPONENT"
           [[ "$PIN" =~ ^[a-f0-9]{64}$ ]]
           test -n "$CODE"
-          INSTRUMENT_ARGS=(-w -r --user "$TEST_USER" -e pin "$PIN" -e code "$CODE" -e viewer "$VIEWER")
+          INSTRUMENT_ARGS=(-w -r --user "$TEST_USER" -e pin "$PIN" -e code "$CODE" -e viewer "$VIEWER" -e attachments "$ATTACHMENTS")
           # adb shell does not reliably preserve empty positional extras.
           # Certificate arguments are needed only by the actual viewer fixture.
           if [ "$VIEWER" = true ]; then
@@ -178,6 +183,22 @@ jobs:
           grep -Fx 'INSTRUMENTATION_RESULT: stream=Cobble instrumentation passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -Fx 'INSTRUMENTATION_RESULT: chat=Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed' "$RUNNER_TEMP/mobile-instrumentation.txt"
           grep -Fx 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/mobile-instrumentation.txt"
+          if [ "$ATTACHMENTS" = true ]; then
+            grep -Fx 'INSTRUMENTATION_RESULT: attachments=Owned Android picker and share attached original bytes to existing desktop conversation' "$RUNNER_TEMP/mobile-instrumentation.txt"
+            python - "$RUNNER_TEMP/mobile-fixture/attachments.json" <<'PY'
+          import sys,json,hashlib,base64,time
+          from pathlib import Path
+          p=Path(sys.argv[1]);deadline=time.monotonic()+15
+          expected={'CobbleScreenshotFixture.png':hashlib.sha256(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR28AAAAASUVORK5CYII=')).hexdigest(), 'CobbleNotesFixture.txt':hashlib.sha256(b'Owned fixture: Eight').hexdigest()}
+          while time.monotonic()<deadline:
+              if p.exists():
+                  rows=json.loads(p.read_text());actual={r['name']:r['digest'] for r in rows}
+                  if actual==expected and len(rows)==2:break
+              time.sleep(.25)
+          else:raise RuntimeError('Desktop original attachment digest mismatch or duplicate')
+          print('Exact two original desktop attachment receipts and SHA-256 matched')
+          PY
+          fi
           if [ "$VIEWER" = true ]; then
             grep -Fx 'INSTRUMENTATION_RESULT: viewer=Owned xrdp/TLS fixture displayed; actual pointer, keys, keyboard toggle and reconnect passed; no Windows or UAC claim' "$RUNNER_TEMP/mobile-instrumentation.txt"
             for event in READY CLICK KEY_A ESC; do sudo grep -Fx "$event" /home/cobblefixture/cobble-rdp-events.txt; done

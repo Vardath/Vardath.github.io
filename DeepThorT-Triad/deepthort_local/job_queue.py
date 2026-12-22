@@ -244,6 +244,25 @@ class JobStore:
         with self._conn() as db:
             db.row_factory=sqlite3.Row
             return [dict(r) for r in db.execute('SELECT * FROM jobs WHERE project=? ORDER BY id DESC LIMIT ?', (project,limit))]
+    def mobile_scope_progress(self,project,chat_id):
+        """Bounded original queue records scoped by both project and chat."""
+        with self._conn() as db:
+            db.row_factory=sqlite3.Row
+            counts=dict(db.execute("SELECT state,count(*) FROM jobs WHERE project=? AND chat_id=? AND mode NOT IN ('chat','plan','edit') GROUP BY state",(project,chat_id)))
+            rows=db.execute("""SELECT id,mode,state,substr(detail,1,1200) AS detail,updated_at
+                  FROM jobs WHERE project=? AND chat_id=? AND mode NOT IN ('chat','plan','edit')
+                  ORDER BY CASE WHEN state IN ('queued','running','paused','waiting_approval','waiting_verification','waiting_repair','needs_input') THEN 0 ELSE 1 END,id DESC LIMIT 40""",(project,chat_id)).fetchall()
+            result=[]
+            for row in rows:
+                item=dict(row)
+                item['steps']=dict(db.execute('SELECT state,count(*) FROM job_steps WHERE job_id=? GROUP BY state',(row['id'],)))
+                state=row['state']
+                item['next_action']=('Review in the desktop Approval Centre; not yet approved.' if state=='waiting_approval' else
+                    'Open the existing desktop work record to supply input or review the error.' if state in ('needs_input','failed','waiting_repair') else
+                    'Wait for or inspect the existing verification receipt.' if state=='waiting_verification' else
+                    'Recorded queue state only; inspect verification before relying on output.' if state=='complete' else '')
+                result.append(item)
+        return {'counts':counts,'jobs':result,'more':sum(counts.values())>len(result)}
     def restart_choices(self):
         with self._conn() as db:
             db.row_factory=sqlite3.Row

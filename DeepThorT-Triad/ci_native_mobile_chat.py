@@ -1,7 +1,7 @@
 """Installed Windows UI and authenticated loopback transport test.
 Only the resident model inference boundary is a fixture; do not certify native AI or Android hardware.
 """
-import json, os, ssl, sys, tempfile, time, secrets, unittest, urllib.request, urllib.error
+import json, os, ssl, sys, tempfile, time, secrets, sqlite3, unittest, urllib.request, urllib.error, struct, zlib, hashlib
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -53,6 +53,13 @@ class InstalledMobile(unittest.TestCase):
                     found=button(child)
                     if found is not None:return found
             app.update()
+            # Register a named synthetic PC workspace before local pairing;
+            # the existing General chat remains selected on the desktop.
+            owned_project=root/'Owned fixture project'
+            owned_project.mkdir()
+            work_project=str(owned_project.resolve())
+            work_chat=app.chats.create(work_project,'Owned work fixture')
+            work_token=sha(work_project.encode('utf-8'))
             with patch.object(simpledialog,'askstring',return_value='127.0.0.1'),patch.object(messagebox,'askyesno',return_value=True),patch.object(messagebox,'showinfo') as info,patch.object(messagebox,'showerror') as error:
                 control=button(app);self.assertIsNotNone(control)
                 control.invoke()
@@ -67,8 +74,8 @@ class InstalledMobile(unittest.TestCase):
             ctx=ssl.create_default_context(cafile=str(host.cert))
             url='https://127.0.0.1:8768'
             def post(path,data,device=None):
-                raw=json.dumps(data,separators=(',',':')).encode()
-                headers={'Content-Type':'application/json'}
+                raw=data if isinstance(data,bytes) else json.dumps(data,separators=(',',':')).encode()
+                headers={'Content-Type':'application/octet-stream' if isinstance(data,bytes) else 'application/json'}
                 if device:
                     t=str(int(time.time()));n=b64(secrets.token_bytes(32))
                     packet=('POST\n'+path+'\n'+device+'\n'+t+'\n'+n+'\n'+sha(raw)).encode('ascii')
@@ -144,6 +151,146 @@ class InstalledMobile(unittest.TestCase):
             self.assertEqual(sum(t[0]==created for t in app.chats.list(project)),1)
             self.assertEqual(app.current_chat,shared)
             self.assertEqual(app.input.get('1.0','end-1c'),'This is my unsent desktop draft')
+            # Actual installed original PC receipt stores and QueuePolicy,
+            # isolated synthetic job records only. No worker is permitted to run.
+            fixture_job=app.jobs.submit(work_project,work_chat,'vision','Owned synthetic rendering')
+            app.jobs.change(fixture_job,'running','Synthetic rendering already in progress')
+            approval_job=app.jobs.submit(work_project,work_chat,'build','Owned synthetic review')
+            app.jobs.change(approval_job,'waiting_approval','Original approval remains required')
+            plan_request=app.conversations.submit(work_chat,work_project,'draft_plan','Owned synthetic plan')
+            approval_draft=app.conversations.save_draft(plan_request,[{'path':'test.txt','description':'Do not execute this synthetic plan'}])
+            app.project_queue.sync([(work_project,work_chat)])
+            self.assertIn(work_token,[p['id'] for p in post('/projects',{},device)['projects']])
+            self.assertIn(work_chat,[t['id'] for t in post('/threads',{'project':work_token},device)['threads']])
+            def work_progress():return post('/shared-work',{'project':work_token,'thread':work_chat},device)
+            with self.assertRaises(urllib.error.HTTPError):post('/shared-work',{'project':token,'thread':work_chat},device)
+            observed=work_progress()
+            self.assertEqual(observed['work']['counts'],{'running':1,'waiting_approval':1})
+            self.assertEqual({j['id'] for j in observed['work']['jobs']},{fixture_job,approval_job})
+            self.assertEqual(observed['planning']['requests'][0]['draft_id'],approval_draft)
+            self.assertEqual(observed['planning']['requests'][0]['draft_state'],'draft')
+            self.assertIn('original desktop review',observed['planning']['requests'][0]['next_action'])
+            actual_jobs=[app.jobs.get(fixture_job),app.jobs.get(approval_job)]
+            actual_approval=app.conversations.draft(approval_draft)
+            def work_control(key,kind):
+                return post('/shared-submit',{'project':work_token,'thread':work_chat,'request_id':key,'prompt':'','kind':kind},device)
+            def work_receipt(key):return post('/shared-result',{'project':work_token,'request_id':key},device)
+            work_control('f'*32,'hold')
+            pump(lambda:work_receipt('f'*32)['state']=='accepted')
+            hold_receipt=work_receipt('f'*32)
+            self.assertTrue(work_progress()['policy']['task_held'])
+            self.assertIn('Already running work continues',hold_receipt['detail'])
+            self.assertEqual(app.current_chat,shared)
+            self.assertEqual(app.input.get('1.0','end-1c'),'This is my unsent desktop draft')
+            self.assertEqual([app.jobs.get(fixture_job),app.jobs.get(approval_job)],actual_jobs)
+            self.assertEqual(app.conversations.draft(approval_draft),actual_approval)
+            work_control('1'*32,'resume')
+            pump(lambda:work_receipt('1'*32)['state']=='accepted')
+            self.assertFalse(work_progress()['policy']['task_held'])
+            self.assertEqual([app.jobs.get(fixture_job),app.jobs.get(approval_job)],actual_jobs)
+            self.assertEqual(app.conversations.draft(approval_draft),actual_approval)
+            self.assertEqual(app.current_chat,shared)
+            self.assertEqual(app.input.get('1.0','end-1c'),'This is my unsent desktop draft')
+            self.assertIn('Already running work continues',app.conversations.get(hold_receipt['request'])['response'])
+            original_work_count=len(app.conversations.thread(work_chat))
+            # Upload real synthetic image and text into an existing authorised
+            # named-project conversation while the unrelated PC draft stays.
+            attachment_chat=app.chats.create(work_project,'Owned mobile attachments')
+            private_project=root/'Unshared fixture project';private_project.mkdir()
+            other_project=str(private_project.resolve())
+            other_chat=app.chats.create(other_project,'Unshared original chat')
+            other_id=app.conversations.submit(other_chat,other_project,'chat','Unshared marker',discussion=True)
+            untouched_other=app.conversations.get(other_id)
+            untouched_draft=app.input.get('1.0','end-1c')
+            # Valid 2x1 RGB PNG made with stdlib; pixels are synthetic only.
+            def png_chunk(kind,data):
+                return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
+            png=b'\x89PNG\r\n\x1a\n'+png_chunk(b'IHDR',struct.pack('>IIBBBBB',2,1,8,2,0,0,0))+png_chunk(b'IDAT',zlib.compress(b'\0\xff\0\0\0\xff\0'))+png_chunk(b'IEND',b'')
+            text_source='Synthetic source marker: VARDATH-OWNED-EIGHT-731.'.encode('utf-8')
+            # Real, minimal one-page PDF with Helvetica text and valid xref.
+            pdf_marker='VARDATH-PDF-OWNED-47'
+            content=('BT /F1 12 Tf 10 20 Td ('+pdf_marker+') Tj ET').encode('ascii')
+            objects=[b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+                b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+                b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',b'<< /Length '+str(len(content)).encode()+b' >>\nstream\n'+content+b'\nendstream']
+            pdf=bytearray(b'%PDF-1.4\n');offsets=[0]
+            for index,obj in enumerate(objects,1):
+                offsets.append(len(pdf));pdf.extend(f'{index} 0 obj\n'.encode()+obj+b'\nendobj\n')
+            xref=len(pdf);pdf.extend(b'xref\n0 6\n0000000000 65535 f \n')
+            for offset in offsets[1:]:pdf.extend(f'{offset:010d} 00000 n \n'.encode())
+            pdf.extend(f'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode());pdf=bytes(pdf)
+            image_id='3'*32;text_id='4'*32;pdf_id='6'*32;attachment_key='5'*32
+            def upload(file_id,name,mime,body,*,scope=work_token,thread=attachment_chat):
+                meta=json.dumps({'project':scope,'thread':thread,'file_id':file_id,'name':name,'mime':mime,
+                     'size':len(body),'digest':sha(body)},separators=(',',':')).encode()
+                return post('/shared-upload',struct.pack('>I',len(meta))+meta+body,device)
+            with self.assertRaises(urllib.error.HTTPError):upload(image_id,'Image.png','image/png',png,scope=token)
+            with self.assertRaises(urllib.error.HTTPError):upload(image_id,'Image.png','image/png',png,scope=sha(other_project.encode()),thread=other_chat)
+            self.assertEqual(upload(image_id,'Image.png','image/png',png),{'file_id':image_id,'digest':sha(png),'size':len(png)})
+            self.assertEqual(upload(text_id,'Note.txt','text/plain',text_source),{'file_id':text_id,'digest':sha(text_source),'size':len(text_source)})
+            self.assertEqual(upload(pdf_id,'Excerpt.pdf','application/pdf',pdf),{'file_id':pdf_id,'digest':sha(pdf),'size':len(pdf)})
+            self.assertEqual(upload(image_id,'Image.png','image/png',png)['digest'],sha(png))
+            self.assertEqual(app.conversations.thread(attachment_chat),[])
+            attachment_prompt='What is the identifying phrase in the supplied note and what does the supplied picture depict? Include the identifying PDF phrase.'
+            attachment_payload={'project':work_token,'thread':attachment_chat,'request_id':attachment_key,
+                'prompt':attachment_prompt,'kind':'chat','files':[image_id,text_id,pdf_id]}
+            post('/shared-submit',attachment_payload,device)
+            def attachment_receipt():return post('/shared-result',{'project':work_token,'request_id':attachment_key},device)
+            def attachment_history():return post('/shared-history',{'project':work_token,'thread':attachment_chat},device)['exchanges']
+            pump(lambda:attachment_receipt()['state']=='accepted')
+            attachment_row=app.conversations.thread(attachment_chat)[0]
+            self.assertEqual(attachment_row['id'],attachment_receipt()['request'])
+            self.assertEqual((attachment_row['project'],attachment_row['chat_id']),(work_project,attachment_chat))
+            self.assertFalse(app.conversations.discussion_chat(attachment_row['id']))
+            original_paths=[Path(p) for p in json.loads(attachment_row['attachments'])]
+            self.assertEqual([p.name for p in original_paths],['Image.png','Note.txt','Excerpt.pdf'])
+            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf])
+            self.assertTrue(all(p.is_relative_to(mobile_folder()) for p in original_paths))
+            self.assertEqual(attachment_history()[0]['attachments'],['Image.png','Note.txt','Excerpt.pdf'])
+            # Real original extraction and dispatcher. Only the two inference
+            # exits are substituted; the attachment paths, model packet, native
+            # Tk event loop and durable response are exercised.
+            from deepthort_local.media_tools import extract_attachment
+            import pypdf
+            self.assertEqual(pypdf.__version__,'7.1.1')
+            self.assertEqual(extract_attachment(original_paths[1]),text_source.decode())
+            self.assertIn(pdf_marker,extract_attachment(original_paths[2]))
+            caption='synthetic red and green pixels'
+            answer_with_files='The supplied marker is VARDATH-OWNED-EIGHT-731; the image has two coloured pixels; PDF marker VARDATH-PDF-OWNED-47.'
+            def vision_boundary(argv,label):
+                self.assertEqual(Path(argv[1]).name,'vision_caption.mjs')
+                self.assertEqual(Path(argv[-1]),original_paths[0])
+                self.assertEqual(Path(argv[-1]).read_bytes(),png)
+                self.assertEqual(label,'Read chat picture')
+                return 'IMAGE_CAPTION_JSON: '+json.dumps({'caption':caption})
+            with patch.object(app,'_capture_media_process',side_effect=vision_boundary) as vision,patch.object(app.planner_client,'chat',return_value=answer_with_files) as model:
+                app._execute_conversation(attachment_row)
+                pump(lambda:attachment_history()[0]['state']=='responded')
+                vision.assert_called_once();model.assert_called_once()
+                packet=model.call_args.args[1]
+                self.assertIn(text_source.decode(),packet)
+                self.assertIn(caption,packet)
+                self.assertIn(pdf_marker,packet)
+                self.assertIn('Excerpt.pdf',packet)
+                self.assertIn('Note.txt',packet)
+            self.assertEqual(attachment_history()[0]['response'],answer_with_files)
+            self.assertEqual(app.input.get('1.0','end-1c'),untouched_draft)
+            self.assertEqual(app.current_chat,shared)
+            self.assertEqual(app.conversations.get(other_id),untouched_other)
+            self.assertEqual(app.conversations.draft(approval_draft),actual_approval)
+            self.assertEqual([app.jobs.get(fixture_job),app.jobs.get(approval_job)],actual_jobs)
+            post('/shared-submit',attachment_payload,device);app.update()
+            self.assertEqual(len(app.conversations.thread(attachment_chat)),1)
+            # Test the exact crash window after original commit and body
+            # release but before transport-side durable linkage. Replaying
+            # must validate original bytes and find the same original row.
+            with sqlite3.connect(host.db) as db:
+                db.execute('UPDATE shared_requests SET original_id=NULL WHERE device=? AND request_key=?',(device,attachment_key))
+            # Simulate lost transport linkage after the original hold transaction
+            # committed, followed by an intentionally released hold. On restart
+            # the same request must only recover its receipt, never reapply it.
+            with sqlite3.connect(host.db) as db:
+                db.execute('UPDATE shared_requests SET original_id=NULL,result_chat=NULL,result_detail=NULL WHERE device=? AND request_key=?',(device,'f'*32))
             app.input.delete('1.0','end')
             pin=host.pin
             close()
@@ -154,6 +301,28 @@ class InstalledMobile(unittest.TestCase):
             self.assertEqual(len(app.conversations.thread(chat)),2)
             self.assertEqual(shared_history()[-1]['response'],'Receptionist AI: An underwater forest could sing.')
             self.assertIn((created,'Phone created chat'),app.chats.list(project))
+            pump(lambda:work_receipt('f'*32)['state']=='accepted')
+            self.assertEqual(work_receipt('f'*32),hold_receipt)
+            pump(lambda:attachment_receipt()['state']=='accepted')
+            self.assertEqual(attachment_receipt()['request'],attachment_row['id'])
+            self.assertEqual(attachment_history()[0]['response'],answer_with_files)
+            self.assertEqual(len(app.conversations.thread(attachment_chat)),1)
+            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf])
+            self.assertEqual(app.conversations.get(other_id),untouched_other)
+            self.assertEqual(upload(image_id,'Image.png','image/png',png)['digest'],sha(png))
+            post('/shared-submit',attachment_payload,device);app.update()
+            self.assertEqual(len(app.conversations.thread(attachment_chat)),1)
+            self.assertFalse(work_progress()['policy']['task_held'])
+            self.assertEqual(len(app.conversations.thread(work_chat)),original_work_count)
+            # The desktop's normal restart recovery may update a synthetic
+            # running record. A duplicate mobile operation does not alter it.
+            restarted_jobs=[app.jobs.get(fixture_job),app.jobs.get(approval_job)]
+            restarted_approval=app.conversations.draft(approval_draft)
+            work_control('f'*32,'hold');app.update()
+            self.assertFalse(work_progress()['policy']['task_held'])
+            self.assertEqual([app.jobs.get(fixture_job),app.jobs.get(approval_job)],restarted_jobs)
+            self.assertEqual(app.conversations.draft(approval_draft),restarted_approval)
+            self.assertEqual(len(app.conversations.thread(work_chat)),original_work_count)
             # Local UI revocation is visible and persists over restart.
             with patch.object(messagebox,'askyesnocancel',return_value=False):
                 app.update();button(app).invoke()
@@ -170,4 +339,10 @@ class InstalledMobile(unittest.TestCase):
                 error.assert_not_called()
             with self.assertRaises(urllib.error.HTTPError):messages()
             with self.assertRaises(urllib.error.HTTPError):shared_history()
+            with self.assertRaises(urllib.error.HTTPError):work_progress()
+            with self.assertRaises(urllib.error.HTTPError):work_control('2'*32,'hold')
+            with self.assertRaises(urllib.error.HTTPError):attachment_history()
+            with self.assertRaises(urllib.error.HTTPError):upload(image_id,'Image.png','image/png',png)
+            with self.assertRaises(urllib.error.HTTPError):post('/shared-submit',attachment_payload,device)
+            self.assertEqual([p.read_bytes() for p in original_paths],[png,text_source,pdf])
 if __name__=='__main__':unittest.main(verbosity=2)

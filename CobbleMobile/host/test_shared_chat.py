@@ -6,14 +6,16 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from bridge import b64,sha  # compatibility shim adds original desktop package to sys.path
 from deepthort_local.mobile_controller import MobileController
 from deepthort_local.conversation_workflow import ConversationStore
-from deepthort_local.job_queue import ChatRegistry
+from deepthort_local.job_queue import ChatRegistry,JobStore
 from deepthort_local.team_delegation import TeamDelegationStore
-from deepthort_local.project_queue import View
+from deepthort_local.project_queue import View,QueuePolicy
 
 class App:
     def __init__(self,root):
         self.chats=ChatRegistry(root/'tabs.sqlite3')
         self.conversations=ConversationStore(root/'chat.sqlite3')
+        self.jobs=JobStore(root/'jobs.sqlite3')
+        self.project_queue=QueuePolicy(root/'priority.sqlite3')
         self.delegations=TeamDelegationStore(self.conversations.path,root/'creative')
         self.current_chat='untouched desktop selection'
         self.input='unsent desktop draft'
@@ -125,8 +127,100 @@ class SharedChat(unittest.TestCase):
             with urllib.request.urlopen(request,context=context,timeout=10) as response:return json.load(response)
         self.assertEqual(post('/projects',{})['projects'][0]['id'],self.token)
         self.assertEqual(post('/threads',{'project':self.token})['threads'][0]['id'],self.chat)
+        self.assertEqual(post('/shared-work',{'project':self.token,'thread':self.chat})['work']['counts'],{})
         with self.assertRaises(urllib.error.HTTPError):post('/shared-history',{'project':self.token,'thread':self.other})
         with self.assertRaises(urllib.error.HTTPError):post('/projects',{},False)
+    def test_original_scoped_progress_and_pending_approval(self):
+        pending=self.app.jobs.submit(self.p1,self.chat,'build','Synthetic requested build')
+        self.app.jobs.change(pending,'waiting_approval','Original review required')
+        running=self.app.jobs.submit(self.p1,self.chat,'vision','Synthetic rendering')
+        self.app.jobs.change(running,'running','Rendering fixture frame')
+        private=self.app.jobs.submit(self.p2,self.other,'vision','Private fixture')
+        self.app.jobs.change(private,'running','Private unrelated marker')
+        req=self.app.conversations.submit(self.chat,self.p1,'draft_plan','Original plan')
+        draft=self.app.conversations.save_draft(req,[{'path':'demo.txt','description':'Synthetic plan'}])
+        self.app.project_queue.sync([(self.p1,self.chat),(self.p2,self.other)])
+        result=self.host.shared_work(self.device,{'project':self.token,'thread':self.chat})
+        self.assertEqual(result['work']['counts'],{'running':1,'waiting_approval':1})
+        self.assertEqual({r['id'] for r in result['work']['jobs']},{pending,running})
+        self.assertNotIn('Private unrelated marker',json.dumps(result))
+        plan=result['planning']['requests'][0]
+        self.assertEqual((plan['id'],plan['draft_id'],plan['draft_state']),(req,draft,'draft'))
+        self.assertIn('approve through the original desktop review',plan['next_action'])
+        self.assertTrue(result['policy']['admission_allowed'])
+        with self.assertRaises(PermissionError):self.host.shared_work(self.device,{'project':self.other_token,'thread':self.other})
+        with self.assertRaises(PermissionError):self.host.shared_work(self.device,{'project':self.token,'thread':self.other})
+
+    def test_cooperative_hold_resume_preserves_jobs_approvals_other_scopes_and_draft(self):
+        job=self.app.jobs.submit(self.p1,self.chat,'vision','Synthetic running job')
+        self.app.jobs.change(job,'running','Still rendering')
+        waiting=self.app.jobs.submit(self.p1,self.chat,'build','Waiting approval')
+        self.app.jobs.change(waiting,'waiting_approval','Needs local approval')
+        self.app.project_queue.sync([(self.p1,self.chat),(self.p2,self.other)])
+        before=[self.app.jobs.get(job),self.app.jobs.get(waiting)]
+        self.send('7'*32,'','hold');self.controller.tick()
+        receipt=self.host.shared_result(self.device,{'project':self.token,'request_id':'7'*32})
+        self.assertEqual(receipt['state'],'accepted')
+        self.assertIn('Already running work continues',receipt['detail'])
+        self.assertTrue(self.app.project_queue.mobile_scope_state(self.p1,self.chat)['task_held'])
+        self.assertTrue(self.app.project_queue.mobile_scope_state(self.p2,self.other)['admission_allowed'])
+        self.assertEqual(self.app.conversations.get(receipt['request'])['state'],'responded')
+        self.assertIn('Already running work continues',self.history()['exchanges'][-1]['response'])
+        self.send('8'*32,'','resume');self.controller.tick()
+        self.assertFalse(self.app.project_queue.mobile_scope_state(self.p1,self.chat)['task_held'])
+        self.assertEqual([self.app.jobs.get(job),self.app.jobs.get(waiting)],before)
+        self.assertEqual(self.app.current_chat,'untouched desktop selection')
+        self.assertEqual(self.app.input,'unsent desktop draft')
+
+    def test_queue_control_retry_does_not_reapply_after_desktop_override_and_revocation(self):
+        import sqlite3
+        self.app.project_queue.sync([(self.p1,self.chat)])
+        self.send('9'*32,'','hold');self.controller.tick()
+        receipt=self.host.shared_result(self.device,{'project':self.token,'request_id':'9'*32})
+        # Simulate crash after the original policy+receipt commit, before the transport link.
+        with sqlite3.connect(self.host.db) as db:
+            db.execute("UPDATE shared_requests SET original_id=NULL,result_chat=NULL,result_detail=NULL WHERE device=? AND request_key=?",(self.device,'9'*32))
+        self.app.project_queue.hold(self.p1,self.chat,held=False)
+        self.controller.tick()
+        self.assertFalse(self.app.project_queue.mobile_scope_state(self.p1,self.chat)['task_held'])
+        again=self.host.shared_result(self.device,{'project':self.token,'request_id':'9'*32})
+        self.assertEqual(receipt,again)
+        self.assertEqual(len(self.app.conversations.thread(self.chat)),1)
+        with self.assertRaises(ValueError):self.send('9'*32,'','resume')
+        self.send('0'*32,'','hold')
+        self.host.revoke_all();self.controller.tick()
+        self.assertFalse(self.app.project_queue.mobile_scope_state(self.p1,self.chat)['task_held'])
+        with self.assertRaises(PermissionError):self.host.shared_work(self.device,{'project':self.token,'thread':self.chat})
+
+    def test_explicit_natural_queue_control_not_team_and_unsupported_stop_honest(self):
+        self.app.project_queue.sync([(self.p1,self.chat)])
+        job=self.app.jobs.submit(self.p1,self.chat,'vision','Running fixture')
+        self.app.jobs.change(job,'running','Still rendering')
+        before=self.app.jobs.get(job)
+        prompt='Receptionist, hold future work in this conversation'
+        self.send('3'*32,prompt);self.controller.tick()
+        row=self.app.conversations.thread(self.chat)[-1]
+        self.assertEqual(row['prompt'],prompt)
+        self.assertTrue(self.app.project_queue.mobile_scope_state(self.p1,self.chat)['task_held'])
+        self.assertEqual(row['state'],'responded')
+        self.assertFalse(self.app.conversations.semantic_owner(row))
+        self.send('4'*32,'Stop current task','work');self.controller.tick()
+        self.assertEqual(self.app.jobs.get(job),before)
+        row=self.app.conversations.thread(self.chat)[-1]
+        self.assertIn('has not stopped',row['response'])
+        self.assertFalse(self.app.conversations.semantic_owner(row))
+    def test_control_cannot_resume_removed_project_or_global_hold(self):
+        self.app.project_queue.sync([(self.p1,self.chat)])
+        self.app.project_queue.set_paused(True)
+        self.send('5'*32,'','resume');self.controller.tick()
+        self.assertFalse(self.app.project_queue.mobile_scope_state(self.p1,self.chat)['admission_allowed'])
+        self.assertTrue(self.app.project_queue.paused())
+        self.app.project_queue.remove(self.p1)
+        self.send('6'*32,'','resume');self.controller.tick()
+        receipt=self.host.shared_result(self.device,{'project':self.token,'request_id':'6'*32})
+        self.assertEqual(receipt['state'],'failed')
+        self.assertTrue(self.app.project_queue.mobile_scope_state(self.p1,self.chat)['project_removed'])
+
     def test_exact_scope_paginates_without_duplicates(self):
         for n in range(45):self.desktop(self.chat,self.p1,'Prompt '+str(n),'Response '+str(n))
         newest=self.history();old=self.history(before=newest['before'])

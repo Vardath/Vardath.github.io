@@ -63,6 +63,16 @@ jobs:
           $python = Join-Path $target 'runtime\desktop-python\python.exe'
           & $python -I -B -c "import cryptography,cffi,pycparser,tkinter; assert cryptography.__version__=='51.0.1'; w=tkinter.Tk(); w.destroy()"
           if ($LASTEXITCODE -ne 0) { throw 'Installed crypto or Tk cannot launch' }
+          # CI-only optional document dependency, matching the original pinned
+          # native full-pipeline preflight. No owner environment is modified.
+          $pdfRequirements = Join-Path $env:RUNNER_TEMP 'mobile-pdf-requirement.txt'
+          'pypdf==7.1.1 --hash=sha256:04c5680d4b4cfa04ab505b09393fc949860c34a4dad6565284d11a2f5c3ce8b1' | Set-Content -LiteralPath $pdfRequirements -Encoding ascii
+          $purelib = (& $python -I -B -c "import sysconfig; print(sysconfig.get_path('purelib'))").Trim()
+          if ($LASTEXITCODE -ne 0 -or -not [IO.Path]::GetFullPath($purelib).StartsWith([IO.Path]::GetFullPath($target) + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture dependency destination outside installed test app' }
+          python -I -m pip --isolated install --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r $pdfRequirements --target $purelib
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned fixture PDF provisioning failed' }
+          & $python -I -B -c "import pypdf; assert pypdf.__version__=='7.1.1'"
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture PDF dependency unavailable in actual installed runtime' }
           Push-Location $target
           try {
             & $python -E -B ci_native_mobile_chat.py

@@ -348,14 +348,14 @@ class ConversationStore:
                     raise ValueError('An implicit destination requires the named brief in the current project')
         if mobile_key is not None:
             import re
-            if not isinstance(mobile_key,str) or not re.fullmatch(r'[0-9a-f]{64}:[0-9a-f]{32}',mobile_key) or attachments or independent or direct_source or retry_of is not None or source_job_id is not None:
+            if not isinstance(mobile_key,str) or not re.fullmatch(r'[0-9a-f]{64}:[0-9a-f]{32}',mobile_key) or independent or direct_source or retry_of is not None or source_job_id is not None:
                 raise ValueError('Invalid authenticated mobile submission identity')
         with self._db() as db:
             if mobile_key is not None:
                 db.execute('BEGIN IMMEDIATE')
-                previous=db.execute('SELECT request_id,prompt,chat_id,project,mode FROM mobile_request_receipts WHERE key=?',(mobile_key,)).fetchone()
+                previous=db.execute('SELECT r.request_id,r.prompt,r.chat_id,r.project,r.mode,c.attachments FROM mobile_request_receipts r JOIN conversation_requests c ON c.id=r.request_id WHERE r.key=?',(mobile_key,)).fetchone()
                 if previous:
-                    if tuple(previous)[1:]!=(prompt,chat_id,project,mode):raise ValueError('Mobile request identity was reused with different content')
+                    if tuple(previous)[1:]!=(prompt,chat_id,project,mode,json.dumps(list(attachments))):raise ValueError('Mobile request identity was reused with different content')
                     return previous['request_id']
             if retry_of is not None:
                 if not semantic_owner or independent:
@@ -614,6 +614,46 @@ class ConversationStore:
                               ORDER BY id DESC LIMIT ?) ORDER BY id''',(chat_id,limit)).fetchall()
             return [dict(r) for r in rows]
 
+    def mobile_scope_progress(self,project,chat_id):
+        """Original planning and owner-work receipts only; no approval mutation."""
+        with self._db() as db:
+            rows=db.execute("""SELECT c.id,c.mode,c.state,substr(c.detail,1,1200) AS detail,c.updated_at,
+                         d.id AS draft_id,d.state AS draft_state,d.queued_job_id
+                FROM conversation_requests c LEFT JOIN project_drafts d ON d.request_id=c.id AND d.project=c.project AND d.chat_id=c.chat_id
+                WHERE c.project=? AND c.chat_id=? AND (c.mode='draft_plan' OR EXISTS(
+                    SELECT 1 FROM semantic_owner_requests o WHERE o.request_id=c.id))
+                ORDER BY c.id DESC LIMIT 40""",(project,chat_id)).fetchall()
+            count=db.execute("""SELECT count(*) FROM conversation_requests c WHERE c.project=? AND c.chat_id=?
+                AND (c.mode='draft_plan' OR EXISTS(SELECT 1 FROM semantic_owner_requests o WHERE o.request_id=c.id))""",(project,chat_id)).fetchone()[0]
+        result=[]
+        for row in rows:
+            item=dict(row)
+            item['next_action']=('Draft exists; inspect and approve through the original desktop review before execution.' if row['draft_state']=='draft' else
+                'Approved draft; see its existing linked work record.' if row['draft_state']=='approved' else
+                'Inspect the original chat receipt before deciding whether to retry.' if row['state'] in ('failed','interrupted') else '')
+            result.append(item)
+        return {'requests':result,'count':count,'more':count>len(result)}
+    def remove_unlinked_mobile_stage(self,mobile_key,paths,remove):
+        """Main-thread-only cleanup under original store write serialization.
+        An original receipt OR any original attachment reference is enough to
+        preserve the stage, even if the phone's transport linkage was lost.
+        No owner attachment data is read; compare stored path metadata only.
+        """
+        import os
+        if not paths or not callable(remove):raise ValueError('Invalid private stage cleanup')
+        def normalized(p):return os.path.normcase(str(Path(p).resolve(strict=False)))
+        wanted={normalized(str(p)) for p in paths}
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM mobile_request_receipts WHERE key=?',(mobile_key,)).fetchone():return False
+            for row in db.execute("SELECT attachments FROM conversation_requests WHERE attachments!='[]'"):
+                try:
+                    contents=json.loads(row[0])
+                    if not isinstance(contents,list) or any(not isinstance(p,str) for p in contents):return False
+                    if any(normalized(p) in wanted for p in contents):return False
+                except (ValueError,TypeError,OSError):return False
+            remove()
+            return True
     def mobile_history(self, chat_id, project, *, before_id=None, limit=30):
         """Exact authorised shared scope; newest complete exchanges, older pages by id."""
         with self._db() as db:
@@ -622,7 +662,7 @@ class ConversationStore:
             if before_id is not None:
                 condition+=' AND id<?';args.append(int(before_id))
             args.append(max(1,min(31,int(limit))))
-            rows=db.execute('SELECT id,prompt,state,response,detail,mode FROM conversation_requests WHERE '+condition+
+            rows=db.execute('SELECT id,prompt,state,response,detail,mode,attachments FROM conversation_requests WHERE '+condition+
                             ' ORDER BY id DESC LIMIT ?',args).fetchall()
         return [dict(row) for row in reversed(rows)]
     def discussion_chat(self, request_id):

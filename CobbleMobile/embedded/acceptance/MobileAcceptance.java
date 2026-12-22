@@ -324,6 +324,77 @@ public final class MobileAcceptance extends Instrumentation {
         check(s instanceof SessionActivity,"Internal viewer did not open");
         viewerActivity=(SessionActivity)s;return viewerActivity;
     }
+    private boolean clickWindowText(String text,boolean prefix){
+        List<AccessibilityNodeInfo> all=new ArrayList<>();walk(getUiAutomation().getRootInActiveWindow(),all);
+        for(AccessibilityNodeInfo n:all){
+            if(n.getText()!=null&&(prefix?n.getText().toString().startsWith(text):n.getText().toString().equals(text))){
+                for(AccessibilityNodeInfo node=n;node!=null;node=node.getParent())
+                    if(node.isClickable()&&node.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+            }
+        }
+        return false;
+    }
+    private void clickText(String label,boolean prefix){
+        until(()->clickWindowText(label,prefix),"Missing actionable UI label "+label,20000);
+        waitForIdleSync();
+    }
+    private android.net.Uri seedFile(String name,String mime,byte[] content)throws Exception{
+        android.content.ContentResolver resolver=getTargetContext().getContentResolver();
+        ContentValues values=new ContentValues();values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,name);
+        values.put(android.provider.MediaStore.Downloads.MIME_TYPE,mime);
+        values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS);
+        values.put(android.provider.MediaStore.Downloads.IS_PENDING,1);
+        android.net.Uri uri=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+        check(uri!=null,"Cannot create fixture in Downloads");
+        try(java.io.OutputStream out=resolver.openOutputStream(uri)){out.write(content);}
+        values.clear();values.put(android.provider.MediaStore.Downloads.IS_PENDING,0);
+        resolver.update(uri,values,null,null);return uri;
+    }
+    private void attachmentProof(MainActivity chat)throws Exception{
+        button(chat,"Desktop chats");
+        clickText("General (",true);clickText("Owned attachment fixture",false);
+        until(()->contains(chat,"General / Owned attachment fixture"),"Shared chat selection missing",20000);
+        byte[] png=android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR28AAAAASUVORK5CYII=",android.util.Base64.DEFAULT);
+        byte[] text="Owned fixture: Eight".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        android.net.Uri screenshot=seedFile("CobbleScreenshotFixture.png","image/png",png);
+        android.net.Uri notes=seedFile("CobbleNotesFixture.txt","text/plain",text);
+        try{
+            // Actual Android document picker: selection is explicit. The fixture
+            // is in Downloads and may appear under Recent depending on system UI.
+            main(()->{});SystemClock.sleep(800);
+            button(chat,"Attach photos / files");
+            if(!clickWindowText("CobbleScreenshotFixture.png",false)){
+                List<AccessibilityNodeInfo> nodes=new ArrayList<>();walk(getUiAutomation().getRootInActiveWindow(),nodes);
+                for(AccessibilityNodeInfo node:nodes){
+                    if(node.getContentDescription()!=null&&node.getContentDescription().toString().equalsIgnoreCase("Show roots")){
+                        node.performAction(AccessibilityNodeInfo.ACTION_CLICK);break;}
+                }
+                if(clickWindowText("Downloads",false))waitForIdleSync();
+                clickText("CobbleScreenshotFixture.png",false);
+            }
+            // Single selection normally returns directly; multi-select picker
+            // may show an Open/Select button.
+            clickWindowText("Open",false);clickWindowText("Select",false);
+            clickText("Attach",false);
+            until(()->contains(chat,"Files: CobbleScreenshotFixture.png"),"Picker selection was not copied",20000);
+            field(chat,"Message to receptionist","Can you see my attachment?");
+            button(chat,"Send / retry unsent request");
+            until(()->contains(chat,"Yes. I can see CobbleScreenshotFixture.png"),"Screenshot not attached to original chat",40000);
+            // Normal Android share action to exported singleTop receiver; it
+            // must ASK which current chat, and never upload until Send.
+            Intent share=new Intent(getTargetContext(),MainActivity.class).setAction(Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(Intent.EXTRA_STREAM,notes).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            share.setClipData(ClipData.newUri(getTargetContext().getContentResolver(),"Owned notes",notes));
+            main(()->chat.startActivity(share));clickText("Attach",false);
+            until(()->contains(chat,"Files: CobbleNotesFixture.txt"),"Sharesheet file did not appear",20000);
+            field(chat,"Message to receptionist","Can you see my attachment?");
+            button(chat,"Send / retry unsent request");
+            until(()->contains(chat,"Yes. I can see CobbleNotesFixture.txt"),"Shared text not in original chat",40000);
+        }finally{
+            getTargetContext().getContentResolver().delete(screenshot,null,null);
+            getTargetContext().getContentResolver().delete(notes,null,null);
+        }
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
@@ -352,6 +423,7 @@ public final class MobileAcceptance extends Instrumentation {
             final MainActivity reopened=chat;
             until(()->contains(reopened,"Fixture: Your silver forest idea is saved."),"Saved Android key reconnect failed",30000);
             result.putString("chat","Actual Android UI, pinned HTTPS pairing, AndroidKeyStore and persistent reconnect passed");
+            if("true".equals(args.getString("attachments"))){attachmentProof(reopened);result.putString("attachments","Owned Android picker and share attached original bytes to existing desktop conversation");}
             if("true".equals(args.getString("viewer"))){
                 // Fixture bookmark is seeded through upstream's own database API. UI bookmark editor remains a separate manual gate.
                 BookmarkBase fixture=new BookmarkBase();

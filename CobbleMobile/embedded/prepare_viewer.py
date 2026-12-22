@@ -51,7 +51,7 @@ replace(app/'build.gradle', "    implementation project(':freeRDPCore')",
 
 java=app/'src/main/java/org/vardath/cobblemobile';java.mkdir(parents=True,exist_ok=True)
 source=mobile/'app/src/main/java/org/vardath/cobblemobile'
-for name in ('SecureClient.java','MainActivity.java'):shutil.copyfile(source/name,java/name)
+for name in ('SecureClient.java','MainActivity.java','MobileFiles.java'):shutil.copyfile(source/name,java/name)
 main=java/'MainActivity.java';s=main.read_text('utf-8')
 start=s.index('    private void desktopView(){');end=s.index('    @Override protected void onDestroy()',start)
 s=s[:start]+'''    private void desktopView(){
@@ -148,10 +148,16 @@ for manifest in (app/'src/main/AndroidManifest.xml',core/'src/main/AndroidManife
             r.remove(perm)
     if manifest.parent.parent.parent==app:
         ap.set(a+'label','Cobble Mobile CI TLS Fixture' if fixture else 'Cobble Mobile App')
-        own=ET.SubElement(ap,'activity',{a+'name':'org.vardath.cobblemobile.MainActivity',a+'exported':'true',a+'theme':'@android:style/Theme.Material.NoActionBar',a+'windowSoftInputMode':'adjustResize'})
+        own=ET.SubElement(ap,'activity',{a+'name':'org.vardath.cobblemobile.MainActivity',a+'exported':'true',a+'theme':'@android:style/Theme.Material.NoActionBar',a+'windowSoftInputMode':'adjustResize',a+'launchMode':'singleTop'})
         intent=ET.SubElement(own,'intent-filter')
         ET.SubElement(intent,'action',{a+'name':'android.intent.action.MAIN'})
         ET.SubElement(intent,'category',{a+'name':'android.intent.category.LAUNCHER'})
+        for action in ('SEND','SEND_MULTIPLE'):
+            share=ET.SubElement(own,'intent-filter')
+            ET.SubElement(share,'action',{a+'name':'android.intent.action.'+action})
+            ET.SubElement(share,'category',{a+'name':'android.intent.category.DEFAULT'})
+            for mime in ["image/*","text/*","application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/epub+zip","application/octet-stream","application/json","application/xml"]:
+                ET.SubElement(share,'data',{a+'mimeType':mime})
     tree.write(manifest,encoding='utf-8',xml_declaration=True)
 # Cert bypass is deliberately disabled even if an upstream preference is toggled.
 presentation=core/'src/main/java/com/freerdp/freerdpcore/presentation'
