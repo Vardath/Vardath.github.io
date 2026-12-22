@@ -118,19 +118,22 @@ jobs:
           python -m pip install -r CobbleMobile/host/requirements.txt
       - name: Provision authenticated benign RDP fixture only on disposable runner
         if: github.event_name == 'push' || inputs.viewer
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           bash CobbleMobile/embedded/acceptance/setup_rdp_fixture.sh
-          adb reverse tcp:3389 tcp:3389
-          adb shell locksettings set-pin 4739
-          adb shell input keyevent 82
-          adb shell input text 4739
-          adb shell input keyevent 66
+          echo 'Preparing disposable Android RDP port and device PIN'
+          timeout 30 adb reverse tcp:3389 tcp:3389
+          timeout 30 adb shell locksettings set-pin 4739
+          timeout 30 adb shell input keyevent 82
+          timeout 30 adb shell input text 4739
+          timeout 30 adb shell input keyevent 66
+          echo 'Enabling and verifying the disposable emulator IME'
           # The disposable emulator advertises a hardware keyboard; explicitly
           # permit the system IME while it is attached to test the actual popup.
-          adb shell settings put secure show_ime_with_hard_keyboard 1
-          test "$(adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')" = 1
-          IME=$(adb shell settings get secure default_input_method | tr -d '\r')
+          timeout 30 adb shell settings put secure show_ime_with_hard_keyboard 1
+          test "$(timeout 30 adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')" = 1
+          IME=$(timeout 30 adb shell settings get secure default_input_method | tr -d '\r')
           test -n "$IME" && test "$IME" != null
       - name: Execute actual owned emulator UI/keystore and optional RDP session
         env:

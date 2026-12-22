@@ -19,8 +19,14 @@ fixture_failed() {
     exit "$code"
 }
 trap fixture_failed ERR
-sudo apt-get update -q
-sudo apt-get install -y xrdp xorgxrdp python3-tk dbus-x11
+# A disposable package mirror or package-service stall must end this test
+# with actionable diagnostics, rather than holding the entire CI queue.
+apt_options=(-o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 -o DPkg::Lock::Timeout=60)
+echo 'Updating fixture package index (bounded)'
+sudo timeout --kill-after=15s 300s apt-get "${apt_options[@]}" update -q
+echo 'Installing fixture packages (bounded)'
+sudo timeout --kill-after=15s 420s apt-get "${apt_options[@]}" install -y xrdp xorgxrdp python3-tk dbus-x11
+echo 'Fixture dependencies installed'
 sudo useradd -m -s /bin/bash cobblefixture
 # Synthetic disposable credential; no user or actual account.
 printf 'cobblefixture:TestOnly4739\n' | sudo chpasswd
