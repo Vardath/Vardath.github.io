@@ -20,6 +20,9 @@ def worker(root, hold):
             packet = json.loads(request.data)
             assert request.full_url == 'http://127.0.0.1:8765/v1/chat/completions'
             prompt = packet['messages'][-1]['content']
+            if prompt.startswith('COBBLE_BOOK_TRANSLATION_NAMES\n'):
+                return StringIO(json.dumps({'model':MODEL_ID,'triad_role':packet['triad_role'],
+                    'choices':[{'message':{'content':'{"names":[]}'},'finish_reason':'stop'}]}))
             source = json.loads(prompt.split('TRANSLATION INPUT:\n', 1)[1])['source']
             with (root / 'dispatch.jsonl').open('a', encoding='utf8') as f:
                 f.write(json.dumps(source) + '\n')

@@ -131,31 +131,56 @@ def native(build,proof):
         raise RuntimeError('The exact installed planner checkpoint must be provisioned first')
     engine=None
     observed=[]
+    selected={}
+    from deepthort_local.book_translation import NAME_PREFIX,TRANSLATION_PREFIX,name_candidates
+    from deepthort_local.structured_source import strict_json
     def transport(request,timeout):
         nonlocal engine
         body=json.loads(request.data)
         if (body.get('triad_role')!='janus' or body.get('model')!=MODEL_ID
-                or body.get('max_tokens')!=900 or len(body.get('messages',[]))!=2):
+                or len(body.get('messages',[]))!=2):
             raise ValueError('Unexpected route or context for the held translation case')
-        packet=body['messages'][-1]['content'].split('\nTRANSLATION INPUT:\n',1)[1]
-        evidence=json.loads(packet.split('\nCheck the required',1)[0])
-        source=evidence.get('source')
-        if evidence.get('target')!='French' or source not in {case.source for case in CASES}:
-            raise ValueError('The model should only see the two selected synthetic source passages')
-        if engine is None:
-            engine=Engine('janus')
-        answer=engine.generate(body['messages'],body['max_tokens'])
-        observed.append(source)
+        prompt=body['messages'][-1]['content']
+        if prompt.startswith(NAME_PREFIX):
+            if body.get('max_tokens')!=192:raise ValueError('Wrong name-selection budget')
+            evidence=json.loads(prompt.split('\nNAME INPUT:\n',1)[1])
+            source=evidence.get('source')
+            if source not in {case.source for case in CASES} or evidence.get('candidates')!=name_candidates(source):
+                raise ValueError('Unexpected exact selected source/candidates')
+            if source in selected:raise ValueError('Repeated native name selection')
+            if engine is None:engine=Engine('janus')
+            answer=engine.generate(body['messages'],body['max_tokens'])
+            value=strict_json(answer)
+            names=value.get('names')
+            if not isinstance(names,list) or any(name not in evidence['candidates'] for name in names):
+                raise ValueError('Native model did not return bounded source name choices')
+            selected[source]=names
+        elif prompt.startswith(TRANSLATION_PREFIX):
+            if body.get('max_tokens')!=900:raise ValueError('Wrong translation budget')
+            packet=prompt.split('\nTRANSLATION INPUT:\n',1)[1]
+            evidence=json.loads(packet.split('\nCheck the required',1)[0])
+            source=evidence.get('source')
+            names=selected.get(source)
+            if (evidence.get('target')!='French' or names is None or
+                    (json.dumps(names,ensure_ascii=False) not in prompt and
+                    (('not a word to translate: ' if len(names)==1 else 'not words to translate: ')+', '.join(names)+'.') not in prompt)):
+                raise ValueError('The model should translate the exact selected source with actual protected-name choices')
+            answer=engine.generate(body['messages'],body['max_tokens'])
+            observed.append(source)
+        else:raise ValueError('Unexpected translation tool route')
         return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'janus',
                                    'choices':[{'message':{'content':answer},'finish_reason':'stop'}]}
                                   ).encode('utf-8'))
     with TemporaryDirectory(dir=os.environ['RUNNER_TEMP'],prefix='cobble-translation-') as work:
         result=composer_probe(Path(work),transport)
-    if set(observed)!={case.source for case in CASES} or not 2<=len(observed)<=4:
-        raise RuntimeError('Both exact synthetic passages must have reached native inference')
+    expected={CASES[0].source:['Mira'],CASES[1].source:['Lea']}
+    if (selected!=expected or set(observed)!=set(expected) or not 2<=len(observed)<=4):
+        raise RuntimeError('Both exact synthetic passages and names must have reached native inference')
     result.update(platform='win32',scope='installed-short-book-translation',
                   source_commit=build['source_commit'],source_tree=build['source_tree'],
-                  setup_sha256=build['setup_sha256'],native_generation_calls=len(observed),
+                  setup_sha256=build['setup_sha256'],native_generation_calls=len(observed)+len(selected),
+                  native_name_selection_calls=len(selected),native_translation_calls=len(observed),
+                  protected_names_verified=True,
                   model_revision=ALL_PROFILES['janus'][2],
                   installed_desktop_verified=True,production_broker_verified=False,
                   whole_release_verified=False)

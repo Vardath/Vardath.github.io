@@ -25,6 +25,7 @@ class Evidence(TestCase):
     def report(self, outputs):
         class ScriptedModel:
             def chat(_,tag,prompt,**kwargs):
+                if prompt.startswith('COBBLE_BOOK_TRANSLATION_NAMES\n'):return '{"names":[]}'
                 packet=json.loads(prompt.split('\nTRANSLATION INPUT:\n',1)[1])
                 index=next(i for i,case in enumerate(CASES) if case.source==packet['source'])
                 return json.dumps({'status':'draft','draft':outputs[index],'note':''})
@@ -45,6 +46,17 @@ class Evidence(TestCase):
                           FRENCH[1]+' Une nouvelle phrase.'):
             with self.subTest(incorrect=incorrect), self.assertRaisesRegex(ValueError,'missed or changed'):
                 verify(self.report((FRENCH[0],incorrect)),self.root)
+
+    def test_failure_names_synthetic_fixture_and_preserves_draft(self):
+        wrong=FRENCH[0].replace('deux','trois')
+        with self.assertRaises(ValueError) as failed:
+            verify(self.report((wrong,FRENCH[1])),self.root)
+        detail=str(failed.exception)
+        self.assertIn('Port.txt',detail)
+        self.assertIn('clauses=2/2',detail)
+        self.assertIn(wrong,detail)
+        self.assertIn('missing=',detail)
+        self.assertIn('rejected=',detail)
 
     def test_mutated_anchor_or_edition_cannot_pass(self):
         path=self.report(FRENCH)

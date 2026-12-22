@@ -20,6 +20,10 @@ class Model:
         return self.cache.get((tag, prompt))
 
     def chat(self, tag, prompt, **kwargs):
+        if prompt.startswith('COBBLE_BOOK_TRANSLATION_NAMES\n'):
+            result=json.dumps({'names':[]})
+            self.cache[(tag,prompt)]=result
+            return result
         source = json.loads(prompt.split('\nTRANSLATION INPUT:\n', 1)[1].split('\nCheck the required')[0])
         self.packets.append(source)
         reply = (dict(status='uncertain', draft='Traduction provisoire', note='Unknown name')
@@ -83,6 +87,51 @@ class Translation(TestCase):
         self.assertEqual(set(schema['required']),{'status','draft','note'})
         self.assertEqual(set(schema['properties']['status']['enum']),{'draft','uncertain','untranslated'})
         with self.assertRaises(ValueError):_parse('{"status":"draft","status":"uncertain","draft":"bonjour","note":""}')
+    def test_model_selected_names_are_exact_and_semantic_loss_retries(self):
+        from deepthort_local.book_translation import _translate_fragment,NAME_PREFIX
+        from deepthort_local.chat_action_router import typed_generation_schema
+        source='Tala non apre la porta. La chiave è blu.'
+        class NameAware:
+            def __init__(self): self.calls=[];self.cache={}
+            def completed_exchange(self,tag,prompt):return self.cache.get((tag,prompt))
+            def chat(self,tag,prompt,**kw):
+                self.calls.append((tag,prompt,kw))
+                if prompt.startswith(NAME_PREFIX):
+                    schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
+                    if schema['properties']['names']['items']['enum']!=['Tala','La']:raise AssertionError(schema)
+                    reply='{"names":["Tala"]}'
+                else:
+                    if ('["Tala"]' not in prompt and 'proper name, not a word to translate: Tala.' not in prompt):raise AssertionError('Name not passed to translator')
+                    reply=json.dumps(dict(status='draft',draft=('La porte ne s’ouvre pas. La clé est bleue.'
+                        if tag.endswith('-0') else 'Tala n’ouvre pas la porte. La clé est bleue.'),note=''))
+                self.cache[tag,prompt]=reply
+                return reply
+        client=NameAware()
+        got=_translate_fragment(client,'owned','French','line 1',source,lambda:False,pairs=())
+        self.assertEqual(got,('draft','Tala n’ouvre pas la porte. La clé est bleue.',''))
+        self.assertEqual(len(client.calls),3)
+        self.assertTrue(all(c[2]['triad_role']=='janus' for c in client.calls))
+        self.assertEqual(_translate_fragment(client,'owned','French','line 1',source,lambda:False,pairs=()),got)
+        self.assertEqual(len(client.calls),3)
+
+    def test_proper_name_guard_fails_closed_and_invalid_selection_marks_uncertain(self):
+        from deepthort_local.book_translation import _translate_fragment,_check_names,NAME_PREFIX
+        source='Neris has four green lamps.'
+        with self.assertRaisesRegex(ValueError,'proper name'):
+            _check_names(source,'Neris Neris possède quatre lampes vertes.',['Neris'])
+        with self.assertRaisesRegex(ValueError,'proper name'):
+            _check_names(source,'Néris possède quatre lampes vertes.',['Neris'])
+        class Bad:
+            def __init__(self,selection):self.selection=selection
+            def chat(self,tag,prompt,**kwargs):
+                if prompt.startswith(NAME_PREFIX):return json.dumps({'names':self.selection})
+                return '{"status":"draft","draft":"Il a quatre lampes vertes.","note":""}'
+        result=_translate_fragment(Bad(['Neris']),'owned','French','line 1',source,lambda:False,pairs=())
+        self.assertEqual(result[0],'untranslated')
+        result=_translate_fragment(Bad(['unowned name']),'owned','French','line 1',source,lambda:False,pairs=())
+        self.assertEqual(result[0],'uncertain')
+        self.assertIn('Proper-name selection could not be verified',result[2])
+
     def test_cancel_and_resume_reuses_identical_finished_passes(self):
         model = Model()
         self.library.ingest('work', self.book)

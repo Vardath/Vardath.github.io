@@ -661,7 +661,10 @@ jobs:
           if ($observed.platform -ne 'win32' -or $observed.source_commit -ne $env:GITHUB_SHA -or
               $observed.source_tree -ne $original.source_tree -or $observed.setup_sha256 -ne $original.setup_sha256 -or
               $observed.scope -ne 'installed-short-book-translation' -or $observed.fixture_passages -ne 2 -or
-              $observed.clauses_checked -ne 4 -or $observed.native_generation_calls -notin @(2,3,4) -or
+              $observed.clauses_checked -ne 4 -or $observed.native_generation_calls -notin @(4,5,6) -or
+              $observed.native_name_selection_calls -ne 2 -or $observed.native_translation_calls -notin @(2,3,4) -or
+              $observed.native_generation_calls -ne ($observed.native_name_selection_calls + $observed.native_translation_calls) -or
+              -not $observed.protected_names_verified -or
               $observed.model_revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
               $observed.report_sha256 -notmatch '^[a-f0-9]{64}$' -or
               -not $observed.source_and_edition_provenance_checked -or -not $observed.unselected_book_excluded -or

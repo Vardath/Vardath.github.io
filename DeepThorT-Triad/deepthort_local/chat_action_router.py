@@ -34,8 +34,9 @@ def typed_generation_schema(messages):
     if not messages or messages[-1].get('role')!='user':return None
     prompt=messages[-1].get('content','')
     if not isinstance(prompt,str):return None
-    from .book_translation import TRANSLATION_PREFIX,translation_schema
+    from .book_translation import TRANSLATION_PREFIX,translation_schema,NAME_PREFIX,names_schema
     if prompt.startswith(TRANSLATION_PREFIX):return translation_schema()
+    if prompt.startswith(NAME_PREFIX):return names_schema(prompt)
     from .translation_specialist import PREFIX as SPECIALIST_PREFIX,selection_schema
     if prompt.startswith(SPECIALIST_PREFIX):return selection_schema(prompt)
     if prompt.startswith('COBBLE_OWNED_AUDIO_SERVICE_PLAN\n'):

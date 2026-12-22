@@ -94,11 +94,18 @@ def verify(report, fixtures):
             raise ValueError('Source bytes or source edition digest changed')
         words=unicodedata.normalize('NFC', row['pre'][1]).casefold()
         pieces=[p for p in re.split(r'[.!?;\n]+',words) if p.strip()]
-        if (len(pieces) != len(case.clauses)
-                or any(not all(re.search(term, piece) for term in terms)
-                       for terms,piece in zip(case.clauses,pieces,strict=True))
-                or any(re.search(term,words) for term in case.reject)):
-            raise ValueError('Translation missed or changed a checked name, property, or polarity')
+        missing=[(index+1,[term for term in terms if not re.search(term,piece)])
+                 for index,(terms,piece) in enumerate(zip(case.clauses,pieces))]
+        missing=[item for item in missing if item[1]]
+        rejected=[term for term in case.reject if re.search(term,words)]
+        if len(pieces) != len(case.clauses) or missing or rejected:
+            # This checker only accepts the two fixed public synthetic source
+            # editions above. Report the bounded actual synthetic draft to
+            # diagnose real semantic errors without exposing owner material.
+            raise ValueError('Translation missed or changed a checked name, property, or polarity: '
+                             f'{case.filename}; clauses={len(pieces)}/{len(case.clauses)}; '
+                             f'missing={missing!r}; rejected={rejected!r}; '
+                             f'synthetic draft={row["pre"][1][:800]!r}')
     return {'fixture_passages':len(reader.rows),'clauses_checked':sum(len(c.clauses) for c in CASES),
             'source_and_edition_provenance_checked':True,'unselected_book_excluded':True,
             'report_sha256':sha256(blob).hexdigest(),
