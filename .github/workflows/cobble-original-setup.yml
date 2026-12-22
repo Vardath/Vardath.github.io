@@ -84,6 +84,7 @@ on:
       - 'DeepThorT-Triad/tests/test_canon_series.py'
       - 'DeepThorT-Triad/ci_native_self_regression.py'
       - 'DeepThorT-Triad/tests/test_ci_native_self_regression.py'
+      - 'DeepThorT-Triad/tests/test_self_investigation_v72.py'
       - 'DeepThorT-Triad/deepthort_local/self_regression.py'
       - 'DeepThorT-Triad/ci_native_team_midi.py'
       - 'DeepThorT-Triad/tests/test_ci_native_team_midi.py'

@@ -47,7 +47,8 @@ class InvestigationTests(unittest.TestCase):
     def test_real_fault_location_groups_only_same_current_source(self):
         from deepthort_local.self_investigation import fault_location,sha
         source='def parse(value):\n    return value["name"]\ndef other(value):\n    return value["different"]\n'
-        self.target.write_text(source,encoding='utf8')
+        # The fixture asserts exact saved bytes: avoid platform LF translation.
+        self.target.write_bytes(source.encode('utf8'))
         ns={};exec(compile(source,str(self.target),'exec'),ns)  # fixed host-owned fixture only
         def locate(name):
             try:ns[name]({})
@@ -61,7 +62,12 @@ class InvestigationTests(unittest.TestCase):
         write([first,first,first,second,None]);case=observations(self.root,self.state)[0]
         self.assertEqual(case['functions'],['parse']);self.assertEqual(case['evidence']['location'],first)
         self.assertEqual(case['count'],3);self.assertNotIn(str(self.root),json.dumps(case['evidence']))
-        self.target.write_text(source+'# new version\n',encoding='utf8')
+        crlf=source.replace('\n','\r\n')
+        self.target.write_bytes(crlf.encode('utf8'))
+        self.assertEqual(observations(self.root,self.state),[])
+        self.assertEqual(locate('parse')['source_sha'],sha(crlf))
+        self.assertNotEqual(locate('parse')['source_sha'],first['source_sha'])
+        self.target.write_bytes((source+'# new version\n').encode('utf8'))
         self.assertEqual(observations(self.root,self.state),[])
 
     def test_native_prompt_uses_source_and_rejects_placeholder_hypothesis(self):
