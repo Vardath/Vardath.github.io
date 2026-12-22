@@ -1,0 +1,88 @@
+package org.vardath.cobblemobile;
+
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.security.cert.*;
+import java.security.spec.ECGenParameterSpec;
+import javax.net.ssl.*;
+
+final class SecureClient {
+    private final String endpoint, pin;
+    private final KeyStore keys;
+    private static final String ALIAS = "cobble-mobile-device";
+    SecureClient(String endpoint, String pin) throws Exception {
+        URL url = new URL(endpoint);
+        if (!url.getProtocol().equals("https") || url.getHost().isEmpty() || url.getPort()<1 ||
+            url.getUserInfo()!=null || url.getQuery()!=null || url.getRef()!=null ||
+            !(url.getPath().isEmpty() || url.getPath().equals("/"))) throw new SecurityException("HTTPS host and explicit port only");
+        if (!pin.matches("[0-9a-fA-F]{64}")) throw new SecurityException("Expected desktop SHA-256 certificate fingerprint");
+        this.endpoint = endpoint.replaceAll("/+$", "");
+        this.pin = pin.toLowerCase(java.util.Locale.ROOT);
+        keys=KeyStore.getInstance("AndroidKeyStore"); keys.load(null);
+        if (!keys.containsAlias(ALIAS)) {
+            KeyPairGenerator generator=KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC,"AndroidKeyStore");
+            generator.initialize(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_VERIFY)
+                .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256).build());
+            generator.generateKeyPair();
+        }
+    }
+    static String hex(byte[] value) { StringBuilder b=new StringBuilder(); for(byte x:value)b.append(String.format(java.util.Locale.ROOT,"%02x",x & 255));return b.toString(); }
+    static byte[] digest(byte[] data) throws GeneralSecurityException { return MessageDigest.getInstance("SHA-256").digest(data); }
+    static String b64(byte[] data){return Base64.encodeToString(data,Base64.NO_WRAP|Base64.URL_SAFE|Base64.NO_PADDING);}
+    String deviceId() throws Exception {return hex(digest(keys.getCertificate(ALIAS).getPublicKey().getEncoded()));}
+    JSONObject pair(String code) throws Exception {
+        JSONObject data=new JSONObject().put("code",code).put("public_key",b64(keys.getCertificate(ALIAS).getPublicKey().getEncoded()));
+        return request("/pair",data,false);
+    }
+    JSONObject chat(String prompt) throws Exception {return request("/chat",new JSONObject().put("prompt",prompt),true);}
+    JSONObject history() throws Exception {return request("/history",new JSONObject(),true);}
+    private SSLContext tls() throws Exception {
+        X509TrustManager trust=new X509TrustManager() {
+            public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
+            public void checkClientTrusted(X509Certificate[] c,String a)throws CertificateException{throw new CertificateException("Not a client verifier");}
+            public void checkServerTrusted(X509Certificate[] c,String a)throws CertificateException{
+                try {
+                    // One explicitly pinned, locally issued leaf; expiry and hostname remain enforced.
+                    if(c==null || c.length!=1 || !MessageDigest.isEqual(hex(digest(c[0].getEncoded())).getBytes(StandardCharsets.US_ASCII),pin.getBytes(StandardCharsets.US_ASCII)))
+                        throw new CertificateException("Desktop identity changed");
+                    c[0].checkValidity(); c[0].verify(c[0].getPublicKey());
+                } catch(GeneralSecurityException e){throw new CertificateException(e);}
+            }
+        };
+        SSLContext context=SSLContext.getInstance("TLS");context.init(null,new TrustManager[]{trust},new SecureRandom());return context;
+    }
+    private JSONObject request(String path,JSONObject data,boolean signed)throws Exception {
+        byte[] body=data.toString().getBytes(StandardCharsets.UTF_8);
+        HttpsURLConnection conn=(HttpsURLConnection)new URL(endpoint+path).openConnection();
+        conn.setSSLSocketFactory(tls().getSocketFactory()); // do not replace hostname verification
+        conn.setInstanceFollowRedirects(false); conn.setConnectTimeout(10000); conn.setReadTimeout(180000);
+        conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setFixedLengthStreamingMode(body.length);
+        conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+        if(signed){
+            byte[] nonce=new byte[32];new SecureRandom().nextBytes(nonce);
+            String timestamp=Long.toString(System.currentTimeMillis()/1000), n=b64(nonce), id=deviceId();
+            String payload="POST\n"+path+"\n"+id+"\n"+timestamp+"\n"+n+"\n"+hex(digest(body));
+            Signature signer=Signature.getInstance("SHA256withECDSA");signer.initSign((PrivateKey)keys.getKey(ALIAS,null));
+            signer.update(payload.getBytes(StandardCharsets.US_ASCII));
+            conn.setRequestProperty("X-Cobble-Device",id);conn.setRequestProperty("X-Cobble-Time",timestamp);
+            conn.setRequestProperty("X-Cobble-Nonce",n);conn.setRequestProperty("X-Cobble-Signature",b64(signer.sign()));
+        }
+        try {
+            try(OutputStream out=conn.getOutputStream()){out.write(body);}
+            int status=conn.getResponseCode();
+            if(status!=200)throw new IOException("Desktop rejected request (HTTP "+status+")");
+            try(InputStream in=conn.getInputStream(); ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[4096]; int count;
+                while((count=in.read(buffer))!=-1){if(bytes.size()+count>262144)throw new IOException("Reply too large");bytes.write(buffer,0,count);}
+                return new JSONObject(bytes.toString("UTF-8"));
+            }
+        } finally {conn.disconnect();}
+    }
+}

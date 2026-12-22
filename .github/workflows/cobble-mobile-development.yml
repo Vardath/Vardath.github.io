@@ -1,0 +1,33 @@
+name: Cobble Mobile companion development
+on:
+  push:
+    branches: [cobble-mobile-development]
+    paths: ['CobbleMobile/**', '.github/workflows/cobble-mobile-development.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-transport:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r CobbleMobile/host/requirements.txt
+      - run: python -m unittest discover -s CobbleMobile/host -v
+  android-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: CobbleMobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon assembleDebug lintDebug
