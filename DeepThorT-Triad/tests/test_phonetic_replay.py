@@ -107,8 +107,17 @@ class ChatReplay(TestCase):
                 app._background_phonetic_task[1].join(3)
                 self.assertFalse(app._background_phonetic_task[1].is_alive())
                 run.assert_called_once()
-            UI._handle_events(app)
-            row=saved.get(app._background_phonetic_task[0])
+            # Production Tk pumps bounded event bursts; Windows SQLite can
+            # consume the 35 ms budget on the first stage event. Exercise
+            # subsequent normal pump cycles, not a forced synchronous drain.
+            from time import monotonic,sleep
+            app._reload_chat.side_effect=lambda:sleep(.05)  # force at least two real pump cycles
+            deadline=monotonic()+3
+            while monotonic()<deadline:
+                UI._handle_events(app)
+                row=saved.get(app._background_phonetic_task[0])
+                if row['state']=='responded':break
+                sleep(.01)
             self.assertEqual((row['prompt'],row['state']),(prompt,'responded'))
             self.assertIn(BASELINE,row['response'])
             self.assertIn('not language ancestry',row['response'])

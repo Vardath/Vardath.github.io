@@ -1,6 +1,6 @@
 {
-  "reason": "Retry the first integrated focused capability run after repairing the uncapped Windows-only phonetic source-integrity fixtures.",
-  "previous_run": 51383359728,
+  "reason": "Retry the first integrated focused capability run after repairing the bounded Tk event-pump fixture on slower Windows SQLite.",
+  "previous_run": 51384287226,
   "scope": "focused installed capability acceptance; all dependent native jobs were skipped by the failed preflight",
   "production_phonetic_guards_changed": false,
   "final_release_acceptance": false
