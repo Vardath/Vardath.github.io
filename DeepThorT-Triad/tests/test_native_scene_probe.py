@@ -58,6 +58,9 @@ class NativeSceneProbeTests(unittest.TestCase):
             self.assertIn('The bell was silent.',prompt)
             self.assertIn('The harbour bell was ringing.',prompt)
             self.assertNotIn('"voice":',prompt)
+            self.assertIn('Review EACH listed source separately',prompt)
+            self.assertIn('Do not deduplicate facts across sources',prompt)
+            self.assertIn('preserve negation',prompt)
             claims=[]
             for source,quote,value in [
                 ('scene-draft.json::option-1','The bell was silent.','silent'),

@@ -145,6 +145,8 @@ def exercise_review(root,draft,generate):
     expected={'scene-draft.json::option-1':('consistent','E1','silent'),
               'scene-draft.json::option-2':('consistent','E1','silent'),
               'game.txt':('contradiction','E1','ringing')}
+    # Only synthetic CI data: retain the actual model-derived values and prose
+    # when verification fails, rather than losing the reason in the temp dir.
     if (len(report['results'])!=3 or values!=expected or
             any((r['branch'],r['year'],r['kind'],r['subject'],r['property'])!=('B',701,'fact','harbour','bell')
                 or 'bell' not in r['quote'].casefold() or r['value'] not in r['quote'].casefold() for r in report['results']) or
@@ -152,6 +154,9 @@ def exercise_review(root,draft,generate):
             (root/'scene-draft.json').read_bytes()!=draft or
             (root/'game.txt').read_text(encoding='utf8')!=game or
             report['draft_sha256']['scene-draft.json']!=hashlib.sha256(draft).hexdigest()):
+        print('Actual synthetic scene prose: '+json.dumps(
+            [o['prose'] for o in json.loads(draft)['options']],ensure_ascii=True),flush=True)
+        print('Actual independently extracted audit: '+json.dumps(report,ensure_ascii=True),flush=True)
         raise RuntimeError('Independent reviewer did not extract the actual two drafts and contradictory game fact')
     return dict(draft_sha256=hashlib.sha256(draft).hexdigest(),audit_sha256=receipt['sha256'],
                 claims=3,consistent=2,contradictions=1,originals_preserved=True,
@@ -174,7 +179,9 @@ def native_review(build,proof):
     engine=Engine('sentinel');calls=[]
     def generate(prompt,budget):
         calls.append(budget)
-        return engine.generate([{'role':'user','content':prompt}],budget)
+        answer=engine.generate([{'role':'user','content':prompt}],budget)
+        print('Actual native independent reviewer response: '+str(answer),flush=True)
+        return answer
     with TemporaryDirectory(dir=os.environ['RUNNER_TEMP'],prefix='cobble-scene-review-') as work:
         result=exercise_review(Path(work),draft,generate)
         evidence=(Path(work)/'audit.json').read_bytes()

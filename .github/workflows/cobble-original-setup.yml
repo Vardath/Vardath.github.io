@@ -889,6 +889,13 @@ jobs:
               $p.literary_quality_verified -ne $false -or $p.whole_release_verified -ne $false) {
             throw 'Scene draft evidence did not match the exact setup and limited scope'
           }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-original-native-scene-author-evidence
+          path: |
+            ${{ runner.temp }}/cobble-original-setup-files/Native-scene-candidate-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-scene-drafts.json
+          if-no-files-found: error
       - name: Independently audit the actual scene drafts against game timeline canon
         timeout-minutes: 35
         run: |
@@ -924,6 +931,12 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-scene-review-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-scene-audit.json
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Cobble-original-native-scene-review-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-scene-review-proof.diagnostics.log
+          if-no-files-found: ignore
       - name: Install and exercise original desktop document and project dependencies
         timeout-minutes: 35
         run: |
