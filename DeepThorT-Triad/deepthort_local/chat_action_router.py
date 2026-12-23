@@ -220,6 +220,17 @@ def typed_generation_schema(messages):
         option=obj({'angle':string,'voice':string,'viewpoint':string,'prose':string,
                     'facts':{'type':'object','additionalProperties':string}})
         spec=obj({'canon':string,'options':{'type':'array','items':option,'minItems':2,'maxItems':2}})
+    elif prompt.startswith('COBBLE_TYPED_SCENE_PROSE_REVISION\n'):
+        return json.dumps(obj({'prose':{'type':'string','minLength':1,'maxLength':1100}}),separators=(',',':'))
+    elif prompt.startswith('COBBLE_TYPED_SINGLE_CANON_SOURCE\n'):
+        # Native Granite otherwise emits an explanation and fenced JSON.
+        # Constrain syntax and source identity, never the extracted value.
+        source=re.search(r'\nSOURCE KEY: ([^\n]+)\nSOURCE TEXT',prompt)
+        if not source:return None
+        claim=obj({'source':{'enum':[source[1]]},'quote':{'type':'string','minLength':1,'maxLength':1100},
+                   'branch':string,'year':{'type':'integer'},'kind':{'enum':['fact','belief','artifact']},
+                   'subject':string,'property':string,'value':string})
+        return json.dumps(obj({'claims':{'type':'array','items':claim,'maxItems':40}}),separators=(',',':'))
     elif prompt.startswith('COBBLE_TYPED_CANON_AUDIT\n'):
         claim=obj({'source':string,'quote':string,'branch':string,'year':{'type':'integer'},
                    'kind':{'enum':['fact','belief','artifact']},'subject':string,'property':string,'value':string})

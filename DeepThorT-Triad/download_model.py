@@ -13,6 +13,8 @@ import sys
 import time
 from pathlib import Path
 from urllib.request import urlopen,Request
+from urllib.error import HTTPError, URLError
+from http.client import IncompleteRead, RemoteDisconnected
 from deepthort_local.triad_profiles import ROOT,ALL_PROFILES as PROFILES,RUNTIME_VERSION,REQUIRED,OPTIONAL,model_path,runtime_path
 from deepthort_local.disk_gate import DiskGate
 
@@ -56,29 +58,56 @@ def download(url,path,meta,gate):
     if verify(path,meta,gate):
         print('Verified existing',path.name,flush=True);return
     part=path.with_suffix(path.suffix+'.part')
-    offset=part.stat().st_size if part.exists() else 0
-    if offset>meta['size']:part.unlink();offset=0
-    if offset==meta['size']:
-        if verify(part,meta,gate):os.replace(part,path);return
-        part.unlink();offset=0
-    headers={'User-Agent':'DeepThorT-Triad/2'}
-    if offset:headers['Range']='bytes='+str(offset)+'-'
-    with urlopen(Request(url,headers=headers),timeout=120) as response:
-        if offset and (response.status!=206 or not response.headers.get('Content-Range','').startswith('bytes '+str(offset)+'-')):
-            offset=0
-        written=offset;last=offset
-        with part.open('ab' if offset else 'wb') as output:
-            while True:
-                gate.wait_for_non_game()
-                block=response.read(1024*1024)
-                if not block:break
-                written+=len(block)
-                if written>meta['size']:raise ValueError('Download exceeds verified size')
-                output.write(block);gate.pace(len(block))
-                if written-last>=64*1024**2:
-                    print(path.parent.name,path.name,round(written/1e9,2),'GB',flush=True);last=written
-    if not verify(part,meta,gate):raise ValueError('Incomplete or invalid publisher file: '+path.name)
-    os.replace(part,path)
+    size=meta['size']
+    failure=None
+    # Keep verified-size resumable bytes across transient network failures.
+    # Never promote partial/corrupt bytes or retry authorization failures.
+    for attempt in range(3):
+        offset=part.stat().st_size if part.exists() else 0
+        if offset>=size:
+            if offset==size and verify(part,meta,gate):
+                os.replace(part,path);return
+            part.unlink();offset=0
+        headers={'User-Agent':'DeepThorT-Triad/2'}
+        if offset:headers['Range']='bytes='+str(offset)+'-'
+        try:
+            with urlopen(Request(url,headers=headers),timeout=120) as response:
+                if response.status==206:
+                    # Require the exact requested suffix and publisher total.
+                    expected='bytes '+str(offset)+'-'+str(size-1)+'/'+str(size)
+                    if response.headers.get('Content-Range','')!=expected:
+                        part.unlink(missing_ok=True)
+                        raise ValueError('Unexpected publisher Content-Range')
+                elif response.status==200:
+                    offset=0
+                else:
+                    raise ValueError('Unexpected publisher response status')
+                written=offset;last=offset
+                with part.open('ab' if offset else 'wb') as output:
+                    while True:
+                        gate.wait_for_non_game()
+                        block=response.read(1024*1024)
+                        if not block:break
+                        if written+len(block)>size:
+                            raise ValueError('Download exceeds verified size')
+                        output.write(block);written+=len(block);gate.pace(len(block))
+                        if written-last>=64*1024**2:
+                            print(path.parent.name,path.name,round(written/1e9,2),'GB',flush=True);last=written
+        except HTTPError as err:
+            if err.code not in (408,429,500,502,503,504):raise
+            failure=err
+        except (URLError,TimeoutError,IncompleteRead,RemoteDisconnected,ConnectionError) as err:
+            failure=err
+        else:
+            if verify(part,meta,gate):
+                os.replace(part,path);return
+            failure=ValueError('Incomplete or invalid publisher file: '+path.name)
+            if part.exists() and part.stat().st_size>=size:
+                part.unlink()
+        if attempt<2:
+            print('Retrying publisher download',path.name,'attempt',attempt+2,flush=True)
+            time.sleep(2**attempt)
+    raise ValueError('Incomplete or invalid publisher file after three attempts: '+path.name) from failure
 
 # OpenVINO GenAI 2026.4.1.0 publishes Windows x64 wheels for these
 # interpreters. Do not use the newest installed Python indiscriminately.

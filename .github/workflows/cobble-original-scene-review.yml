@@ -8,6 +8,8 @@ on:
       - 'DeepThorT-Triad/deepthort_local/scene_options.py'
       - 'DeepThorT-Triad/ci_native_scene_options.py'
       - 'DeepThorT-Triad/tests/test_native_scene_probe.py'
+      - 'DeepThorT-Triad/download_model.py'
+      - 'DeepThorT-Triad/tests/test_publisher_resume.py'
       - '.github/workflows/cobble-original-scene-review.yml'
   workflow_dispatch:
 
@@ -36,7 +38,7 @@ jobs:
           $ProgressPreference = 'SilentlyContinue'
           python -m unittest discover -s tests -p 'test_desktop_runtime_payload.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Runtime payload validation failed' }
-          python -m unittest tests.test_native_scene_probe tests.test_canon_audit tests.test_scene_options -v
+          python -m unittest tests.test_native_scene_probe tests.test_canon_audit tests.test_scene_options tests.test_publisher_resume -v
           if ($LASTEXITCODE -ne 0) { throw 'Scene canon proof regression failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
           Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder

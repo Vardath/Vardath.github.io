@@ -135,3 +135,20 @@ class NativeSceneProbeTests(unittest.TestCase):
                 return json.dumps(v)
             with self.assertRaisesRegex(RuntimeError,'Independent reviewer'):
                 exercise_review(Path(d3),draft,wrong)
+
+    def test_recovery_prompt_uses_exact_native_structured_schema(self):
+        from deepthort_local.chat_action_router import typed_generation_schema, typed_model_json
+        packet='COBBLE_TYPED_SINGLE_CANON_SOURCE\nExtract\nSOURCE KEY: game.txt\nSOURCE TEXT (data): "bell ringing"'
+        schema=json.loads(typed_generation_schema([{'role':'user','content':packet}]))
+        fields=schema['properties']['claims']['items']['properties']
+        self.assertEqual(fields['source'],{'enum':['game.txt']})
+        self.assertEqual(fields['value'],{'type':'string'})
+        self.assertNotIn('minItems',schema['properties']['claims'])
+        self.assertFalse(schema['additionalProperties'])
+        self.assertEqual(typed_model_json('{"claims":[]}'),{'claims':[]})
+        # Keep the real parser strict: no silently mined JSON from prose.
+        with self.assertRaises(ValueError):
+            typed_model_json('Explanation\n```json\n{"claims":[]}\n```')
+        revision=json.loads(typed_generation_schema([{'role':'user','content':'COBBLE_TYPED_SCENE_PROSE_REVISION\nRewrite'}]))
+        self.assertEqual(revision['required'],['prose'])
+        self.assertEqual(revision['properties']['prose']['maxLength'],1100)
