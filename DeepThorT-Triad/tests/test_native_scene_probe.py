@@ -90,14 +90,17 @@ class NativeSceneProbeTests(unittest.TestCase):
             if budget==2048:
                 rows[0]['value']='ringing'
                 return json.dumps({'spec':{'canon':'ledger.json','drafts':['scene-draft.json','game.txt'],'claims':rows},'output':'audit.json'})
-            source=rows[len(calls)-2]
-            self.assertIn('SOURCE KEY: '+source['source'],prompt)
-            return json.dumps({'claims':[source]})
+            self.assertEqual(budget,128)
+            self.assertIn('SOURCE KEY: scene-draft.json::option-1',prompt)
+            self.assertNotIn('game.txt',prompt)
+            self.assertIn('COBBLE_TYPED_LITERAL_PREDICATE_CHOICE',prompt)
+            self.assertIn('bell was silent',prompt)
+            return json.dumps({'candidate':1})
         with TemporaryDirectory() as d1, TemporaryDirectory() as d2:
             root=Path(d1);exercise(root,reply)
             draft=(root/'scene-draft.json').read_bytes()
             result=exercise_review(Path(d2),draft,model)
-            self.assertEqual(calls,[2048,768,768,768])
+            self.assertEqual(calls,[2048,128])
             self.assertEqual(result['consistent'],2)
             self.assertEqual(result['contradictions'],1)
 
@@ -126,15 +129,36 @@ class NativeSceneProbeTests(unittest.TestCase):
             self.assertEqual(result['consistent'],2)
             self.assertFalse(result['literary_quality_verified'])
             def wrong(prompt,budget):
-                if budget==768:
-                    keys=[('scene-draft.json::option-1','The bell was silent.','silent'),
-                          ('scene-draft.json::option-2','The bell was silent,','silent')]
-                    return json.dumps({'claims':[dict(source=k,quote=q,value=v,branch='B',year=701,
-                        kind='fact',subject='harbour',property='bell') for k,q,v in keys if 'SOURCE KEY: '+k in prompt]})
+                if budget==128:
+                    self.assertIn('SOURCE KEY: game.txt',prompt)
+                    return json.dumps({'candidate':0})  # cannot claim success when reviewer refused evidence
                 v=json.loads(reviewer(prompt,budget));v['spec']['claims'].pop()
                 return json.dumps(v)
-            with self.assertRaisesRegex(RuntimeError,'Independent reviewer'):
+            with self.assertRaisesRegex(ValueError,'could not substantiate'):
                 exercise_review(Path(d3),draft,wrong)
+
+    def test_direct_predicate_candidates_preserve_negation_and_exact_source(self):
+        from deepthort_local.canon_audit import literal_predicate_choices
+        from deepthort_local.chat_action_router import typed_generation_schema
+        text="The bell on the mast was silent, but yesterday the bell was not ringing. 'The bell's silent,' she said."
+        choices=literal_predicate_choices(text,'bell')
+        self.assertEqual([c['value'] for c in choices],['silent','not ringing','silent'])
+        self.assertTrue(all(c['quote'] in text for c in choices))
+        self.assertEqual(literal_predicate_choices("The bell was mentioned in a story.",'bell'),[])
+        packet='COBBLE_TYPED_LITERAL_PREDICATE_CHOICE\nQUOTED PREDICATES: '+json.dumps(choices)+'\nSOURCE CONTEXT: '+json.dumps(text)
+        schema=json.loads(typed_generation_schema([{'role':'user','content':packet}]))
+        self.assertEqual(schema['properties']['candidate']['enum'],[1,2,3,0])
+
+    def test_repair_cannot_pick_unoffered_value_or_claim_success_without_evidence(self):
+        def model(prompt,budget):
+            if budget==2048:
+                return json.dumps({'output':'audit.json','spec':{'canon':'ledger.json',
+                    'drafts':['scene-draft.json','game.txt'],'claims':[]}})
+            return json.dumps({'candidate':99})
+        with TemporaryDirectory() as d1, TemporaryDirectory() as d2:
+            root=Path(d1);exercise(root,reply)
+            with self.assertRaisesRegex(ValueError,'unoffered'):
+                exercise_review(Path(d2),(root/'scene-draft.json').read_bytes(),model)
 
     def test_recovery_prompt_uses_exact_native_structured_schema(self):
         from deepthort_local.chat_action_router import typed_generation_schema, typed_model_json

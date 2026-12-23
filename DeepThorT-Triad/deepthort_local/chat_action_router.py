@@ -222,6 +222,12 @@ def typed_generation_schema(messages):
         spec=obj({'canon':string,'options':{'type':'array','items':option,'minItems':2,'maxItems':2}})
     elif prompt.startswith('COBBLE_TYPED_SCENE_PROSE_REVISION\n'):
         return json.dumps(obj({'prose':{'type':'string','minLength':1,'maxLength':1100}}),separators=(',',':'))
+    elif prompt.startswith('COBBLE_TYPED_LITERAL_PREDICATE_CHOICE\n'):
+        match=re.search(r'\nQUOTED PREDICATES: (.+)\nSOURCE CONTEXT:',prompt)
+        if not match:return None
+        ids=[r['id'] for r in json.loads(match[1])]
+        if not ids:return None
+        return json.dumps(obj({'candidate':{'enum':[ *ids, 0 ]}}),separators=(',',':'))
     elif prompt.startswith('COBBLE_TYPED_SINGLE_CANON_SOURCE\n'):
         # Native Granite otherwise emits an explanation and fenced JSON.
         # Constrain syntax and source identity, never the extracted value.
@@ -1207,10 +1213,18 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     if module=='canon_audit' and re.search(r'\bquote\b.{0,90}\b(?:contain|include)\b.{0,90}\bvalue\b',original,re.I|re.S):
         from .scene_options import contains_literal
         require_property=bool(re.search(r'\bproperty\s+name\b',original,re.I))
+        direct_scope=tool.explicit_literal_scope(original,evidence)
         def supported(c):
             prose=evidence['draft_text'].get(c['source'],'')
-            return (c['quote'] in prose and contains_literal(c['quote'],c['value'])
-                    and (not require_property or contains_literal(c['quote'],c['property'])))
+            if direct_scope and any(c[k]!=v for k,v in direct_scope.items()):return False
+            if not (c['quote'] in prose and contains_literal(c['quote'],c['value'])
+                    and (not require_property or contains_literal(c['quote'],c['property']))):return False
+            # When an exact local direct predicate is present in the quoted text,
+            # it cannot be reduced to a different word within the same quote
+            # (e.g. 'not ringing' reduced to 'ringing').
+            candidates=tool.literal_predicate_choices(prose,c['property']) if direct_scope and require_property else []
+            relevant=[x for x in candidates if x['quote'] in c['quote']]
+            return not relevant or any(x['value'].casefold()==c['value'].casefold() for x in relevant)
         if isinstance(value,dict) and set(value)=={'spec','output'}:
             spec=value['spec']
             if spec.get('canon')!=canon_files[0] or set(spec.get('drafts',[]))!=set(canon_files[1]):
@@ -1228,8 +1242,45 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 any(key not in covered and any(contains_literal(prose,p) for _,_,p in identities)
                     for key,prose in evidence['draft_text'].items()))
             if review_needed:
-                extracted=[]
+                # Preserve valid, independently quoted sources. Only reconsider
+                # unsupported claims and missing source/property mentions.
+                extracted=[c for c in claims if supported(c)]
+                invalid_sources={c['source'] for c in claims if not supported(c)}
+                valid_sources={c['source'] for c in extracted}
                 for index,(source,prose) in enumerate(evidence['draft_text'].items()):
+                    if source not in invalid_sources and (source in valid_sources or
+                            not any(contains_literal(prose,p) for _,_,p in identities)):
+                        continue
+                    # For one explicitly identified fact, shrink recovery to a
+                    # model selection among real independently observed phrases.
+                    # Never fetch the ledger value to make these candidates.
+                    choices=tool.literal_predicate_choices(prose,direct_scope['property']) if direct_scope and require_property else []
+                    if choices:
+                        packet=('COBBLE_TYPED_LITERAL_PREDICATE_CHOICE\n'
+                            'Choose the quoted predicate that actually states the requested fact in this source context. '
+                            'The local text tool found exact phrases and their literal predicates; all may be rejected if they are irrelevant, hypothetical, or not the requested fact. '
+                            'Return JSON {"candidate": the selected ID}, or 0 if none states it. Never choose what the canon ought to say.'
+                            +'\nSOURCE KEY: '+source+'\nREQUESTED FACT: '+json.dumps(direct_scope,ensure_ascii=False)
+                            +'\nQUOTED PREDICATES: '+json.dumps(choices,ensure_ascii=False)
+                            +'\nSOURCE CONTEXT: '+json.dumps(prose,ensure_ascii=False))
+                        decision=typed_model_json(ask_design(session[:90]+'-claim-'+str(index+1),packet,128))
+                        if not isinstance(decision,dict) or set(decision)!={'candidate'} or type(decision['candidate']) is not int:
+                            raise ValueError('Reviewer did not select a literal predicate')
+                        picked=next((c for c in choices if c['id']==decision['candidate']),None)
+                        if picked is None:
+                            if decision['candidate']!=0:raise ValueError('Reviewer selected an unoffered literal predicate')
+                            # Do not publish an apparently complete audit of a
+                            # requested explicit source if its model rejected it.
+                            raise ValueError('Reviewer could not substantiate a requested literal fact; no audit approved')
+                        claim=dict(direct_scope,source=source,quote=picked['quote'],value=picked['value'])
+                        tool.checked(dict(spec,claims=[claim]))
+                        if not supported(claim):raise ValueError('Selected predicate not supported by the actual source')
+                        extracted=[c for c in extracted if not (c['source']==source and
+                                   all(c[k]==v for k,v in direct_scope.items()))]+[claim]
+                        continue
+                    # General semantic recovery stays available for complex or
+                    # implicit claims. Replace only this source's claims.
+                    extracted=[c for c in extracted if c['source']!=source]
                     packet=('COBBLE_TYPED_SINGLE_CANON_SOURCE\n'
                         'Extract relevant literal claims ONLY from this one passage. Return JSON {"claims":[...]} or {"claims":[]} '
                         'if no claim is supported. Each claim fields: source,quote,branch,year,kind,subject,property,value. '

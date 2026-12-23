@@ -168,6 +168,36 @@ def review(root,source,output,exclude=()):
     report=audit(s,blobs[0],draft_texts(s['drafts'],blobs[1:]))
     return plan,dict(s,reviewed_report=report,scope='Audit declared claims only. No canon is changed.')
 
+def explicit_literal_scope(request, evidence):
+    """Bind a simple fact question only where the owner names every field."""
+    branches=re.findall(r'\bbranch\s+([A-Za-z0-9._-]+)\s*,?\s+year\s+(-?\d+)\b',request,re.I)
+    identities=re.findall(r'\bkind\s+(fact|belief|artifact)\s*,\s*subject\s+([A-Za-z0-9._-]+)\s*,\s*property\s+([A-Za-z0-9._-]+)\b',request,re.I)
+    if len(branches)!=1 or len(identities)!=1:return None
+    branch,when=branches[0];kind,subject,prop=identities[0];when=int(when)
+    if branch not in evidence['branch_ids'] or not year(when) or (kind,subject,prop) not in [tuple(x) for x in evidence['claim_identities']]:
+        return None
+    return dict(branch=branch,year=when,kind=kind,subject=subject,property=prop)
+
+
+def literal_predicate_choices(prose, prop):
+    """Offer exact direct textual predicates, not expected ledger answers.
+
+    This intentionally handles only unambiguous short copular forms. The
+    reviewer can refuse a candidate; narrative context remains evidence.
+    """
+    if not identifier(prop):return []
+    pattern=(r"(?<![\w-])"+re.escape(prop)+
+             r"(?:(?:[ \t]+(?:on|in|at|of|near|by|inside|outside|under|above)[ \t]+(?:[\w-]+[ \t]+){1,6})?(?:[ \t]+|(?<=\s))(?:was|is|were|are)[ \t]+|['’]s[ \t]+)"
+             r"(?P<value>(?:not[ \t]+)?[\w-]+)(?=[ \t]*(?:[.,;!?\x27\x22’”]|$))")
+    rows=[]
+    for match in re.finditer(pattern,prose,re.I):
+        candidate={'id':len(rows)+1,'quote':match[0],'value':match['value']}
+        if any(x['quote']==candidate['quote'] for x in rows):continue
+        rows.append(candidate)
+        if len(rows)>8:return []  # not a safely scoped choice; use general extraction
+    return rows
+
+
 def context_for(root,canon,drafts,exclude):
     root=Path(root).resolve(strict=True)
     b=guard.read_bound(guard.path_for(root,canon,exclude,{'.json'},exists=True),MAX_LEDGER)

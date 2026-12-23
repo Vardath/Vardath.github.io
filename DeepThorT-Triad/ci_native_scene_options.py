@@ -135,7 +135,7 @@ def exercise_review(root,draft,generate):
     (root/'game.txt').write_text(game,encoding='utf8')
     class Adapter:
         def chat(self,session,prompt,*,max_tokens):
-            if not ((session=='creative-review-fixture' and max_tokens==2048) or (session.startswith('creative-review-fixture-claim-') and max_tokens==768)):raise ValueError('Unexpected reviewer call')
+            if not ((session=='creative-review-fixture' and max_tokens==2048) or (session.startswith('creative-review-fixture-claim-') and max_tokens in (128,768))):raise ValueError('Unexpected reviewer call')
             return generate(prompt,max_tokens)
     row=resolve(REVIEW_REQUEST)
     if row is None or row['id']!='tool.canon_audit':raise RuntimeError('Canon audit route not selected')
@@ -192,7 +192,7 @@ def native_review(build,proof):
         evidence=(Path(work)/'audit.json').read_bytes()
         if hashlib.sha256(evidence).hexdigest()!=result['audit_sha256']:raise RuntimeError('Review evidence changed')
         with proof.with_name('Native-scene-audit.json').open('xb') as out:out.write(evidence)
-    if calls not in ([2048],[2048,768,768,768]):raise RuntimeError('Expected bounded independent extraction, with optional source-specific recovery')
+    if not 1<=len(calls)<=4 or calls[0]!=2048 or any(x not in (128,768) for x in calls[1:]):raise RuntimeError('Expected bounded independent extraction, with optional source-specific recovery')
     result.update(platform='win32',scope='installed-capped-independent-scene-review',
                   source_commit=build['source_commit'],source_tree=build['source_tree'],setup_sha256=build['setup_sha256'],
                   author_revision=previous['model_revision'],reviewer_revision=ALL_PROFILES['sentinel'][2],native_generation_calls=len(calls))

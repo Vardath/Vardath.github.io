@@ -107,7 +107,7 @@ jobs:
             actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
-      - name: Provision exact continuation roles under the existing resource caps
+      - name: Provision only the author and independent reviewer models under existing caps
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
@@ -117,18 +117,17 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
           $build = Join-Path $out 'Build-receipt.json'
           $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-          & $python -E $fixture $build $proof
+          & $python -E $fixture $build $proof --scene-review-only
           if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
           $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
           $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
-          if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-scene-review-prerequisites' -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or
-              @($p.roles.PSObject.Properties).Count -ne 3 -or
+              @($p.roles.PSObject.Properties).Count -ne 2 -or
               $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
-              $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
               $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
-              -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or
+              -not $p.roles.janus.smoke_verified -or
               -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {
             throw 'Continuation exact role prerequisite receipt mismatch'
           }
@@ -188,7 +187,7 @@ jobs:
               $p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-independent-scene-review' -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               $p.author_revision -ne $author.model_revision -or $p.reviewer_revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
-              $p.draft_sha256 -ne $author.draft_sha256 -or $p.native_generation_calls -notin @(1,4) -or
+              $p.draft_sha256 -ne $author.draft_sha256 -or $p.native_generation_calls -notin @(1,2,3,4) -or
               $p.claims -ne 3 -or $p.consistent -ne 2 -or $p.contradictions -ne 1 -or -not $p.originals_preserved -or
               $p.unreported_claims_verified -ne $false -or $p.literary_quality_verified -ne $false -or $p.whole_release_verified -ne $false) {
             throw 'Independent review receipt did not match exact setup, draft and audit'

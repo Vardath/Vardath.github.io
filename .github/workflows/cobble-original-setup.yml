@@ -812,7 +812,7 @@ jobs:
               $p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-independent-scene-review' -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               $p.author_revision -ne $author.model_revision -or $p.reviewer_revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
-              $p.draft_sha256 -ne $author.draft_sha256 -or $p.native_generation_calls -notin @(1,4) -or
+              $p.draft_sha256 -ne $author.draft_sha256 -or $p.native_generation_calls -notin @(1,2,3,4) -or
               $p.claims -ne 3 -or $p.consistent -ne 2 -or $p.contradictions -ne 1 -or -not $p.originals_preserved -or
               $p.unreported_claims_verified -ne $false -or $p.literary_quality_verified -ne $false -or $p.whole_release_verified -ne $false) {
             throw 'Independent review receipt did not match exact setup, draft and audit'
