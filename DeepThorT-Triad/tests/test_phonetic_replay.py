@@ -1,4 +1,5 @@
 from hashlib import sha256
+import os,sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -21,14 +22,29 @@ class Replay(TestCase):
 
     def test_refuses_changed_script_before_any_execution(self):
         with TemporaryDirectory() as tmp:
-            root=Path(tmp)
+            # Windows TEMP may use an 8.3 alias. The fixture must pass the
+            # production canonical, ordinary path guard before testing hashes.
+            root=Path(tmp).resolve()
             (root/'tools').mkdir()
             (root/'tools'/'test_original_language_origin_hypothesis.py').write_text(
                 'raise RuntimeError("do not execute")',encoding='utf-8')
-            with patch('deepthort_local.phonetic_replay.subprocess.Popen') as runner:
+            # This isolated source-integrity fixture is run by uncapped
+            # preflight. Substitute the runtime lookup only, never execution
+            # or the actual source validation. Installed native replay still
+            # requires the existing Windows Job Object.
+            with (patch('deepthort_local.phonetic_replay._python',return_value=sys.executable) as runtime,
+                  patch('deepthort_local.phonetic_replay.subprocess.Popen') as runner):
                 with self.assertRaisesRegex(ValueError,'reviewed website version'):
                     replay(root)
+                runtime.assert_called_once()
                 runner.assert_not_called()
+
+    def test_native_windows_runtime_refuses_missing_cap_before_any_execution(self):
+        if os.name!='nt':self.skipTest('Requires Windows native Job Object policy')
+        from deepthort_local.phonetic_replay import _python
+        with patch('deepthort_local.triad_job.verify_root_cap',side_effect=RuntimeError('missing cap')) as guard:
+            with self.assertRaisesRegex(RuntimeError,'missing cap'):_python()
+            guard.assert_called_once_with(include_cpu=True)
 
     def test_cancellation_is_checked_before_staging(self):
         with patch('deepthort_local.phonetic_replay._stage') as stage:
@@ -38,13 +54,14 @@ class Replay(TestCase):
 
     def test_reviewed_bytes_are_copied_exactly_not_executed_at_source(self):
         with TemporaryDirectory() as source, TemporaryDirectory() as scratch:
-            path=Path(source)/'tools'/'example.py'
+            source=Path(source).resolve();scratch=Path(scratch).resolve()
+            path=source/'tools'/'example.py'
             path.parent.mkdir()
             raw=b'# Synthetic reviewed script\n'
             path.write_bytes(raw)
             with patch.dict('deepthort_local.phonetic_replay.INPUTS',
                             {'tools/example.py':(100,sha256(raw).hexdigest())},clear=True):
-                self.assertEqual(_stage(Path(source),Path(scratch)),{'tools/example.py':sha256(raw).hexdigest()})
+                self.assertEqual(_stage(source,scratch),{'tools/example.py':sha256(raw).hexdigest()})
             self.assertEqual((Path(scratch)/'tools/example.py').read_bytes(),raw)
             self.assertEqual(path.read_bytes(),raw)
 
