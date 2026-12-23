@@ -350,8 +350,12 @@ class VerificationScopeTests(unittest.TestCase):
         self.assertEqual(scope.desktop_planning_signature(local),signature)
         # New attachment routing and output provenance are not planning-only.
         self.assertIsNone(scope.desktop_planning_signature(source.replace(anchor,anchor.replace('attachment_question','False'),1)))
-        self.assertNotEqual(scope.desktop_planning_signature(source.replace(
-            "answer=attachment_reply_with_provenance(answer)","answer=str(answer)",1)),signature)
+        per_source="if pictures:answer=attachment_reply_with_provenance(answer)"
+        self.assertEqual(source.count(per_source),1)
+        self.assertNotEqual(scope.desktop_planning_signature(source.replace(per_source,"if pictures:answer=str(answer)",1)),signature)
+        original="                    answer=attachment_reply_with_provenance(answer)"
+        self.assertGreaterEqual(source.count(original),1)
+        self.assertNotEqual(scope.desktop_planning_signature(source.replace(original,"                    answer=str(answer)",1)),signature)
         self.assertNotEqual(scope.desktop_planning_signature(local+'\n# unrelated edit\n'),signature)
         self.assertIsNone(scope.desktop_planning_signature('unknown desktop layout'))
         self.assertEqual(scope.select([scope.ROOT+'desktop_app.py']),('full',[]))

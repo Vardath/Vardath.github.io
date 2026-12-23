@@ -441,7 +441,7 @@ def desktop_planning_signature(source):
         ("                if not large_spec and len(prompt)>MAX_INFERENCE_PROMPT:\n",
          "                if cancelled():return\n                session=request['chat_id']"),
         ("                            except (OSError,ValueError,__import__('sqlite3').Error):pass\n",
-         "                if request['mode']=='chat' and not large_spec:\n                    from deepthort_local.chat_capabilities import chat_context\n"),
+         "                if request['mode']=='chat' and not large_spec and attachment_question:\n                    from deepthort_local.chat_capabilities import per_source_attachment_advice,answer_per_source,attachment_reply_with_provenance\n"),
         ("                            answer+='\\n\\nCollaborative review was not run (context or council availability). No online research or job execution was performed by this route.'\n",
          "                if cancelled():return\n                if request['mode']=='chat' and attachment_question and pictures:")
     ]

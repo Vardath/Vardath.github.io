@@ -1,6 +1,6 @@
 {
-  "reason": "Focused retry of failed and directly affected capabilities plus independently untested continuation checks. Retain verified packaging, desktop artifact and mobile chat evidence for final comprehensive acceptance; install prerequisite dependencies, and verify affected mobile integration separately.",
-  "previous_run": 51385514846,
+  "reason": "Retry the same focused acceptance after repairing the planning-only CI signature boundary to retain the new per-source attachment path. The prior preflight failed, so every selected installed capability was skipped; the original earlier verified packaging/desktop/mobile-chat receipts remain retained for final exact acceptance.",
+  "previous_run": 51433751024,
   "selection": {
     "broker": true,
     "broker_cases": [
