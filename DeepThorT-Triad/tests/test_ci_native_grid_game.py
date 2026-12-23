@@ -20,6 +20,19 @@ class NativeGridTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_native_trace(wrap(opts[1]),[call(wrap(BAD)),call(wrap(BAD)),call({'choice':1})])
         with self.assertRaises(ValueError):verify_native_trace(wrap(BASE),[call(wrap(BASE)),call(wrap(BASE))])
+    def test_choice_schema_offers_only_actual_validated_layout_numbers(self):
+        from deepthort_local.chat_action_router import typed_generation_schema
+        choices=game.valid_layout_options(BAD,REQUEST)
+        offered=[{'choice':i+1,'walls':v['walls'],'collectibles':v['collectibles']} for i,v in enumerate(choices)]
+        def schema(options):
+            prompt='COBBLE_TYPED_GRID_LAYOUT_CHOICE\nOPTIONS: '+json.dumps(options)+'\nUSER REQUEST: '+REQUEST
+            return typed_generation_schema([{'role':'user','content':prompt}])
+        self.assertEqual(json.loads(schema(offered))['properties']['choice']['enum'],[1,2,3,4])
+        self.assertIsNone(schema([{'choice':0}]))
+        self.assertIsNone(schema([{'choice':True}]))
+        self.assertIsNone(schema([{'choice':1},{'choice':1}]))
+        self.assertIsNone(schema([]))
+
     def test_archive_and_route(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);(root/'spec.json').write_text(json.dumps(BASE))

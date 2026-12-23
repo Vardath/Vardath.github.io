@@ -50,8 +50,12 @@ def probe(process,health,temp,seconds,*,vocal=False):
                     done.set();observer.join(timeout=5)
                 if observer.is_alive() or health()['models'][role]['pid']!=pid:
                     raise RuntimeError('Model identity changed during observed music generation')
-                calls.append(dict(role=role,pid=pid,budget=max_tokens,observed=bool(seen),
-                                  native_request_ids=sorted(set(seen)),prompt_sha256=sha(prompt),answer=answer))
+                receipt=dict(role=role,pid=pid,budget=max_tokens,observed=bool(seen),
+                                  native_request_ids=sorted(set(seen)),prompt_sha256=sha(prompt),answer=answer)
+                calls.append(receipt)
+                # Only fixed owned synthetic fixtures: keep actual per-call
+                # evidence immediately, including rejected opening scores.
+                print('CI_NATIVE_MUSIC_RESPONSE '+json.dumps(receipt,ensure_ascii=False),flush=True)
                 return answer
 
         client=Observed(work/'chat.sqlite3')

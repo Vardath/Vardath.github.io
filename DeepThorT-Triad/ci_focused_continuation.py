@@ -1,0 +1,159 @@
+"""Contract for deriving a scoped retry from the unchanged full continuation.
+
+Never remove a test or receipt check from the final workflow. A focused retry
+conditions complete original steps; exact source/audio prerequisites remain
+mandatory where a selected test consumes them. This helper is used for source
+parity verification, not for editing workflow files at runtime.
+"""
+from __future__ import annotations
+import re
+from ci_focused_scope import NEW_CASES
+
+# Map exact original steps to their independent case. Values include prerequisite
+# setup and diagnostic/receipt uploads, so a skipped case never tries to upload a
+# non-existent success receipt. Existing common setup remains unconditional.
+CASE_STEPS={
+ 'scene': (6,7,8,9,10), 'packaging': (11,12,13,14), 'desktop': (15,16),
+ 'mobile_chat': (17,), 'vision': (18,19,57), 'audio': (20,21,22),
+ 'tool': (23,24,45), 'grid': (25,26,44), 'instrument': (27,28,43),
+ 'acoustic': (29,30,42), 'quest': (31,32,41), 'series': (33,34,35,36,40),
+ 'translation': (37,38,39), 'search': (46,47,48), 'forms': (49,),
+ 'owned_audio': (50,51,52), 'self': (54,55,56),
+}
+# These identities detect ordering changes before reassigning an original step.
+CASE_MARKERS={
+ 'scene': 'Verify contrasting scene drafts', 'packaging':'Verify native planner packages existing Windows programs',
+ 'desktop':'Install and exercise original desktop document', 'mobile_chat':'Verify mobile chat on the same exact original setup',
+ 'vision':'Verify actual installed offline multi-image', 'audio':'Verify installed native creative instrument',
+ 'tool':'Verify installed native unfamiliar tool learning', 'grid':'Verify installed native planner creates playable Godot grid',
+ 'instrument':'Verify installed native instrument design', 'acoustic':'Verify installed native acoustic bank',
+ 'quest':'Verify installed native canon quest', 'series':'Verify installed native writer drafts',
+ 'translation':'Verify installed native model selects and uses two local translation', 'search':'Verify native Planner selects real installed embedded public search',
+ 'forms':'Verify installed form safety', 'owned_audio':'Verify native Planner operates the owned audio service',
+ 'self':'Verify installed native self-investigation',
+}
+
+DESKTOP_PREREQ='''      - name: Install original desktop prerequisites without repeating unrelated artifact tests
+        id: focused_desktop_prereq
+        if: ${{ always() && !cancelled() && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && needs.build-focused-installer.outputs.desktop_deps_only == 'true' }}
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_desktop_capabilities.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-desktop-prerequisites-only.json'
+          & $python -E $fixture $build $proof --dependencies-only
+          if ($LASTEXITCODE -ne 0) { throw 'Installed desktop prerequisite verification failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $installedHash = (Get-FileHash -LiteralPath (Join-Path $env:COBBLE_NATIVE_INSTALL 'install_desktop_dependencies.py') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-desktop-dependencies-only' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.installer_source_sha256 -ne $installedHash -or $p.regression_tests -ne 0 -or
+              $p.artifact_verification_performed -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Desktop prerequisite receipt does not match exact setup'
+          }
+      - uses: actions/upload-artifact@v4
+        id: focused_desktop_prereq_receipt
+        if: ${{ always() && !cancelled() && steps.focused_desktop_prereq.outcome == 'success' && needs.build-focused-installer.outputs.desktop_deps_only == 'true' }}
+        with:
+          name: Cobble-original-desktop-prerequisites-only-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-desktop-prerequisites-only.json
+          if-no-files-found: error
+'''
+GODOT_PREREQ='''      - name: Verify pinned Godot archive without repeating the grid game
+        id: focused_godot_prereq
+        if: ${{ always() && !cancelled() && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && needs.build-focused-installer.outputs.godot_only == 'true' }}
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'Godot_v4.8-stable_win64.exe.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip' -OutFile $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne 'a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001') { throw 'Official Godot archive hash mismatch' }
+'''
+
+def expected_continuation(original):
+    """Add only precise scope conditions and explicit prerequisite steps."""
+    header,*steps=re.split(r'(?=^      - (?:name:|uses:))',original,flags=re.M)
+    if len(steps)!=57 or set(CASE_STEPS)!=set(NEW_CASES):
+        raise ValueError('Full continuation inventory changed: review scope mapping')
+    mapping={i:case for case,indices in CASE_STEPS.items() for i in indices}
+    if len(mapping)!=51 or set(mapping)!=(set(range(1,58))-{1,2,3,4,5,53}):
+        raise ValueError('Continuation scope mapping incomplete or duplicate')
+    for case,marker in CASE_MARKERS.items():
+        if not any(marker in steps[i-1].splitlines()[0] for i in CASE_STEPS[case]):
+            raise ValueError('Original continuation order changed for '+case)
+    header=header.replace('needs: clean-setup-and-boot','needs: build-focused-installer',1)
+    header=header.replace('    runs-on: windows-2022\n',"    if: ${{ needs.build-focused-installer.outputs.new_capabilities == 'true' }}\n    runs-on: windows-2022\n",1)
+    result=[header]
+    normals={case:[i for i in indexes if '\n        if: failure()\n' not in steps[i-1]]
+             for case,indexes in CASE_STEPS.items()}
+    def success(i):
+        return f"steps.focused_{i:02}.outcome == 'success'"
+    common=' && '.join(success(i) for i in (1,2,3,4,5))
+    def selected(case):
+        return "contains(fromJSON(needs.build-focused-installer.outputs.new_cases), '"+case+"')"
+    for i,block in enumerate(steps,1):
+        # Original run bodies and receipts are unchanged. Do not allow a
+        # failed unrelated test to skip every later independent focus case.
+        # GitHub still marks any failing step/job red (no continue-on-error).
+        first,sep,tail=block.partition('\n')
+        block=first+sep+f'        id: focused_{i:02}\n'+tail
+        case=mapping.get(i)
+        if case:
+            predicate=selected(case)
+            if '\n        if: failure()\n' in block:
+                own_failure=' || '.join(f"steps.focused_{k:02}.outcome == 'failure'" for k in normals[case])
+                block=block.replace('\n        if: failure()\n','\n        if: '+chr(36)+'{{ failure() && '+predicate+' && ('+own_failure+') }}\n',1)
+            else:
+                gates=['always()','!cancelled()',common,predicate]
+                # The reviewed desktop dependency install or already selected
+                # desktop test must have succeeded before desktop consumers.
+                # Scene/packaging do not require it.
+                if case not in ('scene','packaging','desktop'):
+                    gates.append("("+success(15)+" || steps.focused_desktop_prereq.outcome == 'success')")
+                # These tests consume actual preceding exact-install artifacts.
+                if case in ('instrument','acoustic'):gates.extend([success(20),success(21)])
+                if case in ('instrument','acoustic','quest'):
+                    gates.append("("+success(25)+" || steps.focused_godot_prereq.outcome == 'success')")
+                # In-case sequencing is strict, including artifact uploads.
+                gates.extend(success(k) for k in normals[case] if k<i)
+                first,sep,tail=block.partition('\n')
+                block=first+sep+'        if: '+chr(36)+'{{ '+' && '.join(gates)+' }}\n'+tail
+        if i==25:result.append(GODOT_PREREQ)
+        result.append(block)
+        if i==16:result.append(DESKTOP_PREREQ)
+    return ''.join(result)
+
+
+def scope_broker_steps(original):
+    """Preserve the memory and audiovisual original steps as separate retries."""
+    header,*steps=re.split(r'(?=^      - (?:name:|uses:))',original,flags=re.M)
+    if (len(steps)!=17 or 'Verify both recall scopes' not in steps[5].splitlines()[0]
+            or 'Verify actual native storyboard' not in steps[9].splitlines()[0]
+            or 'Render actual model-generated video' not in steps[15].splitlines()[0]):
+        raise ValueError('Focused broker inventory changed; review scope before retry')
+    result=[header]
+    normal={'memory':(6,7,8),'video':(10,12,13,14,15,16,17)}
+    def success(i):return f"steps.broker_{i:02}.outcome == 'success'"
+    for i,block in enumerate(steps,1):
+        first,sep,tail=block.partition('\n')
+        block=first+sep+f'        id: broker_{i:02}\n'+tail
+        if i>5:
+            case='memory' if i<=9 else 'video'
+            predicate="contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), '"+case+"')"
+            if '\n        if: failure()\n' in block:
+                own_failure=' || '.join(f"steps.broker_{k:02}.outcome == 'failure'" for k in normal[case])
+                block=block.replace('\n        if: failure()\n','\n        if: '+chr(36)+'{{ failure() && '+predicate+' && ('+own_failure+') }}\n',1)
+            else:
+                gates=['always()','!cancelled()',*(success(k) for k in range(1,6)),predicate]
+                gates.extend(success(k) for k in normal[case] if k<i)
+                first,sep,tail=block.partition('\n')
+                block=first+sep+'        if: '+chr(36)+'{{ '+' && '.join(gates)+' }}\n'+tail
+        result.append(block)
+    return ''.join(result)

@@ -164,7 +164,40 @@ def permits_destination_replacement(raw,context,target):
             return True
     return False
 
+FRESH_INTENT_PREFIX='COBBLE_FRESH_WORK_INTENT\n'
+
+def _fresh_no_path(context):
+    return bool(context.allow_fresh and context.allow_project and not context.source
+                and not context.destinations and not context.other_paths and not context.work_paths
+                and not context.reference_paths)
+
+def _fresh_packet(raw,history):
+    # No source or destination exists in this scope. Do not ask the model
+    # about irrelevant destination paths or permit it to invent one.
+    header=(FRESH_INTENT_PREFIX+
+        'Classify the current owner message. No file or folder was specified. '
+        'Choose new_local_app for a direct request to build new local software, '
+        'including a browser, browser extension, calculator, editor, utility or another application named by its purpose. '
+        'Choose project_work if the owner requests changes to an existing project, '
+        'a game or other source work that needs the owner to select a folder first. '
+        'Choose chat for questions, examples, advice, tentative ideas, negated orders, '
+        'installing, deployment or account actions. Current owner instructions alone authorize work; '
+        'earlier discussion only clarifies meaning. Do not answer the message or invent a path. '
+        'Return exactly {"kind":"new_local_app|project_work|chat","destination":null}. '
+        'Select just one of the three values.\nCURRENT OWNER MESSAGE: ')
+    room=MAX_ROUTING-len(header)
+    encoded=json.dumps(raw,ensure_ascii=False)
+    if len(encoded)>room:
+        take=room//2
+        while True:
+            encoded=json.dumps(raw[:take*2//3]+'\n[Middle omitted for routing only; full brief is preserved.]\n'+raw[-max(1,take//3):],ensure_ascii=False)
+            if len(encoded)<=room:break
+            take//=2
+    from .context_compaction import history_evidence
+    return header+encoded+history_evidence(history,raw,min(1600,room-len(encoded)))
+
 def packet(raw,context,*,history=()):
+    if _fresh_no_path(context):return _fresh_packet(raw,history)
     header=(
         'Classify the current owner message into an actionable local work order or chat. '
         'Read its meaning in the same conversation, including direct requests phrased as questions. '
@@ -272,7 +305,27 @@ def decode(answer,context):
 def interpret(ask,raw,context,*,history=()):
     from .interactive_chat import discussion_only
     if discussion_only(raw):return ('chat',None)
+    if _fresh_no_path(context):
+        from .chat_action_router import request_text,normalized
+        lead=normalized(request_text(raw))
+        # The model wrongly classified an informational features question as
+        # an app build. This precise top-level question grants no work order.
+        # Don't suppress a separate explicit directive later in the turn.
+        if (re.match(r'^(?:what|which) (?:features|functions|capabilities) (?:does|do|would|could|can)\b',lead)
+                and not re.search(r'[?;]\s*(?:(?:please|then|now|also)\s+)*(?:build|create|make|develop|write|implement)\b',raw,re.I)):
+            return ('chat',None)
+        # A game requires a user-selected project folder by the existing
+        # source-work policy. A native route cannot bypass this scope gate.
+        if re.match(r'^(?:build|create|make|develop|produce|generate|implement|design|write) '
+                    r'(?:me )?(?:a |an |the )?(?:(?:simple|small|basic|new|offline|standalone|3d|2d|video) )*game\b'
+                    r'(?! (?:engine|editor|server|launcher|mod|tool|controller|library|framework|manager|asset|assets)\b)',lead):
+            return ('needs_work_folder',None)
     brief=packet(raw,context,history=history)
     try:return decode(ask(brief),context)
     except (ValueError,TypeError):
+        if _fresh_no_path(context):
+            # Keep the dedicated typed response grammar on the one retry.
+            correction=(FRESH_INTENT_PREFIX+'FORMAT CORRECTION: select one allowed kind; destination must be JSON null.\n'+
+                        brief[len(FRESH_INTENT_PREFIX):])
+            return decode(ask(correction),context)
         return decode(ask('FORMAT CORRECTION: Return only a valid JSON work order within the host scope.\n'+brief),context)

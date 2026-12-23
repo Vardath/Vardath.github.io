@@ -83,6 +83,24 @@ class SpecificationGuardTests(unittest.TestCase):
         self.assertEqual(len(council.prompts),(len(proposal)+MAX_PROPOSAL_CHARS-1)//MAX_PROPOSAL_CHARS)
         self.assertIn('last_value = 42',council.prompts[-1])
 
+    def test_small_complete_app_review_uses_whole_source_and_strict_native_schema(self):
+        from deepthort_local.chat_action_router import typed_generation_schema
+        import json
+        with tempfile.TemporaryDirectory() as t:
+            c=ReasoningCouncil(Path(t)/'c.sqlite')
+            model=Model(['{"verdict":"ACCEPT","reason":"Controls match actual callbacks."}'])
+            proposal='x'*2300+'end control'
+            result=inspect_proposal(c,model,original='Build a media player',project=t,session='whole',
+                focus='Complete app',proposal=proposal,kind='code',whole_small_source=True)
+            self.assertTrue(result['accepted']);self.assertEqual(len(model.prompts),1)
+            self.assertIn(proposal,model.prompts[0])
+            schema=json.loads(typed_generation_schema([{'role':'user','content':model.prompts[0]}]))
+            self.assertEqual(schema['properties']['verdict']['enum'],['ACCEPT','REJECT'])
+            self.assertFalse(schema['additionalProperties'])
+            with self.assertRaises(PlanError):
+                inspect_proposal(c,model,original='Build app',project=t,session='large',focus='Complete app',
+                    proposal='x'*4001,kind='code',whole_small_source=True)
+
     def test_every_proposal_chunk_and_ambiguous_rejection(self):
         with tempfile.TemporaryDirectory() as t:
             c=ReasoningCouncil(Path(t)/'c.sqlite')

@@ -1,7 +1,37 @@
 {
-  "reason": "Retry the first integrated focused capability run after repairing the bounded Tk event-pump fixture on slower Windows SQLite.",
-  "previous_run": 51384287226,
-  "scope": "focused installed capability acceptance; all dependent native jobs were skipped by the failed preflight",
-  "production_phonetic_guards_changed": false,
+  "reason": "Focused retry of failed and directly affected capabilities plus independently untested continuation checks. Retain verified packaging, desktop artifact and mobile chat evidence for final comprehensive acceptance; install prerequisite dependencies, and verify affected mobile integration separately.",
+  "previous_run": 51385514846,
+  "selection": {
+    "broker": true,
+    "broker_cases": [
+      "memory",
+      "video"
+    ],
+    "music_seconds": [
+      180,
+      480,
+      1200
+    ],
+    "media_apps": true,
+    "codec_exports": true,
+    "new_capabilities": true,
+    "new_cases": [
+      "scene",
+      "vision",
+      "audio",
+      "tool",
+      "grid",
+      "instrument",
+      "acoustic",
+      "quest",
+      "series",
+      "translation",
+      "search",
+      "forms",
+      "owned_audio",
+      "self"
+    ]
+  },
+  "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false
 }

@@ -3,7 +3,15 @@ on:
   push:
     branches: [cobble-mobile-development, cobble-fresh-windows]
     # Exercise the generated APK, not merely instrumentation changes.
-    paths: ['CobbleMobile/**', 'DeepThorT-Triad/**', '.github/workflows/cobble-mobile-android-acceptance.yml']
+    # A desktop-only phonetic source test/targeted gate marker is not a
+    # change to this companion's source, transport or mobile acceptance.
+    # Keep all production/shared source changes and the final exact gate.
+    paths:
+      - 'CobbleMobile/**'
+      - 'DeepThorT-Triad/**'
+      - '!DeepThorT-Triad/tests/test_phonetic_replay.py'
+      - '!DeepThorT-Triad/ci/focused-capability-acceptance.json'
+      - '.github/workflows/cobble-mobile-android-acceptance.yml'
   workflow_dispatch:
     inputs:
       viewer:

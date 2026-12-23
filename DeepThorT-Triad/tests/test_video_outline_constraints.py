@@ -16,6 +16,10 @@ class OutlineConstraints(unittest.TestCase):
         self.assertEqual(v.explicit_short_constraints(self.req['prompt']),
                          {'target_seconds':30,'aspect':'16:9','scene_count':2})
         self.assertEqual(v.explicit_short_constraints('Create a two minute narrated video'),{'target_seconds':120})
+        self.assertEqual(v.explicit_short_constraints('Could you please make me a 30-second narrated video?'),{'target_seconds':30})
+        self.assertEqual(v.explicit_short_constraints('I want you to create a 2 minute video with aspect ratio 16:9.'),{'target_seconds':120,'aspect':'16:9'})
+        self.assertEqual(v.explicit_short_constraints('Cobble, please make a 30 second video.'),{'target_seconds':30})
+        self.assertEqual(v.explicit_short_constraints('How can I make a 30-second video?'),{})
         self.assertEqual(v.explicit_short_constraints('Create a video about 30 seconds of an experiment with a 16:9 window'),{})
         self.assertEqual(v.explicit_short_constraints('Make a 9:16 video or use 16:9'),{})
         self.assertEqual(v.explicit_short_constraints('Create a video, aspect ratio 1:1'),{'aspect':'1:1'})

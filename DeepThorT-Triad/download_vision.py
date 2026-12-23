@@ -1,6 +1,9 @@
 """Install the unchanged Florence-2 original vision capability, pinned to tested bytes."""
 from pathlib import Path,PurePosixPath
 from urllib.request import Request,urlopen
+from urllib.error import HTTPError,URLError
+from http.client import IncompleteRead,RemoteDisconnected
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 import hashlib,json,os,shutil,stat,subprocess,tempfile,time,zipfile
 REPO='onnx-community/Florence-2-base-ft'
@@ -56,28 +59,60 @@ def install_member(root,rel,size,expected,*,open_url=urlopen,delay=time.sleep):
             os.replace(part,target);return
         # Only discard the unverified download fragment, not a live model.
         part.unlink()
-    offset=part.stat().st_size if part.exists() else 0
     url=f'https://huggingface.co/{REPO}/resolve/{REVISION}/{quote(rel)}?download=true'
-    req=Request(url,headers={'Range':f'bytes={offset}-'} if offset else {})
     print('Fetching pinned vision member:',rel,flush=True)
-    with open_url(req,timeout=90) as response:
-        if response.status==206:
-            expected_range=f'bytes {offset}-{size-1}/{size}'
-            if not offset or response.headers.get('Content-Range')!=expected_range:
-                raise RuntimeError('Vision download range did not match the exact model member')
-            mode='ab';received=offset
-        elif response.status==200:mode='wb';received=0
-        else:raise RuntimeError('Unexpected vision model download response')
-        with part.open(mode) as stream:
-            while block:=response.read(256*1024):
-                received+=len(block)
-                if received>size:raise RuntimeError('Vision download exceeds pinned file size')
-                stream.write(block);delay(.05)
-    if part.stat().st_size!=size:raise RuntimeError(f'Incomplete vision model member: {rel}; rerun installer to resume')
-    if not verified(part,size,expected):
-        part.unlink()
-        raise RuntimeError(f'Vision model member hash mismatch: {rel}; reinstall to retry')
-    os.replace(part,target)
+    # Retry only transient transport/publisher throttling. Resume exact
+    # partial bytes; never publish until full pinned size and SHA-256 match.
+    # Respect Retry-After; if the publisher requests a longer pause than our
+    # bounded install retry, surface it instead of retrying prematurely.
+    failure=None
+    for attempt in range(4):
+        if part.exists() and part.stat().st_size==size:
+            if verified(part,size,expected):
+                os.replace(part,target);break
+            part.unlink()
+            raise RuntimeError(f'Vision model member hash mismatch: {rel}; reinstall to retry')
+        offset=part.stat().st_size if part.exists() else 0
+        req=Request(url,headers={'Range':f'bytes={offset}-'} if offset else {})
+        wait=10*(2**attempt)
+        try:
+            with open_url(req,timeout=90) as response:
+                if response.status==206:
+                    expected_range=f'bytes {offset}-{size-1}/{size}'
+                    if not offset or response.headers.get('Content-Range')!=expected_range:
+                        raise RuntimeError('Vision download range did not match the exact model member')
+                    mode='ab';received=offset
+                elif response.status==200:mode='wb';received=0
+                else:raise RuntimeError('Unexpected vision model download response')
+                with part.open(mode) as stream:
+                    while block:=response.read(256*1024):
+                        received+=len(block)
+                        if received>size:raise RuntimeError('Vision download exceeds pinned file size')
+                        stream.write(block);delay(.05)
+        except HTTPError as exc:
+            if exc.code not in (408,429,500,502,503,504):raise
+            failure=exc
+            header=exc.headers.get('Retry-After') if exc.headers else None
+            if header:
+                try:
+                    requested=int(header) if header.isdigit() else parsedate_to_datetime(header).timestamp()-time.time()
+                    wait=max(wait,requested)
+                except (ValueError,TypeError,OverflowError):pass
+            exc.close()
+            if wait>300:raise RuntimeError(f'Vision publisher asks to retry in {wait:.0f}s; wait before resuming installation') from exc
+        except (URLError,TimeoutError,IncompleteRead,RemoteDisconnected,ConnectionError) as exc:
+            failure=exc
+        else:
+            if part.stat().st_size==size:
+                if not verified(part,size,expected):
+                    part.unlink()
+                    raise RuntimeError(f'Vision model member hash mismatch: {rel}; reinstall to retry')
+                os.replace(part,target);break
+            failure=RuntimeError(f'Incomplete vision model member: {rel}')
+        if attempt==3:raise RuntimeError(f'Pinned vision download remained unavailable: {rel}; verified partial data retained') from failure
+        print(f'Vision publisher/transport unavailable; retry {attempt+2}/4 in {wait:.0f}s',flush=True)
+        delay(wait)
+    else:raise RuntimeError('Vision model download did not verify')
     print('Verified:',rel,flush=True)
 
 NODE_VERSION='22.16.0'

@@ -14,6 +14,18 @@ EXTRA = ("canon", ".json")
 
 
 def checked(spec):
+    return checked_shape(spec)
+
+
+def metadata_echo_fields(option):
+    """Reject literal authoring metadata masquerading as narrative, not style itself."""
+    words=lambda v:re.findall(r"[^\W_]+",v.casefold())
+    prose=" ".join(words(option["prose"]))
+    return [key for key in ("voice","viewpoint") if len(words(option[key]))>=5
+            and contains_literal(prose," ".join(words(option[key])))]
+
+
+def checked_shape(spec,*,allow_metadata_echo=False):
     """Canon must be a user-selected project JSON file. Submit exactly two contrasting original drafts.
     Each option: angle, voice, viewpoint, prose (one short scene), facts (map of cited ID to exact known
     value). Use a distinct voice and plot choice in each. Do not invent cited facts. If the given
@@ -48,6 +60,8 @@ def checked(spec):
     if min(map(len,prose_words))>=12 and SequenceMatcher(
             None,*prose_words,autojunk=False).ratio()>=0.92:
         raise ValueError("Alternatives are near copies; draft contrasting prose")
+    if not allow_metadata_echo and any(metadata_echo_fields(row) for row in rows):
+        raise ValueError("Scene prose repeats authoring voice/viewpoint metadata instead of enacting the story")
     return spec
 
 

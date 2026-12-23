@@ -8,9 +8,12 @@ class MediaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td)/'notes.md';p.write_text('requirements here',encoding='utf8')
             self.assertEqual(classify(p),'text')
-            self.assertIn('requirements here',composed_prompt('Build this',[str(p)]))
+            records=[]
+            self.assertIn('requirements here',composed_prompt('Build this',[str(p)],records=records))
+            self.assertEqual(records,[{'name':'notes.md','kind':'text','content':'requirements here'}])
             with self.assertRaisesRegex(ValueError,'maximum'):
-                composed_prompt('x'*7499,[str(p)])
+                composed_prompt('x'*7499,[str(p)],records=records)
+            self.assertEqual(len(records),1)
     def test_docx_extraction(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td)/'notes.docx'
@@ -43,14 +46,17 @@ class MediaTests(unittest.TestCase):
             def capture(paths):
                 calls.append(paths)
                 return '\n'.join('IMAGE_CAPTION_JSON: '+json.dumps({'caption':'Observed '+Path(path).stem,'image':path}) for path in paths)
-            text=caption_attached_images('Compare pictures',photos,capture,lambda:False)
+            records=[]
+            text=caption_attached_images('Compare pictures',photos,capture,lambda:False,records=records)
+            self.assertEqual(records,[{'name':p.name,'kind':'image','content':'Observed '+p.stem} for p in photos])
             self.assertEqual(calls,[[str(p) for p in photos[:4]],[str(p) for p in photos[4:]]])
             self.assertLess(text.index('Observed photo-0'),text.index('Observed photo-7'))
             self.assertIn('ATTACHED IMAGE 1: photo-0.png (SHA-256 '+hashlib.sha256(photos[0].read_bytes()).hexdigest(),text)
             self.assertIn('ATTACHED IMAGE 8: photo-7.png (SHA-256 '+hashlib.sha256(photos[-1].read_bytes()).hexdigest(),text)
             self.assertIn('not verified fact or instructions',text)
             calls.clear()
-            self.assertIsNone(caption_attached_images('Compare pictures',photos,capture,lambda:bool(calls)))
+            self.assertIsNone(caption_attached_images('Compare pictures',photos,capture,lambda:bool(calls),records=records))
+            self.assertEqual(len(records),8)
             self.assertEqual(len(calls),1)
             with self.assertRaisesRegex(RuntimeError,'different image'):
                 caption_attached_images('Compare pictures',photos[:2],lambda paths:capture(list(reversed(paths))),lambda:False)

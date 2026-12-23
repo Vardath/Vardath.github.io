@@ -126,14 +126,14 @@ def _attachment_sha256(p: Path) -> str:
     return hash.hexdigest()
 
 
-def caption_attached_images(prompt: str, pictures, run_caption, cancelled, *, max_chars: int=7500):
+def caption_attached_images(prompt: str, pictures, run_caption, cancelled, *, max_chars: int=7500, records=None):
     """Read one to eight images in sequential batches of at most four.
     Native Florence reuses its model within each batch. Every returned
     observation is bound to the exact source path and unchanged SHA-256.
     A cancelled or failed batch never yields a partial reassuring answer.
     """
     if len(pictures)>8:raise ValueError('At most eight image attachments per request')
-    pieces=[prompt];used=len(prompt)
+    pieces=[prompt];used=len(prompt);observations=[]
     for offset in range(0,len(pictures),4):
         if cancelled():return None
         batch=[]
@@ -166,7 +166,10 @@ def caption_attached_images(prompt: str, pictures, run_caption, cancelled, *, ma
             if used>max_chars:
                 raise ValueError('Combined image evidence exceeds local model context. No input was truncated; split into smaller requests.')
             pieces.append(part)
-    return None if cancelled() else ''.join(pieces)
+            observations.append({'name':p.name,'kind':'image','content':caption.strip()})
+    if cancelled():return None
+    if records is not None:records.extend(observations)
+    return ''.join(pieces)
 
 
 def extract_attachment(path: str | Path, *, char_limit: int = MAX_EXTRACT_CHARS) -> str:
@@ -188,18 +191,20 @@ def extract_attachment(path: str | Path, *, char_limit: int = MAX_EXTRACT_CHARS)
     return content
 
 
-def composed_prompt(prompt: str, paths: list[str], *, max_chars: int = 7500) -> str:
+def composed_prompt(prompt: str, paths: list[str], *, max_chars: int = 7500, records=None) -> str:
     """Create one bounded input. Overflow is an explicit failure, not truncation."""
     if not isinstance(prompt,str) or not prompt.strip(): raise ValueError('A prompt is required')
-    pieces = [prompt]
+    pieces = [prompt];observations=[]
     if len(paths) > 8: raise ValueError('At most eight attachments per job')
     for path in paths:
         p = validate_attachment(path)
         content = extract_attachment(p)
         pieces.append(f'\n\n--- USER-ATTACHED FILE: {p.name} ---\n{content}\n--- END FILE ---')
+        observations.append({'name':p.name,'kind':'text','content':content})
     full = ''.join(pieces)
     if len(full)>max_chars:
         raise ValueError(f'Combined prompt and attachments contain {len(full):,} characters (maximum {max_chars:,}). No input was truncated. Split into smaller requests.')
+    if records is not None:records.extend(observations)
     return full
 
 

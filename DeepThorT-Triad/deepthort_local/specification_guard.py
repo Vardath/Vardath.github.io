@@ -120,7 +120,7 @@ def video_stage_review_scope(focus,kind):
 
 
 def inspect_proposal(council,client,*,original,project,session,focus,proposal,
-                     section='',kind='plan',stage=None,cancelled=None,amendments=(),memory='',supervision=None,memory_use=None,plan_context=''):
+                     section='',kind='plan',stage=None,cancelled=None,amendments=(),memory='',supervision=None,memory_use=None,plan_context='',whole_small_source=False):
     """Review every candidate chunk; ambiguous verdicts never count as acceptance."""
     if kind not in ('plan','roadmap','file_plan','code','repair','behavior_test'):
         raise ValueError('Unsupported review operation')
@@ -166,14 +166,17 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
     elif kind=='plan' and re.fullmatch(r'Music phrase [1-9]\d* lyrics',focus):
         music_scope='MUSIC STAGE CONTRACT: Review this actual original lyric line and chosen vocal melody for thematic continuity, meaningful words, and style. The host separately verified English pronunciation, syllable allocation and musical note limits; synthetic lyric voice audio is rendered later. Do not demand a natural singer, final audio, or other sections at this stage.\n'
     elif kind=='plan' and re.fullmatch(r'Music phrase [1-9]\d* composition',focus):
-        music_scope='MUSIC STAGE CONTRACT: Review the actual numbered musical notes only for relevant style, melodic/rhythmic development, playable instrument identity and meaningful musical motif or transition. The host independently verifies exact timing, note range, no long gaps, synchronized stems and distinct phrases. Do not demand other phrases or recorded audio in this note stage.\n'
+        music_scope='MUSIC STAGE CONTRACT: Review the actual numbered musical notes for relevant style, playable instrument identity, melodic/rhythmic development and consistency with the supplied approved section direction and preceding measured note summary. Read measured_pitch_transitions: previous and current refer to TWO different phrases, not the lowest and highest notes within one phrase. A negative signed change is explicitly LOWER; a positive change is HIGHER. For any exact requested next-phrase register direction, compare the matching named part’s measured_direction to the stated direction and reject its opposite. Quote the actual before/after means in the verdict reason when this is decisive. Reject a concrete contradiction, not a subjective preference; a section may develop gradually across phrases. The host independently verifies exact timing, note range, no long gaps, synchronized stems and distinct phrases. Do not demand other phrases or recorded audio in this note stage.\n'
     stage_scope=video_scope or music_scope
     # Do not let a small direct-answer verdict authorize substantive source.
     # Use a bounded thought-enabled check for each exact candidate portion.
     # Short plan checks remain cheap; the later source gate is independent.
-    chunk_count=(len(proposal)+MAX_PROPOSAL_CHARS-1)//MAX_PROPOSAL_CHARS
-    for n,start in enumerate(range(0,len(proposal),MAX_PROPOSAL_CHARS)):
-        chunk=proposal[start:start+MAX_PROPOSAL_CHARS]
+    if type(whole_small_source) is not bool or (whole_small_source and (not substantive or len(proposal)>4000)):
+        raise PlanError('Whole-source review requires one bounded substantive source')
+    chunk_chars=len(proposal) if whole_small_source else MAX_PROPOSAL_CHARS
+    chunk_count=(len(proposal)+chunk_chars-1)//chunk_chars
+    for n,start in enumerate(range(0,len(proposal),chunk_chars)):
+        chunk=proposal[start:start+chunk_chars]
         if cancelled and cancelled():raise PlanError('Sentinel review cancelled')
         prompt=('SENTINEL: independently guard the ORIGINAL user specification. '
                 'Evaluate the meaning and intended outcome of the proposed work, not just matching words. '
@@ -212,7 +215,7 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
         if substantive:
             # Keep the exact same authoritative source, focus and candidate.
             # Remove repetitive directives that competed with the output contract.
-            prompt=('You are Sentinel, an independent source auditor. '
+            prompt=('COBBLE_SOURCE_REVIEW\nYou are Sentinel, an independent source auditor. '
                     'Compare the actual proposed source with the applicable original requirements. '
                     'Later explicit user amendments override only conflicting requirements. '
                     'Check concrete values and behaviour, not comments or promises. '
@@ -223,7 +226,7 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
                        'or fail to distinguish correct behaviour from incorrect behaviour. ' if kind=='behavior_test' else '')+
                     'Return one JSON object only, with keys "verdict" ("ACCEPT" or "REJECT") and '
                     '"reason" (a concise, nonempty explanation naming the specific source identifiers '
-                    'and mismatches, or why the visible source satisfies the step). No other keys.\n'
+                    'and mismatches, or why the visible source satisfies the step). Keep reason under 180 characters. No code fences or other keys.\n'
                     +source+f'\nSTEP: {focus[:500]}\nSOURCE PORTION {n+1}/{chunk_count}:\n{chunk}')
         if kind=='roadmap':
             prompt=('You are Sentinel. Independently verify the FULL JANUS roadmap against the exact owner brief. '
@@ -286,7 +289,7 @@ def inspect_proposal(council,client,*,original,project,session,focus,proposal,
                     'original_sha':original_hash,'proposal_sha':candidate_hash,'verified':False}
     result={'accepted':True,'reason':'All candidate portions accepted by Sentinel against supplied requirement context; runtime untested',
             'evidence_sha':identity,'original_sha':original_hash,'proposal_sha':candidate_hash,'verified':False}
-    if substantive:result.update(verdict='ACCEPT',response_format=form,response_chars=len(answer))
+    if substantive:result.update(verdict='ACCEPT',verdict_reason=reason,response_format=form,response_chars=len(answer))
     return result
 
 

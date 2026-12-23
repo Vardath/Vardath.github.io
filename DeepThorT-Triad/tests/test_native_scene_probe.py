@@ -4,7 +4,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from ci_native_scene_options import REQUEST, exercise, save_draft_evidence, exercise_review
+from ci_native_scene_options import REQUEST, exercise as explicit_exercise, save_draft_evidence, exercise_review
+
+# These unit cases isolate the lower-level literal-revision/canon path.
+# The explicit-choice path is exercised independently below.
+def exercise(root,generate):
+    return explicit_exercise(root,generate,request=REQUEST.replace(" with distinct choices",""))
 
 
 def reply(prompt,budget):
@@ -77,6 +82,80 @@ class NativeSceneProbeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'still omits'):
                 exercise(Path(td),never_revise)
             self.assertFalse((Path(td)/'scene-draft.json').exists())
+
+    def test_explicit_choice_plan_and_independent_scene_rewrites(self):
+        import re
+        decisions=["She returned the key.","She kept the key."]
+        calls=[]
+        def model(prompt,budget):
+            calls.append(budget)
+            if budget==2048:return reply(prompt,budget)
+            if budget==512:return json.dumps(dict(first=decisions[0],second=decisions[1]))
+            action=decisions[len(calls)-3]
+            self.assertIn('Finish with this exact completed action: '+action,prompt)
+            self.assertNotIn(decisions[1-(len(calls)-3)],prompt)
+            return json.dumps({'prose':'The bell was silent. '+action})
+        with TemporaryDirectory() as d:
+            root=Path(d);explicit_exercise(root,model)
+            options=json.loads((root/'scene-draft.json').read_text())['options']
+            self.assertEqual([v['angle'] for v in options],decisions)
+            self.assertTrue(all(x['prose'].endswith(x['angle']) for x in options))
+            self.assertEqual(calls,[2048,512,640,640])
+        with TemporaryDirectory() as d:
+            def same(prompt,budget):
+                if budget==2048:return reply(prompt,budget)
+                return json.dumps(dict(first=decisions[0],second=decisions[0]))
+            with self.assertRaisesRegex(ValueError,'distinct complete plot actions'):explicit_exercise(Path(d),same)
+
+    def test_scene_choice_plan_retains_additional_story_constraints(self):
+        def model(prompt,budget):
+            if budget==2048:return reply(prompt,budget)
+            self.assertEqual(budget,512)
+            self.assertIn('A purple bird interrupts the scene.',prompt)
+            raise RuntimeError('captured planning prompt')
+        with TemporaryDirectory() as d:
+            # This is an additional story requirement, not file/citation metadata.
+            with self.assertRaisesRegex(RuntimeError,'captured'):
+                explicit_exercise(Path(d),model,request=REQUEST+' A purple bird interrupts the scene.')
+
+    def test_independent_choice_review_checks_actual_actions_and_exact_quotes(self):
+        from ci_native_scene_options import exercise_choice_review
+        raw=json.dumps({'options':[{'prose':'She returned the key.'},{'prose':'She kept the key.'}]}).encode()
+        answers=iter([{'decision':'RETURN','quote':'returned the key'},{'decision':'KEEP','quote':'kept the key'}])
+        self.assertEqual({x['decision'] for x in exercise_choice_review(raw,lambda p,n:json.dumps(next(answers)))},{'RETURN','KEEP'})
+        with self.assertRaisesRegex(ValueError,'exact prose evidence'):
+            exercise_choice_review(raw,lambda p,n:json.dumps({'decision':'RETURN','quote':'invented quote'}))
+        answers=iter([{'decision':'RETURN','quote':'returned the key'},{'decision':'RETURN','quote':'kept the key'}])
+        with self.assertRaisesRegex(ValueError,'distinct completed actions'):
+            exercise_choice_review(raw,lambda p,n:json.dumps(next(answers)))
+
+    def test_meta_voice_echo_requires_separate_actual_choice_reauthoring(self):
+        from deepthort_local.scene_options import metadata_echo_fields,checked
+        initial=json.loads(reply('ATTACHED CONTENT "silent" bell scope-branch "B"',2048))
+        options=initial['spec']['options']
+        options[0].update(voice="The keeper speaks with quiet measured authority.",prose="The keeper speaks with quiet measured authority. The bell was silent. She returned the key.")
+        options[1].update(voice="The keeper speaks with urgent restless longing.",prose="The keeper speaks with urgent restless longing. The bell was silent. She returned the key.")
+        self.assertEqual([metadata_echo_fields(v) for v in options],[['voice'],['voice']])
+        with self.assertRaisesRegex(ValueError,'metadata'):checked(initial['spec'])
+        calls=[]
+        def model(prompt,budget):
+            calls.append(budget)
+            if budget==2048:return json.dumps(initial)
+            self.assertEqual(budget,1024);self.assertIn('OTHER ACTUAL SCENE',prompt);self.assertIn('EXACT FACTS',prompt)
+            if len(calls)==2:
+                self.assertIn('returned the key',prompt)
+                return json.dumps(dict(angle='Keep the key to protect the ferry',voice='Clipped and wary',viewpoint='Keeper',prose='The bell was silent. She closed her fingers over the key. No. Not until the storm passed.',facts={'bell':'silent'}))
+            self.assertIn('closed her fingers over the key',prompt)
+            return json.dumps(dict(angle='Return the key despite the approaching storm',voice='Lyrical and rueful',viewpoint='Keeper',prose='The bell was silent, and the narrow river wore the sky like a bruise. She returned the key and watched the stranger leave.',facts={'bell':'silent'}))
+        with TemporaryDirectory() as d:
+            root=Path(d);result=exercise(root,model);self.assertTrue(result['exact_draft_reopened'])
+            chosen=json.loads((root/'scene-draft.json').read_text())['options']
+            self.assertTrue(all(not metadata_echo_fields(v) for v in chosen));self.assertIn('closed her fingers',chosen[0]['prose']);self.assertIn('returned the key',chosen[1]['prose'])
+            self.assertEqual(calls,[2048,1024,1024])
+        with TemporaryDirectory() as d:
+            def no_repair(prompt,budget):return json.dumps(initial if budget==2048 else options[0])
+            with self.assertRaisesRegex(ValueError,'metadata'):exercise(Path(d),no_repair)
+            self.assertFalse((Path(d)/'scene-draft.json').exists())
 
     def test_invented_literal_source_claim_rechecked_independently(self):
         calls=[]

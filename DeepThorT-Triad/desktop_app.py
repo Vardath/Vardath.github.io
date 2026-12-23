@@ -4589,14 +4589,15 @@ class DeepThorTDesktop(tk.Tk):
                         remote_scope=remote_scope,
                         source_visible=self._mobile_controller.bridge.subject_source_visible if remote_subject else None)
                 elif attachment_advice:
-                    from deepthort_local.chat_capabilities import interactive_attachment_packet
+                    from deepthort_local.chat_capabilities import interactive_attachment_packet,per_source_attachment_advice,answer_per_source
                     def recheck_attachment():
                         if remote_attachment:
                             if not getattr(self,'_mobile_controller',None):raise PermissionError('Mobile pairing unavailable')
                             self._mobile_controller.bridge.attachment_reply_scope(request)
                     try:
                         recheck_attachment()
-                        packet=interactive_attachment_packet(request['prompt'],attachments)
+                        source_records=[]
+                        packet=interactive_attachment_packet(request['prompt'],attachments,records=source_records)
                         recheck_attachment()
                     except (ValueError,OSError,RuntimeError) as error:
                         # An unread complete source is never presented as reviewed.
@@ -4608,8 +4609,19 @@ class DeepThorTDesktop(tk.Tk):
                     if self._quitting or not row or row['state']!='running':return
                     record(STATE,'desktop','interactive_attachment_context',request_id=ident,
                            files=len(attachments),model_input_characters=len(packet))
-                    answer=self.planner_client.chat_as('receptionist',f'interactive-chat-{ident}',packet,
-                        max_tokens=256,library_request=request['prompt'])
+                    if per_source_attachment_advice(request['prompt'],source_records):
+                        def ask_source(packet,index,attempt):
+                            recheck_attachment()
+                            result=self.planner_client.chat_as('receptionist',
+                                f'interactive-chat-{ident}-source-{index}-{attempt}',packet,max_tokens=256,
+                                library_request=request['prompt'])
+                            recheck_attachment()
+                            return result
+                        answer=answer_per_source(request['prompt'],source_records,ask_source,
+                            cancelled=lambda:self._quitting or (self.conversations.get(ident) or {}).get('state')!='running')
+                    else:
+                        answer=self.planner_client.chat_as('receptionist',f'interactive-chat-{ident}',packet,
+                            max_tokens=256,library_request=request['prompt'])
                     recheck_attachment()
                 else:answer=verified_calculation(request['prompt'])
                 if answer is None:
@@ -5839,6 +5851,7 @@ class DeepThorTDesktop(tk.Tk):
                          'matching approved execution produces a checked artifact.'))
                     return
                 paths=json.loads(request.get('attachments') or '[]')
+                attachment_records=[]
                 # No Tk calls on background threads.
                 pictures=[x for x in paths if classify(x)=='image']
                 if pictures:
@@ -5848,7 +5861,7 @@ class DeepThorTDesktop(tk.Tk):
                     if not node:raise RuntimeError('Node is needed for the local image reader')
                     original=caption_attached_images(original,pictures,
                         lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),*batch],'Read chat picture'),
-                        cancelled,max_chars=MAX_INFERENCE_PROMPT)
+                        cancelled,max_chars=MAX_INFERENCE_PROMPT,records=attachment_records)
                     if original is None:return
                     paths=[x for x in paths if classify(x)!='image']
                 if cancelled():return
@@ -5949,7 +5962,7 @@ class DeepThorTDesktop(tk.Tk):
                     except (OSError,ValueError,KeyError,TypeError):pass
                 if large_spec and paths:
                     raise ValueError('Large specification indexed, but attached documents need separate scoped extraction; no attachments were silently omitted.')
-                prompt=original if large_spec else composed_prompt(original,paths)
+                prompt=original if large_spec else composed_prompt(original,paths,records=attachment_records)
                 capability_evidence=''
                 if request['mode']=='draft_plan':
                     # Read-only, bounded inventory of the SELECTED workspace.
@@ -6158,6 +6171,19 @@ class DeepThorTDesktop(tk.Tk):
                     record(STATE,'desktop','model_plan_validated',request_id=ident,
                            model_authored=True,files=len(_),prewritten_fallback=False)
                     return answer, _
+                if request['mode']=='chat' and not large_spec and attachment_question:
+                    from deepthort_local.chat_capabilities import per_source_attachment_advice,answer_per_source,attachment_reply_with_provenance
+                    if per_source_attachment_advice(request['prompt'],attachment_records):
+                        retryable_inference=True
+                        answer=answer_per_source(request['prompt'],attachment_records,
+                            lambda packet,index,attempt:self.planner_client.chat_as('janus',
+                                f'attachment-source-{ident}-{index}-{attempt}',packet,max_tokens=256,library_request=request['prompt']),
+                            cancelled=cancelled)
+                        if pictures:answer=attachment_reply_with_provenance(answer)
+                        if cancelled():return
+                        self.planner_client.record_collaborative_exchange(session,request['prompt'],answer)
+                        self.events.put(('conversation_reply',ident,answer))
+                        return
                 if request['mode']=='chat' and not large_spec:
                     from deepthort_local.chat_capabilities import chat_context
                     prompt, chat_tokens, route, sources = chat_context(

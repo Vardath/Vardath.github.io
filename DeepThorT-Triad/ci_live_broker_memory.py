@@ -619,6 +619,15 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
                 if saved['state']!='running':break
                 time.sleep(.1)
             if saved['state']!='responded' or failures or len(replies)!=index+1:
+                # Synthetic fixture contains no owner records. Show the exact
+                # persisted error/reply and admission state before teardown.
+                current=health()
+                print('CI_CASUAL_FOREGROUND_FAILURE '+json.dumps({'stage':index+1,'saved_state':saved['state'],
+                    'detail':saved.get('detail'),'response':(saved.get('response') or '')[:1000],
+                    'callback_failures':list(failures),'native_replies':len(replies),
+                    'observed_roles':sorted(observed_roles),'admission_slots':current.get('admission_slots'),
+                    'commit_admission_slots':current.get('commit_admission_slots'),'serial_mode':current.get('serial_memory_mode'),
+                    'active_generations':current.get('active_generations')},sort_keys=True),flush=True)
                 raise RuntimeError('Native casual reply did not complete in the foreground')
             if observed_roles!={'implementation','receptionist'}:
                 raise RuntimeError('Both native requests must have observed admission timing and output limits')

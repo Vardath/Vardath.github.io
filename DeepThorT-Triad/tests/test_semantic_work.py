@@ -71,6 +71,45 @@ class SemanticWorkTests(unittest.TestCase):
         self.assertEqual(work.decode('{"kind":"new_local_app","destination":null}',x),('new_local_app',None))
         self.assertEqual(work.decode('{"kind":"chat","destination":null}',x),('chat',None))
 
+    def test_fresh_no_path_route_typed_native_schema_and_retry(self):
+        from deepthort_local.chat_action_router import typed_generation_schema
+        raw='Make me a calculator that works offline'
+        context=work.scope(raw,ROOT,'(general)')
+        # Observed native failure: an invented object/path is not a valid
+        # fresh app result. The model may choose only the grounded kinds.
+        ask=Mock(side_effect=['{"kind":"project_work","destination":{"folder":"offline_calculator","deliverable":"calculator"}}',
+                              '{"kind":"new_local_app","destination":null}'])
+        self.assertEqual(work.interpret(ask,raw,context),('new_local_app',None))
+        for call in ask.call_args_list:
+            packet=call.args[0]
+            self.assertTrue(packet.startswith(work.FRESH_INTENT_PREFIX))
+            self.assertIn(raw,packet)
+            schema=json.loads(typed_generation_schema([{'role':'user','content':packet}]))
+            self.assertEqual(set(schema['properties']['kind']['enum']),{'new_local_app','project_work','chat'})
+            self.assertEqual(schema['properties']['destination'],{'type':'null'})
+            self.assertFalse(schema['additionalProperties'])
+        self.assertIsNone(typed_generation_schema([{'role':'user','content':work.packet(BRIEF,work.scope(BRIEF,ROOT,'(general)'))}]))
+        self.assertEqual(work.decode('{"kind":"project_work","destination":null}',context),('needs_work_folder',None))
+        with self.assertRaises(ValueError):
+            work.decode('{"kind":"new_local_app","destination":"D:/Invented"}',context)
+
+    def test_fresh_scope_blocks_informational_question_and_requires_game_folder(self):
+        for raw,expected in [('What features does a spreadsheet editor app have?',('chat',None)),
+                             ('Which functions can a photo editor app perform?',('chat',None)),
+                             ('Build a game with a small playable map',('needs_work_folder',None)),
+                             ('Could you create a small 3D game?',('needs_work_folder',None))]:
+            context=work.scope(raw,ROOT,'(general)')
+            # General app cue guards the ambiguous purpose; no speculative
+            # model-selected action can convert a question into work.
+            if context is None and expected[0]=='chat':continue
+            ask=Mock(return_value='{"kind":"new_local_app","destination":null}')
+            self.assertEqual(work.interpret(ask,raw,context),expected)
+            ask.assert_not_called()
+        raw='Create a photo editor app with resizing'
+        ask=Mock(return_value='{"kind":"new_local_app","destination":null}')
+        self.assertEqual(work.interpret(ask,raw,work.scope(raw,ROOT,'(general)')),('new_local_app',None))
+        ask.assert_called_once()
+
     def test_saved_owner_work_order_reaches_scoped_checkout_not_chat(self):
         from desktop_app import DeepThorTDesktop
         with tempfile.TemporaryDirectory() as folder:

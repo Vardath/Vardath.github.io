@@ -1,0 +1,134 @@
+import unittest
+from ci_focused_scope import choose,outputs,DURATIONS,NEW_CASES
+
+class FocusedScopeTests(unittest.TestCase):
+    def test_default_and_manual_dispatch_keep_all_native_groups(self):
+        self.assertEqual(choose()['music_seconds'],list(DURATIONS))
+        self.assertEqual(choose()['new_cases'],list(NEW_CASES))
+        self.assertEqual(choose({'reason':'ordinary marker'}),choose())
+        self.assertEqual(choose({'selection':{}},manual=True),choose())
+    def test_explicit_narrowed_music_retry_does_not_repeat_green_jobs(self):
+        marker={'previous_run':123,'reason':'20 minute scoring repair','final_release_acceptance':False,
+                'selection':{'broker':False,'music_seconds':[1200],'media_apps':False,'new_capabilities':False}}
+        scope=choose(marker);flags=outputs(scope)
+        self.assertEqual(flags,{'broker':'false','music_enabled':'true','music_seconds':'[1200]','media_apps':'false','codec_exports':'false','new_capabilities':'false','new_cases':'[]','broker_cases':'[]','desktop_deps_only':'false','godot_only':'false'})
+        marker['selection']['music_seconds']=[];marker['selection']['broker']=True
+        self.assertEqual(outputs(choose(marker))['music_enabled'],'false')
+    def test_codec_retry_is_independent_of_the_three_minute_song(self):
+        marker={'previous_run':123,'reason':'codec diagnostic only','final_release_acceptance':False,
+                'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':False,'codec_exports':True}}
+        self.assertTrue(choose(marker)['codec_exports'])
+        self.assertEqual(outputs(choose(marker))['music_enabled'],'false')
+        marker['selection']['music_seconds']=[180];marker['selection']['codec_exports']=False
+        self.assertTrue(outputs(choose(marker))['music_enabled']=='true')
+        self.assertFalse(choose(marker)['codec_exports'])
+        del marker['selection']['codec_exports'];self.assertTrue(choose(marker)['codec_exports'])
+        marker['selection']['codec_exports']='false'
+        with self.assertRaises(ValueError):choose(marker)
+
+    def test_codec_job_does_not_gate_actual_song_or_provision_models(self):
+        from pathlib import Path
+        workflow=(Path(__file__).resolve().parents[2]/'.github/workflows/cobble-original-focused-capabilities.yml').read_text()
+        song=workflow.split('  exact-duration-local-song:\n',1)[1].split('  actual-installed-codec-exports:\n',1)[0]
+        codec=workflow.split('  actual-installed-codec-exports:\n',1)[1].split('  native-browser-player-authoring:\n',1)[0]
+        self.assertNotIn('test_media_exports',song)
+        self.assertIn('ci_native_long_music.py',song)
+        self.assertIn('ci_native_media_exports.py',codec)
+        self.assertNotIn('ci_secondary_provision',codec)
+        self.assertIn('verify_installed_source_origin',codec)
+        self.assertIn('tests_skipped -ne 0',codec)
+        self.assertIn('actual_exports.PSObject.Properties).Count -ne 20',codec)
+        self.assertTrue(choose()['codec_exports'])
+
+    def test_broker_retry_can_select_video_without_repeating_memory(self):
+        marker={'previous_run':123,'reason':'video timing failed after memory passed','final_release_acceptance':False,
+                'selection':{'broker':True,'broker_cases':['video'],'music_seconds':[],'media_apps':False,'new_capabilities':False}}
+        self.assertEqual(choose(marker)['broker_cases'],['video'])
+        self.assertEqual(outputs(choose(marker))['broker_cases'],'["video"]')
+        for bad in ([],['other'],['memory','memory'],'video'):
+            marker['selection']['broker_cases']=bad
+            with self.assertRaises(ValueError):choose(marker)
+
+    def test_independent_continuation_retries_include_only_exact_dependencies(self):
+        marker={'previous_run':123,'reason':'acoustic runtime and translation still unverified','final_release_acceptance':False,
+                'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':True,
+                             'new_cases':['translation','acoustic']}}
+        self.assertEqual(choose(marker)['new_cases'],['audio','acoustic','translation'])
+        flags=outputs(choose(marker))
+        self.assertEqual(flags['godot_only'],'true')
+        self.assertEqual(flags['desktop_deps_only'],'true')
+        self.assertNotIn('desktop',choose(marker)['new_cases'])
+        self.assertNotIn('grid',choose(marker)['new_cases'])
+        marker['selection']['new_cases']=['scene','packaging']
+        flags=outputs(choose(marker));self.assertEqual(flags['desktop_deps_only'],'false');self.assertEqual(flags['godot_only'],'false')
+        marker['selection']['new_cases']=['grid','quest','desktop']
+        flags=outputs(choose(marker));self.assertEqual(flags['godot_only'],'false');self.assertEqual(flags['desktop_deps_only'],'false')
+        for bad in ([],['unknown'],['vision','vision'],'vision',[1]):
+            marker['selection']['new_cases']=bad
+            with self.assertRaises(ValueError):choose(marker)
+        marker['selection']['new_capabilities']=False;marker['selection']['broker']=True;marker['selection']['new_cases']=['scene']
+        with self.assertRaises(ValueError):choose(marker)
+
+    def test_independent_case_failure_does_not_skip_other_eligible_cases(self):
+        import re
+        from pathlib import Path
+        workflow=(Path(__file__).resolve().parents[2]/'.github/workflows/cobble-original-focused-capabilities.yml').read_text().split('  new-installed-capabilities:\n',1)[1]
+        steps=re.split(r'(?=^      - (?:name:|uses:))',workflow,flags=re.M)[1:]
+        byid={}
+        for step in steps:
+            ident=re.search(r'^        id: (.+)$',step,re.M).group(1)
+            self.assertNotIn(ident,byid)
+            match=re.search(r'^        if: (.+)$',step,re.M)
+            byid[ident]={'if':match.group(1) if match else None}
+            self.assertNotIn('continue-on-error:',step)
+        self.assertEqual(len(byid),len(steps))
+        vision=byid['focused_18']['if'];translation=byid['focused_37']['if']
+        self.assertIn('always() && !cancelled()',translation)
+        self.assertNotIn('focused_18.outcome',translation)
+        self.assertNotIn('focused_08.outcome',translation)
+        for common in range(1,6):
+            self.assertIn(f"steps.focused_{common:02}.outcome == 'success'",translation)
+        self.assertIn("steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success'",vision)
+        self.assertIn("steps.focused_06.outcome == 'success'",byid['focused_08']['if'])
+        for i in (27,29):
+            gate=byid[f'focused_{i:02}']['if']
+            self.assertIn("steps.focused_20.outcome == 'success'",gate)
+            self.assertIn("steps.focused_21.outcome == 'success'",gate)
+            self.assertIn("steps.focused_25.outcome == 'success' || steps.focused_godot_prereq.outcome == 'success'",gate)
+        self.assertIn("steps.focused_37.outcome == 'success'",byid['focused_38']['if'])
+        self.assertIn("steps.focused_18.outcome == 'failure'",byid['focused_57']['if'])
+
+    def test_dependency_only_native_mode_keeps_exact_capped_launch_and_does_not_claim_artifacts(self):
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import json,sys
+        from ci_native_desktop_capabilities import main,native
+        with TemporaryDirectory() as d:
+            root=Path(d);build=root/'build.json';proof=root/'proof.json'
+            with patch.object(sys,'argv',['ci_native_desktop_capabilities.py',str(build),str(proof),'--dependencies-only']),                  patch('ci_native_desktop_capabilities.hosted_paths',return_value=({},build,proof)),                  patch('deepthort_local.win_cpu_cap.run_capped',return_value=0) as run:
+                with self.assertRaises(SystemExit) as result:main()
+                self.assertEqual(result.exception.code,0)
+                self.assertIn('--dependencies-only',run.call_args.args[0])
+                self.assertTrue(run.call_args.kwargs['fixed_ram_ceiling'])
+            record={'source_commit':'a'*40,'source_tree':'b'*40,'setup_sha256':'c'*64}
+            with patch('deepthort_local.triad_job.verify_root_cap'),patch('install_desktop_dependencies.install_groups') as install,                  patch('ci_native_desktop_capabilities.verify_dependency_pins',return_value={'pillow':'11.3.0'}),                  patch('ci_native_desktop_capabilities.exercise',side_effect=AssertionError('Unrelated artifact tests repeated')):
+                native(record,proof,dependencies_only=True)
+                install.assert_called_once()
+            result=json.loads(proof.read_text())
+            self.assertEqual(result['scope'],'installed-desktop-dependencies-only')
+            self.assertEqual(result['regression_tests'],0)
+            self.assertFalse(result['artifact_verification_performed']);self.assertFalse(result['whole_release_verified'])
+
+    def test_empty_unknown_duplicate_or_final_selection_rejected(self):
+        marker={'previous_run':123,'reason':'retry','final_release_acceptance':False,
+                'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':False}}
+        with self.assertRaises(ValueError):choose(marker)
+        marker['selection']['music_seconds']=[1200,1200]
+        with self.assertRaises(ValueError):choose(marker)
+        marker['selection']['music_seconds']=[999]
+        with self.assertRaises(ValueError):choose(marker)
+        marker['selection']['music_seconds']=[480];marker['final_release_acceptance']=True
+        with self.assertRaises(ValueError):choose(marker)
+        marker['final_release_acceptance']=False;marker['selection']['media_apps']='false'
+        with self.assertRaises(ValueError):choose(marker)

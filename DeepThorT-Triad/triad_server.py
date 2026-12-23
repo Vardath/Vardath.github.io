@@ -5,14 +5,14 @@ import secrets
 import socket
 import threading
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack,nullcontext
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.request import Request,build_opener,ProxyHandler
 from urllib.error import HTTPError
 from deepthort_local.triad_errors import WorkerFailure,http_failure,synthetic
 from deepthort_local.role_inbox import RoleInbox,serial_rank
 from deepthort_local.unattended_work import INFERENCE_SECONDS,STARTUP_SECONDS,local_opener,supervised_response
-from deepthort_local.adaptive_admission import capacity,admission_ready
+from deepthort_local.adaptive_admission import capacity,admission_ready,commit_capacity
 from deepthort_local.agent_doctrine import VERSION as DOCTRINE_VERSION
 from deepthort_local.inference_metrics import measured
 from deepthort_local import private_trace
@@ -85,13 +85,34 @@ class GenerationText(str):
 MEMORY_INSTANCES=1
 MEMORY_DUTIES=('active','long_term')
 
+
+def hosted_distinct_memory_mode(root=ROOT,*,env=None,platform=None):
+    # Never activate an experimental second process on an owner's installation
+    # merely because a local environment variable is present. The existing
+    # pinned diagnostic verifier owns all disposable-host and path checks.
+    env=os.environ if env is None else env
+    flag=env.get('COBBLE_CI_DISTINCT_MEMORY_BROKER')
+    if flag is None:return False
+    if flag!='1':raise ValueError('Invalid distinct Memory broker test flag')
+    from ci_native_distinct_memory import diagnostic_profile
+    diagnostic_profile('memory',root,'long_term',env=env,platform=platform)
+    return True
+
+
 class Pool:
-    def __init__(self,*,resource_sample=None,resource_capacity=capacity):
+    def __init__(self,*,resource_sample=None,resource_capacity=capacity,commit_sample=None,distinct_memory=False):
+        if type(distinct_memory) is not bool:raise ValueError('Invalid distinct Memory mode')
+        self.distinct_memory=distinct_memory
+        self.memory_instance_count=2 if distinct_memory else MEMORY_INSTANCES
         self.resource_sample=resource_sample
         self.resource_capacity=resource_capacity
+        self.commit_sample=commit_sample
+        self.commit_slots=None
         self.resource_slots=0 if resource_sample is not None else 4
         self.resource_sample_at=-float('inf')
         self.children={};self.memory_child=None;self.memory_children={};self.memory_stage='not installed';self.locks={r:RoleInbox(r,allow_memory_queue=r=='memory') for r in ALL_PROFILES}
+        self.memory_inboxes={0:self.locks['memory']}
+        if distinct_memory:self.memory_inboxes[1]=RoleInbox('memory',allow_memory_queue=True)
         self.memory_busy=set();self.memory_completed={}
         self.memory_attempted={};self.memory_failed={};self.memory_last_error={};self.memory_empty_answers={}
         self.memory_stacks={};self.memory_restart_count={};self.memory_retry_at={}
@@ -214,10 +235,10 @@ class Pool:
         self.memory_group=group;self.memory_logs=logs
         if stack is not None:stack.callback(self.close_memory_workers)
         failures=[]
-        for index in range(MEMORY_INSTANCES):
+        for index in range(self.memory_instance_count):
             try:
                 memory_specialist_admission()
-                self.memory_stage=f'loading memory instance {index+1}/{MEMORY_INSTANCES}'
+                self.memory_stage=f'loading memory instance {index+1}/{self.memory_instance_count}'
                 self.launch_memory_instance(index,group,logs)
             except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
                 self.memory_restart_state[index]='startup_blocked'
@@ -225,10 +246,11 @@ class Pool:
                 failures.append(f'{index+1}: {type(exc).__name__}')
                 print(f'Memory instance {index+1} blocked: {str(exc)[:400]}',flush=True)
         count=len(self.memory_children)
-        self.memory_stage=f'{count}/{MEMORY_INSTANCES} resident'+('; blocked '+', '.join(failures) if failures else '')
+        self.memory_stage=f'{count}/{self.memory_instance_count} resident'+('; blocked '+', '.join(failures) if failures else '')
 
     def launch_memory_instance(self,index,group,logs):
-        if type(index) is not int or index != 0:raise ValueError('Only one production Memory worker is configured')
+        if type(index) is not int or not 0<=index<self.memory_instance_count:
+            raise ValueError('Memory worker slot is not configured' if self.distinct_memory else 'Only one production Memory worker is configured')
         # Each slot owns its child cleanup stack, not the baseline worker stack.
         with ExitStack() as trial:
             child=self.start_cached_worker(trial,group,logs,'memory',instance=index)
@@ -257,7 +279,7 @@ class Pool:
         from deepthort_local.triad_job import memory_specialist_admission
         if not self.memory_restart_enabled or not self.ready:return
         now=time.monotonic() if now is None else now
-        for index in range(MEMORY_INSTANCES):
+        for index in range(self.memory_instance_count):
             with self.admission_lock:
                 child=self.memory_children.get(index)
                 if (index in self.memory_busy or (child is not None and child[3]())
@@ -300,8 +322,18 @@ class Pool:
             try:
                 with ExitStack() as trial:
                     port=free_port();key=secrets.token_hex(32)
-                    _,alive=trial.enter_context(child_server(command(role,port,key,candidate.context),
-                        ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role in ('memory','receptionist')))
+                    expected_revision=None;launch_context=nullcontext()
+                    if self.distinct_memory and role=='memory' and instance is not None:
+                        from unittest.mock import patch
+                        from ci_native_distinct_memory import diagnostic_profile
+                        duty=MEMORY_DUTIES[instance]
+                        _,expected_revision=diagnostic_profile(role,ROOT,duty)
+                        launch_context=patch.dict(os.environ,{'COBBLE_CI_DISTINCT_MEMORY_INSTANCE':duty})
+                    # Scope this hosted diagnostic environment to child launch,
+                    # not inference, later requests or another model process.
+                    with launch_context:
+                        _,alive=trial.enter_context(child_server(command(role,port,key,candidate.context),
+                            ROOT,logs/(f'triad-memory-{instance+1}-native.log' if instance is not None else f'triad-{role}-native.log'),group=group,memory_specialist=role in ('memory','receptionist')))
                     # Model loading may take hours under the shared cap.
                     # Use a renewable native activity window, not elapsed
                     # time since process creation. Health requests remain bounded.
@@ -318,7 +350,8 @@ class Pool:
                             if (value.get('status')=='ok' and value.get('role')==role
                                     and value.get('backend')=='native-openvino-ir-cpu' and alive.member(actual_pid)
                                     and value.get('context_tokens')==candidate.context
-                                    and value.get('kv_blocks')==candidate.blocks):
+                                    and value.get('kv_blocks')==candidate.blocks
+                                    and (expected_revision is None or value.get('diagnostic_checkpoint_revision')==expected_revision)):
                                 with self.admission_lock:self.cache_profiles[role]=candidate
                                 stack.enter_context(trial.pop_all())
                                 return port,key,actual_pid,alive
@@ -332,23 +365,31 @@ class Pool:
         raise RuntimeError('No protected cache profile started')
 
     def memory_workers(self):
-        # Only slot zero is a production worker, regardless of logical recall scope.
+        # Default remains one actual shared worker. Only a disposable hosted
+        # flag enables the candidate second, separately pinned checkpoint.
         child=self.memory_children.get(0) or self.memory_child
-        return {0:child} if child is not None else {}
+        workers={0:child} if child is not None else {}
+        if self.distinct_memory and self.memory_children.get(1) is not None:
+            workers[1]=self.memory_children[1]
+        return workers
 
     def memory_ready(self):
         with self.admission_lock:return any(c[3]() for c in self.memory_workers().values())
 
-    def claim_memory(self,lane=None):
+    def memory_slot(self,lane=None):
         if lane is not None and lane not in MEMORY_DUTIES:
             raise WorkerFailure('invalid_request','Unknown Memory duty')
+        return 1 if self.distinct_memory and lane=='long_term' else 0
+
+    def claim_memory(self,lane=None):
+        index=self.memory_slot(lane)
         with self.admission_lock:
-            child=self.memory_workers().get(0)
+            child=self.memory_workers().get(index)
             if child is None or not child[3]():raise WorkerFailure('worker_exit')
-            if 0 in self.memory_busy:raise WorkerFailure('worker_busy','Memory worker is occupied')
-            self.memory_busy.add(0)
-            self.memory_attempted[0]=self.memory_attempted.get(0,0)+1
-            return 0,child
+            if index in self.memory_busy:raise WorkerFailure('worker_busy','Memory worker is occupied')
+            self.memory_busy.add(index)
+            self.memory_attempted[index]=self.memory_attempted.get(index,0)+1
+            return index,child
 
     def activate_resident_pool(self):
         if (self.worker_commit_limit<=0 or set(self.children)!=set(PROFILES)
@@ -382,6 +423,10 @@ class Pool:
         if self.resource_sample is not None and now-self.resource_sample_at>=2:
             try:self.resource_slots=self.resource_capacity(self.resource_sample())
             except Exception:self.resource_slots=0
+            if self.commit_sample is not None:
+                try:self.commit_slots=commit_capacity(self.commit_sample())
+                except Exception:self.commit_slots=1
+                self.resource_slots=min(self.resource_slots,self.commit_slots)
             self.resource_sample_at=now
         return min(1,self.resource_slots) if self.serial_memory_mode else self.resource_slots
 
@@ -491,9 +536,10 @@ class Pool:
         check_waiter()
         if not self.role_ready(role):raise WorkerFailure('worker_exit')
         if role=='memory':
-            # Distinct logical recall requests queue on the same capped worker.
-            # A dead process is recovered by the supervisor, never a hidden peer.
-            with self.locks[role]:
+            # Default shares one capped inbox. The hosted distinct candidate
+            # has one bounded inbox per actual checkpoint; a failed lane never
+            # silently dispatches to the other model.
+            with self.memory_inboxes[self.memory_slot(memory_lane)]:
                 check_waiter()
                 index,child=self.claim_memory(memory_lane)
                 try:
@@ -538,7 +584,7 @@ class Pool:
             port_busy=any(self.locks[r].locked() for r in port_roles)
             slots=self._slots_locked();waiting=len(self.serial_waiters)
             workers=self.memory_workers()
-            memory_rows=[{'instance':i+1,'duty':'shared','pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
+            memory_rows=[{'instance':i+1,'duty':MEMORY_DUTIES[i] if self.distinct_memory else 'shared','pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
                           'busy':i in self.memory_busy,'generating':f'memory:{i}' in active,
                           'attempted':self.memory_attempted.get(i,0),
                           'completed':self.memory_completed.get(i,0),
@@ -547,8 +593,13 @@ class Pool:
                           'empty_answers':self.memory_empty_answers.get(i,0),
                           'restart_attempts':self.memory_restart_count.get(i,0),
                           'restart_state':self.memory_restart_state.get(i)}
-                         for i,c in ([(i,workers.get(i)) for i in range(MEMORY_INSTANCES)]
+                         for i,c in ([(i,workers.get(i)) for i in range(self.memory_instance_count)]
                                      if self.memory_restart_enabled else sorted(workers.items()))]
+            if self.distinct_memory:
+                from ci_native_distinct_memory import CANDIDATE_REVISION
+                for row in memory_rows:
+                    row['revision']=MEMORY_PROFILE[2] if row['instance']==1 else CANDIDATE_REVISION
+                    row['queue_waiting']=self.memory_inboxes[row['instance']-1].waiting()
             resident=[r for r in memory_rows if r['resident']]
             memory_count=len(resident)
             full_ready=self.healthy()
@@ -580,15 +631,15 @@ class Pool:
             'inference_max_tokens':current['max_tokens'] if current else None,
             'loading_seconds':int((self.ready_at if self.ready_at is not None else time.monotonic())-self.started),'stalled':False,'error':None,
             'serial_memory_mode':serial,'memory_retries':retries,
-            'admission_slots':slots,'admission_waiting':waiting,
-            'doctrine_version':DOCTRINE_VERSION,'role_queue_depths':{r:box.waiting() for r,box in self.locks.items()},
+            'admission_slots':slots,'admission_waiting':waiting,'commit_admission_slots':self.commit_slots,
+            'doctrine_version':DOCTRINE_VERSION,'role_queue_depths':{r:(sum(box.waiting() for box in self.memory_inboxes.values()) if r=='memory' else box.waiting()) for r,box in self.locks.items()},
             'worker_commit_limit_bytes':self.worker_commit_limit,'control_reserve_bytes':CONTROL_RESERVE_BYTES,
             'cache_profiles':cache,
             'memory_model':{'name':MEMORY_PROFILE[0],'revision':MEMORY_PROFILE[2],
                 'resident':bool(resident),'pid':resident[0]['pid'] if resident else None,
                 'busy':bool(resident) and all(r['busy'] for r in resident),
-                'generating':any(r['generating'] for r in resident),'stage':(f'{memory_count}/{MEMORY_INSTANCES} resident' if self.ready else self.memory_stage),
-                'configured_instances':MEMORY_INSTANCES,'resident_instances':memory_count,'instances':memory_rows,
+                'generating':any(r['generating'] for r in resident),'stage':(f'{memory_count}/{self.memory_instance_count} resident' if self.ready else self.memory_stage),
+                'configured_instances':self.memory_instance_count,'resident_instances':memory_count,'instances':memory_rows,
                 'recall_scopes':['active','long_term','useful']},
             'models':models,'receptionist_model':receptionist}
 
@@ -671,7 +722,9 @@ def main():
         token=os.environ.get('DEEPTHORT_TRIAD_TOKEN')
         if not token or len(token)<32:raise SystemExit('Use capped desktop launcher')
         from deepthort_local.resource_policy import managed_slots
-        pool=Pool(resource_sample=lambda:verify_root_cap(include_cpu=True),resource_capacity=managed_slots)
+        from deepthort_local.triad_job import observe_root_commit
+        pool=Pool(resource_sample=lambda:verify_root_cap(include_cpu=True),resource_capacity=managed_slots,commit_sample=observe_root_commit,
+                  distinct_memory=hosted_distinct_memory_mode())
         # Both compatibility ports must be ours before launching any model.
         with ExitStack() as stack:
             servers=[stack.enter_context(ThreadingHTTPServer(('127.0.0.1',p),handler(pool,token,p==8766))) for p in (8765,8766)]

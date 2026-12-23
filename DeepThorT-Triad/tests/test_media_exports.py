@@ -36,6 +36,24 @@ class Formats(unittest.TestCase):
         with self.assertRaises(ValueError):m.requested_formats('Export a song to APE format','audio')
         self.assertEqual(m.requested_formats('Write a song for a fantasy game','audio'),['wav'])
 
+    def test_ffprobe_metadata_is_separate_and_decoder_errors_fail_closed(self):
+        with TemporaryDirectory() as d:
+            root=Path(d);source=root/'clip.webm'
+            calls=[]
+            def runner(args,folder,cancelled,seconds):
+                self.assertIn('-count_frames',args)
+                report=Path(args[args.index('-o')+1])
+                report.write_text('{"streams":[],"format":{}}',encoding='utf8')
+                calls.append(report)
+                return ''
+            self.assertEqual(m._probe('ffprobe',source,root,runner,None,frames=True),{'streams':[],'format':{}})
+            self.assertFalse(calls[0].exists())
+            def bad(args,folder,cancelled,seconds):
+                runner(args,folder,cancelled,seconds)
+                return '[vp9] invalid frame'
+            with self.assertRaisesRegex(ValueError,r'FFprobe reported an error for \.webm: .*invalid frame'):
+                m._probe('ffprobe',source,root,bad,None,frames=True)
+
     @unittest.skipUnless(find_pair(),'Local actual FFmpeg pair not present; not a pass')
     def test_real_audio_exports_and_tamper_rejection(self):
         with TemporaryDirectory() as d:

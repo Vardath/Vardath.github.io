@@ -34,9 +34,16 @@ Historical wire/database identifiers may remain for compatibility only.
   not Windows commit or full-team acceptance. The separate hosted Windows
   distinct-memory feasibility workflow must prove both pinned checkpoints
   under unchanged existing 3 GiB individual Memory jobs and aggregate CPU/RAM
-  caps. Until that and subsequent exact integrated routing, recovery, Useful
-  Memory, scope, job-identity and full-team proofs pass, keep the production
-  single worker. Do not count a loaded second model as integrated capability.
+  caps. The isolated hosted Windows feasibility run 51383359629 passed four
+  actual scoped recalls (two per distinct resident checkpoint), measured
+  parallel request overlap 73.811 seconds, peak private commits 2,418,839,552
+  and 2,785,095,680 bytes under each 3 GiB limit, and 40% aggregate CPU cap.
+  A disposable hosted-only full-broker candidate then tests separate inboxes,
+  exact checkpoint identities, actual lane-scoped recall and front-desk
+  availability; it cannot be activated on an owner installation by an
+  environment flag. Until exact installed full-team stability, recovery,
+  Useful Memory, scope and job-identity proofs pass, keep production single
+  worker. Do not count isolated checkpoint feasibility as integrated capability.
 - Receptionist must converse, brainstorm, inspect real project status and
   recall subjects independently while team work continues, as allowed by measured
   admission. Status comes from actual records and admitted requests, not stock
@@ -68,7 +75,11 @@ Historical wire/database identifiers may remain for compatibility only.
   review source and invoke actual application behavior; a successful representative
   app test does not by itself prove arbitrary software development. Preserve
   the full general development workflow, research/tool acquisition and build
-  paths for other app categories. Use only affected, failed and still-unverified
+  paths for other app categories. Requests naming software by function (for
+  example a calculator, word processor, editor, viewer, recorder, server or
+  simulator) must reach the same scoped planning and development path without
+  requiring the literal word app. Keep questions, designs, tutorials and
+  separately requested media assets distinct from actual app construction. Use only affected, failed and still-unverified
   capability tests during repair, with a final exact full regression and release
   acceptance across both desktop and mobile.
 - Cobble Mobile is a companion, not a separate work engine. It uses the same

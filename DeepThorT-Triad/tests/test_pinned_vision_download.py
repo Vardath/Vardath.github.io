@@ -1,5 +1,7 @@
 import hashlib,io,json,shutil,tempfile,unittest,zipfile
 from pathlib import Path
+from urllib.error import HTTPError
+from http.client import IncompleteRead
 from unittest.mock import Mock,patch
 import download_vision as vision
 
@@ -29,6 +31,39 @@ class PinnedVisionTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(),b'previous');self.assertEqual(self.part.read_bytes(),self.raw[:5])
         with self.assertRaisesRegex(RuntimeError,'hash mismatch'):self.install(Mock(return_value=Reply(b'z'*len(self.raw))))
         self.assertEqual(self.target.read_bytes(),b'previous');self.assertFalse(self.part.exists())
+    def test_429_retry_after_respected_and_exact_member_published(self):
+        self.target.write_bytes(b'previous')
+        op=Mock(side_effect=[HTTPError('https://publisher.invalid',429,'rate limited',{'Retry-After':'45'},None),Reply(self.raw)])
+        delays=[]
+        vision.install_member(self.root,self.rel,len(self.raw),self.sha,open_url=op,delay=delays.append)
+        self.assertEqual(self.target.read_bytes(),self.raw)
+        self.assertEqual(op.call_count,2);self.assertIn(45,delays)
+    def test_long_retry_after_and_authorization_denial_do_not_retry(self):
+        for code,header,expected in ((429,'600','asks to retry'),(403,'1','Forbidden')):
+            op=Mock(side_effect=HTTPError('https://publisher.invalid',code,'Forbidden',{'Retry-After':header},None))
+            with self.assertRaisesRegex(Exception,expected):self.install(op)
+            op.assert_called_once()
+    def test_short_response_resumes_exact_remaining_range(self):
+        op=Mock(side_effect=[Reply(self.raw[:5]),Reply(self.raw[5:],206,f'bytes 5-{len(self.raw)-1}/{len(self.raw)}')])
+        self.install(op)
+        self.assertEqual(op.call_args_list[1].args[0].get_header('Range'),'bytes=5-')
+        self.assertEqual(self.target.read_bytes(),self.raw)
+    def test_disconnected_body_preserves_written_prefix_for_resume(self):
+        class Interrupted(Reply):
+            def read(self,n=-1):
+                value=super().read(5)
+                if value:return value
+                raise IncompleteRead(b'',len(self.raw) if hasattr(self,'raw') else 1)
+        op=Mock(side_effect=[Interrupted(self.raw[:5]),Reply(self.raw[5:],206,f'bytes 5-{len(self.raw)-1}/{len(self.raw)}')])
+        self.install(op)
+        self.assertEqual(op.call_args_list[1].args[0].get_header('Range'),'bytes=5-')
+        self.assertEqual(self.target.read_bytes(),self.raw)
+    def test_exhausted_transient_failure_keeps_partial_and_old_verified_path(self):
+        self.target.write_bytes(b'prior');self.part.write_bytes(self.raw[:5])
+        op=Mock(side_effect=HTTPError('https://publisher.invalid',504,'timeout',{},None))
+        with self.assertRaisesRegex(RuntimeError,'partial data retained'):self.install(op)
+        self.assertEqual(op.call_count,4);self.assertEqual(self.part.read_bytes(),self.raw[:5])
+        self.assertEqual(self.target.read_bytes(),b'prior')
     def test_runtime_uses_locked_package_and_no_lifecycle_scripts(self):
         source=Path(vision.__file__).resolve().parent
         lock=json.loads((source/'package-lock.json').read_text('utf8'))
@@ -73,6 +108,8 @@ class PinnedVisionTests(unittest.TestCase):
         self.assertEqual(verify_mixed_native_advice(answer,calls)['total_source_associations'],5)
         with self.assertRaisesRegex(ValueError,'exact document identifier'):
             verify_mixed_native_advice(answer.replace('ORCHARD-47','RIVER-94'),calls)
+        with self.assertRaisesRegex(ValueError,'fabricated image content'):
+            verify_mixed_native_advice(answer.replace('ORCHARD-47','ORCHARD-47 red circle'),calls)
     def test_actual_planner_advice_rejects_swapped_file_associations(self):
         from ci_native_attachment_vision import verify_native_advice
         calls=[{'generation':{'budget_observed':True}}]
@@ -104,6 +141,25 @@ class PinnedVisionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'Invalid portable Node archive member'):
                 vision.stage_portable_node(other,archive)
         self.assertFalse((other/'runtime'/'vision-node').exists())
+    def test_advice_uses_verified_private_runtime_not_desktop_python(self):
+        import subprocess
+        from ci_native_attachment_vision import planner_inference
+        runtime=self.root/'native-python';runtime.touch()
+        body={'triad_role':'janus','model':'deepthort-triad','messages':[{'role':'user','content':'owned synthetic question'}],'max_tokens':96}
+        build=self.root/'build.json';proof=self.root/'proof.json'
+        reply={'answer':'native answer','generation':{'budget_observed':True}}
+        with patch('deepthort_local.triad_profiles.runtime_path',return_value=runtime),patch('ci_native_attachment_vision.subprocess.run') as launch:
+            launch.return_value=subprocess.CompletedProcess([],0,json.dumps(reply),'')
+            self.assertEqual(planner_inference(body,build,proof),reply)
+            args,kw=launch.call_args
+            self.assertEqual(args[0][0],str(runtime))
+            self.assertEqual(args[0][-3:],[str(build),str(proof),'--planner-infer'])
+            self.assertEqual(json.loads(kw['input']),body)
+            launch.return_value=subprocess.CompletedProcess([],1,'','native failure')
+            with self.assertRaisesRegex(RuntimeError,'exited 1'):planner_inference(body,build,proof)
+            launch.return_value=subprocess.CompletedProcess([],0,'{}','')
+            with self.assertRaisesRegex(ValueError,'receipt'):planner_inference(body,build,proof)
+
     def test_original_tested_exact_set_and_digest_format(self):
         self.assertEqual(len(vision.FILES),15);self.assertEqual(sum(size for size,_ in vision.FILES.values()),467525248)
         self.assertTrue(all(len(hash)==64 for _,hash in vision.FILES.values()))

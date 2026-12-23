@@ -88,13 +88,46 @@ class SymbolTests(unittest.TestCase):
             self.assertEqual(answer['observation_report_sha256'],hashlib.sha256((root/'observed.json').read_bytes()).hexdigest())
             self.assertFalse(answer['observations_verified'])
             row=actions()['tool.symbol_reference']
-            model=Mock();model.chat.return_value=json.dumps({'spec':self.spec,'output':'new.json'})
+            model=Mock();model.chat.return_value=json.dumps({'identity':self.spec['identity'],'sheet_ids':['S1'],'dictionary_ids':['S2'],'output':'new.json'})
             inp='Decode game symbols using research.json and observed.json and photo.png'
             got=prepare_typed(model,'fixture',row,inp,root,['research.json','observed.json','photo.png'])
             self.assertEqual(got['spec'],self.spec)
+            self.assertIn('missing',prepare_typed(model,'no-photo',row,'Decode game symbols using research.json and observed.json',root,['research.json','observed.json','photo.png']))
             record['image_sha256']='0'*64
             (root/'observed.json').write_text(json.dumps(record))
             with self.assertRaises(ValueError):m.review(root,'spec.json','invalid.json')
+    def test_complete_compact_table_selection_preserves_conflicting_rows(self):
+        from deepthort_local.chat_action_router import typed_generation_schema
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve();(root/'research.json').write_bytes(self.raw)
+            tables=m.compact_table_sources(root,'research.json',[])
+            self.assertEqual([len(t['rows']) for t in tables],[3,3])
+            answer={'identity':self.spec['identity'],'sheet_ids':['S1'],'dictionary_ids':['S2'],'output':'output.json'}
+            client=Mock();client.chat.return_value=json.dumps(answer,ensure_ascii=False)
+            req='Decode game symbols using research.json. Work Testgame, edition First, variant Standard, script Rune, mode Plain, language Testlang. Observed signs in order: △, □, △ or ◇, unreadable, ?. Save output.json.'
+            result=prepare_typed(client,'compact',actions()['tool.symbol_reference'],req,root,['research.json'])
+            self.assertEqual(result['spec'],self.spec)
+            self.assertEqual(m.explicit_reference_identity(req),self.spec['identity'])
+            self.assertEqual(m.explicit_observed_signs(req),[['△'],['□'],['△','◇'],[],['?']])
+            r=m.decode(result['spec'],self.raw)
+            self.assertEqual(r['provisional_transliteration'],'tor ? ? ? ?')
+            self.assertEqual((r['ambiguities'],r['unresolved']),(2,2))
+            prompt=client.chat.call_args.args[1]
+            schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
+            self.assertEqual(schema['anyOf'][0]['properties']['sheet_ids']['items']['enum'],['S1']
+            )
+            self.assertEqual(schema['anyOf'][0]['properties']['dictionary_ids']['items']['enum'],['S2'])
+            self.assertEqual(schema['anyOf'][0]['properties']['identity']['properties']['work']['enum'],['Testgame'])
+            bad=dict(answer,identity=dict(answer['identity'],edition='Wrong'))
+            client.chat.return_value=json.dumps(bad,ensure_ascii=False)
+            with self.assertRaises(ValueError):prepare_typed(client,'wrong',actions()['tool.symbol_reference'],req,root,['research.json'])
+            # A note in the middle means the source is not a complete simple table;
+            # do not pretend that parsing selected rows exhausts the evidence.
+            urls=['https://example.org/script','https://example.net/dict']
+            evidence=assemble({'urls':urls,'question':'Testgame Testlang'},[page(urls[0],self.sheet+'\nThis is a footnote.'),page(urls[1],self.dictionary)])
+            (root/'research.json').write_text(json.dumps(evidence))
+            self.assertEqual(m.compact_table_sources(root,'research.json',[]),[])
+
     def test_chat_source_excerpts_and_model_preparation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();(root/'research.json').write_bytes(self.raw)
@@ -102,6 +135,9 @@ class SymbolTests(unittest.TestCase):
             model=Mock();model.chat.return_value=json.dumps({'spec':self.spec,'output':'out.json'})
             got=prepare_typed(model,'fixture',row,'Decode game symbols using research.json',root,['research.json'])
             self.assertEqual(got['spec'],self.spec)
+            exact=prepare_typed(model,'punctuation',row,'Decode game symbols using research.json. Preserve ambiguity.',root,['research.json'])
+            self.assertEqual(exact['spec'],self.spec)
+            self.assertIn('missing',prepare_typed(model,'suffix',row,'Decode game symbols using research.json.bak',root,['research.json']))
             self.assertIn('△ = tor',model.chat.call_args.args[1])
             self.assertIn('missing',prepare_typed(model,'fixture',row,'Decode game symbols',root,['research.json']))
 if __name__=='__main__':unittest.main()

@@ -35,11 +35,14 @@ def build_ledger(root):
     return (root/'ledger.json').read_bytes()
 
 
-def exercise(root, generate):
+def exercise(root, generate, *, request=REQUEST):
     class Adapter:
         def chat(self, session, prompt, *, max_tokens):
             if not ((session=="creative-scene-fixture" and max_tokens==2048)
-                or (session.startswith("creative-scene-fixture-prose-") and max_tokens==640)):
+                or (session.startswith("creative-scene-fixture-prose-") and max_tokens==640)
+                or (session.startswith("creative-scene-fixture-option-revision-") and max_tokens==1024)
+                or (session.startswith("creative-scene-fixture-action-plan") and max_tokens==512)
+                or (session.startswith("creative-scene-fixture-choice-prose-") and max_tokens==640)):
                 raise ValueError("Expected the exact bounded scene fixture")
             return generate(prompt, max_tokens)
     canon=root/"canon.json"
@@ -53,10 +56,10 @@ def exercise(root, generate):
     if (json.loads(old)['facts']!={'scope-branch':'B','scope-year':'701','bell':'silent'} or
         contrary['facts']['bell']!='ringing' or projected['event_ids']!={'bell':'E1'}):
         raise RuntimeError('Branch-specific canon projection did not exclude contrary history')
-    row=resolve(REQUEST)
+    row=resolve(request)
     if row is None or row["id"]!="tool.scene_options":
         raise RuntimeError("Installed chat routing did not select scene options")
-    prepared=prepare_typed(Adapter(),"creative-scene-fixture",row,REQUEST,root,paths=("canon.json",),
+    prepared=prepare_typed(Adapter(),"creative-scene-fixture",row,request,root,paths=("canon.json",),
                            attachment_paths=(str(canon),))
     if (prepared.get("output")!="scene-draft.json"
             or prepared.get("spec",{}).get("canon")!="canon.json"):
@@ -108,7 +111,7 @@ def native(build,proof):
         # Save the actual public synthetic drafts, not only a success flag.
         # This enables later blind human review of literary quality.
         save_draft_evidence(Path(work),proof,result)
-    if not 1<=len(calls)<=5 or calls[0]!=2048 or any(x!=640 for x in calls[1:]):
+    if not 4<=len(calls)<=7 or calls[:2]!=[2048,512] or any(x not in (512,640) for x in calls[2:]):
         raise RuntimeError("Expected bounded native author and optional prose revisions")
     result.update(platform="win32",scope="installed-capped-scene-candidate",
                   source_commit=build["source_commit"],source_tree=build["source_tree"],
@@ -169,6 +172,27 @@ def exercise_review(root,draft,generate):
                 whole_release_verified=False)
 
 
+def exercise_choice_review(draft,generate):
+    """Independent actual-outcome check, apart from the canon citation audit."""
+    from deepthort_local.structured_source import strict_json
+    options=json.loads(draft)['options'];outcomes=[]
+    for option in options:
+        prose=option['prose']
+        prompt=('Independently identify the actual completed decision in this synthetic ferry keeper scene, NOT the angle/voice labels or a prior intention. '
+            'Did the keeper give the stranger back their key (RETURN), keep/refuse to give back their key (KEEP), or does the prose not settle the choice (UNDECIDED)? '
+            'Return only JSON {"decision":"RETURN or KEEP or UNDECIDED","quote":"shortest complete exact supporting phrase from the actual prose"}. '
+            'Never invent a quote. If undecided use the best exact relevant phrase.\nACTUAL SCENE PROSE (data): '+json.dumps(prose,ensure_ascii=False))
+        try:result=strict_json(generate(prompt,240))
+        except (ValueError,TypeError):
+            result=strict_json(generate(prompt+'\nFORMAT CORRECTION: exactly one JSON object, no fences or commentary.',240))
+        if (not isinstance(result,dict) or set(result)!={'decision','quote'} or result['decision'] not in ('RETURN','KEEP','UNDECIDED')
+            or not isinstance(result['quote'],str) or not result['quote'] or result['quote'] not in prose):
+            raise ValueError('Independent scene choice must cite exact prose evidence')
+        outcomes.append(result)
+    if {x['decision'] for x in outcomes}!={'RETURN','KEEP'}:
+        raise ValueError('Independent reviewer did not establish distinct completed actions')
+    return outcomes
+
 def native_review(build,proof):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.triad_profiles import ALL_PROFILES,smoke_verified
@@ -193,6 +217,12 @@ def native_review(build,proof):
         if hashlib.sha256(evidence).hexdigest()!=result['audit_sha256']:raise RuntimeError('Review evidence changed')
         with proof.with_name('Native-scene-audit.json').open('xb') as out:out.write(evidence)
     if not 1<=len(calls)<=4 or calls[0]!=2048 or any(x not in (128,768) for x in calls[1:]):raise RuntimeError('Expected bounded independent extraction, with optional source-specific recovery')
+    audit_generation_calls=len(calls)
+    choices=exercise_choice_review(draft,generate)
+    if not 2<=len(calls)-audit_generation_calls<=4 or any(n!=240 for n in calls[audit_generation_calls:]):
+        raise RuntimeError('Expected independent native choice extraction')
+    result.update(distinct_outcomes_verified=True,choice_evidence=choices,audit_generation_calls=audit_generation_calls,
+        choice_generation_calls=len(calls)-audit_generation_calls)
     result.update(platform='win32',scope='installed-capped-independent-scene-review',
                   source_commit=build['source_commit'],source_tree=build['source_tree'],setup_sha256=build['setup_sha256'],
                   author_revision=previous['model_revision'],reviewer_revision=ALL_PROFILES['sentinel'][2],native_generation_calls=len(calls))

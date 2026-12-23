@@ -2,6 +2,8 @@
 from __future__ import annotations
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,tempfile
 from pathlib import Path
+from contextlib import redirect_stdout,redirect_stderr
+import traceback
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 from ci_native_gemma_midi import hosted_paths
@@ -83,19 +85,36 @@ def mixed_attachments(work):
 def verify_mixed_native_advice(answer,calls):
     verified=verify_native_advice(answer,calls)
     for name,marker in MIXED_MARKERS.items():
-        if not any(name.casefold() in line and marker.casefold() in line for line in answer.casefold().splitlines()):
+        lines=[line for line in answer.casefold().splitlines() if name.casefold() in line]
+        if not any(marker.casefold() in line for line in lines):
             raise ValueError('Native mixed-source advice did not associate the exact document identifier: '+name)
+        if any(re.search(r'\b(?:red|blue|circle|square)\b',line) for line in lines):
+            raise ValueError('Native mixed-source advice fabricated image content for text-only fixture: '+name)
     return dict(verified,document_source_associations=3,total_source_associations=5)
 
 
-def native_advice(response,work):
+def planner_inference(body,build,proof):
+    """Keep desktop extraction and native inference in their actual installed runtimes."""
+    from deepthort_local.triad_profiles import runtime_path
+    runtime=runtime_path(ROOT)
+    if not runtime.is_file():raise RuntimeError('Expected verified private OpenVINO runtime')
+    result=subprocess.run([str(runtime),'-I',str(Path(__file__).resolve()),str(build),str(proof),'--planner-infer'],
+        input=json.dumps(body),cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+        encoding='utf8',errors='replace',timeout=600,check=False)
+    if result.stderr:print('Private Planner diagnostics:',result.stderr[-12000:],flush=True)
+    if result.returncode:raise RuntimeError(f'Private Planner process exited {result.returncode}')
+    receipt=json.loads(result.stdout)
+    if not isinstance(receipt.get('answer'),str) or not isinstance(receipt.get('generation'),dict):
+        raise ValueError('Missing actual native Planner inference receipt')
+    return receipt
+
+def native_advice(response,work,build,proof,image_records):
     from io import BytesIO
     from types import SimpleNamespace
     from unittest.mock import patch
-    from deepthort_local.chat_capabilities import chat_context,attachment_advice
+    from deepthort_local.chat_capabilities import chat_context,attachment_advice,answer_per_source
     from deepthort_local.client import LocalModelClient
     from deepthort_local.triad_profiles import ALL_PROFILES,MODEL_ID,smoke_verified
-    from triad_openvino_worker import Engine
     role='janus'
     if not smoke_verified(role,ROOT):raise ValueError('Expected exact installed Planner')
     question='Compare the attached drawings sample-alpha.png and sample-beta.png. Use these exact two line labels: sample-alpha.png: and sample-beta.png:. After each label identify the main color and shape according to the local description. Note that each is an unverified observation. Do not quote hashes or whole captions.'
@@ -103,13 +122,15 @@ def native_advice(response,work):
     evidence=response.split('Compare these two drawings.',1)[1]
     packet,tokens,route,count=chat_context(question+evidence,question,ROOT,project='(general)',model_ready=True,attachments_read=True)
     if route!='conversation' or count!=0:raise ValueError('Read-only attachment question selected unrelated work')
-    engine=Engine(role);calls=[]
+    calls=[]
     def transport(req,timeout):
         body=json.loads(req.data)
         if body.get('triad_role')!=role or body.get('model')!=MODEL_ID:raise ValueError('Wrong native advice model')
-        answer=engine.generate(body['messages'],body['max_tokens'])
-        calls.append(dict(answer=answer,generation=engine.last_generation.copy()))
-        return BytesIO(json.dumps(dict(model=MODEL_ID,triad_role=role,choices=[dict(message=dict(content=answer),finish_reason=engine.last_generation.get('finish_reason','stop'))])).encode())
+        receipt=planner_inference(body,build,proof)
+        answer=receipt['answer'];generation=receipt['generation']
+        calls.append(receipt)
+        print('Synthetic Planner response:',json.dumps(receipt,ensure_ascii=False),flush=True)
+        return BytesIO(json.dumps(dict(model=MODEL_ID,triad_role=role,choices=[dict(message=dict(content=answer),finish_reason=generation.get('finish_reason','stop'))])).encode())
     client=LocalModelClient(work/'attachment-advice.sqlite3',timeout=None,role=role)
     with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)):
         answer=client.chat('owned-attachment-advice',packet,max_tokens=min(tokens,1024),visible_prompt=question,history_rows=[],continue_output=True)
@@ -121,21 +142,24 @@ def native_advice(response,work):
     mixed_question='Compare the attached files. What color and shape are shown in each image, and what is the exact identifier in each of the three documents? Use one line per exact source filename. Do not quote hashes.'
     if not attachment_advice(mixed_question) or book_intent(mixed_question,[str(work/'sample-alpha.png'),str(work/'sample-beta.png'),*map(str,docs)]):
         raise ValueError('Mixed file question did not select the complete attachment reader')
-    mixed_source=composed_prompt(mixed_question+evidence,list(map(str,docs)))
+    records=list(image_records)
+    mixed_source=composed_prompt(mixed_question+evidence,list(map(str,docs)),records=records)
     mixed_packet,mixed_tokens,mixed_route,mixed_count=chat_context(mixed_source,mixed_question,ROOT,project='(general)',model_ready=True,attachments_read=True)
     if mixed_route!='conversation' or mixed_count!=0 or not all(marker in mixed_packet for marker in MIXED_MARKERS.values()):
         raise ValueError('Mixed file question omitted source material or selected unrelated work')
     calls.clear()
     with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)):
-        mixed=client.chat('owned-mixed-attachment-advice',mixed_packet,max_tokens=min(mixed_tokens,1024),
-            visible_prompt=mixed_question,history_rows=[],continue_output=True)
+        mixed=answer_per_source(mixed_question,records,lambda packet,index,attempt:client.chat_as(
+            role,f'owned-mixed-source-{index}-{attempt}',packet,max_tokens=256,library_request=mixed_question))
     if [sha(p) for p in docs]!=doc_hashes:raise ValueError('Original synthetic document changed')
     mixed_verified=verify_mixed_native_advice(mixed,calls)
+    if not len(records)<=len(calls)<=2*len(records):raise ValueError('Expected one bounded native answer per actual source')
+    mixed_verified.update(source_isolated=True,actual_source_calls=len(calls))
     return dict(role=role,revision=ALL_PROFILES[role][2],route=route,answer=answer,displayed_reply=attachment_reply_with_provenance(answer),calls=image_calls,verified=verified,
         mixed_advice=dict(route=mixed_route,answer=mixed,displayed_reply=attachment_reply_with_provenance(mixed),calls=list(calls),
             document_sha256=doc_hashes,verified=mixed_verified,documents_unchanged=True))
 
-def exercise(record,*,planner_review=False):
+def exercise(record,build,proof,*,planner_review=False):
     from deepthort_local.triad_job import verify_root_cap
     verify_root_cap(include_cpu=True)
     if not all(verified(TARGET/rel,size,digest) for rel,(size,digest) in FILES.items()):
@@ -147,13 +171,17 @@ def exercise(record,*,planner_review=False):
         def run_caption(batch):
             calls.append(batch)
             p=subprocess.run([node,str(ROOT/'vision_caption.mjs'),*batch],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-                encoding='utf8',errors='strict',timeout=240,check=True)
+                encoding='utf8',errors='replace',timeout=240,check=False)
+            print('Synthetic caption output:',p.stdout[-12000:],flush=True)
+            if p.stderr:print('Vision diagnostics:',p.stderr[-12000:],flush=True)
+            if p.returncode:raise RuntimeError(f'Offline vision process exited {p.returncode}')
             logs.append(p.stdout);return p.stdout
-        response=caption_attached_images('Compare these two drawings.',paths,run_caption,lambda:False)
+        image_records=[]
+        response=caption_attached_images('Compare these two drawings.',paths,run_caption,lambda:False,records=image_records)
         evidence=verify_observations(response,paths,hashes,calls)
         # The Node process has exited before loading the optional native
         # Planner; do not make both large local models resident.
-        advice=native_advice(response,Path(d)) if planner_review else None
+        advice=native_advice(response,Path(d),build,proof,image_records) if planner_review else None
     return dict(platform='win32',scope='installed-native-offline-attachment-vision',
                 source_commit=record['source_commit'],source_tree=record['source_tree'],setup_sha256=record['setup_sha256'],
                 model_revision=REVISION,model_files_verified=len(FILES),portable_node_verified=True,verified=evidence,native_output=logs,observations=response,planner_advice=advice,
@@ -161,17 +189,39 @@ def exercise(record,*,planner_review=False):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('build',type=Path);parser.add_argument('proof',type=Path)
-    parser.add_argument('--capped',action='store_true');parser.add_argument('--planner-review',action='store_true');args=parser.parse_args()
+    parser.add_argument('--capped',action='store_true');parser.add_argument('--planner-review',action='store_true');parser.add_argument('--planner-infer',action='store_true');args=parser.parse_args()
     record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
+    if args.planner_infer:
+        from deepthort_local.triad_job import verify_root_cap
+        from deepthort_local.triad_profiles import MODEL_ID
+        from triad_openvino_worker import Engine
+        verify_root_cap(include_cpu=True)
+        body=json.load(sys.stdin)
+        if body.get('triad_role')!='janus' or body.get('model')!=MODEL_ID:
+            raise ValueError('Expected exact Planner role')
+        with redirect_stdout(sys.stderr):
+            engine=Engine('janus')
+            answer=engine.generate(body['messages'],body['max_tokens'])
+        print(json.dumps(dict(answer=answer,generation=engine.last_generation.copy())),flush=True)
+        return
     if args.capped:
-        result=exercise(record,planner_review=args.planner_review)
-        with proof.open('x',encoding='utf8') as out:json.dump(result,out,indent=2)
+        with proof.with_suffix('.diagnostics.log').open('x',encoding='utf8',buffering=1) as log:
+            with redirect_stdout(log),redirect_stderr(log):
+                try:
+                    result=exercise(record,build,proof,planner_review=args.planner_review)
+                    with proof.open('x',encoding='utf8') as out:json.dump(result,out,indent=2)
+                except Exception:
+                    traceback.print_exc(file=log)
+                    raise
         return
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
     from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
     command=[sys.executable,'-E',__file__,'--capped',str(build),str(proof)]
     if args.planner_review:command.append('--planner-review')
-    raise SystemExit(run_capped(command,cwd=str(ROOT),
+    code=run_capped(command,cwd=str(ROOT),
         percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
-        fixed_ram_ceiling=True,policy_event=lambda m:print(m,flush=True)))
+        fixed_ram_ceiling=True,policy_event=lambda m:print(m,flush=True))
+    log=proof.with_suffix('.diagnostics.log')
+    if code and log.is_file():print(log.read_text(encoding='utf8',errors='replace')[-12000:],flush=True)
+    raise SystemExit(code)
 if __name__=='__main__':main()

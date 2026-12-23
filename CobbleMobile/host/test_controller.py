@@ -51,6 +51,19 @@ class ControllerTests(unittest.TestCase):
         rows=self.app.conversations.thread(self.controller.chat_id(self.device))
         self.assertTrue(self.app.conversations.semantic_owner(rows[-1]))
         self.assertFalse(self.app.conversations.discussion_chat(rows[-1]['id']))
+    def test_named_app_request_from_ordinary_mobile_chat_keeps_scope(self):
+        from deepthort_local.semantic_work import scope
+        text='Build an offline spreadsheet editor'
+        self.request('6'*32,text);self.controller.tick()
+        row=self.app.conversations.thread(self.controller.chat_id(self.device))[-1]
+        self.assertEqual(row['prompt'],text)
+        self.assertTrue(self.app.conversations.semantic_owner(row))
+        self.assertFalse(self.app.conversations.discussion_chat(row['id']))
+        self.assertTrue(scope(row['prompt'],r'D:\Cobble',row['project']).allow_fresh)
+        self.request('7'*32,'What do you think about a spreadsheet editor?');self.controller.tick()
+        row=self.app.conversations.thread(self.controller.chat_id(self.device))[-1]
+        self.assertFalse(self.app.conversations.semantic_owner(row))
+        self.assertTrue(self.app.conversations.discussion_chat(row['id']))
     def test_history_wire_budget_preserves_complete_newest_exchanges(self):
         import json
         for i in range(24):

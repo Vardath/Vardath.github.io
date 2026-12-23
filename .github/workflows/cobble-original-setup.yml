@@ -1242,7 +1242,7 @@ jobs:
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
               $p.setup_sha256 -ne $b.setup_sha256 -or $p.options -ne 2 -or
               $p.model_revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
-              ($p.native_generation_calls -lt 1 -or $p.native_generation_calls -gt 5) -or $p.draft_sha256 -notmatch '^[a-f0-9]{64}$' -or
+              ($p.native_generation_calls -lt 4 -or $p.native_generation_calls -gt 7) -or $p.draft_sha256 -notmatch '^[a-f0-9]{64}$' -or
               -not $p.exact_draft_reopened -or -not $p.canon_unchanged -or -not $p.declared_citations_verified -or
               -not $p.branch_context_verified -or -not $p.original_ledger_preserved -or -not $p.contrary_branch_excluded -or
               $p.installed_gui_verified -ne $false -or $p.production_broker_verified -ne $false -or
@@ -1277,7 +1277,9 @@ jobs:
               $p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-independent-scene-review' -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               $p.author_revision -ne $author.model_revision -or $p.reviewer_revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
-              $p.draft_sha256 -ne $author.draft_sha256 -or $p.native_generation_calls -notin @(1,2,3,4) -or
+              $p.draft_sha256 -ne $author.draft_sha256 -or $p.audit_generation_calls -notin @(1,2,3,4) -or
+              $p.choice_generation_calls -notin @(2,3,4) -or $p.native_generation_calls -ne ($p.audit_generation_calls + $p.choice_generation_calls) -or
+              -not $p.distinct_outcomes_verified -or @($p.choice_evidence).Count -ne 2 -or
               $p.claims -ne 3 -or $p.consistent -ne 2 -or $p.contradictions -ne 1 -or -not $p.originals_preserved -or
               $p.unreported_claims_verified -ne $false -or $p.literary_quality_verified -ne $false -or $p.whole_release_verified -ne $false) {
             throw 'Independent review receipt did not match exact setup, draft and audit'
@@ -1430,6 +1432,8 @@ jobs:
               $p.planner_advice.mixed_advice.route -ne 'conversation' -or
               $p.planner_advice.mixed_advice.verified.total_source_associations -ne 5 -or
               $p.planner_advice.mixed_advice.verified.document_source_associations -ne 3 -or
+              -not $p.planner_advice.mixed_advice.verified.source_isolated -or $p.planner_advice.mixed_advice.verified.actual_source_calls -lt 5 -or
+              $p.planner_advice.mixed_advice.verified.actual_source_calls -gt 10 -or
               -not $p.planner_advice.mixed_advice.verified.actual_planner_used -or
               -not $p.planner_advice.mixed_advice.documents_unchanged) {
             throw 'Installed independent vision evidence mismatch'
@@ -1991,4 +1995,10 @@ jobs:
         with:
           name: Cobble-original-self-regression-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-self-regression-proof.diagnostics.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Cobble-installed-native-attachment-vision-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-attachment-vision-proof.diagnostics.log
           if-no-files-found: ignore

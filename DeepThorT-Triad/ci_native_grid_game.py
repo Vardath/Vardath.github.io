@@ -73,6 +73,7 @@ def native_draft(work):
         if body['triad_role']!=role or body['model']!=MODEL_ID:raise ValueError('Wrong role')
         answer=engine.generate(body['messages'],body['max_tokens'])
         calls.append({'answer':answer,'generation':engine.last_generation.copy()})
+        print('CI_NATIVE_GRID_RESPONSE '+json.dumps(calls[-1],ensure_ascii=False),flush=True)
         return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':role,
             'choices':[{'message':{'content':answer},'finish_reason':'stop'}]}).encode())
     project=work/'project';project.mkdir()

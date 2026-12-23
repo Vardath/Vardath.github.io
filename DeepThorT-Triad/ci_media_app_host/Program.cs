@@ -133,6 +133,8 @@ static class Program {
     static async Task<object> VerifyBrowser(CoreWebView2 chrome,CoreWebView2 page) {
         await Assert(chrome,"['address','go','back','forward','status'].every(x=>!!document.getElementById(x))","Missing browser control");
         await Go(chrome,page,SiteOrigin+"one.html","first actual JavaScript");
+        await Assert(chrome,"['address','go','back','forward','status'].every(id=>{let e=document.getElementById(id),r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&getComputedStyle(e).visibility==='visible'&&getComputedStyle(e).display!=='none'})",
+            "Browser controls or status are not visible in the actual native toolbar");
         await Go(chrome,page,SiteOrigin+"two.html","second actual JavaScript");
         if(!page.CanGoBack)throw new InvalidOperationException("No actual browser history");
         await chrome.ExecuteScriptAsync("document.getElementById('back').click()");
@@ -144,7 +146,7 @@ static class Program {
         await Wait(()=>Bool(chrome,"/error|invalid|blocked/i.test(document.getElementById('status').textContent)"),
             "Invalid address did not show error");
         if(page.Source!=SiteOrigin+"two.html")throw new InvalidOperationException("Invalid address changed actual page");
-        return new {navigation=true,javascript=true,history_back=true,history_forward=true,address_state=true,error_state=true};
+        return new {navigation=true,javascript=true,history_back=true,history_forward=true,address_state=true,error_state=true,toolbar_controls_visible=true};
     }
     static async Task LoadMedia(CoreWebView2 app,string url) {
         await app.ExecuteScriptAsync("loadMedia("+Quote(url)+")");

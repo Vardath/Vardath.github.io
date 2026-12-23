@@ -125,7 +125,21 @@ def _pcm_meta(path,channels):
 def _probe(probe,path,folder,runner,cancelled,*,frames=False):
     cmd=[probe,'-v','error','-threads','1','-protocol_whitelist','file','-show_streams','-show_format','-of','json']
     if frames:cmd+=['-count_frames']
-    return json.loads(runner(cmd+[str(path)],folder,cancelled,300))
+    # The supervised runner merges stdout/stderr into one bounded log.
+    # FFprobe can report a decoder error even with exit code zero; keep its
+    # machine-readable output separate and never discard those diagnostics.
+    with tempfile.TemporaryDirectory(prefix='.probe-',dir=folder) as temp:
+        report=Path(temp)/'metadata.json'
+        diagnostic=runner(cmd+['-o',str(report),str(path)],folder,cancelled,300)
+        if diagnostic.strip():
+            raise ValueError('FFprobe reported an error for '+path.suffix+': '+diagnostic.strip()[-800:])
+        if linked(report) or not report.is_file() or report.stat().st_size>1024*1024:
+            raise ValueError('FFprobe did not write a bounded JSON report for '+path.suffix)
+        try:meta=json.loads(report.read_text('utf8'))
+        except (UnicodeError,ValueError) as err:
+            raise ValueError('FFprobe returned invalid JSON for '+path.suffix) from err
+        if not isinstance(meta,dict):raise ValueError('FFprobe metadata is not an object')
+        return meta
 
 
 def _container(meta,expected):

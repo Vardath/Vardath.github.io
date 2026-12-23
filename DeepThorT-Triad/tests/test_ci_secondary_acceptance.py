@@ -50,8 +50,27 @@ class ContinuationTests(unittest.TestCase):
         self.assertIn('actual_parallel_inference_observed',focus_jobs)
         original_continuation=full_jobs.split('  continue-installed-capability-tests:\n',1)[1]
         focused_continuation=focus_jobs.split('  new-installed-capabilities:\n',1)[1]
-        self.assertEqual(focused_continuation,original_continuation.replace(
-            'needs: clean-setup-and-boot','needs: build-focused-installer',1))
+        from ci_focused_continuation import expected_continuation
+        self.assertEqual(focused_continuation,expected_continuation(original_continuation))
+        self.assertNotIn('outputs.new_cases',original_continuation)
+        self.assertNotIn('desktop_deps_only',original_continuation)
+        from ci_focused_continuation import scope_broker_steps
+        import re
+        broker=focus_jobs.split('  affected-broker-and-new-receptionist:\n',1)[1].split('  exact-duration-local-song:\n',1)[0]
+        unscoped=re.sub(r"^        id: broker_[0-9]+\n",'',broker,flags=re.M)
+        unscoped=re.sub(r"^        if: \$\{\{ always\(\) && !cancelled\(\).*outputs.broker_cases.*\}\}\n",'',unscoped,flags=re.M)
+        unscoped=re.sub(r"^        if: \$\{\{ failure\(\) && .*outputs.broker_cases.*\}\}\n",'        if: failure()\n',unscoped,flags=re.M)
+        self.assertEqual(broker,scope_broker_steps(unscoped))
+        video=broker.split('id: broker_10\n',1)[0].rstrip().splitlines()[-1]
+        self.assertIn('always() && !cancelled()',video)
+        self.assertNotIn('broker_06.outcome',video)
+        self.assertNotIn('broker_07.outcome',video)
+        self.assertIn("broker_04.outcome == 'success'",video)
+        speech=broker.split('id: broker_13\n',1)[0].rstrip().splitlines()[-1]
+        self.assertIn("broker_10.outcome == 'success'",speech)
+        self.assertIn("broker_12.outcome == 'success'",speech)
+        self.assertNotIn('continue-on-error:',broker)
+        self.assertNotIn('outputs.broker_cases',full_jobs)
     def test_requested_provision_scope_survives_capped_child_launch(self):
         from unittest.mock import patch
         from tempfile import TemporaryDirectory

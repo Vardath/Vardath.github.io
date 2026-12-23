@@ -34,6 +34,26 @@ class ReferenceDiscoveryTests(unittest.TestCase):
         def fail(*a,**k):raise OSError('unavailable')
         r=d.discover(SPEC,approved=True,transport=fail)
         self.assertEqual(r['candidate_count'],0);self.assertEqual(r['searches'][0]['status'],'unavailable')
+        self.assertEqual(r['searches'][0]['unavailable_reason'],'network_unavailable')
+        import socket
+        def dns(*a,**k):raise socket.gaierror(-3,'Temporary failure')
+        r=d.discover(SPEC,approved=True,transport=dns)
+        self.assertEqual(r['searches'][0]['unavailable_reason'],'dns_unavailable')
+    def test_unavailable_search_receipt_distinguishes_transport_failure(self):
+        import socket
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'spec.json').write_text(json.dumps(SPEC))
+            plan,_=d.review(root,'spec.json','candidates.json')
+            def no_dns(*a,**k):raise socket.gaierror(-3,'DNS error')
+            def run(s,approved):return d.discover(s,approved=approved,transport=no_dns)
+            receipt=d.execute(root,plan,run=run)
+            self.assertEqual(receipt['successful_queries'],0)
+            self.assertEqual(receipt['unavailable_queries'],2)
+            self.assertEqual(receipt['search_status'],'unavailable')
+            self.assertEqual(receipt['unavailable_reasons'],['dns_unavailable'])
+            self.assertEqual(receipt['candidate_count'],0)
+            self.assertFalse(receipt['claims_verified'])
+
     def test_publish_and_read_only_exact_candidates(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();(root/'spec.json').write_text(json.dumps(SPEC))
@@ -104,5 +124,27 @@ class ReferenceDiscoveryTests(unittest.TestCase):
             client.chat.return_value=json.dumps(invalid)
             with self.assertRaises(ValueError):
                 prepare_typed(client,'reference2',actions()['tool.reference_discovery'],'Find script chart.',root)
+    def test_explicit_requested_reference_types_retry_before_approval(self):
+        self.assertEqual(d.requested_roles('Find a Tengwar script chart and Quenya dictionary.'),('script chart','dictionary'))
+        self.assertEqual(d.requested_roles('Find a rune chart, no dictionary.'),('script chart',))
+        self.assertEqual(d.requested_roles('Find public reference sources.'),())
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            client=Mock()
+            req='Find public Tengwar script chart and Quenya dictionary. Save candidates.json.'
+            good={'spec':SPEC,'output':'candidates.json'}
+            missing={'missing':'public reference topic'}
+            client.chat.side_effect=[json.dumps(missing),json.dumps(good)]
+            result=prepare_typed(client,'ref',actions()['tool.reference_discovery'],req,root)
+            self.assertEqual(result,good)
+            self.assertEqual(client.chat.call_count,2)
+            self.assertIn('Previous plan rejected',client.chat.call_args.args[1])
+            single={'spec':dict(SPEC,queries=[SPEC['queries'][0]]),'output':'candidates.json'}
+            client.chat.side_effect=[json.dumps(single),json.dumps(single)]
+            with self.assertRaises(ValueError):prepare_typed(client,'ref2',actions()['tool.reference_discovery'],req,root)
+            self.assertFalse((root/'candidates.json').exists())
+            client.chat.side_effect=[json.dumps(missing),json.dumps(missing)]
+            self.assertEqual(prepare_typed(client,'ref3',actions()['tool.reference_discovery'],req,root),missing)
+
     def test_discovery_action_registered(self):
         self.assertEqual(resolve('find script chart')['id'],'tool.reference_discovery')

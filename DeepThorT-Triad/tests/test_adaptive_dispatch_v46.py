@@ -26,6 +26,27 @@ class AdaptiveTests(unittest.TestCase):
         self.assertEqual(capacity(None),0)
         self.assertEqual(capacity((0,5*GIB,40*GIB)),0)
         self.assertEqual(capacity((26*GIB,41*GIB,40*GIB)),0)
+    def test_root_commit_guard_preserves_serial_and_allows_parallel_with_real_room(self):
+        from deepthort_local.adaptive_admission import commit_capacity
+        sample=lambda cap,used:dict(cap_bytes=cap*GIB,commit_bytes=used*GIB,peak_bytes=(used+1)*GIB,commit_basis='current')
+        self.assertEqual(commit_capacity(sample(14,8)),1)
+        self.assertEqual(commit_capacity(sample(32,12)),4)
+        self.assertEqual(commit_capacity(sample(14,15)),1)
+        self.assertEqual(commit_capacity(None),1)
+        self.assertEqual(commit_capacity(dict(sample(32,12),commit_basis='unknown')),1)
+        measured=[sample(14,8)]
+        p=pool(lambda:(14*GIB,12*GIB,18*GIB))
+        p.commit_sample=lambda:measured[0]
+        h=p.status(False)
+        self.assertEqual(h['admission_slots'],1)
+        self.assertEqual(h['commit_admission_slots'],1)
+        measured[0]=sample(32,12)
+        p.resource_sample=lambda:(32*GIB,20*GIB,40*GIB)
+        p.resource_sample_at=-float('inf')
+        self.assertEqual(p.status(False)['admission_slots'],4)
+        p.commit_sample=lambda:None;p.resource_sample_at=-float('inf')
+        self.assertEqual(p.status(False)['admission_slots'],1)
+
     def test_aging_includes_required_memory(self):
         earlier=(0,1,'implementation');later=(90,2,'sentinel')
         self.assertTrue(admission_ready(set(),[earlier,later],earlier,1,serial_rank,90))

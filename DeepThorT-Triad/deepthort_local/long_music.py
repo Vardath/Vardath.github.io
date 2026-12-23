@@ -243,8 +243,104 @@ def score_from_cells(value,plan,bpm,row):
     return checked_score({'parts':converted},plan,bpm,row)
 
 
+def phrase_review_summary(raw):
+    """Measured notes, not a claim about aesthetic quality or instrument timbre."""
+    data=arrangement.inspect(raw)
+    return [{'part':p['name'],'note_count':len(p['notes']),
+             'lowest_midi':min(n[2] for n in p['notes']),
+             'highest_midi':max(n[2] for n in p['notes']),
+             'mean_midi':round(sum(n[2] for n in p['notes'])/len(p['notes']),1)}
+            for p in data['parts']]
+
+
+def phrase_review_proposal(value,plan,tempo,row,group,previous_summary,*,variation=None,reason=None):
+    """Independently review the actual score against its already approved form.
+
+    Don't ask the reviewer to infer the section direction from the brief alone.
+    The preceding verified score metrics give register and rhythmic context.
+    This adds evidence to fresh reviews without invalidating saved stage identities.
+    """
+    raw,_,_=score_from_cells(value,plan,tempo,row)
+    current=phrase_review_summary(raw)
+    previous={p['part']:p for p in (previous_summary or ())}
+    transitions=[]
+    for part in current:
+        before=previous.get(part['part'])
+        if before is None:continue
+        delta=round(part['mean_midi']-before['mean_midi'],1)
+        direction='higher' if delta>0 else 'lower' if delta<0 else 'unchanged'
+        transitions.append({'part':part['part'],'previous_mean_midi':before['mean_midi'],
+                            'current_mean_midi':part['mean_midi'],'signed_change_semitones':delta,
+                            'measured_direction':direction})
+    result={'approved_section':{'name':group['name'],'development':group['development']},
+            'approved_theme':plan['theme'],'phrase_index':row['index'],
+            'measured_pitch_transitions':transitions,
+            'previous_phrase_notes':previous_summary,'current_phrase_notes':current,
+            'actual_score':value}
+    if variation is not None:result['selected_variation']=variation
+    if reason is not None:result['reason']=reason
+    return result
+
+
+def use_weighted_structure(root,phrase_count):
+    """Large forms use model-chosen section weights, exact allocation by tool.
+
+    Keep every earlier accepted direct plan and every in-progress weighted
+    plan stable on restart. Do not ask the local model to solve long timeline
+    arithmetic repeatedly when the tool can do it exactly.
+    """
+    root=Path(root)
+    if (root/'Music song structure.json').exists():return False
+    return (phrase_count>12 or (root/'Music instrumentation.json').exists()
+            or (root/'Music allocated arrangement.json').exists())
+
 class MusicStageExhausted(ValueError):
     """A model made repeated invalid/rejected proposals, not a storage failure."""
+    def __init__(self,message,*,partial=None):
+        super().__init__(message)
+        self.partial=partial
+
+
+def seed_variations(candidate,plan,bpm,row,used):
+    """Develop a real model-written opening motif whose A/B/C cells repeated.
+
+    The original A is retained for every instrument; B/C are checked musical
+    transformations offered to the author for selection and independent review.
+    No rejected source is considered approved, and no new canned motif is made.
+    """
+    if not isinstance(candidate,dict) or set(candidate)!={'parts','progression'}:
+        raise ValueError('No exact model-authored seed to develop')
+    bars=math.ceil(row['beats']/4)
+    if len(candidate['parts'])!=len(plan['parts']) or len(candidate['progression'])!=bars or any(c not in 'ABC' for c in candidate['progression']):
+        raise ValueError('Seed format or part count was not usable')
+    for part,expected in zip(candidate['parts'],plan['parts']):
+        if not isinstance(part,dict) or set(part)!={'name','A','B','C','velocity','rhythm'} or part['name']!=expected['name']:
+            raise ValueError('Seed instrument identity changed')
+        if any(not isinstance(part[c],list) or len(part[c])!=4 or any(n not in PITCH_NAMES for n in part[c]) for c in 'ABC'):
+            raise ValueError('Seed has invalid actual notes')
+    names={v:k for k,v in PITCH_NAMES.items()}
+    options=[];seen=set(used)
+    for shift,reverse,rhythm,label in ((2,True,None,'ascending response'),(-2,True,'held','descending answer'),
+                                       (5,False,'syncopated','contrast and return'),(-5,False,'quarters','gentle response'),
+                                       (1,True,'eighths','chromatic answer'),(-1,True,'held','lower chromatic answer')):
+        value=deepcopy(candidate)
+        for part in value['parts']:
+            a=[PITCH_NAMES[n] for n in part['A']]
+            if len({tuple(part[c]) for c in 'ABC'})==1:
+                b=list(reversed(a)) if reverse else a
+                b=[n+shift for n in b]
+                c=list(reversed(a)) if len(set(a))>1 else [n-shift for n in a]
+                if any(n not in names for n in b+c):break
+                part['B']=[names[n] for n in b];part['C']=[names[n] for n in c]
+            if rhythm is not None:part['rhythm']=rhythm
+        else:
+            try:_,_,fingerprint=score_from_cells(value,plan,bpm,row)
+            except ValueError:continue
+            if fingerprint in seen:continue
+            seen.add(fingerprint);options.append({'id':str(len(options)+1),'development':label+' of model-authored opening motif','score':value})
+            if len(options)==4:break
+    if not options:raise ValueError('No checked opening variations from actual seed')
+    return options
 
 
 def variation_candidates(previous,theme,plan,bpm,row,used):
@@ -495,26 +591,48 @@ def produce(state,request,client,council,*,review,cancelled,stage):
                 raise ValueError('Stored song approval does not match current stage')
             validator(saved['candidate'])
             return saved['candidate']
-        feedback=''
+        feedback='';partial=None
+        choice_match=re.search(r'\nCHOICES: (.+)\nOWNER BRIEF:',prompt) if prompt.startswith(('COBBLE_LONG_MUSIC_CHOICE\n','COBBLE_LONG_MUSIC_VARIATION\n')) else None
+        offered=json.loads(choice_match[1]) if choice_match else []
+        rejected_choices=set()
         for attempt in range(attempts):
+            v=None
             stop()
-            actual=prompt+(f'\nPrevious proposal rejected: {feedback[:500]}. Correct this stage, preserve scope.' if attempt else '')
+            narrowed=prompt
+            if choice_match and rejected_choices:
+                remaining=[x for x in offered if x['id'] not in rejected_choices]
+                if not remaining:break
+                # The constrained native schema reads these same remaining
+                # IDs, so the model cannot keep choosing the rejected score.
+                # Preserve the original stage identity and exact full-score
+                # review; record revised prompt identity for each actual call.
+                narrowed=prompt[:choice_match.start(1)]+canonical(remaining)+prompt[choice_match.end(1):]
+            actual=narrowed+(f'\nPrevious proposal rejected: {feedback[:500]}. Correct this stage, preserve scope.' if attempt else '')
             try:
                 response=council._run(client,role='JANUS_LONG_MUSIC_'+name.upper(),session='long-music-'+str(scope['id']),
                     evidence_sha=sha(canonical([identity,attempt,feedback])),prompt=actual,stage=stage,max_tokens=budget)
                 from .chat_action_router import typed_model_json
                 v=typed_model_json(response)
                 validator(v)
+                if choice_match and v.get('choice') in rejected_choices:
+                    raise ValueError('Previously independently rejected score is not offered')
             except (ValueError,TypeError,KeyError) as e:
-                feedback=str(e);continue
+                feedback=str(e)
+                if feedback=='Write at least two musically different cells' and isinstance(v,dict):partial=v
+                continue
             from .specification_guard import SpecificationRejected
             try:verdict=review(review_payload(v) if review_payload else v,review_focus or name)
-            except SpecificationRejected as e:feedback=str(e);continue
+            except SpecificationRejected as e:
+                feedback=str(e)
+                if choice_match and isinstance(v,dict) and isinstance(v.get('choice'),str):rejected_choices.add(v['choice'])
+                continue
             if isinstance(verdict,dict) and verdict.get('accepted') is True:
                 stop();write_once(path,{'identity':identity,'candidate':v,'candidate_sha256':sha(canonical(v)),'review':verdict})
                 return v
             feedback=verdict.get('reason','Independent reviewer rejected') if isinstance(verdict,dict) else 'No valid review'
-        raise MusicStageExhausted('Long music stage '+name+' did not pass: '+feedback[:300])
+            if choice_match and isinstance(v,dict) and isinstance(v.get('choice'),str):
+                rejected_choices.add(v['choice'])
+        raise MusicStageExhausted('Long music stage '+name+' did not pass: '+feedback[:300],partial=partial)
     with _file_guard(root/'.owner.lock'):
         write_once(root/'scope.json',scope)
         tempos=available_tempos(seconds,request['prompt'])
@@ -527,8 +645,8 @@ def produce(state,request,client,council,*,review,cancelled,stage):
         rows=grid(seconds,tempo);groups=min(8,len(rows),max(1,math.ceil(len(rows)/4)))
         expected_parts=requested_part_count(request['prompt'])
         try:
-            if (root/'Music allocated arrangement.json').exists():
-                raise MusicStageExhausted('Use approved allocated structure')
+            if use_weighted_structure(root,len(rows)):
+                raise MusicStageExhausted('Use exact tool-allocated musical structure')
             plan=accepted('Music song structure','COBBLE_LONG_MUSIC_STRUCTURE\nDesign a coherent original composition rather than a short loop. Plan a theme, 1–4 stable instrumental parts and exactly '
             +str(groups)+' contrasting musical sections with development, transitions and deliberate resolution. Assign positive phrase counts summing to '
             +str(len(rows))+'. Return JSON title,theme,parts[{name,program,voice:{timbre,gain_db,pan}}],sections[{name,development,segments}]. '
@@ -561,7 +679,7 @@ def produce(state,request,client,council,*,review,cancelled,stage):
             weighted=accepted('Music allocated arrangement',section_prompt,lambda v:allocate_sections(instruments,v,rows,expected_parts),1024,
                               review_payload=lambda v:allocate_sections(instruments,v,rows,expected_parts),review_focus='Music song structure')
             plan=allocate_sections(instruments,weighted,rows,expected_parts)
-        receipts=[];previous_digest=None;previous_notes='';used=set();previous_value=None;theme_value=None
+        receipts=[];previous_digest=None;previous_notes='';used=set();previous_value=None;theme_value=None;previous_summary=None
         lyric_scores=[];previous_lyric='';used_lyrics=set()
         for row in rows:
             stop();idx=row['index'];group=segment_structure(plan,idx)
@@ -588,10 +706,29 @@ def produce(state,request,client,council,*,review,cancelled,stage):
                 if (root/(variation_name+'.json')).exists() or (root/(selection_name+'.json')).exists():
                     raise MusicStageExhausted('Use already approved variation')
                 boundary=idx==1 or segment_structure(plan,idx-1)['name']!=group['name']
-                value=accepted(focus,prompt,check_phrase,768,attempts=4 if boundary else 2)
-            except MusicStageExhausted:
-                if previous_value is None:raise
-                options=variation_candidates(previous_value,theme_value,plan,tempo,row,used)
+                value=accepted(focus,prompt,check_phrase,768,attempts=4 if boundary else 2,
+                               review_payload=lambda v:phrase_review_proposal(v,plan,tempo,row,group,previous_summary))
+            except MusicStageExhausted as failure:
+                opening_seed=previous_value is None
+                if opening_seed:
+                    seed_path=root/'Music opening seed source.json'
+                    if seed_path.exists():
+                        saved=read_json(seed_path)
+                        if saved['scope']!=scope or saved['candidate_sha256']!=sha(canonical(saved['candidate'])):
+                            raise ValueError('Saved model-authored opening seed changed')
+                        seed=saved['candidate']
+                    else:
+                        seed=failure.partial
+                        if seed is None:raise
+                        # This is explicitly rejected source evidence, not an
+                        # approved score. The author selects checked variants
+                        # and a separate reviewer approves the full result.
+                        seed_variations(seed,plan,tempo,row,used)
+                        write_once(seed_path,{'scope':scope,'candidate':seed,'candidate_sha256':sha(canonical(seed)),
+                                               'approved_score':False})
+                    options=seed_variations(seed,plan,tempo,row,used)
+                else:
+                    options=variation_candidates(previous_value,theme_value,plan,tempo,row,used)
                 choices={v['id']:v for v in options}
                 variation_prompt=('COBBLE_LONG_MUSIC_VARIATION\nChoose the actual musical variation that best develops this original theme and section. '
                     'These exact candidate musical scores were generated from earlier approved motifs, not copied audio. '
@@ -605,7 +742,8 @@ def produce(state,request,client,council,*,review,cancelled,stage):
                     return v
                 def proposal(v):
                     chosen=choices[v['choice']]
-                    return {'selected_variation':chosen['development'],'reason':v['reason'],'actual_score':chosen['score']}
+                    return phrase_review_proposal(chosen['score'],plan,tempo,row,group,previous_summary,
+                                                  variation=chosen['development'],reason=v['reason'])
                 if (root/(variation_name+'.json')).exists():
                     # Accepted native evidence from earlier builds remains
                     # byte-bound; do not ask the models to regenerate it.
@@ -615,7 +753,7 @@ def produce(state,request,client,council,*,review,cancelled,stage):
                     # reviewer must explain whether the actual resulting score
                     # is musically appropriate. Long free-text rationales
                     # repeatedly truncated otherwise valid structured selections.
-                    choice_prompt=('COBBLE_LONG_MUSIC_CHOICE\nChoose which exact composed variation best continues the theme and section. '
+                    choice_prompt=('COBBLE_LONG_MUSIC_CHOICE\n'+('Choose an exact opening development of the actual model-authored seed; do not use the rejected repetitive score. ' if opening_seed else 'Choose which exact composed variation best continues the theme and section. ')+
                         'Each candidate is a distinct actual score. Compare pitched motifs, progression, rhythm and direction. Return ONLY JSON {"choice":"id"}.'
                         '\nCHOICES: '+canonical(options)+'\nOWNER BRIEF: '+request['prompt']+
                         '\nSECTION DEVELOPMENT: '+group['development']+'\nPHRASE: '+str(idx)+' of '+str(len(rows)))
@@ -624,12 +762,13 @@ def produce(state,request,client,council,*,review,cancelled,stage):
                         check_phrase(choices[v['choice']]['score']);return v
                     def selected_score(v):
                         chosen=choices[v['choice']]
-                        return {'selected_variation':chosen['development'],'actual_score':chosen['score']}
+                        return phrase_review_proposal(chosen['score'],plan,tempo,row,group,previous_summary,
+                                                      variation=chosen['development'])
                     selected=accepted(selection_name,choice_prompt,check_selection,128,review_payload=selected_score,review_focus=focus)
                 value=choices[selected['choice']]['score']
             raw,spec,score_sha=score_from_cells(value,plan,tempo,row)
             previous_digest=score_sha;used.add(score_sha)
-            previous_value=value
+            previous_value=value;previous_summary=phrase_review_summary(raw)
             if theme_value is None:theme_value=value
             # Supply the actual audible end of the last phrase, not the complete
             # preceding answer (which small models tend to copy verbatim).

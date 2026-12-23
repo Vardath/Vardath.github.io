@@ -48,7 +48,8 @@ class CanonSeriesTests(unittest.TestCase):
         self.assertEqual(chapter.checked_opening(dict(opening=good),context),good)
         for wrong in (good.replace('Mera','someone'),good.replace('courier','traveller'),
                       'I remember Mera, the courier who died. I held my book and I cried.',
-                      'Mera the courier looked down into the river and listened to the water.'):
+                      'Mera the courier looked down into the river and listened to the water.',
+                      good.replace('My friend died','My friend’s soul had died'),good.replace('My friend died','My friend had not died')):
             with self.assertRaises(ValueError):chapter.checked_opening(dict(opening=wrong),context)
         continuation=dict(after=['I folded the page and leaned toward the water. '+ ' '.join(['memory']*55)])
         d=chapter.draft_from_answer(continuation,context,'series-plan.json',good)

@@ -119,8 +119,9 @@ def decode(s,report_raw,image_raw=None,observation_raw=None):
         if not src:raise ValueError('Source unavailable; no glyph table may be invented')
         evidence=' '.join(literal_quote(src,a) for a in r['identity_quotes'])
         fields=IDENTITY if r['kind']=='sheet' else {'language'}
-        if not all(contains(s['identity'][field],evidence) for field in fields):
-            raise ValueError('Reference does not match the reviewed script/edition or dictionary language')
+        missing=sorted(field for field in fields if not contains(s['identity'][field],evidence))
+        if missing:
+            raise ValueError('Reference does not match reviewed identity field(s): '+', '.join(missing))
         verified[(r['source_id'],r['kind'])]=src
     def entries(rows,kind,left,right):
         index={}
@@ -190,6 +191,108 @@ def reference_context(root,relative,exclude):
             entry['excerpts'].append(ex);size+=cost
         selected.append(entry)
     return {'research':relative,'sources':selected,'scope':'Bounded excerpts only; omitted or unsupported entries remain unknown.'}
+
+def explicit_reference_identity(request):
+    """Bind a completely supplied labelled identity, never infer one."""
+    if not isinstance(request,str):return None
+    fields=('work','edition','variant','script','mode','language')
+    pattern=r'\b'+r'\s*[,;]\s*'.join(k+r'\s+([^,;.\n]{1,80})' for k in fields)+r'(?=[.;]|$)'
+    m=re.search(pattern,request,re.I)
+    if not m:return None
+    value={k:v.strip() for k,v in zip(fields,m.groups(),strict=True)}
+    return value if all(text(v,80) for v in value.values()) else None
+
+
+def explicit_observed_signs(request):
+    """Read only an explicitly delimited, simple list of user observed signs.
+
+    No OCR inference or translation. If the user describes a complicated
+    observation instead of a literal list, decline the compact path.
+    """
+    if not isinstance(request,str):return None
+    match=re.search(r'\b(?:observed signs|observed glyphs|glyphs in order|signs in order)\s*:\s*(.+?)(?:\.(?=\s|$)|\n|$)',request,re.I)
+    if not match:return None
+    observed=[]
+    for part in match[1].split(','):
+        part=part.strip()
+        if part.casefold() in ('unreadable','illegible','unrecognizable sign','unknown sign'):
+            observed.append([]);continue
+        part=re.sub(r'^ambiguous\s+','',part,flags=re.I)
+        tokens=re.split(r'\s+or\s+',part,flags=re.I)
+        if not 1<=len(tokens)<=5 or len(set(tokens))!=len(tokens) or any(not re.fullmatch(r'[^\s,.;:]{1,40}',t) for t in tokens):return None
+        observed.append(tokens)
+    return observed if 1<=len(observed)<=160 else None
+
+
+def compact_table_sources(root,relative,exclude):
+    """Recognize only complete bounded explicit key = value reference tables.
+
+    Do not use this compact path for prose, mixed tables/notes, partial
+    excerpts, or sources too large to inspect fully. Every actual row of a
+    selected table will be retained, including duplicate keys with conflicting
+    values; the model chooses identity and source roles, not arbitrary rows.
+    """
+    path=guard.path_for(root,relative,exclude,{'.json'},exists=True)
+    report=load_report(guard.exact(path,snapshot_file(path),MAX_REPORT))
+    result=[];total=0
+    for src in report['sources']:
+        if src['status']!='retrieved':continue
+        lines=src['evidence']['text'].split('\n')
+        if len(lines)<2 or len(lines)>40 or not text(lines[0],240) or '=' in lines[0]:return []
+        rows=[]
+        for line_no,line in enumerate(lines[1:],2):
+            if not line.strip():continue
+            if line.count('=')!=1 or not text(line,240):return []
+            left,right=(p.strip() for p in line.split('=',1))
+            if not text(left,80) or not text(right,160):return []
+            rows.append({'left':left,'right':right,'quote':{'line':line_no,'start':0,'quote':line}})
+        if not rows:return []
+        total+=len(json.dumps(rows,ensure_ascii=False))+len(lines[0])
+        if total>3000:return []
+        header=lines[0]
+        # Restrict role proposals only by explicit labels in the actual header;
+        # this is an advisory classification, identity checks still required.
+        dictionary=bool(re.search(r'\b(?:dictionary|lexicon|glossary|vocabulary)\b',header,re.I))
+        sheet=bool(re.search(r'\b(?:script|rune|alphabet|glyph|syllabary|chart)\b',header,re.I))
+        roles=['dictionary'] if dictionary and not sheet else ['sheet'] if sheet and not dictionary else ['sheet','dictionary']
+        result.append({'id':src['id'],'header':{'line':1,'start':0,'quote':header},'rows':rows,'roles':roles})
+    return result if result else []
+
+
+def expand_compact_tables(candidate,tables,research,observed,image=None,observation_report=None):
+    """Expand actual selected complete source tables and literal user signs."""
+    if not isinstance(candidate,dict) or set(candidate)!={'identity','sheet_ids','dictionary_ids','output'}:
+        raise ValueError('Expected separate sheet and dictionary choices with exact identity and output')
+    byid={r['id']:r for r in tables}
+    sheet=candidate['sheet_ids'];dictionary_ids=candidate['dictionary_ids']
+    if (not isinstance(sheet,list) or not sheet or not isinstance(dictionary_ids,list)
+        or any(not isinstance(x,str) or x not in byid for x in sheet+dictionary_ids)
+        or len(set(sheet+dictionary_ids))!=len(sheet+dictionary_ids)):
+        raise ValueError('Select distinct offered complete tables; at least one sheet required')
+    if any('sheet' not in byid[x]['roles'] for x in sheet) or any('dictionary' not in byid[x]['roles'] for x in dictionary_ids):
+        raise ValueError('Selected table contradicts its explicit header role')
+    if any(t['roles']==['dictionary'] for t in tables) and not dictionary_ids:
+        raise ValueError('Select the relevant explicitly supplied dictionary as well')
+    references=[];mappings=[];dictionary=[]
+    for ids,kind in [(sheet,'sheet'),(dictionary_ids,'dictionary')]:
+        for id in ids:
+            table=byid[id];references.append({'source_id':id,'kind':kind,'identity_quotes':[table['header']]})
+            l,r,dst=('glyph','token',mappings) if kind=='sheet' else ('token','gloss',dictionary)
+            for row in table['rows']:
+                dst.append({l:row['left'],r:row['right'],'source_id':id,'quote':row['quote']})
+    if observation_report is not None:
+        if not image or observed is not None:raise ValueError('Use exact image and observation report, not replacement glyphs')
+        observations=[]
+    else:
+        if image is not None or not isinstance(observed,list) or not observed:raise ValueError('Expected exact supplied text signs')
+        observations=[{'candidates':x,'box':None} for x in observed]
+    spec={'research':research,'image':image,'identity':candidate['identity'],'references':references,
+          'observations':observations,'mappings':mappings,'dictionary':dictionary}
+    if observation_report is not None:spec['observation_report']=observation_report
+    checked(spec)
+    if not text(candidate['output'],300):raise ValueError('Expected output filename')
+    return {'spec':spec,'output':candidate['output']}
+
 
 def validate(root,plan):
     if not isinstance(plan,dict) or not isinstance(plan.get('guards'),list) or len(plan['guards']) not in (2,3,4):

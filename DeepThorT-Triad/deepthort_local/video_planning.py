@@ -29,6 +29,10 @@ def requested_seconds(brief):
 # The model and reviewer still interpret narrative details and ambiguous briefs.
 def explicit_short_constraints(brief):
     import re
+    # The ordinary chat router accepts courteous creation requests. Apply
+    # identical leading intent normalization before checking exact timing.
+    from .chat_action_router import request_text
+    brief=request_text(re.sub(r'^\s*@?(?:cobble|receptionist)\s*[,!:]\s*','',brief,flags=re.I))
     words={'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,
            'nine':9,'ten':10,'eleven':11,'twelve':12,'twenty':20,'thirty':30,'sixty':60}
     number=r'(\d+(?:\.\d+)?|'+ '|'.join(words)+r')'

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from hashlib import sha256
 import json
+import socket
 from pathlib import Path
 import sys
 from urllib.parse import quote, urlencode
@@ -19,6 +20,26 @@ REPORT='cobble-reference-candidates-v1'
 PROVIDERS={'wikipedia':'en.wikipedia.org','wiktionary':'en.wiktionary.org',
            'wikisource':'en.wikisource.org','wikibooks':'en.wikibooks.org'}
 ROLES=('script chart','dictionary','primary text','context')
+
+def requested_roles(request):
+    """Only explicit reference types are obligations, not inferred topics.
+
+    This checks coverage of the user's request, not that a returned source
+    actually matches. Avoid making a negated reference type mandatory.
+    """
+    import re
+    if not isinstance(request,str):return ()
+    roles={'script chart':r'(?:script|symbol|rune|alphabet|character)\s+(?:chart|key|table)|translation\s+sheet',
+           'dictionary':r'dictionar(?:y|ies)|lexicon|glossary',
+           'primary text':r'primary\s+text|original\s+text|source\s+text'}
+    matches=[]
+    for role,pattern in roles.items():
+        for match in re.finditer(r'\b(?:'+pattern+r')\b',request,re.I):
+            before=request[max(0,match.start()-45):match.start()]
+            if re.search(r'\b(?:no|without|avoid|skip|exclude|not|never)\b[^.!?;]{0,35}$',before,re.I):continue
+            matches.append(role);break
+    return tuple(matches)
+
 
 def checked(s):
     """Each query is public text only, with one fixed provider and intended reference role."""
@@ -68,8 +89,13 @@ def discover(s,*,approved=False,cancelled=None,transport=retrieve):
             data,raw=transport(PROVIDERS[q['provider']],path,cancelled=cancelled)
             parts.append(normalize(q,s['count'],data,raw))
         except TimeoutError:raise
-        except (OSError,ValueError,UnicodeError):
-            parts.append({'query':q,'status':'unavailable','results':[]})
+        except (OSError,ValueError,UnicodeError) as error:
+            # Report the class of real failure without leaking network details
+            # or treating an unavailable provider as an empty successful search.
+            if isinstance(error,socket.gaierror):reason='dns_unavailable'
+            elif isinstance(error,OSError):reason='network_unavailable'
+            else:reason='provider_response_rejected'
+            parts.append({'query':q,'status':'unavailable','unavailable_reason':reason,'results':[]})
     if cancelled and cancelled():raise TimeoutError('Stopped')
     return {'schema':REPORT,'requested':s,'searches':parts,'candidate_count':sum(len(p['results']) for p in parts),
             'claims_verified':False,'translation_verified':False,'reference_only':True,
@@ -125,8 +151,13 @@ def execute(root,plan,*,run=discover):
         raise ValueError('Discovery receipt mismatch')
     payload=json.dumps(r,ensure_ascii=True,sort_keys=True,indent=2).encode()
     digest=guard.publish(payload,dst,lambda:validate(root,plan))
+    successes=sum(p['status']=='searched' for p in r['searches'])
+    unavailable=sum(p['status']=='unavailable' for p in r['searches'])
     return {'status':'reference_candidates_recorded','output':plan['output'],'sha256':digest,
-            'candidate_count':r['candidate_count'],'claims_verified':False}
+            'candidate_count':r['candidate_count'],'claims_verified':False,
+            'successful_queries':successes,'unavailable_queries':unavailable,
+            'search_status':'unavailable' if not successes else 'partial' if unavailable else 'searched',
+            'unavailable_reasons':sorted({p.get('unavailable_reason','unknown') for p in r['searches'] if p['status']=='unavailable'})}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--root',required=True);p.add_argument('--plan',required=True);a=p.parse_args()
     try:print(json.dumps(execute(a.root,json.loads(a.plan)),sort_keys=True),flush=True);return 0

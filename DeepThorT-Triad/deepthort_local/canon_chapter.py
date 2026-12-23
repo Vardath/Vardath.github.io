@@ -70,6 +70,23 @@ def anchored_draft(paragraphs,context,plan_name):
     if sum(len(p.split()) for p in paragraphs)<context['chapter']['min_words']:raise ValueError('Draft below word minimum')
     return checked(s)
 
+def check_direct_fate_binding(paragraphs,events):
+    """Narrow guard for explicit literal death events, not semantic proof.
+
+    A cited person who died is not interchangeable with their soul, body,
+    another person or a hypothetical future death. For simple named subjects
+    require a direct literal positive clause; the author can revise naturally.
+    """
+    import re
+    prose=' '.join(paragraphs)
+    for event in events:
+        subject=event.get('subject','')
+        if (event.get('kind')!='fact' or event.get('property')!='fate' or event.get('value')!='died'
+                or not re.fullmatch(r'[A-Za-z]+(?: [A-Za-z]+){0,3}',subject)):
+            continue
+        if not re.search(r"(?<![\w’'])"+re.escape(subject)+r'\s+(?:(?:had|has|recently|just|already|finally)\s+){0,3}died\b',prose,re.I):
+            raise ValueError('State the death of the actual subject directly, not the death of a possession, soul or another person: '+subject)
+
 def checked_opening(answer,context):
     """Require actual model-authored introduction to bind non-quotation facts."""
     if not isinstance(answer,dict) or set(answer)!={'opening'}:
@@ -83,6 +100,7 @@ def checked_opening(answer,context):
     if missing:raise ValueError('Opening lacks exact literal: '+repr(missing))
     check_no_new_quotation(opening)
     check_no_meta_prose(opening)
+    check_direct_fate_binding([opening],context['events'])
     # The mere presence of a person's name does not establish the narrator's
     # identity. For explicit first-person named-soul plans, require the
     # author's actual prose to identify the narrator, not a companion.

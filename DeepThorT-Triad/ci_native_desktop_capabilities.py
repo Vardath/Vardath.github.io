@@ -55,16 +55,21 @@ def verify_suite_result(result):
     return result.testsRun
 
 
-def exercise():
+def verify_dependency_pins():
     from importlib.metadata import version
     from install_desktop_dependencies import GROUPS,group_pins
-    from deepthort_local.installed_functionality import documents,scheduled_recovery,diagnostics_archive
     pins={}
     for _,_,manifests,modules in GROUPS:
         pins.update(group_pins(ROOT,manifests,modules))
     pins.update({'coverage':'7.16.2','hypothesis':'6.151.2','sortedcontainers':'2.4.0','pillow':'11.3.0'})
     if any(version(name)!=expected for name,expected in pins.items()):
         raise RuntimeError('Installed desktop dependency pins differ')
+    return pins
+
+
+def exercise():
+    from deepthort_local.installed_functionality import documents,scheduled_recovery,diagnostics_archive
+    pins=verify_dependency_pins()
     probes=verify_artifacts(dict(documents=documents,scheduled_recovery=scheduled_recovery,
                                  diagnostics_archive=diagnostics_archive))
     from ci_native_interrupted_work import exercise as interrupted_work
@@ -77,7 +82,7 @@ def exercise():
             'external_accounts_used':False,'whole_release_verified':False}
 
 
-def native(record,proof):
+def native(record,proof,*,dependencies_only=False):
     from deepthort_local.triad_job import verify_root_cap
     from install_desktop_dependencies import install_groups
     verify_root_cap(include_cpu=True)
@@ -86,8 +91,13 @@ def native(record,proof):
     # Actual production Install Dependencies implementation, in the bundled
     # desktop interpreter, not the private OpenVINO runtime or CI system Python.
     install_groups(ROOT,python=sys.executable)
-    result=exercise()
-    result.update(platform='win32',scope='installed-desktop-dependencies-and-artifacts',
+    if dependencies_only:
+        result={'desktop_dependency_pins':verify_dependency_pins(),'regression_tests':0,
+                'artifact_verification_performed':False,'whole_release_verified':False}
+        scope='installed-desktop-dependencies-only'
+    else:
+        result=exercise();scope='installed-desktop-dependencies-and-artifacts'
+    result.update(platform='win32',scope=scope,
                   source_commit=record['source_commit'],source_tree=record['source_tree'],
                   setup_sha256=record['setup_sha256'],
                   installer_source_sha256=hashlib.sha256((ROOT/'install_desktop_dependencies.py').read_bytes()).hexdigest())
@@ -97,12 +107,12 @@ def native(record,proof):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('build',type=Path);p.add_argument('proof',type=Path)
-    p.add_argument('--native',action='store_true');args=p.parse_args()
+    p.add_argument('--native',action='store_true');p.add_argument('--dependencies-only',action='store_true');args=p.parse_args()
     record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
     log=proof.with_suffix('.diagnostics.log')
     if args.native:
         with log.open('x',encoding='utf8',buffering=1) as stream,contextlib.redirect_stdout(stream),contextlib.redirect_stderr(stream):
-            try:native(record,proof)
+            try:native(record,proof,dependencies_only=args.dependencies_only)
             except BaseException:
                 import traceback
                 traceback.print_exc(file=stream)
@@ -111,7 +121,9 @@ def main():
         from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
         from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
         if log.exists():raise RuntimeError('Use a new proof path')
-        code=run_capped([sys.executable,'-E',__file__,'--native',str(build),str(proof)],cwd=str(ROOT),
+        command=[sys.executable,'-E',__file__,'--native',str(build),str(proof)]
+        if args.dependencies_only:command.append('--dependencies-only')
+        code=run_capped(command,cwd=str(ROOT),
                         percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
                         free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
                         policy_event=lambda message:print(message,flush=True))

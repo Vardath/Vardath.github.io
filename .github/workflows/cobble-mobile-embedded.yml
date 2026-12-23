@@ -2,7 +2,7 @@ name: Cobble Mobile embedded FreeRDP candidate
 on:
   push:
     branches: [cobble-mobile-development, cobble-fresh-windows]
-    paths: ['CobbleMobile/**', '.github/workflows/cobble-mobile-embedded.yml']
+    paths: ['CobbleMobile/**', 'DeepThorT-Triad/ci/full-capability-acceptance.json', '.github/workflows/cobble-mobile-embedded.yml']
   workflow_dispatch:
 permissions:
   contents: read

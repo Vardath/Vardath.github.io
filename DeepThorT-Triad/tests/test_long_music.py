@@ -6,6 +6,17 @@ import unittest,wave
 from deepthort_local import long_music as m
 
 class LongMusicTests(unittest.TestCase):
+    def test_long_structure_chooses_exact_weight_allocation_and_preserves_checkpoints(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            self.assertFalse(m.use_weighted_structure(root,9))
+            self.assertTrue(m.use_weighted_structure(root,24))
+            self.assertTrue(m.use_weighted_structure(root,60))
+            (root/'Music instrumentation.json').write_text('{}')
+            self.assertTrue(m.use_weighted_structure(root,9))
+            (root/'Music song structure.json').write_text('{}')
+            self.assertFalse(m.use_weighted_structure(root,60))
+
     def test_ordinary_requested_lengths_and_exact_grid(self):
         for seconds in (180,480,1200):
             prompt=f'Write me a {seconds//60} minute song'
@@ -66,6 +77,24 @@ class LongMusicTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Saved phrase differs'):
                 m.render_phrase(Path(d),row,raw,changed,fingerprint,cancelled=lambda:False,stage=lambda s:None)
 
+    def test_review_pitch_transition_is_between_phrases_not_within_current_range(self):
+        row=m.grid(4,120)[0];plan=self.plan([row])
+        score={'progression':'AB','parts':[
+            {'name':'Melody','A':['C4','D4','E4','G4'],'B':['G4','F4','E4','C4'],'C':['D4','F4','A4','G4'],'velocity':80,'rhythm':'eighths'},
+            {'name':'Bass','A':['C3','C3','E3','G3'],'B':['G3','F3','E3','C3'],'C':['D3','D3','F3','C3'],'velocity':75,'rhythm':'held'}]}
+        raw,_,_=m.score_from_cells(score,plan,120,row)
+        previous=m.phrase_review_summary(raw)
+        previous=[dict(part,mean_midi=part['mean_midi']+12) if part['part']=='Melody' else part for part in previous]
+        group={'name':'Contrast','development':'Move the melody higher'}
+        first=m.phrase_review_proposal(score,plan,120,row,group,None)
+        self.assertEqual(first['measured_pitch_transitions'],[])
+        proposal=m.phrase_review_proposal(score,plan,120,row,group,previous)
+        lead,bass=proposal['measured_pitch_transitions']
+        self.assertEqual((lead['measured_direction'],lead['signed_change_semitones']),('lower',-12))
+        self.assertEqual((bass['measured_direction'],bass['signed_change_semitones']),('unchanged',0))
+        self.assertEqual(lead['previous_mean_midi'],previous[0]['mean_midi'])
+        self.assertEqual(lead['current_mean_midi'],m.phrase_review_summary(raw)[0]['mean_midi'])
+
     def test_wrong_length_and_silence_rejected(self):
         row=m.grid(4,120)[0];plan=m.check_plan(self.plan([row]),[row])
         raw,spec,digest=m.checked_score(self.score(row),plan,120,row)
@@ -107,6 +136,38 @@ class LongMusicTests(unittest.TestCase):
             (folder/'mix.wav').write_bytes(b'incomplete')
             with self.assertRaises(Exception):m.produce(state,req,None,Forbidden(),review=no_review,cancelled=lambda:False,stage=lambda s:None)
 
+    def test_opening_repeated_model_motif_is_developed_then_independently_reviewed(self):
+        req={'id':1,'project':'fixture','chat_id':'music','prompt':'Compose a 20 second instrumental song at 120 BPM'}
+        rows=m.grid(20,120);plan=self.plan(rows)
+        motif={'progression':'AABBCCAAAB','parts':[
+            {'name':'Melody','A':['C4','D4','E4','G4'],'B':['C4','D4','E4','G4'],'C':['C4','D4','E4','G4'],'velocity':80,'rhythm':'eighths'},
+            {'name':'Bass','A':['C3','C3','E3','G3'],'B':['C3','C3','E3','G3'],'C':['C3','C3','E3','G3'],'velocity':75,'rhythm':'held'}]}
+        with self.assertRaisesRegex(ValueError,'different cells'):m.score_from_cells(motif,plan,120,rows[0])
+        options=m.seed_variations(motif,plan,120,rows[0],set())
+        self.assertGreaterEqual(len(options),2)
+        for option in options:
+            self.assertEqual([p['A'] for p in option['score']['parts']],[p['A'] for p in motif['parts']])
+            m.score_from_cells(option['score'],plan,120,rows[0])
+        reviews=[]
+        class Council:
+            def _run(self,client,**kw):
+                if 'TEMPO' in kw['role']:return json.dumps({'bpm':120})
+                if 'STRUCTURE' in kw['role']:return json.dumps(plan)
+                if 'SELECTION' in kw['role']:return json.dumps({'choice':options[0]['id']})
+                return json.dumps(motif)
+        def review(proposal,focus):reviews.append((proposal,focus));return {'accepted':True}
+        with TemporaryDirectory() as d:
+            state=Path(d)
+            result=m.produce(state,req,None,Council(),review=review,cancelled=lambda:False,stage=lambda _:None)
+            self.assertIn('20.000 seconds',result)
+            folder=next(state.glob('long-music/request-*/complete'))
+            seed=m.read_json(folder.parent/'Music opening seed source.json')
+            self.assertFalse(seed['approved_score'])
+            self.assertEqual(reviews[-1][0]['actual_score'],options[0]['score'])
+            class Forbidden:
+                def _run(self,*args,**kwargs):raise RuntimeError('Accepted score regenerated')
+            self.assertEqual(m.produce(state,req,None,Forbidden(),review=lambda *_:self.fail('Re-review'),cancelled=lambda:False,stage=lambda _:None),result)
+
     def test_model_selected_distinct_variation_covers_full_requested_grid(self):
         req={'id':1,'project':'fixture','chat_id':'music','prompt':'Compose a 21 second instrumental song at 120 BPM'}
         rows=m.grid(21,120);plan=self.plan(rows)
@@ -133,12 +194,47 @@ class LongMusicTests(unittest.TestCase):
             folder=next(state.glob('long-music/request-*/complete'))
             self.assertEqual(m.read_json(folder/'receipt.json')['frames'],21*m.RATE)
             self.assertEqual(reviews[-1][0]['actual_score'],variants[0]['score'])
+            evidence=reviews[-1][0]
+            self.assertEqual(evidence['approved_section']['development'],plan['sections'][-1]['development'])
+            first_raw=m.score_from_cells(cells,plan,120,rows[0])[0]
+            self.assertEqual(evidence['previous_phrase_notes'],m.phrase_review_summary(first_raw))
+            self.assertEqual(evidence['current_phrase_notes'],m.phrase_review_summary(m.score_from_cells(variants[0]['score'],plan,120,rows[1])[0]))
+            self.assertEqual(evidence['phrase_index'],2)
             self.assertEqual(reviews[-1][1],'Music phrase 2 composition')
             self.assertTrue((folder.parent/'Music phrase 2 selection.json').exists())
             class Forbidden:
                 def _run(self,*args,**kwargs):raise RuntimeError('Accepted music regenerated')
             def no_review(*args):raise RuntimeError('Accepted variation reviewed again')
             self.assertEqual(m.produce(state,req,None,Forbidden(),review=no_review,cancelled=lambda:False,stage=lambda s:None),result)
+
+    def test_independent_rejection_removes_exact_choice_from_next_native_schema(self):
+        req={'id':1,'project':'fixture','chat_id':'music','prompt':'Compose a 21 second instrumental song at 120 BPM'}
+        rows=m.grid(21,120);plan=self.plan(rows)
+        cells={'progression':'AABCAABCAA','parts':[{'name':'Melody','A':['C4','D4','E4','G4'],'B':['G4','F4','E4','C4'],'C':['D4','F4','A4','G4'],'velocity':80,'rhythm':'eighths'},
+                {'name':'Bass','A':['C3','C3','E3','G3'],'B':['G3','F3','E3','C3'],'C':['D3','D3','F3','C3'],'velocity':75,'rhythm':'held'}]}
+        from deepthort_local.chat_action_router import typed_generation_schema
+        option_calls=[];accepted_scores=[]
+        class Council:
+            def _run(self,client,**kw):
+                if 'TEMPO' in kw['role']:return json.dumps({'bpm':120})
+                if 'STRUCTURE' in kw['role']:return json.dumps(plan)
+                if 'SELECTION' in kw['role']:
+                    schema=json.loads(typed_generation_schema([{'role':'user','content':kw['prompt']}]))
+                    ids=schema['properties']['choice']['enum'];option_calls.append(ids)
+                    return json.dumps({'choice':ids[0]})
+                return json.dumps(cells)
+        def review(proposal,focus):
+            if 'selected_variation' in proposal:
+                accepted_scores.append(proposal['actual_score'])
+                if len(accepted_scores)==1:return {'accepted':False,'reason':'Needs stronger melodic development'}
+            return {'accepted':True}
+        with TemporaryDirectory() as tmp:
+            result=m.produce(tmp,req,None,Council(),review=review,cancelled=lambda:False,stage=lambda s:None)
+            self.assertIn('21.000 seconds',result)
+            self.assertEqual(len(option_calls),2)
+            self.assertNotIn(option_calls[0][0],option_calls[1])
+            self.assertEqual(option_calls[0][1:],option_calls[1])
+            self.assertNotEqual(accepted_scores[0],accepted_scores[1])
 
     def test_duration_song_suppresses_generic_chat_routing(self):
         from deepthort_local.chat_action_router import resolve,typed_generation_schema

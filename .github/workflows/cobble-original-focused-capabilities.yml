@@ -14,6 +14,17 @@ concurrency:
 jobs:
   build-focused-installer:
     runs-on: windows-2022
+    outputs:
+      broker: ${{ steps.scope.outputs.broker }}
+      music_enabled: ${{ steps.scope.outputs.music_enabled }}
+      music_seconds: ${{ steps.scope.outputs.music_seconds }}
+      media_apps: ${{ steps.scope.outputs.media_apps }}
+      codec_exports: ${{ steps.scope.outputs.codec_exports }}
+      new_capabilities: ${{ steps.scope.outputs.new_capabilities }}
+      new_cases: ${{ steps.scope.outputs.new_cases }}
+      broker_cases: ${{ steps.scope.outputs.broker_cases }}
+      desktop_deps_only: ${{ steps.scope.outputs.desktop_deps_only }}
+      godot_only: ${{ steps.scope.outputs.godot_only }}
     timeout-minutes: 75
     defaults:
       run:
@@ -29,6 +40,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Resolve explicitly selected focused scope (never final full acceptance)
+        id: scope
+        run: |
+          python -m unittest tests.test_ci_focused_scope -v
+          if ($LASTEXITCODE -ne 0) { throw 'Focused scope contract failed' }
+          python ci_focused_scope.py
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid focused acceptance scope' }
       - name: Provision pinned installer builder and Windows desktop runtime
         run: |
           $ErrorActionPreference = 'Stop'
@@ -199,6 +217,7 @@ jobs:
           if-no-files-found: error
   affected-broker-and-new-receptionist:
     needs: build-focused-installer
+    if: ${{ needs.build-focused-installer.outputs.broker == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 300
     defaults:
@@ -207,15 +226,18 @@ jobs:
         working-directory: DeepThorT-Triad
     steps:
       - uses: actions/checkout@v4
+        id: broker_01
         env:
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: core.autocrlf
           GIT_CONFIG_VALUE_0: 'false'
       - uses: actions/download-artifact@v4
+        id: broker_02
         with:
           name: Cobble-original-test-only-exact-setup-handoff
           path: ${{ runner.temp }}/cobble-original-setup-files
       - name: Install the same hashed setup in a new empty Windows runner
+        id: broker_03
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
@@ -244,6 +266,7 @@ jobs:
           }
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
       - name: Provision all five exact broker roles under existing caps
+        id: broker_04
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
@@ -272,11 +295,14 @@ jobs:
             throw 'Continuation exact role prerequisite receipt mismatch'
           }
       - uses: actions/upload-artifact@v4
+        id: broker_05
         with:
           name: Cobble-focused-broker-prerequisites-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
           if-no-files-found: error
       - name: Verify both recall scopes through the installed single capped worker
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'memory') }}
+        id: broker_06
         env:
           COBBLE_CI_TRACE_MEMORY_JOBS: '1'
         run: |
@@ -371,6 +397,8 @@ jobs:
             throw 'Installed broker memory proof does not match this installation or scope'
           }
       - name: Verify independent reverse recall, new receptionist and Useful Memory
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'memory') && steps.broker_06.outcome == 'success' }}
+        id: broker_07
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
@@ -470,6 +498,8 @@ jobs:
             $seen += $a.broker_pid
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'memory') && steps.broker_06.outcome == 'success' && steps.broker_07.outcome == 'success' }}
+        id: broker_08
         with:
           name: Cobble-focused-broker-memory-and-receptionist-evidence
           path: |
@@ -478,7 +508,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-broker-memory-reverse-proof.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: broker_09
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'memory') && (steps.broker_06.outcome == 'failure' || steps.broker_07.outcome == 'failure' || steps.broker_08.outcome == 'failure') }}
         with:
           name: Cobble-focused-broker-memory-diagnostics
           path: |
@@ -486,6 +517,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.diagnostics.log
           if-no-files-found: ignore
       - name: Verify actual native storyboard and measured speech timing revision
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') }}
+        id: broker_10
         timeout-minutes: 55
         run: |
           $ErrorActionPreference = 'Stop'
@@ -523,17 +556,22 @@ jobs:
             throw 'Actual native video storyboard proof mismatch'
           }
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: broker_11
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') && (steps.broker_10.outcome == 'failure' || steps.broker_12.outcome == 'failure' || steps.broker_13.outcome == 'failure' || steps.broker_14.outcome == 'failure' || steps.broker_15.outcome == 'failure' || steps.broker_16.outcome == 'failure' || steps.broker_17.outcome == 'failure') }}
         with:
           name: Cobble-native-video-plan-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-video-plan-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') && steps.broker_10.outcome == 'success' }}
+        id: broker_12
         with:
           name: Cobble-native-video-plan-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-video-plan-proof.json
           if-no-files-found: error
       - name: Synthesize actual speech from the exact accepted native storyboard
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') && steps.broker_10.outcome == 'success' && steps.broker_12.outcome == 'success' }}
+        id: broker_13
         run: |
           $ErrorActionPreference = 'Stop'
           $env:PYTHONIOENCODING = 'utf-8'
@@ -563,6 +601,8 @@ jobs:
             throw 'Actual narration proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') && steps.broker_10.outcome == 'success' && steps.broker_12.outcome == 'success' && steps.broker_13.outcome == 'success' }}
+        id: broker_14
         with:
           name: Cobble-native-video-narration-evidence
           path: |
@@ -572,6 +612,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-audio/**/scene-*/receipt.json
           if-no-files-found: error
       - name: Ensure the reviewed native video renderer is available
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') && steps.broker_10.outcome == 'success' && steps.broker_12.outcome == 'success' && steps.broker_13.outcome == 'success' && steps.broker_14.outcome == 'success' }}
+        id: broker_15
         run: |
           $ErrorActionPreference = 'Stop'
           if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
@@ -593,6 +635,8 @@ jobs:
           ffprobe -version
           if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
       - name: Render actual model-generated video using the pinned native image engine
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') && steps.broker_10.outcome == 'success' && steps.broker_12.outcome == 'success' && steps.broker_13.outcome == 'success' && steps.broker_14.outcome == 'success' && steps.broker_15.outcome == 'success' }}
+        id: broker_16
         timeout-minutes: 90
         run: |
           $ErrorActionPreference = 'Stop'
@@ -630,6 +674,8 @@ jobs:
             throw 'Actual generated video proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'video') && steps.broker_10.outcome == 'success' && steps.broker_12.outcome == 'success' && steps.broker_13.outcome == 'success' && steps.broker_14.outcome == 'success' && steps.broker_15.outcome == 'success' && steps.broker_16.outcome == 'success' }}
+        id: broker_17
         with:
           name: Cobble-native-generated-video-evidence
           path: |
@@ -644,12 +690,13 @@ jobs:
           if-no-files-found: error
   exact-duration-local-song:
     needs: build-focused-installer
+    if: ${{ needs.build-focused-installer.outputs.music_enabled == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        seconds: [180, 480, 1200]
+        seconds: ${{ fromJSON(needs.build-focused-installer.outputs.music_seconds) }}
     defaults:
       run:
         shell: pwsh
@@ -755,10 +802,6 @@ jobs:
           $proof = Join-Path $out ('Native-long-song-' + $env:COBBLE_SONG_SECONDS + '.json')
           & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
           if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
-          if ($env:COBBLE_SONG_SECONDS -eq '180') {
-            & $python -E -m unittest tests.test_media_exports tests.test_lyric_singing -v
-            if ($LASTEXITCODE -ne 0) { throw 'Requested media export codec contracts failed' }
-          }
           & $python -E $fixture $build $proof $env:COBBLE_SONG_SECONDS
           if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song failed' }
           $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
@@ -783,8 +826,107 @@ jobs:
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-long-song-*
           if-no-files-found: error
           retention-days: 1
+  actual-installed-codec-exports:
+    needs: build-focused-installer
+    if: ${{ needs.build-focused-installer.outputs.codec_exports == 'true' }}
+    runs-on: windows-2022
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cobble-original-test-only-exact-setup-handoff
+          path: ${{ runner.temp }}/cobble-original-setup-files
+      - name: Install the same hashed setup in a new empty Windows runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+              $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation setup or source identity mismatch'
+          }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+          & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+          $expected = @($build.webview_sha256.PSObject.Properties)
+          if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+          foreach ($entry in $expected) {
+            if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+                $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+              throw 'Continuation installed browser file hash mismatch'
+            }
+          }
+          "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Ensure the reviewed Windows FFmpeg and FFprobe pair
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+            $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+            $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+            $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+            $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }
+            $env:Path = "$bin;$env:Path"
+            $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }
+          ffprobe -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - name: Verify actual installed media format and synthetic lyric contracts without model provisioning
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $target 'ci_native_media_exports.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-codec-export-proof.json'
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual installed media codec verification failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-codec-exports' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+              $p.setup_sha256 -ne $b.setup_sha256 -or @($p.actual_exports.PSObject.Properties).Count -ne 20 -or
+              $p.tests_run -ne 9 -or $p.tests_skipped -ne 0 -or $p.model_provisioning_required -ne $false -or
+              $p.whole_release_verified -ne $false) { throw 'Installed codec evidence mismatch' }
+          foreach ($entry in $p.actual_exports.PSObject.Properties) {
+            if ($entry.Value.full_decode_verified -ne $true) { throw 'Missing actual decoded media evidence' }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cobble-native-installed-codec-exports-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-codec-export-proof*
+          if-no-files-found: error
+          retention-days: 1
   native-browser-player-authoring:
     needs: build-focused-installer
+    if: ${{ needs.build-focused-installer.outputs.media_apps == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 350
     defaults:
@@ -908,6 +1050,7 @@ jobs:
           retention-days: 1
   new-installed-capabilities:
     needs: build-focused-installer
+    if: ${{ needs.build-focused-installer.outputs.new_capabilities == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 350
     defaults:
@@ -916,15 +1059,18 @@ jobs:
         working-directory: DeepThorT-Triad
     steps:
       - uses: actions/checkout@v4
+        id: focused_01
         env:
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: core.autocrlf
           GIT_CONFIG_VALUE_0: 'false'
       - uses: actions/download-artifact@v4
+        id: focused_02
         with:
           name: Cobble-original-test-only-exact-setup-handoff
           path: ${{ runner.temp }}/cobble-original-setup-files
       - name: Install the same hashed setup in a new empty Windows runner
+        id: focused_03
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
@@ -953,6 +1099,7 @@ jobs:
           }
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
       - name: Provision exact continuation roles under the existing resource caps
+        id: focused_04
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
@@ -978,11 +1125,14 @@ jobs:
             throw 'Continuation exact role prerequisite receipt mismatch'
           }
       - uses: actions/upload-artifact@v4
+        id: focused_05
         with:
           name: Cobble-original-continuation-prerequisites-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
           if-no-files-found: error
       - name: Verify contrasting scene drafts with the installed capped model
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'scene') }}
+        id: focused_06
         timeout-minutes: 35
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1003,7 +1153,7 @@ jobs:
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
               $p.setup_sha256 -ne $b.setup_sha256 -or $p.options -ne 2 -or
               $p.model_revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
-              ($p.native_generation_calls -lt 1 -or $p.native_generation_calls -gt 5) -or $p.draft_sha256 -notmatch '^[a-f0-9]{64}$' -or
+              ($p.native_generation_calls -lt 4 -or $p.native_generation_calls -gt 7) -or $p.draft_sha256 -notmatch '^[a-f0-9]{64}$' -or
               -not $p.exact_draft_reopened -or -not $p.canon_unchanged -or -not $p.declared_citations_verified -or
               -not $p.branch_context_verified -or -not $p.original_ledger_preserved -or -not $p.contrary_branch_excluded -or
               $p.installed_gui_verified -ne $false -or $p.production_broker_verified -ne $false -or
@@ -1011,6 +1161,8 @@ jobs:
             throw 'Scene draft evidence did not match the exact setup and limited scope'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'scene') && steps.focused_06.outcome == 'success' }}
+        id: focused_07
         with:
           name: Cobble-original-native-scene-author-evidence
           path: |
@@ -1018,6 +1170,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-scene-drafts.json
           if-no-files-found: error
       - name: Independently audit the actual scene drafts against game timeline canon
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'scene') && steps.focused_06.outcome == 'success' && steps.focused_07.outcome == 'success' }}
+        id: focused_08
         timeout-minutes: 35
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1038,12 +1192,16 @@ jobs:
               $p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-independent-scene-review' -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               $p.author_revision -ne $author.model_revision -or $p.reviewer_revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
-              $p.draft_sha256 -ne $author.draft_sha256 -or $p.native_generation_calls -notin @(1,2,3,4) -or
+              $p.draft_sha256 -ne $author.draft_sha256 -or $p.audit_generation_calls -notin @(1,2,3,4) -or
+              $p.choice_generation_calls -notin @(2,3,4) -or $p.native_generation_calls -ne ($p.audit_generation_calls + $p.choice_generation_calls) -or
+              -not $p.distinct_outcomes_verified -or @($p.choice_evidence).Count -ne 2 -or
               $p.claims -ne 3 -or $p.consistent -ne 2 -or $p.contradictions -ne 1 -or -not $p.originals_preserved -or
               $p.unreported_claims_verified -ne $false -or $p.literary_quality_verified -ne $false -or $p.whole_release_verified -ne $false) {
             throw 'Independent review receipt did not match exact setup, draft and audit'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'scene') && steps.focused_06.outcome == 'success' && steps.focused_07.outcome == 'success' && steps.focused_08.outcome == 'success' }}
+        id: focused_09
         with:
           name: Cobble-original-native-scene-evidence
           path: |
@@ -1053,16 +1211,21 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-scene-audit.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_10
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'scene') && (steps.focused_06.outcome == 'failure' || steps.focused_07.outcome == 'failure' || steps.focused_08.outcome == 'failure' || steps.focused_09.outcome == 'failure') }}
         with:
           name: Cobble-original-native-scene-review-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-scene-review-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/setup-go@v5
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'packaging') }}
+        id: focused_11
         with:
           go-version: '1.24.0'
           cache: false
       - name: Verify native planner packages existing Windows programs without running them
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'packaging') && steps.focused_11.outcome == 'success' }}
+        id: focused_12
         timeout-minutes: 45
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1098,17 +1261,22 @@ jobs:
             }
           }
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_13
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'packaging') && (steps.focused_11.outcome == 'failure' || steps.focused_12.outcome == 'failure' || steps.focused_14.outcome == 'failure') }}
         with:
           name: Cobble-native-windows-packaging-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-windows-packaging-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'packaging') && steps.focused_11.outcome == 'success' && steps.focused_12.outcome == 'success' }}
+        id: focused_14
         with:
           name: Cobble-native-windows-packaging-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-windows-packaging-proof.json
           if-no-files-found: error
       - name: Install and exercise original desktop document and project dependencies
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'desktop') }}
+        id: focused_15
         timeout-minutes: 35
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1144,11 +1312,46 @@ jobs:
             throw 'Installed desktop capability receipt does not match exact setup and required evidence'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'desktop') && steps.focused_15.outcome == 'success' }}
+        id: focused_16
         with:
           name: Cobble-original-installed-desktop-capability-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-desktop-capability-proof.json
           if-no-files-found: error
+      - name: Install original desktop prerequisites without repeating unrelated artifact tests
+        id: focused_desktop_prereq
+        if: ${{ always() && !cancelled() && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && needs.build-focused-installer.outputs.desktop_deps_only == 'true' }}
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_desktop_capabilities.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-desktop-prerequisites-only.json'
+          & $python -E $fixture $build $proof --dependencies-only
+          if ($LASTEXITCODE -ne 0) { throw 'Installed desktop prerequisite verification failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $installedHash = (Get-FileHash -LiteralPath (Join-Path $env:COBBLE_NATIVE_INSTALL 'install_desktop_dependencies.py') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-desktop-dependencies-only' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.installer_source_sha256 -ne $installedHash -or $p.regression_tests -ne 0 -or
+              $p.artifact_verification_performed -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Desktop prerequisite receipt does not match exact setup'
+          }
+      - uses: actions/upload-artifact@v4
+        id: focused_desktop_prereq_receipt
+        if: ${{ always() && !cancelled() && steps.focused_desktop_prereq.outcome == 'success' && needs.build-focused-installer.outputs.desktop_deps_only == 'true' }}
+        with:
+          name: Cobble-original-desktop-prerequisites-only-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-desktop-prerequisites-only.json
+          if-no-files-found: error
       - name: Verify mobile chat on the same exact original setup
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'mobile_chat') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_17
         timeout-minutes: 12
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1163,6 +1366,8 @@ jobs:
           } finally { Pop-Location }
           Write-Host 'Same original installer mobile chat/signed pairing, attachments, scoped recall and revocation verified with synthetic inference boundary.'
       - name: Verify actual installed offline multi-image and document analysis
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'vision') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_18
         timeout-minutes: 20
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1191,16 +1396,22 @@ jobs:
               $p.planner_advice.mixed_advice.route -ne 'conversation' -or
               $p.planner_advice.mixed_advice.verified.total_source_associations -ne 5 -or
               $p.planner_advice.mixed_advice.verified.document_source_associations -ne 3 -or
+              -not $p.planner_advice.mixed_advice.verified.source_isolated -or $p.planner_advice.mixed_advice.verified.actual_source_calls -lt 5 -or
+              $p.planner_advice.mixed_advice.verified.actual_source_calls -gt 10 -or
               -not $p.planner_advice.mixed_advice.verified.actual_planner_used -or
               -not $p.planner_advice.mixed_advice.documents_unchanged) {
             throw 'Installed independent vision evidence mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'vision') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_18.outcome == 'success' }}
+        id: focused_19
         with:
           name: Cobble-original-installed-native-attachment-vision-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-attachment-vision-proof.json
           if-no-files-found: error
       - name: Verify installed native creative instrument, acoustic and promotion tools
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'audio') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_20
         timeout-minutes: 35
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1236,6 +1447,8 @@ jobs:
             throw 'Installed native audio/creative proof or artifact identity mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'audio') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_20.outcome == 'success' }}
+        id: focused_21
         with:
           name: Cobble-original-installed-native-audio-tools-evidence
           path: |
@@ -1244,12 +1457,15 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-acoustic-preview.wav
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_22
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'audio') && (steps.focused_20.outcome == 'failure' || steps.focused_21.outcome == 'failure') }}
         with:
           name: Cobble-original-native-audio-tools-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-audio-tools-proof.diagnostics.log
           if-no-files-found: ignore
       - name: Verify installed native unfamiliar tool learning and approved execution
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'tool') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_23
         timeout-minutes: 25
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1277,11 +1493,25 @@ jobs:
             throw 'Native unfamiliar-tool receipt identity or independent behavior mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'tool') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_23.outcome == 'success' }}
+        id: focused_24
         with:
           name: Cobble-original-installed-unfamiliar-tool-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-unfamiliar-tool-proof.json
           if-no-files-found: error
+      - name: Verify pinned Godot archive without repeating the grid game
+        id: focused_godot_prereq
+        if: ${{ always() && !cancelled() && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && needs.build-focused-installer.outputs.godot_only == 'true' }}
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'Godot_v4.8-stable_win64.exe.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip' -OutFile $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne 'a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001') { throw 'Official Godot archive hash mismatch' }
       - name: Verify installed native planner creates playable Godot grid
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'grid') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_25
         timeout-minutes: 25
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1315,6 +1545,8 @@ jobs:
             throw 'Installed native grid proof or artifact identity mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'grid') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_25.outcome == 'success' }}
+        id: focused_26
         with:
           name: Cobble-original-installed-native-grid-game-evidence
           path: |
@@ -1322,6 +1554,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-grid-game.zip
           if-no-files-found: error
       - name: Verify installed native instrument design with real Godot animation and audio
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'instrument') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_20.outcome == 'success' && steps.focused_21.outcome == 'success' && (steps.focused_25.outcome == 'success' || steps.focused_godot_prereq.outcome == 'success') }}
+        id: focused_27
         timeout-minutes: 30
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1353,6 +1587,8 @@ jobs:
             throw 'Installed native instrument stage proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'instrument') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_20.outcome == 'success' && steps.focused_21.outcome == 'success' && (steps.focused_25.outcome == 'success' || steps.focused_godot_prereq.outcome == 'success') && steps.focused_27.outcome == 'success' }}
+        id: focused_28
         with:
           name: Cobble-original-installed-native-instrument-stage-evidence
           path: |
@@ -1360,6 +1596,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-instrument-stage.zip
           if-no-files-found: error
       - name: Verify installed native acoustic bank in real Godot runtime
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'acoustic') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_20.outcome == 'success' && steps.focused_21.outcome == 'success' && (steps.focused_25.outcome == 'success' || steps.focused_godot_prereq.outcome == 'success') }}
+        id: focused_29
         timeout-minutes: 25
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1390,6 +1628,8 @@ jobs:
             throw 'Installed native acoustic bank proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'acoustic') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_20.outcome == 'success' && steps.focused_21.outcome == 'success' && (steps.focused_25.outcome == 'success' || steps.focused_godot_prereq.outcome == 'success') && steps.focused_29.outcome == 'success' }}
+        id: focused_30
         with:
           name: Cobble-original-installed-native-acoustic-bank-evidence
           path: |
@@ -1397,6 +1637,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-acoustic-bank.zip
           if-no-files-found: error
       - name: Verify installed native canon quest across two eras with real Godot save and reload
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'quest') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && (steps.focused_25.outcome == 'success' || steps.focused_godot_prereq.outcome == 'success') }}
+        id: focused_31
         timeout-minutes: 25
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1429,6 +1671,8 @@ jobs:
             throw 'Installed native canon quest proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'quest') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && (steps.focused_25.outcome == 'success' || steps.focused_godot_prereq.outcome == 'success') && steps.focused_31.outcome == 'success' }}
+        id: focused_32
         with:
           name: Cobble-original-installed-native-canon-quest-evidence
           path: |
@@ -1436,6 +1680,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-canon-quest.zip
           if-no-files-found: error
       - name: Verify installed native writer drafts and reopens two canon-bound chapters
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'series') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_33
         timeout-minutes: 42
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1489,10 +1735,14 @@ jobs:
             throw 'Installed native canon series proof mismatch'
           }
       - uses: actions/setup-java@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'series') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_33.outcome == 'success' }}
+        id: focused_34
         with:
           distribution: temurin
           java-version: '17'
       - name: Validate actual installed EPUB export with pinned external EPUBCheck
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'series') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_33.outcome == 'success' && steps.focused_34.outcome == 'success' }}
+        id: focused_35
         timeout-minutes: 8
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1510,6 +1760,8 @@ jobs:
             throw 'External EPUBCheck did not confirm zero warnings and errors'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'series') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_33.outcome == 'success' && steps.focused_34.outcome == 'success' && steps.focused_35.outcome == 'success' }}
+        id: focused_36
         with:
           name: Cobble-original-installed-native-canon-series-evidence
           path: |
@@ -1523,6 +1775,8 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-canon-edition-epubcheck.txt
           if-no-files-found: error
       - name: Verify installed native model selects and uses two local translation specialists
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'translation') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_37
         timeout-minutes: 45
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1555,6 +1809,8 @@ jobs:
             throw 'Installed translation specialist evidence mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'translation') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_37.outcome == 'success' }}
+        id: focused_38
         with:
           name: Cobble-original-installed-book-specialist-evidence
           path: |
@@ -1562,48 +1818,57 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-book-specialist.html
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_39
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'translation') && (steps.focused_37.outcome == 'failure' || steps.focused_38.outcome == 'failure') }}
         with:
           name: Cobble-original-native-book-specialist-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-book-specialist-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_40
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'series') && (steps.focused_33.outcome == 'failure' || steps.focused_34.outcome == 'failure' || steps.focused_35.outcome == 'failure' || steps.focused_36.outcome == 'failure') }}
         with:
           name: Cobble-original-native-canon-series-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-canon-series-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_41
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'quest') && (steps.focused_31.outcome == 'failure' || steps.focused_32.outcome == 'failure') }}
         with:
           name: Cobble-original-native-canon-quest-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-canon-quest-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_42
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'acoustic') && (steps.focused_29.outcome == 'failure' || steps.focused_30.outcome == 'failure') }}
         with:
           name: Cobble-original-native-acoustic-bank-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-acoustic-bank-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_43
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'instrument') && (steps.focused_27.outcome == 'failure' || steps.focused_28.outcome == 'failure') }}
         with:
           name: Cobble-original-native-instrument-stage-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-instrument-stage-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_44
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'grid') && (steps.focused_25.outcome == 'failure' || steps.focused_26.outcome == 'failure') }}
         with:
           name: Cobble-original-native-grid-game-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-grid-game-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_45
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'tool') && (steps.focused_23.outcome == 'failure' || steps.focused_24.outcome == 'failure') }}
         with:
           name: Cobble-original-unfamiliar-tool-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-unfamiliar-tool-proof.diagnostics.log
           if-no-files-found: ignore
       - name: Verify native Planner selects real installed embedded public search fixture
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'search') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_46
         timeout-minutes: 15
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1628,6 +1893,8 @@ jobs:
             throw 'Native installed browser search proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'search') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_46.outcome == 'success' }}
+        id: focused_47
         with:
           name: Cobble-original-installed-native-webview-search-evidence
           path: |
@@ -1635,12 +1902,15 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-webview-search-results.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_48
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'search') && (steps.focused_46.outcome == 'failure' || steps.focused_47.outcome == 'failure') }}
         with:
           name: Cobble-original-native-webview-search-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-webview-search-proof.diagnostics.log
           if-no-files-found: ignore
       - name: Verify installed form safety and real Edge loopback behavior
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'forms') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_49
         timeout-minutes: 8
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1672,6 +1942,8 @@ jobs:
           '@ | & $python -I -B - $installed $PWD.Path
           if ($LASTEXITCODE -ne 0) { throw 'Required installed browser form check failed' }
       - name: Verify native Planner operates the owned audio service in real Edge
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'owned_audio') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_50
         timeout-minutes: 25
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1699,6 +1971,8 @@ jobs:
             throw 'Exact native owned browser proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'owned_audio') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_50.outcome == 'success' }}
+        id: focused_51
         with:
           name: Cobble-original-installed-owned-audio-browser-evidence
           path: |
@@ -1706,12 +1980,14 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-owned-browser-effect.wav
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_52
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'owned_audio') && (steps.focused_50.outcome == 'failure' || steps.focused_51.outcome == 'failure') }}
         with:
           name: Cobble-original-native-owned-audio-browser-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-owned-browser-proof.diagnostics.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
+        id: focused_53
         if: failure()
         with:
           name: Cobble-original-continuation-prerequisites-diagnostics
@@ -1719,6 +1995,8 @@ jobs:
           if-no-files-found: ignore
 
       - name: Verify installed native self-investigation and inert regression
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'self') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_54
         timeout-minutes: 75
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1743,13 +2021,23 @@ jobs:
             throw 'Installed self-regression proof mismatch'
           }
       - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'self') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_54.outcome == 'success' }}
+        id: focused_55
         with:
           name: Cobble-original-installed-native-self-regression-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-self-regression-proof.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: failure()
+        id: focused_56
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'self') && (steps.focused_54.outcome == 'failure' || steps.focused_55.outcome == 'failure') }}
         with:
           name: Cobble-original-self-regression-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-self-regression-proof.diagnostics.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        id: focused_57
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'vision') && (steps.focused_18.outcome == 'failure' || steps.focused_19.outcome == 'failure') }}
+        with:
+          name: Cobble-installed-native-attachment-vision-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-attachment-vision-proof.diagnostics.log
           if-no-files-found: ignore

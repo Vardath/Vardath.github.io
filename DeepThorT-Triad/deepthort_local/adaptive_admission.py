@@ -16,6 +16,23 @@ def capacity(sample):
     if spare<0:return 0
     return min(4,1+spare//GIB)
 
+def commit_capacity(measured):
+    """Limit extra overlap using actual job commitment, not physical free RAM.
+
+    A completed allocation can leave substantial resident/committed memory
+    even when Windows reports plenty of free RAM. Keep one GiB for control and
+    three GiB of conservative transient allowance per simultaneous inference.
+    This only restricts extra overlap; the native root cap remains authoritative
+    and one serial attempt is permitted even if the estimate is pessimistic.
+    """
+    if not isinstance(measured,dict):return 1
+    cap,used,peak=(measured.get(k) for k in ('cap_bytes','commit_bytes','peak_bytes'))
+    if (any(type(x) is not int for x in (cap,used,peak)) or not 0<cap or
+        not 0<=used<=peak or measured.get('commit_basis') not in ('current','peak_fallback')):
+        return 1
+    return min(4,max(1,(cap-used-GIB)//(3*GIB)))
+
+
 def admission_ready(active,waiters,ticket,slots,rank,now):
     return (len(active)<slots and bool(waiters) and
             min(waiters,key=lambda t:rank(t,now))==ticket)

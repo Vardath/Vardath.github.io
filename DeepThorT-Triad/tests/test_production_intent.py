@@ -39,6 +39,34 @@ class ProductionIntentTests(unittest.TestCase):
         self.assertFalse(is_complete_project_request('Create a 3 minute song in MP3'))
         self.assertTrue(is_video_production_request('Create a 30 second video in WebM'))
 
+    def test_apps_named_by_purpose_enter_scoped_planning_not_asset_tools(self):
+        from deepthort_local.semantic_work import scope,decode
+        from deepthort_local.chat_action_router import resolve,is_video_production_request
+        from deepthort_local.long_music import requested_song_seconds
+        for text in ('Make a calculator','Build a word processor','Develop a photo editor',
+                     'Build an offline spreadsheet editor','Create an audio editor','Create a video editor',
+                     'Make a web server','Make a database manager','Build a file explorer',
+                     'Make a PDF viewer','Create a screen recorder','Make a physics simulator',
+                     'Create a video generator','Could you build a standalone code editor?'):
+            with self.subTest(text=text):
+                self.assertTrue(is_complete_project_request(text))
+                self.assertFalse(is_video_production_request(text))
+                self.assertIsNone(requested_song_seconds(text))
+                action=resolve(text)
+                self.assertTrue(action is None or action['id']=='queue_input.plan')
+                ctx=scope(text,r'D:\Cobble','(general)')
+                self.assertTrue(ctx.allow_project and ctx.allow_fresh)
+                # The host still offers a chat verdict and rejects arbitrary paths.
+                self.assertEqual(decode('{"kind":"chat","destination":null}',ctx),('chat',None))
+                with self.assertRaises(ValueError):
+                    decode('{"kind":"project_work","destination":"E:/Unmentioned"}',ctx)
+        for text in ('Make a calculator icon','Create a video editor tutorial','Make an image of a calculator',
+                     'Make a spreadsheet','Create a 20 minute song','Create a video about a word processor',
+                     'How do I make a calculator?','Do not build a photo editor','Make a calculator app icon',
+                     'Create a browser application tutorial','Make a media player app interface',
+                     '"Make a browser" is an example','“Make a calculator” is an example'):
+            self.assertFalse(is_complete_project_request(text),text)
+
     def test_project_title_does_not_select_a_special_route(self):
         self.assertTrue(is_complete_project_request('Create a Xenon PE mod for X4'))
         self.assertTrue(requires_mixed_roadmap('Create a Xenon PE mod for X4'))
