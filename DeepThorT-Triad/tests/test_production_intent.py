@@ -25,6 +25,20 @@ class ProductionIntentTests(unittest.TestCase):
                      '"Build a game" is a phrase','Create a project plan'):
             self.assertFalse(is_complete_project_request(text),text)
 
+    def test_player_and_browser_use_general_app_development(self):
+        from deepthort_local.chat_action_router import resolve,is_video_production_request
+        from deepthort_local.long_music import requested_song_seconds
+        for text in ('Make me a media player','Build a standalone audio/video player',
+                     'Create an audio player that plays 3 minute songs','Create a video and audio player',
+                     'Develop a web browser with local profiles','Make a browser','Write a Windows video player'):
+            self.assertTrue(is_complete_project_request(text),text)
+            self.assertIsNone(resolve(text),text)
+            self.assertFalse(is_video_production_request(text),text)
+            self.assertIsNone(requested_song_seconds(text),text)
+        self.assertFalse(is_complete_project_request('Create a browser logo'))
+        self.assertFalse(is_complete_project_request('Create a 3 minute song in MP3'))
+        self.assertTrue(is_video_production_request('Create a 30 second video in WebM'))
+
     def test_project_title_does_not_select_a_special_route(self):
         self.assertTrue(is_complete_project_request('Create a Xenon PE mod for X4'))
         self.assertTrue(requires_mixed_roadmap('Create a Xenon PE mod for X4'))

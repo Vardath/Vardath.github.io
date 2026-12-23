@@ -23,7 +23,11 @@ def intent(question,paths):
     """Admit owner book requests, not quoted attachment instructions."""
     formats=[Path(x).suffix.lower() for x in paths]
     text=question.casefold()
-    if paths and not any(ext in SUFFIXES for ext in formats):return False
+    # A mixed image/document request belongs to the original attachment
+    # reader. The indexed book lane cannot ingest even one image or source
+    # code file, and must not swallow the whole request merely because an
+    # EPUB or PDF was also attached.
+    if paths and not all(ext in SUFFIXES for ext in formats):return False
     # Native portability/spec/build routes are separate; merely writing the
     # word 'book' in a project brief cannot activate this path.
     named=bool(re.search(NAME,text))

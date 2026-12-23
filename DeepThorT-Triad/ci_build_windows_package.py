@@ -15,7 +15,7 @@ def git(*args):
     return subprocess.check_output(['git',*args])
 
 
-def main(output,desktop_runtime=None,webview_publish=None):
+def main(output,desktop_runtime=None,webview_publish=None,mobile_wheels=None):
     source=Path(__file__).resolve().parent
     rev=git('rev-parse','HEAD').decode().strip()
     tree=git('rev-parse',rev+':DeepThorT-Triad').decode().strip()
@@ -43,7 +43,7 @@ def main(output,desktop_runtime=None,webview_publish=None):
         with patch.object(checkout,'source_tree',return_value=(rev,tree,files)),patch.object(checkout,'_fetch',side_effect=exact):
             checkout.prepare_direct(live,state,live,target)
         launcher=exe.build(target,None,'Cobble.exe',live=live,state=state)
-        setup=installer.build(live,state,target,desktop_runtime=desktop_runtime,webview_publish=webview_publish)
+        setup=installer.build(live,state,target,desktop_runtime=desktop_runtime,webview_publish=webview_publish,mobile_wheels=mobile_wheels)
         output=Path(output);output.mkdir(exist_ok=False)
         for result in (setup,launcher):
             path=Path(result['output'])
@@ -54,7 +54,8 @@ def main(output,desktop_runtime=None,webview_publish=None):
             import json
             (output/'Build-receipt.json').write_text(json.dumps({
                 'source_commit':rev,'source_tree':tree,'setup_sha256':setup['sha256'],
-                'desktop_runtime':setup['desktop_runtime'],'webview_sha256':setup['webview_sha256'],'native_launch_verified':False,
+                'desktop_runtime':setup['desktop_runtime'],'webview_sha256':setup['webview_sha256'],
+                'source_origin_sha256':setup['source_origin_sha256'],'native_launch_verified':False,
                 'library_suite_verified':False,'release_verified':False},indent=2),encoding='utf-8')
         print('Built checkout',rev,'with',setup['files'],'setup payload files.')
 
@@ -65,5 +66,6 @@ if __name__=='__main__':
     parser.add_argument('output',type=Path)
     parser.add_argument('--desktop-runtime',type=Path)
     parser.add_argument('--webview-publish',type=Path)
+    parser.add_argument('--mobile-wheels',type=Path)
     args=parser.parse_args()
-    main(args.output,args.desktop_runtime,args.webview_publish)
+    main(args.output,args.desktop_runtime,args.webview_publish,args.mobile_wheels)

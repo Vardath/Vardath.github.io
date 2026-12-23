@@ -218,7 +218,7 @@ def schedule(raw,spec):
             scheduled.append((a,b,pitch,velocity,voice,part['name']))
     if not scheduled:raise ValueError('No renderable notes')
     return scheduled,end,data
-def render(raw,spec):
+def render(raw,spec,*,cancelled=None):
     jobs,frames,data=schedule(raw,spec)
     left=array('d',[0])*frames;right=array('d',[0])*frames
     for start,end,pitch,velocity,voice,part_name in jobs:
@@ -232,6 +232,7 @@ def render(raw,spec):
         phase=2*math.pi*freq/RATE
         rise=max(1,round(n*attack));fall=max(1,round(n*release))
         for i in range(n):
+            if cancelled and i%8192==0 and cancelled():raise ValueError('Instrument synthesis cancelled; completed score phrases retained')
             env=min(1,i/rise,(n-1-i)/fall)*math.exp(-decay*i/max(1,n-1))
             sample=env*sum(a*math.sin(phase*k*i) for k,a in harmonics)
             left[start+i]+=sample*gl;right[start+i]+=sample*gr

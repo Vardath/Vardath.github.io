@@ -332,9 +332,17 @@ def govern(jobs,council,client,*,project,chat_id,original,focus,scope,phase,
                 current=packet
                 if attempt:
                     current=correction_prompt(role,packet,feedback)
-                answer=council._run(client,role=role,session='memory-'+scope,
-                    evidence_sha=sha(canonical(key)+key_suffix+sha(current)),prompt=current,
-                    stage=stage,max_tokens=limit)
+                from .triad_errors import WorkerFailure
+                try:
+                    answer=council._run(client,role=role,session='memory-'+scope,
+                        evidence_sha=sha(canonical(key)+key_suffix+sha(current)),prompt=current,
+                        stage=stage,max_tokens=limit)
+                except WorkerFailure as exc:
+                    if exc.code!='empty_answer':raise
+                    # A confirmed empty answer is an invalid contract, not a
+                    # successful empty selection. Retry once with the changed
+                    # format prompt and never persist it as model advice.
+                    answer=''
                 try:
                     validator(answer)
                     return answer

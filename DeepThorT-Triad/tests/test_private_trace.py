@@ -107,8 +107,10 @@ class PrivateTraceTests(unittest.TestCase):
             def answer(port,path,key,body,timeout):
                 self.assertEqual(body['messages'][-1]['content'],'What arrived at the worker?')
                 return {'model':'janus','choices':[{'message':{'content':'Sample reply'}}]}
+            token='a'*32  # Synthetic fixture, never a real installation credential.
             with (patch.object(broker,'ROOT',root),patch.object(broker,'request',side_effect=answer),
-                  ThreadingHTTPServer(('127.0.0.1',0),broker.handler(pool,'',False)) as server):
+                  patch.dict('os.environ',{'DEEPTHORT_TRIAD_TOKEN':token}),
+                  ThreadingHTTPServer(('127.0.0.1',0),broker.handler(pool,token,False)) as server):
                 t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
                 try:
                     client=LocalModelClient(state/'client.sqlite3',f'http://127.0.0.1:{server.server_port}',timeout=5)

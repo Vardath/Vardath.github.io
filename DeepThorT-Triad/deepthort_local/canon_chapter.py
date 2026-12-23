@@ -119,6 +119,7 @@ def draft_from_answer(answer,context,plan_name,opening=None):
                 raise ValueError('Write original continuation paragraphs')
             checked_opening({'opening':opening},context)
             from difflib import SequenceMatcher
+            import re
             exact=passages[0]['value']
             occurrences=sum(p.count(exact) for p in answer['after'])
             if occurrences>1:raise ValueError('Approved quotation occurs more than once')
@@ -127,8 +128,14 @@ def draft_from_answer(answer,context,plan_name,opening=None):
                 writing.literal(p,3000)
                 check_no_new_quotation(p.replace(exact,''))
                 check_no_meta_prose(p.replace(exact,''))
-                if opening in p or SequenceMatcher(None,opening.casefold(),p.casefold(),autojunk=False).ratio()>=.8:
-                    raise ValueError('Do not repeat the accepted opening')
+                # The full-paragraph ratio misses a copied sentence block
+                # followed by new words. Compare contiguous word spans, not
+                # thematic overlap; the exact source passage is exempt.
+                prior_words=re.findall(r"\w+(?:['’]\w+)?",opening.casefold())
+                later_words=re.findall(r"\w+(?:['’]\w+)?",p.replace(exact,'').casefold())
+                longest=SequenceMatcher(None,prior_words,later_words,autojunk=False).find_longest_match(0,len(prior_words),0,len(later_words)).size
+                if opening in p or SequenceMatcher(None,opening.casefold(),p.casefold(),autojunk=False).ratio()>=.8 or longest>=16:
+                    raise ValueError('Do not repeat the accepted opening or copy a long sentence block from it; advance the scene with new action')
             # Preserve the actual author's placement if it supplied the exact existing
             # passage once; otherwise insert the same source text at the boundary.
             return anchored_draft([opening]+([] if occurrences else [exact])+answer['after'],context,plan_name)

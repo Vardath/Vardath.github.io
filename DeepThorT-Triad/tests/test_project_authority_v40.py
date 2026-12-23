@@ -187,6 +187,22 @@ class ProjectAuthorityTests(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertFalse(recognized_test_command(cmd, self.project))
 
+    def test_interpreter_receipt_allows_only_identical_absolute_path_spelling(self):
+        import os
+        import sys
+        exe = os.path.abspath(sys.executable)
+        folder, name = os.path.split(exe)
+        spelling = folder + os.sep + '.' + os.sep + name
+        self.assertTrue(recognized_test_command([spelling, '-m', 'unittest', 'discover'], self.project))
+        self.assertTrue(recognized_test_command([spelling, '-m', 'unittest', 'discover', '-v'], self.project))
+        self.assertFalse(recognized_test_command([spelling, '-m', 'unittest', 'discover', '--extra'], self.project))
+        self.assertFalse(recognized_test_command([name, '-m', 'unittest', 'discover'], self.project))
+        self.assertFalse(recognized_test_command([str(self.project / name), '-m', 'unittest', 'discover'], self.project))
+        # Lexical equality alone must never be treated as filesystem identity.
+        from unittest.mock import patch
+        with patch('deepthort_local.project_authority.os.path.samefile', return_value=False):
+            self.assertFalse(recognized_test_command([spelling, '-m', 'unittest', 'discover'], self.project))
+
     def test_policy_off_blocks_existing_grants(self):
         self.issue()
         self.job['state'] = 'running'

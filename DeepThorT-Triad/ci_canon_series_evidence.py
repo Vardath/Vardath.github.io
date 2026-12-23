@@ -23,6 +23,36 @@ def fixture():
         dict(id='alternate-chapter',heading='The musician',branch='divergent',year=150,viewpoint='close third person, Mera',voice='reflective third-person with longer melodic sentences',
              directive='Mera is now a musician. A carried copy preserves the exact passage. Show a quiet moment of recognition through sound; use the word musician. No new approved canon.',min_words=65,facts=facts('musician'))])
     return json.dumps(ledger).encode(),json.dumps(plan).encode()
+LARGE_PLAN_REQUEST='Create canon series plan for exactly two chapters from master.json. First branch origin year 650, Mera courier whose friend died, first person. Second branch divergent year 150, Mera musician, third person. Both read the glass river passage. Preserve exact canon facts. Save series-plan.json.'
+def large_plan_fixture():
+    raw,_=fixture();master=json.loads(raw)
+    for i in range(220):
+        master['events'].append(dict(id='noise-'+str(i),branch='origin',year=100 if i%2 else 650,
+            kind='fact',subject='widget-'+str(i),property='size',value='Unrelated industrial equipment dimension '+str(i)))
+    return json.dumps(master).encode()
+
+def verify_large_plan(raw,candidate,calls):
+    from deepthort_local import canon_series_plan as series
+    if raw!=large_plan_fixture() or not calls or any(c['generation'].get('budget_observed') is not True for c in calls):
+        raise ValueError('Large master source or actual generation evidence mismatch')
+    context=series.planning_context(raw,LARGE_PLAN_REQUEST);offered={r['id'] for r in context['records']}
+    if context['scope']['master_event_count']!=232 or any(i.startswith('noise-') for i in offered):
+        raise ValueError('Large master retrieval admitted irrelevant distractors')
+    native=typed_model_json(calls[-1]['answer'])
+    spec=series.checked(candidate['spec']);chapters=spec['chapters']
+    if candidate['output']!='series-plan.json' or native['output']!=candidate['output'] or spec['canon']!='master.json' or spec['title']!=native['title']:
+        raise ValueError('Model plan output or title changed')
+    if [(c['branch'],c['year'],c['viewpoint'].replace('-',' ')) for c in chapters]!=[('origin',650,'first person'),('divergent',150,'third person')]:
+        raise ValueError('Requested era, chapter order or perspective not preserved')
+    resolved=series.validate_planning_view(spec,raw,context)
+    required=[{'text-origin','friend-origin','body-origin','soul-origin'},{'text-alt','body-alt','soul-origin'}]
+    if len(native['chapters'])!=len(chapters):raise ValueError('Model chapter count changed')
+    for chapter,row,wanted in zip(chapters,native['chapters'],required,strict=True):
+        event_ids=[r['id'] for r in resolved[chapter['id']]]
+        if not wanted<=set(event_ids) or row['event_ids']!=event_ids or {k:v for k,v in row.items() if k!='event_ids'}!={k:v for k,v in chapter.items() if k!='facts'}:
+            raise ValueError('Model-selected passage, narrative or branch fact mismatch')
+    return dict(chapters=2,master_records=232,retrieved_records=len(offered),scope_verified=True,
+        exact_passages=True,distinct_viewpoints=True,master_sha256=sha(raw))
 def request(id):return 'Draft canon chapter from series-plan.json, chapter id '+id+'. Follow exact perspective, distinct voice and required facts. Save '+id+'.json.'
 def verify_drafts(raw_ledger,raw_plan,results):
     ledger,plan=fixture()

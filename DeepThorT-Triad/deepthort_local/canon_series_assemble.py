@@ -35,7 +35,9 @@ def assemble(s,raw_plan,ledger,blobs):
         outline.append(dict(id=expected['id'],heading=expected['heading'],level=1,min_words=expected['min_words']))
         drafts[expected['id']]=proof['paragraphs'];voices.append(expected['voice'])
     spec=dict(title=plan['title'],outline=outline,drafts=drafts)
-    writing.checked(spec);payload,sections=writing.assemble(spec)
+    # Up to 100 independently guarded units of 12,000 characters each.
+    # The original generic manuscript tool retains its 200,000-char limit.
+    writing.checked_volume(spec);payload,sections=writing.assemble(spec)
     return payload,sections,voices
 def validate(root,plan):
     if not isinstance(plan,dict) or not isinstance(plan.get('guards'),list) or not 4<=len(plan['guards'])<=103:raise ValueError('Missing exact series sources')

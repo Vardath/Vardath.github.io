@@ -1,0 +1,77 @@
+import json,tempfile,unittest
+from copy import deepcopy
+from pathlib import Path
+from deepthort_local import video_timing_repair as repair,video_planning as v
+from deepthort_local.reasoning_council import sha
+from deepthort_local.chat_action_router import typed_generation_schema
+from tests.test_ci_native_video_plan import NativeVideoPlanContract
+
+def manifest(plan,seconds):
+    identity={'binding':plan['binding'],'plan_sha256':sha(v.canonical(plan)),'voice':{'id':'fixture-voice'}}
+    key=sha(v.canonical(identity))
+    rows=[]
+    for script,sec in zip(plan['scripts'],seconds):
+        rows.append({'scene':script['scene'],'text_sha256':sha(script['narration']),'identity_sha256':key,
+                     'audio':{'frames':round(sec*22050),'sample_rate':22050,'sha256':sha(script['narration'])}})
+    return {'identity':identity,'identity_sha256':key,'scenes':rows,'target_seconds':plan['outline']['target_seconds'],
+            'total_seconds':round(sum(r['audio']['frames'] for r in rows)/22050,6)}
+
+class TimingRepair(unittest.TestCase):
+    def setUp(self):
+        f=NativeVideoPlanContract();f.setUp();self.req,self.plan=f.req,f.plan
+        self.plan['scripts'][0]['narration']='I found a brass lantern beneath the stone arch and watched a small flame light the dark path before me.'
+        self.plan['scripts'][1]['narration']='I crossed a silver river and stepped along the stones as the distant shore emerged in the soft morning light.'
+        self.additions=['A patch of moss stirred beneath my feet as I stepped forward.',
+                        'The lantern shone on the water while a small fish leapt nearby.']
+        self.original=manifest(self.plan,[10,10])
+
+    def test_measured_short_duration_extends_reviewed_text_retains_visuals_and_reuses(self):
+        calls=[];reviews=[];old=deepcopy(self.plan)
+        class Council:
+            def _run(other,client,**kw):
+                prompt=kw['prompt'];calls.append(prompt)
+                current=prompt.split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
+                addition=self.additions[0 if 'brass lantern' in current else 1]
+                return json.dumps({'narration':current+' '+addition})
+        def review(p,focus):reviews.append(p);return {'accepted':True}
+        def narrate(folder,request,plan,**kw):
+            return manifest(plan,[15,15]),folder/'new'/'narration.json'
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            result=repair.correct(root,self.req,self.plan,self.original,root/'old'/'narration.json',None,Council(),
+                review=review,cancelled=lambda:False,stage=lambda _:None,narrate=narrate)
+            revised,actual,_,path=result
+            self.assertEqual(actual['total_seconds'],30)
+            self.assertEqual(self.plan,old)
+            for prev,new in zip(old['scripts'],revised['scripts']):
+                self.assertEqual(prev['visual'],new['visual']);self.assertTrue(new['narration'].startswith(prev['narration']+' '))
+            self.assertEqual(len(calls),2);self.assertEqual(len(reviews),2)
+            self.assertTrue(path.is_file());self.assertEqual(v.load_plan(path,self.req),revised)
+            self.assertIn('narration',json.loads(typed_generation_schema([{'role':'user','content':calls[0]}]))['properties'])
+            second=repair.correct(root,self.req,self.plan,self.original,root/'old'/'narration.json',None,Council(),
+                review=review,cancelled=lambda:False,stage=lambda _:None,narrate=narrate)
+            self.assertEqual(second,result);self.assertEqual(len(calls),2)
+
+    def test_wrong_measurement_or_non_improving_revision_not_accepted(self):
+        bad=deepcopy(self.original);bad['scenes'][0]['audio']['frames']*=2
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError,'samples'):
+                repair.revised_plan(tmp,self.req,self.plan,bad,None,None,review=None,cancelled=lambda:False,stage=lambda _:None)
+        class Council:
+            def _run(other,client,**kw):
+                current=kw['prompt'].split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
+                return json.dumps({'narration':current+' '+self.additions[0 if 'brass lantern' in current else 1]})
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);old=root/'old'/'narration.json'
+            result=repair.correct(root,self.req,self.plan,self.original,old,None,Council(),
+                review=lambda *_:{'accepted':True},cancelled=lambda:False,stage=lambda _:None,
+                narrate=lambda folder,request,plan,**kw:(manifest(plan,[8,8]),folder/'inferior.json'))
+            self.assertEqual(result,(self.plan,self.original,old,None))
+
+    def test_protected_or_already_close_text_not_rewritten(self):
+        request=dict(self.req,prompt=self.req['prompt']+' Use the script verbatim.')
+        self.assertFalse(repair.eligible(request,self.plan,self.original))
+        self.assertFalse(repair.eligible(self.req,self.plan,manifest(self.plan,[14.5,15])))
+        self.assertFalse(repair.eligible(dict(self.req,attachments=['owner-file']),self.plan,self.original))
+
+if __name__=='__main__':unittest.main()

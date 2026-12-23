@@ -24,3 +24,22 @@ def snapshot(*,role,observation,focus,decision,goal='',alternatives=(),findings=
             break
     return dict(material,fingerprint=fingerprint,changed=previous.get('fingerprint')!=fingerprint,
                 advisory=choice)
+
+
+def inference_activity_text(status):
+    """Describe actual admitted attempts, without inventing token progress."""
+    if not isinstance(status,dict):return ''
+    lines=[]
+    rows=status.get('active_generations')
+    if isinstance(rows,list):
+        for row in rows:
+            if not isinstance(row,dict) or row.get('role') not in LABELS:continue
+            elapsed,budget=row.get('elapsed_seconds'),row.get('max_tokens')
+            if type(elapsed) is not int or elapsed<0 or type(budget) is not int or budget<1:continue
+            lines.append(f"{LABELS[row['role']]}: admitted inference {elapsed}s elapsed; output limit {budget} tokens.")
+    if not lines and status.get('inference_busy'):
+        elapsed,budget=status.get('inference_elapsed_seconds'),status.get('inference_max_tokens')
+        if type(elapsed) is int and elapsed>=0 and type(budget) is int and budget>0:
+            lines.append(f"Admitted inference {elapsed}s elapsed; output limit {budget} tokens.")
+        else:lines.append('Model request is waiting or active; no generation timing observed yet.')
+    return '\n'.join(lines)

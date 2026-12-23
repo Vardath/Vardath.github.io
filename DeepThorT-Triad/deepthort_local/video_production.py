@@ -26,6 +26,8 @@ def duration_report(target, measured, *, label):
 def produce(state,request,client,council,*,review,select,cancelled,stage):
     if not is_video_production_request(request['prompt']):
         raise ValueError('Expected a request for a finished video')
+    from .media_exports import requested_formats,export
+    formats=requested_formats(request['prompt'],'video')
     state=Path(state)
     def stop():
         if cancelled():raise ValueError('Video production cancelled or deferred; checked stage outputs retained')
@@ -50,6 +52,10 @@ def produce(state,request,client,council,*,review,select,cancelled,stage):
             raise ValueError(f"Video scene {row['scene']} requires stock images; explicitly request stock images or revise for local generation")
     note('Video: producing local narration')
     narration,audio_path=local_speech.narrate(state/'video-audio',request,plan,cancelled=cancelled,stage=stage)
+    from .video_timing_repair import correct
+    plan,narration,audio_path,revised_path=correct(state,request,plan,narration,audio_path,client,council,
+        review=review,cancelled=cancelled,stage=stage,narrate=local_speech.narrate)
+    if revised_path is not None:path=revised_path
     target=plan['outline']['target_seconds']
     narration_report=duration_report(target,narration['total_seconds'],label='Narration duration')
     note(narration_report)
@@ -70,12 +76,18 @@ def produce(state,request,client,council,*,review,select,cancelled,stage):
         cancelled=cancelled,stage=stage,wait_for_resources=True)
     stop()
     v=result['verification']
+    outputs=[]
+    for fmt in formats:
+        note('Video: verify requested '+fmt.upper()+' output')
+        if fmt=='mp4':output=folder/'video.mp4'
+        else:output,_=export(folder/'video.mp4',fmt,'video',cancelled=cancelled)
+        outputs.append(str(output))
     research=sum(len(row['research_needed']) for row in plan['scripts'])
     return (f"Rendered local MP4: {v['width']}x{v['height']}, {v['fps']} fps, {v['duration_seconds']:.2f}s.\n"
             f"{narration_report}\n"
             f"{duration_report(target,v['duration_seconds'],label='Rendered duration')}\n"
             "Actual duration follows synthesized narration; no duration was added as filler.\n"
-            f"Video: {folder/'video.mp4'}\nScript/storyboard: {path}\n"
+            f"Requested video output(s): {', '.join(outputs)}\nMaster MP4: {folder/'video.mp4'}\nScript/storyboard: {path}\n"
             f"Subtitles: {folder/'captions.srt'}\nCredits: {folder/'credits.json'}\n"
             f"Verified full decode, stream format, measured audio and non-silence. "
             f"Unresolved research items: {research}. Visual quality, speech intelligibility, factual accuracy, "

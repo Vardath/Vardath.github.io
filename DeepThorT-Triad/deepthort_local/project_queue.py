@@ -99,6 +99,40 @@ class QueuePolicy:
             else:
                 n=db.execute('UPDATE task_priority SET held=? WHERE project=? AND chat_id=?',(int(held),project,chat_id)).rowcount
             if not n:raise ValueError('Queue entry no longer exists')
+    def mobile_scope_state(self,project,chat_id):
+        """Observed policy for one authorised conversation; no mutation."""
+        view=self.snapshot();key=project_identity(project)
+        return {'global_paused':view.paused,'project_removed':view.is_removed(project),
+                'project_held':any(held for p,(_,held) in view.projects.items() if project_identity(p)==key),
+                'task_held':any(held for (p,c),(_,held) in view.tasks.items() if project_identity(p)==key and c==chat_id),
+                'task_known':any(project_identity(p)==key and c==chat_id for p,c in view.tasks),
+                'admission_allowed':view.allowed({'project':project,'chat_id':chat_id})}
+
+    def mobile_hold(self,project,chat_id,*,held,receipt):
+        """Atomic cooperative hold + replay receipt; no job/approval state changes."""
+        import re
+        if (not project or project==GENERAL or not chat_id or type(held) is not bool or
+                not re.fullmatch(r'[0-9a-f]{64}:[0-9a-f]{32}',receipt or '')):
+            raise ValueError('Choose a named project conversation and explicit queue operation')
+        with closing(self.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("""CREATE TABLE IF NOT EXISTS mobile_queue_control(
+                receipt TEXT PRIMARY KEY,project TEXT NOT NULL,chat_id TEXT NOT NULL,held INTEGER NOT NULL,
+                detail TEXT NOT NULL)""")
+            old=db.execute('SELECT project,chat_id,held,detail FROM mobile_queue_control WHERE receipt=?',(receipt,)).fetchone()
+            if old:
+                if tuple(old)[:3]!=(project,chat_id,int(held)):raise ValueError('Queue operation identity changed')
+                return old['detail']
+            key=project_identity(project)
+            projects=[r for r in db.execute('SELECT project,removed FROM project_priority ORDER BY position') if project_identity(r['project'])==key]
+            if not projects or any(r['removed'] for r in projects):raise ValueError('Project is not an active queue workspace')
+            tasks=[r for r in projects if db.execute('SELECT 1 FROM task_priority WHERE project=? AND chat_id=?',(r['project'],chat_id)).fetchone()]
+            if len(tasks)!=1:raise ValueError('Conversation has no unique existing queue entry')
+            db.execute('UPDATE task_priority SET held=? WHERE project=? AND chat_id=?',(int(held),tasks[0]['project'],chat_id))
+            detail=('Future work admission held for this conversation. Already running work continues.' if held else
+                    'Conversation hold released. Other holds, model readiness and existing approvals still govern work admission.')
+            db.execute('INSERT INTO mobile_queue_control VALUES(?,?,?,?,?)',(receipt,project,chat_id,int(held),detail))
+            return detail
     def move(self,project,chat_id=None,*,delta,visible):
         if delta not in (-1,1) or project==GENERAL:raise ValueError('Invalid queue move')
         with closing(self.connect()) as db,db:

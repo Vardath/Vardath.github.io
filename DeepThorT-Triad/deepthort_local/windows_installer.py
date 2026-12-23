@@ -140,7 +140,9 @@ def _compile(stage,cancelled,*,max_output=tool.MAX_OUTPUT):
     return raw
 
 
-def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime=None,webview_publish=None):
+def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime=None,webview_publish=None,mobile_wheels=None):
+    if mobile_wheels is not None and desktop_runtime is None:
+        raise ValueError('Mobile wheels require the verified fresh desktop runtime.')
     if webview_publish is not None and desktop_runtime is None:
         raise ValueError('A WebView payload requires the verified fresh desktop runtime.')
     root=exe.rebuild_project(live,state,project)
@@ -150,7 +152,7 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
     meta=checkout.lookup(live,state,root)
     exclude=set(exclude)
     names=sorted(meta['files'])+['Cobble.exe']
-    if len(names)>5000 or any(n.casefold() in exclude for n in names):
+    if len(names)>5000 or any(n.casefold() in exclude or n.casefold()==checkout.SOURCE_ORIGIN.casefold() for n in names):
         raise ValueError('The installer cannot include a file excluded from this workspace.')
     if not set(exe.STARTUP).issubset(names) or any(n.casefold() in {'cobble.exe',OUTPUT.casefold()} for n in names[:-1]):
         raise ValueError('The checkout has no valid Cobble startup source list.')
@@ -166,6 +168,9 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
             from .desktop_runtime_payload import stage_desktop_runtime
             runtime=stage/'verified-desktop-python'
             runtime_receipt=stage_desktop_runtime(desktop_runtime,runtime)
+            if mobile_wheels is not None:
+                from .mobile_runtime_payload import stage_mobile_wheels
+                runtime_receipt['mobile_wheels']=stage_mobile_wheels(mobile_wheels,runtime)
             extras={DESKTOP_RUNTIME_PREFIX+path.relative_to(runtime).as_posix():path
                     for path in runtime.rglob('*') if path.is_file()}
             if not extras or set(extras)&set(names):
@@ -180,6 +185,7 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
                 raise ValueError('WebView payload collides with or is excluded from the installer.')
             names=names+sorted(webview)
         total=0
+        origin_sha=None
         launcher=exe._compile(exe.LAUNCHER_SOURCE,cancelled)
         for index,name in enumerate(names):
             if cancelled():raise ValueError('Installer build cancelled; no setup output was saved.')
@@ -196,6 +202,13 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
             if total>(PORTABLE_PAYLOAD_LIMIT if extras else MAX_PAYLOAD):
                 raise ValueError('Installer payload exceeds the allowed size.')
             (box/f'{index:05d}.bin').write_bytes(raw)
+        if extras:
+            origin=checkout.source_origin_bytes(meta,seen)
+            origin_sha=hashlib.sha256(origin).hexdigest()
+            if checkout.SOURCE_ORIGIN.casefold() in exclude or total+len(origin)>PORTABLE_PAYLOAD_LIMIT:
+                raise ValueError('Installed source origin is excluded or exceeds the payload allowance')
+            (box/f'{len(names):05d}.bin').write_bytes(origin)
+            names=names+[checkout.SOURCE_ORIGIN]
         (stage/'setup.iss').write_bytes(_script(names,portable=bool(extras)))
         raw=(_compile(stage,cancelled,max_output=PORTABLE_SETUP_LIMIT) if extras
              else _compile(stage,cancelled))
@@ -211,4 +224,5 @@ def build(live,state,project,*,exclude=(),cancelled=lambda:False,desktop_runtime
     digest=(tool.publish(raw,output,verify,max_output=PORTABLE_SETUP_LIMIT) if runtime_receipt
             else tool.publish(raw,output,verify))
     return {'output':str(output),'sha256':digest,'bytes':len(raw),'files':len(names),
-            'installed':False,'executed':False,'desktop_runtime':runtime_receipt,'webview_sha256':webview_receipt}
+            'installed':False,'executed':False,'desktop_runtime':runtime_receipt,'webview_sha256':webview_receipt,
+            'source_origin_sha256':origin_sha}

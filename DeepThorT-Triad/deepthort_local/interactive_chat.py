@@ -28,6 +28,8 @@ COMMANDS={
 }
 def command(text):
     raw=text.strip()
+    from .subject_recall import progress_intent
+    if progress_intent(raw):return 'status','subject_review'
     match=re.fullmatch(r'(?i)(?:amend|correction|change direction)\s*:\s*(\S[\s\S]*)',raw)
     if match:return 'amend',match[1].strip()
     norm=normalized(raw)
@@ -134,6 +136,8 @@ _TENTATIVE_FOLLOWUP = re.compile(
 
 def discussion_only(text, *, previous=''):
     """Clear discussion isn't an order. A separate current directive can end it."""
+    from .subject_recall import intent as subject_review_intent,evidence_intent
+    if subject_review_intent(text) or evidence_intent(text):return True
     addressed = _ADDRESSED.fullmatch(text)
     body = addressed[1].strip() if addressed else text.strip()
     # Do not scan requirements deep in a real brief as though they were the
@@ -146,6 +150,42 @@ def discussion_only(text, *, previous=''):
         if capability_question(body):return True
         return bool(_TENTATIVE_FOLLOWUP.fullmatch(lead) and previous and discussion_only(previous))
     return not any(_COMMIT_LEAD.match(part.strip()) for part in clauses[1:])
+
+
+
+# A reply to an actual front-desk conversation can be conversational without
+# starting with a question, provided no new work is being requested.
+_FOLLOWUP_LEAD = re.compile(
+    r"^(?:and (?:what|how|why|would|could|do|is|are)\b|"
+    r"(?:that|this|it) (?:sounds|seems|feels|is interesting|makes sense)\b|"
+    r"i (?:think|like|love|prefer|agree|wonder|was thinking)\b|"
+    r"maybe\b|interesting\b|(?:yes|yeah|no|okay|ok|right)[,.!? ]+(?:but|so|what|how|why|i think)\b)",
+    re.I)
+_FOLLOWUP_DIRECTIVE = re.compile(
+    r"\b(?:please|go ahead|proceed|start work|do it|make it|"
+    r"i (?:want|need) you to|(?:tell|ask) (?:the )?team|"
+    r"(?:and|then|also|but|now)\s+(?:build|create|write|make|implement|edit|fix|"
+    r"test|run|install|delete|remove|publish|send|schedule|update|research|check))\b",re.I)
+
+
+def conversational_followup(text, prior):
+    """Recognise a natural reply only after an actual receptionist answer.
+
+    This is not a general intent classifier. Source attachments, explicit
+    actions and requests to start work still use their existing lanes.
+    """
+    if (not isinstance(prior,dict) or prior.get('state')!='responded'
+            or not str(prior.get('response') or '').startswith('Receptionist AI: ')):
+        return False
+    addressed=_ADDRESSED.fullmatch(text)
+    body=(addressed[1] if addressed else text).strip()
+    if not body or len(body)>3200 or '\n' in body or not _FOLLOWUP_LEAD.match(body):
+        return False
+    if _FOLLOWUP_DIRECTIVE.search(body) or _WORK_DIRECTIVE.match(body) or _TEAM_HANDOFF.fullmatch(body):
+        return False
+    # A later independent imperative is not an opinion or conversational continuation.
+    return not any(_WORK_DIRECTIVE.match(part.strip()) or _COMMIT_LEAD.match(part.strip())
+                   for part in re.split(r'[?;.!]+',body)[1:] if part.strip())
 
 
 def team_handoff(text):
@@ -177,6 +217,8 @@ def advisory_address(text):
 
 def ordinary_advice(text):
     """Do not let a spare chat worker consume an ambiguous work request."""
+    from .long_music import requested_song_seconds
+    if requested_song_seconds(text) is not None:return False
     if discussion_only(text) or advisory_address(text):
         return True
     if normalized(text) in ('can we talk while you work','can i ask a question'):
@@ -228,7 +270,8 @@ def chat_history(conversations, request, room):
     if len(pairs) >= 4 and not query & vocabulary and 0 < len(unknown) <= 8 and 0 < len(eligible) <= 128:
         from .intelligence_vocabulary import advisory_terms
         hints = advisory_terms(unknown, eligible, timeout=1)
-    return history_evidence(pairs, request['prompt'], room, extra_terms=hints)
+    return history_evidence(pairs, request['prompt'], room, extra_terms=hints,
+                            recent_pairs=4 if request.get('discussion_chat') else 1)
 
 
 def advisory_packet(request, evidence, history, *, capabilities=None, job_db=None, preferences_path=None, budget=4000, report=lambda **facts: None):

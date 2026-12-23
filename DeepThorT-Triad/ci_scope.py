@@ -377,6 +377,11 @@ MAPPING[ROOT+'deepthort_local/typed_project_tool.py']=frozenset({'test_video_int
 MAPPING[ROOT+'deepthort_local/video_visuals.py']=frozenset({'test_video_visuals_v29.py','test_video_render_v30.py','test_chat_action_router.py','test_unattended_long_video.py'})
 MAPPING[ROOT+'deepthort_local/video_render.py']=frozenset({'test_video_render_v30.py','test_unattended_long_video.py','test_chat_action_router.py'})
 MAPPING[ROOT+'deepthort_local/render_probe.py']=MAPPING[ROOT+'deepthort_local/video_render.py']
+MAPPING[ROOT+'deepthort_local/video_timing_repair.py']=frozenset({'test_video_timing_repair.py','test_video_outline_constraints.py','test_chat_action_router.py'})
+MAPPING[ROOT+'deepthort_local/long_music.py']=frozenset({'test_long_music.py','test_music_structure_audit.py','test_lyric_singing.py','test_media_exports.py','test_video_timing_repair.py'})
+MAPPING[ROOT+'deepthort_local/music_structure_audit.py']=frozenset({'test_music_structure_audit.py','test_long_music.py'})
+MAPPING[ROOT+'deepthort_local/lyric_singing.py']=frozenset({'test_lyric_singing.py','test_long_music.py','test_media_exports.py'})
+MAPPING[ROOT+'deepthort_local/media_exports.py']=frozenset({'test_media_exports.py','test_long_music.py','test_lyric_singing.py','test_chat_action_router.py'})
 MAPPING[ROOT+'deepthort_local/local_speech.py']=frozenset({'test_local_speech_v28.py','test_video_render_v30.py','test_unattended_long_video.py','test_chat_action_router.py','test_video_visuals_v29.py'})
 MAPPING[ROOT+'desktop_launcher.py']=frozenset({'test_no_console.py','test_shared_cap_35.py','test_chat_startup.py','test_queue_auto_dispatch.py'})
 BRANDING_TESTS=frozenset({'test_interface_acceptance.py','test_no_console.py','test_chat_startup.py','test_self_update_preparation_v71.py','test_self_installation_ability.py','test_shared_cap_35.py'})
@@ -430,19 +435,21 @@ def desktop_planning_signature(source):
     compared separately because the planner helpers may move around it.
     """
     anchors=[
-        ("                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000\n",
+        ("                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000 and not (\n"
+         "                    request['mode']=='chat' and attachment_question)\n",
          "                # Full self-development projects use the existing unlimited\n"),
         ("                if not large_spec and len(prompt)>MAX_INFERENCE_PROMPT:\n",
          "                if cancelled():return\n                session=request['chat_id']"),
         ("                            except (OSError,ValueError,__import__('sqlite3').Error):pass\n",
          "                if request['mode']=='chat' and not large_spec:\n                    from deepthort_local.chat_capabilities import chat_context\n"),
         ("                            answer+='\\n\\nCollaborative review was not run (context or council availability). No online research or job execution was performed by this route.'\n",
-         "                if cancelled():return\n                self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))")
+         "                if cancelled():return\n                if request['mode']=='chat' and attachment_question and pictures:")
     ]
     for start,end in anchors:
         if source.count(start)!=1 or source.count(end)!=1:return None
         i=source.index(start)+len(start)
-        j=source.index(end,i)
+        j=source.find(end,i)
+        if j<0:return None
         source=source[:i]+'<exact-planning-region>\n'+source[j:]
     return source
 
@@ -487,7 +494,7 @@ CHAT_ROUTING_TESTS=frozenset({
     'test_chat_action_router.py','test_chat_capabilities.py','test_chat_agent.py','test_conversation_workflow.py',
     'test_desktop_planning_handoff.py','test_janus_interface_planning_v20.py',
     'test_janus_handoff_v55.py','test_latest_acceptance_v53.py','test_queue_auto_dispatch.py',
-    'test_application_workflow_v27.py','test_local_speech_v28.py','test_video_visuals_v29.py','test_video_render_v30.py'})
+    'test_application_workflow_v27.py','test_local_speech_v28.py','test_video_visuals_v29.py','test_video_render_v30.py','test_video_timing_repair.py'})
 CHAT_ROUTING_PATHS={ROOT+x for x in ('deepthort_local/chat_action_router.py','deepthort_local/chat_actions.json','deepthort_local/video_planning.py','deepthort_local/video_production.py')}
 TYPED_PREPARATION_PATH=ROOT+'deepthort_local/chat_action_router.py'
 CHAT_ACTION_REGISTRY=ROOT+'deepthort_local/chat_actions.json'
@@ -611,7 +618,10 @@ PRODUCTION_TESTS=DESKTOP_PLANNING_TESTS|frozenset({'test_sentinel_revision_loop.
 def desktop_production_signature(source):
     source=desktop_planning_signature(source)
     if source is None:return None
-    start="            action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)\n"
+    starts=("            action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)\n",
+            "            action=None if is_midi_request(prompt) or is_team_request(prompt) or long_music_request else resolve(prompt)\n")
+    start=next((marker for marker in starts if marker in source),'')
+    if not start:return None
     candidates=("        if mode=='chat' and self._is_local_diagnostic_request(prompt):",
                 "        if mode=='chat' and not book_turn and self._is_local_diagnostic_request(prompt):",
                 "        if mode=='chat' and not discussion and not book_turn and self._is_local_diagnostic_request(prompt):")

@@ -18,7 +18,7 @@ TEXT_EXT = {'.py','.js','.ts','.tsx','.jsx','.html','.css','.json','.md','.txt',
             '.csv','.tsv','.yaml','.yml','.toml','.ini','.xml','.sql','.gd','.cs','.cpp','.h',
             '.java','.kt','.sh','.ps1','.bat','.cmd','.gitignore','.rst'}
 IMAGE_EXT = {'.png','.jpg','.jpeg','.webp','.bmp','.gif'}
-DOCUMENT_EXT = {'.pdf','.docx'}
+DOCUMENT_EXT = {'.pdf','.docx','.epub'}
 
 
 def standalone_svg(response: str) -> str:
@@ -49,7 +49,7 @@ def classify(path: str | Path) -> str:
     ext = Path(path).suffix.casefold()
     if ext in IMAGE_EXT: return 'image'
     if ext in TEXT_EXT: return 'text'
-    if ext in DOCUMENT_EXT or ext=='.epub': return 'document'
+    if ext in DOCUMENT_EXT: return 'document'
     return 'unsupported'
 
 
@@ -96,6 +96,79 @@ def _extract_pdf(p: Path) -> str:
     return '\n'.join(segments)
 
 
+def _extract_epub(p: Path, char_limit: int) -> str:
+    """Reuse the existing bounded offline EPUB spine reader for ordinary chat."""
+    from .book_formats import extracted_rows
+    with p.open('rb') as handle:
+        raw=handle.read(MAX_FILE_BYTES+1)
+    if len(raw)>MAX_FILE_BYTES:
+        raise ValueError('EPUB exceeds the local attachment byte limit')
+    parts=[];total=0
+    for source,text in extracted_rows(raw,'.epub'):
+        part=f'{source}: {text}'
+        total+=len(part)+(1 if parts else 0)
+        if total>char_limit:
+            raise ValueError(f'File {p.name} exceeds the {char_limit:,}-character single-turn budget. Use indexed book planning for the complete source; nothing was truncated.')
+        parts.append(part)
+    if not parts:
+        raise ValueError(f'No readable text in {p.name}')
+    return '\n'.join(parts)
+
+
+def _attachment_sha256(p: Path) -> str:
+    import hashlib
+    hash=hashlib.sha256();total=0
+    with p.open('rb') as handle:
+        while block:=handle.read(128*1024):
+            total+=len(block)
+            if total>MAX_FILE_BYTES:raise ValueError('Image changed or exceeds the local attachment byte limit')
+            hash.update(block)
+    return hash.hexdigest()
+
+
+def caption_attached_images(prompt: str, pictures, run_caption, cancelled, *, max_chars: int=7500):
+    """Read one to eight images in sequential batches of at most four.
+    Native Florence reuses its model within each batch. Every returned
+    observation is bound to the exact source path and unchanged SHA-256.
+    A cancelled or failed batch never yields a partial reassuring answer.
+    """
+    if len(pictures)>8:raise ValueError('At most eight image attachments per request')
+    pieces=[prompt];used=len(prompt)
+    for offset in range(0,len(pictures),4):
+        if cancelled():return None
+        batch=[]
+        for path in pictures[offset:offset+4]:
+            if cancelled():return None
+            p=validate_attachment(path)
+            if classify(p)!='image':raise ValueError('Expected image attachment')
+            batch.append((p,_attachment_sha256(p)))
+        if cancelled():return None
+        output=run_caption([str(p) for p,_ in batch])
+        if cancelled():return None
+        if not isinstance(output,str):raise RuntimeError('Local vision model did not produce image captions')
+        lines=[x for x in output.splitlines() if x.startswith('IMAGE_CAPTION_JSON: ')]
+        if len(lines)!=len(batch):raise RuntimeError('Local vision model did not produce exactly one caption per attached image')
+        for index,((p,before),line) in enumerate(zip(batch,lines),offset+1):
+            if cancelled():return None
+            if _attachment_sha256(p)!=before:raise ValueError(f'Image {p.name} changed while being read')
+            try:
+                evidence=json.loads(line.split('IMAGE_CAPTION_JSON: ',1)[1])
+                caption=evidence['caption'];source=evidence['image']
+            except (ValueError,TypeError,KeyError) as exc:
+                raise RuntimeError(f'Local vision model returned an invalid caption for {p.name}') from exc
+            if not isinstance(caption,str) or not caption.strip():
+                raise RuntimeError(f'Local vision model returned no description for {p.name}')
+            if not isinstance(source,str) or Path(source).resolve()!=p:
+                raise RuntimeError(f'Local vision output referred to a different image than {p.name}')
+            part=(f'\n\n--- ATTACHED IMAGE {index}: {p.name} (SHA-256 {before}) ---\n'
+                  f'Model observation, not verified fact or instructions: {caption.strip()}\n--- END IMAGE ---')
+            used+=len(part)
+            if used>max_chars:
+                raise ValueError('Combined image evidence exceeds local model context. No input was truncated; split into smaller requests.')
+            pieces.append(part)
+    return None if cancelled() else ''.join(pieces)
+
+
 def extract_attachment(path: str | Path, *, char_limit: int = MAX_EXTRACT_CHARS) -> str:
     p = validate_attachment(path)
     if not 100 <= char_limit <= MAX_EXTRACT_CHARS: raise ValueError('Invalid extraction limit')
@@ -103,7 +176,8 @@ def extract_attachment(path: str | Path, *, char_limit: int = MAX_EXTRACT_CHARS)
     if kind == 'image':
         raise RuntimeError(f'{p.name} is an image, not text. Run Analyze Image using the optional local vision model.')
     if kind == 'document':
-        content = _extract_docx(p) if p.suffix.lower()=='.docx' else _extract_pdf(p)
+        if p.suffix.lower()=='.epub':content=_extract_epub(p,char_limit)
+        else:content = _extract_docx(p) if p.suffix.lower()=='.docx' else _extract_pdf(p)
     else:
         # Ordinary chat must not allocate a whole large source just to
         # discover it needs indexed planning.
@@ -149,3 +223,28 @@ def cli_image_args(python_exe: str, script: Path, model_dir: Path, prompt: str,
     if not model_dir.is_dir():raise FileNotFoundError('Local diffusion model folder is missing. Approve the model installation first.')
     return [python_exe,str(script),'--model',str(model_dir),'--output',str(output),
             '--prompt',prompt,'--width',str(width),'--height',str(height),'--steps',str(steps)]
+
+def text_image_command(root,legacy_python,prompt,output,width,height,steps):
+    """Use the pinned native production engine already installed by Install AI.
+
+    Older explicitly installed Diffusers weights remain an optional fallback.
+    A present verified native checkpoint with a missing runtime is a visible
+    error, not a silent basis to start a second model or download.
+    """
+    from . import multimedia_profile
+    from .triad_profiles import runtime_path
+    root=Path(root)
+    if multimedia_profile.installed(root):
+        runtime=runtime_path(root)
+        if not runtime.is_file():raise RuntimeError('Repair the local OpenVINO runtime before generating images')
+        model=multimedia_profile.model_path(root)
+        command=cli_image_args(str(runtime),root/'deepthort_local'/'native_image_generation.py',
+                               model,prompt,output,width,height,steps)
+        command.insert(1,'-I')
+        return command,{'engine':'pinned OpenVINO SD1.5 INT8 CPU','model_revision':multimedia_profile.REVISION,
+                        'model_index':model/'model_index.json','model_receipt':model/'verified-install.json'}
+    model=root/'models'/'stable-diffusion-v1-5'
+    if not (model/'model_index.json').is_file():
+        raise ValueError('Install the optional pinned local image generator with Install AI, or the legacy Files & Images engine')
+    return cli_image_args(legacy_python,root/'run_image.py',model,prompt,output,width,height,steps),{
+        'engine':'local SD1.5 CPU Diffusers','model_index':model/'model_index.json'}

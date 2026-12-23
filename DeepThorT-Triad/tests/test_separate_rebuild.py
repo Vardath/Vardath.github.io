@@ -77,6 +77,52 @@ class CompleteCheckoutTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def packaged_origin(self):
+        files={name:self.work.sha(raw) for name,raw in self.files.items()}
+        raw=self.work.source_origin_bytes({'commit':'a'*40,'tree':'b'*40,'files':files},files)
+        (self.live/self.work.SOURCE_ORIGIN).write_bytes(raw)
+        return files
+    def test_rebuild_pins_exact_installed_source_not_moving_main(self):
+        files=self.packaged_origin()
+        with self.patch.object(self.work,'source_tree',return_value=('a'*40,'b'*40,self.pin)) as select:
+            result=self.work.prepare(self.live,self.state,self.target)
+        select.assert_called_once_with('a'*40)
+        self.assertEqual(result['files'],files)
+        self.assertEqual(self.downloads,[])
+        self.assertEqual(self.work.verify_installed_source_origin(self.live,
+            expected_commit='a'*40,expected_tree='b'*40)['files'],files)
+    def test_owned_installed_source_rebuild_receipt_preserves_exact_bytes(self):
+        from ci_installed_source_rebuild import verify
+        self.packaged_origin()
+        receipt={'source_commit':'a'*40,'source_tree':'b'*40,
+            'source_origin_sha256':self.work.sha((self.live/self.work.SOURCE_ORIGIN).read_bytes())}
+        proof=verify(self.live,receipt)
+        self.assertEqual(proof['source_files'],len(self.files))
+        self.assertTrue(proof['exact_source_bytes'] and proof['original_unchanged'] and proof['source_only_workspace'])
+        self.assertFalse(proof['whole_app_self_upgrade_verified'])
+        self.assertEqual(self.downloads,[])
+    def test_changed_installed_origin_source_and_wrong_public_tree_fail_closed(self):
+        self.packaged_origin()
+        (self.live/'desktop_app.py').write_text('Changed live source.')
+        with self.patch.object(self.work,'source_tree') as select:
+            with self.assertRaisesRegex(ValueError,'Installed source changed since packaging'):
+                self.work.prepare(self.live,self.state,self.target)
+        select.assert_not_called()
+        self.assertEqual(list(self.target.iterdir()),[])
+        (self.live/'desktop_app.py').write_bytes(self.files['desktop_app.py'])
+        with self.patch.object(self.work,'source_tree',return_value=('a'*40,'c'*40,self.pin)):
+            with self.assertRaisesRegex(ValueError,'differs from its public GitHub revision'):
+                self.work.prepare(self.live,self.state,self.target)
+        self.assertEqual(list(self.target.iterdir()),[])
+    def test_modified_package_is_not_misrepresented_as_an_exact_public_checkout(self):
+        files=self.packaged_origin()
+        changed=dict(files,**{'desktop_app.py':self.work.sha(b'local change')})
+        raw=self.work.source_origin_bytes({'commit':'a'*40,'tree':'b'*40,'files':files},changed)
+        (self.live/self.work.SOURCE_ORIGIN).write_bytes(raw)
+        with self.assertRaisesRegex(ValueError,'not an exact public checkout'):
+            self.work.prepare(self.live,self.state,self.target)
+        self.assertEqual(list(self.target.iterdir()),[])
+
     def test_complete_checkout_recovers_from_unsafe_installed_cache_path(self):
         from threading import current_thread
         from deepthort_local.workspace import WorkspaceError

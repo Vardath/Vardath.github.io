@@ -36,6 +36,18 @@ def verify_artifacts(probes):
     return sorted(probes)
 
 
+def verify_interrupted_work(proof):
+    """Fail if a real process interruption or approved work receipt is missing."""
+    exact={'status':'passed','actual_process_terminations':3,'saved_prefix_files':3,
+           'final_files':4,'actual_independent_test_count':1,
+           'same_original_job':True,'exact_hashes_and_mtimes_preserved':True,
+           'explicit_restart_choice_required':True,'external_edit_refused':True,'queue_hold_respected':True,
+           'model_inference_verified':False,'whole_release_verified':False}
+    if not isinstance(proof,dict) or set(proof)!=set(exact) or any(
+            type(proof[key]) is not type(expected) or proof[key]!=expected for key,expected in exact.items()):
+        raise RuntimeError('Owned actual process interruption proof incomplete')
+    return proof
+
 def verify_suite_result(result):
     if (result.testsRun<=0 or result.skipped or result.expectedFailures or
             result.unexpectedSuccesses or not result.wasSuccessful()):
@@ -55,11 +67,13 @@ def exercise():
         raise RuntimeError('Installed desktop dependency pins differ')
     probes=verify_artifacts(dict(documents=documents,scheduled_recovery=scheduled_recovery,
                                  diagnostics_archive=diagnostics_archive))
+    from ci_native_interrupted_work import exercise as interrupted_work
+    recovery=verify_interrupted_work(interrupted_work())
     sys.path.insert(0,str(ROOT/'tests'))
     suites=unittest.defaultTestLoader.loadTestsFromNames(SUITES)
     count=verify_suite_result(unittest.TextTestRunner(stream=sys.stderr,verbosity=1).run(suites))
     return {'desktop_dependency_pins':pins,'artifact_probes':probes,'regression_suites':list(SUITES),
-            'regression_tests':count,'skipped':0,'model_inference_verified':False,
+            'regression_tests':count,'skipped':0,'interrupted_work':recovery,'model_inference_verified':False,
             'external_accounts_used':False,'whole_release_verified':False}
 
 

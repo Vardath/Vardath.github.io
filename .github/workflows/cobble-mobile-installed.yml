@@ -1,0 +1,119 @@
+name: Cobble mobile installed Windows entry point
+on:
+  push:
+    branches: [cobble-mobile-development, cobble-fresh-windows]
+    paths:
+      - 'DeepThorT-Triad/**'
+      - '.github/workflows/cobble-mobile-installed.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installed-mobile:
+    if: github.ref == 'refs/heads/cobble-mobile-development' || github.ref == 'refs/heads/cobble-fresh-windows'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify bounded mobile runtime staging and original installer contracts
+        run: python -m unittest tests.test_mobile_runtime_payload tests.test_desktop_runtime_payload tests.test_installer_project_ability tests.test_media tests.test_pinned_vision_download tests.test_chat_capabilities tests.test_book_library.Books.test_mixed_image_and_epub_question_uses_original_attachment_reader tests.test_subject_recall tests.test_subject_useful_memory tests.test_conversation_recall_index tests.test_interactive_attachments -v
+      - name: Verify Windows private ACLs with synthetic fixtures before installer construction
+        run: python -m unittest tests.test_mobile_acl -v
+      - name: Provision reviewed builder, runtime and exact mobile wheels
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
+          if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
+          $p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Inno setup provisioning failed' }
+          $runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'
+          $url = (python -c "from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)").Trim()
+          Invoke-WebRequest $url -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Unexpected desktop runtime digest' }
+          python -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed' }
+      - name: Construct exact source installer and install into empty folder
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong source revision' }
+          $out = Join-Path $env:RUNNER_TEMP 'mobile-exact-installer'
+          python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz') --mobile-wheels (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
+          if ($LASTEXITCODE -ne 0) { throw 'Mobile installer construction failed' }
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $receipt = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ($receipt.source_commit -ne $env:GITHUB_SHA -or $receipt.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -or $receipt.desktop_runtime.mobile_wheels.runtime_crypto_verified -ne $true) { throw 'Unexpected build receipt' }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble mobile ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Fresh installer exited $($install.ExitCode)" }
+          "COBBLE_MOBILE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Verify installed original Tk chat, signed reconnect and local revocation
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = $env:COBBLE_MOBILE_NATIVE_INSTALL
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -B -c "import cryptography,cffi,pycparser,tkinter; assert cryptography.__version__=='51.0.1'; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed crypto or Tk cannot launch' }
+          # CI-only optional document dependency, matching the original pinned
+          # native full-pipeline preflight. No owner environment is modified.
+          $pdfRequirements = Join-Path $env:RUNNER_TEMP 'mobile-pdf-requirement.txt'
+          'pypdf==7.1.1 --hash=sha256:04c5680d4b4cfa04ab505b09393fc949860c34a4dad6565284d11a2f5c3ce8b1' | Set-Content -LiteralPath $pdfRequirements -Encoding ascii
+          $purelib = (& $python -I -B -c "import sysconfig; print(sysconfig.get_path('purelib'))").Trim()
+          if ($LASTEXITCODE -ne 0 -or -not [IO.Path]::GetFullPath($purelib).StartsWith([IO.Path]::GetFullPath($target) + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture dependency destination outside installed test app' }
+          python -I -m pip --isolated install --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r $pdfRequirements --target $purelib
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned fixture PDF provisioning failed' }
+          & $python -I -B -c "import pypdf; assert pypdf.__version__=='7.1.1'"
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture PDF dependency unavailable in actual installed runtime' }
+          Push-Location $target
+          try {
+            & $python -E -B ci_native_mobile_chat.py
+            if ($LASTEXITCODE -ne 0) { throw 'Installed original mobile chat acceptance failed' }
+          } finally { Pop-Location }
+          Write-Host 'Installed Windows desktop chat UI, TLS transport, restart and local revocation passed. Model inference boundary simulated; no physical Android or remote desktop proof.'
+
+      - name: Verify actual installed offline vision for the mobile attachment route
+        timeout-minutes: 14
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $target = $env:COBBLE_MOBILE_NATIVE_INSTALL
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          $installer = Join-Path $target 'download_vision.py'
+          $fixture = Join-Path $target 'ci_native_attachment_vision.py'
+          $out = Join-Path $env:RUNNER_TEMP 'mobile-exact-installer'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-attachment-vision-proof.json'
+          $purelib = (& $python -I -B -c "import sysconfig; print(sysconfig.get_path('purelib'))").Trim()
+          if ($LASTEXITCODE -ne 0 -or -not [IO.Path]::GetFullPath($purelib).StartsWith([IO.Path]::GetFullPath($target) + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture dependency destination outside installed test app' }
+          $pillow = @(Get-Content requirements-intelligence.txt | Where-Object { $_ -match '^pillow==11\.3\.0 --hash=sha256:' })
+          if ($pillow.Count -ne 1) { throw 'Expected original pinned Pillow dependency' }
+          $pillowLock = Join-Path $env:RUNNER_TEMP 'mobile-pillow-test.txt'
+          Set-Content -LiteralPath $pillowLock -Value $pillow[0] -Encoding ascii
+          python -I -m pip --isolated install --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r $pillowLock --target $purelib
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned image fixture dependency failed' }
+          & $python -E $installer --portable-node
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned local vision installation failed' }
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual installed multi-image vision inference failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-offline-attachment-vision' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.model_revision -ne 'e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f' -or $p.model_files_verified -ne 15 -or -not $p.portable_node_verified -or
+              $p.verified.images -ne 2 -or $p.verified.model_loads -ne 1 -or -not $p.verified.distinct_subjects -or
+              -not $p.verified.originals_unchanged -or -not $p.verified.observations_are_unverified) { throw 'Installed vision evidence mismatch' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-mobile-installed-attachment-vision-evidence
+          path: ${{ runner.temp }}/mobile-exact-installer/Native-attachment-vision-proof.json
+          if-no-files-found: error

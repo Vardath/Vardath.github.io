@@ -1,0 +1,57 @@
+name: Cobble Mobile companion development
+on:
+  push:
+    branches: [cobble-mobile-development, cobble-fresh-windows]
+    paths: ['CobbleMobile/**', 'DeepThorT-Triad/**', '.github/workflows/cobble-mobile-development.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-transport:
+    if: github.ref == 'refs/heads/cobble-mobile-development' || github.ref == 'refs/heads/cobble-fresh-windows'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r CobbleMobile/host/requirements.txt
+      - run: python -m unittest discover -s CobbleMobile/host -v
+  android-build:
+    if: github.ref == 'refs/heads/cobble-mobile-development' || github.ref == 'refs/heads/cobble-fresh-windows'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: CobbleMobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          # This long-lived, trusted development branch must retain the
+          # official dependencies it has already downloaded and validated.
+          cache-read-only: ${{ github.ref != 'refs/heads/cobble-mobile-development' && github.ref != 'refs/heads/cobble-fresh-windows' }}
+      - name: Build and lint companion (bounded Maven rate-limit recovery)
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          build_log="$RUNNER_TEMP/cobble-companion-gradle.log"
+          set +e
+          gradle --no-daemon --max-workers=2 assembleDebug lintDebug 2>&1 | tee "$build_log"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [ "$result" -eq 0 ]; then
+            exit 0
+          fi
+          # Only the observed official Maven Central 429 warrants a cooldown.
+          # No change to repositories, dependencies, TLS or validation.
+          if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+            exit "$result"
+          fi
+          echo 'Maven Central rate limited the dependency fetch; waiting before one retry'
+          sleep 300
+          gradle --no-daemon --max-workers=1 assembleDebug lintDebug

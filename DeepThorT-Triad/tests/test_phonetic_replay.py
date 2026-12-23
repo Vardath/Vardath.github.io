@@ -136,7 +136,7 @@ class ChatReplay(TestCase):
             self.assertFalse(saved.get(ident).get('response'))
 
 
-class ReviewedResultBasisTests(unittest.TestCase):
+class ReviewedResultBasisTests(TestCase):
     def test_exact_published_and_platform_digest_are_distinct(self):
         from deepthort_local.phonetic_replay import BASELINE, WINDOWS_31216_BASELINE, result_basis
         self.assertEqual(result_basis(BASELINE,platform='linux',python_version=(3,12,16)),'published')

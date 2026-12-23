@@ -1,78 +1,85 @@
-"""Prove ONNX server health can expose real generation activity (stubbed worker)."""
+"""Observe actual native-broker admission and worker request timing via HTTP."""
 import json
-import os
-import shutil
-import socket
-import subprocess
-import tempfile
 import threading
 import time
 import unittest
-from pathlib import Path
-from urllib.request import urlopen, Request
-from urllib.error import URLError
+from urllib.error import HTTPError
+from unittest.mock import patch
+from tests.test_loader_status import owned_server,call,body,children
+import triad_server as broker
+from deepthort_local.role_observation import inference_activity_text
 
-ROOT=Path(__file__).resolve().parents[1]
-
-@unittest.skipUnless(shutil.which('node'), 'Node.js is not available')
 class InferenceHealthTests(unittest.TestCase):
     def test_busy_and_elapsed_time_are_real_request_metadata(self):
-        with tempfile.TemporaryDirectory() as d:
-            tmp=Path(d)
-            shutil.copy(ROOT/'inference_server.mjs',tmp/'inference_server.mjs')
-            # This model-free worker mirrors the ready and answer protocol. It
-            # deliberately delays a response to make /health observably busy.
-            (tmp/'inference_worker.mjs').write_text('''
-import { parentPort } from 'node:worker_threads';
-parentPort.postMessage({kind:'ready'});
-parentPort.on('message', m=> {
- if(m.kind==='generate')setTimeout(()=>parentPort.postMessage(
-  {kind:'answer',id:m.id,output:'Local reply from stub'}),1200);
-});
-''',encoding='utf-8')
-            (tmp/'package.json').write_text('{"type":"module"}',encoding='utf-8')
-            with socket.socket() as s:
-                s.bind(('127.0.0.1',0));port=s.getsockname()[1]
-            env={**os.environ,'DEEPTHORT_TEST_PORT':str(port)}
-            proc=subprocess.Popen(['node',str(tmp/'inference_server.mjs')],cwd=tmp,env=env,
-                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            base=f'http://127.0.0.1:{port}'
+        pool=broker.Pool();pool.children=children();pool.ready=True
+        entered=threading.Event();release=threading.Event();result=[]
+        def local_worker(port,path,key,packet,timeout):
+            self.assertEqual(packet['model'],'implementation')
+            self.assertEqual(packet['max_tokens'],32)
+            entered.set()
+            if not release.wait(6):raise TimeoutError('Owned test fixture')
+            return {'model':'implementation','choices':[{'message':{'content':'Local fixture reply'}}]}
+        with owned_server(pool) as server,patch.object(broker,'request',side_effect=local_worker):
+            before=call(server,'/health')
+            self.assertFalse(before['inference_busy'])
+            self.assertEqual(before['inference_elapsed_seconds'],0)
+            self.assertEqual(before['active_generations'],[])
+            def send():
+                try:result.append(call(server,'/v1/chat/completions',body(tokens=32)))
+                except Exception as e:result.append(e)
+            thread=threading.Thread(target=send);thread.start()
             try:
-                for _ in range(80):
-                    try:
-                        with urlopen(base+'/health',timeout=.3) as response:
-                            health=json.load(response)
-                        if health['ready']:break
-                    except (URLError,TimeoutError,ConnectionError):pass
-                    time.sleep(.05)
-                else:self.fail('stubbed model server never became ready')
-                self.assertFalse(health['inference_busy'])
-                self.assertEqual(health['inference_elapsed_seconds'],0)
-                result=[]
-                payload=json.dumps({'model':'deepthort-qwen-coder-onnx','messages':[
-                  {'role':'user','content':'Say hello'}],'max_tokens':32}).encode()
-                def send():
-                    try:
-                        with urlopen(Request(base+'/v1/chat/completions',data=payload,
-                              headers={'Content-Type':'application/json'}),timeout=8) as r:result.append(json.load(r))
-                    except Exception as e:result.append(e)
-                thread=threading.Thread(target=send);thread.start()
-                for _ in range(30):
-                    with urlopen(base+'/health',timeout=1) as r:health=json.load(r)
-                    if health['inference_busy']:break
-                    time.sleep(.05)
+                self.assertTrue(entered.wait(3))
+                health=call(server,'/health')
                 self.assertTrue(health['inference_busy'])
                 self.assertEqual(health['inference_max_tokens'],32)
-                self.assertEqual(health['inference_request_id'],1)
-                self.assertGreaterEqual(health['inference_elapsed_seconds'],0)
-                thread.join(5)
-                self.assertFalse(thread.is_alive())
-                self.assertEqual(result[0]['choices'][0]['message']['content'],'Local reply from stub')
-                with urlopen(base+'/health',timeout=1) as r:after=json.load(r)
-                self.assertFalse(after['inference_busy'])
+                ident=health['inference_request_id']
+                self.assertIsInstance(ident,int);self.assertGreater(ident,0)
+                time.sleep(1.05)
+                later=call(server,'/health')
+                self.assertEqual(later['inference_request_id'],ident)
+                self.assertGreaterEqual(later['inference_elapsed_seconds'],1)
+                self.assertEqual(later['active_generations'][0]['role'],'implementation')
+                self.assertEqual(later['active_generations'][0]['max_tokens'],32)
+                self.assertIn('Coding: admitted inference',inference_activity_text(later))
+                self.assertNotIn('Owned fixture',json.dumps(later['active_generations']))
             finally:
-                proc.terminate()
-                try:proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:proc.kill();proc.wait()
+                release.set();thread.join(4)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(result[0]['choices'][0]['message']['content'],'Local fixture reply')
+            after=call(server,'/health')
+            self.assertFalse(after['inference_busy'])
+            self.assertEqual(after['active_generations'],[])
+            self.assertIsNone(after['inference_request_id'])
 
-if __name__ == '__main__': unittest.main()
+    def test_queued_request_does_not_invent_generation_time_or_budget(self):
+        pool=broker.Pool();pool.children=children();pool.ready=True
+        with owned_server(pool) as server, pool.locks['implementation']:
+            health=call(server,'/health')
+            self.assertTrue(health['inference_busy'])
+            self.assertIsNone(health['inference_elapsed_seconds'])
+            self.assertIsNone(health['inference_max_tokens'])
+            self.assertEqual(health['active_generations'],[])
+            self.assertIn('no generation timing observed',inference_activity_text(health))
+
+    def test_failed_native_attempt_releases_the_observed_generation(self):
+        pool=broker.Pool();pool.children=children();pool.ready=True
+        with owned_server(pool) as server,patch.object(broker,'request',side_effect=RuntimeError('Owned failure')):
+            with self.assertRaises(HTTPError):call(server,'/v1/chat/completions',body())
+            status=call(server,'/health')
+            self.assertFalse(status['inference_busy'])
+            self.assertEqual(status['active_generations'],[])
+            self.assertFalse(pool.generation_receipts)
+
+    def test_installed_probe_requires_exact_role_and_monotonic_metadata(self):
+        from ci_live_broker_memory import observe_generation_metadata
+        seen={}
+        row={'request_id':10,'role':'implementation','slot':'implementation','elapsed_seconds':2,'max_tokens':32}
+        health={'models':{'implementation':{'generating':True}},'active_generations':[row]}
+        self.assertEqual(observe_generation_metadata(health,seen),{'implementation'})
+        self.assertEqual(observe_generation_metadata(health,seen),{'implementation'})
+        for changed in ([],[dict(row,role='janus')],[dict(row,elapsed_seconds=1)],[dict(row,max_tokens=31)]):
+            with self.subTest(changed=changed),self.assertRaises(ValueError):
+                observe_generation_metadata(dict(health,active_generations=changed),seen)
+
+if __name__=='__main__':unittest.main()

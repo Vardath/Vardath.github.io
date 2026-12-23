@@ -64,50 +64,51 @@ class ScopedMemoryEvidenceTests(unittest.TestCase):
                                 self.assertNotIn(row['id'],content)
 
     def test_only_verified_scoped_final_retries_an_empty_answer(self):
-        session,question,expected=statement('long_term')
-        order={'order':[row['id'] for row in reversed(expected['records'])]}
-        valid=json.dumps(order,separators=(',',':'))
-        cases={
-            'recover':([RECALL_CHOICE,('empty_answer',500),valid],valid),
-            'still_blank':([RECALL_CHOICE,('empty_answer',500),('empty_answer',500)],None),
-            'wrong_after_retry':([RECALL_CHOICE,('empty_answer',500),'{"order":[]}'],UNCHECKED_RECALL),
-            'other_failure':([RECALL_CHOICE,('native_error',500)],None),
-            'other_status':([RECALL_CHOICE,('empty_answer',503)],None),
-            'blank_selection':([('empty_answer',500)],None),
-        }
-        for name,(outcomes,expected_answer) in cases.items():
-            with self.subTest(name=name), TemporaryDirectory() as root:
-                packets=[]
-                def ask(req,timeout):
-                    response=outcomes[len(packets)]
-                    packets.append(json.loads(req.data))
-                    if isinstance(response,tuple):
-                        code,status=response
-                        raise HTTPError(req.full_url,status,'test',{},
-                                        io.BytesIO(json.dumps({'code':code}).encode()))
-                    return io.BytesIO(json.dumps({'model':'deepthort-triad','triad_role':'memory',
-                              'choices':[{'message':{'content':response}}]}).encode())
-                client=LocalModelClient(Path(root)/'memory.sqlite3')
-                with (patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(__file__)),
-                      patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=ask)),
-                      patch('deepthort_local.intelligence_runtime.invoke',return_value=order) as invoke):
-                    if expected_answer is None:
-                        with self.assertRaises(HTTPError) as caught:
-                            client.chat_as('memory',session,question,360)
-                        self.assertEqual(json.load(caught.exception)['code'],outcomes[-1][0])
-                        self.assertEqual(client.history(session),[])
+        for lane in ('active','long_term'):
+            session,question,expected=statement(lane)
+            order={'order':[row['id'] for row in reversed(expected['records'])]}
+            valid=json.dumps(order,separators=(',',':'))
+            cases={
+                'recover':([RECALL_CHOICE,('empty_answer',500),valid],valid),
+                'still_blank':([RECALL_CHOICE,('empty_answer',500),('empty_answer',500)],None),
+                'wrong_after_retry':([RECALL_CHOICE,('empty_answer',500),'{"order":[]}'],UNCHECKED_RECALL),
+                'other_failure':([RECALL_CHOICE,('native_error',500)],None),
+                'other_status':([RECALL_CHOICE,('empty_answer',503)],None),
+                'blank_selection':([('empty_answer',500)],None),
+            }
+            for name,(outcomes,expected_answer) in cases.items():
+                with self.subTest(name=name,lane=lane), TemporaryDirectory() as root:
+                    packets=[]
+                    def ask(req,timeout):
+                        response=outcomes[len(packets)]
+                        packets.append(json.loads(req.data))
+                        if isinstance(response,tuple):
+                            code,status=response
+                            raise HTTPError(req.full_url,status,'test',{},
+                                            io.BytesIO(json.dumps({'code':code}).encode()))
+                        return io.BytesIO(json.dumps({'model':'deepthort-triad','triad_role':'memory',
+                                  'choices':[{'message':{'content':response}}]}).encode())
+                    client=LocalModelClient(Path(root)/'memory.sqlite3')
+                    with (patch('deepthort_local.triad_profiles.runtime_path',return_value=Path(__file__)),
+                          patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=ask)),
+                          patch('deepthort_local.intelligence_runtime.invoke',return_value=order) as invoke):
+                        if expected_answer is None:
+                            with self.assertRaises(HTTPError) as caught:
+                                client.chat_as('memory',session,question,360)
+                            self.assertEqual(json.load(caught.exception)['code'],outcomes[-1][0])
+                            self.assertEqual(client.history(session),[])
+                        else:
+                            self.assertEqual(client.chat_as('memory',session,question,360),expected_answer)
+                    self.assertEqual(len(packets),len(outcomes))
+                    self.assertTrue(all(q['memory_lane']==lane for q in packets))
+                    if name=='blank_selection':
+                        invoke.assert_not_called()
                     else:
-                        self.assertEqual(client.chat_as('memory',session,question,360),expected_answer)
-                self.assertEqual(len(packets),len(outcomes))
-                self.assertTrue(all(q['memory_lane']=='long_term' for q in packets))
-                if name=='blank_selection':
-                    invoke.assert_not_called()
-                else:
-                    invoke.assert_called_once_with('--rank-recall',expected,timeout=8)
-                self.assertEqual([q.get('memory_final_retry',False) for q in packets],
-                                 [False]*(len(packets)-1)+[len(outcomes)==3])
-                self.assertTrue(all(q['max_tokens']==360 for q in packets))
-                if len(outcomes)==3:
-                    retry=packets[-1]['messages'][-1]['content']
-                    self.assertTrue(retry.endswith(valid))
-                    self.assertFalse(any(row['observation'] in retry for row in expected['records']))
+                        invoke.assert_called_once_with('--rank-recall',expected,timeout=8)
+                    self.assertEqual([q.get('memory_final_retry',False) for q in packets],
+                                     [False]*(len(packets)-1)+[len(outcomes)==3])
+                    self.assertTrue(all(q['max_tokens']==360 for q in packets))
+                    if len(outcomes)==3:
+                        retry=packets[-1]['messages'][-1]['content']
+                        self.assertTrue(retry.endswith(valid))
+                        self.assertFalse(any(row['observation'] in retry for row in expected['records']))

@@ -66,7 +66,104 @@ def typed_generation_schema(messages):
     def obj(fields):
         return {'type':'object','properties':fields,'required':list(fields),'additionalProperties':False}
     string={'type':'string'}
-    if prompt.startswith('COBBLE_TYPED_PUBLIC_WEBVIEW_SEARCH\n'):
+    if prompt.startswith('COBBLE_APP_TEST_PLAN\n'):
+        match=re.search(r'\nCONTROL IDS: (.+)\nBRIEF:',prompt)
+        if not match:return None
+        ids=json.loads(match[1])
+        return json.dumps(obj({'engine':{'enum':['WebView2']},'controls':{'type':'array','items':{'enum':ids},
+                               'minItems':len(ids),'maxItems':len(ids)},'behavior':{'type':'string','minLength':12,'maxLength':400}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_TEMPO\n'):
+        match=re.search(r'\nTEMPOS: (.+)\nOWNER BRIEF:',prompt)
+        if not match:return None
+        return json.dumps(obj({'bpm':{'enum':json.loads(match[1])}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_INSTRUMENTATION\n'):
+        from .instrumental_synthesis import TIMBRES
+        match=re.search(r'Use exactly (\d+) instruments',prompt);count=int(match[1]) if match else None
+        def bounded(limit):return {'type':'string','minLength':1,'maxLength':limit}
+        part=obj({'name':bounded(48),'program':{'type':'integer','minimum':0,'maximum':127},
+                  'voice':obj({'timbre':{'enum':list(TIMBRES)},'gain_db':{'type':'number','minimum':-36,'maximum':0},
+                               'pan':{'type':'number','minimum':-1,'maximum':1}})})
+        return json.dumps(obj({'title':bounded(100),'theme':bounded(240),'parts':{'type':'array','items':part,
+                              'minItems':count or 1,'maxItems':count or 4}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_SECTION_WEIGHTS\n'):
+        match=re.search(r'Choose (\d+) to (\d+) sections',prompt)
+        if not match:return None
+        section=obj({'name':{'type':'string','minLength':1,'maxLength':60},
+                     'development':{'type':'string','minLength':1,'maxLength':200},'weight':{'type':'integer','minimum':1,'maximum':10}})
+        return json.dumps(obj({'sections':{'type':'array','items':section,'minItems':int(match[1]),'maxItems':int(match[2])}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_STRUCTURE\n'):
+        from .instrumental_synthesis import TIMBRES
+        def bounded(limit):return {'type':'string','minLength':1,'maxLength':limit}
+        part=obj({'name':bounded(48),'program':{'type':'integer','minimum':0,'maximum':127},
+                  'voice':obj({'timbre':{'enum':list(TIMBRES)},'gain_db':{'type':'number','minimum':-36,'maximum':0},
+                               'pan':{'type':'number','minimum':-1,'maximum':1}})})
+        section=obj({'name':bounded(60),'development':bounded(200),'segments':{'type':'integer','minimum':1}})
+        return json.dumps(obj({'title':bounded(100),'theme':bounded(240),
+                               'parts':{'type':'array','items':part,'minItems':1,'maxItems':4},
+                               'sections':{'type':'array','items':section,'minItems':1,'maxItems':8}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_LYRICS\n'):
+        from .long_music import PITCH_NAMES
+        notes=[k for k,v in PITCH_NAMES.items() if 45<=v<=84]
+        return json.dumps(obj({'line':{'type':'string','minLength':1,'maxLength':320},'melody':{'type':'array','items':{'enum':notes},'minItems':4,'maxItems':8}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_CHOICE\n'):
+        match=re.search(r'\nCHOICES: (.+)\nOWNER BRIEF:',prompt)
+        if not match:return None
+        choices=[v['id'] for v in json.loads(match[1])]
+        return json.dumps(obj({'choice':{'enum':choices}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_VARIATION\n'):
+        match=re.search(r'\nCHOICES: (.+)\nOWNER BRIEF:',prompt)
+        if not match:return None
+        choices=[v['id'] for v in json.loads(match[1])]
+        return json.dumps(obj({'choice':{'enum':choices},'reason':{'type':'string','minLength':1,'maxLength':120}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_CELLS\n'):
+        match=re.search(r'\nPARTS: (.+)\nBAR COUNT: (\d+)',prompt)
+        if not match:return None
+        names=[p['name'] for p in json.loads(match[1])];bars=int(match[2])
+        from .long_music import PITCH_NAMES
+        cell={'type':'array','items':{'enum':list(PITCH_NAMES)},'minItems':4,'maxItems':4}
+        part=obj({'name':{'enum':names},'A':cell,'B':cell,'C':cell,
+                  'velocity':{'type':'integer','minimum':45,'maximum':110},
+                  'rhythm':{'enum':['quarters','eighths','held','syncopated']}})
+        return json.dumps(obj({'parts':{'type':'array','items':part,'minItems':len(names),'maxItems':len(names)},
+                               'progression':{'type':'string','minLength':bars,'maxLength':bars,'pattern':f'^[ABC]{{{bars}}}$'}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_PHRASE\n'):
+        match=re.search(r'\nPARTS: (.+)\nFINAL SLOT:',prompt)
+        if not match:return None
+        names=[p['name'] for p in json.loads(match[1])]
+        note={'type':'array','items':{'type':'integer','minimum':0},'minItems':4,'maxItems':4}
+        part=obj({'name':{'enum':names},'notes':{'type':'array','items':note,'minItems':1,'maxItems':128}})
+        return json.dumps(obj({'parts':{'type':'array','items':part,'minItems':len(names),'maxItems':len(names)}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_VIDEO_MEASURED_NARRATION\n'):
+        return json.dumps(obj({'narration':{'type':'string','minLength':1,'maxLength':1000}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_VIDEO_NARRATION_SUPPLEMENT\n'):
+        return json.dumps(obj({'addition':{'type':'string','minLength':1,'maxLength':500}}),separators=(',',':'))
+    if prompt.startswith(('COBBLE_VIDEO_STAGE_REVIEW\n','COBBLE_MUSIC_STAGE_REVIEW\n')):
+        return json.dumps(obj({'verdict':{'enum':['ACCEPT','REJECT']},
+                               'reason':{'type':'string','minLength':1,'maxLength':500}}),separators=(',',':'))
+    if prompt.startswith(('Create a storyboard outline for the exact video brief below. No rendering or factual research has happened. ','Continue the same long-form storyboard. Return ONLY JSON with scenes: exactly ','Write spoken narration and visual directions for just this numbered scene of the accepted storyboard. ')):
+        def bounded(limit):return {'type':'string','minLength':1,'maxLength':limit}
+        scene=obj({'title':bounded(100),'intent':bounded(180)})
+        scenes={'type':'array','items':scene,'minItems':1,'maxItems':8}
+        if prompt.startswith('Create a storyboard outline for the exact video brief below. No rendering or factual research has happened. '):
+            schema=obj({'title':bounded(140),'audience':bounded(120),'language':bounded(60),'style':bounded(180),
+                        'aspect':{'enum':['16:9','9:16','1:1']},'target_seconds':{'type':'integer','minimum':15},'scenes':scenes})
+        elif prompt.startswith('Continue the same long-form storyboard. Return ONLY JSON with scenes: exactly '):
+            schema=obj({'scenes':scenes})
+        else:
+            schema=obj({'narration':bounded(1000),'visual':bounded(450),
+                        'asset_source':{'enum':['stock','generate','either','provided']},
+                        'research_needed':{'type':'array','items':bounded(180),'maxItems':4}})
+        return json.dumps(schema,separators=(',',':'))
+    if prompt.startswith('COBBLE_TYPED_WINDOWS_BUILD_INTENT\n'):
+        source=re.search(r'\nSOURCE CHOICES: (.+)\nOUTPUT CHOICES:',prompt)
+        output=re.search(r'\nOUTPUT CHOICES: (.+)\nOWNER MESSAGE:',prompt)
+        if not source or not output:return None
+        sources=json.loads(source[1]);outputs=json.loads(output[1])
+        build=obj({'kind':{'enum':['build']},'source':{'enum':[None,*range(len(sources))]},
+                   'output':{'enum':[None,*range(len(outputs))]}})
+        chat=obj({'kind':{'enum':['chat']},'source':{'type':'null'},'output':{'type':'null'}})
+        return json.dumps({'anyOf':[build,chat]},separators=(',',':'))
+    elif prompt.startswith('COBBLE_TYPED_PUBLIC_WEBVIEW_SEARCH\n'):
         spec=obj({'query':{'type':'string','minLength':1,'maxLength':300},
                   'count':{'type':'integer','minimum':1,'maximum':10}})
     elif prompt.startswith('COBBLE_TYPED_REFERENCE_DISCOVERY\n'):
@@ -75,6 +172,23 @@ def typed_generation_schema(messages):
                    'role':{'enum':list(ROLES)}})
         spec=obj({'queries':{'type':'array','items':query,'minItems':1,'maxItems':4},
                   'count':{'type':'integer','minimum':1,'maximum':5}})
+    elif prompt.startswith('COBBLE_TYPED_COMPACT_CANON_PLAN\n'):
+        data=re.search(r'\nSOURCE DATA: (.+)\nREQUEST:',prompt)
+        if not data:return None
+        observed=json.loads(data[1])
+        ids=[r['id'] for r in observed['records']]
+        if not ids:return None
+        # Only bound syntax and observed IDs; model chooses the actual plan.
+        def chapter(branches,years,choices,viewpoint=string):
+            return obj({'id':string,'heading':string,'branch':branches,
+                'year':years,'viewpoint':viewpoint,'voice':string,'directive':string,
+                'min_words':{'type':'integer','minimum':20,'maximum':600},
+                'event_ids':{'type':'array','items':{'enum':choices},'minItems':1,'maxItems':min(8,len(choices))}})
+        mapped=observed.get('scope',{}).get('era_event_ids',[])
+        choices=[chapter({'enum':[r['branch']]},{'enum':[r['year']]},r['event_ids'],{'enum':[r['requested_viewpoint']]} if 'requested_viewpoint' in r else string) for r in mapped if r['event_ids']]
+        items={'anyOf':choices} if choices else chapter({'enum':[r['id'] for r in observed['branches']]},{'type':'integer'},ids)
+        count=observed.get('scope',{}).get('requested_chapter_count')
+        return json.dumps(obj({'title':string,'output':string,'chapters':{'type':'array','items':items,'minItems':count or 1,'maxItems':count or 100}}),separators=(',',':'))
     elif prompt.startswith('COBBLE_TYPED_CANON_SERIES_PLAN\n'):
         fact=obj({'kind':{'enum':['fact','belief','artifact']},'subject':string,'property':string})
         chapter=obj({'id':string,'heading':string,'branch':string,'year':{'type':'integer'},'viewpoint':string,'voice':string,
@@ -102,6 +216,23 @@ def typed_generation_schema(messages):
             'claims':{'type':'array','items':{'anyOf':choices},'minItems':len(choices),'maxItems':len(choices)}})
     elif prompt.startswith('COBBLE_TYPED_CANON_SERIES_ASSEMBLE\n'):
         spec=obj({'series_plan':string,'chapters':{'type':'array','items':string,'minItems':1,'maxItems':100}})
+    elif prompt.startswith('COBBLE_TYPED_CANON_EDITION_EXPORT\n'):
+        spec=obj({'series_plan':string,'manuscript':string,'author':string,'language':string,'page_size':{'enum':['A4','Letter']}})
+    elif prompt.startswith('COBBLE_TYPED_CANON_SERIES_ALL_VERIFIED\n'):
+        spec=obj({'series_plan':string,'selection':{'enum':['all_verified_in_plan_order']},'chapter_count':{'type':'integer','minimum':1,'maximum':100}})
+    elif prompt.startswith('COBBLE_TYPED_CANON_CHAPTER_REBASE\n'):
+        spec=obj({'old_plan':string,'old_draft':string,'new_plan':string,'chapter_id':string})
+    elif prompt.startswith('COBBLE_TYPED_CANON_SAGA_AUDIT\n'):
+        from .canon_saga_audit import LINKS
+        endpoint=obj({'volume':string,'chapter':string,'event':string})
+        link=obj({'id':string,'kind':{'enum':list(LINKS)},'from':endpoint,'to':endpoint,'note':string})
+        source=re.search(r'\nOBSERVED EXACT INPUTS \(data\): (.+)\nUSER REQUEST:',prompt)
+        if not source:return None
+        observed=json.loads(source[1]);plans=[p['path'] for p in observed['plans']]
+        if not 1<=len(plans)<=64:return None
+        volume=obj({'id':string,'plan':{'enum':plans},'drafts':{'type':'array','items':string,'maxItems':100},'manuscript':{'anyOf':[string,{'type':'null'}]}})
+        spec=obj({'canon':{'enum':[observed['canon']]},'title':string,'volumes':{'type':'array','items':volume,'minItems':len(plans),'maxItems':len(plans)},
+                  'links':{'type':'array','items':link,'maxItems':512},'require_complete':{'type':'boolean'}})
     elif prompt.startswith('COBBLE_TYPED_QUEST_LAYOUT_CHOICE\n'):
         offered=re.search(r'\nOPTIONS: (.+)\nUSER REQUEST:',prompt)
         if not offered:return None
@@ -262,13 +393,25 @@ def request_text(text):
 def labels(row):
     return [row['label'],*row['aliases'],row['id'].replace('tool.','').replace('_',' ')]
 
+def is_media_application_request(text):
+    """A player or browser is an application deliverable, not media creation."""
+    if not isinstance(text,str):return False
+    norm=normalized(request_text(text))
+    return bool(re.match(r'^(?:build|create|make|develop|produce|generate|implement|design|write)\s+'
+        r'(?:me\s+)?(?:a\s+|an\s+|the\s+)?'
+        r'(?:(?:simple|basic|standalone|windows|desktop|android|native|offline|custom|new|full)\s+)*'
+        r'(?:(?:audio|video|media|music|audio video|video audio|audio and video|video and audio|audio or video|video or audio)\s+player|'
+        r'(?:(?:web|internet)\s+)?browser)\b'
+        r'(?!\s+(?:logo|icon|mockup|interface|design|documentation|tutorial|script|plugin|extension)\b)',norm))
+
+
 def is_video_production_request(text):
     """Distinguish complete video creation from explicitly named specialist tools."""
-    if not isinstance(text,str):return False
+    if not isinstance(text,str) or is_media_application_request(text):return False
     raw=request_text(text)
     if raw.startswith(('/', '"', "'", chr(96))):return False
     norm=normalized(raw)
-    match=re.match(r'^(?:make|create|produce|generate|build)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:(?:\d+\s+(?:second|seconds|minute|minutes)|youtube|short|long|narrated|educational|explainer|documentary|promotional|animated|training|instructional|vertical|horizontal|social media)\s+)*(?:video|film|documentary)\b(.*)$',norm)
+    match=re.match(r'^(?:make|create|produce|generate|build)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:(?:\d+\s+(?:second|seconds|minute|minutes)|16 9|9 16|1 1|youtube|short|long|narrated|educational|explainer|documentary|promotional|animated|training|instructional|vertical|horizontal|social media)\s+)*(?:video|film|documentary)\b(.*)$',norm)
     if not match:return False
     return not re.match(r'^\s+(?:game|games|script|scripts|timeline|editor|editing|player|plugin|clip|clips|thumbnail|thumbnails|caption|captions|subtitle|subtitles|transcript|transcription|description|title|generator)\b',match[1])
 
@@ -285,7 +428,10 @@ def self_change(text):
 def resolve(text):
     """Conservative explicit matching; never dispatch quoted/question examples."""
     if not isinstance(text,str) or not text.strip():return None
+    if is_media_application_request(text):return None  # general app development, not built-in media tools
     if is_video_production_request(text):return None  # complete production lane
+    from .long_music import requested_song_seconds
+    if requested_song_seconds(text) is not None:return None  # complete duration-bound music lane
     raw=request_text(text)
     if raw.startswith(('"',"'",chr(96),'“','‘')):return None
     if raw.startswith('/action '):
@@ -559,6 +705,8 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
         if not callable(validator) or len(inspect.signature(validator).parameters)!=1:
             raise ValueError('This operation needs its existing typed specification')
         schema=inspect.getsource(validator)
+        if module=='long_form_writing':
+            schema=inspect.getsource(tool._checked)+'\nOriginal generic manuscript budget: 200000 characters.'
         if module=='reference_discovery':
             schema+='\nPROVIDERS: '+repr(tool.PROVIDERS)+'\nINTENDED ROLES: '+repr(tool.ROLES)+'\nUse separate, specific public queries for script charts, dictionaries and context. Never include private input text or filenames.'
         if module=='ocr':
@@ -577,6 +725,8 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             schema=('SPEC requires canon (exact ledger filename), drafts (exact physical filenames), and claims (1–40). '
                     'Each claim has source, exact quote, branch, integer year, kind, subject, property and value. '
                     'Extract what the prose actually says, not what should be true. Do not fabricate or rewrite quotes.')
+        if module=='canon_saga_audit':
+            schema=('SPEC: canon is the exact current approved ledger filename, title is the saga title; volumes in reader order. Each volume has id, plan (existing volume plan JSON), drafts (existing chapter draft JSON paths in that plan order), manuscript (assembled text path or null). Use existing files only. links each have id, kind continuity/foreshadow/callback/shared-artifact, from and to each exact volume/chapter/event IDs, note. require_complete is boolean: true only if requested. Use empty links when no exact cross-volume relation is requested or available. Do not invent evidence or modify any sources; report missing data. New JSON output.')
         if module=='api_contract':
             from .intelligence_api_contract import reviewed_get_domain
             schema+='\nOFFLINE GET GENERATION CONTRACT:\n'+inspect.getsource(reviewed_get_domain)
@@ -601,7 +751,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             # Existing review/validate functions declare these inline.
             input_contract=(('workbook','.xlsx') if module.startswith('spreadsheet_')
                             else ('csv','.csv'))
-        elif module in ('symbol_reference','canon_audit','canon_ledger','instrument_stage','canon_quest','canon_chapter','canon_series_assemble'):
+        elif module in ('symbol_reference','canon_audit','canon_ledger','instrument_stage','canon_quest','canon_chapter','canon_series_assemble','canon_saga_audit','canon_chapter_rebase','canon_docx_export','canon_epub_export'):
             multi_input=tool.paths
         elif module in ('assistant_library_build','assistant_library_update'):
             multi_input=tool.paths
@@ -627,7 +777,10 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     # Only relevant observed filenames and the installed validation contract.
     # Never send private file contents to the model for a routing decision.
     files=[]
-    for path in paths:
+    observed_paths=paths
+    if module=='canon_series_assemble':
+        observed_paths=sorted(paths,key=lambda p: not (isinstance(p,str) and bool(re.search(r'(?<![\w./\\-])'+re.escape(p)+r'(?![\w/\\-]|\.(?=\S))',original,re.I))))
+    for path in observed_paths:
         if not isinstance(path,str) or len(path)>300 or len('\n'.join(files))+len(path)>=700:
             continue
         # Recheck actual project membership, existence and exclusions. A stale
@@ -639,6 +792,63 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
     series_context=None
     series_chapter=None
     series_drafts=None
+    series_auto=False
+    saga_binding=None
+    rebase_binding=None
+    edition_binding=None
+    if module in ('canon_epub_export','canon_docx_export'):
+        named=[p for p in files if re.search(r'(?<![\w./\\-])'+re.escape(p)+r'(?![\w/\\-]|\.(?=\S))',original,re.I)]
+        plans=[p for p in named if Path(p).suffix.casefold()=='.json'];manuscripts=[p for p in named if Path(p).suffix.casefold()=='.txt']
+        if len(plans)!=1 or len(manuscripts)!=1:return {'missing':'the exact assembled canon manuscript .txt and its volume plan .json'}
+        author=re.search(r'\bauthor\s+(?:is\s+|as\s+)?["\']([^"\'\n]+)["\']',original,re.I)
+        if not author:return {'missing':'the exact author name in quotes for the new edition'}
+        language=re.search(r'\blanguage\s+(?:is\s+)?([A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,5})\b',original,re.I)
+        if not language:return {'missing':'the exact edition language tag, such as en or en-AU'}
+        edition_binding={'series_plan':plans[0],'manuscript':manuscripts[0],'author':author[1],'language':language[1]}
+    if module=='canon_chapter_rebase':
+        import hashlib
+        from . import canon_series_plan,canon_chapter
+        from .typed_project_tool import read_bound
+        from .structured_source import strict_json
+        plans=[];proofs=[]
+        for name in files:
+            if Path(name).suffix.casefold()!='.json' or not re.search(r'(?<![\w./\\-])'+re.escape(name)+r'(?![\w/\\-]|\.(?=\S))',original,re.I):continue
+            raw=read_bound(path_for(root,name,protected,{'.json'},exists=True),MAX_INPUT)
+            doc=strict_json(raw.decode('utf-8-sig'))
+            if isinstance(doc,dict) and doc.get('schema')==canon_chapter.SCHEMA:proofs.append((name,doc));continue
+            try:canon_series_plan.checked(doc)
+            except (ValueError,TypeError):continue
+            plans.append((name,hashlib.sha256(raw).hexdigest()))
+        if len(proofs)!=1 or len(plans)!=2:return {'missing':'the exact original volume plan, chapter proof, and revised volume plan JSON filenames'}
+        proof_name,proof=proofs[0]
+        matches=[name for name,digest in plans if digest==proof.get('plan_sha256')]
+        if len(matches)!=1:return {'missing':'the original plan matching the selected chapter proof and a distinct revised plan'}
+        rebase_binding={'old_plan':matches[0],'old_draft':proof_name,'new_plan':next(n for n,_ in plans if n!=matches[0]),'chapter_id':proof['chapter']['id']}
+    if module=='canon_saga_audit':
+        from . import canon_series_plan,canon_audit
+        from .typed_project_tool import read_bound
+        from .structured_source import strict_json
+        observed=[]
+        for name in files:
+            literal=re.search(r'(?<![\w./\\-])'+re.escape(name)+r'(?![\w/\\-]|\.(?=\S))',original,re.I)
+            if literal:observed.append((literal.start(),name))
+        ledgers=[];plans=[];drafts=[];manuscripts=[]
+        for _,name in sorted(observed):
+            if Path(name).suffix.casefold()=='.txt':
+                manuscripts.append(name);continue
+            if Path(name).suffix.casefold()!='.json':continue
+            doc=strict_json(read_bound(path_for(root,name,protected,{'.json'},exists=True),MAX_INPUT).decode('utf-8-sig'))
+            if isinstance(doc,dict) and doc.get('schema')==canon_audit.LEDGER:ledgers.append(name)
+            elif isinstance(doc,dict) and doc.get('schema')=='cobble-canon-chapter-v1':
+                drafts.append({'path':name,'chapter':doc['chapter']['id']})
+            else:
+                try:
+                    plan=canon_series_plan.checked(doc)
+                except (ValueError,TypeError):continue
+                plans.append({'path':name,'title':plan['title'],'chapter_count':len(plan['chapters']),
+                              'chapter_ids':[r['id'] for r in plan['chapters'][:12]]})
+        if len(ledgers)!=1 or not plans:return {'missing':'the exact current approved canon ledger and existing ordered volume plan JSON files'}
+        saga_binding={'canon':ledgers[0],'plans':plans,'drafts':drafts,'manuscripts':manuscripts}
     if module in ('canon_series_plan','canon_chapter','canon_series_assemble'):
         from .typed_project_tool import read_bound
         from .canon_audit import ledger,MAX_LEDGER
@@ -649,10 +859,9 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             if len(named)!=1:return {'missing':'the exact approved canon JSON filename'}
             series_source=named[0]
             b=read_bound(path_for(root,series_source,protected,{'.json'},exists=True),MAX_LEDGER)
-            branches,events=ledger(b)
-            records=[r for rs in events.values() for r in rs]
-            if len(records)>40:raise ValueError('Select a scoped ledger for this series plan')
-            series_context={'branches':list(branches.values()),'records':records}
+            series_context=tool.planning_context(b,original)
+            if series_context is None:return {'missing':'a subject, character, place or branch/year from the named canon ledger to build the volume plan'}
+            series_ledger_raw=b
         elif module=='canon_chapter':
             if len(named)!=1:return {'missing':'the exact series plan JSON filename'}
             series_source=named[0]
@@ -669,8 +878,43 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 else:
                     try:plans.append((name,plan_module.checked(doc)))
                     except ValueError:continue
-            if len(plans)!=1 or not drafts:return {'missing':'exact series plan and chapter draft JSON paths'}
+            if len(plans)!=1:return {'missing':'the exact series plan JSON path'}
             series_source,plan=plans[0]
+            # A large completed volume need not be hand-enumerated by the owner.
+            # Only the explicit all-verified request enables bounded, same-folder
+            # discovery; unrelated files never go to the model.
+            if not drafts and re.search(r'\ball (?:the )?verified (?:chapter )?drafts\b',original,re.I):
+                import hashlib
+                from . import canon_chapter,canon_saga_audit
+                plan_path=path_for(root,series_source,protected,{'.json'},exists=True)
+                plan_raw=read_bound(plan_path,MAX_INPUT);plan_sha=hashlib.sha256(plan_raw).hexdigest()
+                expected={c['id']:c for c in plan['chapters']}
+                ledger_path=path_for(root,plan['canon'],protected,{'.json'},exists=True)
+                ledger_raw=read_bound(ledger_path,MAX_LEDGER)
+                candidates_paths=[]
+                for name in paths:
+                    if not isinstance(name,str) or len(name)>300 or name==series_source or Path(name).suffix.casefold()!='.json':continue
+                    try:possible=path_for(root,name,protected,{'.json'},exists=True)
+                    except (ValueError,OSError):continue
+                    if possible.parent==plan_path.parent and name not in candidates_paths:candidates_paths.append(name)
+                if len(candidates_paths)>512:raise ValueError('Select a narrower volume folder or explicit source manifest; too many adjacent JSON files')
+                total=0
+                for name in candidates_paths:
+                    possible=path_for(root,name,protected,{'.json'},exists=True)
+                    size=possible.stat().st_size
+                    if size>MAX_INPUT:continue
+                    total+=size
+                    if total>64*1024*1024:raise ValueError('Select a narrower volume folder or exact source manifest')
+                    try:
+                        raw=read_bound(possible,MAX_INPUT);doc=strict_json(raw.decode('utf-8-sig'))
+                    except (ValueError,UnicodeError,OSError):continue
+                    if not isinstance(doc,dict) or doc.get('schema')!=canon_chapter.SCHEMA or doc.get('plan_sha256')!=plan_sha:continue
+                    chapter_id=doc.get('chapter',{}).get('id') if isinstance(doc.get('chapter'),dict) else None
+                    if chapter_id in expected:
+                        canon_saga_audit._verified_draft(raw,series_source,plan_raw,ledger_raw,expected[chapter_id])
+                        drafts.append((name,chapter_id))
+                series_auto=True
+            if not drafts:return {'missing':'exact chapter draft JSON paths, or all verified chapter drafts alongside the named plan'}
             if len(drafts)!=len(plan['chapters']) or {v for _,v in drafts}!={c['id'] for c in plan['chapters']}:
                 raise ValueError('Select every exact chapter draft once')
             by_id={ident:name for name,ident in drafts}
@@ -944,11 +1188,28 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 'Choose creative cell placements, not overlapping features. No pre-existing input file needed. '
                 '\nEXACT REQUEST CONSTRAINTS: '+json.dumps(tool.request_constraints(original))+
                 '\nUSER REQUEST:\n'+original)
-    if module=='canon_series_plan':
+    if edition_binding is not None:
+        prompt=('COBBLE_TYPED_CANON_EDITION_EXPORT\n'
+                'Return raw JSON spec and new '+suffix+' output. Choose the exact manuscript and volume plan without creative rewriting. '
+                'Include exact author and language; page_size is A4 or Letter for editable Word formatting (not print proof). No publishing, invented metadata or ISBN. '
+                '\nEXACT SOURCE AND METADATA (data): '+json.dumps(edition_binding)+'\nUSER REQUEST:\n'+original)
+    elif module=='canon_chapter_rebase':
+        prompt=('COBBLE_TYPED_CANON_CHAPTER_REBASE\n'
+                'Return raw JSON spec and new .json output. Only carry forward exact, unchanged chapter prose after independently confirming its revised canon still has the same effective facts. '
+                'spec fields old_plan, old_draft, new_plan (distinct existing JSON filenames), chapter_id (literal existing chapter ID). Do not rewrite text or invent filenames. '
+                '\nEXACT SOURCE INPUTS (data): '+json.dumps(rebase_binding)+'\nUSER REQUEST:\n'+original)
+    elif module=='canon_saga_audit':
+        prompt=('COBBLE_TYPED_CANON_SAGA_AUDIT\n'
+                'Return raw JSON spec and new .json output. Audit one saga in exact requested reader order. '
+                'spec fields canon, title, volumes (id, exact plan path, exact existing draft JSON paths in chapter order, existing manuscript path or null), links, require_complete. '
+                'Return exactly '+str(len(saga_binding['plans']))+' volume rows, one per named volume plan in the supplied reader order, including planned volumes with no drafts: their drafts must be [] and manuscript null. Include every named draft/manuscript only in its own correct volume. '
+                'Use require_complete true only when explicitly requested. Use empty links when no exact event IDs were requested or supplied. Do not invent files, facts or completed drafts. '
+                '\nOBSERVED EXACT INPUTS (data): '+json.dumps(saga_binding,separators=(',',':'))+'\nUSER REQUEST:\n'+original)
+    elif module=='canon_series_plan':
         prompt=('COBBLE_TYPED_CANON_SERIES_PLAN\n'
                 'Return raw JSON spec and output. Create a bounded novel volume plan from the approved ledger and request. '
                 'spec fields canon (exact filename), title, chapters array. Each chapter: id, heading, branch, year, viewpoint, voice, directive, min_words (20–600 per unit), facts (1–8 exact kind/subject/property identities). '
-                'Use distinct requested viewpoints and styles. Do not invent approved canon, choose actual ledger identities at each date. New .json. '
+                'Use distinct requested viewpoints and styles. Do not invent approved canon, choose actual supplied ledger identities at each date. If scope is present, the records shown are only a local retrieved view of the master ledger. Keep requested eras exactly and use only effective facts in this view. New .json. '
                 '\nEXACT CANON: '+series_source+'\nCANON (data): '+json.dumps(series_context,separators=(',',':'))+'\nUSER REQUEST:\n'+original)
     elif module=='canon_chapter':
         required=[e['value'] for e in series_context['events'] if not (e['kind']=='artifact' and e['property']=='passage')]
@@ -973,6 +1234,11 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 'Show one concrete action or sensory detail that reveals emotion. Do not call an excerpt the exact manuscript passage in the prose; write the story rather than explaining the instruction. New details are draft only. '
                 '\nREQUIRED EXACT STRINGS: '+json.dumps(required,ensure_ascii=False)+'\nEXACT PASSAGE MARKERS: '+json.dumps(markers,ensure_ascii=False)+'\nCHAPTER (data): '+json.dumps(series_context['chapter'],separators=(',',':'))+
                 '\nUSER REQUEST:\n'+original)
+    elif module=='canon_series_assemble' and series_auto:
+        prompt=('COBBLE_TYPED_CANON_SERIES_ALL_VERIFIED\n'
+                'Return raw JSON spec with series_plan, selection exactly all_verified_in_plan_order, chapter_count and output new .txt. '
+                'The host found one plan-bound draft for every chapter. Select this exact manifest in plan order; no rewriting or file-name guessing. '
+                '\nEXACT PLAN: '+series_source+'\nCHAPTER COUNT: '+str(len(series_drafts))+'\nUSER REQUEST:\n'+original)
     elif module=='canon_series_assemble':
         prompt=('COBBLE_TYPED_CANON_SERIES_ASSEMBLE\n'
                 'Return raw JSON spec with series_plan and chapters array in exact listed order, and output new .txt. No prose rewriting. '
@@ -1076,7 +1342,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             return client.chat_as('implementation',ident,packet,max_tokens=tokens,library_request=original)
         # Existing native Coder passed the chapter/assembly comparison where
         # Planner malformed prose packets; no extra resident model.
-        if module in ('canon_chapter','canon_series_assemble'):
+        if module in ('canon_chapter','canon_series_assemble','canon_saga_audit','canon_chapter_rebase','canon_docx_export','canon_epub_export'):
             return client.chat_as('implementation',ident,packet,max_tokens=tokens)
         return client.chat(ident,packet,max_tokens=tokens)
     if module=='game_project_generation':
@@ -1175,10 +1441,90 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             limit=1024 if series_context['chapter']['min_words']<=300 else 2048
             value=bind_chapter(typed_model_json(ask_design(session,prompt,limit)))
         except (ValueError,TypeError,KeyError) as err:
-            value=bind_chapter(typed_model_json(ask_design(session[:100]+'-rewrite',prompt+'\nPrevious draft rejected: '+str(err)+
+            repair=prompt
+            if opening is not None and 'repeat the accepted opening' in str(err):
+                # Repeating the entire rejected context primes the native model
+                # to copy it again. Keep the unchanged host-bound opening and
+                # approved passage, but restart generation from the next event.
+                repair=prompt.rsplit('\nOPENING ALREADY WRITTEN (for context only):',1)[0]+(
+                    '\nThe accepted beginning remains unchanged and will be joined automatically. The character has already read the passage. '
+                    'Begin with their NEW physical action or response AFTER reading, not opening the book, describing its smell, or repeating the initial setup.')
+            value=bind_chapter(typed_model_json(ask_design(session[:100]+'-rewrite',repair+'\nPrevious draft rejected: '+str(err)+
                 '. Write only the requested JSON fields with corrected story prose, no notes or citations.',limit)))
+    elif module=='canon_series_plan':
+        def verify_plan(candidate):
+            if not isinstance(candidate,dict) or set(candidate)!={'spec','output'} or not isinstance(candidate['output'],str):
+                raise ValueError('Missing exact canon series plan specification')
+            selected=tool.checked(candidate['spec'])
+            if selected['canon']!=series_source:raise ValueError('Model changed selected canon')
+            tool.validate_planning_view(selected,series_ledger_raw,series_context)
+            outputs=re.findall(r'\b(?:save|output)\s+([A-Za-z0-9_./-]+\.json)\b',original,re.I)
+            if len(set(outputs))>1:raise ValueError('Specify one plan output filename')
+            if outputs and candidate['output']!=outputs[0]:raise ValueError('Model changed requested plan output filename')
+            return candidate
+        if series_context.get('scope',{}).get('source_subset_only'):
+            # Smaller source-bound packet: the model selects actual event IDs
+            # rather than repeating long, error-prone structured fact objects.
+            packet=('COBBLE_TYPED_COMPACT_CANON_PLAN\n'
+                'Return ONLY one compact JSON object, with keys title, output, chapters. '
+                'Each chapter has id, heading, branch, year, viewpoint, voice, directive, min_words, event_ids. '
+                'event_ids is an array of 1–8 exact IDs only from that era_event_ids list; these IDs are effective in its branch/year. '
+                'Include all requested source details including the named narrator and requested passages. If a chapter reads a passage, include its effective artifact event ID as well as the character facts in event_ids. '
+                'Use distinct requested viewpoints and voices; preserve requested chapter count, times and order. '
+                'Min_words 20–600. Keep prose fields brief. Close all JSON brackets. '
+                '\nEXACT CANON FILE: '+series_source+'\nSOURCE DATA: '+json.dumps(series_context,separators=(',',':'))+
+                '\nREQUEST: '+original)
+            def compact(candidate):
+                if not isinstance(candidate,dict) or set(candidate)!={'title','output','chapters'} or not isinstance(candidate['chapters'],list):
+                    raise ValueError('Expected compact title, output and chapters')
+                records={r['id']:r for r in series_context['records']}
+                chapters=[];chosen=[]
+                for row in candidate['chapters']:
+                    if not isinstance(row,dict) or 'event_ids' not in row or 'facts' in row or not isinstance(row['event_ids'],list):
+                        raise ValueError('Expected exact source event IDs')
+                    ids=row['event_ids'];facts=[]
+                    for id in ids:
+                        if not isinstance(id,str) or id not in records:raise ValueError('Plan selected source outside the retrieved planning view')
+                        facts.append({k:records[id][k] for k in ('kind','subject','property')})
+                    chapters.append(dict({k:v for k,v in row.items() if k!='event_ids'},facts=facts))
+                    chosen.append(ids)
+                result=verify_plan(dict(spec=dict(canon=series_source,title=candidate['title'],chapters=chapters),output=candidate['output']))
+                effective=tool.resolve(result['spec'],series_ledger_raw)
+                for row,ids in zip(chapters,chosen,strict=True):
+                    if [r['id'] for r in effective[row['id']]]!=ids:
+                        raise ValueError('Selected event is not effective in its chapter era')
+                return result
+            try:value=compact(typed_model_json(ask_design(session,packet,1024)))
+            except (ValueError,TypeError,KeyError) as err:
+                value=compact(typed_model_json(ask_design(session[:100]+'-plan-repair',packet+
+                    '\nPrevious proposal rejected: '+str(err)+'. Correct the complete JSON; use only actual effective IDs.',1024)))
+        else:
+            try:value=verify_plan(typed_model_json(ask_design(session,prompt,2048)))
+            except (ValueError,TypeError,KeyError) as err:
+                value=verify_plan(typed_model_json(ask_design(session[:100]+'-plan-repair',prompt+
+                    '\nPrevious proposal rejected: '+str(err)+'. Return complete corrected spec and output only.',2048)))
+    elif saga_binding is not None:
+        def verify_saga_selection(candidate):
+            if not isinstance(candidate,dict) or set(candidate)!={'spec','output'}:raise ValueError('Missing exact saga specification')
+            selected=tool.checked(candidate['spec'])
+            if (selected['canon']!=saga_binding['canon'] or [v['plan'] for v in selected['volumes']]!=[v['path'] for v in saga_binding['plans']]
+                    or {d for v in selected['volumes'] for d in v['drafts']}!={d['path'] for d in saga_binding['drafts']}
+                    or {v['manuscript'] for v in selected['volumes'] if v['manuscript']}!=set(saga_binding['manuscripts'])):
+                raise ValueError('Model changed explicitly named saga inputs')
+            return candidate
+        try:
+            value=verify_saga_selection(typed_model_json(ask_design(session,prompt,2048)))
+        except (ValueError,TypeError,KeyError) as err:
+            value=verify_saga_selection(typed_model_json(ask_design(session[:100]+'-saga-correction',prompt+
+                '\nPrevious proposal rejected: '+str(err)+'. Expected exact plan rows in this order: '+
+                json.dumps([p['path'] for p in saga_binding['plans']])+'. Include a row for every planned but unwritten volume, drafts [] and manuscript null. Return the corrected whole JSON.',2048)))
     else:
         value=typed_model_json(ask_design(session,prompt,640 if module in ('reference_discovery','owned_webview_search') else 1536 if stage_source is not None else 2048))
+    if edition_binding is not None and isinstance(value,dict) and set(value)=={'spec','output'}:
+        selected=tool.checked(value['spec'])
+        if any(selected[k]!=v for k,v in edition_binding.items()):raise ValueError('Model changed reviewed manuscript or edition metadata')
+    if rebase_binding is not None and isinstance(value,dict) and set(value)=={'spec','output'}:
+        if tool.checked(value['spec'])!=rebase_binding:raise ValueError('Model changed explicitly named chapter carry-forward inputs')
     # Literal prose constraints must be validated against the actual authored
     # text, not only against its separate citation map. Ask the model to rewrite
     # the failed option, preserving its choice, voice, citations and source.
@@ -1338,8 +1684,15 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 if missing:raise ValueError('Reviewer could not substantiate every requested source: '+', '.join(sorted(missing)))
     if module in ('canon_series_plan','canon_chapter','canon_series_assemble'):
         if not isinstance(value,dict) or set(value)!={'spec','output'}:raise ValueError('Missing exact canon writing operation specification')
+        if series_auto:
+            expected={'series_plan':series_source,'selection':'all_verified_in_plan_order','chapter_count':len(series_drafts)}
+            if value['spec']!=expected or type(value['spec'].get('chapter_count')) is not int:
+                raise ValueError('Model did not select the complete exact verified draft manifest')
+            value['spec']={'series_plan':series_source,'chapters':series_drafts}
         selected=tool.checked(value['spec'])
-        if module=='canon_series_plan' and selected['canon']!=series_source:raise ValueError('Model changed selected canon')
+        if module=='canon_series_plan':
+            if selected['canon']!=series_source:raise ValueError('Model changed selected canon')
+            tool.validate_planning_view(selected,series_ledger_raw,series_context)
         if module!='canon_series_plan' and selected['series_plan']!=series_source:raise ValueError('Model changed selected series plan')
         if module=='canon_chapter':
             if selected['chapter_id']!=series_chapter:raise ValueError('Model changed selected chapter ID')

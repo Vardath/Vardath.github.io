@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from ci_native_desktop_capabilities import SUITES,verify_artifacts,verify_suite_result
+from ci_native_desktop_capabilities import SUITES,verify_artifacts,verify_suite_result,verify_interrupted_work
 
 
 class DesktopCapabilityGateTests(unittest.TestCase):
@@ -10,6 +10,16 @@ class DesktopCapabilityGateTests(unittest.TestCase):
         self.assertEqual(verify_artifacts(probes),sorted(probes))
         for broken in ({'documents':good},dict(probes,documents=lambda:{'status':'blocked'})):
             with self.assertRaises(RuntimeError):verify_artifacts(broken)
+
+    def test_real_killed_process_preserves_completed_sources_and_original_job(self):
+        from ci_native_interrupted_work import exercise
+        proof=verify_interrupted_work(exercise())
+        self.assertEqual(proof['actual_process_terminations'],3)
+        self.assertEqual(proof['actual_independent_test_count'],1)
+        for key,bad in [('actual_process_terminations',0),('same_original_job',False),
+                        ('external_edit_refused',False),('exact_hashes_and_mtimes_preserved',False),
+                        ('model_inference_verified',True),('whole_release_verified',True)]:
+            with self.assertRaises(RuntimeError):verify_interrupted_work(dict(proof,**{key:bad}))
     def test_skip_failure_empty_and_expected_failure_cannot_pass(self):
         values=dict(testsRun=30,skipped=[],expectedFailures=[],unexpectedSuccesses=[],wasSuccessful=lambda:True)
         self.assertEqual(verify_suite_result(SimpleNamespace(**values)),30)

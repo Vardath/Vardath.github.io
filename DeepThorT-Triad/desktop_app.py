@@ -400,6 +400,15 @@ class DeepThorTDesktop(tk.Tk):
                    '; arbitrary scripts and third-party installations remain controlled.')
         self._log('Select a project and use Computer & Tools to inspect this machine. Auto-save happens only after specific consent.')
         self._refresh_inventory()
+        self.after(250,self._mobile_restore)
+
+    def _mobile_setup(self):
+        from deepthort_local.mobile_controller import setup
+        setup(self)
+
+    def _mobile_restore(self):
+        from deepthort_local.mobile_controller import restore
+        restore(self)
 
     def _theme(self):
         s=ttk.Style(self);s.theme_use('clam')
@@ -463,6 +472,7 @@ class DeepThorTDesktop(tk.Tk):
                 ('User guide',self._open_user_guide)):
             ttk.Button(commands,text=label,command=callback,
                        style='Primary.TButton' if label=='Start AI' else 'TButton').pack(side='left')
+        ttk.Button(commands,text='Cobble Mobile',command=self._mobile_setup).pack(side='left')
         action_menu(commands,'Updates',[
             ('Run self-update…',self._run_github_self_update),
             ('Export source update ZIP…',self._export_github_self_update),
@@ -2483,6 +2493,10 @@ class DeepThorTDesktop(tk.Tk):
                  'canon_series_plan':('.json','Writing: reviewed series plan'),
                  'canon_chapter':('.json','Writing: reviewed canon chapter'),
                  'canon_series_assemble':('.txt','Writing: reviewed canon manuscript'),
+                 'canon_epub_export':('.epub','Publishing: reviewed canon EPUB edition'),
+                 'canon_docx_export':('.docx','Publishing: reviewed canon Word edition'),
+                 'canon_saga_audit':('.json','Writing: reviewed multi-volume canon audit'),
+                 'canon_chapter_rebase':('.json','Writing: reviewed carry-forward chapter'),
                  'canon_audit':('.json','Writing: source-bound canon audit'),
                  'symbol_reference':('.json','Research: reviewed script references'),
                  'assistant_library_build':('.db','Library: reviewed assistant catalog'),
@@ -2633,9 +2647,17 @@ class DeepThorTDesktop(tk.Tk):
                         or saved['chat_id']!=self.current_chat or saved['approved_action_id'] is not None):
                     raise ValueError('Original conversation scope or operation binding changed')
                 origin={'conversation_request_id':request_id,'conversation_chat_id':saved['chat_id']}
-            action=self.janus.add_approved_action(argv=[sys.executable,'-I','-B',str(script),'--root',project,'--plan',json.dumps(plan,ensure_ascii=True)],
+            from deepthort_local.approved_canon_plan import MODULES as LARGE_CANON_OPERATIONS,seal_action
+            envelope=None
+            if module in LARGE_CANON_OPERATIONS:
+                argv,guards,envelope=seal_action(ROOT,STATE,project,module,plan,exclusion_file)
+            else:argv=[sys.executable,'-I','-B',str(script),'--root',project,'--plan',json.dumps(plan,ensure_ascii=True)]
+            try:action=self.janus.add_approved_action(argv=argv,
                 cwd=project,label=label,kind='tool',user_approved=True,input_guards=guards,**origin)
-            self._log(f'JANUS reviewed operation #{action} queued; inspect receipt and output.')
+            except Exception:
+                if envelope is not None:envelope.unlink(missing_ok=True)
+                raise
+            self._log(f'Reviewed operation #{action} queued; inspect receipt and output.')
             self._show_janus_status()
             return action
         except (OSError,ValueError,ImportError) as exc:
@@ -2824,7 +2846,7 @@ class DeepThorTDesktop(tk.Tk):
                             cwd=ROOT,label='Install PDF tools',kind='installation')
     def _install_vision(self):
         if not messagebox.askyesno('Install offline image reader',
-            'Download the Florence-2-base-ft ONNX vision model (several hundred MB) from Hugging Face?\n\n'
+            'Install a portable local Node.js runtime if needed, the pinned vision dependencies, and the Florence-2-base-ft local model (several hundred MB)?\n\n'
             'This is a separate local vision model; it does not use an online inference API.\n'
             'It runs only when asked to read a picture. Approve download?',parent=self):return
         self.tabs.select(4)
@@ -4029,6 +4051,28 @@ class DeepThorTDesktop(tk.Tk):
         if hasattr(self,'_visible_chats') and self.current_chat is None:
             if not prompt and not self.imported_spec_source:return
             self._new_chat()
+        # Explicit subject review is a read-only receptionist request. Never
+        # reinterpret it as a book, research, file-review or team operation.
+        from deepthort_local.subject_recall import intent as subject_review_intent,evidence_intent
+        if (mode=='chat' and not self.imported_spec_source and not self.attachments and evidence_intent(prompt)):
+            from deepthort_local.subject_recall import open_evidence
+            try:
+                found=open_evidence(self,STATE,self.conversations.path,self._project_key(),self.current_chat)
+                reply='Opened the local subject review evidence for this conversation.' if found else 'No saved subject review evidence exists in this conversation.'
+            except (OSError,ValueError,sqlite3.Error):reply='Subject review evidence could not be opened safely.'
+            self._direct_chat_notice(prompt,'Receptionist: '+reply)
+            return
+        if (mode=='chat' and not self.imported_spec_source and not self.attachments
+                and subject_review_intent(prompt)):
+            try:
+                ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt,discussion=True)
+            except Exception as exc:
+                messagebox.showerror('Cannot save subject review',str(exc),parent=self);return
+            self.input.delete('1.0','end');self._clear_imported_specification()
+            self._reload_chat();self._render_reply_notice()
+            self.status.set(f'Subject review #{ident} queued for the receptionist, not the team.')
+            if not self.node_ready and not self.node_loading and not self.installing:self._auto_start_if_installed()
+            return
         if mode=='chat' and not self.imported_spec_source:
             from deepthort_local.phonetic_replay import intent as phonetic_intent
             phonetic_action=phonetic_intent(prompt)
@@ -4056,6 +4100,10 @@ class DeepThorTDesktop(tk.Tk):
         if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments
                 and '?' in prompt and len(prompt)<=160):
             discussion=discussion_only(prompt,previous=self.conversations.recent_chat_prompt(
+                self.current_chat,self._project_key()))
+        if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments):
+            from deepthort_local.interactive_chat import conversational_followup
+            discussion=conversational_followup(prompt,self.conversations.recent_chat_exchange(
                 self.current_chat,self._project_key()))
         if mode=='chat' and not discussion and attachment_presence(prompt):
             names=[Path(p).name for p in self.attachments]
@@ -4148,12 +4196,14 @@ class DeepThorTDesktop(tk.Tk):
                 self.input.delete('1.0','end');self._clear_imported_specification();self._reload_chat();return
             from deepthort_local.creative_core import is_midi_request
             from deepthort_local.team_plan import is_team_request
-            if is_video_production_request(prompt) and not self.project:
+            from deepthort_local.long_music import requested_song_seconds
+            long_music_request=requested_song_seconds(prompt) is not None
+            if (is_video_production_request(prompt) or long_music_request) and not self.project:
                 self._choose_project()
                 if not self.project:return
-            action=None if is_midi_request(prompt) or is_team_request(prompt) else resolve(prompt)
+            action=None if is_midi_request(prompt) or is_team_request(prompt) or long_music_request else resolve(prompt)
             if (not self.attachments and not self.imported_spec_source
-                    and not is_midi_request(prompt) and not is_team_request(prompt) and not is_video_production_request(prompt)
+                    and not is_midi_request(prompt) and not is_team_request(prompt) and not is_video_production_request(prompt) and not long_music_request
                     and (action is None or action['id'] in ('queue_input.plan','run_github_self_update'))):
                 from deepthort_local.semantic_work import scope as semantic_scope
                 semantic=semantic_scope(prompt,ROOT,self._project_key())
@@ -4171,7 +4221,7 @@ class DeepThorTDesktop(tk.Tk):
                 if not self.project:return
             from deepthort_local.production_intent import is_complete_project_request
             if not semantic and ((action and action['id']=='queue_input.plan') or
-                (not action and not is_midi_request(prompt) and not is_team_request(prompt) and is_complete_project_request(prompt))):
+                (not action and not is_midi_request(prompt) and not is_team_request(prompt) and not long_music_request and is_complete_project_request(prompt))):
                 # Save the original brief and attachments once through the existing plan path.
                 # Do not invoke the generic command handler, which clears the composer.
                 if not self.project:
@@ -4205,7 +4255,7 @@ class DeepThorTDesktop(tk.Tk):
                                                 attachments=[project_attachment] if project_attachment else attachments,**({'semantic_owner':True} if semantic or document_order else
                                                                           {'discussion':True} if discussion else {}))
                 if semantic:
-                    self.conversations.change(ident,'pending','Request received. JANUS will identify the work and check its scope.',
+                    self.conversations.change(ident,'pending','Request received. The planning model will identify the work and check its scope.',
                                               allowed=('pending',))
         except Exception as exc:
             messagebox.showerror('Cannot save conversation',str(exc));return
@@ -4242,9 +4292,9 @@ class DeepThorTDesktop(tk.Tk):
                 # Never silently fall through to Triad and block the user. This
                 # failed local request stays visible with its original text.
                 self.conversations.change(ident,'failed',
-                    'JANUS Interface status unavailable: '+str(exc)[:300],allowed=('pending',))
+                    'Recorded coordination status unavailable: '+str(exc)[:300],allowed=('pending',))
                 self._reload_chat()
-                self.status.set('JANUS Interface status unavailable; inspect Team coordination.')
+                self.status.set('Recorded coordination status unavailable; inspect Team coordination.')
                 return
         busy=self.active_job is not None or self.active_conversation is not None or getattr(self,'_github_self_update_pending',False)
         if kind=='chat' and busy and not discussion:
@@ -4303,9 +4353,21 @@ class DeepThorTDesktop(tk.Tk):
             if prior_reply.startswith('Receptionist: Whole-project progress:') and (
                     last_arg=='project' or last_kind=='status_followup'):
                 kind,arg='status','project'
+            elif last_kind=='status' and last_arg=='subject_review' and prior_reply.startswith('Receptionist: '):
+                kind,arg='status','subject_review'
             elif last_kind=='status' and prior_reply.startswith('Receptionist: '):
                 kind,arg='status',None
             else:return False
+        if kind=='status' and arg=='subject_review':
+            progress=getattr(self,'_subject_review_progress',{})
+            active=self.conversations.get(progress['request_id']) if progress.get('request_id') else None
+            if not active or (active['project'],active['chat_id'])!=(self._project_key(),self.current_chat):
+                reply='No active subject review is recorded in this conversation.'
+            else:
+                phase=('scanning retained sources' if not progress['scan_complete'] else 'reviewing matched-source batches')
+                if active['state']!='running':phase='finished; see its saved response for complete or partial coverage'
+                reply=f"Subject review #{active['id']}: {phase}. {progress['scanned']} conversation rows scanned; {progress['batches']} model batches reviewed."
+            self._direct_chat_notice(prompt,'Receptionist: '+reply);return True
         if kind=='status' and arg=='project':
             from deepthort_local.receptionist_progress import project_reply
             try:reply=project_reply(self)
@@ -4377,6 +4439,10 @@ class DeepThorTDesktop(tk.Tk):
                         +('Running: '+', '.join(running)+'.' if running else 'Waiting for the next stage.'))
                 if not active and not planning and not linked and not failed:reply=detail
                 else:reply+=' '+detail
+            subject_progress=getattr(self,'_subject_review_progress',{})
+            subject_row=self.conversations.get(subject_progress['request_id']) if subject_progress.get('request_id') else None
+            if subject_row and subject_row['state']=='running' and (subject_row['project'],subject_row['chat_id'])==(project_key,chat_id):
+                reply+=f" Subject review #{subject_row['id']}: {subject_progress['scanned']} history rows scanned; {subject_progress['batches']} model batches reviewed."
             if arg=='eta':reply+=' There is no verified completion estimate.'
             if kind=='greet':
                 reply='I’m here. You can ask what the team is doing while it works. '+reply
@@ -4430,11 +4496,50 @@ class DeepThorTDesktop(tk.Tk):
             return False
         request=self.delegations.next_interactive(self._project_key(),self.current_chat,
                                                   priority=view,dedicated=dedicated)
-        if (not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200
-                or (not request.get('discussion_chat') and not ordinary_advice(request['prompt']))):return False
+        if not request:
+            request=self.delegations.next_subject(priority=view)
+        if not request and dedicated and getattr(self,'_mobile_controller',None) is not None:
+            request=self._mobile_controller.next_discussion(view)
+        from deepthort_local.chat_capabilities import bounded_interactive_attachment
+        if not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200:return False
+        attachments=json.loads(request.get('attachments') or '[]')
+        attachment_advice=bool(dedicated and bounded_interactive_attachment(request['prompt'],attachments))
+        if attachments and not attachment_advice:return False
+        remote_attachment=False
+        if attachment_advice:
+            from deepthort_local.subject_recall import mobile_origin,open_read
+            from contextlib import closing
+            with closing(open_read(self.conversations.path)) as source:remote_attachment=mobile_origin(source,request['id'])
+            if remote_attachment:
+                try:
+                    if not getattr(self,'_mobile_controller',None):raise PermissionError('Mobile pairing unavailable')
+                    self._mobile_controller.bridge.attachment_reply_scope(request)
+                except (PermissionError,ValueError,OSError,__import__('sqlite3').Error):
+                    self.conversations.change(request['id'],'cancelled','Mobile attachment authorization or source expired',allowed=('pending',))
+                    self._reload_chat();return True
+        if (not attachment_advice and not request.get('discussion_chat')
+                and not ordinary_advice(request['prompt'])):return False
+        from deepthort_local.subject_recall import intent as subject_review_intent,evidence_intent
+        subject_review=subject_review_intent(request['prompt'])
+        remote_scope=None
+        if subject_review:
+            from deepthort_local.subject_recall import mobile_origin,open_read
+            from contextlib import closing
+            with closing(open_read(self.conversations.path)) as source:remote_subject=mobile_origin(source,request['id'])
+            if remote_subject:
+                try:
+                    if not getattr(self,'_mobile_controller',None):raise PermissionError('Mobile pairing unavailable')
+                    remote_scope=self._mobile_controller.bridge.subject_scope(request)
+                except (PermissionError,ValueError,OSError,__import__('sqlite3').Error):
+                    self.conversations.change(request['id'],'cancelled','Mobile subject authorization expired',allowed=('pending',))
+                    self._reload_chat();return True
+        if evidence_intent(request['prompt']):
+            self.conversations.change(request['id'],'responded','Local evidence viewer required',
+                response='Open subject review evidence on the Cobble desktop in its originating conversation. This chat does not export the receipt remotely.',allowed=('pending',))
+            self._reload_chat();return True
         from deepthort_local.book_library import intent as book_intent
-        if book_intent(request['prompt'],json.loads(request.get('attachments') or '[]')):return False
-        if addressed_receptionist(request['prompt']) and role!='receptionist':
+        if not subject_review and not attachment_advice and not request.get('mobile_discussion') and book_intent(request['prompt'],attachments):return False
+        if (subject_review or addressed_receptionist(request['prompt'])) and role!='receptionist':
             self.conversations.change(request['id'],'responded','Dedicated receptionist model not installed',
                 response='The dedicated Receptionist model is not installed. Stop AI, click Install AI, then Start AI.',
                 allowed=('pending',))
@@ -4443,6 +4548,7 @@ class DeepThorTDesktop(tk.Tk):
         ident=request['id']
         if not self.conversations.change(ident,'running','Replying while project work continues',allowed=('pending',)):return False
         self._interactive_reply_id=ident
+        if subject_review:self._subject_review_progress={'request_id':ident,'scanned':0,'batches':0,'scan_complete':False}
         scoped_job=job and (job.get('project'),job.get('chat_id'))==(request['project'],request['chat_id'])
         scoped_plan=planning and (planning.get('project'),planning.get('chat_id'))==(request['project'],request['chat_id'])
         evidence=(f'Active source job #{job["id"]}: {job["detail"][:300]}' if scoped_job else
@@ -4454,7 +4560,58 @@ class DeepThorTDesktop(tk.Tk):
         def work():
             try:
                 from deepthort_local.interactive_chat import advisory_packet, chat_history, verified_calculation
-                answer=verified_calculation(request['prompt'])
+                if subject_review:
+                    from deepthort_local.subject_recall import review,review_cancellation
+                    def check_cancelled():
+                        row=self.conversations.get(ident)
+                        if self._quitting or not row or row['state']!='running':return True
+                        if remote_subject:
+                            try:
+                                if not getattr(self,'_mobile_controller',None):return True
+                                self._mobile_controller.bridge.subject_scope(row)
+                            except (PermissionError,ValueError,OSError,__import__('sqlite3').Error):return True
+                        return False
+                    cancelled,boundary_cancelled=review_cancellation(check_cancelled)
+                    last_progress=[0.0]
+                    def progress(**facts):
+                        now=time.monotonic()
+                        if now-last_progress[0]>=1.0 or facts.get('complete_scan'):
+                            last_progress[0]=now
+                            self.events.put(('interactive_subject_progress',ident,
+                                facts.get('conversation_rows_scanned',0),facts.get('batches_completed',0),bool(facts.get('complete_scan'))))
+                            record(STATE,'desktop','subject_recall_coverage',request_id=ident,**facts)
+                    answer=review(self.conversations.path,job_db,STATE,request,
+                        ask=lambda packet,number:self.planner_client.chat_as('receptionist',
+                            f'subject-recall-{ident}-{number}',packet,max_tokens=256,library_request=request['prompt']),
+                        cancelled=cancelled,progress=progress,boundary_cancelled=boundary_cancelled,
+                        promote_remote=(lambda ledger:self._mobile_controller.bridge.promote_subject(
+                            request,job_db,ledger,boundary_cancelled)) if remote_subject else None,
+                        remote_scope=remote_scope,
+                        source_visible=self._mobile_controller.bridge.subject_source_visible if remote_subject else None)
+                elif attachment_advice:
+                    from deepthort_local.chat_capabilities import interactive_attachment_packet
+                    def recheck_attachment():
+                        if remote_attachment:
+                            if not getattr(self,'_mobile_controller',None):raise PermissionError('Mobile pairing unavailable')
+                            self._mobile_controller.bridge.attachment_reply_scope(request)
+                    try:
+                        recheck_attachment()
+                        packet=interactive_attachment_packet(request['prompt'],attachments)
+                        recheck_attachment()
+                    except (ValueError,OSError,RuntimeError) as error:
+                        # An unread complete source is never presented as reviewed.
+                        self.events.put(('interactive_chat_reply',ident,
+                            'Receptionist: I could not read the entire attachment for this reply. '
+                            +str(error)+' Your project is unchanged.',False))
+                        return
+                    row=self.conversations.get(ident)
+                    if self._quitting or not row or row['state']!='running':return
+                    record(STATE,'desktop','interactive_attachment_context',request_id=ident,
+                           files=len(attachments),model_input_characters=len(packet))
+                    answer=self.planner_client.chat_as('receptionist',f'interactive-chat-{ident}',packet,
+                        max_tokens=256,library_request=request['prompt'])
+                    recheck_attachment()
+                else:answer=verified_calculation(request['prompt'])
                 if answer is None:
                     packet=advisory_packet(request,evidence,
                         lambda room:chat_history(self.conversations,request,room),
@@ -4497,7 +4654,7 @@ class DeepThorTDesktop(tk.Tk):
         self._log(f'User amendment saved as specification revision #{ident}. Original and prior plans retained. '
                   'Older approved builds cannot save additional files or launch further verification.')
         self._reload_chat();self._refresh_jobs()
-        self.status.set(f'User amendment #{ident} saved; revised plan queued for JANUS and Sentinel review.')
+        self.status.set(f'User amendment #{ident} saved; revised plan queued for planning and independent review.')
 
     def _superseded_build(self,job):
         from deepthort_local.specification_amendments import job_is_superseded
@@ -5296,9 +5453,25 @@ class DeepThorTDesktop(tk.Tk):
         self._reload_chat();self._refresh_jobs();self.tabs.select(1)
         self.status.set(f'Approved plan became job #{jobid}; auto-work authority is listed in Work queue.')
 
+    def _mobile_attachment_authorized(self,request):
+        if not json.loads(request.get('attachments') or '[]'):return True
+        from deepthort_local.subject_recall import mobile_origin,open_read
+        from contextlib import closing
+        try:
+            with closing(open_read(self.conversations.path)) as source:remote=mobile_origin(source,request['id'])
+            if not remote:return True
+            if not getattr(self,'_mobile_controller',None):return False
+            return bool(self._mobile_controller.bridge.attachment_request_scope(request))
+        except (PermissionError,ValueError,OSError,__import__('sqlite3').Error):return False
+
     def _execute_conversation(self,request):
         if not self._queue_view().allowed(request) or not self._storage_ready(request['project']):return
+        from deepthort_local.subject_recall import intent as subject_intent,evidence_intent
+        if request['mode']=='chat' and (subject_intent(request['prompt']) or evidence_intent(request['prompt'])):return
         ident=request['id']
+        if not DeepThorTDesktop._mobile_attachment_authorized(self,request):
+            self.conversations.change(ident,'cancelled','Mobile attachment authorization expired',allowed=('pending',))
+            self._reload_chat();return
         if not self.conversations.change(ident,'running','Local model processing conversation',allowed=('pending',)):
             return
         self.active_conversation=ident
@@ -5352,6 +5525,19 @@ class DeepThorTDesktop(tk.Tk):
                     if not cancelled():self.events.put(('conversation_reply',ident,answer))
                     return
                 if DeepThorTDesktop._route_windows_binary(self,request,cancelled):return
+                from deepthort_local.long_music import requested_song_seconds,produce as produce_music
+                if request['mode']=='chat' and requested_song_seconds(original) is not None:
+                    from deepthort_local.reasoning_council import ReasoningCouncil
+                    def music_stopped():return cancelled() or self._quitting or self._explicit_model_stop
+                    def music_stage(message):self.events.put(('conversation_stage',ident,message))
+                    def music_review(proposal,focus):
+                        return self._sentinel_alignment(original,request['project'],f'song-{ident}',focus,
+                            json.dumps(proposal,ensure_ascii=False),kind='plan',cancelled=music_stopped,
+                            memory_chat=request['chat_id'],stage=music_stage)
+                    answer=produce_music(STATE,request,self.client,ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
+                        review=music_review,cancelled=music_stopped,stage=music_stage)
+                    if not music_stopped():self.events.put(('conversation_reply',ident,answer))
+                    return
                 if DeepThorTDesktop._route_owner_work(self,request,cancelled):return
                 from deepthort_local.team_plan import is_team_request
                 if is_team_request(original):
@@ -5655,15 +5841,15 @@ class DeepThorTDesktop(tk.Tk):
                 paths=json.loads(request.get('attachments') or '[]')
                 # No Tk calls on background threads.
                 pictures=[x for x in paths if classify(x)=='image']
-                if len(pictures)>1:
-                    raise RuntimeError('This local vision setup supports one image per request')
                 if pictures:
-                    node=shutil.which('node')
+                    from deepthort_local.media_tools import caption_attached_images
+                    from download_vision import local_vision_node
+                    node=local_vision_node(ROOT)
                     if not node:raise RuntimeError('Node is needed for the local image reader')
-                    output=self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),pictures[0]],'Read chat picture')
-                    line=next((x for x in output.splitlines() if x.startswith('IMAGE_CAPTION_JSON: ')),None)
-                    if not line:raise RuntimeError('Local vision model did not produce a caption')
-                    original+='\n\nAttached image description: '+json.loads(line.split('IMAGE_CAPTION_JSON: ',1)[1])['caption']
+                    original=caption_attached_images(original,pictures,
+                        lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),*batch],'Read chat picture'),
+                        cancelled,max_chars=MAX_INFERENCE_PROMPT)
+                    if original is None:return
                     paths=[x for x in paths if classify(x)!='image']
                 if cancelled():return
                 if request['mode']=='chat':
@@ -5714,7 +5900,9 @@ class DeepThorTDesktop(tk.Tk):
                     scoped_owner=self.conversations.semantic_owner(request)
                     exact=None if scoped_owner else resolve(request['prompt'])
                     choice=exact
-                    offered=candidates(request['prompt'],history=prior_chat) if not choice and not scoped_owner else []
+                    from deepthort_local.chat_capabilities import attachment_advice
+                    attachment_question=bool(pictures or paths) and attachment_advice(request['prompt'])
+                    offered=candidates(request['prompt'],history=prior_chat) if not choice and not scoped_owner and not attachment_question else []
                     if offered:
                         self.events.put(('conversation_stage',ident,'Selecting the existing application function for this request'))
                         try:choice=select_model(self.planner_client,f'chat-action-{ident}',request['prompt'],offered,history=prior_chat)
@@ -5736,7 +5924,10 @@ class DeepThorTDesktop(tk.Tk):
                         self.events.put(('chat_action_selected',ident,choice['id'],prepared,bool(exact)))
                         return
                 self.events.put(('conversation_stage',ident,'Preparing the complete request and attachment context'))
-                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000
+                # A long model observation about an attachment is context,
+                # not a request to start an indexed project plan.
+                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000 and not (
+                    request['mode']=='chat' and attachment_question)
                 from deepthort_local.production_intent import requires_mixed_roadmap
                 direct_source=request['mode']=='draft_plan' and self.conversations.direct_source(request)
                 complete_project=(request['mode']=='draft_plan' and not direct_source and requires_mixed_roadmap(original))
@@ -5970,10 +6161,10 @@ class DeepThorTDesktop(tk.Tk):
                 if request['mode']=='chat' and not large_spec:
                     from deepthort_local.chat_capabilities import chat_context
                     prompt, chat_tokens, route, sources = chat_context(
-                        prompt, original, ROOT, project=request['project'],
+                        prompt, request['prompt'], ROOT, project=request['project'],
                         inventory=getattr(self,'inventory',None),
                         model_ready=bool(getattr(self,'node_ready',False)),
-                        max_chars=MAX_INFERENCE_PROMPT)
+                        max_chars=MAX_INFERENCE_PROMPT,attachments_read=bool(paths or pictures))
                     record(STATE,'desktop','chat_capability_context',
                            request_id=ident,route=route,source_modules=sources,
                            model_input_characters=len(prompt),max_tokens=chat_tokens,
@@ -6033,6 +6224,9 @@ class DeepThorTDesktop(tk.Tk):
                             f'Ordinary planning transferred {len(handoff.steps)} unapproved candidates to indexed milestone review'))
                         answer, _ = run_indexed(handoff.steps)
                 if cancelled():return
+                if request['mode']=='chat' and attachment_question and pictures:
+                    from deepthort_local.chat_capabilities import attachment_reply_with_provenance
+                    answer=attachment_reply_with_provenance(answer)
                 self.events.put(('conversation_stage',ident,'Model finished; verifying reply and project requirements'))
                 self.events.put(('conversation_reply',ident,answer))
             except (RebuildPlanExhausted, IndexedSectionExhausted, ArtifactPlanExhausted, PlanAttemptsExhausted) as exc:
@@ -6141,7 +6335,7 @@ class DeepThorTDesktop(tk.Tk):
                 self.events.put(('conversation_stage',ident,'Starting source planning for the folder named in your brief'))
                 self.events.put(('semantic_work_ready',ident,*explicit))
             return True
-        self.events.put(('conversation_stage',ident,'JANUS is identifying the requested work and workspace'))
+        self.events.put(('conversation_stage',ident,'Planner is identifying the requested work and workspace'))
         try:
             def ask(packet):
                 if cancelled():raise RuntimeError('Request cancelled')
@@ -6152,7 +6346,7 @@ class DeepThorTDesktop(tk.Tk):
             if not cancelled():
                 record(STATE,'desktop','semantic_work_routing_failed',request_id=ident,error_type=type(error).__name__)
                 self.events.put(('conversation_reply',ident,
-                    'JANUS could not produce a valid local work order. No job was started. Retry this same message when ready.'))
+                    'The planning model could not produce a valid local work order. No job was started. Retry this same message when ready.'))
             return True
         if cancelled():return True
         if kind=='chat':return False
@@ -6246,6 +6440,10 @@ class DeepThorTDesktop(tk.Tk):
     def _conversation_reply(self,ident,answer,*,detail=None):
         req=self.conversations.get(ident)
         if not req or req['state']!='running':return
+        if not DeepThorTDesktop._mobile_attachment_authorized(self,req):
+            self.conversations.change(ident,'cancelled','Mobile attachment authorization expired',allowed=('running',))
+            if self.active_conversation==ident:self.active_conversation=None
+            self._reload_chat();return
         if req['mode']=='draft_plan' and self.conversations.amendment_supersedes(ident,req['chat_id'],req['project']):
             self._conversation_error(ident,'Superseded by a newer user amendment; previous response not approved')
             return
@@ -7586,7 +7784,7 @@ class DeepThorTDesktop(tk.Tk):
                     parent=self.tool_workflows.get(recovery['workflow_id'])
                     task=json.loads(parent['manifest']).get('mixed_task')
                     if task:self.workflow_drafts.bind_mixed(request_id,task)
-                    self._log(f'JANUS recovery draft #{request_id} queued; checked outputs retained, no replacement command approved.')
+                    self._log(f'Planner recovery draft #{request_id} queued; checked outputs retained, no replacement command approved.')
                     self._reload_chat()
                     return
         # Only previously failed, observed local tests of approved jobs can
@@ -7845,6 +8043,8 @@ class DeepThorTDesktop(tk.Tk):
     def _scheduler(self):
         """Keep the queue timer alive even if a callback fails unexpectedly."""
         try:
+            mobile=getattr(self,'_mobile_controller',None)
+            if mobile is not None:mobile.tick()
             self._scheduler_once()
             if getattr(self,'_website_monitor_controller',None) is not None:
                 self._website_monitor_controller.tick()
@@ -7994,7 +8194,7 @@ class DeepThorTDesktop(tk.Tk):
                 self.events.put(('project_midi_error',lease,str(exc)))
         self._creative_lane_thread=threading.Thread(target=work,daemon=True,name='ProjectGemma')
         self._creative_lane_thread.start()
-        self._log(f"JANUS assigned project MIDI {task['output']} to Gemma; Sentinel review and host publication required.")
+        self._log(f"Planner assigned project MIDI {task['output']} to Gemma; independent review and host publication required.")
         return True
 
     def _finish_project_midi(self,lease,error=None):
@@ -8010,7 +8210,7 @@ class DeepThorTDesktop(tk.Tk):
                     self.project_midi.fail(lease,error or 'Private preparation stopped')
                     self._log('Private MIDI preparation stopped; its publication boundary remains unchanged.')
                 elif self.project_midi.status(task_id)=='prepared':
-                    self._log('Gemma finished private preparation and Sentinel review; publication waits for verified code milestone.')
+                    self._log('Gemma finished private preparation and independent review; publication waits for verified code milestone.')
                 else:self.project_midi.fail(lease,'Private preparation receipt missing')
             finally:
                 self._project_midi_pending=None
@@ -8257,7 +8457,7 @@ class DeepThorTDesktop(tk.Tk):
                     from deepthort_local.self_investigation import run_once as investigate
                     item=investigate(ROOT,STATE,client,stopped,available=available)
                     if item and item['state']=='investigation_staged':
-                        self.events.put(('log','JANUS, Granite and Sentinel prepared a recurring-fault correction for approved isolated testing. Not installed.'))
+                        self.events.put(('log','Planner, coding model and independent reviewer prepared a recurring-fault correction for approved isolated testing. Not installed.'))
                     if item and item['state']=='investigation_regression_checked':
                         self.events.put(('log','Self-development fixed predicate regression: '+item['regression']['status']+'. No generated Python executed or installed.'))
                     if item and item['state']=='investigation_rejected' and item.get('fixed_repair_attempts',0)>=5:
@@ -8265,7 +8465,7 @@ class DeepThorTDesktop(tk.Tk):
                 if item and item['state']=='update_prepared':
                     self.events.put(('log','Self-development update preparation passed isolated diagnostic and rollback checks. No installation authorized.'))
                 if item and item['state']=='staged':
-                    self.events.put(('log','JANUS / Granite / Sentinel prepared an inert self-development candidate in state/self-development. No installation or runtime acceptance.'))
+                    self.events.put(('log','Planner, coding model and independent reviewer prepared an inert self-development candidate. No installation or runtime acceptance.'))
             except Exception as exc:
                 record(STATE,'desktop','self_development_deferred',error_type=type(exc).__name__)
         self._self_development_thread=threading.Thread(target=work,name='JANUS-self-development',daemon=True)
@@ -8493,21 +8693,26 @@ class DeepThorTDesktop(tk.Tk):
                 # Never replace the picture with filename-only pseudo-understanding.
                 if j['mode'] not in ('vision','image'):
                     pictures=[x for x in paths if classify(x)=='image']
-                    if len(pictures)>1:
-                        raise RuntimeError('Only one image can be analyzed per small-model request. Separate them into queued jobs.')
                     if pictures:
-                        node=shutil.which('node')
+                        from deepthort_local.media_tools import caption_attached_images
+                        from download_vision import local_vision_node
+                        node=local_vision_node(ROOT)
                         if not node:raise RuntimeError('Node.js is required for offline image reading')
-                        output=self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),pictures[0]],'Read attached image')
-                        line=next((x for x in output.splitlines() if x.startswith('IMAGE_CAPTION_JSON: ')),None)
-                        if not line:raise RuntimeError('Local vision engine did not return a caption; install the vision model first')
-                        cap=json.loads(line.split('IMAGE_CAPTION_JSON: ',1)[1])['caption']
-                        prompt += f'\n\nUSER-ATTACHED IMAGE {Path(pictures[0]).name} was described offline by the local Florence model:\n{cap}'
+                        def attachment_job_stopped():
+                            current=self.jobs.get(jobid)
+                            return (self._quitting or self.active_job!=jobid or not current
+                                or current['state']!='running'
+                                or (j['mode']=='build' and self._superseded_build(j)))
+                        prompt=caption_attached_images(prompt,pictures,
+                            lambda batch:self._capture_media_process([node,str(ROOT/'vision_caption.mjs'),*batch],'Read attached image'),
+                            attachment_job_stopped,max_chars=MAX_INFERENCE_PROMPT)
+                        if prompt is None:return
                         paths=[x for x in paths if classify(x)!='image']
                 if j['mode']=='vision':
                     if len(paths)!=1 or classify(paths[0])!='image':
                         raise ValueError('Read Image requires exactly one selected picture')
-                    node=shutil.which('node')
+                    from download_vision import local_vision_node
+                    node=local_vision_node(ROOT)
                     if not node:raise RuntimeError('Node.js not installed')
                     from deepthort_local.screen_capture import PREFIX,exact_snapshot
                     if prompt.startswith(PREFIX):
@@ -8557,8 +8762,9 @@ class DeepThorTDesktop(tk.Tk):
                         if 5<len(draft)<1500:
                             self.events.put(('log',f'Image job #{jobid}: image prompt prepared by local Cobble model.'))
                             prompt=draft
-                    command=cli_image_args(sys.executable,ROOT/'run_image.py',modeldir,prompt,output_path,384,384,15)
-                    output=self._capture_media_process(command,'Image generation')
+                    from deepthort_local.media_tools import text_image_command
+                    command,image_backend=text_image_command(ROOT,sys.executable,prompt,output_path,384,384,15)
+                    output=self._capture_media_process(command,'Image generation: '+image_backend['engine'])
                     if not output_path.is_file():raise RuntimeError('Image engine did not save an image; inspect Processes log')
                     self.events.put(('job_answer',jobid,str(output_path)))
                     return
@@ -8655,7 +8861,7 @@ class DeepThorTDesktop(tk.Tk):
                                     self.jobs.steps(jobid),step,original,amendments,STATE/'project-grants',report,budget,
                                     enabled=self._project_work_is_enabled(),exclude=self.inspection_exclusions.paths(project))
                                 if evidence:
-                                    self.events.put(('log',f'JANUS supplied verified saved dependency bytes to Granite for job #{jobid}; independent review still required.'))
+                                    self.events.put(('log',f'Planner supplied verified saved dependency bytes to the coding model for job #{jobid}; independent review still required.'))
                                 if not evidence and rebuild_audit:
                                     from deepthort_local.direct_chat_work import audit_report_retry
                                     evidence=audit_report_retry(report,rebuild_audit,budget)
@@ -8705,7 +8911,7 @@ class DeepThorTDesktop(tk.Tk):
                                 if handoff:self.events.put(('log',f'Job #{jobid}: host-checked prerequisite/interface handoff supplied before Granite production.'))
                             production_client=ProjectRoleClient(self.client,contract,report=worker_report,
                                 resolve=resolve_dependency,notice=worker_notice,correction=correction,handoff=handoff)
-                            self.events.put(('log',f'JANUS → Granite assignment {assignment[:10]}: {step["path"]}; Sentinel review required.'))
+                            self.events.put(('log',f'Planner → coding model assignment {assignment[:10]}: {step["path"]}; independent reviewer required.'))
                     if retry_requested and (not assignment or not correction):raise PlanError('Corrective inference requires the unchanged approved assignment')
                     context_limit=MAX_INFERENCE_PROMPT-len(correction)-len(handoff)
                     def emit_source(answer,staged=None):
@@ -8992,14 +9198,14 @@ class DeepThorTDesktop(tk.Tk):
                     old=read_project_file(project,target) if safe_target(project,target).is_file() else ''
                     if len(old)>3500:raise RuntimeError('File too large for safe one-pass local editing; split the task')
                     prompt=(f'Update file: {target}. Return ONLY the complete replacement file. '
-                            f'Preserve unspecified behaviour.\nREQUEST:\n{j["prompt"]}\nCURRENT:\n{old}')
+                            f'Preserve unspecified behaviour.\nREQUEST:\n{prompt}\nCURRENT:\n{old}')
                 elif j['mode']=='plan':
                     tools=', '.join(t['name'] for t in (inventory or {}).get('tools',[]) if t['found'])
                     needed=plan_tool_needs(j['prompt'],inventory or {})
                     missing=', '.join(t['name'] for t in needed if not t['found'])
                     prompt=(f'Plan the project in small verifiable steps. Only discovered software: {tools}. '
                             f'Tools requiring permission: {missing}. Do not claim to have run commands.\n'
-                            f'PROJECT REQUEST:\n{j["prompt"]}')
+                            f'PROJECT REQUEST:\n{prompt}')
                 elif j['mode']=='chat' and j['project']!='(general)' and include_file and selected:
                     old=read_project_file(Path(j['project']),selected)
                     prompt=f'Project file {selected}:\n{old}\n\nUser request: {prompt}'
@@ -9007,6 +9213,9 @@ class DeepThorTDesktop(tk.Tk):
                 if len(prompt)>MAX_INFERENCE_PROMPT:
                     raise ValueError(f'Full request/context is {len(prompt):,} characters. Maximum is {MAX_INFERENCE_PROMPT:,}; no text was truncated.')
                 answer=self.client.chat(j['chat_id'],prompt,max_tokens=768 if j['mode']=='edit' else 384)
+                if j['mode']=='chat' and pictures:
+                    from deepthort_local.chat_capabilities import attachment_reply_with_provenance
+                    answer=attachment_reply_with_provenance(answer)
                 self.events.put(('job_answer',jobid,answer))
             except Exception as exc:
                 from deepthort_local.worker_reports import WorkerReport
@@ -12113,10 +12322,10 @@ class DeepThorTDesktop(tk.Tk):
                 + ('CAUTION: no new model-stage event for over four minutes. The OS CPU/memory counters must be checked before deciding this is a stall.'
                    if local_status.get('stalled') else 'Model worker is running; readiness is not yet verified.')
                 + ('\nWorker error: '+str(local_status['error']) if local_status.get('error') else ''))
-        if isinstance(local_status,dict) and local_status.get('inference_busy'):
-            report += ('\n\nACTIVE INFERENCE REQUEST (local telemetry)\n'
-                 +f"Generation elapsed: {local_status.get('inference_elapsed_seconds',0)}s; "
-                 +f"output limit: {local_status.get('inference_max_tokens','?')} tokens.\n"
+        from deepthort_local.role_observation import inference_activity_text
+        activity=inference_activity_text(local_status)
+        if activity:
+            report += ('\n\nACTIVE INFERENCE REQUEST (local telemetry)\n'+activity+'\n'
                  +'This is an accepted local request, not yet a finished reply. '
                  +'Under the automatic CPU limit it may take several minutes.')
         self.client.record_local_exchange(self.current_chat, prompt or 'Run local Cobble self-diagnosis', report)
@@ -12471,10 +12680,10 @@ class DeepThorTDesktop(tk.Tk):
                 text+=f"  Project window: {win.get('title','')[:100]} {win.get('bounds',[])}"+(
                     ' [not responding]\n' if win.get('hung') else '\n')
         active_health=self.last_server_health if isinstance(self.last_server_health,dict) else {}
-        if active_health.get('inference_busy'):
-            text += (f"\nLOCAL AI GENERATION: running "
-                     f"{active_health.get('inference_elapsed_seconds',0)}s; "
-                     f"maximum {active_health.get('inference_max_tokens') or '?'} output tokens. "
+        from deepthort_local.role_observation import inference_activity_text
+        activity=inference_activity_text(active_health)
+        if activity:
+            text += ("\nLOCAL AI INFERENCE:\n"+activity+"\n"
                      'Real token progress is unavailable until the model returns.\n')
         cycle_job=self.active_job or self._auto_verification_in_flight
         if cycle_job is not None:
@@ -12546,9 +12755,32 @@ class DeepThorTDesktop(tk.Tk):
                 if self.conversations.change(ident,'responded','Translation pack operation finished',
                                              response=answer,allowed=('running',)):
                     self._reload_chat()
+            elif kind=='interactive_subject_progress':
+                ident,scanned,batches,scanned_all=event[1:]
+                if getattr(self,'_interactive_reply_id',None)==ident:
+                    self._subject_review_progress={'request_id':ident,'scanned':scanned,'batches':batches,'scan_complete':scanned_all}
+                    self.conversations.change(ident,'running',
+                        f'Receptionist subject review: {scanned} historical conversations scanned; {batches} model batches reviewed.',
+                        allowed=('running',))
+                    self._reload_chat()
             elif kind=='interactive_chat_reply':
                 ident,answer,ok=event[1:]
                 if getattr(self,'_interactive_reply_id',None)==ident:self._interactive_reply_id=None
+                from deepthort_local.subject_recall import intent as subject_intent,mobile_origin,open_read
+                from contextlib import closing
+                req=self.conversations.get(ident)
+                if req and not DeepThorTDesktop._mobile_attachment_authorized(self,req):
+                    self.conversations.change(ident,'cancelled','Mobile attachment authorization expired',allowed=('running',))
+                    self._reload_chat();continue
+                if req and subject_intent(req['prompt']):
+                    with closing(open_read(self.conversations.path)) as source:remote=mobile_origin(source,ident)
+                    if remote:
+                        try:
+                            if not getattr(self,'_mobile_controller',None):raise PermissionError('Mobile pairing unavailable')
+                            self._mobile_controller.bridge.subject_scope(req)
+                        except (PermissionError,ValueError,OSError,__import__('sqlite3').Error):
+                            self.conversations.change(ident,'cancelled','Mobile subject authorization expired',allowed=('running',))
+                            self._reload_chat();continue
                 if self.conversations.change(ident,'responded','Parallel chat reply received' if ok else 'Parallel chat could not answer',
                                              response=answer,allowed=('running',)):
                     record(STATE,'desktop','interactive_chat_reply',request_id=ident,success=ok)
@@ -13163,6 +13395,8 @@ class DeepThorTDesktop(tk.Tk):
                     messagebox.showerror('Tool error',event[3])
         self.after(125,self._handle_events)
     def _quit(self):
+        mobile=getattr(self,'_mobile_controller',None)
+        if mobile is not None:mobile.stop()
         from deepthort_local.intelligence_resident import disable
         disable()
         self._save_display_preferences()

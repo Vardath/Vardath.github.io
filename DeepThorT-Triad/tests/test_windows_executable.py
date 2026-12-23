@@ -150,6 +150,33 @@ class WindowsBuildTests(unittest.TestCase):
         self.assertFalse((self.live/setup.OUTPUT).exists())
         self.assertEqual(target,self.project)
 
+    def test_fresh_portable_setup_embeds_exact_pinned_source_origin(self):
+        import json,hashlib
+        from deepthort_local import windows_installer as setup,desktop_runtime_payload
+        target=self.checkout();meta=checkout.lookup(self.live,self.state,target)
+        def runtime(archive,out):
+            out.mkdir();(out/'python.exe').write_bytes(b'owned portable runtime fixture')
+            return {'fixture':True}
+        def inspect(stage,cancelled,**kw):
+            script=(stage/'setup.iss').read_text('utf-8-sig')
+            self.assertIn('DestName: "'+checkout.SOURCE_ORIGIN+'"',script)
+            blobs=[f.read_bytes() for f in sorted((stage/'payload').iterdir())]
+            raw=blobs[-1]
+            body=json.loads(raw)
+            self.assertEqual(body['source_commit'],meta['commit'])
+            self.assertEqual(body['source_tree'],meta['tree'])
+            self.assertEqual(body['files'],meta['files'])
+            self.assertTrue(body['exact_public_source'])
+            self.marker_sha=hashlib.sha256(raw).hexdigest()
+            return b'installer fixture'
+        with (patch.object(exe,'_compile',return_value=b'fresh exe fixture'),
+              patch.object(setup,'_iscc',return_value=Path('fake')),
+              patch.object(setup,'_compile',side_effect=inspect),
+              patch.object(desktop_runtime_payload,'stage_desktop_runtime',side_effect=runtime)):
+            out=setup.build(self.live,self.state,self.project,desktop_runtime='owned runtime fixture')
+        self.assertEqual(out['source_origin_sha256'],self.marker_sha)
+        self.assertFalse((target/checkout.SOURCE_ORIGIN).exists())
+
     def test_untrusted_setup_directives_cannot_come_from_payload_paths(self):
         from deepthort_local import windows_installer as setup
         for path in ('x/{app}/y.py','../outside.py','x/a; setup.py','x/ab%cd.txt'):

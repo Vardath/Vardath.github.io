@@ -16,8 +16,10 @@ class DualOnnxTests(unittest.TestCase):
         self.assertFalse(memory_room(total=16*g,available=12*g))
         self.assertTrue(council_can_start(memory=(40*g,20*g),capped=True))
         self.assertFalse(council_can_start(memory=(40*g,20*g),capped=False))
-        self.assertEqual(calculate_ram_limit(40*g,20*g),12*g)
-        with self.assertRaises(ValueError):calculate_ram_limit(40*g,20*g,ram_percent=31)
+        # The owner subsequently approved a higher shared RAM cap, but the
+        # host reserve still leaves only 16 GiB of the available 20 GiB.
+        self.assertEqual(calculate_ram_limit(40*g,20*g),16*g)
+        with self.assertRaises(ValueError):calculate_ram_limit(40*g,20*g,ram_percent=91)
 
     def test_janus_and_sentinel_independent_calls(self):
         calls=[]

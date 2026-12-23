@@ -1,5 +1,92 @@
 # Necessary Register — DeepThorTriad
 
+## CURRENT COBBLE ACCEPTANCE DIRECTION — 23 December 2026 AEST
+
+The owner’s later December instructions supersede the historic DeepThorTriad
+configuration below wherever they conflict. Keep the original engine and full
+capability library, integrate the replacement local models, use the simpler
+Cobble interface and test the whole installed app. Do not rebuild a reduced
+parallel product or bring back the old JANUS/Sentinel recursive rule systems.
+Historical wire/database identifiers may remain for compatibility only.
+
+- Current resident text roles: Qwen3-4B Receptionist, SmolLM3-3B Planner,
+  Qwen2.5-Coder-7B Implementation, Granite 4.1-3B independent Review, and one
+  Qwen2.5-1.5B Memory specialist while diagnosing actual intermittent failures.
+  Native Gemma multimedia remains on demand. No cloud-only model or ONNX/llama
+  substitution. The shared configured CPU/RAM policy remains unchanged.
+- The owner ultimately wants **two independently loaded different AI models**
+  for Memory, not two instances of the same checkpoint. First prove the current
+  single worker can serve both logical recall duties reliably. Evaluate a
+  separate compact native checkpoint against identical scoped ranking and
+  nomination tasks, including repeated calls, exact IDs, blank output, correction
+  handling, and measured memory/latency. Only integrate a genuine improvement
+  after native comparison and combined Windows resource-admission proof. Do not
+  install a duplicate instance, hide failures, discard active recall, or claim
+  that a candidate model is resident before it is actually observed.
+  Current isolated native comparison: the existing 1.5B checkpoint and
+  OpenVINO Qwen2.5-Coder-3B-Instruct INT4
+  (revision 3ed0cd90e9b8abb148df6d0c570be70a7a6fb840) both returned all 16 exact
+  scoped rankings. The 3B checkpoint nominated all relevant synthetic leads in
+  four packets, with two overinclusive; the 1.5B checkpoint was faster. Two
+  independent Linux native processes then passed four active and four long-term
+  recalls with observed overlap. Read-only weight mapping of the 3B candidate
+  retained all exact rankings. These are isolated model/library measurements,
+  not Windows commit or full-team acceptance. The separate hosted Windows
+  distinct-memory feasibility workflow must prove both pinned checkpoints
+  under unchanged existing 3 GiB individual Memory jobs and aggregate CPU/RAM
+  caps. Until that and subsequent exact integrated routing, recovery, Useful
+  Memory, scope, job-identity and full-team proofs pass, keep the production
+  single worker. Do not count a loaded second model as integrated capability.
+- Receptionist must converse, brainstorm, inspect real project status and
+  recall subjects independently while team work continues, as allowed by measured
+  admission. Status comes from actual records and admitted requests, not stock
+  success messages. Explicitly requested recollections go into Useful Memory
+  with original evidence and scope retained, so repeated recall favors them;
+  do not rewrite corrections or silently discard older eligible records.
+- All requested existing and new creative, scientific, translation, audio,
+  browser/tool acquisition, publishing, artifact and recovery workflows remain
+  in acceptance scope. Tests of representative demanding tasks are sufficient;
+  do not build the owner's actual game or books as a prerequisite. Models use
+  the tools, produce real artifacts, test their work, and distinguish source
+  evidence from actual model/hardware/account/interactive acceptance.
+- Long-form music is requested by ordinary chat with explicit duration, such
+  as 3, 8 or 20 minutes. Compose genuine section development, not a loop or
+  padded short track; verify measured total duration, distinct authored phrases,
+  coherent motifs, synchronized stems and recoverable accepted stages. Support
+  requested audio and music formats (WAV, MP3, FLAC, MIDI and other compatible
+  codec/container combinations); MIDI must preserve the full score rather than
+  represent a transcoded waveform. Distinguish synthetic lyric singing from a
+  natural singer, and explicitly report unavailable formats or voice backends
+  instead of silently substituting. Test real native song generation and actual
+  encoded/decoded outputs. Video exports must honour chosen compatible formats
+  and maintain sound, timing, pictures and measured duration.
+- General software development must not be limited to predefined app types.
+  Representative acceptance includes a model-planned, model-authored standalone
+  audio/video player (actual file open, play, pause, seek, volume and errors)
+  and a browser (actual navigation, JavaScript, address, back/forward, status
+  and errors) hosted in a real Windows engine with isolated profile. Independently
+  review source and invoke actual application behavior; a successful representative
+  app test does not by itself prove arbitrary software development. Preserve
+  the full general development workflow, research/tool acquisition and build
+  paths for other app categories. Use only affected, failed and still-unverified
+  capability tests during repair, with a final exact full regression and release
+  acceptance across both desktop and mobile.
+- Cobble Mobile is a companion, not a separate work engine. It uses the same
+  authorized chat/receptionist, sends files/images, and supports an authenticated
+  paired desktop viewer with mouse/keyboard and ordinary operating-system
+  access. Pairing/reconnect, revocation, scope, actual viewer behavior and
+  installed Windows interoperability must be verified. Do not bypass Windows
+  authentication, elevation or device security.
+- Continue exact ordered GitHub gates; fix concrete red checks before dependent
+  changes. Keep source-only, hosted Windows-native, Android-emulator and physical
+  owner-PC verification separate. Platform skips are not passes. Do not promise
+  a completely working release or provide installers prematurely; the owner
+  will request the installers and setup instructions once both apps are ready.
+
+The historical register below is retained as provenance, not as authority to
+restore superseded model names, same-checkpoint Memory counts, resource settings,
+or updater delivery instructions.
+
 ## CURRENT OWNER DIRECTIVE — unattended operation and next installed test (3 December 2026 AEST)
 
 **Read this section first. It supersedes older four-Memory, Medium/High and F-list packaging instructions where they conflict.** Preserve historical entries. This is a finite, owner-authorized completion queue before the next installed-PC test, not permission to reopen settled library acquisition or redesign the application. Existing N10/N11 and F-list acceptance obligations remain, with the following concrete priorities.

@@ -70,21 +70,24 @@ def normalize(data,dest,cancelled=None,*,wait_for_resources=False,notify=None):
         return result
 
 def generate(description,cancelled=None,*,wait_for_resources=False,notify=None):
-    from .media_tools import cli_image_args
-    model=ROOT/'models'/'stable-diffusion-v1-5'
-    index=model/'model_index.json'
-    if not index.is_file():raise ValueError('Install the optional offline image generator first in Files & Images')
-    before=hashlib.sha256(index.read_bytes()).hexdigest()
+    from .media_tools import text_image_command
     with tempfile.TemporaryDirectory(prefix='triad-video-image-') as temp:
         folder=Path(temp);output=folder/'generated.png'
-        command=cli_image_args(sys.executable,ROOT/'run_image.py',model,description,output,384,384,15)
-        # Diffusion cannot fit the small auxiliary cap. It remains in the
-        # inherited shared hard cap and a nested kill-on-close job.
+        command,source=text_image_command(ROOT,sys.executable,description,output,384,384,15)
+        index=source.pop('model_index')
+        receipt=source.pop('model_receipt',None)
+        before=hashlib.sha256(index.read_bytes()).hexdigest()
+        receipt_sha=hashlib.sha256(receipt.read_bytes()).hexdigest() if receipt else None
+        # Diffusion remains in the existing inherited hard cap and nested
+        # kill-on-close job. No extra resident model or implicit install.
         supervised(command,folder,cancelled=cancelled,memory_limit=None,seconds=None,
                    wait_for_resources=wait_for_resources,notify=notify)
         data=bounded_bytes(output)
     if hashlib.sha256(index.read_bytes()).hexdigest()!=before:raise ValueError('Image model metadata changed')
-    return data,{'engine':'local SD1.5 CPU Diffusers','model_index_sha256':before,'prompt_sha256':sha(description),
+    if receipt and hashlib.sha256(receipt.read_bytes()).hexdigest()!=receipt_sha:
+        raise ValueError('Image model receipt changed')
+    if receipt:source['model_receipt_sha256']=receipt_sha
+    return data,{**source,'model_index_sha256':before,'prompt_sha256':sha(description),
                  'rights_status':'model/output terms and third-party rights require review','illustration':True}
 
 def root_for(folder,request,plan):

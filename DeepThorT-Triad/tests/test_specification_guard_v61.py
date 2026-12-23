@@ -30,6 +30,32 @@ class SpecificationGuardTests(unittest.TestCase):
             self.assertEqual(result,inspect_proposal(c,cached,proposal='Implement docking at space stations',**args))
             self.assertEqual(cached.prompts,[])
 
+    def test_video_review_scopes_outline_and_scene_without_waiving_requirements(self):
+        with tempfile.TemporaryDirectory() as t:
+            c=ReasoningCouncil(Path(t)/'c.sqlite')
+            args=dict(original='Create a 30 second video finding a brass lantern then crossing a river.',
+                      project=t,session='video',kind='plan')
+            m=Model(['{"verdict":"ACCEPT","reason":"Both requested events appear in order."}','{"verdict":"REJECT","reason":"Second scene omits the river."}'])
+            self.assertTrue(inspect_proposal(c,m,focus='Video production outline',
+                proposal='30 seconds: lantern, then river.',**args)['accepted'])
+            self.assertFalse(inspect_proposal(c,m,focus='Video scene 2 narration and imagery',
+                proposal='Narrator finds a lamp.',**args)['accepted'])
+            self.assertIn('Reject actual contradictions or omitted outline-level events',m.prompts[0])
+            self.assertIn('Do not require later-stage products',m.prompts[0])
+            self.assertIn('Reject a concrete mismatch',m.prompts[1])
+            self.assertIn('Acquisition and final audiovisual validation remain required',m.prompts[1])
+            self.assertIn(args['original'],m.prompts[1])
+            from deepthort_local.chat_action_router import typed_generation_schema
+            import json
+            schema=json.loads(typed_generation_schema([{'role':'user','content':m.prompts[0]}]))
+            self.assertEqual(schema['properties']['verdict']['enum'],['ACCEPT','REJECT'])
+            self.assertFalse(schema['additionalProperties'])
+            self.assertFalse(inspect_proposal(c,Model(['ACCEPT']),focus='Video production outline',
+                proposal='Another outline without a reason.',**args)['accepted'])
+            other=Model(['REJECT\nUnrelated project.'])
+            inspect_proposal(c,other,focus='World map',proposal='A railway map',**args)
+            self.assertNotIn('VIDEO STAGE CONTRACT',other.prompts[0])
+
     def test_long_original_root_and_relevant_requirement(self):
         original='Create a space strategy game.\n'+('economic rule\n'*400)+'Alien diplomacy and docking.'
         text=review_source(original,'docking','Alien diplomacy and docking.')

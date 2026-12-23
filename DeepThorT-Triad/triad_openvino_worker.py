@@ -130,7 +130,12 @@ class Engine:
         from deepthort_local.native_offline import disable_openvino_telemetry
         disable_openvino_telemetry()
         import openvino_genai as genai
-        installed_files(role)
+        diagnostic=os.environ.get('COBBLE_CI_DISTINCT_MEMORY_INSTANCE')
+        selected_path=None;self.diagnostic_checkpoint_revision=None
+        if diagnostic is not None:
+            from ci_native_distinct_memory import diagnostic_profile
+            selected_path,self.diagnostic_checkpoint_revision=diagnostic_profile(role,ROOT,diagnostic)
+        if selected_path is None:installed_files(role)
         if version('openvino-genai')!=RUNTIME_VERSION:raise RuntimeError('OpenVINO runtime version mismatch')
         self.genai=genai
         self.role=role
@@ -139,13 +144,14 @@ class Engine:
         self.lock=threading.Lock()
         # Native IR directory only. No GGUF, remote code, or runtime fallback.
         properties=native_properties(role,os.cpu_count() or 1)
+        if selected_path is not None:properties['ENABLE_MMAP']=True
         threads=properties['INFERENCE_NUM_THREADS']
         # All three replacement checkpoints use conventional attention.
         # Retain the shared worker-memory cap and explicit cache bounds.
         scheduler=bounded_scheduler(genai,self.cache_profile.blocks,role=role)
         properties['scheduler_config']=scheduler
         properties['KV_CACHE_PRECISION']='u8'
-        self.pipe=genai.LLMPipeline(str(model_path(role)),'CPU',**properties)
+        self.pipe=genai.LLMPipeline(str(selected_path if selected_path is not None else model_path(role)),'CPU',**properties)
         print('Native profile:',role,threads,'CPU threads; bounded scheduler;',
               'KV blocks',self.cache_profile.blocks,'prefill batch',scheduler.max_num_batched_tokens,
               'context limit',self.cache_profile.context,
@@ -272,8 +278,11 @@ def serve(role,port,key,context=MAX_CONTEXT_TOKENS):
         def do_GET(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/health':return self.reply(404,{'error':'Not found'})
-            self.reply(200,{'status':'ok','role':role,'pid':os.getpid(),'backend':'native-openvino-ir-cpu',
-                'context_tokens':engine.cache_profile.context,'kv_blocks':engine.cache_profile.blocks})
+            health={'status':'ok','role':role,'pid':os.getpid(),'backend':'native-openvino-ir-cpu',
+                'context_tokens':engine.cache_profile.context,'kv_blocks':engine.cache_profile.blocks}
+            if engine.diagnostic_checkpoint_revision is not None:
+                health['diagnostic_checkpoint_revision']=engine.diagnostic_checkpoint_revision
+            self.reply(200,health)
         def do_POST(self):
             if not self.authorized():return self.reply(403,{'error':'Unauthorized'})
             if self.path!='/v1/chat/completions':return self.reply(404,{'error':'Not found'})

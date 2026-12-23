@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -275,18 +276,38 @@ def record_retained_file(folder,job,steps,step,expected_sha,prior_job_id,review_
     return {'path':rel,'sha256':expected_sha}
 
 
+def _same_current_python(executable: str) -> bool:
+    """Accept the identical interpreter through harmless absolute path spelling.
+
+    Launches can normalize dot components or Windows path case between sessions.
+    Both lexical identity and filesystem identity must agree: another symlink,
+    copy, hardlink path, PATH lookup or different virtual environment is not
+    an approved executable.
+    """
+    if executable == sys.executable:
+        return True
+    try:
+        if not os.path.isabs(executable) or not os.path.isabs(sys.executable):
+            return False
+        if os.path.normcase(os.path.normpath(executable)) != os.path.normcase(os.path.normpath(sys.executable)):
+            return False
+        return os.path.samefile(executable, sys.executable)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def recognized_test_command(argv: list[str], project: Path) -> bool:
     """Exact bounded profiles already offered by the desktop, no shell recipe."""
     if not isinstance(argv, list) or not argv or any(not isinstance(a, str) for a in argv):
         return False
     project = Path(project).resolve(strict=True)
-    if argv in ([sys.executable, '-m', 'unittest', 'discover'], [sys.executable, '-m', 'unittest', 'discover', '-v']):
+    if _same_current_python(argv[0]) and argv[1:] in (['-m', 'unittest', 'discover'], ['-m', 'unittest', 'discover', '-v']):
         return True
     if argv == ['npm.cmd' if sys.platform == 'win32' else 'npm', 'test']:
         return True
     if argv == ['dotnet', 'test', '--no-restore']:
         return True
-    if (len(argv) == 4 and argv[0] == sys.executable
+    if (len(argv) == 4 and _same_current_python(argv[0])
         and Path(argv[1]).name == 'engine_acceptance_cli.py'
         and Path(argv[2]).resolve() == project and argv[3] == '--summary'):
         return True

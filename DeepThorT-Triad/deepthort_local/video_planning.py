@@ -25,6 +25,88 @@ def requested_seconds(brief):
     result=round(number*(3600 if match.group(2).lower().startswith('h') else 60))
     return result if result>300 else None
 
+# Only unambiguous duration/aspect/scene-count directives are enforced here.
+# The model and reviewer still interpret narrative details and ambiguous briefs.
+def explicit_short_constraints(brief):
+    import re
+    words={'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,
+           'nine':9,'ten':10,'eleven':11,'twelve':12,'twenty':20,'thirty':30,'sixty':60}
+    number=r'(\d+(?:\.\d+)?|'+ '|'.join(words)+r')'
+    # Anchor to a creation verb and the video noun, never to time mentioned
+    # inside a plot or to a duration belonging to an individual scene.
+    duration=re.search(r'^(?:/video\s+)?(?:please\s+)?(?:create|make|produce|generate|render)\s+(?:me\s+)?(?:a[n]?\s+)?'+number+
+        r'\s*[- ]?\s*(seconds?|secs?|minutes?|mins?)\s+(?:[\w-]+\s+|(?:16:9|9:16|1:1)\s+){0,4}(?:video|movie|film|documentary)\b',
+        brief.strip(),re.I)
+    result={}
+    if duration:
+        raw=duration.group(1).lower()
+        n=words[raw] if raw in words else float(raw)
+        seconds=round(n*(60 if duration.group(2).lower().startswith('m') else 1))
+        if 0<seconds<=300:result['target_seconds']=seconds
+    # A single unambiguous named aspect; do not infer when alternatives occur.
+    # Only an aspect within the leading creation directive or a direct
+    # 'aspect ratio' directive is a hard constraint; narrative ratios are not.
+    lead=re.match(r'^(?:/video\s+)?(?:please\s+)?(?:create|make|produce|generate|render)\b.{0,100}?\b(?:video|movie|film|documentary)\b',brief.strip(),re.I)
+    ratios=re.findall(r'\baspect(?: ratio)?\s*(?:of|:|=)?\s*(16:9|9:16|1:1)\b',brief,re.I)
+    if lead:ratios+=re.findall(r'(?<![\d:])(16:9|9:16|1:1)(?![\d:])',lead[0])
+    all_ratios=set(re.findall(r'(?<![\d:])(16:9|9:16|1:1)(?![\d:])',brief))
+    aspects=set(ratios) if len(all_ratios)==1 else set()
+    if len(aspects)==1:result['aspect']=aspects.pop()
+    requested=re.findall(r'\bexactly\s+(\d+|'+ '|'.join(words)+r')\s+scenes?\b',brief,re.I)
+    counts={words[x.lower()] if x.lower() in words else int(x) for x in requested}
+    if len(counts)==1 and not requested_seconds(brief):result['scene_count']=counts.pop()
+    return result
+
+
+def explicit_scene_phrases(brief):
+    """Conservative literal bindings for owner-assigned scene noun phrases."""
+    import re
+    if not re.search(r'\b(?:use|include|repeat)\s+(?:those|these|the exact)\s+phrases?\b',brief,re.I):
+        return {}
+    if not re.search(r'\bnarration\b',brief,re.I) or not re.search(r'\b(?:imagery|visuals?)\b',brief,re.I):
+        return {}
+    ordinals={'first':1,'second':2,'third':3,'fourth':4,'fifth':5,'sixth':6,'seventh':7,'eighth':8}
+    rows={}
+    for match in re.finditer(r'\bin\s+the\s+('+'|'.join(ordinals)+r')\s+scene\s+([^.!?]+)[.!?]',brief,re.I):
+        clauses=re.findall(r'\b(?:a|an)\s+([A-Za-z][\w-]*(?:[ \t]+[A-Za-z][\w-]*){0,5})\s*$',match[2],re.I)
+        if len(clauses)!=1:continue
+        n=ordinals[match[1].casefold()]
+        if n in rows:return {}  # ambiguous repeated instruction
+        rows[n]=clauses[0]
+    return rows
+
+
+def short_scene_word_budget(brief,draft):
+    """A modest approximate English narration budget; actual audio is measured later."""
+    import re
+    target=explicit_short_constraints(brief).get('target_seconds')
+    if not target or draft['language'].casefold() not in ('english','en'):return None
+    if len(re.findall(r'\b(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|sixty)\s*[- ]?\s*(?:seconds?|minutes?|secs?|mins?)\b',brief,re.I))!=1:return None
+    seconds=target/len(draft['scenes'])
+    return max(1,round(seconds*2.1)),max(1,round(seconds*2.9)),max(1,round(seconds*2.5))
+
+
+def validate_scene_binding(script,number,brief,draft,*,check_words=False):
+    value=scene_script(script)
+    phrase=explicit_scene_phrases(brief).get(number)
+    if phrase and any(phrase.casefold() not in value[k].casefold() for k in ('narration','visual')):
+        raise ValueError('Scene '+str(number)+' must contain the exact requested phrase '+repr(phrase)+' in both narration and imagery')
+    budget=short_scene_word_budget(brief,draft) if check_words else None
+    if budget:
+        length=len(value['narration'].split())
+        if not budget[0]<=length<=budget[1]:
+            raise ValueError(f'Scene {number} narration has {length} words; target about {budget[2]} ({budget[0]}–{budget[1]}) for approximate requested duration')
+    return value
+
+
+def check_outline_constraints(draft,brief):
+    constraints=explicit_short_constraints(brief)
+    for key,expected in constraints.items():
+        actual=len(draft['scenes']) if key=='scene_count' else draft[key]
+        if actual!=expected:raise ValueError(f'Video outline changed explicit {key}: expected {expected}, received {actual}')
+    return draft
+
+
 def canonical(value):
     return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
 
@@ -217,7 +299,7 @@ def _create_plan(client,council,request,*,review,cancelled,stage,journal):
     count=math.ceil(long_target/SCENE_SECONDS) if long_target else None
     page_size=min(count,PAGE_SCENES) if count else None
     def first_page(candidate):
-        draft=outline(candidate)
+        draft=check_outline_constraints(outline(candidate),original)
         if long_target and (draft['target_seconds']!=long_target or len(draft['scenes'])!=page_size):
             raise ValueError('First storyboard page does not match the requested long-video duration and scene count')
         return draft
@@ -259,9 +341,51 @@ def _create_plan(client,council,request,*,review,cancelled,stage,journal):
                 'research_needed (list of unresolved claims or empty list). No markdown.\n'
                 'EXACT USER BRIEF:\n'+original+'\nSTORYBOARD:\n'+canonical(context)
                 +'\nSCENE '+str(number)+': '+canonical(entry)+'\nPREVIOUS NARRATION END:\n'+previous)
+        literal=explicit_scene_phrases(original).get(number)
+        budget=short_scene_word_budget(original,draft)
+        if literal or budget:
+            prompt+=('\nNOW WRITE ONLY SCENE '+str(number)+': '+canonical(entry)+
+                     '. Previous narration is continuity context only; do not repeat that scene. ')
+            if literal:prompt+='Include the exact phrase '+repr(literal)+' in BOTH the narration and visual fields. '
+            if budget:prompt+=f'For this short video aim for about {budget[2]} spoken English words (allowed {budget[0]}–{budget[1]}), not a lengthy description. '
+        def validate_initial(candidate):
+            result=validate_scene_binding(candidate,number,original,draft)
+            if budget and len(result['narration'].split())>budget[1]:
+                raise ValueError('Narration exceeds the approximate scene word budget')
+            return result
         script=accepted_stage('JANUS_VIDEO_SCENE',prompt,['scene',number,outline_sha,prefix_sha],640,
-            scene_script,lambda value:{'scene':number,'outline':entry,'script':value},
+            validate_initial,
+            lambda value:{'scene':number,'outline':entry,'script':value},
             f'Video scene {number} narration and imagery')
+        # Preserve the actual accepted creative scene. A shorter stylistically
+        # valid script needs new narrative detail, not wholesale regeneration.
+        if budget and len(script['narration'].split())<budget[0]:
+            prefix=script['narration'];words=len(prefix.split())
+            minimum=budget[0]-words;maximum=budget[1]-words;wanted=budget[2]-words
+            supplement_prompt=('COBBLE_VIDEO_NARRATION_SUPPLEMENT\nWrite ONLY one or two new spoken sentences that continue the accepted scene. '
+                f'Add about {wanted} words (allowed {minimum}–{maximum}). No repeated text, filler, scene change or new unresolved factual claims. '
+                'Return JSON {"addition":"new spoken text"}. Keep the original wording unchanged; add a detail or action that advances the scene. '
+                '\nOWNER BRIEF: '+original+'\nSCENE: '+canonical(entry)+'\nALREADY ACCEPTED SPOKEN TEXT: '+prefix)
+            def validate_supplement(value):
+                if set(value)!={'addition'}:raise ValueError('Return only new narration in addition')
+                addition=text_field(value['addition'],500)
+                # Existing scene_script checks language/shape; disallow a
+                # verbatim repeated sentence as a way of attaining duration.
+                text=value['addition'].strip()
+                if len(text.split())<minimum or len(text.split())>maximum:
+                    raise ValueError(f'New narration must be {minimum}–{maximum} words, received {len(text.split())}')
+                if text.casefold() in prefix.casefold() or prefix.casefold() in text.casefold():
+                    raise ValueError('Do not repeat already accepted narration')
+                complete={**script,'narration':prefix.rstrip()+' '+text}
+                validate_scene_binding(complete,number,original,draft,check_words=True)
+                return {'addition':text}
+            supplement=accepted_stage('JANUS_VIDEO_SCENE',supplement_prompt,
+                ['scene-narration-supplement',number,sha(canonical(script)),outline_sha,prefix_sha],320,
+                validate_supplement,
+                lambda value:{'scene':number,'outline':entry,'script':{**script,'narration':prefix.rstrip()+' '+value['addition']}},
+                f'Video scene {number} narration and imagery')
+            script={**script,'narration':prefix.rstrip()+' '+supplement['addition']}
+        script=validate_scene_binding(script,number,original,draft,check_words=True)
         scripts.append({'scene':number,**script})
         prefix_sha=sha(canonical([prefix_sha,scripts[-1]]))
     check()
@@ -273,7 +397,7 @@ def validate_plan(request,plan):
         or plan['schema']!=SCHEMA or plan['binding']!=binding(request) or plan['status']!='reviewed_draft'
         or any(plan[k] is not False for k in ('rendered','assets_acquired','audio_generated'))):
         raise ValueError('Video plan identity or state changed')
-    outline(plan['outline'])
+    check_outline_constraints(outline(plan['outline']),request['prompt'])
     target=requested_seconds(request['prompt'])
     if target and plan['outline']['target_seconds']!=target:raise ValueError('Long video target duration changed')
     if not isinstance(plan['scripts'],list) or len(plan['scripts'])!=len(plan['outline']['scenes']):
@@ -281,7 +405,7 @@ def validate_plan(request,plan):
     for n,row in enumerate(plan['scripts'],1):
         if not isinstance(row,dict) or type(row.get('scene')) is not int or row['scene']!=n:
             raise ValueError('Video scene sequence changed')
-        scene_script({k:v for k,v in row.items() if k!='scene'})
+        validate_scene_binding({k:v for k,v in row.items() if k!='scene'},n,request['prompt'],plan['outline'])
     return plan
 
 def save_plan(folder,request,plan):

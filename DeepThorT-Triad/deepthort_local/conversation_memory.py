@@ -14,7 +14,7 @@ import time
 from urllib.error import HTTPError,URLError
 from .triad_errors import WorkerFailure,http_failure
 from .memory_duty import reader
-from .memory_index import terms
+from .memory_index import terms as indexed_terms
 from .memory_governor import parse_selection,canonical
 from .reasoning_council import sha
 from .agent_contract import canonical_sha
@@ -29,6 +29,13 @@ TTL=900
 CORRECTION_POLICY='explicit-same-chat-correction-v1'
 STATES=('pending','running','waiting_sources','responded')
 HEADER='\nPrior statements and test observations recalled by Memory (historical context only; current instructions govern):\n'
+
+def terms(value):
+    """Conversation topics include meaningful single-digit symbols, especially 8."""
+    words=indexed_terms(value)
+    exact={word.casefold() for word in re.findall(r"[^\W_]+",str(value),re.UNICODE)}
+    if '8' in exact or 'eight' in exact:words.update(('8','eight'))
+    return words
 
 def _path(job_db):return Path(job_db).parent/'memory-duty.sqlite3'
 def _conversations(job_db):return Path(job_db).parent/'conversations.sqlite3'
@@ -73,7 +80,7 @@ def _cross_allowed(row):
 
 def _cross_excerpt(text,words,minimum=2):
     """Select a strongest exact window over the complete historical statement."""
-    if not isinstance(text,str) or not text.strip():return None
+    if not isinstance(text,str) or not text.strip() or not words&terms(text):return None
     best=None
     for offset in range(0,len(text),CROSS_STRIDE):
         excerpt=text[offset:offset+CROSS_WINDOW]
@@ -207,7 +214,7 @@ def production_examples(job_db, *, project, chat_id, original, focus, job_id, ex
 
 HISTORY_ID_PAGE=64
 
-def _history_sources(job_db,where,params,before):
+def _history_sources(job_db,where,params,before,words=None):
     """Page historical IDs and read one prompt at a time.
 
     The SQLite read lock must not cover Python tokenization of a potentially
@@ -219,9 +226,17 @@ def _history_sources(job_db,where,params,before):
     path=_conversations(job_db)
     while True:
         with closing(reader(path,timeout=.15)) as db:
-            ids=[r[0] for r in db.execute(
-                'SELECT id FROM conversation_requests WHERE '+where+
-                ' AND id<? ORDER BY id DESC LIMIT ?',(*params,last,HISTORY_ID_PAGE))]
+            from .conversation_recall_index import filter_clause
+            try:
+                extra,args=filter_clause(db,words)
+                ids=[r[0] for r in db.execute(
+                    'SELECT id FROM conversation_requests WHERE '+where+
+                    ' AND id<?'+extra+' ORDER BY id DESC LIMIT ?',(*params,last,*args,HISTORY_ID_PAGE))]
+            except sqlite3.Error:
+                # No derived index is required to retrieve correct older history.
+                ids=[r[0] for r in db.execute(
+                    'SELECT id FROM conversation_requests WHERE '+where+
+                    ' AND id<? ORDER BY id DESC LIMIT ?',(*params,last,HISTORY_ID_PAGE))]
         if not ids:return
         for ident in ids:
             with closing(reader(path,timeout=.15)) as db:
@@ -255,21 +270,31 @@ def _explicit_preference(text):
     return None
 
 
+class ConversationCandidates(list):
+    def __init__(self,rows,preferred=()):
+        super().__init__(rows)
+        self.preferred_ids=frozenset(preferred)
+
 def _candidates(job_db,row,focus=None):
     words=terms(focus if focus is not None else row['prompt'][:2000])
     if not words:return []
     # Scan the durable history rather than a fixed recent prefix. Retain only
     # the best candidates for the current model packet, not whole transcripts.
     ranked=[]
+    retained=[]
     cross=[]
     superseded=set()
+    from .permanent_memory import preferred_conversation_refs
+    useful=preferred_conversation_refs(job_db,row['project'],row['chat_id'],row['id'],words)
     apply_corrections=not _HISTORICAL_QUERY.search(focus if focus is not None else row['prompt'][:2000])
     def offer(ranking,entry):
         ranking.append(entry)
         ranking.sort(key=lambda x:(x[0],x[1]))
         del ranking[6:]
     for source in _history_sources(job_db,"project=? AND chat_id=? AND state='responded'",
-                                   (row['project'],row['chat_id']),row['id']):
+                                   (row['project'],row['chat_id']),row['id'],words):
+        from .subject_recall import intent as subject_intent
+        if subject_intent(source['prompt']):continue
         preference=_explicit_preference(source['prompt']) if apply_corrections else None
         if preference:
             subject,value,old=preference
@@ -284,12 +309,13 @@ def _candidates(job_db,row,focus=None):
         overlap,offset,excerpt=hit
         item={'id':'C'+str(source['id']),'kind':'historical_user_statement',
               'source_offset':offset,'observation':excerpt,'evidence':sha(excerpt)}
-        offer(ranked,(-overlap,-source['id'],item))
+        priority=useful.get(source['id'])==sha(source['prompt'])
+        offer(retained if priority else ranked,(-overlap,-source['id'],item))
     # Cross-project recall remains contextual, not a grant of authority.
     if _cross_allowed(row):
         for source in _history_sources(job_db,
                 "project<>? AND trim(project)<>'(general)' AND trim(project)<>'' AND state='responded' AND mode='draft_plan'",
-                (row['project'],),row['id']):
+                (row['project'],),row['id'],words):
             hit=_cross_excerpt(source['prompt'],words)
             if not hit:continue
             overlap,offset,excerpt=hit
@@ -299,11 +325,13 @@ def _candidates(job_db,row,focus=None):
             offer(cross,(-overlap,-source['id'],item))
     result=[]
     verified=_verified_candidates(job_db,row,words)
-    ordered=[v[2] for v in sorted(ranked)[:3]]+verified+[v[2] for v in sorted(cross)[:2]+sorted(ranked)[3:]]
+    # Useful first, while reserving an older/general scoped candidate when available.
+    best=sorted(retained)[:2]+sorted(ranked)[:max(1,3-len(retained[:2]))]
+    ordered=[v[2] for v in best]+verified+[v[2] for v in sorted(cross)[:2]+sorted(retained)[2:]+sorted(ranked)[max(1,3-len(retained[:2])):]]
     for item in ordered:
         if len(canonical(result+[item]))<=2600:result.append(item)
         if len(result)>=6:break
-    return result
+    return ConversationCandidates(result, {v[2]['id'] for v in retained})
 
 def _packet(job_db,ident):
     row=_scope(job_db,ident)
@@ -311,7 +339,10 @@ def _packet(job_db,ident):
     identity=_identity(row)
     focus,section_sha=_focus(job_db,row)
     candidates=_candidates(job_db,row,focus)
-    key=canonical_sha([CORRECTION_POLICY,identity,candidates,section_sha])
+    binding=[CORRECTION_POLICY,identity,candidates,section_sha]
+    preferred=getattr(candidates,'preferred_ids',())
+    if preferred:binding.append({'useful_ids':sorted(preferred)})
+    key=canonical_sha(binding)
     return {'identity':identity,'key':key,'original':row['prompt'],'focus':focus,'section_sha':section_sha,'candidates':candidates}
 
 def _ensure(db):
@@ -370,15 +401,21 @@ def _next(job_db):
 
 def run_once(job_db,select,stopped=lambda:False):
     if stopped():return None
+    from .conversation_recall_index import refresh
+    refresh(_conversations(job_db),stopped)
+    if stopped():return None
     packet=_next(job_db)
     if not packet or stopped():return None
     from .memory_reranking import rerank
     candidates=rerank(packet['focus'],packet['candidates']);chosen=[]
+    preferred=getattr(packet['candidates'],'preferred_ids',())
+    candidates.sort(key=lambda entry:entry['id'] not in preferred)
     if candidates:
         prompt=('MEMORY: select genuinely relevant earlier user statements or historical named test observations for this exact conversation. '
             'User statements are not verified facts. Historical test observations describe past execution only; not proof of current behavior or semantic coverage. Do not infer private traits. '
             'Exclude superseded instructions and merely shared keywords. Cross-project statements are examples only: select transferable technical lessons, never unrelated project requirements or personal details. Return only JSON '
             '{"keep":["exact offered ID"],"reason":"short reason"}; zero to three IDs.\n'
+            +('Explicitly retained Useful Memory IDs: '+', '.join(sorted(preferred))+'. Prefer them if relevant, but consider older scoped fallback too. ' if preferred else '')+
             'CURRENT USER REQUEST OR INDEXED SECTION (excerpt): '+packet['focus'][:1600]+
             '\nCANDIDATES: '+canonical([{k:r[k] for k in ('id','kind','observation')} for r in candidates]))
         with closing(sqlite3.connect(_path(job_db),timeout=2)) as db:

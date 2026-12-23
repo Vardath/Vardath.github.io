@@ -61,3 +61,25 @@ class PublisherResumeTests(TestCase):
             installer.download('https://example.invalid/model',self.path,self.meta,self.gate)
         self.assertEqual(net.call_count,1)
         self.assertFalse(self.path.exists())
+
+    def test_actual_reported_http_504_is_retried(self):
+        fail=HTTPError('https://example.invalid/model',504,'Gateway Time-out',{},None)
+        self.assertEqual(self.run_download([Response(self.raw[:4]),fail,Response(self.raw[4:],206,'bytes 4-9/10')]),[None,'bytes=4-','bytes=4-'])
+        self.assertEqual(self.path.read_bytes(),self.raw)
+        self.assertFalse(self.part.exists())
+
+    def test_socket_reset_preserves_previous_complete_blocks(self):
+        class Broken(Response):
+            def read(self,*args):
+                if self.tell():raise ConnectionResetError('synthetic reset')
+                return super().read(4)
+        self.assertEqual(self.run_download([Broken(self.raw[:4]),Response(self.raw[4:],206,'bytes 4-9/10')]),[None,'bytes=4-'])
+        self.assertEqual(self.path.read_bytes(),self.raw)
+        self.assertFalse(self.part.exists())
+
+    def test_transient_http_failure_exhaustion_never_publishes(self):
+        fail=HTTPError('https://example.invalid/model',504,'Gateway Time-out',{},None)
+        with self.assertRaisesRegex(ValueError,'three attempts'):
+            self.run_download([Response(self.raw[:4]),fail,fail])
+        self.assertEqual(self.part.read_bytes(),self.raw[:4])
+        self.assertFalse(self.path.exists())

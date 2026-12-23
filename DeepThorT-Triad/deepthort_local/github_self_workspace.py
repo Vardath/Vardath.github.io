@@ -30,6 +30,8 @@ DENIED={'state','models','runtime','backups','__pycache__','node_modules',
 SECRETS={'credentials.py','secrets.py','local_settings.py','settings_local.py',
          'passwords.py','.env'}
 MARKER='SELF_UPDATE_SCOPE.md'
+SOURCE_ORIGIN='Cobble-source-origin.json'
+ORIGIN_SCHEMA='cobble-installed-source-origin-v1'
 SCHEMA='deepthortriad-reviewed-source-update-v1'
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
@@ -83,10 +85,12 @@ def _tree_digest(entries):
     raw=b''.join(x[1] for x in sorted(rows))
     return hashlib.sha1(b'tree '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
 
-def source_tree():
-    commit=_api('/git/ref/heads/main')['object']['sha']
+def source_tree(revision=None):
+    commit=revision if revision is not None else _api('/git/ref/heads/main')['object']['sha']
     if not re.fullmatch(r'[0-9a-f]{40}',commit):raise ValueError('Invalid GitHub revision')
-    root=_api('/git/commits/'+commit)['tree']['sha']
+    pinned=_api('/git/commits/'+commit)
+    if pinned.get('sha')!=commit:raise ValueError('GitHub commit identity changed')
+    root=pinned['tree']['sha']
     entries=_api('/git/trees/'+root)
     if entries.get('truncated') or entries.get('sha')!=root:raise ValueError('Incomplete GitHub root tree')
     sub=[x['sha'] for x in entries['tree'] if x['path']==SUBTREE and x['type']=='tree']
@@ -112,6 +116,48 @@ def source_tree():
         raise ValueError('GitHub application tree verification failed')
     return commit,sub[0],files
 
+def source_origin_bytes(meta,seen):
+    """Origin of the packaged source, not the launcher, secrets or runtime."""
+    if set(seen)!=set(meta['files']) or any(not re.fullmatch(r'[0-9a-f]{64}',d) for d in seen.values()):
+        raise ValueError('Incomplete packaged source identity')
+    if not all(isinstance(meta.get(k),str) and re.fullmatch(r'[0-9a-f]{40}',meta[k]) for k in ('commit','tree')):
+        raise ValueError('Missing verified checkout revision')
+    body={'schema':ORIGIN_SCHEMA,'repository':REPO,'source_commit':meta['commit'],
+          'source_tree':meta['tree'],'exact_public_source':seen==meta['files'],'files':dict(seen)}
+    return json.dumps(body,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode('utf-8')
+
+
+def verify_installed_source_origin(root,*,expected_commit=None,expected_tree=None):
+    """Read locally packaged provenance and rehash all original source files.
+
+    A changed installation or modified-source package is never silently
+    rebuilt from an older public branch. No model/runtime/state is read.
+    """
+    root=Path(root).resolve(strict=True);marker=_target(root,SOURCE_ORIGIN)
+    if not marker.exists():
+        if expected_commit is not None:raise ValueError('Installed source origin receipt missing')
+        return None
+    if not marker.is_file() or marker.stat().st_size>2*1024*1024:raise ValueError('Invalid installed source receipt')
+    body=json.loads(marker.read_text('utf-8'))
+    if (not isinstance(body,dict) or set(body)!={'schema','repository','source_commit','source_tree','exact_public_source','files'}
+        or body['schema']!=ORIGIN_SCHEMA or body['repository']!=REPO or body['exact_public_source'] is not True
+        or not all(isinstance(body[k],str) and re.fullmatch(r'[0-9a-f]{40}',body[k]) for k in ('source_commit','source_tree'))):
+        raise ValueError('Installed source is not an exact public checkout. Use the original registered source workspace.')
+    if (expected_commit is not None and body['source_commit']!=expected_commit) or (expected_tree is not None and body['source_tree']!=expected_tree):
+        raise ValueError('Installed source revision does not match the expected build')
+    files=body['files']
+    if (not isinstance(files,dict) or not 1<=len(files)<=5000 or 'desktop_app.py' not in files or
+        len({n.casefold() for n in files})!=len(files) or any(n.casefold()==SOURCE_ORIGIN.casefold() for n in files)):
+        raise ValueError('Invalid installed source inventory')
+    for name,digest in files.items():
+        name_ok(name)
+        if not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}',digest):raise ValueError('Invalid installed source digest')
+        path=_target(root,name)
+        if not path.is_file() or path.stat().st_size>64*1024*1024 or sha(path.read_bytes())!=digest:
+            raise ValueError('Installed source changed since packaging: '+name+'. Use the original registered source workspace.')
+    return body
+
+
 def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False,replace_existing=False):
     from .separate_rebuild import replacement_staging_path
     root,parent=_root(root,state)
@@ -126,8 +172,15 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
     if occupied and (replace_existing is not True or workspace.parent!=root.parent):
         raise ValueError('Choose an empty dedicated source workspace')
     original=workspace.lstat()
-    stage('Resolving exact GitHub application revision')
-    commit,tree,files=source_tree()
+    origin=verify_installed_source_origin(root)
+    if origin:
+        stage('Resolving the exact installed Cobble source revision')
+        commit,tree,files=source_tree(origin['source_commit'])
+        if commit!=origin['source_commit'] or tree!=origin['source_tree'] or set(files)!=set(origin['files']):
+            raise ValueError('Installed source receipt differs from its public GitHub revision')
+    else:
+        stage('No installed source receipt; resolving the current public GitHub main revision')
+        commit,tree,files=source_tree()
     total=sum(x['size'] for x in files.values())
     if shutil.disk_usage(workspace).free<total:raise OSError('Insufficient free space for complete source checkout')
     ident=uuid.uuid4().hex
@@ -154,6 +207,8 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
                 raw=_fetch(url)
             if len(raw)!=meta['size'] or git_blob(raw)!=meta['git_sha']:
                 raise ValueError('Source blob verification failed: '+name)
+            if origin and sha(raw)!=origin['files'][name]:
+                raise ValueError('Installed source does not match the verified public revision: '+name)
             return name,raw
         baseline={}
         entries=list(files.items())
@@ -175,6 +230,7 @@ def prepare(root,state,workspace,*,stage=lambda text:None,cancelled=lambda:False
                     i=len(baseline)
                     if i%50==0 or i==len(files):stage(f'GitHub source verified: {i}/{len(files)} files')
         if cancelled():raise ValueError('Source download cancelled')
+        if origin and verify_installed_source_origin(root)!=origin:raise ValueError('Installed source changed during checkout')
         (scratch/MARKER).write_text(
             '# DeepThorTriad source development workspace\n\n'
             'Pinned GitHub revision: '+commit+'\n'

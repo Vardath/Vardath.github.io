@@ -231,6 +231,13 @@ class LocalModelClient:
         messages=[{'role':'system','content':system}, *history,{'role':'user','content':prompt}]
         if len(prompt)+len(system)>MAX_TRANSPORT_CHARS:
             raise ValueError('Active prompt exceeds transport envelope; use indexed planning')
+        # The council's historical evidence review has its own bounded
+        # format retry. Ordinary scoped ranking has a different, already
+        # tested native empty-final recovery below and must keep HTTP errors.
+        historical_memory_review=(role in ('memory','sentinel') and
+            session_id.startswith('memory-') and re.search(
+                r'-council-(?:memory_select|sentinel_memory_select|sentinel_memory_challenge)-[0-9a-f]{18}$',
+                session_id) is not None)
         def ask_once(packet,budget,*,memory_final_retry=False):
             body={'model':MODEL_ID,'triad_role':role,'messages':packet,
                   'max_tokens':budget,'stream':False}
@@ -263,7 +270,11 @@ class LocalModelClient:
                         raise ValueError('Local broker returned an unexpected model or role')
                     choice=reply['choices'][0]
                     content=choice['message']['content']
-                if not isinstance(content,str) or not content.strip():raise ValueError('model produced no response')
+                if not isinstance(content,str) or not content.strip():
+                    if historical_memory_review:
+                        from .triad_errors import WorkerFailure
+                        raise WorkerFailure('empty_answer','Historical memory review returned no final text')
+                    raise ValueError('model produced no response')
             except Exception as exc:
                 if trace_id:private_trace.record(self.db.parent,'client_failure',trace_id=trace_id,session=session_id,
                                                 recipient=role,error_type=type(exc).__name__)
@@ -313,6 +324,11 @@ class LocalModelClient:
                         record(self.db.parent,'model_client','receptionist_empty_retry' if code=='empty_answer' else 'receptionist_native_generation_retry',
                                session_id=session_id[:36],role=role,budget=budget,code=code)
                         continue
+                    if (error.code==500 and code=='empty_answer'
+                            and historical_memory_review):
+                        # The bound memory-governance caller owns the single
+                        # format retry. Do not retry the same native packet here.
+                        raise WorkerFailure('empty_answer','Historical memory review returned no final text') from error
                     if error.code==500 and code=='reasoning_budget':
                         if role=='sentinel' and budget>=512:
                             # The broker confirmed this read-only review ended

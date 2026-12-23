@@ -244,6 +244,25 @@ class JobStore:
         with self._conn() as db:
             db.row_factory=sqlite3.Row
             return [dict(r) for r in db.execute('SELECT * FROM jobs WHERE project=? ORDER BY id DESC LIMIT ?', (project,limit))]
+    def mobile_scope_progress(self,project,chat_id):
+        """Bounded original queue records scoped by both project and chat."""
+        with self._conn() as db:
+            db.row_factory=sqlite3.Row
+            counts=dict(db.execute("SELECT state,count(*) FROM jobs WHERE project=? AND chat_id=? AND mode NOT IN ('chat','plan','edit') GROUP BY state",(project,chat_id)))
+            rows=db.execute("""SELECT id,mode,state,substr(detail,1,1200) AS detail,updated_at
+                  FROM jobs WHERE project=? AND chat_id=? AND mode NOT IN ('chat','plan','edit')
+                  ORDER BY CASE WHEN state IN ('queued','running','paused','waiting_approval','waiting_verification','waiting_repair','needs_input') THEN 0 ELSE 1 END,id DESC LIMIT 40""",(project,chat_id)).fetchall()
+            result=[]
+            for row in rows:
+                item=dict(row)
+                item['steps']=dict(db.execute('SELECT state,count(*) FROM job_steps WHERE job_id=? GROUP BY state',(row['id'],)))
+                state=row['state']
+                item['next_action']=('Review in the desktop Approval Centre; not yet approved.' if state=='waiting_approval' else
+                    'Open the existing desktop work record to supply input or review the error.' if state in ('needs_input','failed','waiting_repair') else
+                    'Wait for or inspect the existing verification receipt.' if state=='waiting_verification' else
+                    'Recorded queue state only; inspect verification before relying on output.' if state=='complete' else '')
+                result.append(item)
+        return {'counts':counts,'jobs':result,'more':sum(counts.values())>len(result)}
     def restart_choices(self):
         with self._conn() as db:
             db.row_factory=sqlite3.Row
@@ -527,6 +546,33 @@ class ChatRegistry:
         with self._conn() as db:
             db.execute('INSERT INTO chat_threads(id,project,title) VALUES(?,?,?)',(ident,project,title[:70]))
         return ident
+    def ensure_mobile(self, project, device):
+        import hashlib,re
+        if not re.fullmatch(r'[0-9a-f]{64}',device) or not project:raise ValueError('Invalid mobile scope')
+        ident='mobile-'+hashlib.sha256((project+'\x00'+device).encode('utf-8')).hexdigest()
+        with self._conn() as db:
+            db.execute('INSERT OR IGNORE INTO chat_threads(id,project,title) VALUES(?,?,?)',(ident,project,'Cobble Mobile'))
+        return ident
+    def mobile_create_shared(self, project, device, key, title):
+        """Original registry row with deterministic retry identity; never switches the desktop tab."""
+        import hashlib,re
+        if (not project or not re.fullmatch(r'[0-9a-f]{64}',device) or
+                not re.fullmatch(r'[0-9a-f]{32}',key) or not title.strip()):
+            raise ValueError('Invalid shared chat identity')
+        ident='chat-'+hashlib.sha256((device+':'+key).encode('ascii')).hexdigest()[:32]
+        with self._conn() as db:
+            db.execute('INSERT OR IGNORE INTO chat_threads(id,project,title) VALUES(?,?,?)',(ident,project,title[:70]))
+            if not db.execute('SELECT 1 FROM chat_threads WHERE id=? AND project=?',(ident,project)).fetchone():
+                raise ValueError('Shared chat identity collides with another scope')
+        return ident
+    def mobile_thread(self, project, ident):
+        with self._conn() as db:
+            row=db.execute('SELECT id,title,closed FROM chat_threads WHERE project=? AND id=?',(project,ident)).fetchone()
+        return dict(id=row[0],title=row[1],closed=bool(row[2])) if row else None
+    def mobile_threads(self,project):
+        with self._conn() as db:
+            rows=db.execute('SELECT id,title,closed FROM chat_threads WHERE project=? ORDER BY rowid DESC LIMIT 100',(project,)).fetchall()
+        return [dict(id=r[0],title=r[1],closed=bool(r[2])) for r in rows]
     def list(self, project: str):
         with self._conn() as db:
             return db.execute('SELECT id,title FROM chat_threads WHERE project=? AND closed=0 ORDER BY rowid',(project,)).fetchall()

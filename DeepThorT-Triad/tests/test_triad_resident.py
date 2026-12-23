@@ -81,6 +81,8 @@ class TriadTests(unittest.TestCase):
         # merely registering the chat action cannot constitute testing it.
         by_id={r['operation']:r for r in rows}
         for operation,suite in (
+            ('install_vision','test_pinned_vision_download.py'),
+            ('analyze_image','test_media.py'),
             ('tool.scene_options','test_native_scene_probe.py'),
             ('tool.canon_audit','test_canon_audit.py'),
             ('tool.canon_ledger','test_canon_ledger.py'),

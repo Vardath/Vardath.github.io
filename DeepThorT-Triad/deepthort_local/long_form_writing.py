@@ -18,6 +18,12 @@ def literal(value,limit):
     return value
 
 def checked(spec):
+    return _checked(spec,200000)
+
+def checked_volume(spec):
+    return _checked(spec,1200000)
+
+def _checked(spec,max_chars):
     if not isinstance(spec,dict) or set(spec)!={'title','outline','drafts'}:
         raise ValueError('Expected title, ordered outline and section drafts')
     literal(spec['title'],200)
@@ -41,7 +47,7 @@ def checked(spec):
         for paragraph in paragraphs:
             literal(paragraph,10000);total+=len(paragraph);words+=len(paragraph.split())
         if words<minimum:raise ValueError('Section below reviewed word minimum: '+key)
-    if ids!=set(drafts) or total>200000:
+    if ids!=set(drafts) or total>max_chars:
         raise ValueError('Unlisted section drafts or manuscript exceeds text budget')
     return spec
 

@@ -121,7 +121,8 @@ class DelegationStore:
                 if row['chat_id']!=exclude_chat and eligible(row):return dict(row)
             return None
     def next_foreground(self,*,priority=None):
-        """First noncreative pending thread head; don't overtake a creative reply."""
+        """First noncreative thread head, except dedicated subject review."""
+        from .subject_recall import intent as subject_intent,evidence_intent
         with self.db() as db:
             rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
                 WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
@@ -132,24 +133,53 @@ class DelegationStore:
                 ORDER BY c.id LIMIT ?""",(512 if priority is not None else MAX_PENDING,)).fetchall()
             if priority is not None:rows=sorted((dict(r) for r in rows if priority.allowed(dict(r))),key=priority.key)
             for row in rows:
+                # A busy receptionist must never cause explicit recall to
+                # fall through to the Planner's ordinary shallow chat route.
+                if row['mode']=='chat' and (subject_intent(row['prompt']) or evidence_intent(row['prompt'])):continue
                 if not eligible(row):return dict(row)
             return None
-    def next_interactive(self,project,chat_id,*,priority,dedicated=False):
+
+    def next_subject(self,*,priority):
+        """Read-only local subject turns survive selecting another desktop chat."""
+        from .subject_recall import intent as subject_intent,evidence_intent
+        with self.db() as db:
+            mobile_table=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mobile_request_receipts'").fetchone()
+            local_only=" AND NOT EXISTS(SELECT 1 FROM mobile_request_receipts m WHERE m.request_id=c.id)" if mobile_table else ""
+            rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
+                WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
+                WHERE c.state='pending' AND c.mode='chat' AND c.attachments='[]'
+                AND length(c.prompt)<=3200
+                AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER)
+                AND NOT EXISTS(SELECT 1 FROM semantic_owner_requests owner WHERE owner.request_id=c.id)
+                """+local_only+" ORDER BY c.id").fetchall()
+            for raw in rows:
+                row=dict(raw)
+                if callable(getattr(priority,'is_removed',None)) and priority.is_removed(row['project']):continue
+                if subject_intent(row['prompt']) or evidence_intent(row['prompt']):return row
+        return None
+
+    def next_interactive(self,project,chat_id,*,priority,dedicated=False,mobile_only=False):
         """Find a read-only foreground turn without consuming queued work."""
         from .interactive_chat import ordinary_advice,team_handoff
+        from .chat_capabilities import bounded_interactive_attachment
         if dedicated and callable(getattr(priority,'is_removed',None)) and priority.is_removed(project):
             return None
         with self.db() as db:
+            mobile_filter=(" AND EXISTS(SELECT 1 FROM mobile_request_receipts m WHERE m.request_id=c.id)" if mobile_only else "")
             rows=db.execute("""SELECT c.*,EXISTS(SELECT 1 FROM discussion_chat_requests d
                 WHERE d.request_id=c.id) AS discussion_chat FROM conversation_requests c
                 WHERE c.state='pending' AND c.mode='chat' AND c.project=? AND c.chat_id=?
-                AND length(c.prompt)<=3200 AND c.attachments='[]'
+                AND length(c.prompt)<=3200
                 AND c.resource_retry_at<=CAST(strftime('%s','now') AS INTEGER)
                 AND NOT EXISTS(SELECT 1 FROM semantic_owner_requests owner WHERE owner.request_id=c.id)
-                ORDER BY c.id""",(project,chat_id))
+                """+mobile_filter+" ORDER BY c.id",(project,chat_id))
             for row in rows:
                 row=dict(row)
                 if not dedicated and not priority.allowed(row):return None
+                attachments=json.loads(row['attachments'])
+                if attachments:
+                    if dedicated and bounded_interactive_attachment(row['prompt'],attachments):return row
+                    continue
                 if row['discussion_chat']:return row
                 if eligible(row) or team_handoff(row['prompt']) or not ordinary_advice(row['prompt']):
                     continue

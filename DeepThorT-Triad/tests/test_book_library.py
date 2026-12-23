@@ -41,6 +41,18 @@ class Books(TestCase):
                               'A tale unfolds over the garden.\n'*120+'In the ending the compass flashes silver.',encoding='utf-8')
         self.second.write_text('The second expedition begins.\n'*160+
                                'The captain finds that the compass turns gold.',encoding='utf-8')
+
+    def test_mixed_image_and_epub_question_uses_original_attachment_reader(self):
+        question='What is the identifying phrase in the supplied note and what do the two pictures depict? Include the identifying PDF and EPUB phrases.'
+        paths=['Image.png','Note.txt','Excerpt.pdf','Second.png','Chapter.epub']
+        self.assertFalse(intent(question,paths))
+        from deepthort_local.chat_capabilities import attachment_advice
+        self.assertTrue(attachment_advice(question))
+        # Real multi-book requests and single EPUB requests retain indexing.
+        self.assertTrue(intent('Compare the attached books',['a.epub','b.pdf']))
+        self.assertTrue(intent('What is this chapter about?',['a.epub']))
+        self.assertFalse(intent('Compare these attached files',['a.epub','b.py']))
+
     def test_complete_corpus_and_persistent_cited_followup(self):
         model=Model()
         text=run_turn(self.db,model,'series','Compare the attached books',list(map(str,[self.first,self.second])),

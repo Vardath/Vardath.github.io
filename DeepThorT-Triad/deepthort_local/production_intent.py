@@ -3,7 +3,7 @@
 Only selects planning; no executable authority is granted by this predicate.
 """
 import re
-from .chat_action_router import request_text,normalized,is_video_production_request,self_change
+from .chat_action_router import request_text,normalized,is_video_production_request,self_change,is_media_application_request
 
 _HEADS={'game','games','application','applications','app','apps','software','program','website','websites','mod','extension','plugin','installer','updater'}
 _NONPROJECT={'image','images','picture','photo','document','documentation','report','logo','icon','music','song','soundtrack','audio','script','tutorial','guide','texture','model','animation','concept','plan','list','review','analysis','test','tests','asset','assets','video','film'}
@@ -11,6 +11,7 @@ _COMPONENT={'logo','icon','art','asset','assets','soundtrack','music','audio','s
 
 def is_complete_project_request(text):
     if not isinstance(text,str) or is_video_production_request(text) or self_change(text):return False
+    if is_media_application_request(text):return True
     raw=request_text(text)
     if raw.startswith(('/', '"', "'", chr(96))):return False
     words=normalized(raw).split()

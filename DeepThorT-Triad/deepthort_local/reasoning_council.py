@@ -77,6 +77,9 @@ class ReasoningCouncil:
             private_trace.record(self.db_path.parent,'client_history_reuse',session=session,stage=role,
                                  model_role=assigned,answer=result)
         if not isinstance(result,str) or not result.strip():
+            if role in ('MEMORY_SELECT','SENTINEL_MEMORY_SELECT','SENTINEL_MEMORY_CHALLENGE'):
+                from .triad_errors import WorkerFailure
+                raise WorkerFailure('empty_answer','Historical memory review returned no final text')
             raise ValueError(f'{role} model did not supply a reasoning response')
         # Retain the complete answer; slicing structured JSON at an arbitrary
         # character offset causes false invalid selections and unrecoverable

@@ -91,7 +91,7 @@ def semantic_request(ask,raw,project):
     if len(mentions)>12:return None
     paths=[m for m in mentions if Path(m).suffix.casefold()!='.exe']
     outputs=[m for m in mentions if Path(m).suffix.casefold()=='.exe' and m.casefold()!='cobble.exe']
-    prompt=('Classify the intent of the current owner message. An immediate request to build a Windows executable from an Existing application already in the active project means build. '
+    prompt=('COBBLE_TYPED_WINDOWS_BUILD_INTENT\nClassify the intent of the current owner message. An immediate request to build a Windows executable from an Existing application already in the active project means build. '
             'A question about ability, a quotation, a request to create or redesign the app first, a future requirement, negation, deployment, installation, or another task is chat. '
             'Select an explicitly mentioned source and output only by their listed integer indices. Null source discovers the active project, null output uses the entry file name. '
             'Return one JSON object with exactly kind, source, output. For chat both choices must be null. No commands or path strings.\n'

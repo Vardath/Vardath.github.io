@@ -576,7 +576,8 @@ class InteractiveChatTests(unittest.TestCase):
             follow='Receptionist, could you build it?'
             order=r'Build the invoice app in "D:\InvoiceIdeas" now.'
             with patch('desktop_app.STATE',root), patch('desktop_app.ROOT',r'D:\Cobble'):
-                for prompt in (idea,follow):
+                for prompt in (idea,follow,'That sounds interesting. What about a different theme?',
+                               'I think a contrasting voice would help.'):
                     ui.input.get.return_value=prompt
                     Desktop._queue_input(ui,'chat')
                     row=conv.thread('chat')[-1]
@@ -605,6 +606,24 @@ class InteractiveChatTests(unittest.TestCase):
                 route_packet=client.chat_as.call_args.args[2]
                 self.assertIn('Historical assistant proposals',route_packet)
                 self.assertIn('PRIOR COMPLETED CHAT EXCHANGES',route_packet)
+
+    def test_conversational_replies_require_a_scoped_completed_receptionist_turn(self):
+        from deepthort_local.interactive_chat import conversational_followup
+        prior={'state':'responded','response':'Receptionist AI: Two ideas.'}
+        for text in ('That sounds interesting. What about a city under water?',
+                     'I think a different species could make the story more interesting.',
+                     'And how might the musicians hear each other?',
+                     'Maybe a different language would suit the characters.'):
+            with self.subTest(text=text):
+                self.assertTrue(conversational_followup(text,prior))
+                self.assertFalse(conversational_followup(text,{'state':'pending','response':prior['response']}))
+                self.assertFalse(conversational_followup(text,{'state':'responded','response':'Team finished'}))
+        for text in ('Build it now.', 'That sounds interesting. Build it now.',
+                     'I think you should tell the team to implement it.',
+                     'Maybe we could do that, but now publish it.',
+                     'Please write the book.'):
+            with self.subTest(text=text):
+                self.assertFalse(conversational_followup(text,prior))
 
     def test_discussion_survives_interrupted_reply_without_getting_promoted(self):
         with tempfile.TemporaryDirectory() as folder:

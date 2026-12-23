@@ -46,6 +46,17 @@ class VerificationScopeTests(unittest.TestCase):
                          'test_unattended_long_video.py'}<=set(tests))
         self.assertNotIn('test_interface_acceptance.py',tests)
 
+    def test_new_media_repairs_select_affected_suites_only(self):
+        for module,expected in (('video_timing_repair','test_video_timing_repair.py'),
+                                ('music_structure_audit','test_music_structure_audit.py'),
+                                ('media_exports','test_media_exports.py'),
+                                ('lyric_singing','test_lyric_singing.py'),
+                                ('long_music','test_long_music.py')):
+            mode,tests=scope.select([scope.ROOT+'deepthort_local/'+module+'.py'])
+            self.assertEqual(mode,'focused')
+            self.assertIn(expected,tests)
+            self.assertNotIn('test_interface_acceptance.py',tests)
+
     def test_graph_receipt_only_scope(self):
         path=scope.ROOT+'deepthort_local/conversation_workflow.py'
         self.assertEqual(scope.select([path]),('full',[]))
@@ -332,9 +343,15 @@ class VerificationScopeTests(unittest.TestCase):
         source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text(encoding='utf-8')
         signature=scope.desktop_planning_signature(source)
         self.assertIsNotNone(signature)
-        local=source.replace("                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000\n",
-                             "                large_spec = len(original) > MAX_INFERENCE_PROMPT - 1000\n                # scoped planning edit\n",1)
+        anchor="                    request['mode']=='chat' and attachment_question)\n"
+        self.assertEqual(source.count(anchor),1)
+        local=source.replace(anchor,anchor+"                # scoped planning edit\n",1)
+        self.assertNotEqual(local,source)
         self.assertEqual(scope.desktop_planning_signature(local),signature)
+        # New attachment routing and output provenance are not planning-only.
+        self.assertIsNone(scope.desktop_planning_signature(source.replace(anchor,anchor.replace('attachment_question','False'),1)))
+        self.assertNotEqual(scope.desktop_planning_signature(source.replace(
+            "answer=attachment_reply_with_provenance(answer)","answer=str(answer)",1)),signature)
         self.assertNotEqual(scope.desktop_planning_signature(local+'\n# unrelated edit\n'),signature)
         self.assertIsNone(scope.desktop_planning_signature('unknown desktop layout'))
         self.assertEqual(scope.select([scope.ROOT+'desktop_app.py']),('full',[]))
@@ -366,6 +383,11 @@ class VerificationScopeTests(unittest.TestCase):
         signature=scope.desktop_production_signature(source)
         self.assertIsNotNone(signature)
         self.assertNotEqual(scope.desktop_production_signature(source+'\n# unrelated\n'),signature)
+        # The known media routing anchor is not erased by the production-only
+        # signature. Changing it must not silently count as a narrow plan edit.
+        if 'or long_music_request else resolve(prompt)' in source:
+            changed=source.replace('or long_music_request else resolve(prompt)','else resolve(prompt)',1)
+            self.assertNotEqual(scope.desktop_production_signature(changed),signature)
 
     def test_latest_test_scope_only_covers_the_known_method(self):
         source=(Path(__file__).resolve().parents[1]/'desktop_app.py').read_text(encoding='utf-8')

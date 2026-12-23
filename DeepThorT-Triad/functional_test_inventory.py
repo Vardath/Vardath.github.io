@@ -43,6 +43,8 @@ GROUPED={
     'timeline_study':'timeline_study',
     'owned_webview_search':'owned_webview_search',
     'canon_series':'canon_series_plan canon_chapter canon_series_assemble',
+    'canon_saga_audit':'canon_saga_audit canon_chapter_rebase approved_canon_plan canon_series_assemble',
+    'canon_book_export':'canon_epub_export canon_docx_export',
     'ci_canon_series_evidence':'canon_series_plan canon_chapter canon_series_assemble',
     'canon_quest':'canon_quest',
     'ci_canon_quest_evidence':'canon_quest',
@@ -63,6 +65,12 @@ def desktop_case(ident):
     if ident.startswith(('show_github','show_gmail','show_drive','show_social','show_openai','network_permissions')):
         return ('account_transport_fixture',['account_conversation_ability'],
                 'Confirm correct account and permission scope with a disposable transport; deny wrong identity; verify exact read or simulated receipt. No live mail, posts or publishing.')
+    if ident=='install_vision':
+        return ('isolated_vision_install',['pinned_vision_download','media'],
+                'Verify exact portable runtime, JS lock and all pinned model members; independently run native vision in the installed app. Never count import or mocked captions as actual inference.')
+    if ident=='analyze_image':
+        return ('native_attachment_vision',['media','pinned_vision_download','interface_acceptance'],
+                'Run real installed offline model on distinct synthetic images, bind each observation to original bytes and path, reject swaps or changes, and distinguish observation from verified fact.')
     if ident.startswith(('install_','approve_tool_install','approve_inspected_install','review_self_installation','review_self_rollback','rollback_interface','run_github_self_update','run_interface_self_update','review_interface','export_github')):
         return ('isolated_install',['dependency_install','self_installation_ability','reviewed_install_v38'],
                 'Run only in an isolated install target with fixed payload; verify versions or output bytes and data preservation; refuse stale or mismatched targets.')

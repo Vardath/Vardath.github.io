@@ -103,10 +103,13 @@ class DesktopIntegrationTests(unittest.TestCase):
         obj.tool_workflows.busy.return_value=False
         obj.project=Path('/tmp/example-project')
         obj.inventory={'tools':[]};obj.queue_paused=False
-        obj._quitting=False;obj.install_process=None;obj.tool_process=None
+        obj._quitting=False;obj.install_process=None;obj.tool_process=None;obj._latest_test_thread=None
+        from deepthort_local.project_queue import View
+        obj._queue_view.return_value=View({}, {})
         obj.disk_gate.gaming.return_value=False
         obj._start_command.return_value=True
         from desktop_app import DeepThorTDesktop
+        obj._storage_ready.side_effect=lambda *args,**kw:DeepThorTDesktop._storage_ready(obj,*args,**kw)
         obj._record_automatic_software.side_effect=(lambda *args, **kw:
             DeepThorTDesktop._record_automatic_software(obj,*args,**kw))
         return obj
@@ -125,13 +128,17 @@ class DesktopIntegrationTests(unittest.TestCase):
     def test_automatic_action_creates_audit_before_start(self):
         from desktop_app import DeepThorTDesktop
         obj=self.mockapp()
-        plan=make_plan('FreeCAD','install',str(obj.project),which=WHICH)
-        obj._auto_tool_queue=[plan]
+        # The owner removed the old blanket gaming veto; the actual queue
+        # and storage admission rules must still permit safe scoped work.
+        obj.disk_gate.gaming.return_value=True
         with tempfile.TemporaryDirectory() as temp, \
              patch('desktop_app.STATE',Path(temp)), \
              patch('desktop_app.shutil.which',side_effect=WHICH), \
              patch('desktop_app.shutil.disk_usage',return_value=MagicMock(free=4*1024**3)), \
              patch('desktop_app.os',type('FakeOS',(),{'name':'nt'})()):
+            obj.project=Path(temp)/'project';obj.project.mkdir()
+            plan=make_plan('FreeCAD','install',str(obj.project),which=WHICH)
+            obj._auto_tool_queue=[plan]
             def verify_before_launch(cmd,**kw):
                 receipt=json.loads((Path(temp)/'last-routine-software.json').read_text())
                 self.assertEqual(receipt['status'],'launch_requested')
@@ -150,12 +157,11 @@ class DesktopIntegrationTests(unittest.TestCase):
             self.assertFalse(saved['independent_install_verified'])
             obj._refresh_inventory.assert_called_once()
 
-    def test_automatic_operation_defers_for_game_pause_or_low_disk(self):
+    def test_automatic_operation_defers_for_project_hold_pause_or_low_disk(self):
         from desktop_app import DeepThorTDesktop
-        plan=make_plan('FreeCAD','upgrade',str(Path('/tmp/example-project')),which=WHICH)
-        for kind in ('game','pause','low-disk','already-running','auto-verification'):
-            obj=self.mockapp();obj._auto_tool_queue=[plan]
-            if kind=='game':obj.disk_gate.gaming.return_value=True
+        from deepthort_local.project_queue import View
+        for kind in ('project-hold','pause','low-disk','already-running','auto-verification'):
+            obj=self.mockapp()
             if kind=='pause':obj.queue_paused=True
             if kind=='already-running':obj.tool_process=MagicMock();obj.tool_process.poll.return_value=None
             if kind=='auto-verification':obj._auto_verification_in_flight=99
@@ -164,6 +170,10 @@ class DesktopIntegrationTests(unittest.TestCase):
                  patch('desktop_app.shutil.which',side_effect=WHICH), \
                  patch('desktop_app.shutil.disk_usage',return_value=MagicMock(free=0 if kind=='low-disk' else 4*1024**3)), \
                  patch('desktop_app.os',type('FakeOS',(),{'name':'nt'})()):
+                obj.project=Path(temp)/'project';obj.project.mkdir()
+                obj._auto_tool_queue=[make_plan('FreeCAD','upgrade',str(obj.project),which=WHICH)]
+                if kind=='project-hold':
+                    obj._queue_view.return_value=View({str(obj.project):(1,True)}, {})
                 DeepThorTDesktop._automatic_tool_tick(obj)
                 obj._start_command.assert_not_called()
                 self.assertEqual(len(obj._auto_tool_queue),1)
@@ -216,6 +226,7 @@ class DesktopIntegrationTests(unittest.TestCase):
              patch('desktop_app.shutil.disk_usage',return_value=MagicMock(free=5*1024**3)),\
              patch('desktop_app.messagebox.askyesno') as ask,\
              patch('desktop_app.simpledialog.askstring') as typed:
+            obj.project=Path(temp)/'project';obj.project.mkdir()
             DeepThorTDesktop._approve_inspected_install(obj)
             ask.assert_not_called();typed.assert_not_called()
             obj._start_command.assert_called_once()

@@ -100,6 +100,7 @@ class Pool:
         self.role_restart_state={};self.role_restart_enabled=False;self.receptionist_configured=False
         self.admission_lock=threading.Condition()
         self.generating=set()
+        self.generation_receipts={}
         self.serial_waiters=[]
         self.serial_sequence=0
         # Start protected. Enable parallel requests only after the compact
@@ -436,6 +437,8 @@ class Pool:
                 check_waiter()
                 if not self.role_ready(role):raise WorkerFailure('worker_exit')
                 self.generating.add(slot)
+                self.generation_receipts[slot]={'request_id':ticket[1],'role':role,
+                    'started':time.monotonic(),'max_tokens':tokens}
             finally:
                 self.serial_waiters.remove(ticket)
                 self.admission_lock.notify_all()
@@ -478,6 +481,7 @@ class Pool:
         finally:
             with self.admission_lock:
                 self.generating.discard(slot)
+                self.generation_receipts.pop(slot,None)
                 self.admission_lock.notify_all()
     def infer(self,role,messages,tokens,*,memory_lane=None,memory_final_retry=False):
         with measured(ROOT/'state',role,'broker',budget_tokens=tokens):
@@ -521,6 +525,17 @@ class Pool:
     def status(self,council):
         with self.admission_lock:
             active=set(self.generating);serial=self.serial_memory_mode;retries=self.memory_retries
+            now=time.monotonic()
+            # Only actual admitted worker requests have start and budget facts.
+            # A held role lock or waiting admission ticket is not generation.
+            generations=[{'request_id':r['request_id'],'role':r['role'],'slot':slot,
+                          'elapsed_seconds':max(0,int(now-r['started'])),
+                          'max_tokens':r['max_tokens']}
+                         for slot,r in self.generation_receipts.items() if slot in active]
+            generations.sort(key=lambda r:r['request_id'])
+            port_roles=('janus','sentinel') if council else ('implementation',)
+            current=next((r for r in generations if r['role'] in port_roles),None)
+            port_busy=any(self.locks[r].locked() for r in port_roles)
             slots=self._slots_locked();waiting=len(self.serial_waiters)
             workers=self.memory_workers()
             memory_rows=[{'instance':i+1,'duty':'shared','pid':c[2] if c and c[3]() else None,'resident':bool(c and c[3]()),
@@ -559,7 +574,10 @@ class Pool:
             'model_smoke_generation':{r:smoke_generation_status(r,ROOT) for r in ALL_PROFILES},
             'role':'council' if council else 'implementation','pid':os.getpid(),
             'phase':'ready' if full_ready else 'loading','stage':self.stage if full_ready or not self.ready else 'Independent role recovery; full team not ready',
-            'inference_busy':any(self.locks[r].locked() for r in (('janus','sentinel') if council else ('implementation',))),
+            'inference_busy':port_busy,'active_generations':generations,
+            'inference_request_id':current['request_id'] if current else None,
+            'inference_elapsed_seconds':current['elapsed_seconds'] if current else (None if port_busy else 0),
+            'inference_max_tokens':current['max_tokens'] if current else None,
             'loading_seconds':int((self.ready_at if self.ready_at is not None else time.monotonic())-self.started),'stalled':False,'error':None,
             'serial_memory_mode':serial,'memory_retries':retries,
             'admission_slots':slots,'admission_waiting':waiting,

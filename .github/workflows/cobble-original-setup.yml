@@ -49,10 +49,12 @@ jobs:
           }
           python -m unittest discover -s tests -p 'test_book_translation*.py' -v
           if ($LASTEXITCODE -ne 0) { throw 'Book translation workflows failed' }
-          python -m unittest tests.test_translation_specialist tests.test_translation_specialist_dialog -v
+          python -m unittest tests.test_book_library.Books.test_mixed_image_and_epub_question_uses_original_attachment_reader tests.test_translation_specialist tests.test_translation_specialist_dialog -v
           if ($LASTEXITCODE -ne 0) { throw 'Translation specialist contracts failed' }
-          python -m unittest tests.test_triad_inference_recovery tests.test_memory_core_v35 -v
+          python -m unittest tests.test_triad_inference_recovery tests.test_memory_core_v35 tests.test_memory_governor_v21 -v
           if ($LASTEXITCODE -ne 0) { throw 'Book translation workflows or independent evidence checks failed' }
+          python -m unittest tests.test_loader_status tests.test_inference_status_v105 tests.test_offline tests.test_private_trace tests.test_phonetic_replay tests.test_software_autonomy_v39 tests.test_ci_scope tests.test_dual_onnx_v51 -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native readiness, observed activity, offline provisioning, audit or exact scope checks failed' }
           python -m unittest tests.test_single_worker_memory_restart tests.test_timeline_study tests.test_timeline_experiments tests.test_canon_benchmark tests.test_canon_source_check tests.test_scene_options tests.test_native_scene_probe tests.test_scene_blind_review -v
           if ($LASTEXITCODE -ne 0) { throw 'Combined capability contract checks failed' }
           python -m unittest tests.test_book_promotion_ability tests.test_social_publish_ability -v
@@ -63,7 +65,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'On-demand tool acquisition or exact learned argv contract failed' }
           python -m unittest tests.test_ci_secondary_acceptance -v
           if ($LASTEXITCODE -ne 0) { throw 'Ordered exact-installer continuation contract failed' }
-          python -m unittest tests.test_canon_series -v
+          python -m unittest tests.test_canon_series tests.test_canon_saga_audit tests.test_canon_book_export -v
           if ($LASTEXITCODE -ne 0) { throw 'Canon series draft and assembly contract failed' }
           python -m unittest tests.test_canon_quest tests.test_ci_canon_quest_evidence -v
           if ($LASTEXITCODE -ne 0) { throw 'Canon quest source and runtime evidence checks failed' }
@@ -85,11 +87,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Assistant asset catalog or avatar contract checks failed' }
           python -m unittest tests.test_assistant_gallery_native -v
           if ($LASTEXITCODE -ne 0) { throw 'Native avatar gallery playback failed' }
+          python -m unittest tests.test_media tests.test_pinned_vision_download tests.test_chat_capabilities -v
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned local attachment vision and EPUB contracts failed' }
           python -m unittest tests.test_gemma_inscription tests.test_symbol_reference tests.test_ocr_ability.OCRTests.test_language_selection_has_no_fallback_or_path_injection -v
           if ($LASTEXITCODE -ne 0) { throw 'Symbol reference or OCR language guards failed' }
           python -m unittest tests.test_canon_ledger tests.test_canon_audit tests.test_reference_discovery tests.test_owned_webview_search tests.test_triad_resident tests.test_ui_help_v35.CoordinationPageTests -v
           if ($LASTEXITCODE -ne 0) { throw 'Canon collaboration, reference discovery, or operation-test binding failed' }
-          python -m unittest tests.test_conversation_workflow tests.test_project_queue tests.test_queue_auto_dispatch tests.test_interactive_chat tests.test_scheduled_tasks_ability tests.test_workflow_recovery_v61 tests.test_workflow_resume_v61 tests.test_long_project_progress_v49 tests.test_document_review_v61 -v
+          python -m unittest tests.test_conversation_workflow tests.test_project_queue tests.test_queue_auto_dispatch tests.test_interactive_chat tests.test_interactive_attachments tests.test_subject_recall tests.test_subject_useful_memory tests.test_conversation_recall_index tests.test_scheduled_tasks_ability tests.test_workflow_recovery_v61 tests.test_workflow_resume_v61 tests.test_long_project_progress_v49 tests.test_document_review_v61 -v
           if ($LASTEXITCODE -ne 0) { throw 'Original long-running project, conversation, queue or recovery contract failed' }
           python -m pip --isolated install --only-binary=:all: --no-deps --index-url https://pypi.org/simple -r requirements-spreadsheets.txt
           if ($LASTEXITCODE -ne 0) { throw 'Pinned spreadsheet preflight dependency failed' }
@@ -103,8 +107,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Atomic queue and live process completion failed' }
           python -m unittest tests.test_ci_broker_memory_correction tests.test_ci_native_cross_project_memory tests.test_ci_live_broker_memory tests.test_ci_broker_memory_evidence -v
           if ($LASTEXITCODE -ne 0) { throw 'Scoped memory proof contracts failed' }
-          python -m unittest tests.test_native_desktop_capabilities -v
-          if ($LASTEXITCODE -ne 0) { throw 'Native desktop capability proof contract failed' }
+          python -m unittest tests.test_native_desktop_capabilities tests.test_project_authority_v40 tests.test_interrupted_build_v61 tests.test_development_cycle_v41 -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native desktop capability and exact interrupted authority receipt contracts failed' }
           python -m unittest tests.test_account_conversation_ability tests.test_dependency_install tests.test_execution_isolation_ability tests.test_gpu_text_inference_ability tests.test_ide_integration_ability tests.test_os_sandbox_probe_ability tests.test_remote_computer_control_ability tests.test_remote_mcp_ability tests.test_restricted_environment_ability tests.test_reviewed_install_v38 tests.test_self_installation_ability tests.test_software_deployment_ability tests.test_unity_integration_ability tests.test_unreal_integration_ability tests.test_virtual_computer_ability tests.test_vm_isolation_probe_ability tests.test_windows_control_identity_ability -v
           if ($LASTEXITCODE -ne 0) { throw 'Original permission, installation, local deployment or specialist contract failed' }
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
@@ -116,6 +120,8 @@ jobs:
           $url = (python -c "from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)").Trim()
           Invoke-WebRequest $url -OutFile $runtime
           if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Unexpected desktop runtime digest' }
+          python -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed' }
       - name: Build installer from the exact checked-out original engine
         run: |
           $ErrorActionPreference = 'Stop'
@@ -124,11 +130,12 @@ jobs:
           $published = Join-Path $env:RUNNER_TEMP 'cobble-webview-published'
           dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --runtime win-x64 --self-contained false --output $published --source https://api.nuget.org/v3/index.json
           if ($LASTEXITCODE -ne 0) { throw 'Embedded browser host did not publish' }
-          python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz') --webview-publish $published
+          python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz') --webview-publish $published --mobile-wheels (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
           if ($LASTEXITCODE -ne 0) { throw 'Fresh installer construction failed' }
           $setup = Join-Path $out 'Cobble-Setup.exe'
           $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
           if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Setup and original source receipt differ' }
+          if ($build.desktop_runtime.mobile_wheels.runtime_crypto_verified -ne $true -or $build.source_origin_sha256 -notmatch '^[0-9a-f]{64}$' -or @($build.webview_sha256.PSObject.Properties).Count -ne 7) { throw 'Combined setup mobile, source or WebView receipt missing' }
       - name: Exercise empty-folder install and the exact installed native application
         run: |
           $ErrorActionPreference = 'Stop'
@@ -170,10 +177,17 @@ jobs:
           } finally {
             if (!$application.HasExited) { & taskkill.exe /PID $application.Id /T /F | Out-Null }
           }
+          $sourceProof = Join-Path $out 'Installed-source-rebuild-proof.json'
+          & $python -I (Join-Path $target 'ci_installed_source_rebuild.py') (Join-Path $out 'Build-receipt.json') | Tee-Object -FilePath $sourceProof
+          if ($LASTEXITCODE -ne 0) { throw 'Installed exact source checkout failed' }
+          $origin = Get-Content -LiteralPath $sourceProof -Raw | ConvertFrom-Json
+          if ($origin.source_commit -ne $receipt.source_commit -or $origin.source_tree -ne $receipt.source_tree -or
+              $origin.source_files -lt 1000 -or -not $origin.exact_source_bytes -or -not $origin.original_unchanged -or
+              -not $origin.source_only_workspace -or $origin.whole_app_self_upgrade_verified -ne $false) { throw 'Installed exact source checkout proof mismatch' }
           [ordered]@{
             platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree; setup_sha256=$receipt.setup_sha256
             installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true
-            simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; native_interface_regression_tests=69; native_interface_skipped=0
+            simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; native_interface_regression_tests=69; native_interface_skipped=0; installed_source_checkout_verified=$true
             actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
@@ -481,6 +495,33 @@ jobs:
                   -not $front.through_desktop_composer -or -not $front.unrelated_chat_unchanged -or
                   -not $front.production_broker_verified -or $front.fixture_job_execution_verified -ne $false -or
                   $front.whole_release_verified -ne $false) { throw 'Installed receptionist desktop proof mismatch' }
+              $casual = $front.concurrent_casual_conversation
+              if (!$casual -or -not $casual.native_casual_conversation_verified -or
+                  -not $casual.native_background_analysis_verified -or -not $casual.no_chat_job_queued -or
+                  $casual.receptionist_pid -ne $front.receptionist_pid -or
+                  $casual.implementation_pid -le 0 -or $casual.implementation_pid -eq $front.receptionist_pid -or
+                  $casual.stages.Count -ne 4 -or ($casual.stages.stage -join ',') -ne '1,2,3,4' -or
+                  -not $casual.native_attached_text_verified -or -not $casual.stages[3].source_attachment_reply_verified -or
+                  $casual.actual_parallel_inference_observed -isnot [bool] -or
+                  $casual.whole_release_verified -ne $false) { throw 'Installed concurrent conversation proof mismatch' }
+              foreach ($stage in $casual.stages) {
+                if (-not $stage.chat_during_native_generation -or -not $stage.background_result_verified -or
+                    -not $stage.foreground_reply_verified -or -not $stage.actual_role_generation_metadata_verified -or
+                    $stage.native_overlap_observed -isnot [bool] -or
+                    $stage.admission_slots_at_submission -lt 1) { throw 'Installed conversation stage proof mismatch' }
+              }
+              $subject = $r.subject_review
+              if (!$subject -or $subject.broker_pid -ne $a.broker_pid -or $subject.role -ne 'receptionist' -or
+                  -not $subject.through_desktop_composer -or $subject.conversation_rows_scanned -ne 74 -or
+                  $subject.matched_sources -ne 4 -or $subject.native_batches -lt 2 -or
+                  -not $subject.related_source_alias_verified -or $subject.related_sources_added -lt 1 -or
+                  -not $subject.nonliteral_native_recall_verified -or -not $subject.offscreen_subject_recall_verified -or $subject.nonliteral_generated_search_terms -lt 1 -or
+                  -not $subject.correction_and_cross_project_labels_verified -or -not $subject.fixture_job_unchanged -or
+                  -not $subject.no_team_or_memory_model_route -or -not $subject.complete_subject_ledger -or
+                  -not $subject.direct_progress_during_review -or -not $subject.local_evidence_view_verified -or
+                  $subject.useful_memory_promoted -lt 1 -or -not $subject.useful_memory_reopen_and_native_selector_verified -or
+                  $subject.useful_memory_worker_pid -ne $a.memory_worker_pid -or $subject.useful_memory_completed_generations -ne 1 -or
+                  $subject.whole_release_verified -ne $false) { throw 'Installed native subject review proof mismatch' }
               $correction = $r.conversation_correction
               if (!$correction -or $correction.scope -ne 'installed-broker-explicit-conversation-correction' -or
                   $correction.broker_pid -ne $a.broker_pid -or $correction.memory_worker_pid -ne $a.memory_worker_pid -or
@@ -619,6 +660,7 @@ jobs:
           path: |
             ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
             ${{ runner.temp }}/cobble-original-setup-files/Installed-boot-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Installed-source-rebuild-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-receptionist-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-planner-library-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-coding-library-proof.json
@@ -682,6 +724,427 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Build-receipt.json
           retention-days: 1
           if-no-files-found: error
+      - name: Verify actual native storyboard and measured speech timing revision
+        timeout-minutes: 55
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_video_plan.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-video-plan-proof.json'
+          Push-Location $env:COBBLE_NATIVE_INSTALL
+          try {
+            & $python -E -m unittest tests.test_ci_native_video_plan tests.test_video_outline_constraints tests.test_video_timing_repair tests.test_specification_guard_v61 -v
+            if ($LASTEXITCODE -ne 0) { throw 'Video planning acceptance contract failed' }
+            & $python -E $fixture $build $proof
+            if ($LASTEXITCODE -ne 0) { throw 'Native installed video planning/review failed' }
+          } finally { Pop-Location }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-broker-native-video-plan' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.broker_pid -le 0 -or $p.role_pids.janus -le 0 -or $p.role_pids.sentinel -le 0 -or $p.role_pids.janus -eq $p.role_pids.sentinel -or
+              $p.model_revisions.janus -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $p.model_revisions.sentinel -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+              $p.native_calls.janus -lt 3 -or $p.native_calls.sentinel -lt 3 -or
+              $p.scenes -ne 2 -or $p.target_seconds -ne 30 -or $p.aspect -ne '16:9' -or
+              -not $p.local_visual_plan_verified -or -not $p.accepted_plan_reopened_without_native_calls -or
+              $p.plan_sha256 -notmatch '^[a-f0-9]{64}$' -or
+              $p.measured_timing_repair.scope -ne 'installed-sapi-actual-native-reviewed-timing-repair' -or
+              -not $p.measured_timing_repair.actual_speech -or -not $p.measured_timing_repair.reopened_without_native_generation -or
+              [Math]::Abs($p.measured_timing_repair.after_seconds - 30) -gt 3 -or
+              [Math]::Abs($p.measured_timing_repair.after_seconds - 30) -ge [Math]::Abs($p.measured_timing_repair.before_seconds - 30) -or
+              $p.images_acquired -ne $false -or
+              $p.narration_generated -ne $false -or $p.rendered_video_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Actual native video storyboard proof mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Cobble-native-video-plan-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-video-plan-proof.diagnostics.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-native-video-plan-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-video-plan-proof.json
+          if-no-files-found: error
+      - name: Synthesize actual speech from the exact accepted native storyboard
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_video_narration.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $storyboard = Join-Path $out 'Native-video-plan-proof.json'
+          $proof = Join-Path $out 'Native-video-narration-proof.json'
+          Push-Location $env:COBBLE_NATIVE_INSTALL
+          try {
+            & $python -E -m unittest tests.test_ci_native_video_narration -v
+            if ($LASTEXITCODE -ne 0) { throw 'Narration evidence contract failed' }
+            & $python -E $fixture $build $storyboard $proof
+            if ($LASTEXITCODE -ne 0) { throw 'Actual installed Windows speech synthesis failed' }
+          } finally { Pop-Location }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $story = Get-Content -LiteralPath $storyboard -Raw | ConvertFrom-Json
+          if ($p.scope -ne 'installed-native-storyboard-sapi-narration' -or $p.platform -ne 'win32' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+              $p.setup_sha256 -ne $b.setup_sha256 -or $p.storyboard_sha256 -ne $story.plan_sha256 -or
+              -not $p.actual_windows_speech -or -not $p.reopened_without_regeneration -or
+              $p.scenes.Count -ne 2 -or $p.target_seconds -ne 30 -or $p.measured_seconds -le 0 -or
+              $p.intelligibility_verified -ne $false -or $p.images_acquired -ne $false -or
+              $p.rendered_video_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Actual narration proof mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-native-video-narration-evidence
+          path: |
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-audio/**/narration.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-audio/**/scene-*/speech.wav
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-narration-audio/**/scene-*/receipt.json
+          if-no-files-found: error
+      - name: Ensure the reviewed native video renderer is available
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+            $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+            $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+            $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+            $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }
+            $env:Path = "$bin;$env:Path"
+            $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }
+          ffprobe -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - name: Render actual model-generated video using the pinned native image engine
+        timeout-minutes: 90
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_video_render.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $storyboard = Join-Path $out 'Native-video-plan-proof.json'
+          $narration = Join-Path $out 'Native-video-narration-proof.json'
+          $proof = Join-Path $out 'Native-video-render-proof.json'
+          Push-Location $env:COBBLE_NATIVE_INSTALL
+          try {
+            & $python -E -m unittest tests.test_native_image_generation tests.test_ci_native_video_render -v
+            if ($LASTEXITCODE -ne 0) { throw 'Native generated image or video evidence contract failed' }
+            & $python -E $fixture $build $storyboard $narration $proof
+            if ($LASTEXITCODE -ne 0) { throw 'Actual pinned diffusion and audiovisual rendering failed' }
+          } finally { Pop-Location }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          $story = Get-Content -LiteralPath $storyboard -Raw | ConvertFrom-Json
+          $speech = Get-Content -LiteralPath $narration -Raw | ConvertFrom-Json
+          if ($p.scope -ne 'actual-installed-native-images-speech-rendered-video' -or $p.platform -ne 'win32' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+              $p.setup_sha256 -ne $b.setup_sha256 -or $p.storyboard_sha256 -ne $story.plan_sha256 -or
+              $p.narration_manifest_sha256 -ne $speech.manifest_sha256 -or
+              $p.image_revision -ne 'cb4df51ea6b332962d8df636d6a4e0209c2f51e9' -or
+              -not $p.actual_generated_images -or -not $p.actual_windows_speech -or -not $p.rendered_video_verified -or
+              -not $p.reopened_without_regeneration -or -not $p.verification.full_decode -or $p.images.Count -ne 2 -or
+              $p.verification.width -ne 1920 -or $p.verification.height -ne 1080 -or $p.verification.fps -ne 24 -or
+              $p.target_seconds -ne 30 -or $p.verification.duration_seconds -lt 20 -or $p.verification.duration_seconds -gt 40 -or
+              $p.intelligibility_verified -ne $false -or $p.creative_quality_verified -ne $false -or
+              $p.publication_rights_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Actual generated video proof mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-native-generated-video-evidence
+          path: |
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-render-proof.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/scene-*/image.png
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/scene-*/receipt.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/visuals.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/render.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/video.mp4
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/captions.srt
+            ${{ runner.temp }}/cobble-original-setup-files/Native-video-rendered-assets/**/credits.json
+          if-no-files-found: error
+  exact-duration-local-song:
+    needs: clean-setup-and-boot
+    runs-on: windows-2022
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        seconds: [180, 480, 1200]
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cobble-original-test-only-exact-setup-handoff
+          path: ${{ runner.temp }}/cobble-original-setup-files
+      - name: Install the same hashed setup in a new empty Windows runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+              $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation setup or source identity mismatch'
+          }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+          & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+          $expected = @($build.webview_sha256.PSObject.Properties)
+          if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+          foreach ($entry in $expected) {
+            if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+                $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+              throw 'Continuation installed browser file hash mismatch'
+            }
+          }
+          "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Provision all five exact broker roles under existing caps
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-continuation-prerequisites.json'
+          & $python -E $fixture $build $proof --full-broker
+          if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-full-broker-prerequisites' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or
+              @($p.roles.PSObject.Properties).Count -ne 5 -or
+              $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
+              $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+              $p.roles.receptionist.revision -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef' -or
+              $p.roles.memory.revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or
+              -not $p.roles.receptionist.smoke_verified -or -not $p.roles.memory.smoke_verified -or
+              -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or
+              -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {
+            throw 'Continuation exact role prerequisite receipt mismatch'
+          }
+      - name: Ensure audio encoder pair for exact 3-minute export
+        if: matrix.seconds == 180
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+            $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+            $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+            $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+            $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }
+            $env:Path = "$bin;$env:Path"
+            $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }
+          ffprobe -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - name: Compose and independently review actual exact-duration instrumental music
+        env:
+          COBBLE_SONG_SECONDS: ${{ matrix.seconds }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_long_music.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out ('Native-long-song-' + $env:COBBLE_SONG_SECONDS + '.json')
+          & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+          if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
+          if ($env:COBBLE_SONG_SECONDS -eq '180') {
+            & $python -E -m unittest tests.test_media_exports tests.test_lyric_singing -v
+            if ($LASTEXITCODE -ne 0) { throw 'Requested media export codec contracts failed' }
+          }
+          & $python -E $fixture $build $proof $env:COBBLE_SONG_SECONDS
+          if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-broker-native-long-instrumental-song' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.rendered.duration_seconds -ne [int]$env:COBBLE_SONG_SECONDS -or
+              $p.rendered.frames -ne ([int]$env:COBBLE_SONG_SECONDS * $p.rendered.sample_rate) -or
+              -not $p.accepted_song_reopened_without_native_calls -or $p.whole_release_verified -ne $false) {
+              throw 'Native song receipt mismatch'
+          }
+          if ($env:COBBLE_SONG_SECONDS -eq '180' -and
+              ($p.vocal_capability.scope -ne 'installed-broker-native-synthetic-lyric-song' -or
+               $p.vocal_capability.target_seconds -ne 40 -or -not $p.vocal_capability.vocal_synthesis_verified -or
+               $p.vocal_capability.natural_singer_quality_verified -ne $false)) {
+              throw 'Actual synthetic lyric voice receipt mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cobble-native-exact-song-${{ matrix.seconds }}-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-long-song-*
+          if-no-files-found: error
+          retention-days: 1
+  native-browser-player-authoring:
+    needs: clean-setup-and-boot
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cobble-original-test-only-exact-setup-handoff
+          path: ${{ runner.temp }}/cobble-original-setup-files
+      - name: Install the same hashed setup in a new empty Windows runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+              $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation setup or source identity mismatch'
+          }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+          & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+          $expected = @($build.webview_sha256.PSObject.Properties)
+          if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+          foreach ($entry in $expected) {
+            if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+                $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+              throw 'Continuation installed browser file hash mismatch'
+            }
+          }
+          "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Provision all five exact broker roles under existing caps
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-continuation-prerequisites.json'
+          & $python -E $fixture $build $proof --full-broker
+          if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-full-broker-prerequisites' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or
+              @($p.roles.PSObject.Properties).Count -ne 5 -or
+              $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
+              $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
+              $p.roles.receptionist.revision -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef' -or
+              $p.roles.memory.revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or
+              -not $p.roles.receptionist.smoke_verified -or -not $p.roles.memory.smoke_verified -or
+              -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or
+              -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {
+            throw 'Continuation exact role prerequisite receipt mismatch'
+          }
+      - name: Ensure reviewed encoder pair for owned app media fixtures
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+            $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+            $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+            $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+            $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }
+            $env:Path = "$bin;$env:Path"
+            $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }
+          ffprobe -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - name: Author, independently review and exercise real generated browser and player apps
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet --list-sdks
+          if ($LASTEXITCODE -ne 0) { throw 'Existing .NET SDK unavailable' }
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_media_application.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-media-app-authoring.json'
+          & $python -E -m unittest tests.test_ci_native_media_application tests.test_production_intent -v
+          if ($LASTEXITCODE -ne 0) { throw 'General media application routing contracts failed' }
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Native model authored browser/player actual behavior failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-model-authored-browser-and-media-player' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.app_evidence.Count -ne 2 -or $p.whole_release_verified -ne $false) { throw 'Media app evidence mismatch' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cobble-native-browser-player-authoring-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-media-app-authoring*
+          if-no-files-found: error
+          retention-days: 1
   continue-installed-capability-tests:
     needs: clean-setup-and-boot
     runs-on: windows-2022
@@ -717,6 +1180,8 @@ jobs:
           $python = Join-Path $target 'runtime\desktop-python\python.exe'
           & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
           if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+          & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
           $expected = @($build.webview_sha256.PSObject.Properties)
           if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
           foreach ($entry in $expected) {
@@ -832,6 +1297,56 @@ jobs:
           name: Cobble-original-native-scene-review-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-scene-review-proof.diagnostics.log
           if-no-files-found: ignore
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.0'
+          cache: false
+      - name: Verify native planner packages existing Windows programs without running them
+        timeout-minutes: 45
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_windows_packaging.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-windows-packaging-proof.json'
+          Push-Location $env:COBBLE_NATIVE_INSTALL
+          try {
+            & $python -E -m unittest tests.test_ci_native_windows_packaging -v
+            if ($LASTEXITCODE -ne 0) { throw 'Native Windows packaging contract failed' }
+            & $python -E $fixture $build $proof
+            if ($LASTEXITCODE -ne 0) { throw 'Native planner or real Windows compilation failed' }
+          } finally { Pop-Location }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-existing-windows-app-packaging' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.native.role -ne 'janus' -or $p.native.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $p.native.pid -le 0 -or @($p.native.rows).Count -ne 4 -or @($p.results).Count -ne 3 -or
+              -not $p.ordinary_question_did_not_build -or $p.arbitrary_app_authoring_verified -ne $false -or
+              $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Windows packaging proof did not match exact installer and native planner'
+          }
+          foreach ($language in @('csharp','go','python')) {
+            $r = @($p.results | Where-Object { $_.language -eq $language })
+            if ($r.Count -ne 1 -or $r[0].sha256 -notmatch '^[a-f0-9]{64}$' -or $r[0].bytes -le 0 -or
+                $r[0].observed_stdout -ne "cobble-$language-42" -or -not $r[0].sources_unchanged -or -not $r[0].controller_did_not_run) {
+              throw "Compiled Windows application failed independent verification: $language"
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Cobble-native-windows-packaging-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-windows-packaging-proof.diagnostics.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-native-windows-packaging-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-windows-packaging-proof.json
+          if-no-files-found: error
       - name: Install and exercise original desktop document and project dependencies
         timeout-minutes: 35
         run: |
@@ -858,6 +1373,12 @@ jobs:
               $p.desktop_dependency_pins.'python-pptx' -ne '1.0.2' -or $p.desktop_dependency_pins.lxml -ne '5.4.0' -or
               $p.desktop_dependency_pins.hypothesis -ne '6.151.2' -or $p.desktop_dependency_pins.sortedcontainers -ne '2.4.0' -or
               $p.desktop_dependency_pins.pillow -ne '11.3.0' -or
+              $p.interrupted_work.status -ne 'passed' -or $p.interrupted_work.actual_process_terminations -ne 3 -or
+              $p.interrupted_work.saved_prefix_files -ne 3 -or $p.interrupted_work.final_files -ne 4 -or
+              $p.interrupted_work.actual_independent_test_count -ne 1 -or -not $p.interrupted_work.same_original_job -or
+              -not $p.interrupted_work.exact_hashes_and_mtimes_preserved -or -not $p.interrupted_work.explicit_restart_choice_required -or
+              -not $p.interrupted_work.external_edit_refused -or -not $p.interrupted_work.queue_hold_respected -or $p.interrupted_work.model_inference_verified -ne $false -or
+              $p.interrupted_work.whole_release_verified -ne $false -or
               $p.model_inference_verified -ne $false -or $p.external_accounts_used -ne $false -or $p.whole_release_verified -ne $false) {
             throw 'Installed desktop capability receipt does not match exact setup and required evidence'
           }
@@ -865,6 +1386,58 @@ jobs:
         with:
           name: Cobble-original-installed-desktop-capability-evidence
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-desktop-capability-proof.json
+          if-no-files-found: error
+      - name: Verify mobile chat on the same exact original setup
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -B -c "import cryptography,cffi,pycparser,pypdf,tkinter; assert cryptography.__version__=='51.0.1'; assert pypdf.__version__=='7.1.1'; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Combined installed crypto/document or Tk cannot launch' }
+          Push-Location $target
+          try {
+            & $python -E -B ci_native_mobile_chat.py
+            if ($LASTEXITCODE -ne 0) { throw 'Same exact installer mobile chat acceptance failed' }
+          } finally { Pop-Location }
+          Write-Host 'Same original installer mobile chat/signed pairing, attachments, scoped recall and revocation verified with synthetic inference boundary.'
+      - name: Verify actual installed offline multi-image and document analysis
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $installer = Join-Path $env:COBBLE_NATIVE_INSTALL 'download_vision.py'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_attachment_vision.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-attachment-vision-proof.json'
+          & $python -E $installer --portable-node
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned local vision dependency or model installation failed' }
+          & $python -E $fixture $build $proof --planner-review
+          if ($LASTEXITCODE -ne 0) { throw 'Actual installed multi-image vision inference failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-offline-attachment-vision' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              $p.model_revision -ne 'e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f' -or $p.model_files_verified -ne 15 -or -not $p.portable_node_verified -or
+              $p.verified.images -ne 2 -or $p.verified.model_loads -ne 1 -or -not $p.verified.distinct_subjects -or
+              -not $p.verified.originals_unchanged -or -not $p.verified.observations_are_unverified -or
+              $p.planner_advice.role -ne 'janus' -or $p.planner_advice.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $p.planner_advice.route -ne 'conversation' -or -not $p.planner_advice.verified.actual_planner_used -or
+              -not $p.planner_advice.verified.both_source_associations -or -not $p.planner_advice.verified.observation_qualification -or
+              $p.planner_advice.mixed_advice.route -ne 'conversation' -or
+              $p.planner_advice.mixed_advice.verified.total_source_associations -ne 5 -or
+              $p.planner_advice.mixed_advice.verified.document_source_associations -ne 3 -or
+              -not $p.planner_advice.mixed_advice.verified.actual_planner_used -or
+              -not $p.planner_advice.mixed_advice.documents_unchanged) {
+            throw 'Installed independent vision evidence mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-original-installed-native-attachment-vision-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-attachment-vision-proof.json
           if-no-files-found: error
       - name: Verify installed native creative instrument, acoustic and promotion tools
         timeout-minutes: 35
@@ -1102,7 +1675,7 @@ jobs:
             ${{ runner.temp }}/cobble-original-setup-files/Native-canon-quest.zip
           if-no-files-found: error
       - name: Verify installed native writer drafts and reopens two canon-bound chapters
-        timeout-minutes: 35
+        timeout-minutes: 42
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
@@ -1117,6 +1690,29 @@ jobs:
           $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
           $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
           $hash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-canon-series.txt') -Algorithm SHA256).Hash.ToLowerInvariant()
+          $auditHash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-canon-saga-audit.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+          $carryHash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-canon-carried-chapter.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+          $large = $p.large_master
+          $largeHash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-large-canon-plan.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($large.role -ne 'janus' -or $large.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or $large.pid -le 0 -or $large.receipt.sha256 -ne $largeHash -or
+              $large.verified.master_records -ne 232 -or $large.verified.retrieved_records -ne 6 -or
+              $large.verified.chapters -ne 2 -or -not $large.verified.exact_passages -or
+              -not $large.verified.distinct_viewpoints -or -not $large.verified.scope_verified) {
+            throw 'Installed native large master canon plan evidence mismatch'
+          }
+          $saga = $p.native.saga
+          if ($saga.audit.sha256 -ne $auditHash -or $saga.carry.sha256 -ne $carryHash -or $saga.compact.sha256 -ne $hash -or
+              $saga.audit.planned_volumes -ne 2 -or $saga.audit.assembled_compatible_volumes -ne 1 -or $saga.audit.drafted_units -ne 2 -or
+              $saga.audit.source_bound_complete -ne $false -or -not $saga.carry.prose_unchanged -or -not $saga.original_sources_verified) {
+            throw 'Installed native source-bound saga evidence mismatch'
+          }
+          $epubHash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-canon-edition.epub') -Algorithm SHA256).Hash.ToLowerInvariant()
+          $docxHash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-canon-edition.docx') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($p.native.editions.Count -ne 2 -or $p.native.editions[0].receipt.sha256 -ne $epubHash -or
+              $p.native.editions[1].receipt.sha256 -ne $docxHash -or
+              $p.native.editions[0].receipt.source_sha256 -ne $hash -or $p.native.editions[1].receipt.source_sha256 -ne $hash) {
+            throw 'Installed native book edition evidence mismatch'
+          }
           if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-canon-series' -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               $p.artifact_sha256 -ne $hash -or -not $p.original_sources_verified -or
@@ -1131,12 +1727,39 @@ jobs:
               $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false) {
             throw 'Installed native canon series proof mismatch'
           }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate actual installed EPUB export with pinned external EPUBCheck
+        timeout-minutes: 8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:RUNNER_TEMP 'cobble-epubcheck'
+          $zip = Join-Path $env:RUNNER_TEMP 'cobble-epubcheck-5.3.0.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          Invoke-WebRequest -Uri 'https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip' -OutFile $zip -TimeoutSec 120
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5') {
+            throw 'Official EPUBCheck publisher digest mismatch'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          $jar = Join-Path $folder 'epubcheck-5.3.0\epubcheck.jar'
+          & java -jar $jar (Join-Path $out 'Native-canon-edition.epub') 2>&1 | Tee-Object -FilePath (Join-Path $out 'Native-canon-edition-epubcheck.txt')
+          if ($LASTEXITCODE -ne 0 -or -not (Select-String -LiteralPath (Join-Path $out 'Native-canon-edition-epubcheck.txt') -SimpleMatch '0 fatals / 0 errors / 0 warnings')) {
+            throw 'External EPUBCheck did not confirm zero warnings and errors'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Cobble-original-installed-native-canon-series-evidence
           path: |
             ${{ runner.temp }}/cobble-original-setup-files/Native-canon-series-proof.json
             ${{ runner.temp }}/cobble-original-setup-files/Native-canon-series.txt
+            ${{ runner.temp }}/cobble-original-setup-files/Native-large-canon-plan.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-canon-saga-audit.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-canon-carried-chapter.json
+            ${{ runner.temp }}/cobble-original-setup-files/Native-canon-edition.epub
+            ${{ runner.temp }}/cobble-original-setup-files/Native-canon-edition.docx
+            ${{ runner.temp }}/cobble-original-setup-files/Native-canon-edition-epubcheck.txt
           if-no-files-found: error
       - name: Verify installed native model selects and uses two local translation specialists
         timeout-minutes: 45

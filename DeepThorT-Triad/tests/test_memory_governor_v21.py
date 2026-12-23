@@ -84,6 +84,91 @@ class MemoryGovernorTests(unittest.TestCase):
             self.assertEqual(correction_feedback('MEMORY_SELECT','bad',{'N1'}),'')
         with self.assertRaises(ValueError):parse_selection('{"keep":["wrong"],"reason":"Relevant"}',{'N1'})
 
+    def test_confirmed_empty_native_replies_use_one_distinct_memory_review_retry(self):
+        import io,json,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from deepthort_local.client import LocalModelClient
+        from deepthort_local.job_queue import JobStore
+        from deepthort_local.reasoning_council import ReasoningCouncil,sha
+        from deepthort_local.triad_profiles import MODEL_ID
+        for mode in ('recover','exhausted','nomination_exhausted','challenge_exhausted','transport'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                root=Path(folder);project=str(root/'project');spec='Keep sector ownership.'
+                jobs=JobStore(root/'jobs.sqlite3')
+                previous=jobs.submit(project,'chat','plan',spec)
+                current=jobs.submit(project,'chat','plan',spec)
+                jobs.remember(previous,'verification','sector ownership',sha(spec),sha('old'),
+                              'Sector ownership regression: retain player owner.')
+                args=dict(project=project,chat_id='chat',original=spec,focus='sector ownership',
+                          job_id=current,scope='empty-native',phase='implementation',budget=600,
+                          use_memory_core=True)
+                offered=retrieve(jobs.path,**{k:args[k] for k in
+                    ('project','chat_id','original','focus','job_id')})
+                self.assertEqual(len(offered),1);ident=offered[0]['id']
+                valid='KEEP: '+ident
+                challenge=json.dumps({'checks':[dict(id=ident,basis='OBSERVATION',direct=True,compatible=True)]})
+                sequence=[('memory',500,'empty_answer'),('memory',200,valid)]
+                correction_indices=[1]
+                if mode=='recover':
+                    correction_indices += [3,5]
+                    sequence += [('sentinel',200,''),('sentinel',200,valid),
+                                 ('sentinel',500,'empty_answer'),('sentinel',200,challenge)]
+                elif mode=='exhausted':
+                    correction_indices += [3]
+                    sequence += [('sentinel',500,'empty_answer'),('sentinel',200,'')]
+                elif mode=='nomination_exhausted':
+                    sequence[1]=('memory',200,'')
+                    sequence += [('sentinel',200,valid),('sentinel',200,challenge)]
+                elif mode=='challenge_exhausted':
+                    correction_indices += [4]
+                    sequence += [('sentinel',200,valid),('sentinel',500,'empty_answer'),
+                                 ('sentinel',200,'')]
+                else:
+                    sequence += [('sentinel',500,'transport_error')]
+                requests=[]
+                class Opener:
+                    def open(inner,req,timeout):
+                        body=json.loads(req.data);requests.append(body)
+                        role,status,content=sequence[len(requests)-1]
+                        self.assertEqual(body['triad_role'],role)
+                        if status!=200:
+                            raise HTTPError(req.full_url,status,'fixture',{},
+                                            io.BytesIO(json.dumps({'code':content}).encode()))
+                        return io.BytesIO(json.dumps({'model':MODEL_ID,'triad_role':role,
+                            'choices':[{'message':{'content':content},'finish_reason':'stop'}]}).encode())
+                council=ReasoningCouncil(root/'council.sqlite3')
+                client=LocalModelClient(root/'messages.sqlite3',timeout=5)
+                stages=[]
+                with patch('deepthort_local.client.urllib.request.build_opener',return_value=Opener()):
+                    if mode=='transport':
+                        with self.assertRaises(HTTPError):
+                            govern(jobs,council,client,stage=stages.append,**args)
+                    else:
+                        result=govern(jobs,council,client,stage=stages.append,**args)
+                        with jobs._conn() as db:
+                            status,selected=db.execute('SELECT status,selected FROM task_memory_reviews').fetchone()
+                        if mode in ('recover','nomination_exhausted'):
+                            self.assertIn(offered[0]['observation'],result)
+                            self.assertEqual((status,json.loads(selected)),('reviewed',[ident]))
+                            with council._db() as db:
+                                self.assertEqual(db.execute('SELECT COUNT(*) FROM deliberations').fetchone()[0],
+                                                 3 if mode=='recover' else 2)
+                        else:
+                            self.assertEqual(result,'')
+                            self.assertEqual((status,json.loads(selected)),('invalid_selection_withheld',[]))
+                            with council._db() as db:
+                                self.assertEqual(db.execute('SELECT COUNT(*) FROM deliberations').fetchone()[0],
+                                                 2 if mode=='challenge_exhausted' else 1)
+                self.assertEqual(len(requests),len(sequence))
+                for i in correction_indices:
+                    before=requests[i-1]['messages'][-1]['content']
+                    after=requests[i]['messages'][-1]['content']
+                    self.assertTrue(after.startswith('FORMAT CORRECTION:'),after)
+                    self.assertTrue(after.endswith(before))
+                self.assertEqual(jobs.get(current)['state'],'queued')
+
     def test_complete_rows_only(self):
         text=HEADER+'{"id":"N1","observation":"first"}\n{"id":"N2","observation":"second"}\n'
         self.assertEqual(fit(text,len(HEADER)+35),HEADER+'{"id":"N1","observation":"first"}\n')

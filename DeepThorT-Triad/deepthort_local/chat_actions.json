@@ -2070,6 +2070,52 @@
     "aliases": ["Assemble canon manuscript", "Assemble canon novel volume"]
   },
   {
+    "id": "tool.canon_epub_export",
+    "label": "Export canon EPUB edition…",
+    "method": "_review_typed_tool",
+    "args": [
+      "canon_epub_export",
+      ".epub",
+      "Publishing: reviewed canon EPUB edition"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "Export canon EPUB",
+      "Export canon EPUB edition"
+    ]
+  },
+  {
+    "id": "tool.canon_docx_export",
+    "label": "Export canon Word edition…",
+    "method": "_review_typed_tool",
+    "args": [
+      "canon_docx_export",
+      ".docx",
+      "Publishing: reviewed canon Word edition"
+    ],
+    "kwargs": {},
+    "aliases": [
+      "Export canon DOCX",
+      "Export canon Word edition"
+    ]
+  },
+  {
+    "id": "tool.canon_saga_audit",
+    "label": "Audit multi-volume canon saga…",
+    "method": "_review_typed_tool",
+    "args": ["canon_saga_audit", ".json", "Writing: reviewed multi-volume canon audit"],
+    "kwargs": {},
+    "aliases": ["Audit canon saga", "Audit multi-volume canon", "Check canon book series continuity", "Check canon series readiness"]
+  },
+  {
+    "id": "tool.canon_chapter_rebase",
+    "label": "Carry unchanged chapter into revised canon…",
+    "method": "_review_typed_tool",
+    "args": ["canon_chapter_rebase", ".json", "Writing: reviewed carry-forward chapter"],
+    "kwargs": {},
+    "aliases": ["Carry forward canon chapter", "Revalidate chapter against revised canon", "Carry unchanged chapter into revised canon"]
+  },
+  {
     "id": "tool.canon_quest",
     "label": "Build branch-aware canon quest…",
     "method": "_review_typed_tool",

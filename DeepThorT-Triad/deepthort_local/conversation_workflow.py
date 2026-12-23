@@ -242,6 +242,10 @@ class ConversationStore:
                     ON conversation_requests(state,id);
                 CREATE INDEX IF NOT EXISTS conversation_thread
                     ON conversation_requests(chat_id,id);
+                CREATE TABLE IF NOT EXISTS mobile_request_receipts (
+                    key TEXT PRIMARY KEY, request_id INTEGER NOT NULL UNIQUE REFERENCES conversation_requests(id),
+                    prompt TEXT NOT NULL, chat_id TEXT NOT NULL, project TEXT NOT NULL, mode TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS discussion_chat_requests (
                     request_id INTEGER PRIMARY KEY REFERENCES conversation_requests(id) ON DELETE CASCADE
                 );
@@ -321,7 +325,7 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None, discussion=False):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None, discussion=False, mobile_key=None):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
@@ -342,7 +346,17 @@ class ConversationStore:
                 named=project_document_order(prompt,project)
                 if (not named or project_brief_path(project,named[0])!=Path(attachments[0]).absolute()):
                     raise ValueError('An implicit destination requires the named brief in the current project')
+        if mobile_key is not None:
+            import re
+            if not isinstance(mobile_key,str) or not re.fullmatch(r'[0-9a-f]{64}:[0-9a-f]{32}',mobile_key) or independent or direct_source or retry_of is not None or source_job_id is not None:
+                raise ValueError('Invalid authenticated mobile submission identity')
         with self._db() as db:
+            if mobile_key is not None:
+                db.execute('BEGIN IMMEDIATE')
+                previous=db.execute('SELECT r.request_id,r.prompt,r.chat_id,r.project,r.mode,c.attachments FROM mobile_request_receipts r JOIN conversation_requests c ON c.id=r.request_id WHERE r.key=?',(mobile_key,)).fetchone()
+                if previous:
+                    if tuple(previous)[1:]!=(prompt,chat_id,project,mode,json.dumps(list(attachments))):raise ValueError('Mobile request identity was reused with different content')
+                    return previous['request_id']
             if retry_of is not None:
                 if not semantic_owner or independent:
                     raise ValueError('A folder retry must route the same saved owner request')
@@ -381,6 +395,8 @@ class ConversationStore:
             n=db.execute('''INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,source_job_id)
                             VALUES(?,?,?,?,?,?)''',
                             (chat_id,project,mode,prompt,json.dumps(list(attachments)),source_job_id)).lastrowid
+            if mobile_key is not None:
+                db.execute('INSERT INTO mobile_request_receipts VALUES(?,?,?,?,?,?)',(mobile_key,n,prompt,chat_id,project,mode))
             if discussion:
                 from .interactive_chat import DISCUSSION_DETAIL
                 db.execute('INSERT INTO discussion_chat_requests VALUES(?)',(n,))
@@ -598,6 +614,57 @@ class ConversationStore:
                               ORDER BY id DESC LIMIT ?) ORDER BY id''',(chat_id,limit)).fetchall()
             return [dict(r) for r in rows]
 
+    def mobile_scope_progress(self,project,chat_id):
+        """Original planning and owner-work receipts only; no approval mutation."""
+        with self._db() as db:
+            rows=db.execute("""SELECT c.id,c.mode,c.state,substr(c.detail,1,1200) AS detail,c.updated_at,
+                         d.id AS draft_id,d.state AS draft_state,d.queued_job_id
+                FROM conversation_requests c LEFT JOIN project_drafts d ON d.request_id=c.id AND d.project=c.project AND d.chat_id=c.chat_id
+                WHERE c.project=? AND c.chat_id=? AND (c.mode='draft_plan' OR EXISTS(
+                    SELECT 1 FROM semantic_owner_requests o WHERE o.request_id=c.id))
+                ORDER BY c.id DESC LIMIT 40""",(project,chat_id)).fetchall()
+            count=db.execute("""SELECT count(*) FROM conversation_requests c WHERE c.project=? AND c.chat_id=?
+                AND (c.mode='draft_plan' OR EXISTS(SELECT 1 FROM semantic_owner_requests o WHERE o.request_id=c.id))""",(project,chat_id)).fetchone()[0]
+        result=[]
+        for row in rows:
+            item=dict(row)
+            item['next_action']=('Draft exists; inspect and approve through the original desktop review before execution.' if row['draft_state']=='draft' else
+                'Approved draft; see its existing linked work record.' if row['draft_state']=='approved' else
+                'Inspect the original chat receipt before deciding whether to retry.' if row['state'] in ('failed','interrupted') else '')
+            result.append(item)
+        return {'requests':result,'count':count,'more':count>len(result)}
+    def remove_unlinked_mobile_stage(self,mobile_key,paths,remove):
+        """Main-thread-only cleanup under original store write serialization.
+        An original receipt OR any original attachment reference is enough to
+        preserve the stage, even if the phone's transport linkage was lost.
+        No owner attachment data is read; compare stored path metadata only.
+        """
+        import os
+        if not paths or not callable(remove):raise ValueError('Invalid private stage cleanup')
+        def normalized(p):return os.path.normcase(str(Path(p).resolve(strict=False)))
+        wanted={normalized(str(p)) for p in paths}
+        with self._db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM mobile_request_receipts WHERE key=?',(mobile_key,)).fetchone():return False
+            for row in db.execute("SELECT attachments FROM conversation_requests WHERE attachments!='[]'"):
+                try:
+                    contents=json.loads(row[0])
+                    if not isinstance(contents,list) or any(not isinstance(p,str) for p in contents):return False
+                    if any(normalized(p) in wanted for p in contents):return False
+                except (ValueError,TypeError,OSError):return False
+            remove()
+            return True
+    def mobile_history(self, chat_id, project, *, before_id=None, limit=30):
+        """Exact authorised shared scope; newest complete exchanges, older pages by id."""
+        with self._db() as db:
+            args=[project,chat_id]
+            condition='project=? AND chat_id=?'
+            if before_id is not None:
+                condition+=' AND id<?';args.append(int(before_id))
+            args.append(max(1,min(31,int(limit))))
+            rows=db.execute('SELECT id,prompt,state,response,detail,mode,attachments FROM conversation_requests WHERE '+condition+
+                            ' ORDER BY id DESC LIMIT ?',args).fetchall()
+        return [dict(row) for row in reversed(rows)]
     def discussion_chat(self, request_id):
         with self._db() as db:
             return db.execute('SELECT 1 FROM discussion_chat_requests WHERE request_id=?',(request_id,)).fetchone() is not None
@@ -611,15 +678,22 @@ class ConversationStore:
         return row[0] if row else ''
 
 
-    def recent_chat_exchange(self, chat_id, project):
-        """Read the immediately preceding same-project chat turn without queuing work."""
+    def recent_chat_exchange(self, chat_id, project, *, before_id=None):
+        """Read immediately preceding same-project turn, optionally before an already inserted request."""
         with self._db() as db:
+            where="project=? AND chat_id=? AND mode='chat'"
+            args=[project,chat_id]
+            if before_id is not None:
+                where+=' AND id<?';args.append(int(before_id))
             row=db.execute("""SELECT substr(prompt,1,640) AS prompt,state,
                               substr(response,1,160) AS response
-                              FROM conversation_requests
-                              WHERE project=? AND chat_id=? AND mode='chat'
-                              ORDER BY id DESC LIMIT 1""",(project,chat_id)).fetchone()
-        return dict(row) if row else None
+                              FROM conversation_requests WHERE """+where+
+                           " ORDER BY id DESC LIMIT 1",args).fetchone()
+        if not row:return None
+        result=dict(row)
+        from .subject_recall import derived_review
+        if derived_review(result['prompt'],result.get('response')):result['response']='[Derived subject review retained in local evidence; re-review primary sources explicitly.]'
+        return result
 
     def prior_chat_exchanges(self, request, limit=100, *, action_lookup=None, action_recovery=None,
                              max_exchange_chars=None):
@@ -642,7 +716,9 @@ class ConversationStore:
         # observations per request. Older action states remain available.
         history=[]
         artifact_budget=2
+        from .subject_recall import derived_review
         for row in reversed(rows):
+            if derived_review(row['prompt'],row['response']):continue # not a primary source or ordinary model context
             response=row['response']
             action_id=row['approved_action_id']
             action=None
