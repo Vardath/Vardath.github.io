@@ -9,6 +9,9 @@ on:
       - 'DeepThorT-Triad/ci_native_scene_options.py'
       - 'DeepThorT-Triad/tests/test_native_scene_probe.py'
       - 'DeepThorT-Triad/download_model.py'
+      - 'DeepThorT-Triad/deepthort_local/native_offline.py'
+      - 'DeepThorT-Triad/triad_openvino_worker.py'
+      - 'DeepThorT-Triad/tests/test_native_cpu_compatibility.py'
       - 'DeepThorT-Triad/tests/test_publisher_resume.py'
       - '.github/workflows/cobble-original-scene-review.yml'
   workflow_dispatch:
@@ -107,6 +110,13 @@ jobs:
             actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Verify Windows native CPU compatibility configuration and record host processor
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-CimInstance Win32_Processor | Select-Object Name, Manufacturer, NumberOfCores, NumberOfLogicalProcessors | Format-List
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          & $python -E -m unittest tests.test_native_cpu_compatibility -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native CPU baseline contract failed' }
       - name: Provision only the author and independent reviewer models under existing caps
         run: |
           $ErrorActionPreference = 'Stop'

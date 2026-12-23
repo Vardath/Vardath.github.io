@@ -25,7 +25,8 @@ def probe():
     # available_devices probes every registered plugin, including Intel GPU.
     # On this Windows machine its OpenCL loader is incompatible. Ask for CPU
     # explicitly instead; actual CPU compilation below proves availability.
-    core.get_property('CPU','FULL_DEVICE_NAME')
+    device=core.get_property('CPU','FULL_DEVICE_NAME')
+    print('Native CPU device:',device,'ISA ceilings:',os.environ.get('OV_CPU_MAX_ISA','native'),os.environ.get('ONEDNN_MAX_CPU_ISA','native'),flush=True)
     x=ov.opset13.parameter([1],ov.Type.f32)
     graph=ov.Model([ov.opset13.add(x,x)],[x])
     compiled=core.compile_model(graph,'CPU',{'INFERENCE_NUM_THREADS':1,'NUM_STREAMS':1})
