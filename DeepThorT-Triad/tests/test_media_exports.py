@@ -82,6 +82,34 @@ class Formats(unittest.TestCase):
                 r=receipt['verification'];self.assertTrue(r['full_decode_verified'])
                 self.assertEqual((r['width'],r['height'],r['frames']),(96,64,48))
                 self.assertAlmostEqual(r['source_seconds'],r['decoded_seconds'],delta=.25)
+            # Independently exercise the precise retry branch even when the
+            # installed FFmpeg build has fixed the original encoder defect.
+            # Both attempted outputs are actual encodes; only the first
+            # validator diagnostic is injected here, never the success.
+            retry=root/'retry.mp4';shutil.copyfile(source,retry);before=retry.read_bytes()
+            attempted=[]
+            def with_one_diagnostic(args,folder,cancelled,seconds):
+                result=native(args,folder,cancelled,seconds)
+                if args[0]==probe and str(args[-1]).endswith('.ogv') and not attempted:
+                    attempted.append('initial-invalid')
+                    return '[theora] error in unpack_block_qpis'
+                if args[0]==ff and '-g' in args and args[args.index('-g')+1]=='1':
+                    attempted.append('intra-only')
+                return result
+            out,receipt=m.export(retry,'ogv','video',runner=with_one_diagnostic)
+            self.assertEqual(attempted,['initial-invalid','intra-only'])
+            r=receipt['verification'];self.assertTrue(r['full_decode_verified'])
+            self.assertEqual(r['encoder_recovery'],'theora_intra_only_after_invalid_block_qpi')
+            self.assertEqual((r['width'],r['height'],r['frames']),(96,64,48))
+            self.assertEqual(retry.read_bytes(),before)
+            # A different decoder error must never be reclassified or accepted.
+            bad=root/'bad.mp4';shutil.copyfile(source,bad)
+            def invalid(args,folder,cancelled,seconds):
+                result=native(args,folder,cancelled,seconds)
+                if args[0]==probe and str(args[-1]).endswith('.ogv'):return '[theora] invalid header'
+                return result
+            with self.assertRaisesRegex(ValueError,'invalid header'):m.export(bad,'ogv','video',runner=invalid)
+            self.assertFalse((root/'exports'/'bad.ogv').exists())
 
     def test_full_symbolic_midi_is_not_a_short_phrase_or_renamed_wav(self):
         with TemporaryDirectory() as d:

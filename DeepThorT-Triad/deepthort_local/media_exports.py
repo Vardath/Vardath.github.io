@@ -203,7 +203,24 @@ def _video_export(source,dst,fmt,folder,pair,runner,cancelled):
         else:cmd+=['-q:v','4']
         cmd+=['-b:a','128k']
     runner(cmd+['-f',mux,str(dst)],folder,cancelled,300)
-    meta=_probe(probe,dst,folder,runner,cancelled,frames=True);_container(meta,containers)
+    recovery=None
+    try:
+        meta=_probe(probe,dst,folder,runner,cancelled,frames=True)
+    except ValueError as exc:
+        # Some builds of the actual Theora encoder produce an invalid
+        # inter-frame block-QPI stream. Do not accept decoder diagnostics
+        # or silently substitute a different codec. Retry from the original
+        # with intra-only Theora frames, then perform the same full check.
+        if (fmt!='ogv' or remux or not str(exc).startswith('FFprobe reported an error for .ogv:')
+                or 'error in unpack_block_qpis' not in str(exc)):
+            raise
+        if linked(dst) or not dst.is_file():raise
+        video_render.stop(cancelled)
+        dst.unlink()
+        runner(cmd+['-g','1','-f',mux,str(dst)],folder,cancelled,300)
+        meta=_probe(probe,dst,folder,runner,cancelled,frames=True)
+        recovery='theora_intra_only_after_invalid_block_qpi'
+    _container(meta,containers)
     out_v,out_a,out_rate,out_duration,out_frames=_video_shape(meta)
     if (out_v['codec_name']!=vc or out_a['codec_name']!=ac or (out_v['width'],out_v['height'])!=(v['width'],v['height'])
        or out_rate!=rate or out_frames!=frames or out_a['channels']!=a['channels'] or abs(out_duration-duration)>.25):
@@ -212,7 +229,8 @@ def _video_export(source,dst,fmt,folder,pair,runner,cancelled):
             '-map','0:v:0','-map','0:a:0','-f','null','-'],folder,cancelled,300)
     return {'container':fmt,'video_codec':vc,'audio_codec':ac,'width':v['width'],'height':v['height'],
             'fps':str(rate),'frames':frames,'source_seconds':duration,'decoded_seconds':out_duration,
-            'audio_channels':a['channels'],'full_decode_verified':True,'remux_without_reencoding':remux}
+            'audio_channels':a['channels'],'full_decode_verified':True,'remux_without_reencoding':remux,
+            'encoder_recovery':recovery}
 
 
 def export(source,fmt,kind,*,cancelled=None,runner=None,tools=None):

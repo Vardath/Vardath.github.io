@@ -27,7 +27,7 @@ def exercise(record):
         verified=receipt.get('verification')
         if isinstance(verified,dict) and verified.get('full_decode_verified') is True:
             key=kind+':'+fmt
-            receipts[key]=verified
+            receipts.setdefault(key,verified)  # Retain first natural export, not injected recovery exercise.
             print('Verified codec '+key,flush=True)
         return path,receipt
     loader=unittest.defaultTestLoader

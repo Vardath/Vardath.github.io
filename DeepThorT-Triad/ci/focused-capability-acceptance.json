@@ -1,36 +1,14 @@
 {
-  "reason": "Retry the same focused acceptance after repairing the planning-only CI signature boundary to retain the new per-source attachment path. The prior preflight failed, so every selected installed capability was skipped; the original earlier verified packaging/desktop/mobile-chat receipts remain retained for final exact acceptance.",
-  "previous_run": 51433751024,
+  "reason": "Targeted OGV decoder failure repair only. Previous exact candidate 063b23e passed installer and other codecs; independent native jobs remain on 51434484864 and must be reconciled without cancellation. No previously verified unrelated tests are required until final full acceptance.",
+  "previous_run": 51434484864,
   "selection": {
-    "broker": true,
-    "broker_cases": [
-      "memory",
-      "video"
-    ],
-    "music_seconds": [
-      180,
-      480,
-      1200
-    ],
-    "media_apps": true,
+    "broker": false,
+    "broker_cases": [],
+    "music_seconds": [],
+    "media_apps": false,
     "codec_exports": true,
-    "new_capabilities": true,
-    "new_cases": [
-      "scene",
-      "vision",
-      "audio",
-      "tool",
-      "grid",
-      "instrument",
-      "acoustic",
-      "quest",
-      "series",
-      "translation",
-      "search",
-      "forms",
-      "owned_audio",
-      "self"
-    ]
+    "new_capabilities": false,
+    "new_cases": []
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false
