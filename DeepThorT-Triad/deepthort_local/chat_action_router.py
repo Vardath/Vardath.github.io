@@ -1162,6 +1162,83 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 '. Write only the requested JSON fields with corrected story prose, no notes or citations.',limit)))
     else:
         value=typed_model_json(ask_design(session,prompt,640 if module in ('reference_discovery','owned_webview_search') else 1536 if stage_source is not None else 2048))
+    # Literal prose constraints must be validated against the actual authored
+    # text, not only against its separate citation map. Ask the model to rewrite
+    # the failed option, preserving its choice, voice, citations and source.
+    literal_scene=(module=='scene_options' and re.search(r'\bprose\b',original,re.I)
+        and re.search(r'\b(?:exact|literal)\s+(?:canon\s+)?(?:value|wording|text|strings?)\b',original,re.I))
+    if literal_scene and isinstance(value,dict) and set(value)=={'spec','output'}:
+        spec=tool.checked(value['spec'])
+        for index,option in enumerate(spec['options']):
+            for attempt in range(2):
+                missing=tool.missing_literal_values(option)
+                if not missing:break
+                packet=('COBBLE_TYPED_SCENE_PROSE_REVISION\n'
+                    'Write ONLY a new original short scene as JSON {"prose":"..."}. '
+                    'The earlier prose omitted required literal facts. Include each exact fact VALUE in the prose itself, '
+                    'naturally connected to its corresponding fact, and enact the selected choice. '
+                    'Do not describe fact instructions, list citations, or invent contradictory facts. '
+                    'Keep the requested voice and narrator. At most 1100 characters. '
+                    '\nOPTION (data): '+json.dumps({k:option[k] for k in ('angle','voice','viewpoint','facts')},ensure_ascii=False)
+                    +'\nMISSING EXACT VALUES (data): '+json.dumps(missing,ensure_ascii=False)
+                    +'\nORIGINAL REQUEST: '+original)
+                replacement=typed_model_json(ask_design(session[:90]+'-prose-'+str(index+1)+'-'+str(attempt+1),packet,640))
+                if not isinstance(replacement,dict) or set(replacement)!={'prose'} or not isinstance(replacement['prose'],str) or not 1<=len(replacement['prose'].strip())<=1100:
+                    raise ValueError('Scene revision did not supply bounded original prose')
+                option['prose']=replacement['prose']
+            if tool.missing_literal_values(option):
+                raise ValueError('Scene prose still omits owner-requested exact canon values; no draft approved')
+        tool.checked(spec)
+    # In requested literal audits, the exact quote must actually contain the
+    # extracted value and property. This lexical gate does not establish
+    # semantic entailment or completeness. Re-extract from isolated evidence
+    # if the first multi-source model result invented a literal claim.
+    if module=='canon_audit' and re.search(r'\bquote\b.{0,90}\b(?:contain|include)\b.{0,90}\bvalue\b',original,re.I|re.S):
+        from .scene_options import contains_literal
+        require_property=bool(re.search(r'\bproperty\s+name\b',original,re.I))
+        def supported(c):
+            prose=evidence['draft_text'].get(c['source'],'')
+            return (c['quote'] in prose and contains_literal(c['quote'],c['value'])
+                    and (not require_property or contains_literal(c['quote'],c['property'])))
+        if isinstance(value,dict) and set(value)=={'spec','output'}:
+            spec=value['spec']
+            if spec.get('canon')!=canon_files[0] or set(spec.get('drafts',[]))!=set(canon_files[1]):
+                raise ValueError('Model changed explicitly selected canon or drafts')
+            claims=spec.get('claims')
+            if claims:
+                tool.checked(spec)
+            if claims is None or not isinstance(claims,list):
+                raise ValueError('Model returned no literal-claim list')
+            covered={c['source'] for c in claims}
+            # A mention of a requested property without a claim merits a
+            # second look, but never requires the model to invent a claim.
+            identities=evidence['claim_identities']
+            review_needed=(any(not supported(c) for c in claims) or
+                any(key not in covered and any(contains_literal(prose,p) for _,_,p in identities)
+                    for key,prose in evidence['draft_text'].items()))
+            if review_needed:
+                extracted=[]
+                for index,(source,prose) in enumerate(evidence['draft_text'].items()):
+                    packet=('COBBLE_TYPED_SINGLE_CANON_SOURCE\n'
+                        'Extract relevant literal claims ONLY from this one passage. Return JSON {"claims":[...]} or {"claims":[]} '
+                        'if no claim is supported. Each claim fields: source,quote,branch,year,kind,subject,property,value. '
+                        'Copy a contiguous exact quote; the value must occur literally in it. '+(
+                            'The property name must occur literally in the quote. ' if require_property else '')+
+                        'Never borrow a claim from another source. Do not infer an unstated value. '
+                        '\nSOURCE KEY: '+source+'\nSOURCE TEXT (data): '+json.dumps(prose,ensure_ascii=False)+
+                        '\nVALID BRANCHES AND IDENTITIES (not values): '+json.dumps({'branches':evidence['branch_ids'],'identities':identities})+
+                        '\nUSER REQUEST: '+original)
+                    candidate=typed_model_json(ask_design(session[:90]+'-claim-'+str(index+1),packet,768))
+                    if not isinstance(candidate,dict) or set(candidate)!={'claims'} or not isinstance(candidate['claims'],list):
+                        raise ValueError('Independent source extraction did not return claims')
+                    if candidate['claims']:
+                        tool.checked(dict(spec,claims=candidate['claims']))
+                        if any(c['source']!=source or not supported(c) for c in candidate['claims']):
+                            raise ValueError('Unsupported literal canon claim; no audit approved')
+                    extracted.extend(candidate['claims'])
+                spec['claims']=extracted
+            if any(not supported(c) for c in spec['claims']):
+                raise ValueError('Unsupported literal canon claim; no audit approved')
     if module in ('canon_series_plan','canon_chapter','canon_series_assemble'):
         if not isinstance(value,dict) or set(value)!={'spec','output'}:raise ValueError('Missing exact canon writing operation specification')
         selected=tool.checked(value['spec'])

@@ -51,6 +51,19 @@ def checked(spec):
     return spec
 
 
+def contains_literal(text, value):
+    """Conservative word/phrase check, not semantic entailment."""
+    return re.search(r'(?<!\w)' + re.escape(value.casefold()) + r'(?!\w)',
+                     text.casefold()) is not None
+
+
+def missing_literal_values(option):
+    """When the owner asks for exact wording, citations are not enough."""
+    return {k:v for k,v in option["facts"].items()
+            if not contains_literal(option["prose"], v)}
+
+
+
 def validate(root, plan):
     return guard.validate(root, plan, schema=SCHEMA, checked=checked, output_suffix=".json", extra=EXTRA)
 

@@ -53,6 +53,54 @@ class NativeSceneProbeTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):save_draft_evidence(root,proof,result)
             self.assertFalse(saved.exists())
 
+    def test_omitted_literal_fact_requires_model_rewrite_not_metadata(self):
+        calls=[]
+        def omission(prompt,budget):
+            calls.append(budget)
+            if budget==2048:
+                v=json.loads(reply(prompt,budget))
+                v['spec']['options'][0]['prose']="She placed the key on the dry plank."
+                v['spec']['options'][1]['prose']="He held the key and refused the stranger."
+                return json.dumps(v)
+            self.assertIn('MISSING EXACT VALUES',prompt)
+            self.assertIn('"bell": "silent"',prompt)
+            return json.dumps({'prose':
+                'The bell was silent. She set the key on a plank.' if len(calls)==2 else
+                'Beyond the silent bell he hoarded the key, while the stranger begged.'})
+        with TemporaryDirectory() as td:
+            root=Path(td);exercise(root,omission)
+            self.assertEqual(calls,[2048,640,640])
+            self.assertIn('silent',json.loads((root/'scene-draft.json').read_text())['options'][1]['prose'])
+        def never_revise(prompt,budget):
+            return omission(prompt,budget) if budget==2048 else json.dumps({'prose':'The stranger waited.'})
+        with TemporaryDirectory() as td:
+            with self.assertRaisesRegex(ValueError,'still omits'):
+                exercise(Path(td),never_revise)
+            self.assertFalse((Path(td)/'scene-draft.json').exists())
+
+    def test_invented_literal_source_claim_rechecked_independently(self):
+        calls=[]
+        def model(prompt,budget):
+            calls.append(budget)
+            rows=[
+                dict(source='scene-draft.json::option-1',quote='The bell was silent.',value='silent'),
+                dict(source='scene-draft.json::option-2',quote='The bell was silent,',value='silent'),
+                dict(source='game.txt',quote='The harbour bell was ringing.',value='ringing')]
+            for r in rows:r.update(branch='B',year=701,kind='fact',subject='harbour',property='bell')
+            if budget==2048:
+                rows[0]['value']='ringing'
+                return json.dumps({'spec':{'canon':'ledger.json','drafts':['scene-draft.json','game.txt'],'claims':rows},'output':'audit.json'})
+            source=rows[len(calls)-2]
+            self.assertIn('SOURCE KEY: '+source['source'],prompt)
+            return json.dumps({'claims':[source]})
+        with TemporaryDirectory() as d1, TemporaryDirectory() as d2:
+            root=Path(d1);exercise(root,reply)
+            draft=(root/'scene-draft.json').read_bytes()
+            result=exercise_review(Path(d2),draft,model)
+            self.assertEqual(calls,[2048,768,768,768])
+            self.assertEqual(result['consistent'],2)
+            self.assertEqual(result['contradictions'],1)
+
     def test_independent_review_consumes_actual_draft_and_rejects_wrong_game_fact(self):
         def reviewer(prompt,budget):
             self.assertIn('The bell was silent.',prompt)
@@ -78,6 +126,11 @@ class NativeSceneProbeTests(unittest.TestCase):
             self.assertEqual(result['consistent'],2)
             self.assertFalse(result['literary_quality_verified'])
             def wrong(prompt,budget):
+                if budget==768:
+                    keys=[('scene-draft.json::option-1','The bell was silent.','silent'),
+                          ('scene-draft.json::option-2','The bell was silent,','silent')]
+                    return json.dumps({'claims':[dict(source=k,quote=q,value=v,branch='B',year=701,
+                        kind='fact',subject='harbour',property='bell') for k,q,v in keys if 'SOURCE KEY: '+k in prompt]})
                 v=json.loads(reviewer(prompt,budget));v['spec']['claims'].pop()
                 return json.dumps(v)
             with self.assertRaisesRegex(RuntimeError,'Independent reviewer'):

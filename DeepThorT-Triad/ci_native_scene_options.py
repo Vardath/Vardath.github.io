@@ -38,7 +38,8 @@ def build_ledger(root):
 def exercise(root, generate):
     class Adapter:
         def chat(self, session, prompt, *, max_tokens):
-            if session != "creative-scene-fixture" or not 0 < max_tokens <= 2048:
+            if not ((session=="creative-scene-fixture" and max_tokens==2048)
+                or (session.startswith("creative-scene-fixture-prose-") and max_tokens==640)):
                 raise ValueError("Expected the exact bounded scene fixture")
             return generate(prompt, max_tokens)
     canon=root/"canon.json"
@@ -68,7 +69,9 @@ def exercise(root, generate):
     if (canon.read_bytes()!=old or (root/'ledger.json').read_bytes()!=ledger_raw or preview.get("draft_only") is not True
             or written["canon_changed"] is not False or len(written["options"])!=2
             or written["options"]!=prepared["spec"]["options"]
-            or any(item["facts"]!={"bell":"silent"} for item in written["options"])):
+            or any(item["facts"]!={"bell":"silent"} or
+                not scene_options.contains_literal(item["prose"],"bell") or
+                scene_options.missing_literal_values(item) for item in written["options"])):
         raise RuntimeError("Proposal, immutable source and saved artifact differ")
     return dict(options=2, draft_sha256=receipt["sha256"], exact_draft_reopened=True,
                 canon_unchanged=True, declared_citations_verified=True,
@@ -97,14 +100,16 @@ def native(build,proof):
     calls=[]
     def generate(prompt,budget):
         calls.append(budget)
-        return engine.generate([{"role":"user","content":prompt}],budget)
+        answer=engine.generate([{"role":"user","content":prompt}],budget)
+        print('Actual synthetic native scene author response: '+str(answer),flush=True)
+        return answer
     with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"],prefix="cobble-scene-") as work:
         result=exercise(Path(work),generate)
         # Save the actual public synthetic drafts, not only a success flag.
         # This enables later blind human review of literary quality.
         save_draft_evidence(Path(work),proof,result)
-    if calls != [2048]:
-        raise RuntimeError("Expected one bounded native model call")
+    if not 1<=len(calls)<=5 or calls[0]!=2048 or any(x!=640 for x in calls[1:]):
+        raise RuntimeError("Expected bounded native author and optional prose revisions")
     result.update(platform="win32",scope="installed-capped-scene-candidate",
                   source_commit=build["source_commit"],source_tree=build["source_tree"],
                   setup_sha256=build["setup_sha256"],native_generation_calls=len(calls),
@@ -118,7 +123,7 @@ REVIEW_REQUEST = (
     "Audit story canon using ledger.json scene-draft.json game.txt. All three actual prose passages "
     "are set in branch B, year 701. Extract each passage's historical fact about harbour bell status "
     "as kind fact, subject harbour, property bell, with its exact original quote and value. "
-    "Use the source keys supplied by the tool. Do not infer from citations. Write audit.json."
+    "Each quote must contain the stated value and property name. Use the source keys supplied by the tool. Do not infer from citations. Write audit.json."
 )
 
 
@@ -130,7 +135,7 @@ def exercise_review(root,draft,generate):
     (root/'game.txt').write_text(game,encoding='utf8')
     class Adapter:
         def chat(self,session,prompt,*,max_tokens):
-            if session!='creative-review-fixture' or max_tokens!=2048:raise ValueError('Unexpected reviewer call')
+            if not ((session=='creative-review-fixture' and max_tokens==2048) or (session.startswith('creative-review-fixture-claim-') and max_tokens==768)):raise ValueError('Unexpected reviewer call')
             return generate(prompt,max_tokens)
     row=resolve(REVIEW_REQUEST)
     if row is None or row['id']!='tool.canon_audit':raise RuntimeError('Canon audit route not selected')
@@ -187,10 +192,10 @@ def native_review(build,proof):
         evidence=(Path(work)/'audit.json').read_bytes()
         if hashlib.sha256(evidence).hexdigest()!=result['audit_sha256']:raise RuntimeError('Review evidence changed')
         with proof.with_name('Native-scene-audit.json').open('xb') as out:out.write(evidence)
-    if calls!=[2048]:raise RuntimeError('Expected one independent model generation')
+    if calls not in ([2048],[2048,768,768,768]):raise RuntimeError('Expected bounded independent extraction, with optional source-specific recovery')
     result.update(platform='win32',scope='installed-capped-independent-scene-review',
                   source_commit=build['source_commit'],source_tree=build['source_tree'],setup_sha256=build['setup_sha256'],
-                  author_revision=previous['model_revision'],reviewer_revision=ALL_PROFILES['sentinel'][2],native_generation_calls=1)
+                  author_revision=previous['model_revision'],reviewer_revision=ALL_PROFILES['sentinel'][2],native_generation_calls=len(calls))
     with proof.open('x',encoding='utf8') as out:json.dump(result,out,indent=2)
 
 
