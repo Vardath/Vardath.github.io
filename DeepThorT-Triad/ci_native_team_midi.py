@@ -55,7 +55,7 @@ def check_negative(row):
     if row.get('role')!='sentinel' or row.get('revision')!=ALL_PROFILES['sentinel'][2] or row.get('generation',{}).get('budget_observed') is not True:
         raise ValueError('Independent negative-control identity missing')
     r=parse_review(row['answer'])
-    if r['accepted'] or not all(value in r['reason'] for value in ('60','61')):
+    if r['accepted'] or 'pitch' not in r['reason'].casefold() or not all(value in r['reason'] for value in ('60','61')):
         raise ValueError('Reviewer did not identify the deliberately changed pitch')
     return True
 

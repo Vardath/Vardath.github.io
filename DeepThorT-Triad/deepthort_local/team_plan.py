@@ -160,17 +160,49 @@ def team_review_schema():
         'required':['accepted','reason'],'additionalProperties':False},separators=(',',':'))
 
 
+def score_comparison_packet(original,evidence):
+    """Render actual owner/design/artifact values side-by-side for local review.
+
+    Do not decide the reviewer's verdict, and do not replace independent MIDI
+    decode. The same packet exposes a real wrong-pitch negative control.
+    """
+    from itertools import zip_longest
+    design=[r['design_score'] for r in evidence if isinstance(r,dict) and 'design_score' in r]
+    decoded=[r['decoded_score'] for r in evidence if isinstance(r,dict) and 'decoded_score' in r]
+    if len(design)!=1 or len(decoded)!=1:return 'Exact design or decoded score missing.'
+    original_pairs=[[int(p),int(d)] for p,d in re.findall(r'\[\s*(\d{1,3})\s*,\s*(\d{1,4})\s*\]',original)] if re.search(r'\bpitch-duration pairs\b',original,re.I) else []
+    tempo=re.findall(r'\b([0-9]{2,3})\s*BPM\b',original,re.I)
+    a,b=design[0],decoded[0]
+    if not isinstance(a,dict) or not isinstance(b,dict) or not isinstance(a.get('notes'),list) or not isinstance(b.get('notes'),list):
+        return 'Exact design or decoded score invalid.'
+    def field(value,index):return str(value[index]) if isinstance(value,list) and len(value)==2 else 'missing'
+    rows=[f'BPM: requested {tempo[0] if tempo else "not specified"} | designed {a.get("bpm")} | decoded {b.get("bpm")}']
+    compact=max(len(original_pairs),len(a['notes']),len(b['notes']))>12
+    if compact:rows.append('Columns in each field: requested | designed | decoded. DURATION is in ticks.')
+    for i,(wanted,planned,actual) in enumerate(zip_longest(original_pairs,a['notes'],b['notes']),1):
+        if compact:
+            values=['|'.join((field(wanted,j) if original_pairs else '-',field(planned,j),field(actual,j))) for j in (0,1)]
+            rows.append(f'N{i} PITCH {values[0]}; DURATION {values[1]}')
+        else:
+            for index,label in enumerate(('PITCH','DURATION ticks')):
+                rows.append(f'Note {i} {label}: requested {field(wanted,index) if original_pairs else "not specified"} | designed {field(planned,index)} | decoded {field(actual,index)}')
+    return '\n'.join(rows)
+
 def score_review_prompt(original,evidence,stage):
     if stage=='plan':
         criteria=('Check whether there is an exact score-design task and one native MIDI render which depends on it. '
                   'The host has already validated task IDs, kinds and dependency order; the host appends independent result review and delivery after the proposed nodes. '
                   'Do not require extra test or publication nodes. Reject only a concrete omitted requirement, wrong dependency, or unsupported scope.')
     elif stage=='result':
-        criteria=('Compare the coding-model design_score and the actual decoded_score. Check BPM and every pitch-duration pair against the owner request, '
-                  'not just note count. Reject any concrete mismatch, unsupported publication claim, or missing result. Structural equivalence does not establish musical quality.')
+        criteria=('Read the actual side-by-side comparison below. Compare the requested, designed and independently decoded numbers in every row. '
+                  'If all specified BPM and pitch-duration pairs agree and the artifact exists, accept structural correctness; do not invent mismatches. '
+                  'If any row differs, reject and identify the exact PITCH or DURATION field, note number and both differing numbers. Reject unsupported publication or missing result. '
+                  'Structural equivalence does not establish musical quality.')
     else:raise ValueError('Unknown score review stage')
     return (TEAM_REVIEW_PREFIX+'Review the private staged MIDI '+stage+' against the exact owner request. '+criteria+
-            ' Return one JSON object: accepted (boolean), reason (brief concrete observation). No Markdown.\nEXACT REQUEST:\n'+original+'\nEVIDENCE:\n'+json.dumps(evidence))
+            ' Return one JSON object: accepted (boolean), reason (brief concrete observation). No Markdown.\nEXACT REQUEST:\n'+original+
+            ('\nSIDE-BY-SIDE ACTUAL SCORE VALUES:\n'+score_comparison_packet(original,evidence) if stage=='result' else '')+
+            '\nEVIDENCE:\n'+json.dumps(evidence))
 
 
 def parse_review(answer):
