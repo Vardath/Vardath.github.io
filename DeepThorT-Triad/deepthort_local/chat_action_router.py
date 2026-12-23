@@ -1186,24 +1186,32 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
         and re.search(r'\b(?:exact|literal)\s+(?:canon\s+)?(?:value|wording|text|strings?)\b',original,re.I))
     if literal_scene and isinstance(value,dict) and set(value)=={'spec','output'}:
         spec=tool.checked(value['spec'])
+        direct_scene=bool(re.search(r'\bactual\s+prose\b',original,re.I) and re.search(r'\bexplicitly\s+describe\b',original,re.I))
         for index,option in enumerate(spec['options']):
+            syntax_feedback=''
             for attempt in range(2):
-                missing=tool.missing_literal_values(option)
+                missing=tool.missing_literal_values(option,direct_assertion=direct_scene)
                 if not missing:break
                 packet=('COBBLE_TYPED_SCENE_PROSE_REVISION\n'
                     'Write ONLY a new original short scene as JSON {"prose":"..."}. '
                     'The earlier prose omitted required literal facts. Include each exact fact VALUE in the prose itself, '
-                    'naturally connected to its corresponding fact, and enact the selected choice. '
+                    'naturally connected to its corresponding fact, and enact the selected choice. '+
+                    ('Describe the actual current scene state directly: subject/property followed by its actual value (or a direct attributive description). Do not merely predict a future state, state an intention, or mention the value elsewhere. ' if direct_scene else '')+
                     'Do not describe fact instructions, list citations, or invent contradictory facts. '
-                    'Keep the requested voice and narrator. At most 1100 characters. '
+                    'Keep the requested voice and narrator. Write ONE short complete scene of 45–70 words, at most 550 characters. Finish the single JSON string and closing brace. '+syntax_feedback+
                     '\nOPTION (data): '+json.dumps({k:option[k] for k in ('angle','voice','viewpoint','facts')},ensure_ascii=False)
                     +'\nMISSING EXACT VALUES (data): '+json.dumps(missing,ensure_ascii=False)
                     +'\nORIGINAL REQUEST: '+original)
-                replacement=typed_model_json(ask_design(session[:90]+'-prose-'+str(index+1)+'-'+str(attempt+1),packet,640))
-                if not isinstance(replacement,dict) or set(replacement)!={'prose'} or not isinstance(replacement['prose'],str) or not 1<=len(replacement['prose'].strip())<=1100:
-                    raise ValueError('Scene revision did not supply bounded original prose')
+                answer=ask_design(session[:90]+'-prose-'+str(index+1)+'-'+str(attempt+1),packet,640)
+                try:
+                    replacement=typed_model_json(answer)
+                    if not isinstance(replacement,dict) or set(replacement)!={'prose'} or not isinstance(replacement['prose'],str) or not 1<=len(replacement['prose'].strip())<=1100:
+                        raise ValueError('Scene revision did not supply bounded original prose')
+                except ValueError:
+                    syntax_feedback='Previous revision did not finish valid JSON. Return exactly one short complete prose string, no repetition. '
+                    continue
                 option['prose']=replacement['prose']
-            if tool.missing_literal_values(option):
+            if tool.missing_literal_values(option,direct_assertion=direct_scene):
                 raise ValueError('Scene prose still omits owner-requested exact canon values; no draft approved')
         tool.checked(spec)
     # In requested literal audits, the exact quote must actually contain the
@@ -1224,7 +1232,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             # (e.g. 'not ringing' reduced to 'ringing').
             candidates=tool.literal_predicate_choices(prose,c['property']) if direct_scope and require_property else []
             relevant=[x for x in candidates if x['quote'] in c['quote']]
-            return not relevant or any(x['value'].casefold()==c['value'].casefold() for x in relevant)
+            return not candidates or any(x['value'].casefold()==c['value'].casefold() for x in relevant)
         if isinstance(value,dict) and set(value)=={'spec','output'}:
             spec=value['spec']
             if spec.get('canon')!=canon_files[0] or set(spec.get('drafts',[]))!=set(canon_files[1]):
@@ -1256,10 +1264,31 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                     # Never fetch the ledger value to make these candidates.
                     choices=tool.literal_predicate_choices(prose,direct_scope['property']) if direct_scope and require_property else []
                     if choices:
+                        # Correct a fabricated quote without re-deciding a fact
+                        # the independent model already selected correctly.
+                        # Only a unique observed literal value, matching its
+                        # exact selected identity/value, permits this binding.
+                        # Neither approved ledger values nor another source enter
+                        # the choice; ambiguous/conflicting evidence still needs
+                        # a new model selection or refusal.
+                        original_claims=[c for c in claims if c['source']==source
+                            and all(c[k]==v for k,v in direct_scope.items())]
+                        unique_values={x['value'].casefold() for x in choices}
+                        if (len(original_claims)==1 and len(unique_values)==1
+                                and original_claims[0]['value'].casefold() in unique_values):
+                            picked=next(x for x in choices if x['value'].casefold()==original_claims[0]['value'].casefold())
+                            claim=dict(direct_scope,source=source,quote=picked['quote'],value=picked['value'])
+                            tool.checked(dict(spec,claims=[claim]))
+                            if not supported(claim):raise ValueError('Local quote binding did not match selected fact')
+                            extracted=[c for c in extracted if not (c['source']==source and
+                                       all(c[k]==v for k,v in direct_scope.items()))]+[claim]
+                            continue
                         packet=('COBBLE_TYPED_LITERAL_PREDICATE_CHOICE\n'
                             'Choose the quoted predicate that actually states the requested fact in this source context. '
-                            'The local text tool found exact phrases and their literal predicates; all may be rejected if they are irrelevant, hypothetical, or not the requested fact. '
-                            'Return JSON {"candidate": the selected ID}, or 0 if none states it. Never choose what the canon ought to say.'
+                            'The owner supplies the identity and time scope; the quoted predicate must describe its actual stated value. '
+                            'A direct adjective or appositive description in the current scene is evidence of that state, not a prediction; each candidate has exact source context. '
+                            'Select an observed predicate that asserts the current state even if the quote is not a full sentence. '
+                            'Return JSON {"candidate": the selected ID}. Return 0 only if no candidate actually states this property in the requested scene, for example only a future prediction. Never choose what the canon ought to say.'
                             +'\nSOURCE KEY: '+source+'\nREQUESTED FACT: '+json.dumps(direct_scope,ensure_ascii=False)
                             +'\nQUOTED PREDICATES: '+json.dumps(choices,ensure_ascii=False)
                             +'\nSOURCE CONTEXT: '+json.dumps(prose,ensure_ascii=False))
@@ -1301,6 +1330,12 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 spec['claims']=extracted
             if any(not supported(c) for c in spec['claims']):
                 raise ValueError('Unsupported literal canon claim; no audit approved')
+            # A specific audit of each source may not silently discard a
+            # requested passage merely because a model failed to extract it.
+            if direct_scope and re.search(r'\beach\s+(?:actual\s+)?(?:passage|source|draft)\b',original,re.I):
+                covered={c['source'] for c in spec['claims']}
+                missing=set(evidence['draft_text'])-covered
+                if missing:raise ValueError('Reviewer could not substantiate every requested source: '+', '.join(sorted(missing)))
     if module in ('canon_series_plan','canon_chapter','canon_series_assemble'):
         if not isinstance(value,dict) or set(value)!={'spec','output'}:raise ValueError('Missing exact canon writing operation specification')
         selected=tool.checked(value['spec'])

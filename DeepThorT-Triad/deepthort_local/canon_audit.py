@@ -187,14 +187,42 @@ def literal_predicate_choices(prose, prop):
     """
     if not identifier(prop):return []
     pattern=(r"(?<![\w-])"+re.escape(prop)+
-             r"(?:(?:[ \t]+(?:on|in|at|of|near|by|inside|outside|under|above)[ \t]+(?:[\w-]+[ \t]+){1,6})?(?:[ \t]+|(?<=\s))(?:was|is|were|are)[ \t]+|['’]s[ \t]+)"
+             r"(?:(?:[ \t]+(?:on|in|at|of|near|by|inside|outside|under|above)[ \t]+(?:[\w’'-]+[ \t]+){1,6})?(?:[ \t]+|(?<=\s))(?:was|is|were|are|remained|remains|stayed|stays)[ \t]+|['’]s[ \t]+)"
              r"(?P<value>(?:not[ \t]+)?[\w-]+)(?=[ \t]*(?:[.,;!?\x27\x22’”]|$))")
+    def grounded(match,number):
+        # Contiguous exact surrounding clause/sentence, not a paraphrase.
+        start=max(prose.rfind(mark,0,match.start()) for mark in ('.','!','?','\n'))+1
+        stops=[i for mark in ('.','!','?','\n') if (i:=prose.find(mark,match.end()))>=0]
+        end=min(stops)+1 if stops else len(prose)
+        start=max(start,match.start()-120);end=min(end,match.end()+200)
+        return {'id':number,'quote':match[0],'value':match['value'],'context':prose[start:end].strip()}
     rows=[]
     for match in re.finditer(pattern,prose,re.I):
-        candidate={'id':len(rows)+1,'quote':match[0],'value':match['value']}
+        candidate=grounded(match,len(rows)+1)
         if any(x['quote']==candidate['quote'] for x in rows):continue
         rows.append(candidate)
         if len(rows)>8:return []  # not a safely scoped choice; use general extraction
+    if not rows:
+        # An explicit appositive description can state a present fact, e.g.
+        # "the bell, silent, hung..." or "bell, silent as the night".
+        appositive=(r"(?<![\w-])"+re.escape(prop)+r",[ \t]+(?P<value>(?:not[ \t]+)?[\w-]+)"
+                    r"(?=[ \t]*(?:[,.;!?]|[ \t]+(?:as|like)\b|$))")
+        for match in re.finditer(appositive,prose,re.I):
+            candidate=grounded(match,len(rows)+1)
+            if any(x['quote']==candidate['quote'] for x in rows):continue
+            rows.append(candidate)
+            if len(rows)>8:return []
+    if not rows:
+        # An explicit attributive description in prose can also be a fact:
+        # 'the silent bell'. Offer it only if no direct predicate was found,
+        # and never use the ledger's expected value to choose the adjective.
+        adjective=(r"(?<![\w-])(?:the|a|an|this|that|his|her|their)[ \t]+"
+                   r"(?P<value>(?:not[ \t]+)?[\w-]+)[ \t]+"+re.escape(prop)+r"(?![\w-])")
+        for match in re.finditer(adjective,prose,re.I):
+            candidate=grounded(match,len(rows)+1)
+            if any(x['quote']==candidate['quote'] for x in rows):continue
+            rows.append(candidate)
+            if len(rows)>8:return []
     return rows
 
 

@@ -149,6 +149,54 @@ class NativeSceneProbeTests(unittest.TestCase):
         schema=json.loads(typed_generation_schema([{'role':'user','content':packet}]))
         self.assertEqual(schema['properties']['candidate']['enum'],[1,2,3,0])
 
+    def test_truncated_prose_json_retried_once_without_mining_partial_text(self):
+        calls=[]
+        def model(prompt,budget):
+            calls.append(budget)
+            if budget==2048:
+                r=json.loads(reply(prompt,budget))
+                r['spec']['options'][0]['prose']='He knew the bell would be silent.'
+                return json.dumps(r)
+            if len(calls)==2:return '{"prose":"The bell, silent'
+            self.assertIn('Previous revision did not finish valid JSON',prompt)
+            return json.dumps({'prose':'The bell, silent, hung over the dock. He handed back the key.'})
+        with TemporaryDirectory() as d:
+            result=exercise(Path(d),model)
+            self.assertEqual(calls,[2048,640,640])
+            self.assertEqual(result['options'],2)
+
+    def test_valid_model_selected_fact_binds_unique_observed_quote_without_model_replay(self):
+        calls=[]
+        def model(prompt,budget):
+            calls.append(budget)
+            self.assertEqual(budget,2048)
+            rows=[dict(source='scene-draft.json::option-1',quote='The bell was silent.',value='silent'),
+                  dict(source='scene-draft.json::option-2',quote='The fictional quote says the bell was silent.',value='silent'),
+                  dict(source='game.txt',quote='The harbour bell was ringing.',value='ringing')]
+            for r in rows:r.update(branch='B',year=701,kind='fact',subject='harbour',property='bell')
+            return json.dumps({'spec':{'canon':'ledger.json','drafts':['scene-draft.json','game.txt'],'claims':rows},'output':'audit.json'})
+        with TemporaryDirectory() as d1, TemporaryDirectory() as d2:
+            root=Path(d1);exercise(root,reply)
+            result=exercise_review(Path(d2),(root/'scene-draft.json').read_bytes(),model)
+            self.assertEqual(calls,[2048])
+            self.assertEqual((result['claims'],result['consistent'],result['contradictions']),(3,2,1))
+
+    def test_actual_scene_fact_not_just_prediction_or_unrelated_value(self):
+        from deepthort_local.scene_options import missing_literal_values
+        from deepthort_local.canon_audit import literal_predicate_choices
+        for prose in ("He knew the bell would be silent.", "The bell rang beside a silent stranger."):
+            self.assertEqual(missing_literal_values({'facts':{'bell':'silent'},'prose':prose},direct_assertion=True),{'bell':'silent'})
+        for prose in ("The bell remained silent, a testament to his resolve.",
+                      "He stood beside the silent bell.", "The bell stayed silent.", "The bell, silent as the night, hung over the dock.", "The bell on the boat's mast is silent."):
+            self.assertEqual(missing_literal_values({'facts':{'bell':'silent'},'prose':prose},direct_assertion=True),{})
+        source="The bell will ring when it's safe. Later, the bell remained silent, a testament to the keeper."
+        self.assertEqual([c['value'] for c in literal_predicate_choices(source,'bell')],['silent'])
+        apposition="He hesitated. The bell, silent as the night, echoed his internal conflict."
+        row=literal_predicate_choices(apposition,'bell')[0]
+        self.assertEqual(row['value'],'silent')
+        self.assertEqual(row['context'],'The bell, silent as the night, echoed his internal conflict.')
+        self.assertIn(row['quote'],row['context'])
+
     def test_repair_cannot_pick_unoffered_value_or_claim_success_without_evidence(self):
         def model(prompt,budget):
             if budget==2048:

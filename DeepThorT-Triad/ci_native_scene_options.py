@@ -71,7 +71,7 @@ def exercise(root, generate):
             or written["options"]!=prepared["spec"]["options"]
             or any(item["facts"]!={"bell":"silent"} or
                 not scene_options.contains_literal(item["prose"],"bell") or
-                scene_options.missing_literal_values(item) for item in written["options"])):
+                scene_options.missing_literal_values(item,direct_assertion=True) for item in written["options"])):
         raise RuntimeError("Proposal, immutable source and saved artifact differ")
     return dict(options=2, draft_sha256=receipt["sha256"], exact_draft_reopened=True,
                 canon_unchanged=True, declared_citations_verified=True,

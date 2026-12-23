@@ -57,10 +57,18 @@ def contains_literal(text, value):
                      text.casefold()) is not None
 
 
-def missing_literal_values(option):
-    """When the owner asks for exact wording, citations are not enough."""
-    return {k:v for k,v in option["facts"].items()
-            if not contains_literal(option["prose"], v)}
+def missing_literal_values(option,*,direct_assertion=False):
+    """Exact prose constraints may require an actual present-scene description."""
+    from .canon_audit import literal_predicate_choices
+    missing={}
+    for key,value in option["facts"].items():
+        if not contains_literal(option["prose"],value):
+            missing[key]=value;continue
+        if direct_assertion and re.fullmatch(r'[\w-]+',key) and len(value.split())<=2:
+            candidates=literal_predicate_choices(option["prose"],key)
+            if not any(c['value'].casefold()==value.casefold() for c in candidates):
+                missing[key]=value
+    return missing
 
 
 
