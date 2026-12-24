@@ -1,6 +1,6 @@
 {
-  "reason": "Earlier focused Windows run 51499642823 ended with foreground receptionist, canon chapter and translation failures; browser/player timed out with repeated reviewer resource pressure. Repair these three affected routes first, then diagnose browser/player separately. Previously passed checks retained; omitted gates remain unverified, not passed.",
-  "previous_run": 51499642823,
+  "reason": "Earlier focused Windows run 51559013948: normal and reverse memory rankings passed, foreground native concurrent health request timed out; chapter continuity and translation output verification failed. Diagnose these exact remaining gates with bounded read-only health observation and precise translation failure evidence. All other gates remain unchanged, not passed by omission.",
+  "previous_run": 51559013948,
   "selection": {
     "broker": true,
     "broker_cases": [

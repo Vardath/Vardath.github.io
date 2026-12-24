@@ -23,6 +23,7 @@ jobs:
       new_capabilities: ${{ steps.scope.outputs.new_capabilities }}
       new_cases: ${{ steps.scope.outputs.new_cases }}
       broker_cases: ${{ steps.scope.outputs.broker_cases }}
+      continuation_provision: ${{ steps.scope.outputs.continuation_provision }}
       desktop_deps_only: ${{ steps.scope.outputs.desktop_deps_only }}
       godot_only: ${{ steps.scope.outputs.godot_only }}
     timeout-minutes: 75
@@ -1128,19 +1129,35 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
           $build = Join-Path $out 'Build-receipt.json'
           $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-          & $python -E $fixture $build $proof
+          $provision = '${{ needs.build-focused-installer.outputs.continuation_provision }}'
+          if ($provision -eq 'planner-only') { & $python -E $fixture $build $proof --planner-only }
+          elseif ($provision -eq 'writer-planner') { & $python -E $fixture $build $proof --writer-planner-only }
+          elseif ($provision -eq 'all') { & $python -E $fixture $build $proof }
+          else { throw 'Unknown exact continuation provision scope' }
           if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
           $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
           $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
-          if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or
+          if ($p.platform -ne 'win32' -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or
-              @($p.roles.PSObject.Properties).Count -ne 3 -or
               $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              -not $p.roles.janus.smoke_verified -or $p.whole_release_verified -ne $false) {
+            throw 'Continuation exact prerequisite receipt mismatch'
+          }
+          if ($provision -eq 'planner-only') {
+            if ($p.scope -ne 'same-installer-planner-only-prerequisites' -or @($p.roles.PSObject.Properties).Count -ne 1) {
+              throw 'Planner-only scope must provision exactly the pinned Planner'
+            }
+          } elseif ($provision -eq 'writer-planner') {
+            if ($p.scope -ne 'same-installer-writer-planner-prerequisites' -or @($p.roles.PSObject.Properties).Count -ne 2 -or
+                $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or -not $p.roles.implementation.smoke_verified) {
+              throw 'Writer/Planner scope must provision exactly the two pinned roles'
+            }
+          } elseif ($p.scope -ne 'same-installer-independent-continuation-prerequisites' -or
+              @($p.roles.PSObject.Properties).Count -ne 3 -or
               $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or
               $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or
-              -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or
-              -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {
+              -not $p.roles.implementation.smoke_verified -or -not $p.roles.sentinel.smoke_verified) {
             throw 'Continuation exact role prerequisite receipt mismatch'
           }
       - uses: actions/upload-artifact@v4

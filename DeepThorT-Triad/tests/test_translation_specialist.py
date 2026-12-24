@@ -85,6 +85,31 @@ class TranslationSpecialist(unittest.TestCase):
         with self.assertRaises(ValueError):
             ReviewedPublisherOnly().redirect_request(None,None,302,None,{},'https://unapproved.invalid/data.zip')
 
+    def test_native_fragment_diagnostic_identifies_failed_invariant(self):
+        from ci_book_specialist_evidence import verify
+        from hashlib import sha256
+        from html import escape
+        source='A small synthetic test.'
+        draft='Un petit test synthétique.'
+        name='River-Hymn.txt'
+        pair='en-fr'
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/name).write_bytes(source.encode())
+            row={'name':name,'id':1,'locator':'line 1'}
+            digest=sha256(source.encode()).hexdigest()
+            raw=(f'<article id="p1-0"><h2>{name} · line 1, passage characters 1–{len(source)}</h2>'
+                 f'<code>{digest}</code><pre>{escape(source)}</pre><pre>{escape(draft)}</pre></article>').encode()
+            selection={'source':source,'pair':'it-fr','answer':'{"pair":"it-fr"}','generation':{'budget_observed':True}}
+            pack=s.PACKS[pair]
+            tool=dict(pair=pair,draft=draft,human_reviewed=False,source_sha256=digest,
+                      archive_sha256=pack['archive_sha256'],model_sha256=pack['files']['model.bin']['sha256'])
+            with self.assertRaisesRegex(ValueError,'selection_pair, model_pair'):
+                verify(root,raw,[selection],[tool],[(row,0,len(source),source)])
+            selection.update(pair=pair,answer='{"pair":"en-fr"}')
+            tool['draft']+=' changed'
+            with self.assertRaisesRegex(ValueError,'tool_output'):
+                verify(root,raw,[selection],[tool],[(row,0,len(source),source)])
+
     def test_independent_sentence_evidence_rejects_mutations(self):
         from ci_book_specialist_evidence import verify_sentences
         name='River-Hymn.txt'

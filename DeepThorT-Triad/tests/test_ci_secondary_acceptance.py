@@ -78,7 +78,7 @@ class ContinuationTests(unittest.TestCase):
         import sys
         with TemporaryDirectory() as d:
             build=Path(d)/'build.json';proof=Path(d)/'proof.json'
-            for flags in ([],['--full-broker'],['--scene-review-only']):
+            for flags in ([],['--full-broker'],['--scene-review-only'],['--planner-only'],['--writer-planner-only']):
                 with patch.object(sys,'argv',['ci_secondary_provision.py',str(build),str(proof),*flags]), \
                         patch('ci_secondary_provision.hosted_paths',return_value=({},build,proof)), \
                         patch('deepthort_local.win_cpu_cap.run_capped',return_value=0) as run:
@@ -86,7 +86,7 @@ class ContinuationTests(unittest.TestCase):
                     self.assertEqual(exited.exception.code,0)
                     child=run.call_args.args[0]
                     self.assertIn('--capped',child)
-                    self.assertEqual([flag for flag in ('--full-broker','--scene-review-only') if flag in child],flags)
+                    self.assertEqual([flag for flag in ('--full-broker','--scene-review-only','--planner-only','--writer-planner-only') if flag in child],flags)
                     self.assertTrue(run.call_args.kwargs['fixed_ram_ceiling'])
 
     def test_provision_progress_streams_only_complete_fixed_stage_markers(self):
@@ -109,6 +109,32 @@ class ContinuationTests(unittest.TestCase):
             path.write_bytes(b'x'*4097)
             observe(None,0,True)
             self.assertEqual(len(seen),3)
+
+    def test_text_provision_roles_and_receipt_are_exact(self):
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from ci_secondary_provision import provision
+        import json
+        from deepthort_local.triad_profiles import ALL_PROFILES
+        record=dict(source_commit='a'*40,source_tree='b'*40,setup_sha256='c'*64)
+        for mode,roles,label in [('writer_planner_only',('janus','implementation'),'writer-planner'),('planner_only',('janus',),'planner-only')]:
+            with TemporaryDirectory() as d:
+                proof=Path(d)/'proof.json'
+                with patch('deepthort_local.triad_job.verify_root_cap'), \
+                     patch('ci_secondary_provision.subprocess.run',return_value=SimpleNamespace(returncode=0)) as run, \
+                     patch('deepthort_local.intelligence_plugins.installed',return_value=True), \
+                     patch('deepthort_local.triad_profiles.installed_files',return_value=['pinned']), \
+                     patch('deepthort_local.triad_profiles.smoke_verified',return_value=True) as smoke:
+                    provision(record,proof,**{mode:True})
+                    flags=[c.args[0][3:] for c in run.call_args_list]
+                    self.assertEqual(flags,[['--runtime-only']]+[['--role',r] for r in roles])
+                    self.assertEqual([c.args[0] for c in smoke.call_args_list],list(roles))
+                result=json.loads(proof.read_text())
+                self.assertEqual(result['scope'],'same-installer-'+label+'-prerequisites')
+                self.assertEqual(tuple(result['roles']),roles)
+                self.assertEqual([result['roles'][r]['revision'] for r in roles],[ALL_PROFILES[r][2] for r in roles])
+                self.assertFalse(result['whole_release_verified'])
 
     def test_provision_progress_does_not_mark_failed_role_complete(self):
         from tempfile import TemporaryDirectory

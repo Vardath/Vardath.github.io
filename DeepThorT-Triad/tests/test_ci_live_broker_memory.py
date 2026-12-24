@@ -10,6 +10,33 @@ from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
 class CasualReceptionistEvidenceTests(unittest.TestCase):
+    def test_read_only_health_gap_is_measured_without_faking_a_sample(self):
+        from unittest.mock import Mock
+        from ci_live_broker_memory import observe_concurrent_health
+        errors=[]
+        pause=Mock()
+        health=Mock(side_effect=[TimeoutError(),{'pid':5}])
+        result=observe_concurrent_health(health,stage='during_chat',errors=errors,pause=pause)
+        self.assertEqual(result,{'pid':5})
+        self.assertEqual(health.call_count,2)
+        self.assertEqual(errors,[{'stage':'during_chat','exception_type':'TimeoutError'}])
+        pause.assert_called_once_with(.25)
+
+    def test_persistent_or_repeated_health_gap_does_not_pass(self):
+        from unittest.mock import Mock
+        from ci_live_broker_memory import observe_concurrent_health
+        health=Mock(side_effect=[ConnectionResetError(),TimeoutError()])
+        errors=[]
+        with self.assertRaises(TimeoutError):
+            observe_concurrent_health(health,stage='during_chat',errors=errors,pause=lambda _:None)
+        self.assertEqual(len(errors),2)
+        self.assertEqual(health.call_count,2)
+        health=Mock(side_effect=TimeoutError)
+        errors=[{'stage':'before_chat','exception_type':'TimeoutError'}]*3
+        with self.assertRaises(TimeoutError):
+            observe_concurrent_health(health,stage='during_chat',errors=errors,pause=lambda _:None)
+        health.assert_called_once()
+
     def test_casual_dispatch_reports_classified_foreground_failure(self):
         import contextlib, io, json
         from urllib.error import HTTPError

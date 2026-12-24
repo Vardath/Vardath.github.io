@@ -11,7 +11,7 @@ class FocusedScopeTests(unittest.TestCase):
         marker={'previous_run':123,'reason':'20 minute scoring repair','final_release_acceptance':False,
                 'selection':{'broker':False,'music_seconds':[1200],'media_apps':False,'new_capabilities':False}}
         scope=choose(marker);flags=outputs(scope)
-        self.assertEqual(flags,{'repair_only':'false','broker':'false','music_enabled':'true','music_seconds':'[1200]','media_apps':'false','codec_exports':'false','new_capabilities':'false','new_cases':'[]','broker_cases':'[]','desktop_deps_only':'false','godot_only':'false'})
+        self.assertEqual(flags,{'continuation_provision':'all','repair_only':'false','broker':'false','music_enabled':'true','music_seconds':'[1200]','media_apps':'false','codec_exports':'false','new_capabilities':'false','new_cases':'[]','broker_cases':'[]','desktop_deps_only':'false','godot_only':'false'})
         marker['selection']['music_seconds']=[];marker['selection']['broker']=True
         self.assertEqual(outputs(choose(marker))['music_enabled'],'false')
     def test_only_failed_memory_series_and_translation_narrow_unaffected_preflight(self):
@@ -149,6 +149,16 @@ class FocusedScopeTests(unittest.TestCase):
             self.assertEqual(result['scope'],'installed-desktop-dependencies-only')
             self.assertEqual(result['regression_tests'],0)
             self.assertFalse(result['artifact_verification_performed']);self.assertFalse(result['whole_release_verified'])
+
+    def test_only_explicit_text_scopes_omit_unrelated_reviewer(self):
+        marker={'previous_run':123,'reason':'exact affected text cases','final_release_acceptance':False,
+                'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':True}}
+        for cases,expected in [(['series'],'writer-planner'),(['translation'],'planner-only'),
+                (['translation','series'],'writer-planner'),(['series','scene'],'all'),(['search'],'all')]:
+            marker['selection']['new_cases']=cases
+            self.assertEqual(outputs(choose(marker))['continuation_provision'],expected)
+        self.assertEqual(outputs(choose())['continuation_provision'],'all')
+        self.assertEqual(outputs(choose(marker,manual=True))['continuation_provision'],'all')
 
     def test_empty_unknown_duplicate_or_final_selection_rejected(self):
         marker={'previous_run':123,'reason':'retry','final_release_acceptance':False,

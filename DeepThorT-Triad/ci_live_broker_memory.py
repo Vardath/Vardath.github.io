@@ -566,6 +566,23 @@ def report_casual_dispatch_failure(error,health,log_dir):
         pass
 
 
+def observe_concurrent_health(health, *, stage, errors, pause=time.sleep):
+    """Retry only read-only health transport, never resubmit either model call.
+
+    A missed observation is not generation evidence. Keep exact error counts
+    and require all existing native timing, PID and completion assertions.
+    Persistent unresponsiveness still fails the installed proof.
+    """
+    for attempt in range(2):
+        try:
+            return health()
+        except (TimeoutError, ConnectionError, URLError) as error:
+            errors.append({'stage':stage,'exception_type':type(error).__name__})
+            print('CI_CASUAL_HEALTH_GAP '+json.dumps(errors[-1],sort_keys=True),flush=True)
+            if attempt or len(errors)>3:raise
+            pause(.25)
+
+
 def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,failures,folder):
     """Actual native coding analysis and native front-desk conversation.
 
@@ -579,8 +596,10 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
     from queue import Queue
     from ci_native_role_library import CODE_QUESTION,CODE_SOURCE
     from deepthort_local.structured_source import strict_json
-    front_id=health()['receptionist_model']['pid']
-    worker_id=health()['models']['implementation']['pid']
+    health_errors=[]
+    initial=observe_concurrent_health(health,stage='initial',errors=health_errors)
+    front_id=initial['receptionist_model']['pid']
+    worker_id=initial['models']['implementation']['pid']
     if front_id==worker_id or not front_id or not worker_id:
         raise ValueError('Expected separate resident native model processes')
     original=app.planner_client.chat_as
@@ -612,7 +631,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
             thread.start()
             deadline=time.monotonic()+900
             while time.monotonic()<deadline and thread.is_alive():
-                start=health()
+                start=observe_concurrent_health(health,stage='before_chat',errors=health_errors)
                 if start.get('models',{}).get('implementation',{}).get('generating') is True:break
                 time.sleep(.1)
             else:raise RuntimeError('Native coding analysis not observed generating before the chat')
@@ -638,7 +657,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
             while time.monotonic()<deadline:
                 app._handle_events()
                 app.update()
-                sample=health()
+                sample=observe_concurrent_health(health,stage='during_chat',errors=health_errors)
                 observed_roles.update(observe_generation_metadata(sample,generation_metadata))
                 overlap |= (sample['models']['implementation']['generating'] is True and
                             sample['receptionist_model']['generating'] is True)
@@ -674,7 +693,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
             value=strict_json(result)
             if value!={'declaration_line':index+2,'direct_call_lines':[index+5]}:
                 raise ValueError('Background coding output did not match actual source lines')
-            end=health()
+            end=observe_concurrent_health(health,stage='after_chat',errors=health_errors)
             if end['receptionist_model']['pid']!=front_id or end['models']['implementation']['pid']!=worker_id:
                 raise ValueError('A native role restarted during concurrent conversation')
             work_records.append({'stage':index+1,'chat_during_native_generation':True,
@@ -684,6 +703,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
                 'source_attachment_reply_verified':attached})
     return {'native_casual_conversation_verified':True,'native_background_analysis_verified':True,
             'receptionist_pid':front_id,'implementation_pid':worker_id,
+            'health_transport_gaps':health_errors,
             'stages':work_records,'actual_parallel_inference_observed':any(r['native_overlap_observed'] for r in work_records),
             'no_chat_job_queued':True,'native_attached_text_verified':True,'whole_release_verified':False}
 
@@ -875,7 +895,7 @@ def main():
     from deepthort_local.triad_profiles import ALL_PROFILES, smoke_verified
     verify_root_cap(include_cpu=True)
     def health():
-        return request(8765,'/health',token)
+        return request(8765,'/health',token,timeout=5)
 
     def verify(pid):
         with TemporaryDirectory(prefix='cobble-live-broker-memory-',dir=temp) as folder:

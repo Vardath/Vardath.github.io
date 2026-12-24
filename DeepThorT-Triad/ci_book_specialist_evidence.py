@@ -69,16 +69,27 @@ def verify(root,raw,calls,tools,expected):
     drafts={}
     for actual,(row,start,end,source),selection,tool in zip(reader.rows,expected,calls,tools,strict=True):
         pair='en-fr' if row['name']=='River-Hymn.txt' else 'it-fr'
-        if (actual['id']!=f"p{row['id']}-{start}" or actual['pre'][0]!=source or selection['source']!=source
-              or selection['pair']!=pair or specialist.choice(selection['answer'],('en-fr','it-fr'))!=pair
-              or selection['generation'].get('budget_observed') is not True or tool['pair']!=pair
-              or tool['human_reviewed'] is not False or actual['pre'][1]!=tool['draft']
-              or tool['source_sha256']!=hashlib.sha256(source.encode()).hexdigest()
-              or tool['archive_sha256']!=specialist.PACKS[pair]['archive_sha256']
-              or tool['model_sha256']!=specialist.PACKS[pair]['files']['model.bin']['sha256']
-              or actual['h2']!=f"{row['name']} · {row['locator']}, passage characters {start+1}–{end}"
-              or actual['code']!=hashlib.sha256((root/row['name']).read_bytes()).hexdigest()):
-            raise ValueError('Exact source anchor, model choice, or specialist output differs')
+        # Report exactly which invariant failed on the fixed synthetic fixture.
+        # Keep all checks; do not expose arbitrary source or model output.
+        checks={
+            'anchor':actual['id']==f"p{row['id']}-{start}",
+            'source':actual['pre'][0]==source,
+            'selection_source':selection['source']==source,
+            'selection_pair':selection['pair']==pair,
+            'model_pair':specialist.choice(selection['answer'],('en-fr','it-fr'))==pair,
+            'budget':selection['generation'].get('budget_observed') is True,
+            'tool_pair':tool['pair']==pair,
+            'unreviewed':tool['human_reviewed'] is False,
+            'tool_output':actual['pre'][1]==tool['draft'],
+            'source_hash':tool['source_sha256']==hashlib.sha256(source.encode()).hexdigest(),
+            'archive_hash':tool['archive_sha256']==specialist.PACKS[pair]['archive_sha256'],
+            'model_hash':tool['model_sha256']==specialist.PACKS[pair]['files']['model.bin']['sha256'],
+            'locator':actual['h2']==f"{row['name']} · {row['locator']}, passage characters {start+1}–{end}",
+            'edition_hash':actual['code']==hashlib.sha256((root/row['name']).read_bytes()).hexdigest(),
+        }
+        failed=[key for key,ok in checks.items() if not ok]
+        if failed:
+            raise ValueError(f'Exact source anchor, model choice, or specialist output differs: {row["name"]} offset {start}, '+', '.join(failed))
         drafts.setdefault(row['name'],[]).append(actual['pre'][1])
     sentences=0
     for name,fragments in drafts.items():

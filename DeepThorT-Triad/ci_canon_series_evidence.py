@@ -61,7 +61,7 @@ def verify_drafts(raw_ledger,raw_plan,results):
     if len(results)!=len(plan_data['chapters']):raise ValueError('Missing chapter unit')
     for e,row in zip(plan_data['chapters'],results,strict=True):
         draft=row['draft'];calls=row['calls']
-        if not 2<=len(calls)<=5 or any(c['generation'].get('budget_observed') is not True for c in calls):
+        if not 2<=len(calls)<=8 or any(c['generation'].get('budget_observed') is not True for c in calls):
             raise ValueError('Native model output receipt missing')
         authored=typed_model_json(calls[-1]['answer'])
         from deepthort_local import canon_series_plan as series

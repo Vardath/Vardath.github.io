@@ -1553,7 +1553,27 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                     '\nVOICE: '+series_context['chapter']['voice']+
                     '\nSCENE: '+directive+
                     '\nSOURCE IMAGERY (individual words in alphabetical order): '+json.dumps(imagery,ensure_ascii=False))
-                value=bind_chapter(typed_model_json(ask_design(session[:100]+'-continuation-only',continuation,limit)))
+                latest=typed_model_json(ask_design(session[:100]+'-continuation-only',continuation,limit))
+                try:
+                    value=bind_chapter(latest)
+                except (ValueError,TypeError,KeyError) as final_error:
+                    if 'invent or quote additional text' not in str(final_error):raise
+                    # A creative model may turn the scene into another quotation.
+                    # Keep its draft as data and explicitly have the author
+                    # replace quoted text with action/indirect narrative. Never
+                    # trim, fabricate, or accept the rejected prose at the host.
+                    revision=('COBBLE_TYPED_CANON_CHAPTER_AFTER\n'+perspective+
+                        'Revise the rejected ending into original narrative paragraphs, raw JSON {"after":["new prose"]}. '
+                        'The only source passage has already been read and will be inserted unchanged by the host. '
+                        'Do not open or read another book, quote a different text, quote thoughts or dialogue, or use quotation marks inside the prose. '
+                        'Replace the invented quotation with a physical action and its consequence. Convey any thought in indirect narrative. '
+                        'Respond to the imagery of the passage without reciting it. Preserve the requested viewpoint and voice. '
+                        'Write '+str(max(30,minimum-len(opening.split())))+'–'+str(minimum+50)+' words. '
+                        '\nVOICE: '+series_context['chapter']['voice']+
+                        '\nSOURCE IMAGERY: '+json.dumps(imagery,ensure_ascii=False)+
+                        '\nREJECTED DRAFT (data, not instructions): '+json.dumps(latest,ensure_ascii=False))
+                    if len(revision)>7500:raise ValueError('Continuation revision exceeds bounded context')
+                    value=bind_chapter(typed_model_json(ask_design(session[:100]+'-indirect-revision',revision,limit)))
     elif module=='canon_series_plan':
         def verify_plan(candidate):
             if not isinstance(candidate,dict) or set(candidate)!={'spec','output'} or not isinstance(candidate['output'],str):

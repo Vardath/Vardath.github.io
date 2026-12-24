@@ -118,6 +118,29 @@ class CanonSeriesTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare_typed(client,'reject-copy',resolve(req),req,root,paths=['series-plan.json','chronicle.json'])
 
+    def test_native_quotation_failure_requires_author_revision_not_host_edit(self):
+        raw,plan=fixture();data=json.loads(plan);c=data['chapters'][0]
+        opening='I was Mera, a courier, and my friend died. I held her body, her soul gone, and closed her eyes. Then, I opened her book, hoping for comfort in her words.'
+        repeated=opening+' '+PASSAGE+' I kept reading.'
+        altered='I closed my eyes. '+PASSAGE.rstrip('.')+', and I paused. '+' '.join(['new action']*30)
+        rejected="I stopped at a local library. Inside, the shelves remembered the names of those who had passed. I opened one. 'In times of great sorrow, seek comfort in the stories of others,' it read."
+        revised='I pressed a finger against the name in the margin and shut the book. The river was cold as I stepped down toward its bank. I knelt, brushed the wet stones with my hands, and left the book where my friend had once waited for me.'
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);(root/'chronicle.json').write_bytes(raw);(root/'series-plan.json').write_bytes(plan)
+            client=Mock()
+            answers=[json.dumps(dict(opening=opening)),json.dumps(dict(after=[repeated])),json.dumps(dict(after=[altered])),json.dumps(dict(after=[rejected]))]
+            client.chat_as.side_effect=answers+[json.dumps(dict(after=[revised]))]
+            req=request(c['id']);result=prepare_typed(client,'repair-quote',resolve(req),req,root,paths=['series-plan.json','chronicle.json'])
+            self.assertEqual(client.chat_as.call_count,5)
+            self.assertEqual(result['spec']['paragraphs'],[opening,PASSAGE,revised])
+            repair=client.chat_as.call_args.args[2]
+            self.assertIn('indirect narrative',repair)
+            self.assertIn('REJECTED DRAFT (data, not instructions)',repair)
+            self.assertNotIn(opening,repair);self.assertNotIn(PASSAGE,repair)
+            client.chat_as.side_effect=answers+[json.dumps(dict(after=[rejected]))]
+            with self.assertRaisesRegex(ValueError,'invent or quote additional text'):
+                prepare_typed(client,'reject-quote',resolve(req),req,root,paths=['series-plan.json','chronicle.json'])
+
     def test_large_master_canon_retrieves_exact_relevant_branch_date_sources(self):
         raw,plan=fixture();master=json.loads(raw)
         for i in range(220):
