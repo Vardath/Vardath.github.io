@@ -80,6 +80,36 @@ GODOT_PREREQ='''      - name: Verify pinned Godot archive without repeating the 
 TEXT_PROVISION_ORIGINAL="      - name: Provision exact continuation roles under the existing resource caps\n        run: |\n          $ErrorActionPreference = 'Stop'\n          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n          $env:PYTHONIOENCODING = 'utf-8'\n          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'\n          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n          $build = Join-Path $out 'Build-receipt.json'\n          $proof = Join-Path $out 'Native-continuation-prerequisites.json'\n          & $python -E $fixture $build $proof\n          if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }\n          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n          if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or\n              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n              -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n              @($p.roles.PSObject.Properties).Count -ne 3 -or\n              $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n              $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n              $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or\n              -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or\n              -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {\n            throw 'Continuation exact role prerequisite receipt mismatch'\n          }\n"
 TEXT_PROVISION_FOCUSED="      - name: Provision exact continuation roles under the existing resource caps\n        run: |\n          $ErrorActionPreference = 'Stop'\n          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n          $env:PYTHONIOENCODING = 'utf-8'\n          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'\n          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n          $build = Join-Path $out 'Build-receipt.json'\n          $proof = Join-Path $out 'Native-continuation-prerequisites.json'\n          $provision = '${{ needs.build-focused-installer.outputs.continuation_provision }}'\n          if ($provision -eq 'planner-only') { & $python -E $fixture $build $proof --planner-only }\n          elseif ($provision -eq 'writer-planner') { & $python -E $fixture $build $proof --writer-planner-only }\n          elseif ($provision -eq 'all') { & $python -E $fixture $build $proof }\n          else { throw 'Unknown exact continuation provision scope' }\n          if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }\n          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n          if ($p.platform -ne 'win32' -or\n              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n              -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n              $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n              -not $p.roles.janus.smoke_verified -or $p.whole_release_verified -ne $false) {\n            throw 'Continuation exact prerequisite receipt mismatch'\n          }\n          if ($provision -eq 'planner-only') {\n            if ($p.scope -ne 'same-installer-planner-only-prerequisites' -or @($p.roles.PSObject.Properties).Count -ne 1) {\n              throw 'Planner-only scope must provision exactly the pinned Planner'\n            }\n          } elseif ($provision -eq 'writer-planner') {\n            if ($p.scope -ne 'same-installer-writer-planner-prerequisites' -or @($p.roles.PSObject.Properties).Count -ne 2 -or\n                $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or -not $p.roles.implementation.smoke_verified) {\n              throw 'Writer/Planner scope must provision exactly the two pinned roles'\n            }\n          } elseif ($p.scope -ne 'same-installer-independent-continuation-prerequisites' -or\n              @($p.roles.PSObject.Properties).Count -ne 3 -or\n              $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n              $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or\n              -not $p.roles.implementation.smoke_verified -or -not $p.roles.sentinel.smoke_verified) {\n            throw 'Continuation exact role prerequisite receipt mismatch'\n          }\n"
 
+def cache_steps(prefix, *, planner_only_allowed=False):
+    """Insert optional public downloads, not acceptance proof or runtime state."""
+    condition = "needs.build-focused-installer.outputs.continuation_provision != 'planner-only'" if planner_only_allowed else "true"
+    restore = f"""      - name: Restore pinned public implementation model candidate
+        id: {prefix}_cache_restore
+        if: ${{{{ {condition} }}}}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{{{ runner.temp }}}}/cobble-public-qwen-coder-v1
+          key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
+"""
+    save = f"""      - name: Check current-run verified public model cache eligibility
+        id: {prefix}_cache_ready
+        if: ${{{{ always() && !cancelled() && steps.{prefix}_cache_restore.outputs.cache-hit != 'true' && {condition} }}}}
+        run: |
+          $marker = Join-Path $env:RUNNER_TEMP 'cobble-public-qwen-coder-v1.ready'
+          if (Test-Path -LiteralPath $marker -PathType Leaf) {{
+            "ready=true" >> $env:GITHUB_OUTPUT
+          }}
+      - name: Save only verified immutable public model download
+        id: {prefix}_cache_save
+        if: ${{{{ always() && !cancelled() && steps.{prefix}_cache_ready.outputs.ready == 'true' }}}}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{{{ runner.temp }}}}/cobble-public-qwen-coder-v1
+          key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
+"""
+    return restore,save
+
+
 def expected_continuation(original):
     """Add only precise scope conditions and explicit prerequisite steps."""
     if original.count(TEXT_PROVISION_ORIGINAL)!=1:
@@ -132,7 +162,12 @@ def expected_continuation(original):
                 first,sep,tail=block.partition('\n')
                 block=first+sep+'        if: '+chr(36)+'{{ '+' && '.join(gates)+' }}\n'+tail
         if i==25:result.append(GODOT_PREREQ)
+        restore,save=cache_steps('focused',planner_only_allowed=True)
+        if i==4:
+            result.append(restore)
+            block=block.replace('        run: |\n',"        env:\n          COBBLE_CI_MODEL_CACHE: '1'\n        run: |\n",1)
         result.append(block)
+        if i==4:result.append(save)
         if i==16:result.append(DESKTOP_PREREQ)
     return ''.join(result)
 
@@ -161,5 +196,10 @@ def scope_broker_steps(original):
                 gates.extend(success(k) for k in normal[case] if k<i)
                 first,sep,tail=block.partition('\n')
                 block=first+sep+'        if: '+chr(36)+'{{ '+' && '.join(gates)+' }}\n'+tail
+        restore,save=cache_steps('broker')
+        if i==4:
+            result.append(restore)
+            block=block.replace('        run: |\n',"        env:\n          COBBLE_CI_MODEL_CACHE: '1'\n        run: |\n",1)
         result.append(block)
+        if i==4:result.append(save)
     return ''.join(result)

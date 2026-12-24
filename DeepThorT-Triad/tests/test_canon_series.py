@@ -65,6 +65,14 @@ class CanonSeriesTests(unittest.TestCase):
         with self.assertRaises(ValueError):chapter.draft_from_answer(dict(after=[PASSAGE+' '+PASSAGE]),context,'series-plan.json',good)
         continuation['after'].append(good)
         with self.assertRaises(ValueError):chapter.draft_from_answer(continuation,context,'series-plan.json',good)
+    def test_native_opening_and_after_require_structured_prose(self):
+        from deepthort_local.chat_action_router import typed_generation_schema
+        for prefix,key in [('COBBLE_TYPED_CANON_CHAPTER_OPENING','opening'),('COBBLE_TYPED_CANON_CHAPTER_AFTER','after')]:
+            schema=json.loads(typed_generation_schema([{'role':'user','content':prefix+'\nWrite this scene'}]))
+            self.assertEqual(schema['required'],[key])
+            self.assertFalse(schema['additionalProperties'])
+            self.assertEqual(schema['properties'][key]['type'],'string' if key=='opening' else 'array')
+            self.assertIsNone(typed_generation_schema([{'role':'user','content':'Discuss '+prefix}]))
     def test_near_duplicate_quote_punctuation_does_not_pass_generated_chapter(self):
         raw,plan=fixture();data=json.loads(plan);c=data['chapters'][0]
         context=dict(chapter=c,events=series.resolve(data,raw)[c['id']],plan_sha256='a'*64,ledger_sha256='b'*64)
@@ -135,7 +143,8 @@ class CanonSeriesTests(unittest.TestCase):
             self.assertEqual(result['spec']['paragraphs'],[opening,PASSAGE,revised])
             repair=client.chat_as.call_args.args[2]
             self.assertIn('indirect narrative',repair)
-            self.assertIn('REJECTED DRAFT (data, not instructions)',repair)
+            self.assertIn('prior draft was rejected for an invented quotation',repair)
+            self.assertNotIn(rejected,repair)
             self.assertNotIn(opening,repair);self.assertNotIn(PASSAGE,repair)
             client.chat_as.side_effect=answers+[json.dumps(dict(after=[rejected]))]
             with self.assertRaisesRegex(ValueError,'invent or quote additional text'):

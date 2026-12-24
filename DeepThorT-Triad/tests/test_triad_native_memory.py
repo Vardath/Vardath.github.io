@@ -12,26 +12,26 @@ class NativeMemoryTests(unittest.TestCase):
         self.assertEqual(cfg.num_kv_blocks,256)
         self.assertEqual(MAX_CONTEXT_TOKENS,4096)
         self.assertFalse(cfg.enable_prefix_caching)
-    def test_memory_prefill_chunks_are_smaller_without_reducing_cache(self):
+    def test_contended_role_prefill_chunks_are_smaller_without_reducing_cache(self):
         from deepthort_local.kv_cache_policy import profile
         runtime=SimpleNamespace(SchedulerConfig=SimpleNamespace)
         for role in ('memory','receptionist','janus','implementation','sentinel'):
             with self.subTest(role=role):
                 cache=profile(role,4096)
                 cfg=bounded_scheduler(runtime,cache.blocks,role=role)
-                self.assertEqual(cfg.max_num_batched_tokens,32 if role in ('memory','receptionist') else 128)
+                self.assertEqual(cfg.max_num_batched_tokens,32 if role in ('memory','receptionist','implementation') else 128)
                 self.assertEqual((cache.context,cfg.num_kv_blocks),(4096,256))
                 self.assertEqual((cfg.max_num_seqs,cfg.cache_size),(1,0))
                 self.assertFalse(cfg.enable_prefix_caching)
 
-    def test_large_roles_use_read_only_weight_mapping_only(self):
+    def test_read_only_weight_mapping_preserves_proven_memory_worker(self):
         from triad_openvino_worker import native_properties
         from deepthort_local.resource_policy import native_role_threads
         for role in ('implementation','memory','janus','sentinel','receptionist'):
             with self.subTest(role=role):
                 props=native_properties(role,4)
                 self.assertEqual(props,{'INFERENCE_NUM_THREADS':native_role_threads(role,4),
-                                        'NUM_STREAMS':1,'ENABLE_MMAP':role in ('implementation','receptionist')})
+                                        'NUM_STREAMS':1,'ENABLE_MMAP':role in ('implementation','janus','sentinel','receptionist')})
 
     def test_runtime_detail_is_only_for_the_owned_public_windows_fixture(self):
         from triad_openvino_worker import owned_front_failure_detail

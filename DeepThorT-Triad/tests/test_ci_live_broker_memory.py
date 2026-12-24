@@ -582,12 +582,17 @@ class HostedNestedMemoryAccountingTests(unittest.TestCase):
                 'commit_bytes':4500,'commit_basis':'current','secret':'do not print'},
                 'model_group':{'cap_bytes':10000,'peak_bytes':9900,'commit_bytes':'private',
                 'commit_basis':'current'}}
-            path.write_text('Ordinary private log\nCI_RECEPTIONIST_JOB_COMMIT '+json.dumps(sample)+'\n')
+            path.write_text('Ordinary private log\nCI_RECEPTIONIST_JOB_COMMIT '+json.dumps(sample)+'\n'
+                            +'CI_IMPLEMENTATION_JOB_COMMIT '+json.dumps(sample)+'\n')
             output=io.StringIO()
             with contextlib.redirect_stdout(output):report_front_commit(path)
             self.assertNotIn('private',output.getvalue())
             self.assertNotIn('secret',output.getvalue())
-            found=json.loads(output.getvalue().split(' ',1)[1])
+            lines=output.getvalue().splitlines()
+            self.assertEqual([line.partition(' ')[0] for line in lines],
+                             ['CI_RECEPTIONIST_JOB_COMMIT','CI_IMPLEMENTATION_JOB_COMMIT'])
+            found=json.loads(lines[0].split(' ',1)[1])
+            self.assertEqual(found,json.loads(lines[1].split(' ',1)[1]))
             self.assertEqual(found,{'stage':'worker_error','worker':{
                 'cap_bytes':5000,'peak_bytes':4998,'commit_bytes':4500,'commit_basis':'current'}})
 

@@ -41,6 +41,7 @@ def child(root,out):
         source=json.loads(prompt.split('SOURCE DATA: ',1)[1])
         answer=engine.generate(body['messages'],body['max_tokens'])
         pair=specialist.choice(answer,('en-fr','it-fr'))
+        print('CI_NATIVE_SPECIALIST_SELECTION '+json.dumps({'source_chars':len(source),'pair':pair,'raw_choice':answer if len(answer)<180 else '[oversize]'}),flush=True)
         if pair=='general':raise ValueError('Native model declined supported specialist')
         calls.append(dict(source=source,answer=answer,pair=pair,generation=engine.last_generation.copy()))
         return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'janus','choices':[{'message':{'content':answer},'finish_reason':'stop'}]}).encode())

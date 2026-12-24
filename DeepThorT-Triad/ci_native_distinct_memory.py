@@ -57,9 +57,9 @@ def verified_candidate(folder):
     return result
 
 def provision_candidate():
-    from deepthort_local.disk_gate import DiskGate
+    from ci_hosted_model_download import model_gate
     from download_model import download,atomic_json
-    gate=DiskGate(bytes_per_second=3*1024**2,game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state/game-active.flag')
+    gate=model_gate(bytes_per_second=3*1024**2,game_names_path=ROOT/'game_executables.txt',game_flag=ROOT/'state/game-active.flag')
     url='https://huggingface.co/api/models/'+CANDIDATE_REPO+'/revision/'+CANDIDATE_REVISION+'?blobs=true'
     with urlopen(Request(url,headers={'User-Agent':'Cobble/owned-distinct-memory-proof'}),timeout=60) as response:
         data=candidate_manifest(json.loads(response.read(4*1024**2)))
@@ -202,6 +202,7 @@ def feasibility(record,build,proof):
 
 def main():
     import subprocess
+    from ci_hosted_model_download import download_command
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
     from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
     p=argparse.ArgumentParser();p.add_argument('--phase',choices=('launch','provision'),default='launch')
@@ -210,7 +211,7 @@ def main():
     if a.phase=='provision':
         try:
             for arg in (['--runtime-only'],['--role','memory']):
-                subprocess.run([sys.executable,'-E',str(ROOT/'download_model.py'),*arg],cwd=ROOT,check=True)
+                subprocess.run(download_command(arg,root=ROOT),cwd=ROOT,check=True)
             provision_candidate()
             feasibility(record,build,proof)
         except BaseException:

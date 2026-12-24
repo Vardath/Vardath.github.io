@@ -12,6 +12,7 @@ sys.path.insert(0,str(ROOT))
 
 from ci_gemma_midi_evidence import BRIEF,verify
 from ci_native_role_library import verify_receipt
+from ci_hosted_model_download import download_command
 
 
 def hosted_paths(root, build, proof, *, env, platform):
@@ -358,7 +359,7 @@ def main():
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
         for label,command in (
-            ('native runtime',[sys.executable,'-E',str(ROOT/'download_model.py'),'--runtime-only']),
+            ('native runtime',download_command(['--runtime-only'],root=ROOT)),
             ('pinned Gemma model',[sys.executable,'-E',str(ROOT/'download_creative.py')]),
             ('installed composer',[sys.executable,'-E',__file__,'--phase','infer',str(build),str(proof)]),
         ):

@@ -375,7 +375,8 @@ def report_front_commit(path):
             stream.seek(max(0,stream.seek(0,os.SEEK_END)-65536))
             lines=stream.read(65536).decode('utf8',errors='replace').splitlines()
         for line in lines:
-            if not line.startswith('CI_RECEPTIONIST_JOB_COMMIT '):continue
+            label=line.partition(' ')[0]
+            if label not in ('CI_RECEPTIONIST_JOB_COMMIT','CI_IMPLEMENTATION_JOB_COMMIT'):continue
             try:record=json.loads(line.split(' ',1)[1])
             except ValueError:continue
             if not isinstance(record,dict) or record.get('stage') not in ('before_worker','after_worker','worker_error'):continue
@@ -387,7 +388,7 @@ def report_front_commit(path):
                         or any(type(row.get(key)) is not int or not 0<row[key]<2**64
                                for key in ('cap_bytes','peak_bytes','commit_bytes'))):continue
                 output[scope]={key:row[key] for key in ('cap_bytes','peak_bytes','commit_bytes','commit_basis')}
-            if len(output)>1:print('CI_RECEPTIONIST_JOB_COMMIT '+json.dumps(output,sort_keys=True),flush=True)
+            if len(output)>1:print(label+' '+json.dumps(output,sort_keys=True),flush=True)
     except OSError:
         pass
 

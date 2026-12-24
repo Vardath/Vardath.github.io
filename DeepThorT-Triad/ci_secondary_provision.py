@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 from ci_native_gemma_midi import hosted_paths
+from ci_hosted_model_download import download_command, fast_requested
 ROLES=('janus','implementation','sentinel')
 BROKER_ROLES=(*ROLES,'receptionist','memory')
 PROVISION_STAGES=('runtime',*BROKER_ROLES,'verify-receipts')
@@ -40,7 +41,7 @@ def provision(record,proof,*,full_broker=False,scene_review_only=False,planner_o
     for args in (['--runtime-only'],*(['--role',r] for r in selected)):
         stage='runtime' if args==['--runtime-only'] else args[-1]
         progress('starting '+stage)
-        p=subprocess.run([sys.executable,'-E',str(ROOT/'download_model.py'),*args],cwd=ROOT,stdout=sys.stdout,stderr=sys.stderr)
+        p=subprocess.run(download_command(args,root=ROOT),cwd=ROOT,stdout=sys.stdout,stderr=sys.stderr)
         if p.returncode:raise RuntimeError('Continuation prerequisite failed: '+' '.join(args))
         progress('completed '+stage)
     progress('starting verify-receipts')
@@ -52,7 +53,8 @@ def provision(record,proof,*,full_broker=False,scene_review_only=False,planner_o
         rows[role]={'revision':ALL_PROFILES[role][2],'files':len(files),'smoke_verified':True}
     result=dict(platform='win32',scope=('same-installer-writer-planner-prerequisites' if writer_planner_only else 'same-installer-planner-only-prerequisites' if planner_only else 'same-installer-scene-review-prerequisites' if scene_review_only else 'same-installer-full-broker-prerequisites' if full_broker else 'same-installer-independent-continuation-prerequisites'),
         source_commit=record['source_commit'],source_tree=record['source_tree'],setup_sha256=record['setup_sha256'],
-        runtime=RUNTIME_VERSION,roles=rows,original_libraries_verified=True,whole_release_verified=False)
+        runtime=RUNTIME_VERSION,roles=rows,original_libraries_verified=True,whole_release_verified=False,
+        model_transfer_pacing='hosted-unthrottled' if fast_requested() else 'production-paced')
     with proof.open('x',encoding='utf8') as f:json.dump(result,f,indent=2)
     progress('completed verify-receipts')
 

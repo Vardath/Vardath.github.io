@@ -240,6 +240,7 @@ def native_inference(build,output,role='receptionist'):
 def provision_and_verify(build,output,role):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.triad_profiles import runtime_path
+    from ci_hosted_model_download import download_command
     model_role='memory' if role in ('memory-active','memory-long-term') else role
     from contextlib import redirect_stderr,redirect_stdout
     import traceback
@@ -259,7 +260,7 @@ def provision_and_verify(build,output,role):
                     raise RuntimeError(f'{phase} failed with process status {status}')
             for phase,arguments in (('runtime and original libraries',['--runtime-only']),
                                     ('pinned '+model_role,['--role',model_role])):
-                run(phase,[sys.executable,'-E',str(ROOT/'download_model.py'),*arguments])
+                run(phase,download_command(arguments,root=ROOT))
             run('live original library choice and answer',
                 [str(runtime_path(ROOT)),'-I',__file__,'--phase','infer','--role',role,str(build),str(output)])
         except BaseException:

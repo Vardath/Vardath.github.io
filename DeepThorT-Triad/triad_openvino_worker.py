@@ -42,6 +42,7 @@ KV_BLOCKS=256
 PREFILL_BATCH_TOKENS=128
 MEMORY_PREFILL_BATCH_TOKENS=32
 RECEPTIONIST_PREFILL_BATCH_TOKENS=32
+IMPLEMENTATION_PREFILL_BATCH_TOKENS=32
 
 def bounded_scheduler(genai,blocks=KV_BLOCKS,*,role=None):
     # Explicit cache block ceiling rather than the latency-oriented default
@@ -52,6 +53,7 @@ def bounded_scheduler(genai,blocks=KV_BLOCKS,*,role=None):
     # cutting its context or raising the shared commit limit.
     cfg.max_num_batched_tokens=(MEMORY_PREFILL_BATCH_TOKENS if role=='memory'
                                 else RECEPTIONIST_PREFILL_BATCH_TOKENS if role=='receptionist'
+                                else IMPLEMENTATION_PREFILL_BATCH_TOKENS if role=='implementation'
                                 else PREFILL_BATCH_TOKENS)
     cfg.num_kv_blocks=blocks
     cfg.cache_size=0
@@ -104,12 +106,14 @@ def scoped_memory_selection(role,messages):
 
 def native_properties(role,logical_processors):
     from deepthort_local.resource_policy import native_role_threads
-    # The larger resident checkpoints can avoid an additional private IR
-    # weights copy via read-only mapping. The receptionist had native errors
-    # only in the capped Windows team, so reduce its private commit while
-    # retaining the exact checkpoint, context, generation and job limits.
+    # Use read-only IR mapping for the production and planning/review roles.
+    # Hosted five-role evidence showed the coding generation's first private
+    # allocation succeeded but its later allocation saturated the shared job.
+    # Mapping the two idle non-memory checkpoints reduces avoidable private
+    # copies; smaller coding prefill chunks target transient allocation.
+    # Keep the proven memory worker, context, output and hard caps unchanged.
     return {'INFERENCE_NUM_THREADS':native_role_threads(role,logical_processors),
-            'NUM_STREAMS':1,'ENABLE_MMAP':role in ('implementation','receptionist')}
+            'NUM_STREAMS':1,'ENABLE_MMAP':role in ('implementation','janus','sentinel','receptionist')}
 
 
 def owned_front_failure_detail(role,messages,error):

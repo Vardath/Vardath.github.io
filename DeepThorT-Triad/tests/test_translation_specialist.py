@@ -8,7 +8,9 @@ class TranslationSpecialist(unittest.TestCase):
     def test_model_choice_is_restricted_to_observed_pairs(self):
         prompt=s.selection_packet('French','Lea non attraversa il ponte.',('en-fr','it-fr'))
         schema=json.loads(typed_generation_schema([dict(role='user',content=prompt)]))
-        self.assertEqual(schema['properties']['pair']['enum'],['general','en-fr','it-fr'])
+        self.assertEqual(schema['properties']['pair']['enum'],['general','English to French','Italian to French'])
+        self.assertEqual(s.choice('{"pair":"Italian to French"}',('en-fr','it-fr')),'it-fr')
+        self.assertEqual(s.choice('{"pair":"English to French"}',('en-fr','it-fr')),'en-fr')
         self.assertEqual(s.choice('{"pair":"it-fr"}',('en-fr','it-fr')),'it-fr')
         with self.assertRaises(ValueError):s.choice('{"pair":"it-fr"}',('en-fr',))
         with self.assertRaises(ValueError):s.selection_packet('German','Test',('en-fr',))

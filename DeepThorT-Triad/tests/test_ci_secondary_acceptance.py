@@ -54,10 +54,14 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(focused_continuation,expected_continuation(original_continuation))
         self.assertNotIn('outputs.new_cases',original_continuation)
         self.assertNotIn('desktop_deps_only',original_continuation)
-        from ci_focused_continuation import scope_broker_steps
+        from ci_focused_continuation import scope_broker_steps, cache_steps
         import re
         broker=focus_jobs.split('  affected-broker-and-new-receptionist:\n',1)[1].split('  exact-duration-local-song:\n',1)[0]
-        unscoped=re.sub(r"^        id: broker_[0-9]+\n",'',broker,flags=re.M)
+        restore,save=cache_steps('broker')
+        self.assertIn(restore,broker)
+        self.assertIn(save,broker)
+        broker_without_cache=broker.replace(restore,'').replace(save,'').replace("        env:\n          COBBLE_CI_MODEL_CACHE: '1'\n",'')
+        unscoped=re.sub(r"^        id: broker_[0-9]+\n",'',broker_without_cache,flags=re.M)
         unscoped=re.sub(r"^        if: \$\{\{ always\(\) && !cancelled\(\).*outputs.broker_cases.*\}\}\n",'',unscoped,flags=re.M)
         unscoped=re.sub(r"^        if: \$\{\{ failure\(\) && .*outputs.broker_cases.*\}\}\n",'        if: failure()\n',unscoped,flags=re.M)
         self.assertEqual(broker,scope_broker_steps(unscoped))
@@ -150,5 +154,82 @@ class ContinuationTests(unittest.TestCase):
                     provision({},path,progress=seen.append)
             self.assertEqual(seen,['starting runtime','completed runtime','starting janus'])
             self.assertFalse(path.exists())
+
+class HostedModelIOTests(unittest.TestCase):
+    def config(self,temp):
+        return {'COBBLE_CI_FAST_MODEL_IO':'1','GITHUB_ACTIONS':'true',
+                'RUNNER_ENVIRONMENT':'github-hosted','RUNNER_OS':'Windows',
+                'RUNNER_TEMP':str(temp)}
+
+    def test_explicit_hosted_root_and_environment_required(self):
+        from tempfile import TemporaryDirectory
+        from ci_hosted_model_download import require_hosted
+        with TemporaryDirectory() as d:
+            root=Path(d)/'installed';root.mkdir()
+            env=self.config(d)
+            require_hosted(root,env=env,platform='win32')
+            for key,value in (('COBBLE_CI_FAST_MODEL_IO','0'),('GITHUB_ACTIONS','false'),
+                              ('RUNNER_ENVIRONMENT','self-hosted'),('RUNNER_OS','Linux'),
+                              ('RUNNER_TEMP','')):
+                with self.assertRaises(RuntimeError):
+                    require_hosted(root,env={**env,key:value},platform='win32')
+            with self.assertRaises(RuntimeError):
+                require_hosted(root,env=env,platform='linux')
+            with self.assertRaises(RuntimeError):
+                require_hosted(Path(d),env=env,platform='win32')
+            with TemporaryDirectory() as outside:
+                with self.assertRaises(RuntimeError):
+                    require_hosted(Path(outside),env=env,platform='win32')
+
+    def test_hosted_download_command_is_explicit_and_production_unchanged(self):
+        from ci_hosted_model_download import download_command
+        root=Path('installed')
+        for env,script in (({},'download_model.py'),
+                           ({'COBBLE_CI_FAST_MODEL_IO':'1'},'ci_hosted_model_download.py')):
+            self.assertEqual(download_command(['--role','memory'],root=root,env=env,executable='python'),
+                             ['python','-E',str(root/script),'--role','memory'])
+
+    def test_hosted_override_does_not_skip_byte_digest_or_game_hook(self):
+        import hashlib
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from ci_hosted_model_download import HostedTransferGate
+        from deepthort_local.disk_gate import DiskGate
+        from download_model import verify
+        with TemporaryDirectory() as d:
+            path=Path(d)/'weight.bin';payload=b'public fixture bytes';path.write_bytes(payload)
+            expected={'size':len(payload),'digest':hashlib.sha256(payload).hexdigest()}
+            gate=HostedTransferGate(bytes_per_second=3*1024**2)
+            with patch.object(gate,'wait_for_non_game') as check, \
+                    patch('deepthort_local.disk_gate.time.sleep') as sleep:
+                self.assertTrue(verify(path,expected,gate))
+                self.assertFalse(verify(path,{**expected,'digest':'0'*64},gate))
+                self.assertEqual(check.call_count,2)
+                sleep.assert_not_called()
+                with self.assertRaises(ValueError):gate.pace(-1)
+            normal=DiskGate(bytes_per_second=3*1024**2)
+            with patch('deepthort_local.disk_gate.time.sleep') as sleep:
+                normal.pace(1024)
+                sleep.assert_called_once()
+
+    def test_only_the_downloader_gate_is_temporarily_replaced(self):
+        from unittest.mock import patch
+        import download_model
+        from ci_hosted_model_download import main,HostedTransferGate
+        from deepthort_local.disk_gate import DiskGate
+        def real_entry():
+            self.assertIs(download_model.DiskGate,HostedTransferGate)
+            from deepthort_local.disk_gate import DiskGate as shared
+            self.assertIs(shared,DiskGate)
+        with patch('ci_hosted_model_download.require_hosted'), \
+                patch.object(download_model,'main',side_effect=real_entry) as run:
+            main()
+            run.assert_called_once_with()
+        self.assertIs(download_model.DiskGate,DiskGate)
+
+    def test_intermediate_workflows_opt_in_but_final_remains_production_paced(self):
+        folder=Path(__file__).resolve().parents[2]/'.github/workflows'
+        self.assertIn("COBBLE_CI_FAST_MODEL_IO: '1'",(folder/'cobble-original-focused-capabilities.yml').read_text())
+        self.assertNotIn('COBBLE_CI_FAST_MODEL_IO',(folder/'cobble-original-setup.yml').read_text())
 
 if __name__=='__main__':unittest.main()

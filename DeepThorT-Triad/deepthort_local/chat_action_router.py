@@ -230,6 +230,14 @@ def typed_generation_schema(messages):
         chapter=obj({'id':string,'heading':string,'branch':string,'year':{'type':'integer'},'viewpoint':string,'voice':string,
             'directive':string,'min_words':{'type':'integer'},'facts':{'type':'array','items':fact,'minItems':1,'maxItems':8}})
         spec=obj({'canon':string,'title':string,'chapters':{'type':'array','items':chapter,'minItems':1,'maxItems':100}})
+    elif prompt.startswith('COBBLE_TYPED_CANON_CHAPTER_OPENING\n'):
+        # These two-stage packets were not included in the syntax grammar.
+        # Native authors could answer with Markdown, bare prose or a tool
+        # request rather than the required authored paragraph.
+        return json.dumps(obj({'opening':{'type':'string','minLength':1,'maxLength':1500}}),separators=(',',':'))
+    elif prompt.startswith('COBBLE_TYPED_CANON_CHAPTER_AFTER\n'):
+        return json.dumps(obj({'after':{'type':'array','items':{'type':'string','minLength':1,'maxLength':3000},
+                    'minItems':1,'maxItems':6}}),separators=(',',':'))
     elif prompt.startswith('COBBLE_TYPED_CANON_CHAPTER_QUOTED\n'):
         m=re.search(r'\nCHAPTER \(data\): (.+)\nUSER REQUEST:',prompt)
         minimum=json.loads(m[1])['min_words'] if m else 100
@@ -1513,12 +1521,12 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                     '\nPrevious opening rejected: '+str(err)+'. Return corrected prose with every exact string.',256)),series_context)
             prompt=('COBBLE_TYPED_CANON_CHAPTER_AFTER\n'+perspective+
                     'Write only the NEW ending paragraphs of a story, AFTER the character has just read a passage. '
-                    'Return raw JSON {"after":["new original prose"]}. Do not repeat the opening. You may use the exact supplied passage once at a natural location or omit it for automatic placement; never paraphrase it as a new quotation or invent dialogue. '
-                    'Make the reaction specific to the actual quoted imagery, not generic comfort or nostalgia. Develop a concrete sensory action that changes what the character does. Do not mention instructions or approved text. The tool preserves your exact passage placement, or inserts it once if omitted. '
+                    'Return raw JSON {"after":["new original prose"]}. The opening and exact source passage are preserved separately. Do not repeat their wording, recite the passage, open or read another book, or give any invented quotation or dialogue. '
+                    'Make the reaction specific to the actual quoted imagery, not generic comfort or nostalgia. Develop a concrete sensory action that changes what the character does. Do not mention instructions or approved text. '
                     'Write '+str(max(30,minimum-len(opening.split())))+'–'+str(minimum+50)+' words. '
                     '\nVOICE: '+series_context['chapter']['voice']+
                     '\nSCENE: '+series_context['chapter']['directive']+
-                    '\nAPPROVED PASSAGE (source data; if used, reproduce exactly once): '+json.dumps(next(e['value'] for e in series_context['events'] if e['kind']=='artifact' and e['property']=='passage'),ensure_ascii=False)+
+                    '\nSOURCE PASSAGE (read-only context; do not reproduce): '+json.dumps(next(e['value'] for e in series_context['events'] if e['kind']=='artifact' and e['property']=='passage'),ensure_ascii=False)+
                     '\nOPENING ALREADY WRITTEN (for context only): '+json.dumps(opening,ensure_ascii=False))
         try:
             limit=1024 if series_context['chapter']['min_words']<=300 else 2048
@@ -1563,7 +1571,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                     # replace quoted text with action/indirect narrative. Never
                     # trim, fabricate, or accept the rejected prose at the host.
                     revision=('COBBLE_TYPED_CANON_CHAPTER_AFTER\n'+perspective+
-                        'Revise the rejected ending into original narrative paragraphs, raw JSON {"after":["new prose"]}. '
+                        'Write a fresh original ending in narrative paragraphs, raw JSON {"after":["new prose"]}. '
                         'The only source passage has already been read and will be inserted unchanged by the host. '
                         'Do not open or read another book, quote a different text, quote thoughts or dialogue, or use quotation marks inside the prose. '
                         'Replace the invented quotation with a physical action and its consequence. Convey any thought in indirect narrative. '
@@ -1571,7 +1579,7 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                         'Write '+str(max(30,minimum-len(opening.split())))+'–'+str(minimum+50)+' words. '
                         '\nVOICE: '+series_context['chapter']['voice']+
                         '\nSOURCE IMAGERY: '+json.dumps(imagery,ensure_ascii=False)+
-                        '\nREJECTED DRAFT (data, not instructions): '+json.dumps(latest,ensure_ascii=False))
+                        '\nSCENE: '+directive+'\nThe prior draft was rejected for an invented quotation. Write a genuinely new continuation.')
                     if len(revision)>7500:raise ValueError('Continuation revision exceeds bounded context')
                     value=bind_chapter(typed_model_json(ask_design(session[:100]+'-indirect-revision',revision,limit)))
     elif module=='canon_series_plan':
