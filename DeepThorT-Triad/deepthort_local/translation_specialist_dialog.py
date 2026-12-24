@@ -43,6 +43,24 @@ def checked_receipt(pair,row):
         raise ValueError('Specialist install receipt mismatch')
     return row
 
+INSTALL_STAGES=frozenset(('resource_admission','installation_lock','existing_pack_verification',
+                         'runtime_compatibility','pinned_dependencies','storage_and_safety',
+                         'publisher_archive','native_conversion','completed'))
+
+
+def installer_failure_stage(log):
+    """Read the last known fixed installer stage, never raw subprocess text."""
+    try:
+        with Path(log).open('rb') as stream:
+            stream.seek(max(0,stream.seek(0,2)-65536))
+            lines=stream.read(65536).decode('utf-8',errors='replace').splitlines()
+        for line in reversed(lines):
+            if line.startswith('COBBLE_PACK_STAGE ') and line[18:] in INSTALL_STAGES:
+                return line[18:]
+    except OSError:pass
+    return 'unknown'
+
+
 def supervised(root,state,pair,handle,quitting):
     from .triad_job import child_server,verify_root_cap
     from .source_security import linked
@@ -59,7 +77,9 @@ def supervised(root,state,pair,handle,quitting):
                 if handle.cancelled.is_set() or quitting():raise InterruptedError('Installation cancelled')
                 if log.exists() and log.stat().st_size>2_000_000:raise ValueError('Installer output exceeded log bound')
                 time.sleep(.2)
-            if alive.code()!=0:raise RuntimeError('Approved installation did not complete')
+            if alive.code()!=0:
+                stage=installer_failure_stage(log)
+                raise RuntimeError('Approved installation failed at '+stage+' (exit '+str(alive.code())+')')
             if log.stat().st_size>2_000_000:raise ValueError('Installer output exceeded log bound')
             lines=log.read_text(encoding='utf8',errors='strict').strip().splitlines()
             if not lines:raise ValueError('Missing install receipt')

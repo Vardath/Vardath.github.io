@@ -38,6 +38,16 @@ class DialogTest(unittest.TestCase):
         handle=d.start(ui,'root','state','Install translation pack en-fr','en-fr',approve=lambda _:True,run=lambda *args:r)
         event=ui.events.get(timeout=3)
         self.assertEqual((event[1],event[3],handle.poll()),(75,False,1));self.assertNotIn('Verified English',event[2])
+    def test_failure_stage_retains_only_allowlisted_fixed_labels(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log=Path(folder)/'install.log'
+            log.write_text('COBBLE_PACK_STAGE runtime_compatibility\nPIP private incidental text\n'
+                           'COBBLE_PACK_STAGE injected_value\n')
+            self.assertEqual(d.installer_failure_stage(log),'runtime_compatibility')
+            log.write_text('COBBLE_PACK_STAGE publisher_archive\nCOBBLE_PACK_STAGE native_conversion\n')
+            self.assertEqual(d.installer_failure_stage(log),'native_conversion')
+            self.assertEqual(d.installer_failure_stage(log.with_name('missing')),'unknown')
+
     def test_nested_process_scope_closed_on_cancel(self):
         h=d.InstallHandle();closed=[]
         with tempfile.TemporaryDirectory() as folder:

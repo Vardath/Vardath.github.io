@@ -4,7 +4,8 @@ No model-generated Python is run, no installed source is changed, and no
 GitHub action or update is authorized. The fixture is a disposable source copy.
 """
 from __future__ import annotations
-import argparse,json,os,subprocess,sys
+import argparse,json,os,subprocess,sys,time,sqlite3
+from contextlib import closing
 from contextlib import redirect_stdout,redirect_stderr
 from io import BytesIO
 from pathlib import Path
@@ -82,18 +83,43 @@ def verify_trace(calls,steps,final,source,manifest):
             'model_generated_python_executed':False,'installation_authorized':False,
             'whole_app_self_upgrade_verified':False}
 
-def run_fixture(work,call):
+def run_fixture(work,call,*,wait_for_retry=time.sleep):
     project,state,target=fixture(work)
-    calls=[];steps=[]
+    calls=[];steps=[];rejected_calls=[]
     class Client:
         def chat_as(self,role,session,prompt,max_tokens):
             result=call(role,session,prompt,max_tokens)
             calls.append(result)
             return result.get('client_answer',result['answer'])
-    for _ in range(8):
+    for _ in range(10):
+        prior_count=len(calls)
         step=investigation.run_once(project,state,Client(),lambda:False)
         if step is None:
-            raise ValueError('Investigation did not advance: '+json.dumps(calls))
+            # A genuinely malformed model candidate must be rejected, but
+            # the app can recover using its normal persisted retry deadline.
+            # Keep the rejected raw response and validate the failure separately.
+            if (not steps or steps[-1]['state']!='investigation_planned'
+                    or len(calls)!=prior_count+1 or len(rejected_calls)>=2):
+                raise ValueError('Investigation did not advance: '+json.dumps(calls))
+            rejected=calls[-1]
+            prior=steps[-1]
+            case={'source':BASE,'functions':[regression.FUNCTION],'evidence':prior['evidence'],'key':prior['key']}
+            try:investigation._candidate(case,prior['plan'],rejected['answer'])
+            except (ValueError,SyntaxError,TypeError,KeyError):pass
+            else:raise ValueError('A valid candidate unexpectedly failed before review')
+            with closing(sqlite3.connect(state/'self-development.sqlite3')) as db:
+                entry=db.execute('SELECT retry_at,failure_stage,failures FROM self_investigation_rejections WHERE case_key=? AND phase=?',(prior['key'],'investigation_planned')).fetchone()
+            if (not entry or entry[1]!='validation' or not 1<=entry[2]<=2
+                    or entry[0]-time.time()>125):
+                raise ValueError('Expected persisted bounded validation retry')
+            if (rejected['role'] not in ('implementation','janus')
+                    or rejected['revision']!=ALL_PROFILES[rejected['role']][2]
+                    or rejected['generation'].get('budget_observed') is not True
+                    or type(rejected['pid']) is not int or rejected['pid']<=0):
+                raise ValueError('Rejected reply missing actual native identity')
+            calls.pop();rejected_calls.append(rejected)
+            wait_for_retry(max(0,entry[0]-time.time()+0.1))
+            continue
         steps.append(step)
         if step['state']=='investigation_regression_checked':break
         if step['state'] in ('investigation_declined','investigation_rejected'):
@@ -108,7 +134,7 @@ def run_fixture(work,call):
     proof=verify_trace(calls,steps,final,target.read_text('utf8'),manifest)
     if investigation.run_once(project,state,Client(),lambda:False) is not None:
         raise ValueError('Completed investigation repeated')
-    return {'calls':calls,'steps':steps,'final':final,'manifest':manifest,'verified':proof}
+    return {'calls':calls,'rejected_calls':rejected_calls,'steps':steps,'final':final,'manifest':manifest,'verified':dict(proof,malformed_candidates_rejected=len(rejected_calls))}
 
 def child(request,output):
     from deepthort_local.triad_job import verify_root_cap

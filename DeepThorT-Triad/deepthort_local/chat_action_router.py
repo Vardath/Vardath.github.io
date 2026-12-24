@@ -79,11 +79,33 @@ def typed_generation_schema(messages):
             or ids!=list(range(len(ids)))):return None
         return json.dumps(obj({'line':{'enum':ids}}),separators=(',',':'))
     if prompt.startswith('COBBLE_APP_TEST_PLAN\n'):
-        match=re.search(r'\nCONTROL IDS: (.+)\nBRIEF:',prompt)
+        match=re.search(r'\nCONTROL IDS: (.+)\nFLOW OPTIONS: (.+)\nBRIEF:',prompt)
         if not match:return None
-        ids=json.loads(match[1])
+        ids=json.loads(match[1]); options=json.loads(match[2])
+        if (not isinstance(options,dict) or not 1<=len(options)<=8
+            or any(not re.fullmatch(r'[a-z_]{1,32}',k) or not isinstance(v,list)
+                   or not 2<=len(v)<=6 or any(not isinstance(x,str) or not 1<=len(x)<=200 for x in v)
+                   or len(set(v))!=len(v) for k,v in options.items())):return None
         return json.dumps(obj({'engine':{'enum':['WebView2']},'controls':{'type':'array','items':{'enum':ids},
-                               'minItems':len(ids),'maxItems':len(ids)},'behavior':{'type':'string','minLength':12,'maxLength':400}}),separators=(',',':'))
+                               'minItems':len(ids),'maxItems':len(ids)},'flows':obj({
+                                   k:{'enum':v} for k,v in options.items()})}),separators=(',',':'))
+    if prompt.startswith('COBBLE_APP_FLOW_CORRECTION\n'):
+        match=re.search(r'\nOPTIONS: (.+)\nREJECTED:',prompt)
+        if not match:return None
+        options=json.loads(match[1])
+        if (not isinstance(options,list) or not 2<=len(options)<=6
+            or any(not isinstance(x,str) or not 1<=len(x)<=200 for x in options)
+            or len(set(options))!=len(options)):return None
+        return json.dumps(obj({'operation':{'enum':options}}),separators=(',',':'))
+    if prompt.startswith('COBBLE_APP_PLAN_REVIEW\n'):
+        match=re.search(r'\nFLOW KEYS: (.+)\nOWNER BRIEF:',prompt)
+        if not match:return None
+        keys=json.loads(match[1])
+        if (not isinstance(keys,list) or not 1<=len(keys)<=8
+            or any(not isinstance(k,str) or not re.fullmatch(r'[a-z_]{1,32}',k) for k in keys)
+            or len(set(keys))!=len(keys)):return None
+        return json.dumps(obj({'checks':obj({k:{'enum':['compatible','incompatible']} for k in keys}),
+                               'reason':{'type':'string','minLength':1,'maxLength':200}}),separators=(',',':'))
     if prompt.startswith('COBBLE_LONG_MUSIC_TEMPO\n'):
         match=re.search(r'\nTEMPOS: (.+)\nOWNER BRIEF:',prompt)
         if not match:return None

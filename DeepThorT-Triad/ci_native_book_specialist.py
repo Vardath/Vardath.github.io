@@ -84,7 +84,15 @@ def installed_acquisition_composer():
         reviews.append({'accepted':decisions[0],'text':text})
         return decisions.pop(0)
     def observe(*args):
-        result=actual(*args);receipts.append(result);return result
+        try:result=actual(*args)
+        except Exception as error:
+            # Owned synthetic fixed-pack test: bounded known stage error only.
+            detail=str(error)
+            if not __import__('re').fullmatch(r'Approved installation failed at [a-z_]+ \(exit -?[0-9]+\)',detail):
+                detail=type(error).__name__
+            print('CI_PACK_ACQUISITION_FAILURE '+json.dumps({'pair':args[2],'detail':detail}),flush=True)
+            raise
+        receipts.append(result);return result
     with ExitStack() as stack:
         stack.enter_context(patch.object(MemoryObserver,'start_duty',lambda *a,**kw:None))
         for name in ('_refresh_inventory','_auto_start_if_installed','_start_sentinel','_start_approved_process_host',
@@ -116,6 +124,12 @@ def installed_acquisition_composer():
             responses.append(rows[0]['response'])
             if i==0 and ((base/'en-fr').exists() or receipts or 'declined' not in responses[-1]):
                 raise ValueError('Declined install mutated pack state')
+        print('CI_PACK_ACQUISITION_SUMMARY '+json.dumps({
+            'remaining_approvals':len(decisions),'decisions':[r['accepted'] for r in reviews],
+            'pairs':[r['pair'] for r in receipts],'downloaded':[r['downloaded'] for r in receipts],
+            'verified_responses':['Verified' in text for text in responses],
+            'unrelated_state':app.conversations.get(unrelated)['state'],
+            'jobs':len(app.jobs.items(app._project_key()))}),flush=True)
         if (decisions or len(receipts)!=3 or [r['pair'] for r in receipts]!=['en-fr','en-fr','it-fr']
                 or [r['downloaded'] for r in receipts]!=[True,False,True] or any('Verified' not in text for text in responses[1:])
                 or app.conversations.get(unrelated)['state']!='pending' or app.jobs.items(app._project_key())):

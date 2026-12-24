@@ -27,7 +27,7 @@ from ci_broker_memory_evidence import instances, snapshots
 from ci_memory_evidence_cases import check, statement
 from ci_native_role_library import verify_receipt
 from deepthort_local.client import LocalModelClient
-from deepthort_local.triad_errors import CODES, http_failure
+from deepthort_local.triad_errors import CODES, WorkerFailure, http_failure
 from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
@@ -542,6 +542,30 @@ def observe_generation_metadata(sample,seen):
     return set(expected)
 
 
+def report_casual_dispatch_failure(error,health,log_dir):
+    """Classify an actual failed foreground turn before the GUI hides it.
+
+    This is exclusively the owned hosted fixture. No prompts or responses
+    are logged by this helper, and diagnostic capture never grants a pass.
+    """
+    try:
+        if isinstance(error,HTTPError):
+            # The caller re-raises, preserving the original exception class.
+            try:pid=health().get('pid')
+            except Exception:pid=None
+            report_dispatch_failure(error,'receptionist',health,pid,log_dir=log_dir)
+        elif isinstance(error,WorkerFailure):
+            report={'code':error.code}
+            worker=memory_failure_stage(log_dir,'receptionist',error.code)
+            if worker is not None:report['worker_failure']=worker
+            print('CI_CASUAL_DISPATCH_FAILURE '+json.dumps(report,sort_keys=True),flush=True)
+        else:
+            print('CI_CASUAL_DISPATCH_FAILURE '+json.dumps({'exception_type':type(error).__name__}),flush=True)
+    except Exception:
+        # Capture must not replace or mask the actual failure.
+        pass
+
+
 def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,failures,folder):
     """Actual native coding analysis and native front-desk conversation.
 
@@ -563,7 +587,10 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
     replies=[]
     work_records=[]
     def trace(role,session,prompt,max_tokens=96,*,library_request=None):
-        answer=original(role,session,prompt,max_tokens,library_request=library_request)
+        try:answer=original(role,session,prompt,max_tokens,library_request=library_request)
+        except Exception as error:
+            report_casual_dispatch_failure(error,health,ROOT/'state'/'logs')
+            raise
         replies.append((role,library_request,prompt,answer))
         return answer
     with patch.object(app.planner_client,'chat_as',side_effect=trace):

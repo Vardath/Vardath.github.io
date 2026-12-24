@@ -65,6 +65,20 @@ class CanonSeriesTests(unittest.TestCase):
         with self.assertRaises(ValueError):chapter.draft_from_answer(dict(after=[PASSAGE+' '+PASSAGE]),context,'series-plan.json',good)
         continuation['after'].append(good)
         with self.assertRaises(ValueError):chapter.draft_from_answer(continuation,context,'series-plan.json',good)
+    def test_near_duplicate_quote_punctuation_does_not_pass_generated_chapter(self):
+        raw,plan=fixture();data=json.loads(plan);c=data['chapters'][0]
+        context=dict(chapter=c,events=series.resolve(data,raw)[c['id']],plan_sha256='a'*64,ledger_sha256='b'*64)
+        opening='I was Mera, a courier. My friend died. I carried the book to the river and opened it.'
+        # Exact defect reproduced from an actual native chapter receipt:
+        # source ends in a period, continuation repeats it with comma.
+        repeated='I looked down. '+PASSAGE.rstrip('.')+', and I paused. '+' '.join(['new action']*30)
+        with self.assertRaisesRegex(ValueError,'punctuation-altered'):
+            chapter.draft_from_answer(dict(after=[repeated]),context,'series-plan.json',opening)
+        good='I traced a forgotten name in the margin and closed the book. '+' '.join(['new action']*30)
+        draft=chapter.draft_from_answer(dict(after=[good]),context,'series-plan.json',opening)
+        self.assertEqual(draft['paragraphs'].count(PASSAGE),1)
+        self.assertIn('forgotten name',draft['paragraphs'][-1])
+
     def test_continuation_cannot_copy_a_partial_opening_sentence_block(self):
         raw,plan=fixture();data=json.loads(plan);c=data['chapters'][1]
         context=dict(chapter=c,events=series.resolve(data,raw)[c['id']],plan_sha256='a'*64,ledger_sha256='b'*64)

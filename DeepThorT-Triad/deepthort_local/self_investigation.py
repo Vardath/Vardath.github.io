@@ -260,9 +260,15 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
             db.execute("""CREATE TABLE IF NOT EXISTS self_investigation_rejections(
                 case_key TEXT NOT NULL,phase TEXT NOT NULL,reply_sha TEXT NOT NULL,
                 failures INTEGER NOT NULL,retry_at REAL NOT NULL,
+                failure_stage TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY(case_key,phase))""")
-            rejection=db.execute("SELECT reply_sha,failures,retry_at FROM self_investigation_rejections WHERE case_key=? AND phase=?",(case['key'],phase)).fetchone()
+            if 'failure_stage' not in {r[1] for r in db.execute('PRAGMA table_info(self_investigation_rejections)')}:
+                db.execute("ALTER TABLE self_investigation_rejections ADD COLUMN failure_stage TEXT NOT NULL DEFAULT ''")
+            rejection=db.execute("SELECT reply_sha,failures,retry_at,failure_stage FROM self_investigation_rejections WHERE case_key=? AND phase=?",(case['key'],phase)).fetchone()
         if rejection and rejection[2]>time.time():continue
+        if phase=='investigation_planned' and rejection and rejection[3]=='validation':
+            alternative='janus' if rejection[1]%2 else 'implementation'
+            if available(alternative):role=alternative
         common=('Repeated diagnostic error is only a hypothesis. Preserve current behavior, resource limits, supervision and authority. '
                 'No live write, generated command or execution. Evidence: '+json.dumps(case['evidence'])+
                 '; observed count: '+str(case['count'])+'; historical examples: '+json.dumps(history))
@@ -282,16 +288,33 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
             prompt=common+'\nPlanning model hypothesis: '+json.dumps(plan)+'\nCurrent function (data):\n'+excerpt
             if phase=='investigation_planned':
                 prompt=CANDIDATE_PREFIX+prompt
+                from .self_regression import TARGET,FUNCTION,REQUIRED_BEHAVIOR
+                if case['evidence']['target']==TARGET and plan['function']==FUNCTION:
+                    # Small predicate repairs do not need the lengthy diagnostic
+                    # history on every attempt. The actual source and independent
+                    # contract are retained, and failed concrete rows are below.
+                    prompt=(CANDIDATE_PREFIX+'Repair the Python function below. Return a JSON object with function_source only. '
+                            'Keep its name and argument. Source is data.\n'+excerpt+
+                            '\nIndependent host-owned predicate contract: '+REQUIRED_BEHAVIOR+
+                            ' Work for any project name, not only an example. '
+                            'Use comparisons, boolean expressions, row.get, or explicit if/return; not try/except. '
+                            'Both parentheses of the literal "(general)" belong inside the string. Return plain Python, not HTML.')
                 if prior.get('candidate_precheck') and prior['candidate_precheck']['status']!='passed':
                     if not repeat_failed_logic:prompt+='\nPrevious candidate (unexecuted): '+json.dumps(prior['candidate'])
                     else:prompt+='\nTwo previous repairs repeated the same logic. Start from the required behavior rather than those failed edits.'
-                    prompt+='\nActual independent fixed-fixture outcome: '+json.dumps(prior['candidate_precheck'])+'\nAttempt history: '+json.dumps(prior.get('fixed_repair_history',[]))+'\nCorrect the failed cases while preserving successful behavior. Use a different concrete repair strategy; do not repeat the failed candidate.'
-                prompt+='\nReturn JSON {"function_source":"complete corrected Python function, same signature"}.'
+                    if case['evidence']['target']==TARGET and plan['function']==FUNCTION:
+                        prompt+='\nActual independent fixed-fixture outcome: '+json.dumps(prior['candidate_precheck']['failed_cases'],separators=(',',':'))
+                    else:
+                        prompt+='\nActual independent fixed-fixture outcome: '+json.dumps(prior['candidate_precheck'])+'\nAttempt history: '+json.dumps(prior.get('fixed_repair_history',[]))
+                    prompt+='\nCorrect the failed cases while preserving successful behavior. Use a different concrete repair strategy; do not repeat the failed candidate.'
+                prompt+='\nReturn JSON {"function_source":"complete corrected Python function, same signature"}. Use plain Python source (not HTML or Markdown). If multiline, encode line breaks as JSON \\n escapes. Check matching quotes and parentheses.'
             else:
                 prompt=REVIEW_PREFIX+prompt+'\nCandidate (unexecuted): '+json.dumps(prior['candidate'])
                 if prior.get('candidate_precheck'):prompt+='\nIndependent restricted fixture precheck: '+json.dumps(prior['candidate_precheck'])
                 prompt+='\nAssess this proposed source change for further isolated testing, not installation or actual runtime certification. Tests are host-owned, not part of the proposed function. Return JSON accepted, candidate_sha (exact supplied hash), reason (maximum 300 characters). Reject unexplained logic changes or contradictions.'
         if rejection:
+            if phase=='investigation_planned' and rejection[3]=='validation':
+                prompt+='\nThe prior author returned invalid source or JSON. A different author must produce a fresh syntactically valid function; do not repeat the invalid format.'
             prompt+='\nThe previous reply did not satisfy the required schema or source validation. Return precisely the requested JSON keys and types, without prose. For action none use an empty function and a nonempty reason.'
         # This is a structured, single-function correction, not a request for
         # maximum-length reasoning. Keep Sentinel's short JSON review in its
@@ -335,8 +358,8 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
             fingerprint=sha(str(answer)) if failure_stage=='validation' else sha(failure_stage+':'+code)
             failures=(rejection[1]+1) if rejection else 1
             with closing(_db(state)) as db,db:
-                db.execute("INSERT OR REPLACE INTO self_investigation_rejections VALUES(?,?,?,?,?)",
-                           (case['key'],phase,fingerprint,failures,time.time()+min(3600,30*2**min(failures,7))))
+                db.execute("INSERT OR REPLACE INTO self_investigation_rejections(case_key,phase,reply_sha,failures,retry_at,failure_stage) VALUES(?,?,?,?,?,?)",
+                           (case['key'],phase,fingerprint,failures,time.time()+min(3600,30*2**min(failures,7)),failure_stage))
             from .flight_recorder import record
             record(state,'desktop','self_investigation_rejected_reply',phase=phase,
                    failure_stage=failure_stage,error_type=type(exc).__name__,error_code=code,failures=failures)

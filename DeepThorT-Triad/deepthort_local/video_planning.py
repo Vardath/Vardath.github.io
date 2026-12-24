@@ -363,32 +363,45 @@ def _create_plan(client,council,request,*,review,cancelled,stage,journal):
             f'Video scene {number} narration and imagery')
         # Preserve the actual accepted creative scene. A shorter stylistically
         # valid script needs new narrative detail, not wholesale regeneration.
-        if budget and len(script['narration'].split())<budget[0]:
+        extension_round=0
+        while budget and len(script['narration'].split())<budget[0]:
+            if extension_round>=4:
+                raise ValueError('Scene narration remains too short after four independently reviewed additions; accepted work retained')
             prefix=script['narration'];words=len(prefix.split())
-            minimum=budget[0]-words;maximum=budget[1]-words;wanted=budget[2]-words
+            remaining=budget[0]-words;maximum=budget[1]-words;wanted=budget[2]-words
+            # A model can add a useful shorter sentence without making the
+            # whole scene too short. Review it, retain it and ask for the
+            # remaining new detail instead of repeating an identical failure.
+            minimum=min(remaining,8)
             supplement_prompt=('COBBLE_VIDEO_NARRATION_SUPPLEMENT\nWrite ONLY one or two new spoken sentences that continue the accepted scene. '
-                f'Add about {wanted} words (allowed {minimum}–{maximum}). No repeated text, filler, scene change or new unresolved factual claims. '
-                'Return JSON {"addition":"new spoken text"}. Keep the original wording unchanged; add a detail or action that advances the scene. '
+                f'Add about {wanted} words (allowed {minimum}–{maximum}). The full scene still needs at least {remaining} additional words; shorter meaningful additions can be followed by another. No repeated text, filler, scene change or new unresolved factual claims. '
+                'Return JSON {"addition":"new spoken text"}. Keep original wording unchanged; add a new detail or action that advances the scene. '
                 '\nOWNER BRIEF: '+original+'\nSCENE: '+canonical(entry)+'\nALREADY ACCEPTED SPOKEN TEXT: '+prefix)
             def validate_supplement(value):
                 if set(value)!={'addition'}:raise ValueError('Return only new narration in addition')
-                addition=text_field(value['addition'],500)
-                # Existing scene_script checks language/shape; disallow a
-                # verbatim repeated sentence as a way of attaining duration.
-                text=value['addition'].strip()
-                if len(text.split())<minimum or len(text.split())>maximum:
+                text=text_field(value['addition'],500).strip()
+                if not minimum<=len(text.split())<=maximum:
                     raise ValueError(f'New narration must be {minimum}–{maximum} words, received {len(text.split())}')
-                if text.casefold() in prefix.casefold() or prefix.casefold() in text.casefold():
+                from difflib import SequenceMatcher
+                import re
+                first=re.findall(r"\w+(?:['’]\w+)?",prefix.casefold())
+                later=re.findall(r"\w+(?:['’]\w+)?",text.casefold())
+                if (text.casefold() in prefix.casefold() or prefix.casefold() in text.casefold()
+                    or SequenceMatcher(None,first,later,autojunk=False).find_longest_match(0,len(first),0,len(later)).size>=8):
                     raise ValueError('Do not repeat already accepted narration')
                 complete={**script,'narration':prefix.rstrip()+' '+text}
-                validate_scene_binding(complete,number,original,draft,check_words=True)
+                # Intermediate segments keep exact requested scene/phrases.
+                # The final full scene is still checked against the entire
+                # word budget and will later undergo actual measured speech.
+                validate_scene_binding(complete,number,original,draft)
                 return {'addition':text}
             supplement=accepted_stage('JANUS_VIDEO_SCENE',supplement_prompt,
-                ['scene-narration-supplement',number,sha(canonical(script)),outline_sha,prefix_sha],320,
+                ['scene-narration-supplement',number,sha(canonical(script)),outline_sha,prefix_sha,extension_round],320,
                 validate_supplement,
                 lambda value:{'scene':number,'outline':entry,'script':{**script,'narration':prefix.rstrip()+' '+value['addition']}},
                 f'Video scene {number} narration and imagery')
             script={**script,'narration':prefix.rstrip()+' '+supplement['addition']}
+            extension_round+=1
         script=validate_scene_binding(script,number,original,draft,check_words=True)
         scripts.append({'scene':number,**script})
         prefix_sha=sha(canonical([prefix_sha,scripts[-1]]))

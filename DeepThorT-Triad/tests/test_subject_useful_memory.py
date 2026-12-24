@@ -57,6 +57,26 @@ class UsefulSubjectRecall(unittest.TestCase):
         with closing(sqlite3.connect(self.store.path)) as db,db:
             db.execute('UPDATE conversation_requests SET prompt=? WHERE id=?',('Unrelated corrected source.',old))
         self.assertNotIn('C'+str(old),[v['id'] for v in _candidates(self.jobs,row)])
+    def test_actual_receptionist_complete_unquoted_source_is_retained(self):
+        actual='The cobalt design marker is Amber Gate.'
+        source=self.add(actual)
+        self.add('Cobalt is discussed in a later unrelated inventory.',project='foreign')
+        ident=self.add('Review the subject of cobalt in this project',response='')
+        row=self.store.get(ident)
+        response=review(self.store.path,self.jobs,self.root,row,ask=lambda packet,no:actual)
+        self.assertIn('1 new exact source records retained',response)
+        next_id=self.add('What is the cobalt marker?',response='')
+        self.assertEqual(set(preferred_conversation_refs(self.jobs,'p','thread',next_id,terms('cobalt marker'))),{source})
+
+    def test_unquoted_complete_source_requires_unique_offered_match(self):
+        actual='The cobalt design marker is Amber Gate.'
+        first=self.add(actual);second=self.add(actual)
+        ident=self.add('Review the subject of cobalt',response='')
+        response=review(self.store.path,self.jobs,self.root,self.store.get(ident),ask=lambda packet,no:actual)
+        self.assertIn('0 new exact source records retained',response)
+        next_id=self.add('What is the cobalt marker?',response='')
+        self.assertEqual(preferred_conversation_refs(self.jobs,'p','thread',next_id,terms('cobalt marker')),{})
+
     def test_explicit_correction_overrides_priority_and_remote_cannot_promote(self):
         old=self.add('Use blue as the cobalt colour.')
         self.assertIn('1 new exact source records retained',self.review(['C'+str(old)]))

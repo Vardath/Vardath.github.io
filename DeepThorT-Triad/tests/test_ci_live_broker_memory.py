@@ -10,6 +10,31 @@ from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
 class CasualReceptionistEvidenceTests(unittest.TestCase):
+    def test_casual_dispatch_reports_classified_foreground_failure(self):
+        import contextlib, io, json
+        from urllib.error import HTTPError
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from ci_live_broker_memory import report_casual_dispatch_failure
+        from deepthort_local.triad_errors import WorkerFailure
+        with TemporaryDirectory() as folder:
+            logs=Path(folder)
+            (logs/'triad-receptionist-native.log').write_text(
+                'Native inference failure: receptionist native_generation_error native_generation RuntimeError\n')
+            error=HTTPError('http://127.0.0.1',500,'Internal error',{},io.BytesIO(
+                json.dumps({'code':'native_generation_error','detail':'RuntimeError'}).encode()))
+            buf=io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                report_casual_dispatch_failure(error,lambda:{'pid':42},logs)
+            self.assertIn('native_generation_error',buf.getvalue())
+            self.assertIn('native_generation',buf.getvalue())
+            self.assertIn('RuntimeError',buf.getvalue())
+            buf=io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                report_casual_dispatch_failure(WorkerFailure('worker_busy','PRIVATE PAYLOAD'),lambda:{},logs)
+            self.assertIn('worker_busy',buf.getvalue())
+            self.assertNotIn('PRIVATE PAYLOAD',buf.getvalue())
+
     def test_actual_topic_history_and_role_requirements(self):
         from ci_live_broker_memory import CASUAL_PROMPTS,verify_casual_reply
         first,follow,unrelated=CASUAL_PROMPTS

@@ -12,6 +12,7 @@ from .typed_project_tool import read_bound
 
 TARGET='deepthort_local/conversation_memory.py'
 FUNCTION='_cross_allowed'
+REQUIRED_BEHAVIOR='Return a Python boolean (True or False), not a string or None. Return True only for a draft_plan with a nonempty project other than (general); missing keys, empty project or null project must return False without throwing.'
 CASES=(
     ({'mode':'draft_plan','project':'example'},True),
     ({'mode':'chat','project':'example'},False),
@@ -155,7 +156,7 @@ def precheck(case,plan,candidate):
                                'raised_key_error':search_result['witness']['raised_key_error']})
     return {'status':status,'candidate_sha':candidate['candidate_sha'],'fixture_sha':canonical_sha(CASES),
             'property_search':property_search,'symbolic_search':symbolic_search,
-            'required_behavior':'Return a Python boolean (True or False), not a string or None. Return True only for a draft_plan with a nonempty project other than (general); missing keys, empty project or null project must return False without throwing.',
+            'required_behavior':REQUIRED_BEHAVIOR,
             'failed_cases':failed,'generated_python_executed':False,'installation_authorized':False}
 
 

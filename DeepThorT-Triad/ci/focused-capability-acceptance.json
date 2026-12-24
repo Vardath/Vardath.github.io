@@ -1,14 +1,20 @@
 {
-  "reason": "Targeted OGV decoder failure repair only. Previous exact candidate 063b23e passed installer and other codecs; independent native jobs remain on 51434484864 and must be reconciled without cancellation. No previously verified unrelated tests are required until final full acceptance.",
+  "reason": "Ordered earlier Windows OGV retest 51441082036 passed. Focus on concurrent receptionist and Useful Memory, real browser/player, translation pack acquisition, independent self-investigation and canon repair. Preserve existing evidence; audio-generation and video-narration gates remain outstanding, not passed or removed. No new duration generation on this run.",
   "previous_run": 51434484864,
   "selection": {
-    "broker": false,
-    "broker_cases": [],
+    "broker": true,
+    "broker_cases": [
+      "memory"
+    ],
     "music_seconds": [],
-    "media_apps": false,
-    "codec_exports": true,
-    "new_capabilities": false,
-    "new_cases": []
+    "media_apps": true,
+    "codec_exports": false,
+    "new_capabilities": true,
+    "new_cases": [
+      "series",
+      "translation",
+      "self"
+    ]
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false

@@ -20,8 +20,8 @@ class InvestigationTests(unittest.TestCase):
         class Client:
             def chat_as(self,role,session,prompt,max_tokens):
                 owner.calls.append(role)
-                if role=='janus':return json.dumps({'action':'investigate','function':'parse','reason':'Missing name hypothesis','test':'Exercise missing name'})
-                if role=='implementation':return json.dumps({'function_source':'def parse(value):\n    return value.get("name")'})
+                if role=='janus' and not prompt.startswith('COBBLE_SELF_INVESTIGATION_CANDIDATE'):return json.dumps({'action':'investigate','function':'parse','reason':'Missing name hypothesis','test':'Exercise missing name'})
+                if role in ('implementation','janus'):return json.dumps({'function_source':'def parse(value):\n    return value.get("name")'})
                 import re
                 match=re.search(r'"candidate_sha": "([0-9a-f]{64})"',prompt)
                 return json.dumps({'accepted':True,'candidate_sha':match.group(1),'reason':'Suitable isolated test candidate'})
@@ -122,6 +122,7 @@ class InvestigationTests(unittest.TestCase):
         with closing(sqlite3.connect(self.state/'self-development.sqlite3')) as db,db:
             db.execute('UPDATE self_investigation_rejections SET retry_at=0')
         self.assertEqual(self.tick()['state'],'investigation_candidate')
+        self.assertEqual(self.calls[-1],'janus')  # independent author after malformed code
         with closing(sqlite3.connect(self.state/'self-development.sqlite3')) as db,db:
             self.assertEqual(db.execute('SELECT count(*) FROM self_investigation_rejections').fetchone()[0],0)
 if __name__=='__main__':unittest.main()

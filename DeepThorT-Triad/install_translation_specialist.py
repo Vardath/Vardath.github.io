@@ -32,25 +32,37 @@ def acquire(pair,root):
     if h.hexdigest()!=PACKS[pair]['archive_sha256']:raise ValueError('Publisher archive differs from reviewed digest')
     return target
 
+def report_stage(stage):
+    # No owner input or external credentials are part of this fixed pack
+    # installation. Emit only a bounded stage label, not download details.
+    print('COBBLE_PACK_STAGE '+stage,flush=True)
+
+
 def install(pair):
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.triad_profiles import runtime_path
     from deepthort_local.intelligence_mode_readiness import installation_guard
+    report_stage('resource_admission')
     verify_root_cap(include_cpu=True)
     if sys.platform!='win32' or pair not in PACKS:raise ValueError('Unsupported Windows specialist install')
     runtime=runtime_path(ROOT)
     if not runtime.is_file():raise ValueError('Install Cobble private runtime first')
     # Run actual conversion in the same private interpreter; no Windows job or
     # resource-limit change, no automatic model or library replacement.
+    report_stage('installation_lock')
     with installation_guard(ROOT):
+        report_stage('existing_pack_verification')
         verified=subprocess.run([str(runtime),'-I',str(__file__),'--verify',pair],cwd=ROOT,capture_output=True,text=True)
         if verified.returncode==0:
             return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=False)
+        report_stage('runtime_compatibility')
         subprocess.run([str(runtime),'-I','-c','import struct,sys; assert sys.version_info[:2]==(3,12) and struct.calcsize("P")==8'],cwd=ROOT,check=True)
+        report_stage('pinned_dependencies')
         subprocess.run([str(runtime),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input',
             '--index-url','https://pypi.org/simple','-r',str(ROOT/'requirements-translation-specialist-win312.txt')],cwd=ROOT,check=True)
         verified=subprocess.run([str(runtime),'-I',str(__file__),'--verify',pair],cwd=ROOT,capture_output=True,text=True)
         if verified.returncode==0:return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=False)
+        report_stage('storage_and_safety')
         from deepthort_local.disk_gate import require_storage
         from deepthort_local.source_security import linked
         import shutil
@@ -60,8 +72,11 @@ def install(pair):
         reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
         if shutil.disk_usage(base).free<reserve+1024**3:raise ValueError('Insufficient translation archive conversion working space')
         with tempfile.TemporaryDirectory(prefix='cobble-reviewed-specialist-',dir=base) as folder:
+            report_stage('publisher_archive')
             path=acquire(pair,folder)
+            report_stage('native_conversion')
             p=subprocess.run([str(runtime),'-I',str(__file__),'--convert',pair,str(path)],cwd=ROOT,check=True)
+    report_stage('completed')
     return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=True)
 
 def main():

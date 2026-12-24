@@ -44,6 +44,28 @@ def check_narrative_view(paragraphs,chapter):
         if sum(w in ('i','me','my','mine','myself',"i'm","i'd","i've","i'll") for w in lower)>max(1,len(lower)//25):
             raise ValueError('Third-person viewpoint missing: use named character and third-person narrator outside dialogue')
 
+def check_generated_passage_placement(paragraphs,events):
+    """Require the single generated source quotation without a near-copy.
+
+    Literal matching alone misses a second copy with a comma in place of the
+    final period. Compare only long exact normalized word sequences, not
+    thematic echoes or ordinary recurring vocabulary.
+    """
+    import re
+    def words(text):
+        return ' '.join(re.findall(r"\w+(?:['’]\w+)?",text.casefold()))
+    passages=[e['value'] for e in events if e['kind']=='artifact' and e['property']=='passage']
+    if len(passages)!=1:return
+    exact=passages[0]
+    needle=words(exact)
+    if len(needle.split())<8:return
+    joined=' '.join(words(p) for p in paragraphs)
+    count=len(re.findall(r'(?<!\w)'+re.escape(needle)+r'(?!\w)',joined))
+    literal=sum(p.count(exact) for p in paragraphs)
+    if count!=1 or literal!=1:
+        raise ValueError('Use the full source passage exactly once; remove repeated or punctuation-altered copies. Develop new prose around it.')
+
+
 def anchored_draft(paragraphs,context,plan_name):
     """Independent exact literal citations from real model prose, not invented claim text."""
     if not isinstance(paragraphs,list) or not 1<=len(paragraphs)<=12:
@@ -64,6 +86,7 @@ def anchored_draft(paragraphs,context,plan_name):
     if any('[[PASSAGE:' in p for p in paragraphs):raise ValueError('Unknown passage insertion marker')
     missing=[e['value'] for e in required if not any(e['value'] in p for p in paragraphs)]
     if missing:raise ValueError('Draft lacks required exact text: '+repr(missing))
+    check_generated_passage_placement(paragraphs,required)
     s=dict(series_plan=plan_name,chapter_id=context['chapter']['id'],paragraphs=paragraphs,
            claims=[dict(event=e['id'],quote=e['value'],value=e['value']) for e in required],
            plan_sha256=context['plan_sha256'],ledger_sha256=context['ledger_sha256'],citation_method='host-literal-anchor')

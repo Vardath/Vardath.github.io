@@ -67,6 +67,31 @@ class OutlineConstraints(unittest.TestCase):
         self.assertIn('addition',json.loads(typed_generation_schema([{'role':'user','content':calls[2]}]))['properties'])
         self.assertEqual(reviews[2]['script']['narration'],result['scripts'][0]['narration'])
 
+    def test_shorter_native_addition_retained_then_remaining_words_repaired(self):
+        plan=deepcopy(self.plan);calls=[];reviews=[]
+        plan['scripts'][0]['narration']='I found a brass lantern beneath the arch and carried it towards the river.'
+        plan['scripts'][1]['narration']='I crossed a silver river in the quiet night. The lantern glowed as the current moved around my feet, guiding my steps safely toward the far bank, until I could finally stand on shore.'
+        first='Its flame caught the rain, scattering gold across the wet stones and the moss.'
+        second='A distant bell rang across the valley.'
+        additions=iter([first,second])
+        class Council:
+            def _run(self,client,**kw):
+                calls.append(kw['prompt'])
+                if kw['role']=='JANUS_VIDEO_OUTLINE':return json.dumps(plan['outline'])
+                if kw['prompt'].startswith('COBBLE_VIDEO_NARRATION_SUPPLEMENT'):
+                    return json.dumps({'addition':next(additions)})
+                row=plan['scripts'][0 if len(calls)==2 else 1]
+                return json.dumps({k:v for k,v in row.items() if k!='scene'})
+        def review(proposal,focus):
+            reviews.append(proposal);return {'accepted':True}
+        result=v.create_plan(None,Council(),self.req,review=review)
+        self.assertEqual(result['scripts'][0]['narration'],plan['scripts'][0]['narration']+' '+first+' '+second)
+        self.assertIn(first,calls[3])
+        self.assertEqual(len(calls),5)
+        self.assertEqual(len(reviews),5)
+        self.assertGreaterEqual(len(result['scripts'][0]['narration'].split()),32)
+        self.assertLessEqual(len(result['scripts'][0]['narration'].split()),44)
+
     def test_wrong_duration_corrected_before_independent_review(self):
         plan=deepcopy(self.plan);calls=[];reviews=[]
         plan['scripts'][0]['narration']='I found a brass lantern beneath an old stone arch. Its warm light travelled across the wet stones, and I carried it gently down toward the water, where the trees cast long shadows.'

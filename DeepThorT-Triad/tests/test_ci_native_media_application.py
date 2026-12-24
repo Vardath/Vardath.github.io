@@ -5,43 +5,93 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from deepthort_local.chat_action_router import typed_generation_schema
 from deepthort_local.production_intent import is_complete_project_request
-from ci_native_media_application import CASES,validate_plan,validate_html,independent_app_review,planning_prompt,source_operation_review,SOURCE_CONCERNS
+from ci_native_media_application import CASES,validate_plan,validate_html,independent_app_review,planning_prompt,source_operation_review,SOURCE_CONCERNS,PLAN_FLOWS,PLAN_OPERATIONS,PLAN_EXPECTED,validate_plan_contract,repair_plan_flows
 
 class NativeMediaApplicationTests(unittest.TestCase):
     def test_general_project_intent_and_plan_schema(self):
         for kind,case in CASES.items():
             self.assertTrue(is_complete_project_request(case['brief']))
-            plan={'engine':'WebView2','controls':case['ids'],'behavior':'Actual controls communicate with the real engine.'}
+            plan={'engine':'WebView2','controls':case['ids'],'flows':{k:options[i] for (k,options),i in zip(PLAN_OPERATIONS[kind].items(),PLAN_EXPECTED[kind])}}
             self.assertEqual(validate_plan(kind,plan),plan)
             invalid=dict(plan,controls=case['ids'][:-1])
             with self.assertRaises(ValueError):validate_plan(kind,invalid)
             prompt=planning_prompt(kind)
-            self.assertIn('at most 160 characters',prompt)
+            self.assertIn('FLOW OPTIONS:',prompt)
+            self.assertEqual(validate_plan_contract(kind,plan),plan)
+            for key,options in PLAN_OPERATIONS[kind].items():
+                for wrong in options:
+                    if wrong==plan['flows'][key]:continue
+                    alternative=dict(plan,flows={**plan['flows'],key:wrong})
+                    self.assertEqual(validate_plan(kind,alternative),alternative)
+                    with self.assertRaises(ValueError):validate_plan_contract(kind,alternative)
+            with self.assertRaises(ValueError):validate_plan(kind,dict(plan,flows={}))
             self.assertIn(case['contract'],prompt)
             if kind=='browser':self.assertIn('150 pixels tall',prompt)
             schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
             self.assertEqual(schema['properties']['controls']['minItems'],len(case['ids']))
+            self.assertEqual(set(schema['properties']['flows']['required']),set(PLAN_FLOWS[kind]))
+
+    def test_focused_operation_correction_retains_all_other_model_choices(self):
+        kind='browser'; options=PLAN_OPERATIONS[kind]
+        plan={'engine':'WebView2','controls':CASES[kind]['ids'],
+              'flows':{k:v[i] for (k,v),i in zip(options.items(),PLAN_EXPECTED[kind])}}
+        plan['flows']['state_update']=options['state_update'][2]
+        calls=[]
+        def ask(client,**kw):
+            calls.append(kw)
+            return json.dumps({'operation':options['state_update'][1]})
+        repaired=repair_plan_flows(SimpleNamespace(_run=ask),None,kind,plan)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(plan['flows']['state_update'],options['state_update'][2])
+        self.assertEqual(validate_plan_contract(kind,repaired),repaired)
+        self.assertEqual({k:v for k,v in repaired['flows'].items() if k!='state_update'},
+                         {k:v for k,v in plan['flows'].items() if k!='state_update'})
+        self.assertEqual(json.loads(typed_generation_schema([{'role':'user','content':calls[0]['prompt']}]))
+                         ['properties']['operation']['enum'],list(options['state_update']))
+        calls.clear()
+        def alternate(client,**kw):
+            calls.append(kw)
+            return json.dumps({'operation':options['state_update'][1 if len(calls)==2 else 0]})
+        self.assertEqual(validate_plan_contract(kind,repair_plan_flows(SimpleNamespace(_run=alternate),None,kind,plan))['flows']['state_update'],options['state_update'][1])
+        self.assertEqual([c['role'] for c in calls],['JANUS_APP_FLOW_CORRECTION','GRANITE_ARTIFACTS_APP_FLOW_CORRECTION'])
+        with self.assertRaises(ValueError):validate_plan_contract(kind,repair_plan_flows(
+            SimpleNamespace(_run=lambda *a,**kw:json.dumps({'operation':options['state_update'][2]})),None,kind,plan))
 
     def test_plan_review_has_real_host_interface_and_requires_independent_runtime(self):
         for kind,case in CASES.items():
-            with patch('deepthort_local.specification_guard.inspect_proposal',return_value={'accepted':True,'verified':False}) as review:
-                self.assertFalse(independent_app_review(None,None,kind,'.','actual proposed plan','plan')['verified'])
-                kw=review.call_args.kwargs
-                self.assertEqual(kw['original'],case['brief'])
-                self.assertFalse(kw['whole_small_source'])
-                self.assertIn(case['contract'],kw['plan_context'])
-                self.assertIn('Reject missing required controls',kw['plan_context'])
-                self.assertIn('independent runtime test remains mandatory',kw['plan_context'])
+            calls=[]
+            plan={'engine':'WebView2','controls':case['ids'],
+                  'flows':{k:v[i] for (k,v),i in zip(PLAN_OPERATIONS[kind].items(),PLAN_EXPECTED[kind])}}
+            def fake(client,**kwargs):
+                calls.append(kwargs)
+                return json.dumps({'checks':{k:'compatible' for k in PLAN_FLOWS[kind]},
+                                   'reason':'Actual selected operations match the host contract.'})
+            model=SimpleNamespace(_run=fake)
+            result=independent_app_review(model,None,kind,'.',json.dumps(plan),'plan')
+            self.assertFalse(result['verified'])
+            self.assertTrue(result['accepted'])
+            prompt=calls[0]['prompt']
+            self.assertIn(case['brief'],prompt)
+            self.assertIn(case['contract'],prompt)
+            self.assertIn(json.dumps(plan),prompt)
+            self.assertIn('source review and independent runtime test remain mandatory',prompt)
+            schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
+            self.assertEqual(set(schema['properties']['checks']['required']),set(PLAN_FLOWS[kind]))
+            self.assertEqual(schema['properties']['checks']['properties'][next(iter(PLAN_FLOWS[kind]))]['enum'],['compatible','incompatible'])
 
     def test_contradictory_plan_reviewer_acceptance_does_not_approve(self):
-        with patch('deepthort_local.specification_guard.inspect_proposal',
-                   return_value={'accepted':True,'verdict_reason':'Controls exist; missing required playback behavior.'}):
-            result=independent_app_review(None,None,'player','.','actual plan','plan')
+        kind='player'
+        plan={'engine':'WebView2','controls':CASES[kind]['ids'],
+              'flows':{k:v[i] for (k,v),i in zip(PLAN_OPERATIONS[kind].items(),PLAN_EXPECTED[kind])}}
+        checks={k:'compatible' for k in PLAN_FLOWS[kind]}
+        for answer in (json.dumps({'checks':checks,'reason':'Controls exist; missing required playback behavior.'}),
+                       json.dumps({'checks':{**checks,'seek_seconds':'incompatible'},'reason':'Incorrect seek.'}),
+                       'ACCEPT'):
+            model=SimpleNamespace(_run=lambda *a,**k:answer)
+            result=independent_app_review(model,None,kind,'.',json.dumps(plan),'plan')
             self.assertFalse(result['accepted'])
-        with patch('deepthort_local.specification_guard.inspect_proposal',
-                   return_value={'accepted':True,'verdict_reason':'Shared HTML5 media engine and error label are implemented.'}) as r:
-            self.assertTrue(independent_app_review(None,None,'player','.','actual plan','plan')['accepted'])
-            self.assertIn('one common media element',r.call_args.kwargs['plan_context'])
+        model=SimpleNamespace(_run=lambda *a,**k:json.dumps({'checks':checks,'reason':'All operations fit the provided engine.'}))
+        self.assertTrue(independent_app_review(model,None,kind,'.',json.dumps(plan),'plan')['accepted'])
 
     def test_actual_source_trace_review_requires_all_observed_operations(self):
         # Model replies are simulated only in this unit test; native fixture
@@ -68,6 +118,19 @@ class NativeMediaApplicationTests(unittest.TestCase):
         self.assertFalse(source_operation_review(model,None,'browser',source)['accepted'])
         with self.assertRaises(ValueError):
             source_operation_review(None,None,'browser','<html></html>')
+
+    def test_qualified_seek_identifier_requires_actual_assignment(self):
+        source="<html><script>\nseek.addEventListener('input',()=>{\nmedia.currentTime = seek.value;\n});\nmedia.addEventListener('loadedmetadata',()=>{\nseek.max = media.duration;\n});\nmedia.addEventListener('error',()=>{\nstatus.textContent = media.error.message;\n});\nfile.addEventListener('change',()=>{\nconst url = URL.createObjectURL(file.files[0]);\n});\n</script></html>"
+        answers=['media.currentTime','volume','{"line":2}','{"line":2}','play','pause','{"line":2}']
+        def observed():
+            items=iter(answers)
+            return SimpleNamespace(_run=lambda *a,**k:next(items))
+        result=source_operation_review(observed(),None,'player',source)
+        self.assertTrue(result['accepted'])
+        self.assertEqual(result['source_traces'][0]['cited_source_line'],'media.currentTime = seek.value;')
+        for invalid in (source.replace('media.currentTime =','other.currentTime ='),
+                        source.replace('media.currentTime = seek.value;','let t = media.currentTime;')):
+            self.assertFalse(source_operation_review(observed(),None,'player',invalid)['accepted'])
 
     def test_line_citations_must_point_to_real_required_operation(self):
         source="""<html><script>

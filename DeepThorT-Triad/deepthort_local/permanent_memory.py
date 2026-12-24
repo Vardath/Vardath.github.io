@@ -292,7 +292,7 @@ def assess_review_use(jobs_path,council,client,*,project,chat_id,original,sessio
 
 
 def subject_used_refs(ledger,request):
-    """Bind explicit citations or unique verbatim quotes to offered primary text.
+    """Bind explicit citations or unique verbatim primary text to offered sources.
 
     Some capable local models describe sources accurately without obeying
     citation formatting. A distinctive quoted phrase can identify its exact
@@ -317,6 +317,18 @@ def subject_used_refs(ledger,request):
             if len(phrase.split())<2 or phrase in query:continue
             hits=[ref for ref,source in candidates.items() if phrase in source]
             if len(hits)==1:used.add(hits[0])
+        # A direct receptionist sometimes returns the entire primary
+        # statement verbatim, without quotation marks or the requested ID.
+        # Retain only a sufficiently distinctive COMPLETE source statement
+        # on exact word boundaries, offered in this actual batch. Do not
+        # infer relevance from a loose substring or ambiguous duplicate.
+        summary=normalize(batch[1])
+        for ref,phrase in candidates.items():
+            if (len(phrase)<24 or len(phrase.split())<5 or phrase in query
+                    or not re.search(r'(?<!\w)'+re.escape(phrase)+r'(?!\w)',summary)):
+                continue
+            hits=[key for key,text in candidates.items() if phrase in text]
+            if hits==[ref]:used.add(ref)
     return used
 
 
