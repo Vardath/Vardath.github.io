@@ -1,19 +1,18 @@
 {
-  "reason": "Ordered earlier Windows OGV retest 51441082036 passed. Focus on concurrent receptionist and Useful Memory, real browser/player, translation pack acquisition, independent self-investigation and canon repair. Preserve existing evidence; audio-generation and video-narration gates remain outstanding, not passed or removed. No new duration generation on this run.",
-  "previous_run": 51434484864,
+  "reason": "Earlier focused Windows run 51499642823 ended with foreground receptionist, canon chapter and translation failures; browser/player timed out with repeated reviewer resource pressure. Repair these three affected routes first, then diagnose browser/player separately. Previously passed checks retained; omitted gates remain unverified, not passed.",
+  "previous_run": 51499642823,
   "selection": {
     "broker": true,
     "broker_cases": [
       "memory"
     ],
     "music_seconds": [],
-    "media_apps": true,
+    "media_apps": false,
     "codec_exports": false,
     "new_capabilities": true,
     "new_cases": [
       "series",
-      "translation",
-      "self"
+      "translation"
     ]
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",

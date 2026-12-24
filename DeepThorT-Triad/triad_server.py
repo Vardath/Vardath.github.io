@@ -195,13 +195,18 @@ class Pool:
         for role in tuple(PROFILES)+(('receptionist',) if self.receptionist_configured else ()):
             with self.admission_lock:
                 child=self.children.get(role)
-                # Avoid the Windows contention observed when receptionist
-                # restoration allocates its model during native memory inference.
-                if role=='receptionist' and any(slot.startswith('memory:') for slot in self.generating):
-                    continue
                 if (role in self.generating or (child is not None and child[3]())
                         or self.role_restart_state.get(role)=='cleanup_unconfirmed'
                         or now<self.role_retry_at.get(role,0)):
+                    continue
+                # Loading a receptionist consumes model-group headroom even
+                # before its first reply. Drain *all* admitted generations
+                # before restoring it, not only the memory worker. Reserve the
+                # drain under the same lock used by generation admission so
+                # continuous team traffic cannot starve front-desk recovery.
+                if role=='receptionist' and self.generating:
+                    self.role_restart_state[role]='restart_draining'
+                    self.admission_lock.notify_all()
                     continue
                 self.children.pop(role,None)
                 old=self.role_stacks.pop(role,None)
@@ -210,7 +215,9 @@ class Pool:
             if old is not None:
                 try:old.close()
                 except (OSError,RuntimeError):
-                    with self.admission_lock:self.role_restart_state[role]='cleanup_unconfirmed'
+                    with self.admission_lock:
+                        self.role_restart_state[role]='cleanup_unconfirmed'
+                        self.admission_lock.notify_all()
                     print(role,'cleanup not confirmed; replacement withheld',flush=True)
                     continue
             attempt=self.role_restart_count.get(role,0)+1
@@ -221,7 +228,9 @@ class Pool:
                 self.launch_role(role,self.role_group,self.role_logs)
                 print(role,'restored (restart attempt',attempt,')',flush=True)
             except (OSError,RuntimeError,ValueError,KeyError,TypeError) as exc:
-                with self.admission_lock:self.role_restart_state[role]='restart_blocked'
+                with self.admission_lock:
+                    self.role_restart_state[role]='restart_blocked'
+                    self.admission_lock.notify_all()
                 print(role,'restart deferred:',type(exc).__name__,flush=True)
             finally:
                 self.role_retry_at[role]=time.monotonic()+min(120,5*2**min(attempt,5))
@@ -471,10 +480,8 @@ class Pool:
                         team_active=len(self.generating-{'receptionist'})
                         if team_active>=slots-1:
                             waiters=[w for w in waiters if w[2]=='receptionist']
-                    receptionist_loading=self.role_restart_state.get('receptionist')=='restarting'
-                    if receptionist_loading:
-                        waiters=[w for w in waiters if not w[2].startswith('memory:')]
-                    if not (role=='memory' and receptionist_loading) and admission_ready(self.generating,waiters,ticket,slots,rank,time.monotonic()):
+                    receptionist_loading=self.role_restart_state.get('receptionist') in ('restart_draining','restarting')
+                    if not receptionist_loading and admission_ready(self.generating,waiters,ticket,slots,rank,time.monotonic()):
                         break
                     check_waiter()
                     if not self.role_ready(role):raise WorkerFailure('worker_exit')

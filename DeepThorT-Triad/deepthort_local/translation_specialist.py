@@ -78,6 +78,21 @@ def available_for_app(target):
         return tuple(p for p in expected if p in observed)
     except (subprocess.SubprocessError,OSError,ValueError,RuntimeError,TypeError):return ()
 
+def canonicalize_generated_metadata(staged,expected):
+    """Permit only converter text-mode CRLF differences matching the reviewed original bytes."""
+    for name in ('config.json','shared_vocabulary.json'):
+        f=Path(staged)/name
+        receipt=expected[name]
+        if linked(f) or not f.is_file():raise ValueError('Specialist pack file changed: '+name)
+        size=f.stat().st_size
+        if size>receipt['bytes']*2:raise ValueError('Specialist pack file changed: '+name)
+        raw=f.read_bytes()
+        canonical=raw.replace(b'\r\n',b'\n')
+        if len(canonical)!=receipt['bytes'] or hashlib.sha256(canonical).hexdigest()!=receipt['sha256']:
+            raise ValueError('Specialist pack file changed: '+name)
+        if canonical!=raw:f.write_bytes(canonical)
+
+
 def install_local(archive,base,pair):
     """Data-only conversion of the exact reviewed official archive; no download or script execution."""
     if pair not in PACKS or not runtime_ok():raise ValueError('Unsupported pack or unavailable pinned runtime')
@@ -105,6 +120,7 @@ def install_local(archive,base,pair):
         from ctranslate2.converters import OpusMTConverter
         staged=Path(folder)/pair
         OpusMTConverter(str(incoming)).convert(str(staged),quantization='int8')
+        canonicalize_generated_metadata(staged,PACKS[pair]['files'])
         for n in ('source.spm','target.spm','LICENSE','README.md'):shutil.copyfile(incoming/n,staged/n)
         verify(Path(folder),pair)
         if dest.exists() or dest.is_symlink():raise ValueError('Destination appeared during conversion')

@@ -19,7 +19,7 @@ class NativeMemoryTests(unittest.TestCase):
             with self.subTest(role=role):
                 cache=profile(role,4096)
                 cfg=bounded_scheduler(runtime,cache.blocks,role=role)
-                self.assertEqual(cfg.max_num_batched_tokens,32 if role=='memory' else 128)
+                self.assertEqual(cfg.max_num_batched_tokens,32 if role in ('memory','receptionist') else 128)
                 self.assertEqual((cache.context,cfg.num_kv_blocks),(4096,256))
                 self.assertEqual((cfg.max_num_seqs,cfg.cache_size),(1,0))
                 self.assertFalse(cfg.enable_prefix_caching)
@@ -45,6 +45,8 @@ class NativeMemoryTests(unittest.TestCase):
             self.assertIsNone(owned_front_failure_detail('memory',fixture,error))
             self.assertIsNone(owned_front_failure_detail('receptionist',[],error))
             self.assertIsNone(owned_front_failure_detail('receptionist',[{'role':'user','content':'Private text'}],error))
+            casual=[{'role':'user','content':'You are Cobble’s receptionist. What if my fantasy story takes place in an underwater city? How could bells help the inhabitants?'}]
+            self.assertEqual(owned_front_failure_detail('receptionist',casual,error),'Synthetic native assertion')
         for flag in flags:
             with patch.dict('os.environ',{k:v for k,v in flags.items() if k!=flag},clear=True):
                 self.assertIsNone(owned_front_failure_detail('receptionist',fixture,error))

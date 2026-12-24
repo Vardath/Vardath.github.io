@@ -10,7 +10,7 @@ from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
-from deepthort_local.translation_specialist import PACKS,root_default,sha
+from deepthort_local.translation_specialist import PACKS,FINAL,root_default,sha
 
 class ReviewedPublisherOnly(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
@@ -91,7 +91,17 @@ def main():
         verify_root_cap(include_cpu=True)
         pair=sys.argv[2]
         if pair not in PACKS:raise ValueError('Unsupported specialist pair')
-        install_local(Path(sys.argv[3]),root_default(),pair)
+        try:
+            install_local(Path(sys.argv[3]),root_default(),pair)
+        except ImportError:
+            report_stage('native_conversion_dependency')
+            raise
+        except ValueError as exc:
+            for filename in FINAL:
+                if str(exc)=='Specialist pack file changed: '+filename:
+                    report_stage('native_conversion_'+filename.lower().replace('.','_'))
+                    break
+            raise
         return
     p=argparse.ArgumentParser();p.add_argument('--pair',choices=tuple(PACKS),required=True);a=p.parse_args()
     print(json.dumps(install(a.pair),sort_keys=True),flush=True)

@@ -41,6 +41,7 @@ MAX_CONTEXT_TOKENS=NATIVE_CONTEXT_TOKENS
 KV_BLOCKS=256
 PREFILL_BATCH_TOKENS=128
 MEMORY_PREFILL_BATCH_TOKENS=32
+RECEPTIONIST_PREFILL_BATCH_TOKENS=32
 
 def bounded_scheduler(genai,blocks=KV_BLOCKS,*,role=None):
     # Explicit cache block ceiling rather than the latency-oriented default
@@ -50,6 +51,7 @@ def bounded_scheduler(genai,blocks=KV_BLOCKS,*,role=None):
     # Limit transient prefill work on the resident memory worker without
     # cutting its context or raising the shared commit limit.
     cfg.max_num_batched_tokens=(MEMORY_PREFILL_BATCH_TOKENS if role=='memory'
+                                else RECEPTIONIST_PREFILL_BATCH_TOKENS if role=='receptionist'
                                 else PREFILL_BATCH_TOKENS)
     cfg.num_kv_blocks=blocks
     cfg.cache_size=0
@@ -119,8 +121,9 @@ def owned_front_failure_detail(role,messages,error):
         return None
     packet=messages[-1].get('content','') if messages else ''
     if not (packet.startswith('You are Cobble’s receptionist. ')
-            and 'Verification label IRIS-729; waiting for independent verification.' in packet
-            and 'Receptionist, what did the recorded job report as its verification label?' in packet):
+            and (('Verification label IRIS-729; waiting for independent verification.' in packet
+                  and 'Receptionist, what did the recorded job report as its verification label?' in packet)
+                 or 'What if my fantasy story takes place in an underwater city? How could bells help the inhabitants?' in packet)):
         return None
     return str(error)[:1500]
 

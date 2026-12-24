@@ -442,6 +442,8 @@ jobs:
             throw 'Installed broker memory proof does not match this installation or scope'
           }
       - name: Verify independent shared-memory repeats in both orders
+        env:
+          COBBLE_CI_TRACE_MEMORY_JOBS: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'

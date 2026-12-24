@@ -1532,8 +1532,28 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 repair=prompt.rsplit('\nOPENING ALREADY WRITTEN (for context only):',1)[0]+(
                     '\nThe accepted beginning remains unchanged and will be joined automatically. The character has already read the passage. '
                     'Begin with their NEW physical action or response AFTER reading, not opening the book, describing its smell, or repeating the initial setup.')
-            value=bind_chapter(typed_model_json(ask_design(session[:100]+'-rewrite',repair+'\nPrevious draft rejected: '+str(err)+
-                '. Write only the requested JSON fields with corrected story prose, no notes or citations.',limit)))
+            try:
+                value=bind_chapter(typed_model_json(ask_design(session[:100]+'-rewrite',repair+'\nPrevious draft rejected: '+str(err)+
+                    '. Write only the requested JSON fields with corrected story prose, no notes or citations.',limit)))
+            except (ValueError,TypeError,KeyError) as retry_error:
+                if opening is None or not any(x in str(retry_error) for x in ('repeat the accepted opening','punctuation-altered')):
+                    raise
+                passage=next(e['value'] for e in series_context['events'] if e['kind']=='artifact' and e['property']=='passage')
+                # A second copy error after context reduction: avoid priming the
+                # model with either already accepted text. The host binds the
+                # exact unchanged opening and source through the same validator.
+                imagery=sorted(set(re.findall(r"\w+",passage.casefold())))
+                directive=series_context['chapter']['directive'].replace(passage,'the passage just read')
+                continuation=('COBBLE_TYPED_CANON_CHAPTER_AFTER\n'+perspective+
+                    'Write ONLY original new ending paragraphs in raw JSON {"after":["new prose"]}. '
+                    'The character has already opened the book and read the passage. Begin with a new physical reaction and develop a concrete consequence. '
+                    'Do not quote, reconstruct the passage, repeat earlier events, or invent dialogue. React to the imagery rather than reciting it. '
+                    'Write '+str(max(30,minimum-len(opening.split())))+'–'+str(minimum+50)+' words. '
+                    '\nVIEWPOINT: '+series_context['chapter']['viewpoint']+
+                    '\nVOICE: '+series_context['chapter']['voice']+
+                    '\nSCENE: '+directive+
+                    '\nSOURCE IMAGERY (individual words in alphabetical order): '+json.dumps(imagery,ensure_ascii=False))
+                value=bind_chapter(typed_model_json(ask_design(session[:100]+'-continuation-only',continuation,limit)))
     elif module=='canon_series_plan':
         def verify_plan(candidate):
             if not isinstance(candidate,dict) or set(candidate)!={'spec','output'} or not isinstance(candidate['output'],str):

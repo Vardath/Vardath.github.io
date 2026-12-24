@@ -12,6 +12,22 @@ class TranslationSpecialist(unittest.TestCase):
         self.assertEqual(s.choice('{"pair":"it-fr"}',('en-fr','it-fr')),'it-fr')
         with self.assertRaises(ValueError):s.choice('{"pair":"it-fr"}',('en-fr',))
         with self.assertRaises(ValueError):s.selection_packet('German','Test',('en-fr',))
+    def test_generated_metadata_crlf_is_accepted_only_by_exact_reviewed_digest(self):
+        from hashlib import sha256
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);canonical=b'{\n  "a": 1\n}'
+            receipt=dict(bytes=len(canonical),sha256=sha256(canonical).hexdigest())
+            expected={n:receipt for n in ('config.json','shared_vocabulary.json')}
+            for n in expected:(root/n).write_bytes(canonical.replace(b'\n',b'\r\n'))
+            (root/'model.bin').write_bytes(b'untouched\r\n')
+            s.canonicalize_generated_metadata(root,expected)
+            for n in expected:self.assertEqual((root/n).read_bytes(),canonical)
+            self.assertEqual((root/'model.bin').read_bytes(),b'untouched\r\n')
+            (root/'config.json').write_bytes(canonical.replace(b'1',b'2'))
+            with self.assertRaisesRegex(ValueError,'config.json'):
+                s.canonicalize_generated_metadata(root,expected)
+            self.assertIn(b'2',(root/'config.json').read_bytes())
+
     def test_reject_unreviewed_archive_without_conversion(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(s,'runtime_ok',return_value=True):
             root=Path(tmp);p=root/'fake.zip';p.write_bytes(b'not reviewed')

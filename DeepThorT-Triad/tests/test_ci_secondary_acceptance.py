@@ -89,4 +89,40 @@ class ContinuationTests(unittest.TestCase):
                     self.assertEqual([flag for flag in ('--full-broker','--scene-review-only') if flag in child],flags)
                     self.assertTrue(run.call_args.kwargs['fixed_ram_ceiling'])
 
+    def test_provision_progress_streams_only_complete_fixed_stage_markers(self):
+        from tempfile import TemporaryDirectory
+        from ci_secondary_provision import progress_observer
+        with TemporaryDirectory() as d:
+            path=Path(d)/'progress.txt';seen=[]
+            observe=progress_observer(path,seen.append)
+            observe(None,0,False)
+            self.assertEqual(seen,[])
+            path.write_bytes(b'starting runtime\ncompleted run')
+            observe(None,0,False)
+            self.assertEqual(seen,['Native provisioning: starting runtime'])
+            with path.open('ab') as f:
+                f.write(b'time\r\nstarting janus\nunknown prompt content\n')
+            observe(None,0,False)
+            observe(None,0,True)
+            self.assertEqual(seen,['Native provisioning: starting runtime',
+                'Native provisioning: completed runtime','Native provisioning: starting janus'])
+            path.write_bytes(b'x'*4097)
+            observe(None,0,True)
+            self.assertEqual(len(seen),3)
+
+    def test_provision_progress_does_not_mark_failed_role_complete(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from ci_secondary_provision import provision
+        with TemporaryDirectory() as d:
+            path=Path(d)/'proof.json';seen=[]
+            with patch('deepthort_local.triad_job.verify_root_cap'), \
+                 patch('ci_secondary_provision.subprocess.run',side_effect=[
+                     SimpleNamespace(returncode=0),SimpleNamespace(returncode=1)]):
+                with self.assertRaisesRegex(RuntimeError,'prerequisite failed'):
+                    provision({},path,progress=seen.append)
+            self.assertEqual(seen,['starting runtime','completed runtime','starting janus'])
+            self.assertFalse(path.exists())
+
 if __name__=='__main__':unittest.main()

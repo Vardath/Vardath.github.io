@@ -11,9 +11,39 @@ class FocusedScopeTests(unittest.TestCase):
         marker={'previous_run':123,'reason':'20 minute scoring repair','final_release_acceptance':False,
                 'selection':{'broker':False,'music_seconds':[1200],'media_apps':False,'new_capabilities':False}}
         scope=choose(marker);flags=outputs(scope)
-        self.assertEqual(flags,{'broker':'false','music_enabled':'true','music_seconds':'[1200]','media_apps':'false','codec_exports':'false','new_capabilities':'false','new_cases':'[]','broker_cases':'[]','desktop_deps_only':'false','godot_only':'false'})
+        self.assertEqual(flags,{'repair_only':'false','broker':'false','music_enabled':'true','music_seconds':'[1200]','media_apps':'false','codec_exports':'false','new_capabilities':'false','new_cases':'[]','broker_cases':'[]','desktop_deps_only':'false','godot_only':'false'})
         marker['selection']['music_seconds']=[];marker['selection']['broker']=True
         self.assertEqual(outputs(choose(marker))['music_enabled'],'false')
+    def test_only_failed_memory_series_and_translation_narrow_unaffected_preflight(self):
+        from pathlib import Path
+        marker={'previous_run':123,'reason':'Earlier native memory, series and translation failed',
+                'final_release_acceptance':False,'selection':{
+                    'broker':True,'broker_cases':['memory'],'music_seconds':[],
+                    'media_apps':False,'codec_exports':False,'new_capabilities':True,
+                    'new_cases':['series','translation']}}
+        self.assertEqual(outputs(choose(marker))['repair_only'],'true')
+        self.assertEqual(outputs(choose(marker,manual=True))['repair_only'],'false')
+        self.assertEqual(outputs(choose())['repair_only'],'false')
+        for key,changed in [('media_apps',True),('codec_exports',True),
+                            ('music_seconds',[480]),('new_cases',['series','self']),
+                            ('broker_cases',['memory','video'])]:
+            with self.subTest(key=key):
+                before=marker['selection'][key];marker['selection'][key]=changed
+                self.assertEqual(outputs(choose(marker))['repair_only'],'false')
+                marker['selection'][key]=before
+        workflow=(Path(__file__).resolve().parents[2]/'.github/workflows/cobble-original-focused-capabilities.yml').read_text()
+        repair=workflow.split('      - name: Check directly affected',1)[1].split('      - name: Check broad original',1)[0]
+        broad=workflow.split('      - name: Check broad original',1)[1].split('      - name: Provision pinned installer builder',1)[0]
+        self.assertIn("steps.scope.outputs.repair_only == 'true'",repair)
+        self.assertIn("steps.scope.outputs.repair_only != 'true'",broad)
+        self.assertIn('test_triad_inference_recovery',repair)
+        self.assertIn('test_canon_series',repair)
+        self.assertIn('test_translation_specialist',repair)
+        self.assertNotIn('test_instrumental_synthesis',repair)
+        self.assertIn('test_instrumental_synthesis_ability',broad)
+        self.assertIn('test_owned_audio_service_fixture',broad)
+        self.assertIn('Build installer from the exact checked-out original engine',workflow)
+
     def test_codec_retry_is_independent_of_the_three_minute_song(self):
         marker={'previous_run':123,'reason':'codec diagnostic only','final_release_acceptance':False,
                 'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':False,'codec_exports':True}}

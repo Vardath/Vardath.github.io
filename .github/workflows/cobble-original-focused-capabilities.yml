@@ -47,7 +47,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Focused scope contract failed' }
           python ci_focused_scope.py
           if ($LASTEXITCODE -ne 0) { throw 'Invalid focused acceptance scope' }
-      - name: Provision pinned installer builder and Windows desktop runtime
+      - name: Check directly affected memory, writing and translation contracts
+        if: ${{ steps.scope.outputs.repair_only == 'true' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in @('test_desktop_runtime_payload.py','test_ci*broker_memory*.py','test_triad_native_memory.py','test_memory_core_v35.py','test_permanent_memory.py','test_conversation_memory_v66.py','test_cross_project_memory_v69.py','test_book_translation*.py')) {
+            python -m unittest discover -s tests -p $file -v
+            if ($LASTEXITCODE -ne 0) { throw "Affected installed-runtime, memory or translation contract failed: $file" }
+          }
+          python -m unittest tests.test_translation_specialist tests.test_translation_specialist_dialog tests.test_triad_inference_recovery tests.test_memory_governor_v21 tests.test_single_worker_memory_restart tests.test_canon_series tests.test_canon_saga_audit tests.test_canon_book_export tests.test_ci_secondary_acceptance -v
+          if ($LASTEXITCODE -ne 0) { throw 'Affected native inference, canon or provisioning contracts failed' }
+          python -m unittest tests.test_coding_library_evidence tests.test_review_library_evidence tests.test_scoped_memory_library_evidence tests.test_conversation_workflow tests.test_interactive_chat tests.test_subject_recall tests.test_subject_useful_memory tests.test_conversation_recall_index tests.test_ci_native_cross_project_memory tests.test_ci_live_broker_memory tests.test_queue_atomic_transitions tests.test_job_queue -v
+          if ($LASTEXITCODE -ne 0) { throw 'Affected role, foreground conversation, and queue contracts failed' }
+      - name: Check broad original capability contracts
+        if: ${{ steps.scope.outputs.repair_only != 'true' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
@@ -127,6 +140,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native desktop capability and exact interrupted authority receipt contracts failed' }
           python -m unittest tests.test_account_conversation_ability tests.test_dependency_install tests.test_execution_isolation_ability tests.test_gpu_text_inference_ability tests.test_ide_integration_ability tests.test_os_sandbox_probe_ability tests.test_remote_computer_control_ability tests.test_remote_mcp_ability tests.test_restricted_environment_ability tests.test_reviewed_install_v38 tests.test_self_installation_ability tests.test_software_deployment_ability tests.test_unity_integration_ability tests.test_unreal_integration_ability tests.test_virtual_computer_ability tests.test_vm_isolation_probe_ability tests.test_windows_control_identity_ability -v
           if ($LASTEXITCODE -ne 0) { throw 'Original permission, installation, local deployment or specialist contract failed' }
+      - name: Provision pinned installer builder and Windows desktop runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
           $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
           Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $builder
           if ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Unexpected installer builder digest' }
@@ -399,6 +416,8 @@ jobs:
       - name: Verify independent reverse recall, new receptionist and Useful Memory
         if: ${{ always() && !cancelled() && steps.broker_01.outcome == 'success' && steps.broker_02.outcome == 'success' && steps.broker_03.outcome == 'success' && steps.broker_04.outcome == 'success' && steps.broker_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.broker_cases), 'memory') && steps.broker_06.outcome == 'success' }}
         id: broker_07
+        env:
+          COBBLE_CI_TRACE_MEMORY_JOBS: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'

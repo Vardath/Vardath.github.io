@@ -137,6 +137,43 @@ class TriadInferenceRecovery(unittest.TestCase):
             p.supervise_roles(now=0)
             self.assertEqual(launch.call_args.args[0],'receptionist')
 
+    def test_receptionist_recovery_drains_existing_team_generation(self):
+        p=make_pool()
+        p.role_restart_enabled=True;p.receptionist_configured=True;p.role_group=None;p.role_logs=None
+        with patch('deepthort_local.triad_job.memory_specialist_admission'), patch.object(p,'launch_role') as launch:
+            for role in ('implementation','janus','sentinel'):
+                p.generating={role}
+                p.supervise_roles(now=0)
+                launch.assert_not_called()
+                self.assertEqual(p.role_restart_state['receptionist'],'restart_draining')
+            p.generating.clear()
+            p.supervise_roles(now=0)
+            launch.assert_called_once()
+            self.assertEqual(launch.call_args.args[0],'receptionist')
+
+    def test_team_waits_during_receptionist_drain_and_start_then_resumes(self):
+        for state in ('restart_draining','restarting'):
+            with self.subTest(state=state):
+                p=make_pool()
+                p.role_restart_state['receptionist']=state
+                reply={'model':'implementation','choices':[{'message':{'content':'ok'}}]}
+                waiting=threading.Event()
+                original=p.admission_lock.wait
+                def wait(timeout):
+                    waiting.set()
+                    return original(timeout)
+                with patch.object(p.admission_lock,'wait',side_effect=wait), patch('triad_server.request',return_value=reply) as request:
+                    with ThreadPoolExecutor(1) as pool:
+                        future=pool.submit(p.infer,'implementation',[],2)
+                        try:
+                            self.assertTrue(waiting.wait(2))
+                            request.assert_not_called()
+                        finally:
+                            with p.admission_lock:
+                                p.role_restart_state['receptionist']='restart_blocked'
+                                p.admission_lock.notify_all()
+                        self.assertEqual(future.result(timeout=2),'ok')
+
     def test_memory_waits_for_receptionist_start_but_not_after_blocked_restart(self):
         p=make_pool()
         p.memory_child=(20,'memory-key',54,lambda:True)

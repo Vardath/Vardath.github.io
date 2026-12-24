@@ -58,7 +58,13 @@ def outputs(scope):
     # matrix because the conditional is evaluated before executing its jobs.
     selected=scope['music_seconds']
     cases=scope['new_cases']
-    return {'broker':str(scope['broker']).lower(),'music_enabled':str(bool(selected)).lower(),
+    # The failure-only repair path runs the affected contracts first. Never apply
+    # it to the default/manual full scope, media work or an unrelated native case.
+    repair_only = (not selected and not scope['media_apps'] and not scope['codec_exports']
+                   and set(scope['broker_cases']) <= {'memory'}
+                   and set(cases) <= {'series','translation'}
+                   and bool(scope['broker_cases'] or cases))
+    return {'repair_only':str(repair_only).lower(),'broker':str(scope['broker']).lower(),'music_enabled':str(bool(selected)).lower(),
             'music_seconds':json.dumps(selected or [DURATIONS[0]],separators=(',',':')),
             'media_apps':str(scope['media_apps']).lower(),'codec_exports':str(scope['codec_exports']).lower(),'new_capabilities':str(scope['new_capabilities']).lower(),
             'new_cases':json.dumps(cases,separators=(',',':')),

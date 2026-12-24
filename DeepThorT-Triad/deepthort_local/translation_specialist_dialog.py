@@ -45,7 +45,10 @@ def checked_receipt(pair,row):
 
 INSTALL_STAGES=frozenset(('resource_admission','installation_lock','existing_pack_verification',
                          'runtime_compatibility','pinned_dependencies','storage_and_safety',
-                         'publisher_archive','native_conversion','completed'))
+                         'publisher_archive','native_conversion','native_conversion_dependency',
+                         'native_conversion_config_json','native_conversion_model_bin','native_conversion_shared_vocabulary_json',
+                         'native_conversion_source_spm','native_conversion_target_spm','native_conversion_license',
+                         'native_conversion_readme_md','completed'))
 
 
 def installer_failure_stage(log):
