@@ -18,9 +18,11 @@ class CacheTests(unittest.TestCase):
 
     def test_restored_candidate_never_serves_as_a_receipt(self):
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td)/'installed'
+            # Windows tempfile may use a short DOS alias for its parent;
+            # production paths are resolved by require_hosted and cache_directory.
+            root=Path(td).resolve(strict=True)/'installed'
             root.mkdir()
-            folder=Path(td)/cache.CACHE_FOLDER
+            folder=Path(td).resolve(strict=True)/cache.CACHE_FOLDER
             folder.mkdir()
             (folder/cache.WEIGHT).write_bytes(b'BAD')
             (folder/'native-smoke.json').write_text('not a receipt')
@@ -36,9 +38,9 @@ class CacheTests(unittest.TestCase):
 
     def test_cache_never_overwrites_existing_candidate(self):
         with tempfile.TemporaryDirectory() as td:
-            folder=Path(td)/cache.CACHE_FOLDER
+            folder=Path(td).resolve(strict=True)/cache.CACHE_FOLDER
             folder.mkdir()
-            root=Path(td)/'installed'
+            root=Path(td).resolve(strict=True)/'installed'
             root.mkdir()
             (folder/cache.WEIGHT).write_bytes(b'YES')
             target=model_path(cache.ROLE,root)/cache.WEIGHT
@@ -56,7 +58,7 @@ class CacheTests(unittest.TestCase):
 
     def test_unavailable_or_over_budget_cache_never_publishes(self):
         with tempfile.TemporaryDirectory() as td:
-            folder=Path(td)/cache.CACHE_FOLDER
+            folder=Path(td).resolve(strict=True)/cache.CACHE_FOLDER
             with patch.object(cache,'cache_directory',return_value=folder),patch.object(cache,'public_usage',return_value=8_999_999_999):
                 self.assertFalse(cache.seed(Path(td)))
             self.assertFalse(folder.exists())
