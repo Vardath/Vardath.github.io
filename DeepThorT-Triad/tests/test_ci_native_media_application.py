@@ -114,9 +114,25 @@ class NativeMediaApplicationTests(unittest.TestCase):
     def test_actual_source_trace_review_requires_all_observed_operations(self):
         # Model replies are simulated only in this unit test; native fixture
         # independently observes every real call and exercises the real app.
-        source='<html><script>realCode.addEventListener("click", handle);</script></html>'
+        source="""<html><script>
+document.getElementById('go').addEventListener('click', () => {
+    const url = document.getElementById('address').value;
+    if (url) {
+        window.chrome.webview.postMessage({ action: 'navigate', url });
+    }
+});
+document.getElementById('back').addEventListener('click', () => {
+    window.chrome.webview.postMessage({ action: 'back' });
+});
+document.getElementById('forward').addEventListener('click', () => {
+    window.chrome.webview.postMessage({ action: 'forward' });
+});
+window.chrome.webview.addEventListener('message', e => {
+    document.getElementById('status').textContent = e.data.status;
+});
+</script></html>"""
         concerns=SOURCE_CONCERNS['browser']
-        answers=[row[2] for row in concerns];calls=[]
+        answers=['{"line":2}','{"line":2}','{"line":4}','status'];calls=[]
         def fake(client,**kwargs):
             calls.append(kwargs)
             return answers[len(calls)-1]
@@ -127,8 +143,18 @@ class NativeMediaApplicationTests(unittest.TestCase):
         self.assertEqual(len(result['source_traces']),len(concerns))
         for call in calls:
             self.assertEqual(call['role'],'SENTINEL_APP_SOURCE_TRACE')
-            self.assertIn('realCode.addEventListener',call['prompt'])
-        answers[-1]='NONE';calls.clear()
+        # Regression: the actual reviewer returned navigate for forward
+        # despite its separate, correct registered handler.
+        self.assertIn("action: 'forward'",calls[1]['prompt'])
+        self.assertNotIn("action: 'navigate'",calls[1]['prompt'])
+        self.assertIn("action: 'forward'",result['source_traces'][1]['cited_source_line'])
+        calls.clear()
+        wrong=source.replace("action: 'forward'","action: 'navigate'")
+        self.assertFalse(source_operation_review(model,None,'browser',wrong)['accepted'])
+        calls.clear();answers[1]='{"line":1}'
+        self.assertFalse(source_operation_review(model,None,'browser',source)['accepted'])
+        calls.clear();answers[1]='{"line":2}'
+        answers[-1]='NONE'
         result=source_operation_review(model,None,'browser',source)
         self.assertFalse(result['accepted'])
         self.assertIn(concerns[-1][0],result['verdict_reason'])

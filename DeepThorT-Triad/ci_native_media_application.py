@@ -93,13 +93,35 @@ def source_operation_review(council,client,kind,proposal):
             'error':('error','Which line updates the visible status in the media error callback?',r'\.textContent\s*=\s*[^;]*\.error\.message\b'),
             'open':('change','Which line assigns the URL of the chosen file?',r'\bURL\.createObjectURL\s*\('),
         }.get(concern)
+        # Browser reviewers repeatedly confused the forward callback with
+        # the earlier go callback, even on identical correct source. Cite a
+        # numbered line within the registered control's actual handler rather
+        # than guessing a literal from the entire script. A wrong or absent
+        # handler still fails the independent native runtime checks.
+        browser_control=None
+        if kind=='browser' and concern in ('back','forward','navigate'):
+            browser_control='go' if concern=='navigate' else concern
+            line_case=('click',f'Which line in the {browser_control} button handler sends its actual host command?',
+                       r'\bpostMessage\s*\(\s*\{\s*["\x27]?action["\x27]?\s*:\s*["\x27]'+expected+r'["\x27]')
         selected=None
         if line_case:
             from deepthort_local.chat_action_router import typed_model_json
             event,line_question,line_pattern=line_case
             fragment=source
             markers=list(re.finditer(r"addEventListener\s*\(\s*['\"]"+event+r"['\"]",source))
-            if len(markers)==1:
+            if browser_control:
+                # Prefer explicit DOM lookup, but allow ordinary variable
+                # names and onclick registrations. Never manufacture a
+                # handler or discard the actual source if it is indirect.
+                control=re.escape(browser_control)
+                target=r'(?:document\.getElementById\(\s*["\x27]'+control+r'["\x27]\s*\)|\b'+control+r'(?:Btn|Button)?\b)'
+                registration=re.compile(target+r'\s*\.\s*(?:addEventListener\s*\(\s*["\x27]click["\x27]\s*,|onclick\s*=)',re.I)
+                exact=list(registration.finditer(source))
+                if len(exact)==1:
+                    start=source.rfind('\n',0,exact[0].start())+1
+                    end=re.search(r'\}\s*\)\s*;|\}\s*;',source[exact[0].end():])
+                    if end:fragment=source[start:exact[0].end()+end.end()]
+            elif len(markers)==1:
                 start=source.rfind('\n',0,markers[0].start())+1
                 end=re.search(r'\}\s*\)\s*;?',source[markers[0].end():])
                 if end:fragment=source[start:markers[0].end()+end.end()]
