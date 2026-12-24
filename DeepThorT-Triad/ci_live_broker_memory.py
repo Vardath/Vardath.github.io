@@ -393,6 +393,75 @@ def report_front_commit(path):
         pass
 
 
+# Only fixed synthetic test-stage messages may appear in live runner output.
+# Native replies, exception contents and worker logs remain in the owned
+# diagnostic artifact. A progress message is not an acceptance receipt.
+_PROGRESS_LINE=re.compile(
+    rb'(?:START|PASS) (?:readiness check for one resident memory worker|'
+    rb'scoped broker recall: (?:active|long_term)(?: \(recovered empty final reply\))?|'
+    rb'installed receptionist desktop probe|'
+    rb'installed receptionist status and direct answer|'
+    rb'concurrent receptionist stage [1-4] (?:background admission|foreground reply|background result)|'
+    rb'actual installed memory correction and scoped history|'
+    rb'installed cross-project memory example probe|'
+    rb'actual installed cross-project example and scope guards|'
+    rb'installed native receptionist subject recall)')
+
+
+def forward_stage_progress(path,offset,sink):
+    """Read complete bounded log records, forwarding only fixed stage labels."""
+    try:
+        with path.open('rb') as log:
+            at_boundary=True
+            if offset:
+                log.seek(offset-1)
+                at_boundary=log.read(1)==b'\n'
+            log.seek(offset)
+            chunk=log.read(65536)
+    except FileNotFoundError:
+        return offset
+    complete,separator,_=chunk.rpartition(b'\n')
+    if not separator:
+        # Skip oversized lines; on the next read ignore any incomplete suffix.
+        # Keep ordinary unfinished lines for the next poll.
+        return offset+len(chunk) if len(chunk)==65536 else offset
+    lines=complete.split(b'\n')
+    for line in (lines if at_boundary else lines[1:]):
+        if _PROGRESS_LINE.fullmatch(line.rstrip(b'\r')):
+            sink(line.rstrip(b'\r').decode('ascii'))
+    return offset+len(complete)+1
+
+
+@contextmanager
+def live_stage_progress(path):
+    """The capped Windows child has no inherited console; relay test stages."""
+    from threading import Event,Thread
+    finished=Event()
+    def relay():
+        offset=0
+        while True:
+            try:
+                offset=forward_stage_progress(path,offset,lambda line: print(
+                    'CI_BROKER_STAGE '+line,flush=True))
+            except OSError:
+                # Diagnostics do not control runtime admission or proof results.
+                pass
+            if finished.wait(2):
+                try:
+                    forward_stage_progress(path,offset,lambda line: print(
+                        'CI_BROKER_STAGE '+line,flush=True))
+                except OSError:
+                    pass
+                return
+    thread=Thread(target=relay,name='CI-stage-progress',daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        thread.join(timeout=5)
+
+
 def write_diagnostics(path,action):
     with path.open('x',encoding='utf-8',buffering=1) as log, redirect_stdout(log), redirect_stderr(log):
         try:
@@ -629,6 +698,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
                 except BaseException as exc:
                     results.put((False,exc))
             thread=threading.Thread(target=perform,name='Owned-native-source-analysis',daemon=True)
+            print(f'START concurrent receptionist stage {index+1} background admission',flush=True)
             thread.start()
             deadline=time.monotonic()+900
             while time.monotonic()<deadline and thread.is_alive():
@@ -638,6 +708,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
             else:raise RuntimeError('Native coding analysis not observed generating before the chat')
             if start['models']['implementation']['pid']!=worker_id:
                 raise ValueError('Coding model process changed before chat')
+            print(f'PASS concurrent receptionist stage {index+1} background admission',flush=True)
             generation_metadata={}
             observed_roles=observe_generation_metadata(start,generation_metadata)
             attached=prompt==ATTACHMENT_QUESTION
@@ -661,6 +732,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
                     'role':available_role(app.last_server_health,app.node.pid),
                     'live_role':available_role(health(),app.node.pid)},sort_keys=True),flush=True)
                 raise RuntimeError('Dedicated receptionist did not claim ordinary conversation')
+            print(f'START concurrent receptionist stage {index+1} foreground reply',flush=True)
             overlap=False
             deadline=time.monotonic()+900
             while time.monotonic()<deadline:
@@ -695,6 +767,8 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
                 raise ValueError('Foreground chat changed existing work')
             if len(app.jobs.items(app._project_key()))!=1:
                 raise ValueError('Foreground chat queued a new job')
+            print(f'PASS concurrent receptionist stage {index+1} foreground reply',flush=True)
+            print(f'START concurrent receptionist stage {index+1} background result',flush=True)
             thread.join(timeout=900)
             if thread.is_alive():raise TimeoutError('Native background analysis did not complete')
             ok,result=results.get_nowait()
@@ -705,6 +779,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
             end=observe_concurrent_health(health,stage='after_chat',errors=health_errors)
             if end['receptionist_model']['pid']!=front_id or end['models']['implementation']['pid']!=worker_id:
                 raise ValueError('A native role restarted during concurrent conversation')
+            print(f'PASS concurrent receptionist stage {index+1} background result',flush=True)
             work_records.append({'stage':index+1,'chat_during_native_generation':True,
                 'native_overlap_observed':overlap,'admission_slots_at_submission':start['admission_slots'],
                 'background_result_verified':True,'foreground_reply_verified':True,
@@ -837,6 +912,7 @@ def desktop_receptionist_probe(process,health,temp):
             raise ValueError('Unexpected receptionist retry evidence')
         result.update(receptionist_recovery_events=recoveries,through_desktop_composer=True,unrelated_chat_unchanged=True,
                       fixture_job_execution_verified=False,production_broker_verified=True)
+        print('PASS installed receptionist status and direct answer',flush=True)
         result['concurrent_casual_conversation']=concurrent_receptionist_probe(
             app,health,submit,view,job_before,separate,failures,folder)
         print('PASS native receptionist casual conversation during actual coding analysis',flush=True)
@@ -885,12 +961,13 @@ def main():
     if args.launch_capped:
         from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
         from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
-        status=run_capped([sys.executable,'-E',__file__,'--supervise',
-                           str(args.build_receipt),str(args.output),
-                           *([order_flag] if order_flag else [])],cwd=str(ROOT),
-                          percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
-                          free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True)
         evidence=args.output.with_suffix('.diagnostics.log')
+        with live_stage_progress(evidence):
+            status=run_capped([sys.executable,'-E',__file__,'--supervise',
+                               str(args.build_receipt),str(args.output),
+                               *([order_flag] if order_flag else [])],cwd=str(ROOT),
+                              percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,
+                              free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True)
         if evidence.is_file():
             print(evidence.read_text(encoding='utf-8')[-10000:],flush=True)
         print(f'Capped broker proof exit status {status} (0x{status&0xffffffff:08x})',flush=True)
@@ -959,6 +1036,7 @@ def main():
                 print('START installed receptionist desktop probe',flush=True)
                 desktop_proof=desktop_receptionist_probe(process,health,temp)
                 from ci_native_conversation_correction import probe
+                print('START actual installed memory correction and scoped history',flush=True)
                 correction_proof=probe(process,health,temp)
                 print('PASS actual installed memory correction and scoped history',flush=True)
                 from ci_native_cross_project_memory import probe as cross_project_probe
@@ -966,6 +1044,7 @@ def main():
                 cross_project_proof=cross_project_probe(process,health,temp)
                 print('PASS actual installed cross-project example and scope guards',flush=True)
                 from ci_native_subject_recall import probe as subject_review_probe
+                print('START installed native receptionist subject recall',flush=True)
                 subject_review_proof=subject_review_probe(process,health,temp)
                 print('PASS installed native receptionist subject recall',flush=True)
             return rows

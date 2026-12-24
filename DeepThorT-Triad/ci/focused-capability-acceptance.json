@@ -1,6 +1,6 @@
 {
-  "reason": "Windows run 51614302344 passed both recall orderings and the complete native linked chapter and EPUB gate; concurrent receptionist did not claim ordinary literary discussion, and language specialist repeatedly chose Italian for English source. Targeted repair for generic book intent plus independent source-language evidence; retain earlier passes, repeat only affected broker and translation gates.",
-  "previous_run": 51614302344,
+  "reason": "Windows run 51624302860 normal memory recall passed; reverse receptionist and Useful Memory stage cancelled at the runner deadline without child diagnostics. Add live fixed-marker relay without changing the product or evidence gate. Translation source selection passed; independently reproduced valid CPU-specific French wording variants rejected by the verifier. Retest only broker and translation; retain earlier passes.",
+  "previous_run": 51624302860,
   "selection": {
     "broker": true,
     "broker_cases": [

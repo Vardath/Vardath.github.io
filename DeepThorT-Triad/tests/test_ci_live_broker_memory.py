@@ -656,3 +656,59 @@ class IsolatedSupervisedMemoryControlTests(unittest.TestCase):
             if peer:p.children['receptionist']=(24,'unused',82,lambda:True)
             with self.assertRaises(ValueError):isolated_control(p,Path('.'),None)
             p.infer.assert_not_called()
+
+
+class LiveStageProgressTests(unittest.TestCase):
+    def test_only_complete_allowlisted_records_forwarded_once(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import forward_stage_progress
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'owned.log'
+            out=[]
+            self.assertEqual(forward_stage_progress(path,0,out.append),0)
+            path.write_bytes(b'PRIVATE TOKEN\nSTART readiness check for one resident memory worker\r\n'
+                             b'PASS scoped broker recall: active\n'
+                             b'PASS concurrent receptionist stage 1 fore')
+            offset=forward_stage_progress(path,0,out.append)
+            self.assertEqual(out,['START readiness check for one resident memory worker',
+                                  'PASS scoped broker recall: active'])
+            self.assertEqual(forward_stage_progress(path,offset,out.append),offset)
+            with path.open('ab') as f:
+                f.write(b'ground reply\nPASS concurrent receptionist stage 8 foreground reply\n'
+                        b'PASS scoped broker recall: long_term (recovered empty final reply)\n'
+                        b'START installed receptionist desktop probe PRIVATE\n')
+            offset=forward_stage_progress(path,offset,out.append)
+            self.assertEqual(out[-2:],['PASS concurrent receptionist stage 1 foreground reply',
+                                      'PASS scoped broker recall: long_term (recovered empty final reply)'])
+            self.assertEqual(len(out),4)
+            self.assertEqual(forward_stage_progress(path,offset,out.append),offset)
+
+    def test_oversized_record_cannot_leak_suffix_or_block_later_stage(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import forward_stage_progress
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'owned.log'
+            path.write_bytes(b'x'*65536+b'PASS scoped broker recall: active\n'
+                             b'START installed receptionist desktop probe\n')
+            out=[]
+            offset=forward_stage_progress(path,0,out.append)
+            self.assertEqual(offset,65536)
+            self.assertEqual(out,[])
+            offset=forward_stage_progress(path,offset,out.append)
+            self.assertEqual(out,['START installed receptionist desktop probe'])
+            self.assertEqual(offset,path.stat().st_size)
+
+    def test_monitor_drains_at_exit_even_when_proof_raises(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_live_broker_memory import live_stage_progress
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'owned.log'
+            output=StringIO()
+            with redirect_stdout(output),self.assertRaisesRegex(ValueError,'proof failed'):
+                with live_stage_progress(path):
+                    path.write_bytes(b'PRIVATE TOKEN\nSTART installed receptionist desktop probe\n')
+                    raise ValueError('proof failed')
+            self.assertEqual(output.getvalue(),'CI_BROKER_STAGE START installed receptionist desktop probe\n')

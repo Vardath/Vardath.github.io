@@ -74,7 +74,17 @@ def child(root,out):
     if len(reports)!=1 or calls[0]!=first_call or tools[0]!=first_tool or sum(c['source']==first_call['source'] for c in calls)!=1 or sum(t['source_sha256']==first_tool['source_sha256'] for t in tools)!=1:
         raise ValueError('Completed fragment was not reused')
     raw=reports[0].read_bytes();expected=indexed_expected(library,'fixture',paths)
-    checked=verify(root,raw,calls,tools,expected)
+    try:
+        checked=verify(root,raw,calls,tools,expected)
+    except ValueError:
+        # Only this fixed, owned CI fixture is printed on a failed check.
+        # Never expose general application translation content or user files.
+        print('CI_OWNED_TRANSLATION_DRAFTS '+json.dumps([
+            {'fixture':row['name'],'offset':start,'draft':tool['draft']}
+            for (row,start,end,source),tool in zip(expected,tools,strict=True)
+            if row['name'] in SOURCES and isinstance(tool.get('draft'),str)
+            and len(tool['draft'])<=2600],ensure_ascii=True),flush=True)
+        raise
     (root/'report.html').write_bytes(raw)
     with out.open('x',encoding='utf8') as f:json.dump(dict(native_pid=os.getpid(),role='janus',revision=ALL_PROFILES['janus'][2],
         calls=calls,tools=tools,verified=checked,first_completed_fragment_reused=True),f)

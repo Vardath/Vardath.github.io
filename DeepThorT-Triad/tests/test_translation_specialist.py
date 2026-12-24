@@ -127,10 +127,19 @@ class TranslationSpecialist(unittest.TestCase):
         name='River-Hymn.txt'
         prose="mira porte deux lampes rouges à la rivière. la porte occidentale n'est pas ouverte. le gardien demande aux voyageurs d'attendre jusqu'au matin. ils partagent trois pains avec un étranger. personne n'est autorisé à traverser le pont ce soir. l'eau est froide et les pierres sont noires. au lever du soleil le gardien ouvre la porte et les voyageurs rentrent chez eux. l'aîné se souvient du nom neris, mais ne parle pas ce nom à haute voix. mira laisse ses lampes sur la rive est et rentre à la maison sans l'étranger."
         self.assertEqual(verify_sentences(name,prose),9)
+        for equivalent in ("la porte ouest n'est pas ouverte", "la porte de l'ouest est fermée"):
+            self.assertEqual(verify_sentences(name,prose.replace("la porte occidentale n'est pas ouverte",equivalent)),9)
+        for wrong in ("la porte orientale n'est pas ouverte", "la porte ouest est ouverte",
+                      "la porte ouest n'est pas fermée", "la porte n'est pas ouverte"):
+            with self.assertRaises(ValueError):
+                verify_sentences(name,prose.replace("la porte occidentale n'est pas ouverte",wrong))
         for before,after in [('rive est', 'rive'), ('laisse ses lampes', 'allume ses lampes'), ("sans l'étranger", "avec l'étranger")]:
             with self.assertRaises(ValueError):verify_sentences(name,prose.replace(before,after))
         name='Ponte-Hymn.txt'
         prose="lea ne traverse pas le pont. le pont est dangereux. la gardienne apporte trois clés d'argent à la rivière. la porte orientale est fermée. l'enfant attend sa mère près du jardin. personne ne boit l'eau froide. le matin, le prêtre appelle neris par son nom. le vieux n'oublie pas la promesse. la femme allume deux lampes bleues. la gardienne met les clés dans la boîte et rentre à la maison. lea trouve une lettre sous la pierre et la lit en silence."
         self.assertEqual(verify_sentences(name,prose),11)
+        self.assertEqual(verify_sentences(name,prose.replace('le vieux','le vieillard')),11)
+        with self.assertRaises(ValueError):
+            verify_sentences(name,prose.replace('le vieux','le jeune'))
         for before,after in [('porte orientale', 'porte'), ("n'oublie pas", 'ne se souvient pas'), ('ne traverse pas', 'traverse'), ('deux lampes bleues', 'deux lampes rouges')]:
             with self.assertRaises(ValueError):verify_sentences(name,prose.replace(before,after))

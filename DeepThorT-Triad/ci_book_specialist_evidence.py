@@ -31,7 +31,7 @@ FACTS={
 SENTENCE_FACTS={
 'River-Hymn.txt':[
     (r'\bmira\b',r'\bporte\b',r'\bdeux lampes rouges\b',r'\brivière\b'),
-    (r'\bporte\b',r'\b(?:occidentale|de l[\'’]ouest)\b',r"\b(?:pas ouverte|fermée)\b"),
+    (r"\bporte (?:occidentale|ouest|de l['’]ouest)\b",r"\b(?:n['’]est pas ouverte|est fermée)\b"),
     (r'\bgardien\b',r'\bdemande\b',r'\bvoyageurs\b',r'\battendre\b',r'\bmatin\b'),
     (r'\bpartagent\b',r'\btrois pains\b',r'\bétranger\b'),
     (r'\bpersonne\b',r"\bn[\'’]est autorisé\b",r'\btraverser le pont\b',r'\bsoir\b'),
@@ -47,7 +47,7 @@ SENTENCE_FACTS={
     (r'\benfant\b',r'\battend sa mère\b',r'\bprès du jardin\b'),
     (r'\bpersonne ne boit\b',r'\beau froide\b'),
     (r'\bmatin\b',r'\bprêtre\b',r'\bappelle neris par son nom\b'),
-    (r'\bvieux\b',r"\bn[\'’]oublie pas la promesse\b"),
+    (r'\b(?:vieux|vieillard)\b',r"\bn[\'’]oublie pas la promesse\b"),
     (r'\bfemme\b',r'\ballume deux lampes bleues\b'),
     (r'\bgardienne\b',r'\bmet les clés dans la boîte\b',r'\brentre à la maison\b'),
     (r'\blea\b',r'\btrouve une lettre sous la pierre\b',r'\blit en silence\b')]
@@ -58,8 +58,9 @@ def verify_sentences(name,prose):
     expected=SENTENCE_FACTS[name]
     if len(rows)!=len(expected):raise ValueError('Target sentence count differs: '+name)
     for i,(sentence,terms) in enumerate(zip(rows,expected,strict=True),1):
-        if not all(re.search(term,sentence) for term in terms):
-            raise ValueError(f'Missing independent sentence evidence: {name} sentence {i}')
+        missing=[index for index,term in enumerate(terms,1) if not re.search(term,sentence)]
+        if missing:
+            raise ValueError(f'Missing independent sentence evidence: {name} sentence {i}; semantic landmarks {missing}')
     return len(rows)
 
 
