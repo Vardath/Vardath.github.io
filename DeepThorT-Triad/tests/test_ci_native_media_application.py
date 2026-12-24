@@ -8,6 +8,24 @@ from deepthort_local.production_intent import is_complete_project_request
 from ci_native_media_application import CASES,validate_plan,validate_html,independent_app_review,planning_prompt,source_operation_review,SOURCE_CONCERNS,PLAN_FLOWS,PLAN_OPERATIONS,PLAN_EXPECTED,validate_plan_contract,repair_plan_flows
 
 class NativeMediaApplicationTests(unittest.TestCase):
+    def test_progress_streams_only_complete_fixed_markers_once(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from ci_native_media_application import app_progress_observer
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'progress.txt';seen=[]
+            obs=app_progress_observer(path,seen.append)
+            obs(0,0,False);self.assertEqual(seen,[])
+            path.write_bytes(b'broker-ready\r\nprivate model output\n browser starting\nbrowser starting\nbrowser plan 1')
+            obs(0,0,False)
+            self.assertEqual(seen,['Native app authoring: broker-ready','Native app authoring: browser starting'])
+            with path.open('ab') as f:f.write(b'\nbrowser plan 1\nbrowser plan 9\nbrowser runtime-passed\n')
+            obs(0,0,True);obs(0,0,True)
+            self.assertEqual(seen[-2:],['Native app authoring: browser plan 1','Native app authoring: browser runtime-passed'])
+            self.assertEqual(len(seen),4)
+            path.write_bytes(b'x'*8193+b'\nplayer starting\n')
+            obs(0,0,True);self.assertEqual(len(seen),4)
+
     def test_general_project_intent_and_plan_schema(self):
         for kind,case in CASES.items():
             self.assertTrue(is_complete_project_request(case['brief']))
@@ -186,3 +204,40 @@ file.addEventListener('change', () => {
         with self.assertRaises(ValueError):validate_html('player',longer+('x'*4001))
 
 if __name__=='__main__':unittest.main()
+
+
+class BrowserResourceDiagnosticTests(unittest.TestCase):
+    def test_diagnostic_retries_fail_closed_without_production_wall_clock_limit(self):
+        import io
+        import tempfile
+        from pathlib import Path
+        from urllib.error import HTTPError
+        from deepthort_local.client import LocalModelClient
+        from deepthort_local.triad_errors import WorkerFailure
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            model=LocalModelClient(Path(tmp)/'diagnostic.sqlite3',diagnostic_resource_retries=4)
+            self.assertIsNone(model.timeout)
+            opener=Mock()
+            opener.open.side_effect=lambda req,timeout: (_ for _ in ()).throw(
+                HTTPError(req.full_url,500,'resource',{},io.BytesIO(b'{"code":"memory_pressure"}')))
+            with patch('deepthort_local.client.local_opener',return_value=opener),patch('deepthort_local.client.time.sleep'):
+                with self.assertRaisesRegex(WorkerFailure,'Resource recovery exhausted'):
+                    model.chat('synthetic','review the local fixture')
+            self.assertEqual(opener.open.call_count,5)
+            self.assertEqual(model.history('synthetic'),[])
+            self.assertIsNone(LocalModelClient(Path(tmp)/'normal.sqlite3').diagnostic_resource_retries)
+            for invalid in (-1,21,True,'4'):
+                with self.assertRaises(ValueError):
+                    LocalModelClient(Path(tmp)/'invalid.sqlite3',diagnostic_resource_retries=invalid)
+
+    def test_browser_only_fixtures_create_html_and_never_access_audio_encoder(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from ci_native_media_application import fixtures
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            with patch('deepthort_local.video_tools.find_pair',side_effect=AssertionError('Unexpected media encoder lookup')),patch('ci_native_media_application.subprocess.run',side_effect=AssertionError('Unexpected media generation')):
+                fixtures(root,browser_only=True)
+            self.assertEqual({p.name for p in (root/'sites').iterdir()},{'one.html','two.html'})
+            self.assertIn('actual JavaScript',(root/'sites'/'one.html').read_text())

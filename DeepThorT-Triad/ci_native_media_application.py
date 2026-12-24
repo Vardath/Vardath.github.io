@@ -20,6 +20,29 @@ CASES={
            'contract':"""Create the actual player HTML/JS. File input id=file; video element id=media with audio playback support; buttons id=play and pause; range inputs id=seek (seconds, max set from duration when metadata loads, step .1), id=volume (0 to 1, step .05); label id=status. A global loadMedia(url) sets media.src and loads it, used by file change via URL.createObjectURL(file.files[0]). Play/pause buttons call media.play()/pause(); range input events change currentTime and volume. Show actual playback errors with media error event in status. Use HTML5 media playback, not fake counters or links."""},
 }
 
+# Stream a bounded sequence of host-authored phases from the capped child.
+# Never expose raw model text, private paths or credentials through status.
+APP_PHASES=frozenset(('broker-ready','host-built',*(
+    f'{kind} {phase} {attempt}'
+    for kind in CASES
+    for phase,count in (('plan',3),('implementation',4),('review',4),('runtime',4))
+    for attempt in range(1,count+1)),*(
+    f'{kind} {phase}' for kind in CASES for phase in ('starting','runtime-passed'))))
+
+def app_progress_observer(path,emit):
+    seen=set()
+    def observe(_job,_ram,_finished):
+        try:
+            with path.open('rb') as f:data=f.read(8193)
+        except OSError:
+            return
+        if len(data)>8192:return
+        for line in data.split(b'\n')[:-1]:
+            marker=line.rstrip(b'\r').decode('ascii',errors='replace')
+            if marker in APP_PHASES and marker not in seen:
+                seen.add(marker);emit('Native app authoring: '+marker)
+    return observe
+
 # Independent review uses observed operations, not a broad verdict which the
 # native reviewer repeatedly contradicted. The trusted host still executes all
 # requested controls, including conditions, actual codecs and visibility.
@@ -285,13 +308,14 @@ def trusted_host(root,work):
     if not executable.is_file():raise ValueError('Missing actual Windows app executable')
     return executable
 
-def fixtures(work):
-    from deepthort_local.video_tools import find_pair
-    ff,_=find_pair() or (None,None)
-    if not ff:raise ValueError('Existing reviewed FFmpeg fixture encoder unavailable')
+def fixtures(work,*,browser_only=False):
     sites=work/'sites';sites.mkdir()
     for name,label in (('one','first'),('two','second')):
         (sites/(name+'.html')).write_text(f'<html><title>{name}</title><p id="js-proof"></p><script>document.getElementById("js-proof").textContent="{label} actual JavaScript"</script></html>',encoding='utf8')
+    if browser_only:return
+    from deepthort_local.video_tools import find_pair
+    ff,_=find_pair() or (None,None)
+    if not ff:raise ValueError('Existing reviewed FFmpeg fixture encoder unavailable')
     for name,args in (
         ('clip.mp4',['-f','lavfi','-i','testsrc2=size=128x96:rate=24:duration=6','-f','lavfi','-i','sine=frequency=440:duration=6','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac']),
         ('clip.webm',['-f','lavfi','-i','testsrc2=size=128x96:rate=24:duration=6','-f','lavfi','-i','sine=frequency=440:duration=6','-c:v','libvpx-vp9','-c:a','libopus']),
@@ -321,7 +345,7 @@ def run_host(exe,kind,fixture,profile,log):
         raise ValueError('Independent app behavior evidence incomplete')
     return result
 
-def probe(process,health,temp):
+def probe(process,health,temp,progress=lambda _marker:None,*,browser_only=False):
     from deepthort_local.client import LocalModelClient
     from deepthort_local.reasoning_council import ReasoningCouncil,sha
     from deepthort_local.specification_guard import inspect_proposal,SpecificationRejected
@@ -333,6 +357,7 @@ def probe(process,health,temp):
     root=Path(__file__).resolve().parent
     with TemporaryDirectory(prefix='cobble-native-app-authoring-',dir=temp) as directory:
         work=Path(directory);exe=trusted_host(root,work);calls=[]
+        progress('host-built')
         class Observed(LocalModelClient):
             def chat_as(self,role,session,prompt,max_tokens=96,**kwargs):
                 if role not in ROLES:raise ValueError('Unexpected application development role')
@@ -366,18 +391,21 @@ def probe(process,health,temp):
                 return answer
 
 
-        client=Observed(work/'chat.sqlite3')
+        client=Observed(work/'chat.sqlite3',diagnostic_resource_retries=4)
         council=ReasoningCouncil(work/'council.sqlite3')
         evidence=[]
         for kind,case in CASES.items():
+            if browser_only and kind!='browser':continue
+            progress(kind+' starting')
             brief=case['brief'];contract=case['contract']
             if not is_complete_project_request(brief) or resolve(brief) is not None:raise ValueError('App request did not enter general development lane')
-            fixture=work/kind;fixture.mkdir();fixtures(fixture)
+            fixture=work/kind;fixture.mkdir();fixtures(fixture,browser_only=browser_only)
             def review(proposal,category):
                 return independent_app_review(council,client,kind,fixture,proposal,category)
             prompt=planning_prompt(kind)
             feedback='';plan=None;prior_plan=''
             for attempt in range(3):
+                progress(f'{kind} plan {attempt+1}')
                 message=prompt+('\nIndependent reviewer correction: '+feedback+'\nPrior candidate (revise, do not repeat): '+prior_plan if feedback else '')
                 try:
                     answer=council._run(client,role='JANUS_APP_PLAN',session=kind,evidence_sha=sha(message),
@@ -399,6 +427,8 @@ def probe(process,health,temp):
             if plan is None:raise ValueError(kind+' native app planning did not pass: '+feedback)
             previous='';feedback='';passed=None
             for attempt in range(4):
+                progress(f'{kind} implementation {attempt+1}')
+                previous_candidate=''
                 message=('Implement the complete small standalone app logic for this actual native engine. '
                          'Return ONLY a complete HTML document, inline JavaScript and minimal CSS, under 4000 characters. '
                          'Keep styling compact; implement every requested behavior. No external resources, dynamic evaluation, fake status or test-specific shortcuts. Use real engine operations. '
@@ -408,21 +438,27 @@ def probe(process,health,temp):
                 try:
                     answer=council._run(client,role='GRANITE_ARTIFACTS_MEDIA_APP',session=kind,evidence_sha=sha(message),
                                         prompt=message,max_tokens=2048)
-                    candidate=validate_html(kind,strip_single_code_fence(answer))
+                    previous_candidate=answer
+                    previous_candidate=strip_single_code_fence(previous_candidate)
+                    candidate=validate_html(kind,previous_candidate)
+                    progress(f'{kind} review {attempt+1}')
                     verdict=review(candidate,'code')
                     if verdict.get('accepted') is not True:raise ValueError('Independent source review rejected: '+verdict.get('verdict_reason',''))
                     (fixture/'app.html').write_text(candidate,'utf8')
+                    progress(f'{kind} runtime {attempt+1}')
                     result=run_host(exe,kind,fixture,fixture/('profile-'+str(attempt)),fixture/('actual-'+str(attempt)+'.log'))
                     passed={'kind':kind,'original_brief':brief,'plan':plan,'source_sha256':sha(candidate),'source':candidate,
                             'actual_app':result,'independent_review':verdict,'independent_plan_review':plan_verdict}
                     break
                 except (ValueError,TypeError,KeyError,SpecificationRejected) as exc:
-                    feedback=str(exc)[:900];previous=str(locals().get('candidate',''))[:4000]
+                    feedback=str(exc)[:900]
+                    if previous_candidate:previous=previous_candidate[:4000]
             if passed is None:raise ValueError(kind+' native application did not pass: '+feedback)
             evidence.append(passed)
+            progress(kind+' runtime-passed')
         if len({c['pid'] for c in calls})!=len(ROLES) or set(c['role'] for c in calls)!=set(ROLES) or not all(c['observed'] for c in calls):
             raise ValueError('Missing distinct observed real model authoring/review')
-        return {'scope':'installed-native-model-authored-browser-and-media-player','app_evidence':evidence,
+        return {'scope':('installed-native-model-authored-browser-only' if browser_only else 'installed-native-model-authored-browser-and-media-player'),'app_evidence':evidence,
                 'actual_model_calls':calls,'native_host_sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),
                 'arbitrary_app_authoring_verified':False,'whole_release_verified':False}
 
@@ -431,15 +467,16 @@ def main():
     from ci_native_gemma_midi import hosted_paths
     ROOT=Path(__file__).resolve().parent
     p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('proof',type=Path)
-    p.add_argument('--capped',action='store_true');args=p.parse_args()
+    p.add_argument('--capped',action='store_true');p.add_argument('--browser-only',action='store_true');args=p.parse_args()
     record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
     diagnostic=proof.with_suffix('.diagnostics.log')
+    status=proof.with_suffix('.progress.txt')
     if not args.capped:
         from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
         from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
-        code=run_capped([sys.executable,'-E',__file__,str(build),str(proof) ,'--capped'],cwd=str(ROOT),
+        code=run_capped([sys.executable,'-E',__file__,str(build),str(proof),'--capped',*(['--browser-only'] if args.browser_only else [])],cwd=str(ROOT),
                         percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
-                        fixed_ram_ceiling=True)
+                        fixed_ram_ceiling=True,observe=app_progress_observer(status,lambda m:print(m,flush=True)))
         if diagnostic.is_file():print(diagnostic.read_text('utf8')[-10000:],flush=True)
         raise SystemExit(code)
     from ci_live_broker_memory import owned_broker,wait_for_broker
@@ -453,8 +490,12 @@ def main():
     def health():return broker_request(8765,'/health',token)
     def launched(process):
         wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None)
-        return probe(process,health,Path(os.environ['RUNNER_TEMP']))
-    with diagnostic.open('x',encoding='utf8',buffering=1) as log,contextlib.redirect_stdout(log),contextlib.redirect_stderr(log):
+        progress('broker-ready')
+        return probe(process,health,Path(os.environ['RUNNER_TEMP']),progress=progress,browser_only=args.browser_only)
+    with status.open('x',encoding='ascii',buffering=1) as stages,diagnostic.open('x',encoding='utf8',buffering=1) as log,contextlib.redirect_stdout(log),contextlib.redirect_stderr(log):
+        def progress(marker):
+            if marker not in APP_PHASES:raise ValueError('Unknown app progress phase')
+            stages.write(marker+'\n');stages.flush()
         try:
             result=owned_broker([sys.executable,'-E',str(ROOT/'triad_server.py')],ROOT,
                                 proof.with_suffix('.broker.log'),token,launched)

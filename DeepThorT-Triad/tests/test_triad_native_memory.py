@@ -19,7 +19,7 @@ class NativeMemoryTests(unittest.TestCase):
             with self.subTest(role=role):
                 cache=profile(role,4096)
                 cfg=bounded_scheduler(runtime,cache.blocks,role=role)
-                self.assertEqual(cfg.max_num_batched_tokens,32 if role in ('memory','receptionist','implementation') else 128)
+                self.assertEqual(cfg.max_num_batched_tokens,32 if role in ('memory','receptionist','implementation','sentinel') else 128)
                 self.assertEqual((cache.context,cfg.num_kv_blocks),(4096,256))
                 self.assertEqual((cfg.max_num_seqs,cfg.cache_size),(1,0))
                 self.assertFalse(cfg.enable_prefix_caching)

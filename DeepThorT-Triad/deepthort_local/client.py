@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 
 
 class LocalModelClient:
-    def __init__(self, state_db: str | Path, base_url: str = 'http://127.0.0.1:8765', timeout: int | None = CLIENT_SECONDS, role: str | None = None):
+    def __init__(self, state_db: str | Path, base_url: str = 'http://127.0.0.1:8765', timeout: int | None = CLIENT_SECONDS, role: str | None = None, *, diagnostic_resource_retries: int | None = None):
         url = urlparse(base_url)
         if url.scheme != 'http' or url.hostname != '127.0.0.1' or url.username or url.password or url.query or url.fragment or url.path not in ('','/') or not url.port:
             raise ValueError('Only literal http://127.0.0.1:<port> is allowed')
@@ -29,6 +29,9 @@ class LocalModelClient:
         self.role=role or ('janus' if url.port==8766 else 'implementation')
         if self.role not in PROFILES:raise ValueError('Unknown Triad role')
         self.timeout=timeout
+        if diagnostic_resource_retries is not None and (type(diagnostic_resource_retries) is not int or not 0<=diagnostic_resource_retries<=20):
+            raise ValueError('diagnostic resource retry limit out of range')
+        self.diagnostic_resource_retries=diagnostic_resource_retries
         self.db=Path(state_db)
         self.db.parent.mkdir(parents=True,exist_ok=True)
         with self._connect() as conn:
@@ -349,7 +352,7 @@ class LocalModelClient:
                     if not retryable:
                         # Preserve other typed failures; do not replay them.
                         raise HTTPError(error.url,error.code,error.reason,error.headers,io.BytesIO(raw)) from error
-                    if self.timeout is not None and attempt>=len(delays):
+                    if (self.timeout is not None and attempt>=len(delays)) or (self.diagnostic_resource_retries is not None and attempt>=self.diagnostic_resource_retries):
                         raise WorkerFailure(code,'Resource recovery exhausted; original request and completed work retained') from error
                     delay=delays[min(attempt,len(delays)-1)]
                     record(self.db.parent,'model_client','request_resource_deferred',

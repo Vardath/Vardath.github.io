@@ -1,18 +1,15 @@
 {
-  "reason": "Windows run 51624302860 normal memory recall passed; reverse receptionist and Useful Memory stage cancelled at the runner deadline without child diagnostics. Add live fixed-marker relay without changing the product or evidence gate. Translation source selection passed; independently reproduced valid CPU-specific French wording variants rejected by the verifier. Retest only broker and translation; retain earlier passes.",
-  "previous_run": 51624302860,
+  "reason": "Installed normal and reverse memory, receptionist and translation gates passed on 004d6012. Advance the held standalone browser authoring repair; verify actual browser behavior separately before media player, preserving prior evidence.",
+  "previous_run": 51672819775,
   "selection": {
-    "broker": true,
-    "broker_cases": [
-      "memory"
-    ],
+    "broker": false,
+    "broker_cases": [],
     "music_seconds": [],
-    "media_apps": false,
+    "media_apps": true,
+    "browser_only": true,
     "codec_exports": false,
-    "new_capabilities": true,
-    "new_cases": [
-      "translation"
-    ]
+    "new_capabilities": false,
+    "new_cases": []
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false

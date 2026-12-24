@@ -43,6 +43,7 @@ PREFILL_BATCH_TOKENS=128
 MEMORY_PREFILL_BATCH_TOKENS=32
 RECEPTIONIST_PREFILL_BATCH_TOKENS=32
 IMPLEMENTATION_PREFILL_BATCH_TOKENS=32
+REVIEWER_PREFILL_BATCH_TOKENS=32
 
 def bounded_scheduler(genai,blocks=KV_BLOCKS,*,role=None):
     # Explicit cache block ceiling rather than the latency-oriented default
@@ -54,6 +55,7 @@ def bounded_scheduler(genai,blocks=KV_BLOCKS,*,role=None):
     cfg.max_num_batched_tokens=(MEMORY_PREFILL_BATCH_TOKENS if role=='memory'
                                 else RECEPTIONIST_PREFILL_BATCH_TOKENS if role=='receptionist'
                                 else IMPLEMENTATION_PREFILL_BATCH_TOKENS if role=='implementation'
+                                else REVIEWER_PREFILL_BATCH_TOKENS if role=='sentinel'
                                 else PREFILL_BATCH_TOKENS)
     cfg.num_kv_blocks=blocks
     cfg.cache_size=0
@@ -111,6 +113,7 @@ def native_properties(role,logical_processors):
     # allocation succeeded but its later allocation saturated the shared job.
     # Mapping the two idle non-memory checkpoints reduces avoidable private
     # copies; smaller coding prefill chunks target transient allocation.
+    # Browser authoring also encountered reviewer allocation refusals.
     # Keep the proven memory worker, context, output and hard caps unchanged.
     return {'INFERENCE_NUM_THREADS':native_role_threads(role,logical_processors),
             'NUM_STREAMS':1,'ENABLE_MMAP':role in ('implementation','janus','sentinel','receptionist')}
@@ -219,9 +222,11 @@ class Engine:
                     detail=owned_front_failure_detail(self.role,messages,failure)
                     if detail is not None:
                         print('CI_RECEPTIONIST_NATIVE_DETAIL '+json.dumps(detail,ensure_ascii=True),flush=True)
-                    print('Native generation observation:',self.role,native_generation_hint(failure),
-                          count,tokens,self.cache_profile.blocks,
-                          native_generation_source(failure) or 'unknown',flush=True)
+                # Only classified hint, token counts and native source category;
+                # never log user prompts or unrestricted runtime exception text.
+                print('Native generation observation:',self.role,native_generation_hint(failure),
+                      count,tokens,self.cache_profile.blocks,
+                      native_generation_source(failure) or 'unknown',flush=True)
                 raise
             self.failure_stage='generation_receipt'
             observed=runtime_counts(out)
