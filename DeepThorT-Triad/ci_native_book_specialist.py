@@ -27,6 +27,15 @@ def child(root,out):
         raise ValueError('Expected exact installed hosted role')
     if specialist.available(specialist.root_default(),'French')!=('en-fr','it-fr'):
         raise ValueError('Exact specialist packs missing')
+    # Exercise the exact installed independent identifier on unseen controls,
+    # including a language without an installed specialist and mixed text.
+    english='The old bridge is closed but the children waited for the ferry.'
+    italian='La casa è molto vicino al ponte, non abbiamo paura.'
+    diagnostics=[(english,'en'),(italian,'it'),('Der alte Bäcker ist nach Hause zurückgekehrt.','de'),
+                 ('123 456',None),(english+' '+italian,None)]
+    actual=[specialist.detect_source(text) for text,_ in diagnostics]
+    if actual!=[expected for _,expected in diagnostics]:raise ValueError('Installed source-language evidence controls failed')
+    print('CI_SOURCE_LANGUAGE_CONTROLS '+json.dumps(actual),flush=True)
     for name,source in SOURCES.items():(root/name).write_bytes(source.encode())
     outside=root/'unrelated.txt';outside.write_text('PRIVATE-UNRELATED-SYNTHETIC-MARKER',encoding='utf8')
     db=root/'state'/'book.sqlite3';library=BookLibrary(db);library.ingest('fixture',outside)
@@ -41,6 +50,8 @@ def child(root,out):
         source=json.loads(prompt.split('SOURCE DATA: ',1)[1])
         answer=engine.generate(body['messages'],body['max_tokens'])
         pair=specialist.choice(answer,('en-fr','it-fr'))
+        choice_options=json.loads(prompt.split('OPTIONS: ',1)[1].split('\nSOURCE DATA:',1)[0])
+        if pair!='general' and pair not in [x['pair'] for x in choice_options]:raise ValueError('Model contradicted independent source-language evidence')
         print('CI_NATIVE_SPECIALIST_SELECTION '+json.dumps({'source_chars':len(source),'pair':pair,'raw_choice':answer if len(answer)<180 else '[oversize]'}),flush=True)
         if pair=='general':raise ValueError('Native model declined supported specialist')
         calls.append(dict(source=source,answer=answer,pair=pair,generation=engine.last_generation.copy()))

@@ -58,7 +58,7 @@ jobs:
             python -m unittest discover -s tests -p $file -v
             if ($LASTEXITCODE -ne 0) { throw "Affected installed-runtime, memory or translation contract failed: $file" }
           }
-          python -m unittest tests.test_translation_specialist tests.test_translation_specialist_dialog tests.test_triad_inference_recovery tests.test_memory_governor_v21 tests.test_single_worker_memory_restart tests.test_canon_series tests.test_canon_saga_audit tests.test_canon_book_export tests.test_ci_secondary_acceptance -v
+          python -m unittest tests.test_book_library.Books.test_generic_literary_chat_is_not_indexed_book_work tests.test_interactive_chat tests.test_translation_specialist tests.test_translation_specialist_dialog tests.test_triad_inference_recovery tests.test_memory_governor_v21 tests.test_single_worker_memory_restart tests.test_canon_series tests.test_canon_saga_audit tests.test_canon_book_export tests.test_ci_secondary_acceptance -v
           if ($LASTEXITCODE -ne 0) { throw 'Affected native inference, canon or provisioning contracts failed' }
           python -m unittest tests.test_coding_library_evidence tests.test_review_library_evidence tests.test_scoped_memory_library_evidence tests.test_conversation_workflow tests.test_interactive_chat tests.test_subject_recall tests.test_subject_useful_memory tests.test_conversation_recall_index tests.test_ci_native_cross_project_memory tests.test_ci_live_broker_memory tests.test_queue_atomic_transitions tests.test_job_queue -v
           if ($LASTEXITCODE -ne 0) { throw 'Affected role, foreground conversation, and queue contracts failed' }

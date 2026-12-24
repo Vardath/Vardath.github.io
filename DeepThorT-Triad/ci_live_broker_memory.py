@@ -652,6 +652,14 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
             if row['state']!='pending' or app.conversations.semantic_owner(row):
                 raise ValueError('Ordinary chat was sent to the work lane')
             if not app._interactive_chat_tick(app._queue_view()):
+                from deepthort_local.book_library import intent as book_intent
+                from deepthort_local.interactive_chat import ordinary_advice,available_role
+                print('CI_CASUAL_CLAIM_FAILURE '+json.dumps({
+                    'stage':index+1,'request_state':row['state'],'detail':row['detail'],
+                    'book_intent':book_intent(prompt,paths),'ordinary_advice':ordinary_advice(prompt),
+                    'interactive_reply_id':getattr(app,'_interactive_reply_id',None),
+                    'role':available_role(app.last_server_health,app.node.pid),
+                    'live_role':available_role(health(),app.node.pid)},sort_keys=True),flush=True)
                 raise RuntimeError('Dedicated receptionist did not claim ordinary conversation')
             overlap=False
             deadline=time.monotonic()+900

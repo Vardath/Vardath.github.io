@@ -14,6 +14,16 @@ class TranslationSpecialist(unittest.TestCase):
         self.assertEqual(s.choice('{"pair":"it-fr"}',('en-fr','it-fr')),'it-fr')
         with self.assertRaises(ValueError):s.choice('{"pair":"it-fr"}',('en-fr',))
         with self.assertRaises(ValueError):s.selection_packet('German','Test',('en-fr',))
+    def test_screen_model_pair_against_independent_source_evidence(self):
+        pairs=('en-fr','it-fr')
+        for code,expected in [('en',('en-fr',)),('it',('it-fr',)),('de',()),(None,())]:
+            with patch.object(s,'detect_source_for_app',return_value=code):
+                self.assertEqual(s.evidence_pairs('A source fragment.',pairs),expected)
+        prompt=s.selection_packet('French','The old bridge is closed.',('en-fr',),language_evidence=True)
+        schema=json.loads(typed_generation_schema([dict(role='user',content=prompt)]))
+        self.assertEqual(schema['properties']['pair']['enum'],['general','English to French'])
+        with self.assertRaises(ValueError):s.choice('{"pair":"Italian to French"}',('en-fr',))
+
     def test_generated_metadata_crlf_is_accepted_only_by_exact_reviewed_digest(self):
         from hashlib import sha256
         with tempfile.TemporaryDirectory() as tmp:
@@ -45,7 +55,7 @@ class TranslationSpecialist(unittest.TestCase):
             receipt=dict(pair='it-fr',draft='Lea ne traverse pas le pont.',human_reviewed=False,
                 source_sha256=sha256(source.encode()).hexdigest(),archive_sha256=pack['archive_sha256'],
                 model_sha256=pack['files']['model.bin']['sha256'])
-            with patch.object(s,'available_for_app',return_value=('en-fr','it-fr')),patch.object(s,'invoke',return_value=receipt) as invoke:
+            with patch.object(s,'available_for_app',return_value=('en-fr','it-fr')),patch.object(s,'detect_source_for_app',return_value='it'),patch.object(s,'invoke',return_value=receipt) as invoke:
                 with self.assertRaises(InterruptedError):
                     b._specialist_receipt(client,'session','French',source,lambda:invoke.called)
                 resumed=b._specialist_receipt(client,'session','French',source,lambda:False)

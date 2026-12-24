@@ -1,3 +1,6 @@
 # CPython 3.12 x64 Windows wheels reviewed from PyPI. No dependency resolver mutations.
 ctranslate2==4.9.4 --hash=sha256:df1bec3e2f3d675e1e3606bbc6be12f69bfb0c060a9c583227758ad2b364f8b0
 sentencepiece==0.2.1 --hash=sha256:4cdc7c36234fda305e85c32949c5211faaf8dd886096c7cea289ddc12a2d02de
+
+# Offline language identification; BSD-3-Clause, original BSD-2-Clause.
+py3langid==0.4.0 --hash=sha256:c25bd038147951ba3a89efe9ec12cc7d2116cb6f311ff8af84ade398a8bc0616

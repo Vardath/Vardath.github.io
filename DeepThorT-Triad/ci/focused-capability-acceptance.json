@@ -1,6 +1,6 @@
 {
-  "reason": "Focused Windows run 51613963843 stopped at hosted cache fixture path canonicalization before installer build; no native tests executed. Prior run 51583512719 passed both recall orders but failed concurrent coding under shared memory cap; chapter continuity and translation selection remained unresolved. Retry those repaired gates with the canonical Windows cache fixture and publisher-verified download reuse; omitted gates remain unverified.",
-  "previous_run": 51613963843,
+  "reason": "Windows run 51614302344 passed both recall orderings and the complete native linked chapter and EPUB gate; concurrent receptionist did not claim ordinary literary discussion, and language specialist repeatedly chose Italian for English source. Targeted repair for generic book intent plus independent source-language evidence; retain earlier passes, repeat only affected broker and translation gates.",
+  "previous_run": 51614302344,
   "selection": {
     "broker": true,
     "broker_cases": [
@@ -11,7 +11,6 @@
     "codec_exports": false,
     "new_capabilities": true,
     "new_cases": [
-      "series",
       "translation"
     ]
   },

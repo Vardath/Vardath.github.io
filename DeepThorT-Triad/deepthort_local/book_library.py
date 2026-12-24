@@ -36,7 +36,15 @@ def intent(question,paths):
         return True
     if re.match(r'\s*(?:please\s+)?(?:build|create|code|develop|make|write|schedule|install|update|fix)\b',text):return False
     if '.epub' in formats:return True
-    if not paths:return named and (bool(re.search(READ,text)) or '?' in text)
+    if not paths:
+        # Indefinite generic concepts are receptionist conversation, not a
+        # request to read the owner's indexed books. An explicit source scope
+        # (my/the/attached, named title, chapter reference) remains book work.
+        concept=r'an? (?:[a-z-]+ ){0,2}[a-z-]+'
+        if re.fullmatch(r"\s*(?:what is "+concept+r"|what is the difference between "+concept+r" and "+concept+r")\??\s*",text):
+            if not re.search(r"\b(?:my|our|this|these|attached|indexed|uploaded|the books?|the novels?|chapter [0-9]+)\b",text):
+                return False
+        return named and (bool(re.search(READ,text)) or '?' in text)
     return bool(re.search(READ,text)) and (named or len(paths)>1 and
             bool(re.search(r'\b(?:compare|contrast|summari[sz]e|analyse|analyze)\b',text)))
 

@@ -53,6 +53,13 @@ class Books(TestCase):
         self.assertTrue(intent('What is this chapter about?',['a.epub']))
         self.assertFalse(intent('Compare these attached files',['a.epub','b.py']))
 
+    def test_generic_literary_chat_is_not_indexed_book_work(self):
+        self.assertFalse(intent('What is the difference between a poem and a novel?',[]))
+        self.assertFalse(intent('What is a chapter?',[]))
+        self.assertTrue(intent('What is the difference between the books?',[]))
+        self.assertTrue(intent('What is a character in my novel?',[]))
+        self.assertTrue(intent('What is the difference between a poem and a novel?',['a.epub']))
+
     def test_complete_corpus_and_persistent_cited_followup(self):
         model=Model()
         text=run_turn(self.db,model,'series','Compare the attached books',list(map(str,[self.first,self.second])),

@@ -2,7 +2,8 @@
   "schema": "cobble-opus-specialist-manifest-v1",
   "runtime": {
     "ctranslate2": "4.9.4",
-    "sentencepiece": "0.2.1"
+    "sentencepiece": "0.2.1",
+    "py3langid": "0.4.0"
   },
   "packs": {
     "en-fr": {

@@ -156,7 +156,12 @@ def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None):
     from .structured_source import strict_json
     if pairs is None:pairs=specialist.available_for_app(language)
     if not pairs or specialist.GAP.search(source) or not hasattr(client,'db'):return None
-    prompt=specialist.selection_packet(language,source,pairs)
+    # A biased constrained generator must not choose a source language that
+    # contradicts independent language evidence. It still reviews and selects
+    # the eligible specialist; ambiguous/unsupported inputs use the general path.
+    pairs=specialist.evidence_pairs(source,pairs)
+    if not pairs:return None
+    prompt=specialist.selection_packet(language,source,pairs,language_evidence=True)
     tag=session+'-specialist-choice'
     try:
         _check(cancelled)

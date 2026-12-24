@@ -27,3 +27,10 @@ Say “Stop book translation” in the same chat to cancel. An interrupted expor
 is not published. Repeating the same request against the same editions can reuse
 completed model passes. Reattaching a new edition while work is running will
 prevent publication of a stale draft.
+
+If an approved local OPUS-MT specialist is installed, Cobble first checks source
+language evidence with the pinned offline py3langid identifier (BSD-3-Clause;
+original BSD-2-Clause). It asks the local planning model to select the matching
+pack or decline to general translation. Ambiguous, mixed or unsupported evidence
+uses the general draft path. The identifier is not a translation or a guarantee
+of language accuracy, and nothing is sent to an external language service.
