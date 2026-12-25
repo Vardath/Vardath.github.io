@@ -61,6 +61,7 @@ def selection_prompt(query,scenario,retry=False):
             'Do not calculate an answer.'+(' Select the evidence library now.' if retry else ''))
 
 def selection_schema(prompt):
+    if prompt.startswith(FINAL_PREFIX):return result_schema(prompt)
     match=re.match(re.escape(PREFIX)+r'OPTIONS: ([^\n]+)\n',prompt)
     if not match:
         return None
@@ -106,3 +107,60 @@ def checked_summary(evidence,scenario):
     except (ValueError,TypeError,KeyError,RecursionError,OverflowError):
         pass
     return None
+
+# Explicit JSON-only scientific replies use syntax constraints, not answer
+# constraints. The model still has to read the independently checked result.
+FINAL_PREFIX=PREFIX+'RESULT\n'
+FINAL_FIELDS={
+    'posterior':('string','null'), 'status':('string',),
+    'assumptions_only':('boolean',), 'causal_claim_verified':('boolean',),
+    'authority':('boolean',), 'independent_exact_check':('boolean',),
+    'claims_verified':('boolean',),'finish':('integer',),'total_wait':('integer',),
+    'fifo_finish':('integer',),'optimized_finish':('integer',),
+    'feasibility_checked':('boolean',),'independent_optimality_verified':('boolean',),
+}
+FINAL_INVALID=('The local calculation was independently checked, but the model '
+               'could not present the requested JSON result accurately.')
+def requested_fields(query,verified):
+    match=re.search(r'\b(?:return|output|reply with)\s+(?:only\s+JSON|JSON\s+only)\s+with\s+keys\s+'
+                    r'([a-z_]+(?:\s*,\s*[a-z_]+)*)(?=[\s.,]|$)', query,re.I)
+    if not match:return None
+    keys=[k.strip() for k in match[1].split(',')]
+    # A trailing instruction such as ", using the checked result" is not
+    # another output key. Only exact recognized fields are supported.
+    if keys[-1]=='using':keys.pop()
+    if not keys or len(set(keys))!=len(keys):return None
+    types={str:'string',bool:'boolean',int:'integer',type(None):'null'}
+    fields={}
+    for key in keys:
+        typ=types.get(type(verified.get(key)))
+        if key not in verified or typ not in FINAL_FIELDS.get(key,()):return None
+        fields[key]=typ
+    return fields
+
+def result_prompt(written,fields,retry=False):
+    return (FINAL_PREFIX+'FIELDS: '+json.dumps(fields,separators=(',',':'))+'\n'+written+
+            '\nReturn exactly these JSON fields with their declared types. '
+            'The exact posterior is a JSON string including quotation marks, never an unquoted fraction. '
+            'Copy the checked values; do not add other keys.'+
+            (' Your previous response did not preserve the verified JSON fields. Correct it now.' if retry else ''))
+
+def result_schema(prompt):
+    match=re.match(re.escape(FINAL_PREFIX)+r'FIELDS: ([^\n]+)\n',prompt)
+    if not match:return None
+    try:fields=strict_json(match[1])
+    except ValueError:return None
+    if not isinstance(fields,dict) or not fields or any(
+            not isinstance(typ,str) or typ not in FINAL_FIELDS.get(k,()) for k,typ in fields.items()):
+        return None
+    return json.dumps({'type':'object','properties':{k:{'type':v} for k,v in fields.items()},
+                       'required':list(fields),'additionalProperties':False},separators=(',',':'))
+
+def checked_final(answer,fields,verified):
+    from .chat_action_router import typed_model_json
+    try:value=typed_model_json(answer)
+    except (ValueError,TypeError,RecursionError):return None
+    if not isinstance(value,dict) or set(value)!=set(fields):return None
+    if any(type(value[key]) is not type(verified[key]) or value[key]!=verified[key] for key in fields):
+        return None
+    return json.dumps(value,separators=(',',':'),ensure_ascii=False)

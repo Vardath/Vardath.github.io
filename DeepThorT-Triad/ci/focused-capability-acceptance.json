@@ -1,6 +1,6 @@
 {
-  "reason": "Repair native Planner bypass of exact source-bound Bayesian tool evidence; run each independent scientific scenario even if another fails.",
-  "previous_run": 51704818148,
+  "reason": "All three native scientific libraries selected correctly, simulation and optimization passed; repair verified Bayesian result JSON presentation and independently check real role output.",
+  "previous_run": 51708707424,
   "selection": {
     "broker": false,
     "broker_cases": [],

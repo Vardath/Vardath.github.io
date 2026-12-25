@@ -39,7 +39,7 @@ def verify(kind,tools,calls,answer):
     mode,inputs,_=CASES[kind]
     if len(tools)!=1 or tools[0]['mode']!='--'+mode or tools[0]['input']!=inputs:
         raise ValueError('Native planner did not select and use exact scoped original tool')
-    if len(calls) not in (2,3) or any(c['generation'].get('budget_observed') is not True for c in calls):
+    if len(calls) not in (2,3,4) or any(c['generation'].get('budget_observed') is not True for c in calls):
         raise ValueError('Missing actual native generation evidence')
     from deepthort_local.chat_action_router import typed_model_json
     value=typed_model_json(answer)

@@ -375,7 +375,9 @@ class LocalModelClient:
         from .triad_profiles import runtime_path
         from .scenario_evidence import (GUIDANCE as SCENARIO_GUIDANCE, UNCHECKED as UNCHECKED_SCENARIO,
             source_input as scenario_input, selection_prompt as scenario_prompt,
-            selected_request as scenario_request, checked_summary as scenario_summary)
+            selected_request as scenario_request, checked_summary as scenario_summary,
+            requested_fields as scenario_fields, result_prompt as scenario_result_prompt,
+            checked_final as scenario_checked_final, FINAL_INVALID as SCENARIO_FINAL_INVALID)
         # A generated briefing may contain names and examples from records.
         # Offer tools from what the owner actually asked, not prompt boilerplate.
         library_query=prompt if library_request is None else library_request
@@ -450,6 +452,8 @@ class LocalModelClient:
         verified_review=None
         verified_recall=None
         verified_scenario=None
+        scenario_final_fields=None
+        scenario_final=None
         if options and is_request(frame):
             check_cancel()
             evidence=run_request(frame,options,report=report)
@@ -466,6 +470,9 @@ class LocalModelClient:
                 if scenario:
                     written=prompt+FINAL.format(result=json.dumps(verified_scenario,separators=(',',':')))+(
                         '\nUse the verified fields, not an estimate or a new calculation. Report only the requested result fields if specified.')
+                    scenario_final_fields=scenario_fields(library_query,verified_scenario)
+                    if scenario_final_fields:
+                        written=scenario_result_prompt(written,scenario_final_fields)
                 elif review:
                     verified='Exact line comparison from the local concrete-syntax verifier: '+json.dumps(
                         verified_review,separators=(',',':'))
@@ -501,8 +508,17 @@ class LocalModelClient:
                     recovery=('Copy the complete JSON object on the next line as your answer.\n'
                               +json.dumps(verified_recall,separators=(',',':')))
                     first=ask([*messages[:-1],{'role':'user','content':recovery}],memory_final_retry=True)
+                if scenario_final_fields:
+                    scenario_final=scenario_checked_final(first[0],scenario_final_fields,verified_scenario)
+                    if scenario_final is None:
+                        check_cancel()
+                        first=ask([*messages[:-1],{'role':'user','content':written+
+                            '\nThe previous response was not exact valid JSON. Preserve the checked values and types.'}])
+                        scenario_final=scenario_checked_final(first[0],scenario_final_fields,verified_scenario)
         if scenario and verified_scenario is None:
             content=UNCHECKED_SCENARIO
+        elif scenario_final_fields:
+            content=scenario_final if scenario_final is not None else SCENARIO_FINAL_INVALID
         elif exact_operation and ((review and verified_review is None) or (recall and verified_recall is None) or
                 not evidence.startswith(exact_operation+' output on the supplied data only: ')):
             content=exact_failure
