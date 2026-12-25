@@ -78,7 +78,7 @@ def probe(process,health,temp):
                 raise RuntimeError('Subject review progress did not answer directly during the review')
             deadline=time.monotonic()+900
             while time.monotonic()<deadline:
-                app._handle_events();app.update()
+                app.update()
                 saved=app.conversations.get(ident)
                 if saved['state']!='running':break
                 time.sleep(.08)
@@ -165,7 +165,7 @@ def probe(process,health,temp):
             raise RuntimeError('Offscreen subject request did not reach dedicated receptionist')
         deadline=time.monotonic()+900
         while time.monotonic()<deadline:
-            app._handle_events();app.update()
+            app.update()
             second_saved=app.conversations.get(second_id)
             if second_saved['state']!='running':break
             time.sleep(.08)

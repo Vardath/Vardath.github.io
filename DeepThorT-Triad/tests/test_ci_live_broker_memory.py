@@ -9,6 +9,53 @@ from ci_live_broker_memory import exercise
 from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
+class HostedEventPumpTests(unittest.TestCase):
+    def test_polling_loops_do_not_directly_start_a_second_event_timer(self):
+        import ast
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]
+        for file in ('ci_live_broker_memory.py','ci_native_subject_recall.py',
+                     'ci_native_book_translation.py','ci_native_phonetic_chat.py'):
+            tree=ast.parse((root/file).read_text(encoding='utf-8'))
+            loops=[node for node in ast.walk(tree) if isinstance(node,(ast.For,ast.While))]
+            for loop in loops:
+                calls=[node.lineno for node in ast.walk(loop) if isinstance(node,ast.Call)
+                       and isinstance(node.func,ast.Attribute) and node.func.attr=='_handle_events']
+                self.assertFalse(calls,f'{file}: duplicate event timer at {calls}')
+
+    def test_production_tcl_event_timer_stays_single_and_drains_each_burst(self):
+        import queue
+        import time
+        import tkinter
+        from types import SimpleNamespace
+        from desktop_app import DeepThorTDesktop
+        # Actual Tcl event processing without requiring a display or models.
+        root=tkinter.Tcl()
+        seen=[]
+        app=SimpleNamespace(events=queue.Queue(),after=root.after,_log=seen.append)
+        app._handle_events=lambda: DeepThorTDesktop._handle_events(app)
+        def timers():
+            return root.tk.splitlist(root.call('after','info'))
+        root.after(125,app._handle_events)
+        try:
+            for burst in range(3):
+                expected=f'fixture burst {burst}'
+                app.events.put(('log',expected))
+                deadline=time.monotonic()+3
+                while expected not in seen and time.monotonic()<deadline:
+                    root.update()
+                    self.assertEqual(len(timers()),1)
+                    time.sleep(.005)
+                self.assertIn(expected,seen)
+            self.assertEqual(seen,[f'fixture burst {i}' for i in range(3)])
+            for _ in range(100):
+                root.update()
+                self.assertEqual(len(timers()),1)
+        finally:
+            for ident in timers():
+                root.after_cancel(ident)
+
+
 class CasualReceptionistEvidenceTests(unittest.TestCase):
     def test_foreground_fixture_watchdog_captures_stacks_and_cancels_on_all_exits(self):
         from unittest.mock import patch

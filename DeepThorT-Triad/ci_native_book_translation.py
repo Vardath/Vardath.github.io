@@ -101,7 +101,6 @@ def composer_probe(work, transport):
         deadline=time.monotonic()+45*60
         while time.monotonic()<deadline:
             app.update()
-            app._handle_events()
             current=app.conversations.get(ident)
             if current and current['state'] not in ('pending','running'):
                 break

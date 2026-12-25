@@ -156,12 +156,18 @@ def native(build,proof,progress):
         deadline=time.monotonic()+31*60
         while worker.is_alive() and time.monotonic()<deadline:
             app.update()
-            app._handle_events()
             time.sleep(.08)
         if worker.is_alive():
             raise TimeoutError('Website replay did not exit')
-        app.update()
-        app._handle_events()
+        # The worker posts its terminal event before exiting; let the normal
+        # Tk timer persist and display it rather than starting another chain.
+        event_deadline=time.monotonic()+10
+        while time.monotonic()<event_deadline:
+            app.update()
+            current=app.conversations.get(ident)
+            if current and current['state'] not in ('pending','running'):
+                break
+            time.sleep(.08)
         reopened=ConversationStore(app.conversations.path)
         row=reopened.get(ident)
         display=view.transcript.get('1.0','end-1c')

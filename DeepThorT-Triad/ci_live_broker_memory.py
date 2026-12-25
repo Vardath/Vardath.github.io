@@ -756,7 +756,7 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
                 overlap=False
                 deadline=time.monotonic()+900
                 while time.monotonic()<deadline:
-                    app._handle_events()
+                    # The production after() callback drains events; never create another timer chain.
                     app.update()
                     sample=observe_concurrent_health(health,stage='during_chat',errors=health_errors)
                     observed_roles.update(observe_generation_metadata(sample,generation_metadata))
@@ -902,7 +902,6 @@ def desktop_receptionist_probe(process,health,temp):
                 raise RuntimeError('Dedicated receptionist did not claim the ordinary question')
             deadline=time.monotonic()+600
             while time.monotonic()<deadline:
-                app._handle_events()
                 app.update()
                 saved=app.conversations.get(request['id'])
                 if saved['state']!='running':break

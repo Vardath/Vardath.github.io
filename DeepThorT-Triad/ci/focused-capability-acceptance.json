@@ -1,6 +1,6 @@
 {
-  "reason": "Full run passed both recall orders and concurrent receptionist stages 1 and 2, but stalled inside stage 3 foreground polling for over four hours. Capture stack diagnostics and fail only the disposable hosted fixture if its existing poll deadline cannot execute; isolate the memory/receptionist gate before resuming both complete suites.",
-  "previous_run": 51802273553,
+  "reason": "Focused diagnostic confirmed the test stalled in Tk update/after during concurrent receptionist stage 3. Remove duplicate event timer chains from hosted polling fixtures, preserving existing evidence and deadlines; retest both recall orders and receptionist/Useful Memory before complete acceptance.",
+  "previous_run": 51846161240,
   "selection": {
     "broker": true,
     "broker_cases": [
