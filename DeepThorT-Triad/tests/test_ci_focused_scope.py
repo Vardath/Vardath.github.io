@@ -154,11 +154,33 @@ class FocusedScopeTests(unittest.TestCase):
         marker={'previous_run':123,'reason':'exact affected text cases','final_release_acceptance':False,
                 'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':True}}
         for cases,expected in [(['series'],'writer-planner'),(['translation'],'planner-only'),
-                (['translation','series'],'writer-planner'),(['series','scene'],'all'),(['search'],'all')]:
+                (['translation','series'],'writer-planner'),(['planner_scenarios'],'planner-only'),
+                (['planner_scenarios','translation'],'planner-only'),(['planner_scenarios','series'],'writer-planner'),(['series','scene'],'all'),(['search'],'all')]:
             marker['selection']['new_cases']=cases
             self.assertEqual(outputs(choose(marker))['continuation_provision'],expected)
         self.assertEqual(outputs(choose())['continuation_provision'],'all')
         self.assertEqual(outputs(choose(marker,manual=True))['continuation_provision'],'all')
+
+    def test_planner_scenarios_only_skips_unrelated_native_capabilities(self):
+        marker={'previous_run':123,'reason':'new installed native planner libraries','final_release_acceptance':False,
+                'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':True,'new_cases':['planner_scenarios'],'codec_exports':False}}
+        scope=choose(marker)
+        self.assertEqual(scope['new_cases'],['planner_scenarios'])
+        self.assertEqual(outputs(scope)['continuation_provision'],'planner-only')
+        self.assertEqual(outputs(scope)['repair_only'],'true')
+        self.assertEqual(outputs(scope)['desktop_deps_only'],'false')
+        self.assertEqual(outputs(scope)['godot_only'],'false')
+        from pathlib import Path
+        workflow=(Path(__file__).resolve().parents[2]/'.github/workflows/cobble-original-focused-capabilities.yml').read_text()
+        old=workflow.split('      - name: Check directly affected',1)[1].split('      - name: Check additional Planner',1)[0]
+        planner=workflow.split('      - name: Check additional Planner',1)[1].split('      - name: Check only affected standalone app',1)[0]
+        self.assertIn("steps.scope.outputs.broker == 'true'",old)
+        self.assertIn("contains(fromJSON(steps.scope.outputs.new_cases), 'series')",old)
+        self.assertIn("contains(fromJSON(steps.scope.outputs.new_cases), 'translation')",old)
+        self.assertIn("contains(fromJSON(steps.scope.outputs.new_cases), 'planner_scenarios')",planner)
+        self.assertIn('test_ci_native_planner_scenarios',planner)
+        self.assertNotIn('test_canon_series',planner)
+        self.assertNotIn('test_instrumental_synthesis',planner)
 
     def test_empty_unknown_duplicate_or_final_selection_rejected(self):
         marker={'previous_run':123,'reason':'retry','final_release_acceptance':False,

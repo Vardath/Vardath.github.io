@@ -1,16 +1,18 @@
 {
-  "reason": "Native browser authoring and isolated real WebView2 runtime passed run 51689150580; focus the next installed native authoring gate solely on the outstanding media player.",
-  "previous_run": 51689150580,
+  "reason": "Native media player passed run 51696778161; test the existing Planner Bayesian, simulation and optimization library paths independently before any further library changes.",
+  "previous_run": 51696778161,
   "selection": {
     "broker": false,
     "broker_cases": [],
     "music_seconds": [],
-    "media_apps": true,
+    "media_apps": false,
     "browser_only": false,
     "codec_exports": false,
-    "new_capabilities": false,
-    "new_cases": [],
-    "player_only": true
+    "new_capabilities": true,
+    "new_cases": [
+      "planner_scenarios"
+    ],
+    "player_only": false
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false

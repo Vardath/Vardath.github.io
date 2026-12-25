@@ -53,7 +53,7 @@ jobs:
           python ci_focused_scope.py
           if ($LASTEXITCODE -ne 0) { throw 'Invalid focused acceptance scope' }
       - name: Check directly affected memory, writing and translation contracts
-        if: ${{ steps.scope.outputs.repair_only == 'true' }}
+        if: ${{ steps.scope.outputs.repair_only == 'true' && (steps.scope.outputs.broker == 'true' || contains(fromJSON(steps.scope.outputs.new_cases), 'series') || contains(fromJSON(steps.scope.outputs.new_cases), 'translation')) }}
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($file in @('test_desktop_runtime_payload.py','test_ci*broker_memory*.py','test_triad_native_memory.py','test_memory_core_v35.py','test_permanent_memory.py','test_conversation_memory_v66.py','test_cross_project_memory_v69.py','test_book_translation*.py')) {
@@ -64,6 +64,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Affected native inference, canon or provisioning contracts failed' }
           python -m unittest tests.test_coding_library_evidence tests.test_review_library_evidence tests.test_scoped_memory_library_evidence tests.test_conversation_workflow tests.test_interactive_chat tests.test_subject_recall tests.test_subject_useful_memory tests.test_conversation_recall_index tests.test_ci_native_cross_project_memory tests.test_ci_live_broker_memory tests.test_queue_atomic_transitions tests.test_job_queue -v
           if ($LASTEXITCODE -ne 0) { throw 'Affected role, foreground conversation, and queue contracts failed' }
+      - name: Check additional Planner library scenario contracts
+        if: ${{ steps.scope.outputs.repair_only == 'true' && contains(fromJSON(steps.scope.outputs.new_cases), 'planner_scenarios') }}
+        run: |
+          python -m unittest tests.test_desktop_runtime_payload tests.test_ci_secondary_acceptance tests.test_ci_native_planner_scenarios tests.test_role_library tests.test_semantic_work -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native Planner scenario contracts failed' }
       - name: Check only affected standalone app authoring contracts
         if: ${{ steps.scope.outputs.browser_only == 'true' || steps.scope.outputs.player_only == 'true' }}
         run: |
@@ -2199,4 +2204,46 @@ jobs:
         with:
           name: Cobble-installed-native-attachment-vision-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-attachment-vision-proof.diagnostics.log
+          if-no-files-found: ignore
+      - name: Verify native Planner uses original Bayesian, simulation and optimization libraries
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'planner_scenarios') }}
+        id: focused_58
+        timeout-minutes: 45
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_planner_scenarios.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-planner-scenarios-proof.json'
+          & $python -E -m unittest tests.test_ci_native_planner_scenarios -v
+          if ($LASTEXITCODE -ne 0) { throw 'Planner scenario verifier contract failed' }
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Installed actual native Planner scenarios failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-planner-original-scenarios' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+              $p.setup_sha256 -ne $b.setup_sha256 -or $p.native.role -ne 'janus' -or
+              $p.native.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or
+              $p.native.pid -le 0 -or $p.verified_cases -ne 3 -or
+              @($p.native.cases).Count -ne 3 -or ($p.native.cases.kind -join ',') -ne 'bayes,simulation,optimization' -or
+              $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Installed native scenario identity or coverage mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'planner_scenarios') && steps.focused_58.outcome == 'success' }}
+        id: focused_59
+        with:
+          name: Cobble-original-native-planner-scenarios-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-planner-scenarios-proof.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        id: focused_60
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'planner_scenarios') && (steps.focused_58.outcome == 'failure' || steps.focused_59.outcome == 'failure') }}
+        with:
+          name: Cobble-original-native-planner-scenarios-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-planner-scenarios-proof.diagnostics.log
           if-no-files-found: ignore

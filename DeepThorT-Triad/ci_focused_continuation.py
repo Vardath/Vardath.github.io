@@ -18,7 +18,7 @@ CASE_STEPS={
  'tool': (23,24,45), 'grid': (25,26,44), 'instrument': (27,28,43),
  'acoustic': (29,30,42), 'quest': (31,32,41), 'series': (33,34,35,36,40),
  'translation': (37,38,39), 'search': (46,47,48), 'forms': (49,),
- 'owned_audio': (50,51,52), 'self': (54,55,56),
+ 'owned_audio': (50,51,52), 'self': (54,55,56), 'planner_scenarios': (58,59,60),
 }
 # These identities detect ordering changes before reassigning an original step.
 CASE_MARKERS={
@@ -31,6 +31,7 @@ CASE_MARKERS={
  'translation':'Verify installed native model selects and uses two local translation', 'search':'Verify native Planner selects real installed embedded public search',
  'forms':'Verify installed form safety', 'owned_audio':'Verify native Planner operates the owned audio service',
  'self':'Verify installed native self-investigation',
+ 'planner_scenarios':'Verify native Planner uses original Bayesian',
 }
 
 DESKTOP_PREREQ='''      - name: Install original desktop prerequisites without repeating unrelated artifact tests
@@ -116,10 +117,10 @@ def expected_continuation(original):
         raise ValueError('Exact continuation prerequisite inventory changed')
     original=original.replace(TEXT_PROVISION_ORIGINAL,TEXT_PROVISION_FOCUSED,1)
     header,*steps=re.split(r'(?=^      - (?:name:|uses:))',original,flags=re.M)
-    if len(steps)!=57 or set(CASE_STEPS)!=set(NEW_CASES):
+    if len(steps)!=60 or set(CASE_STEPS)!=set(NEW_CASES):
         raise ValueError('Full continuation inventory changed: review scope mapping')
     mapping={i:case for case,indices in CASE_STEPS.items() for i in indices}
-    if len(mapping)!=51 or set(mapping)!=(set(range(1,58))-{1,2,3,4,5,53}):
+    if len(mapping)!=54 or set(mapping)!=(set(range(1,61))-{1,2,3,4,5,53}):
         raise ValueError('Continuation scope mapping incomplete or duplicate')
     for case,marker in CASE_MARKERS.items():
         if not any(marker in steps[i-1].splitlines()[0] for i in CASE_STEPS[case]):
@@ -151,7 +152,7 @@ def expected_continuation(original):
                 # The reviewed desktop dependency install or already selected
                 # desktop test must have succeeded before desktop consumers.
                 # Scene/packaging do not require it.
-                if case not in ('scene','packaging','desktop'):
+                if case not in ('scene','packaging','desktop','planner_scenarios'):
                     gates.append("("+success(15)+" || steps.focused_desktop_prereq.outcome == 'success')")
                 # These tests consume actual preceding exact-install artifacts.
                 if case in ('instrument','acoustic'):gates.extend([success(20),success(21)])
