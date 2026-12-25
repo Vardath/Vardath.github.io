@@ -1,6 +1,6 @@
 {
-  "reason": "Repair focused Windows gallery preflight: install the original hash-pinned Pillow dependency before importing gallery tests. Retest exact gallery scope.",
-  "previous_run": 51727204214,
+  "reason": "Repair malformed native gallery JSON with operation-specific structured output and bounded real-model correction; preserve rejected raw evidence. Retest gallery only.",
+  "previous_run": 51727377228,
   "selection": {
     "broker": false,
     "broker_cases": [],

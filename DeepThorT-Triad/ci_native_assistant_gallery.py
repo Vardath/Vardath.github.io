@@ -108,7 +108,7 @@ def exercise(record):
         class Client:
             def chat(self,session,prompt,*,max_tokens):
                 request=work/f'call-{len(calls)}.json';output=work/f'answer-{len(calls)}.json'
-                request.write_text(json.dumps(dict(role='janus',session=session,prompt=prompt,max_tokens=max_tokens)),encoding='utf8')
+                request.write_text(json.dumps(dict(role='janus',session=session,prompt=prompt,max_tokens=max_tokens,gallery_retry_evidence=True)),encoding='utf8')
                 p=subprocess.run([str(runtime_path(ROOT)),'-I',str(ROOT/'ci_native_self_regression.py'),'--child',str(request),str(output)],
                     cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',errors='replace',timeout=600)
                 print(p.stdout[-16000:],flush=True)

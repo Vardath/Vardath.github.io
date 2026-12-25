@@ -161,8 +161,17 @@ def child(request,output):
     with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)):
         answer=client.chat_as(role,packet['session'],packet['prompt'],max_tokens=packet['max_tokens'],library_request=packet.get('library_request'))
     from deepthort_local.chat_action_router import typed_model_json
-    if not trace or any(t['generation'].get('budget_observed') is not True for t in trace) or typed_model_json(trace[-1]['answer'])!=typed_model_json(answer):
-        raise ValueError('Native response changed or unbounded')
+    if not trace or any(t['generation'].get('budget_observed') is not True for t in trace):
+        raise ValueError('Native response missing or unbounded')
+    if packet.get('gallery_retry_evidence') is True:
+        # The gallery router owns structured validation and one correction.
+        # Preserve malformed native text exactly so rejection is observable.
+        if role!='janus' or not packet['prompt'].startswith(('COBBLE_TYPED_ASSISTANT_LIBRARY_BUILD\n','COBBLE_TYPED_ASSISTANT_LIBRARY_UPDATE\n')):
+            raise ValueError('Unexpected raw gallery scope')
+        if trace[-1]['answer'].strip()!=answer.strip():
+            raise ValueError('Native gallery response changed')
+    elif typed_model_json(trace[-1]['answer'])!=typed_model_json(answer):
+        raise ValueError('Native response changed')
     final=dict(trace[-1],client_answer=answer,native_calls=len(trace))
     with output.open('x',encoding='utf8') as f:json.dump(final,f)
 
