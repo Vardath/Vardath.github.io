@@ -10,6 +10,35 @@ from deepthort_local.triad_profiles import MEMORY_PROFILE
 
 
 class CasualReceptionistEvidenceTests(unittest.TestCase):
+    def test_foreground_fixture_watchdog_captures_stacks_and_cancels_on_all_exits(self):
+        from unittest.mock import patch
+        from ci_live_broker_memory import foreground_probe_watchdog
+        import sys
+        for raises in (False, True):
+            with self.subTest(raises=raises), patch('faulthandler.dump_traceback_later') as arm, patch('faulthandler.cancel_dump_traceback_later') as cancel:
+                if raises:
+                    with self.assertRaisesRegex(RuntimeError,'fixture failure'):
+                        with foreground_probe_watchdog():
+                            raise RuntimeError('fixture failure')
+                else:
+                    with foreground_probe_watchdog():
+                        cancel.assert_not_called()
+                arm.assert_called_once_with(1000,repeat=False,file=sys.stderr,exit=True)
+                cancel.assert_called_once_with()
+
+    def test_blocked_owned_probe_exits_nonzero_with_stack(self):
+        from pathlib import Path
+        import subprocess
+        import sys
+        code = ("import time; from ci_live_broker_memory import foreground_probe_watchdog\n"
+                "with foreground_probe_watchdog(.2):\n"
+                "    time.sleep(30)\n")
+        result=subprocess.run([sys.executable,'-c',code],
+            cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True,timeout=10)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('Timeout',result.stderr)
+        self.assertIn('File "<string>", line 3',result.stderr)
+
     def test_read_only_health_gap_is_measured_without_faking_a_sample(self):
         from unittest.mock import Mock
         from ci_live_broker_memory import observe_concurrent_health

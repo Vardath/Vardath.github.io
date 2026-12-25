@@ -1,10 +1,10 @@
 {
-  "reason": "Real native timing retest repeatedly echoed previously accepted scene narration. Select only complete novel authored sentences, independently review the resulting full scene, and retry with fresh scene context if the model keeps echoing. Preserve original narration and measured timing requirements.",
-  "previous_run": 51783966938,
+  "reason": "Full run passed both recall orders and concurrent receptionist stages 1 and 2, but stalled inside stage 3 foreground polling for over four hours. Capture stack diagnostics and fail only the disposable hosted fixture if its existing poll deadline cannot execute; isolate the memory/receptionist gate before resuming both complete suites.",
+  "previous_run": 51802273553,
   "selection": {
     "broker": true,
     "broker_cases": [
-      "video"
+      "memory"
     ],
     "music_seconds": [],
     "media_apps": false,

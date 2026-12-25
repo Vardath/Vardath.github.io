@@ -653,6 +653,25 @@ def observe_concurrent_health(health, *, stage, errors, pause=time.sleep):
             pause(.25)
 
 
+@contextmanager
+def foreground_probe_watchdog(seconds=1000):
+    """Bound only the hosted synthetic probe, not any production model request.
+
+    The existing 900-second polling deadline cannot execute if Tk's update,
+    an event handler, or a native health read never returns. Capture Python
+    stacks and fail the disposable capped child rather than lose the entire
+    hosted runner and its diagnostic log. The parent closes its owned job
+    object, including the disposable broker. Successful proof conditions are
+    unchanged.
+    """
+    import faulthandler
+    faulthandler.dump_traceback_later(seconds,repeat=False,file=sys.stderr,exit=True)
+    try:
+        yield
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
 def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,failures,folder):
     """Actual native coding analysis and native front-desk conversation.
 
@@ -733,40 +752,41 @@ def concurrent_receptionist_probe(app,health,submit,view,job_before,separate,fai
                     'live_role':available_role(health(),app.node.pid)},sort_keys=True),flush=True)
                 raise RuntimeError('Dedicated receptionist did not claim ordinary conversation')
             print(f'START concurrent receptionist stage {index+1} foreground reply',flush=True)
-            overlap=False
-            deadline=time.monotonic()+900
-            while time.monotonic()<deadline:
-                app._handle_events()
-                app.update()
-                sample=observe_concurrent_health(health,stage='during_chat',errors=health_errors)
-                observed_roles.update(observe_generation_metadata(sample,generation_metadata))
-                overlap |= (sample['models']['implementation']['generating'] is True and
-                            sample['receptionist_model']['generating'] is True)
-                saved=app.conversations.get(row['id'])
-                if saved['state']!='running':break
-                time.sleep(.1)
-            if saved['state']!='responded' or failures or len(replies)!=index+1:
-                # Synthetic fixture contains no owner records. Show the exact
-                # persisted error/reply and admission state before teardown.
-                current=health()
-                print('CI_CASUAL_FOREGROUND_FAILURE '+json.dumps({'stage':index+1,'saved_state':saved['state'],
-                    'detail':saved.get('detail'),'response':(saved.get('response') or '')[:1000],
-                    'callback_failures':list(failures),'native_replies':len(replies),
-                    'observed_roles':sorted(observed_roles),'admission_slots':current.get('admission_slots'),
-                    'commit_admission_slots':current.get('commit_admission_slots'),'serial_mode':current.get('serial_memory_mode'),
-                    'active_generations':current.get('active_generations')},sort_keys=True),flush=True)
-                raise RuntimeError('Native casual reply did not complete in the foreground')
-            if observed_roles!={'implementation','receptionist'}:
-                raise RuntimeError('Both native requests must have observed admission timing and output limits')
-            role,original_prompt,packet,answer=replies[-1]
-            (verify_attachment_reply if attached else verify_casual_reply)(prompt,answer,packet,role)
-            if (original_prompt!=prompt or saved['response']!='Receptionist AI: '+answer
-                    or saved['response'] not in view.chat.transcript.get('1.0','end-1c')):
-                raise ValueError('Casual answer not displayed exactly')
-            if app.jobs.get(job_before['id'])!=job_before or app.conversations.get(separate)['state']!='pending':
-                raise ValueError('Foreground chat changed existing work')
-            if len(app.jobs.items(app._project_key()))!=1:
-                raise ValueError('Foreground chat queued a new job')
+            with foreground_probe_watchdog():
+                overlap=False
+                deadline=time.monotonic()+900
+                while time.monotonic()<deadline:
+                    app._handle_events()
+                    app.update()
+                    sample=observe_concurrent_health(health,stage='during_chat',errors=health_errors)
+                    observed_roles.update(observe_generation_metadata(sample,generation_metadata))
+                    overlap |= (sample['models']['implementation']['generating'] is True and
+                                sample['receptionist_model']['generating'] is True)
+                    saved=app.conversations.get(row['id'])
+                    if saved['state']!='running':break
+                    time.sleep(.1)
+                if saved['state']!='responded' or failures or len(replies)!=index+1:
+                    # Synthetic fixture contains no owner records. Show the exact
+                    # persisted error/reply and admission state before teardown.
+                    current=health()
+                    print('CI_CASUAL_FOREGROUND_FAILURE '+json.dumps({'stage':index+1,'saved_state':saved['state'],
+                        'detail':saved.get('detail'),'response':(saved.get('response') or '')[:1000],
+                        'callback_failures':list(failures),'native_replies':len(replies),
+                        'observed_roles':sorted(observed_roles),'admission_slots':current.get('admission_slots'),
+                        'commit_admission_slots':current.get('commit_admission_slots'),'serial_mode':current.get('serial_memory_mode'),
+                        'active_generations':current.get('active_generations')},sort_keys=True),flush=True)
+                    raise RuntimeError('Native casual reply did not complete in the foreground')
+                if observed_roles!={'implementation','receptionist'}:
+                    raise RuntimeError('Both native requests must have observed admission timing and output limits')
+                role,original_prompt,packet,answer=replies[-1]
+                (verify_attachment_reply if attached else verify_casual_reply)(prompt,answer,packet,role)
+                if (original_prompt!=prompt or saved['response']!='Receptionist AI: '+answer
+                        or saved['response'] not in view.chat.transcript.get('1.0','end-1c')):
+                    raise ValueError('Casual answer not displayed exactly')
+                if app.jobs.get(job_before['id'])!=job_before or app.conversations.get(separate)['state']!='pending':
+                    raise ValueError('Foreground chat changed existing work')
+                if len(app.jobs.items(app._project_key()))!=1:
+                    raise ValueError('Foreground chat queued a new job')
             print(f'PASS concurrent receptionist stage {index+1} foreground reply',flush=True)
             print(f'START concurrent receptionist stage {index+1} background result',flush=True)
             thread.join(timeout=900)
