@@ -34,6 +34,8 @@ def typed_generation_schema(messages):
     if not messages or messages[-1].get('role')!='user':return None
     prompt=messages[-1].get('content','')
     if not isinstance(prompt,str):return None
+    from .scenario_evidence import PREFIX as SCENARIO_PREFIX,selection_schema as scenario_schema
+    if prompt.startswith(SCENARIO_PREFIX):return scenario_schema(prompt)
     from .book_translation import TRANSLATION_PREFIX,translation_schema,NAME_PREFIX,names_schema
     if prompt.startswith(TRANSLATION_PREFIX):return translation_schema()
     if prompt.startswith(NAME_PREFIX):return names_schema(prompt)

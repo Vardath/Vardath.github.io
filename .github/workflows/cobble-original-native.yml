@@ -97,7 +97,7 @@ jobs:
             'test_document_build_chat.py', 'test_triad_runtime_python.py', 'test_triad_install_quality.py',
             'test_large_specs_procedures_v24.py',
             'test_interactive_chat.py', 'test_project_queue.py', 'test_work_queue_cancellation.py',
-            'test_execution_safety_v34.py', 'test_role_library.py', 'test_intelligence_resident.py',
+            'test_execution_safety_v34.py', 'test_role_library.py', 'test_scenario_evidence.py', 'test_intelligence_resident.py',
             'test_chat_tab_visibility.py', 'test_sentinel_direct_review.py',
             'test_workflow_doctrine_v38.py', 'test_triad_native_memory.py', 'test_triad_resident.py',
             'test_creative_core_v34.py', 'test_delegation_v39.py', 'test_team_delegation_v40.py'

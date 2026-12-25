@@ -84,7 +84,7 @@ def child(out):
     temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
     if sys.platform!='win32' or os.environ.get('GITHUB_ACTIONS')!='true' or not ROOT.is_relative_to(temp) or not out.resolve().is_relative_to(temp) or not smoke_verified('janus',ROOT):
         raise ValueError('Expected exact installed hosted native planner')
-    engine=Engine('janus');results=[]
+    engine=Engine('janus');results=[];errors=[]
     with TemporaryDirectory(prefix='native-planner-scenarios-',dir=temp) as folder:
         client=LocalModelClient(Path(folder)/'model.sqlite3',timeout=None,role='janus')
         for kind,(_,_,question) in CASES.items():
@@ -99,10 +99,16 @@ def child(out):
             def trace(mode,data,**kwargs):
                 result=invoke(mode,data,**kwargs);tools.append({'mode':mode,'input':data,'result':result})
                 return result
-            with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)),patch('deepthort_local.intelligence_runtime.invoke',side_effect=trace):
-                answer=client.chat_as('janus','planner-scenario-'+kind,question,max_tokens=512,library_request=question)
-            checked=verify(kind,tools,calls,answer)
-            results.append({'kind':kind,'native_calls':calls,'tool_calls':tools,'answer':answer,'verified_result':checked})
+            try:
+                with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)),patch('deepthort_local.intelligence_runtime.invoke',side_effect=trace):
+                    answer=client.chat_as('janus','planner-scenario-'+kind,question,max_tokens=512,library_request=question)
+                checked=verify(kind,tools,calls,answer)
+                results.append({'kind':kind,'native_calls':calls,'tool_calls':tools,'answer':answer,'verified_result':checked})
+                print('SCENARIO_PASSED '+kind,flush=True)
+            except Exception as exc:
+                errors.append(kind+': '+str(exc))
+                print('SCENARIO_FAILED '+json.dumps({'kind':kind,'error':str(exc),'tool_calls':tools}),flush=True)
+    if errors:raise ValueError('; '.join(errors))
     out.write_text(json.dumps({'role':'janus','revision':ALL_PROFILES['janus'][2],'pid':os.getpid(),'cases':results},indent=2),encoding='utf8')
 
 

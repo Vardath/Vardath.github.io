@@ -419,7 +419,7 @@ def run_request(reply, options, *, report=lambda **kw:None):
             result=verified(**data)
         else:
             from .intelligence_runtime import invoke
-            result=invoke('--'+name,data,timeout=15 if name=='symbolic-counterexample' else 8)
+            result=invoke('--'+name,data,timeout=30 if name in ('bayesian-query','resource-optimization','resource-simulation') else 15 if name=='symbolic-counterexample' else 8)
             if name in ('predicate-counterexample','symbolic-counterexample'):
                 from .intelligence_counterexamples import checked
                 result=checked(data['source'],result)

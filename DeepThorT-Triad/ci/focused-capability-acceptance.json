@@ -1,6 +1,6 @@
 {
-  "reason": "Native media player passed run 51696778161; test the existing Planner Bayesian, simulation and optimization library paths independently before any further library changes.",
-  "previous_run": 51696778161,
+  "reason": "Repair native Planner bypass of exact source-bound Bayesian tool evidence; run each independent scientific scenario even if another fails.",
+  "previous_run": 51704818148,
   "selection": {
     "broker": false,
     "broker_cases": [],
