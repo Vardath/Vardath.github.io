@@ -1,6 +1,6 @@
 {
-  "reason": "Repair native gallery update output path and observed revision identity binding. Retest gallery only.",
-  "previous_run": 51730984427,
+  "reason": "Reject native gallery proposals which alter explicitly requested asset labels, categories, or provenance. Retest gallery only.",
+  "previous_run": 51734790110,
   "selection": {
     "broker": false,
     "broker_cases": [],

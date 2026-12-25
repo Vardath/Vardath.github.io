@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from PIL import Image
 from deepthort_local import assistant_library_build as m
 from deepthort_local.assistant_library import AssistantLibrary
-from deepthort_local.chat_action_router import actions,prepare_typed,resolve
+from deepthort_local.chat_action_router import actions,prepare_typed,resolve,typed_generation_schema
 
 class AssistantLibraryBuildTests(unittest.TestCase):
     def setUp(self):
@@ -59,5 +59,33 @@ class AssistantLibraryBuildTests(unittest.TestCase):
         self.assertEqual(got,expected)
         self.assertEqual(model.chat.call_count,2)
         self.assertFalse((self.root/'My Library.db').exists())
+
+    def test_exact_explicit_asset_labels_are_not_model_guesses(self):
+        phrase=('Create assistant library My.db with "avatar.png" named "Blue Dragon", category avatar, origin local_artifact, '
+                'and notes.md named Owner Notes, category document, origin owner_import.')
+        row=resolve(phrase)
+        expected={'spec':{'assets':[dict(self.spec['assets'][0],name='Owner Notes'),
+                                    dict(self.spec['assets'][1],name='Blue Dragon')]},'output':'My.db'}
+        wrong=json.loads(json.dumps(expected));wrong['spec']['assets'][1]['name']='avatar.png'
+        model=Mock();model.chat.side_effect=[json.dumps(wrong),json.dumps(expected)]
+        paths=['notes.md','avatar.png']
+        self.assertEqual(prepare_typed(model,'fixture',row,phrase,self.root,paths),expected)
+        self.assertEqual(model.chat.call_count,2)
+        prompt=model.chat.call_args.args[1]
+        schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
+        assets=schema['anyOf'][0]['properties']['spec']['properties']['assets']
+        self.assertEqual(assets['minItems'],2)
+        fields={v['properties']['path']['enum'][0]:v['properties'] for v in assets['items']['anyOf']}
+        self.assertEqual(fields['avatar.png']['name'],{'enum':['Blue Dragon']})
+        self.assertEqual(fields['notes.md']['origin'],{'enum':['owner_import']})
+        self.assertIn('Preserve explicitly requested asset metadata',prompt)
+        for field,value in [('name','wrong'),('category','artwork'),('origin','owner_import')]:
+            wrong=json.loads(json.dumps(expected));wrong['spec']['assets'][1][field]=value
+            model.reset_mock();model.chat.side_effect=[json.dumps(wrong)]*2
+            with self.assertRaises(ValueError):prepare_typed(model,'fixture',row,phrase,self.root,paths)
+        wrong=json.loads(json.dumps(expected));wrong['spec']['assets'].pop()
+        model.reset_mock();model.chat.side_effect=[json.dumps(wrong)]*2
+        with self.assertRaises(ValueError):prepare_typed(model,'fixture',row,phrase,self.root,paths)
+        self.assertFalse((self.root/'My.db').exists())
 
 if __name__=='__main__':unittest.main()

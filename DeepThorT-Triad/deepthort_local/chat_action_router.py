@@ -423,7 +423,17 @@ def typed_generation_schema(messages):
             spec=obj({'catalog':catalog,'assets':{'type':'array','items':obj(dict(fields,previous=previous)),
                       'minItems':0,'maxItems':5},'select':selection})
         else:
-            spec=obj({'assets':{'type':'array','items':obj(fields),'minItems':1,'maxItems':6}})
+            explicit=binding.get('explicit_assets',{})
+            if explicit:
+                # Literal metadata is a user constraint, not a guess made by
+                # the model. Keep other observed paths available for inference.
+                variants=[obj({**fields,'path':{'enum':[path]},
+                    **{key:{'enum':[value]} for key,value in explicit.get(path,{}).items()}})
+                    for path in paths]
+                items={'anyOf':variants}
+            else:
+                items=obj(fields)
+            spec=obj({'assets':{'type':'array','items':items,'minItems':max(1,len(explicit)),'maxItems':6}})
         return json.dumps({'anyOf':[obj({'spec':spec,'output':output}),obj({'missing':string})]},separators=(',',':'))
     elif prompt.startswith('COBBLE_TYPED_SINGLE_PROMOTION_BODY\n'):
         bound=re.search(r'\nBODY LIMIT: ([0-9]{1,4})\n',prompt)
@@ -1273,6 +1283,27 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
         allowed_paths=[p for p in files if Path(p).suffix.casefold() in {ext for exts in tool.lib.TYPES.values() for ext in exts}]
         library_binding={'output':explicit_output,'paths':allowed_paths,
                          'catalog':evidence if selected_catalog is not None else None}
+        if selected_catalog is None:
+            # Bind only complete, explicitly labelled asset tuples. Free-form
+            # descriptions remain model tasks. Exact names may contain spaces
+            # and are preserved verbatim, including capitalization.
+            explicit={}
+            for asset_path in allowed_paths:
+                path_pattern=r'(?:"'+re.escape(asset_path)+r'"|'+re.escape(asset_path)+r')'
+                match_pattern=(r'(?<![\w./-])'+path_pattern+
+                    r'\s+named\s+("[^"\n]+"|[^,\n]+?),\s*category\s+([a-z_]+),\s*origin\s+([a-z_]+)(?![\w_-])')
+                found=list(re.finditer(match_pattern,original,re.I))
+                if len(found)>1:
+                    raise ValueError('Conflicting explicit asset metadata for '+asset_path)
+                if found:
+                    name,category,origin=found[0].groups()
+                    category,origin=category.lower(),origin.lower()
+                    if category not in tool.lib.TYPES or origin not in tool.lib.ORIGINS:
+                        raise ValueError('Unsupported explicitly requested asset category or origin')
+                    explicit[asset_path]={'name':tool.lib._label(name.strip().strip('"'),120),
+                                          'category':category,'origin':origin}
+            if len(explicit)>6:raise ValueError('Specify at most six explicit assets')
+            library_binding['explicit_assets']=explicit
     prefix={'scene_options':'COBBLE_TYPED_SCENE_OPTIONS\n',
             'canon_audit':'COBBLE_TYPED_CANON_AUDIT\n',
             'assistant_library_build':'COBBLE_TYPED_ASSISTANT_LIBRARY_BUILD\n',
@@ -1759,6 +1790,11 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 raise ValueError('Model changed explicitly selected catalog')
             if library_binding['output'] is not None and value['output']!=library_binding['output']:
                 raise ValueError('Use exact requested new .db output: '+library_binding['output'])
+            if selected_catalog is None and library_binding.get('explicit_assets'):
+                observed={item['path']:item for item in spec['assets']}
+                for path,fields in library_binding['explicit_assets'].items():
+                    if path not in observed or any(observed[path].get(key)!=value for key,value in fields.items()):
+                        raise ValueError('Preserve explicitly requested asset metadata: '+json.dumps(dict(path=path,**fields),ensure_ascii=True))
             if selected_catalog is not None:
                 observed={r['id']:r for r in library_binding['catalog']['assets']}
                 for item in spec['assets']:
