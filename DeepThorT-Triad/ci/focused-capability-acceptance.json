@@ -1,6 +1,6 @@
 {
-  "reason": "Reject native gallery proposals which alter explicitly requested asset labels, categories, or provenance. Retest gallery only.",
-  "previous_run": 51734790110,
+  "reason": "Fix native gallery update duplicate source revisions; exact explicit revision and selection bindings. Gallery only.",
+  "previous_run": 51738525544,
   "selection": {
     "broker": false,
     "broker_cases": [],

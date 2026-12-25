@@ -420,8 +420,25 @@ def typed_generation_schema(messages):
             else:
                 previous=selection={'anyOf':[key,{'type':'null'}]}
                 catalog=string
-            spec=obj({'catalog':catalog,'assets':{'type':'array','items':obj(dict(fields,previous=previous)),
-                      'minItems':0,'maxItems':5},'select':selection})
+            explicit=binding.get('explicit_revisions',{})
+            if explicit:
+                variants=[]
+                for path in paths:
+                    variant=dict(fields,path={'enum':[path]},previous=previous)
+                    if path in explicit:
+                        bound=explicit[path]
+                        variant.update({key:{'enum':[value]} for key,value in bound.items() if key!='previous'})
+                        variant['previous']=obj({key:{'enum':[value]} for key,value in bound['previous'].items()})
+                    variants.append(obj(variant))
+                items=variants[0] if len(variants)==1 else {'anyOf':variants}
+            else:
+                items=obj(dict(fields,previous=previous))
+            if binding.get('explicit_selection') is not None:
+                selection=obj({key:{'enum':[value]} for key,value in binding['explicit_selection'].items()})
+            # A source file cannot be imported twice in the same revision.
+            # Constrain the count using the actual observed source inventory.
+            spec=obj({'catalog':catalog,'assets':{'type':'array','items':items,
+                      'minItems':len(explicit),'maxItems':min(5,len(paths)) if binding_match else 5},'select':selection})
         else:
             explicit=binding.get('explicit_assets',{})
             if explicit:
@@ -1304,6 +1321,41 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                                           'category':category,'origin':origin}
             if len(explicit)>6:raise ValueError('Specify at most six explicit assets')
             library_binding['explicit_assets']=explicit
+        else:
+            # Treat revision and selection as separate operations. Bind only
+            # exact existing names paired with explicit source paths or
+            # explicit avatar revision numbers; never infer an edit from
+            # selection alone. Unstructured requests still use the model.
+            revisions={}
+            choices=[]
+            def literal(value):
+                quoted='"'+value.replace('"','')+'"'
+                return '(?:'+re.escape(quoted)+'|'+re.escape(value)+')'
+            for existing in evidence['assets']:
+                name=literal(existing['name'])
+                selected=re.findall(r'\bselect\s+'+name+r'(?:\s+avatar)?\s+revision\s+([0-9]+)\b',original,re.I)
+                if selected:
+                    if len(selected)!=1 or existing['category']!='avatar' or not 1<=int(selected[0])<=existing['version']:
+                        raise ValueError('Select an existing avatar revision explicitly')
+                    choices.append({'id':existing['id'],'version':int(selected[0])})
+                for path in allowed_paths:
+                    match=re.search(r'\brev(?:ise|ision)\s+'+name+r'\s+from\s+'+literal(path)+
+                        r'(?![\w./-])(?:,\s*origin\s+([a-z_]+)(?![\w_-]))?',original,re.I)
+                    if match:
+                        if path in revisions:raise ValueError('Conflicting requested revision source: '+path)
+                        if Path(path).suffix.casefold() not in tool.lib.TYPES[existing['category']]:
+                            raise ValueError('Revision source format is incompatible with the existing asset')
+                        bound={'name':existing['name'],'category':existing['category'],
+                               'previous':{'id':existing['id'],'version':existing['version']}}
+                        if match[1]:
+                            origin=match[1].lower()
+                            if origin not in tool.lib.ORIGINS:raise ValueError('Unsupported explicit asset origin')
+                            bound['origin']=origin
+                        revisions[path]=bound
+            if len(choices)>1:raise ValueError('Specify only one avatar selection')
+            if len(revisions)>5:raise ValueError('Specify at most five revisions')
+            library_binding['explicit_revisions']=revisions
+            library_binding['explicit_selection']=choices[0] if choices else None
     prefix={'scene_options':'COBBLE_TYPED_SCENE_OPTIONS\n',
             'canon_audit':'COBBLE_TYPED_CANON_AUDIT\n',
             'assistant_library_build':'COBBLE_TYPED_ASSISTANT_LIBRARY_BUILD\n',
@@ -1325,6 +1377,8 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                 'Each asset has name, path, category, origin (local_artifact or owner_import). '
                 +('For update, spec has catalog, assets, select. Each asset also has previous (exact existing ID and version to revise, or null for a new asset). '
                    'Select an exact existing avatar ID and version, or null to preserve selection. '
+                   'Selection only belongs in select; never add a revision for an asset merely because it is selected. '
+                   'Each revision needs its own distinct compatible source file. Preserve explicit revision and selection bindings. '
                    'Copy revision IDs from the observed metadata; never use names as IDs. '
                    if selected_catalog is not None else 'For create, spec has assets. ')+
                 'Choose requested observed file paths, categories, origins and revision identities. Never invent source paths. '
@@ -1786,6 +1840,8 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
             if not isinstance(value,dict) or set(value)!={'spec','output'} or not isinstance(value['output'],str):
                 raise ValueError('Expected complete assistant library specification and new output')
             spec=validator(value['spec'])
+            if any(item['path'] not in library_binding['paths'] for item in spec['assets']):
+                raise ValueError('Use only observed eligible library source paths')
             if selected_catalog is not None and spec['catalog']!=selected_catalog:
                 raise ValueError('Model changed explicitly selected catalog')
             if library_binding['output'] is not None and value['output']!=library_binding['output']:
@@ -1803,7 +1859,15 @@ def prepare_typed(client,session,row,original,project,paths=(),*,history=(),atta
                         old=observed.get(prior['id'])
                         if not old or old['version']!=prior['version'] or old['name']!=item['name'] or old['category']!=item['category']:
                             raise ValueError('Use exact observed name, category, ID and current revision')
+                revisions=library_binding.get('explicit_revisions',{})
+                by_path={item['path']:item for item in spec['assets']}
+                for path,fields in revisions.items():
+                    if path not in by_path or any(by_path[path].get(key)!=value for key,value in fields.items()):
+                        raise ValueError('Preserve explicitly requested revision: '+json.dumps(dict(path=path,**fields),ensure_ascii=True))
                 desired=spec['select']
+                selection=library_binding.get('explicit_selection')
+                if selection is not None and desired!=selection:
+                    raise ValueError('Preserve explicitly requested avatar selection')
                 if desired is not None:
                     old=observed.get(desired['id'])
                     if not old or old['category']!='avatar' or desired['version']>old['version']:

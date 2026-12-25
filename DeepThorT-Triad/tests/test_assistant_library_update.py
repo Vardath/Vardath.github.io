@@ -94,9 +94,10 @@ class AssistantLibraryUpdateTests(unittest.TestCase):
         self.assertEqual(spec['catalog'],{'enum':['catalog.db']})
         fields=spec['assets']['items']['properties']
         self.assertEqual(fields['path'],{'enum':['notes.md']})
-        prior=fields['previous']['anyOf']
-        self.assertEqual({v['properties']['id']['enum'][0] for v in prior if 'properties' in v},{self.first['id'],self.avatar['id']})
-        self.assertEqual(spec['select']['anyOf'][0]['properties']['id'],{'enum':[self.avatar['id']]})
+        self.assertEqual(fields['previous']['properties']['id'],{'enum':[self.first['id']]})
+        self.assertEqual(spec['assets']['minItems'],1)
+        self.assertEqual(spec['assets']['maxItems'],1)
+        self.assertEqual(spec['select']['properties']['id'],{'enum':[self.avatar['id']]})
         self.assertFalse((self.root/'revision.db').exists())
         # A syntactically valid invented/replaced ID must be corrected rather
         # than copied into the review or silently normalized by the host.
@@ -108,6 +109,32 @@ class AssistantLibraryUpdateTests(unittest.TestCase):
         model.reset_mock();model.chat.side_effect=[json.dumps(bad),json.dumps(bad)]
         with self.assertRaises(ValueError):
             prepare_typed(model,'fixture',row,phrase,self.root,['catalog.db','notes.md'])
+        self.assertFalse((self.root/'revision.db').exists())
+
+    def test_revision_and_selection_do_not_duplicate_asset_sources(self):
+        row=actions()['tool.assistant_library_update']
+        phrase='Update assistant library catalog.db: revise notes from notes.md, origin owner_import, select avatar avatar revision 1, save new revision.db.'
+        correct={'spec':self.spec,'output':'revision.db'}
+        bad=json.loads(json.dumps(correct))
+        bad['spec']['assets'].append({'name':'avatar','path':'notes.md','category':'avatar','origin':'local_artifact',
+                                      'previous':{'id':self.avatar['id'],'version':1}})
+        model=Mock();model.chat.side_effect=[json.dumps(bad),json.dumps(correct)]
+        paths=['catalog.db','notes.md']
+        self.assertEqual(prepare_typed(model,'fixture',row,phrase,self.root,paths),correct)
+        schema=json.loads(typed_generation_schema([{'role':'user','content':model.chat.call_args.args[1]}]))['anyOf'][0]['properties']['spec']['properties']
+        self.assertEqual(schema['assets']['minItems'],1)
+        self.assertEqual(schema['assets']['maxItems'],1)
+        fields=schema['assets']['items']['properties']
+        self.assertEqual(fields['name'],{'enum':['notes']})
+        self.assertEqual(fields['origin'],{'enum':['owner_import']})
+        self.assertEqual(schema['select']['properties']['id'],{'enum':[self.avatar['id']]})
+        for mutation in ('wrong_origin','no_selection','new_instead_of_revision'):
+            wrong=json.loads(json.dumps(correct))
+            if mutation=='wrong_origin':wrong['spec']['assets'][0]['origin']='local_artifact'
+            elif mutation=='no_selection':wrong['spec']['select']=None
+            else:wrong['spec']['assets'][0]['previous']=None
+            model.reset_mock();model.chat.side_effect=[json.dumps(wrong)]*2
+            with self.assertRaises(ValueError):prepare_typed(model,'fixture',row,phrase,self.root,paths)
         self.assertFalse((self.root/'revision.db').exists())
 
     def test_preserve_selection_in_new_revision(self):
