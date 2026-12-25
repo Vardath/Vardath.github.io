@@ -75,6 +75,11 @@ jobs:
         run: |
           python -m unittest tests.test_ci_native_book_promotion tests.test_book_promotion_ability tests.test_social_publish_ability tests.test_ci_secondary_acceptance -v
           if ($LASTEXITCODE -ne 0) { throw 'Promotion contract failed' }
+      - name: Check affected assistant gallery contracts
+        if: ${{ steps.scope.outputs.repair_only == 'true' && contains(fromJSON(steps.scope.outputs.new_cases), 'gallery') }}
+        run: |
+          python -m unittest tests.test_ci_native_assistant_gallery tests.test_assistant_library_build tests.test_assistant_library_update tests.test_assistant_gallery tests.test_ci_secondary_acceptance -v
+          if ($LASTEXITCODE -ne 0) { throw 'Assistant gallery contract failed' }
       - name: Check only affected standalone app authoring contracts
         if: ${{ steps.scope.outputs.browser_only == 'true' || steps.scope.outputs.player_only == 'true' }}
         run: |
@@ -2367,4 +2372,46 @@ jobs:
         with:
           name: Cobble-original-native-promotion-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-book-promotion-proof.diagnostics.log
+          if-no-files-found: ignore
+      - name: Verify native Planner builds and revises an assistant library with animated gallery
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'gallery') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') }}
+        id: focused_64
+        timeout-minutes: 45
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_assistant_gallery.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-assistant-gallery-proof.json'
+          & $python -E -m unittest tests.test_ci_native_assistant_gallery tests.test_assistant_library_build tests.test_assistant_library_update tests.test_assistant_gallery -v
+          if ($LASTEXITCODE -ne 0) { throw 'Assistant library contract failed' }
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native library and animated gallery check failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-assistant-gallery' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              @($p.native).Count -lt 2 -or -not $p.evidence.both_origins_preserved -or -not $p.evidence.previous_catalog_preserved -or
+              -not $p.evidence.preview.native_gui -or -not $p.evidence.preview.source_unchanged -or
+              $p.evidence.preview.decoded_frames -ne 2 -or @($p.evidence.preview.rendered_colors).Count -lt 2 -or
+              $p.evidence.model_created_art_verified -ne $false -or $p.evidence.external_extension_installed -ne $false -or
+              $p.whole_release_verified -ne $false) {
+            throw 'Installed native assistant gallery evidence mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && !cancelled() && steps.focused_01.outcome == 'success' && steps.focused_02.outcome == 'success' && steps.focused_03.outcome == 'success' && steps.focused_04.outcome == 'success' && steps.focused_05.outcome == 'success' && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'gallery') && (steps.focused_15.outcome == 'success' || steps.focused_desktop_prereq.outcome == 'success') && steps.focused_64.outcome == 'success' }}
+        id: focused_65
+        with:
+          name: Cobble-original-native-assistant-gallery-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-assistant-gallery-proof.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        id: focused_66
+        if: ${{ failure() && contains(fromJSON(needs.build-focused-installer.outputs.new_cases), 'gallery') && (steps.focused_64.outcome == 'failure' || steps.focused_65.outcome == 'failure') }}
+        with:
+          name: Cobble-original-native-assistant-gallery-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-assistant-gallery-proof.diagnostics.log
           if-no-files-found: ignore

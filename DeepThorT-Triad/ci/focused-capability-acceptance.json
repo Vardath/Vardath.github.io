@@ -1,6 +1,6 @@
 {
-  "reason": "Installed recurring scheduler and earlier affected checks passed; verify model-driven campaign drafting and scoped synthetic posting with restart-safe receipts.",
-  "previous_run": 51715961909,
+  "reason": "Installed promotion and earlier affected checks passed; verify model-driven assistant catalog management and animated avatar rendering.",
+  "previous_run": 51719880295,
   "selection": {
     "broker": false,
     "broker_cases": [],
@@ -10,7 +10,7 @@
     "codec_exports": false,
     "new_capabilities": true,
     "new_cases": [
-      "promotion"
+      "gallery"
     ],
     "player_only": false,
     "scheduler": false

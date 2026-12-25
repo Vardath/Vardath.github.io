@@ -18,7 +18,7 @@ CASE_STEPS={
  'tool': (23,24,45), 'grid': (25,26,44), 'instrument': (27,28,43),
  'acoustic': (29,30,42), 'quest': (31,32,41), 'series': (33,34,35,36,40),
  'translation': (37,38,39), 'search': (46,47,48), 'forms': (49,),
- 'owned_audio': (50,51,52), 'self': (54,55,56), 'planner_scenarios': (58,59,60), 'promotion': (61,62,63),
+ 'owned_audio': (50,51,52), 'self': (54,55,56), 'planner_scenarios': (58,59,60), 'promotion': (61,62,63), 'gallery': (64,65,66),
 }
 # These identities detect ordering changes before reassigning an original step.
 CASE_MARKERS={
@@ -33,6 +33,7 @@ CASE_MARKERS={
  'self':'Verify installed native self-investigation',
  'planner_scenarios':'Verify native Planner uses original Bayesian',
  'promotion':'Verify native Planner drafts a reviewed book promotion',
+ 'gallery':'Verify native Planner builds and revises an assistant library',
 }
 
 DESKTOP_PREREQ='''      - name: Install original desktop prerequisites without repeating unrelated artifact tests
@@ -118,10 +119,10 @@ def expected_continuation(original):
         raise ValueError('Exact continuation prerequisite inventory changed')
     original=original.replace(TEXT_PROVISION_ORIGINAL,TEXT_PROVISION_FOCUSED,1)
     header,*steps=re.split(r'(?=^      - (?:name:|uses:))',original,flags=re.M)
-    if len(steps)!=63 or set(CASE_STEPS)!=set(NEW_CASES):
+    if len(steps)!=66 or set(CASE_STEPS)!=set(NEW_CASES):
         raise ValueError('Full continuation inventory changed: review scope mapping')
     mapping={i:case for case,indices in CASE_STEPS.items() for i in indices}
-    if len(mapping)!=57 or set(mapping)!=(set(range(1,64))-{1,2,3,4,5,53}):
+    if len(mapping)!=60 or set(mapping)!=(set(range(1,67))-{1,2,3,4,5,53}):
         raise ValueError('Continuation scope mapping incomplete or duplicate')
     for case,marker in CASE_MARKERS.items():
         if not any(marker in steps[i-1].splitlines()[0] for i in CASE_STEPS[case]):
