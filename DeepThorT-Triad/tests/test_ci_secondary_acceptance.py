@@ -6,7 +6,10 @@ from ci_secondary_provision import ROLES,BROKER_ROLES
 class ContinuationTests(unittest.TestCase):
     def test_continuation_is_ordered_and_hashed(self):
         workflow=Path(__file__).resolve().parents[2]/'.github/workflows/cobble-original-setup.yml'
-        main,continuation=workflow.read_text().split('  continue-installed-capability-tests:\n')
+        main,continuation=workflow.read_text().split('  continue-installed-capability-tests:\n',1)
+        # Isolate the exact ordered continuation from subsequent independent jobs.
+        import re
+        continuation=re.split(r'^  [a-z][a-z0-9-]+:\s*$',continuation,maxsplit=1,flags=re.M)[0]
         self.assertIn('needs: clean-setup-and-boot',continuation)
         self.assertNotIn('if: always()',continuation)
         self.assertEqual(main.count('name: Cobble-original-test-only-exact-setup-handoff'),3)
@@ -48,7 +51,8 @@ class ContinuationTests(unittest.TestCase):
         self.assertIn('offscreen_subject_recall_verified',focus_jobs)
         self.assertIn('useful_memory_reopen_and_native_selector_verified',focus_jobs)
         self.assertIn('actual_parallel_inference_observed',focus_jobs)
-        original_continuation=full_jobs.split('  continue-installed-capability-tests:\n',1)[1]
+        import re
+        original_continuation=re.split(r'^  [a-z][a-z0-9-]+:\s*$',full_jobs.split('  continue-installed-capability-tests:\n',1)[1],maxsplit=1,flags=re.M)[0]
         focused_continuation=focus_jobs.split('  new-installed-capabilities:\n',1)[1]
         from ci_focused_continuation import expected_continuation
         self.assertEqual(focused_continuation,expected_continuation(original_continuation))

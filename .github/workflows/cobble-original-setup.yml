@@ -2115,3 +2115,167 @@ jobs:
           name: Cobble-original-native-assistant-gallery-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-assistant-gallery-proof.diagnostics.log
           if-no-files-found: ignore
+  installed-recurring-scheduler:
+    needs: clean-setup-and-boot
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+        id: focused_01
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/download-artifact@v4
+        id: focused_02
+        with:
+          name: Cobble-original-test-only-exact-setup-handoff
+          path: ${{ runner.temp }}/cobble-original-setup-files
+      - name: Install the same hashed setup in a new empty Windows runner
+        id: focused_03
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+              $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation setup or source identity mismatch'
+          }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+          & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+          $expected = @($build.webview_sha256.PSObject.Properties)
+          if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+          foreach ($entry in $expected) {
+            if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+                $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+              throw 'Continuation installed browser file hash mismatch'
+            }
+          }
+          "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Exercise exact installed recurring chat scheduler
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $proof = Join-Path $out 'Installed-scheduler.json'
+          & $python -I -c "import sys,pathlib,json; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.installed_functionality import recurring_chat_recovery; p=recurring_chat_recovery(); b=json.loads(pathlib.Path(sys.argv[2]).read_text(encoding='utf-8-sig')); p.update(source_commit=b['source_commit'],source_tree=b['source_tree'],setup_sha256=b['setup_sha256']); pathlib.Path(sys.argv[3]).write_text(json.dumps(p,indent=2),encoding='utf-8')" $env:COBBLE_NATIVE_INSTALL (Join-Path $out 'Build-receipt.json') $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Installed recurring scheduler failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ($p.status -ne 'passed' -or $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or $p.phrases -ne 5 -or $p.interval_seconds -ne 1800 -or $p.actual_admissions -ne 1 -or -not $p.reopened -or -not $p.cancelled -or -not $p.decline_respected -or -not $p.ui_and_time_fixture -or $p.whole_release_verified -ne $false) { throw 'Installed scheduler evidence invalid' }
+          Get-Content -LiteralPath $proof
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-original-installed-scheduler-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Installed-scheduler.json
+          if-no-files-found: error
+          retention-days: 14
+  actual-installed-codec-exports:
+    needs: clean-setup-and-boot
+    runs-on: windows-2022
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cobble-original-test-only-exact-setup-handoff
+          path: ${{ runner.temp }}/cobble-original-setup-files
+      - name: Install the same hashed setup in a new empty Windows runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $setup = Join-Path $out 'Cobble-Setup.exe'
+          $build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or
+              $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {
+            throw 'Continuation setup or source identity mismatch'
+          }
+          $target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $target | Out-Null
+          $install = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          & $python -I -c "import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()"
+          if ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }
+          & $python -I -c "import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])" $target $build.source_commit $build.source_tree
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }
+          $expected = @($build.webview_sha256.PSObject.Properties)
+          if ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }
+          foreach ($entry in $expected) {
+            if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or
+                $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+              throw 'Continuation installed browser file hash mismatch'
+            }
+          }
+          "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Ensure the reviewed Windows FFmpeg and FFprobe pair
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'
+            $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'
+            $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'
+            $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'
+            curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force
+            $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }
+            $env:Path = "$bin;$env:Path"
+            $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }
+          ffprobe -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - name: Verify actual installed media format and synthetic lyric contracts without model provisioning
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = $env:COBBLE_NATIVE_INSTALL
+          $python = Join-Path $target 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $target 'ci_native_media_exports.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-codec-export-proof.json'
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual installed media codec verification failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-capped-codec-exports' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or
+              $p.setup_sha256 -ne $b.setup_sha256 -or @($p.actual_exports.PSObject.Properties).Count -ne 20 -or
+              $p.tests_run -ne 9 -or $p.tests_skipped -ne 0 -or $p.model_provisioning_required -ne $false -or
+              $p.whole_release_verified -ne $false) { throw 'Installed codec evidence mismatch' }
+          foreach ($entry in $p.actual_exports.PSObject.Properties) {
+            if ($entry.Value.full_decode_verified -ne $true) { throw 'Missing actual decoded media evidence' }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cobble-native-installed-codec-exports-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-codec-export-proof*
+          if-no-files-found: error
+          retention-days: 1
