@@ -1,17 +1,17 @@
 {
-  "reason": "Fix native gallery update duplicate source revisions; exact explicit revision and selection bindings. Gallery only.",
-  "previous_run": 51738525544,
+  "reason": "Final Windows acceptance reached native storyboard but measured speech repair rejected the model output. Preserve the accepted prefix and independently review incremental new detail; targeted video plan, measured speech and renderer retest.",
+  "previous_run": 51758416683,
   "selection": {
-    "broker": false,
-    "broker_cases": [],
+    "broker": true,
+    "broker_cases": [
+      "video"
+    ],
     "music_seconds": [],
     "media_apps": false,
     "browser_only": false,
     "codec_exports": false,
-    "new_capabilities": true,
-    "new_cases": [
-      "gallery"
-    ],
+    "new_capabilities": false,
+    "new_cases": [],
     "player_only": false,
     "scheduler": false
   },

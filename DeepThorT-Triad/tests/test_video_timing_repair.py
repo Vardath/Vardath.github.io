@@ -32,7 +32,7 @@ class TimingRepair(unittest.TestCase):
                 prompt=kw['prompt'];calls.append(prompt)
                 current=prompt.split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
                 addition=self.additions[0 if 'brass lantern' in current else 1]
-                return json.dumps({'narration':current+' '+addition})
+                return json.dumps({'addition':addition})
         def review(p,focus):reviews.append(p);return {'accepted':True}
         def narrate(folder,request,plan,**kw):
             return manifest(plan,[15,15]),folder/'new'/'narration.json'
@@ -47,7 +47,7 @@ class TimingRepair(unittest.TestCase):
                 self.assertEqual(prev['visual'],new['visual']);self.assertTrue(new['narration'].startswith(prev['narration']+' '))
             self.assertEqual(len(calls),2);self.assertEqual(len(reviews),2)
             self.assertTrue(path.is_file());self.assertEqual(v.load_plan(path,self.req),revised)
-            self.assertIn('narration',json.loads(typed_generation_schema([{'role':'user','content':calls[0]}]))['properties'])
+            self.assertIn('addition',json.loads(typed_generation_schema([{'role':'user','content':calls[0]}]))['properties'])
             second=repair.correct(root,self.req,self.plan,self.original,root/'old'/'narration.json',None,Council(),
                 review=review,cancelled=lambda:False,stage=lambda _:None,narrate=narrate)
             self.assertEqual(second,result);self.assertEqual(len(calls),2)
@@ -60,13 +60,50 @@ class TimingRepair(unittest.TestCase):
         class Council:
             def _run(other,client,**kw):
                 current=kw['prompt'].split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
-                return json.dumps({'narration':current+' '+self.additions[0 if 'brass lantern' in current else 1]})
+                return json.dumps({'addition':self.additions[0 if 'brass lantern' in current else 1]})
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);old=root/'old'/'narration.json'
             result=repair.correct(root,self.req,self.plan,self.original,old,None,Council(),
                 review=lambda *_:{'accepted':True},cancelled=lambda:False,stage=lambda _:None,
                 narrate=lambda folder,request,plan,**kw:(manifest(plan,[8,8]),folder/'inferior.json'))
             self.assertEqual(result,(self.plan,self.original,old,None))
+
+    def test_partial_additions_are_accepted_and_reused_without_repeating_prefix(self):
+        # Larger deficit requires two independently reviewed additions per scene.
+        initial=manifest(self.plan,[7.5,7.5])
+        calls=[];reviews=[];stages=[]
+        parts=[
+            'Fresh moss covered the stones beside the old winding path.',
+            'Ahead of me the arch opened into a silent courtyard.',
+            'Ripples caught the pale light between the smooth stepping stones.',
+            'On the distant bank reeds bowed gently in the breeze.',
+        ]
+        class Council:
+            def _run(other,client,**kw):
+                prompt=kw['prompt'];calls.append(prompt)
+                current=prompt.split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
+                index=(0 if 'brass lantern' in current else 2)
+                if parts[index] in current:index+=1
+                # Reject the first attempt to repeat the original text.
+                if len(calls)==1:return json.dumps({'addition':current})
+                return json.dumps({'addition':parts[index]})
+        def review(proposal,focus):
+            reviews.append(proposal);return {'accepted':True}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            result=repair.revised_plan(root,self.req,self.plan,initial,None,Council(),
+                review=review,cancelled=lambda:False,stage=stages.append)
+            self.assertIsNotNone(result)
+            revised,path=result
+            self.assertEqual(len(reviews),4)
+            self.assertEqual(len(calls),5)
+            self.assertTrue(any('attempt 1' in stage for stage in stages))
+            for old,new in zip(self.plan['scripts'],revised['scripts']):
+                self.assertTrue(new['narration'].startswith(old['narration']+' '))
+                self.assertEqual(old['visual'],new['visual'])
+            self.assertEqual(repair.revised_plan(root,self.req,self.plan,initial,None,Council(),
+                review=review,cancelled=lambda:False,stage=lambda _:None),result)
+            self.assertEqual(len(calls),5)
 
     def test_protected_or_already_close_text_not_rewritten(self):
         request=dict(self.req,prompt=self.req['prompt']+' Use the script verbatim.')

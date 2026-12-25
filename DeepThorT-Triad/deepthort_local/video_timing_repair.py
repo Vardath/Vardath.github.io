@@ -59,6 +59,7 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
     with _file_guard(lock):
         journal=v._AcceptedPlanning(journal_file)
         ratio=plan['outline']['target_seconds']/narration['total_seconds']
+        stage('Video timing: measured %.2fs, target %ss' % (narration['total_seconds'],plan['outline']['target_seconds']))
         changed=deepcopy(plan)
         for i,row in enumerate(plan['scripts']):
             if stop():raise ValueError('Measured narration revision cancelled')
@@ -71,54 +72,85 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
             if ratio>1:lower=max(count+1,lower);upper=max(lower,upper)
             else:upper=min(count-1,upper);lower=min(lower,upper)
             if lower>upper:return None
-            direction=('Preserve the exact existing spoken passage as the beginning and add genuinely new meaningful context that advances this scene. '
-                       if ratio>1 else 'Condense the existing spoken passage, preserving its essential actions, meaning and facts. ')
-            prompt=('COBBLE_VIDEO_MEASURED_NARRATION\nThe actual synthesized scene was measured, not estimated. '
-                    +direction+'Do not repeat sentences, add filler, invent factual claims or change imagery. '
-                    +f'Use about {wanted} words (allowed {lower}–{upper}). Return JSON {{"narration":"revised spoken passage"}}. '
-                    +'Retain any owner-required exact phrase.\nOWNER BRIEF: '+request['prompt']+
-                    '\nSCENE: '+v.canonical(plan['outline']['scenes'][i])+
-                    '\nCURRENT NARRATION: '+original+'\nMEASURED SECONDS: '+str(narration['scenes'][i]['audio']['frames']/22050))
+            # Preserve the accepted prefix in code; ask for new detail only.
+            # Individually reviewed short additions survive subsequent requests.
+            current=original
             focus=f'Video scene {row["scene"]} narration and imagery'
-            def validated(candidate):
-                if not isinstance(candidate,dict) or set(candidate)!={'narration'}:raise ValueError('Return only revised narration')
-                new=v.text_field(candidate['narration'],1000).strip()
-                if not lower<=len(new.split())<=upper:raise ValueError('Revised narration outside measured word budget')
-                if ratio>1:
-                    if not new.startswith(original.rstrip()+' '):raise ValueError('Preserve the accepted passage verbatim before new detail')
-                    addition=new[len(original.rstrip()):].strip()
-                    if addition.casefold() in original.casefold():raise ValueError('Repeated text is not new narrative detail')
-                out={k:x for k,x in row.items() if k!='scene'};out['narration']=new
-                v.validate_scene_binding(out,row['scene'],request['prompt'],plan['outline'])
-                return {'narration':new}
-            def proposal(candidate):
-                script={k:x for k,x in row.items() if k!='scene'};script['narration']=candidate['narration']
-                return {'scene':row['scene'],'outline':plan['outline']['scenes'][i],'script':script,
-                        'previous_accepted_narration':original,'measured_duration_repair':True}
-            stage_id={**identity,'scene':row['scene'],'prompt_sha':sha(prompt)}
-            saved=journal.load(stage_id)
-            if saved is not None:
-                candidate=validated(saved['candidate'])
-                if saved['proposal']!=proposal(candidate) or saved['focus']!=focus:raise ValueError('Saved pacing review changed')
-            else:
-                candidate=None
-                feedback=''
-                for attempt in range(3):
-                    if stop():raise ValueError('Measured narration revision cancelled')
-                    actual=prompt+('\nCorrect this error: '+feedback[:400] if attempt else '')
-                    result=council._run(client,role='JANUS_VIDEO_SCENE',session='video-duration-'+str(request['id']),
-                        prompt=actual,evidence_sha=sha(v.canonical([stage_id,attempt,feedback])),max_tokens=512,stage=stage)
-                    try:
-                        value=validated(v.obj(result))
-                        verdict=review(proposal(value),focus)
-                        if not isinstance(verdict,dict) or verdict.get('accepted') is not True:
-                            raise SpecificationRejected('Independent reviewer did not approve measured revision')
-                    except (ValueError,SpecificationRejected) as exc:
-                        feedback=str(exc);continue
-                    candidate=value
-                    journal.save(stage_id,candidate,proposal(candidate),focus,verdict);break
-                if candidate is None:return None
-            changed['scripts'][i]['narration']=candidate['narration']
+            for part in range(4):
+                count_now=len(current.split())
+                if ratio>1 and count_now>=lower:break
+                extending=ratio>1
+                minimum=min(lower-count_now,8) if extending else lower
+                maximum=upper-count_now if extending else upper
+                goal=max(minimum,wanted-count_now) if extending else wanted
+                if minimum>maximum:return None
+                if extending:
+                    prompt=('COBBLE_VIDEO_NARRATION_SUPPLEMENT\nActual synthesized speech was measured and needs more spoken content. '
+                        f'Write ONLY new spoken sentences; about {goal} words (allowed {minimum}–{maximum}). '
+                        'Do not reproduce the accepted passage. New meaningful actions or details must continue the same scene. '
+                        'No repetition, filler, invented factual claims or imagery changes. Return JSON {"addition":"new spoken text"}. ')
+                else:
+                    prompt=('COBBLE_VIDEO_MEASURED_NARRATION\nActual synthesized speech was measured and needs fewer spoken words. '
+                        f'Condense the accepted passage to about {goal} words (allowed {minimum}–{maximum}). '
+                        'Preserve meaning, essential actions, facts and any exact required phrase. '
+                        'No repetition, filler or imagery changes. Return JSON {"narration":"revised spoken passage"}. ')
+                prompt+=('\nOWNER BRIEF: '+request['prompt']+
+                    '\nSCENE: '+v.canonical(plan['outline']['scenes'][i])+
+                    '\nCURRENT NARRATION: '+current+'\nMEASURED SECONDS: '+str(narration['scenes'][i]['audio']['frames']/22050))
+                def validated(candidate):
+                    field='addition' if extending else 'narration'
+                    if not isinstance(candidate,dict) or set(candidate)!={field}:raise ValueError('Return only '+field)
+                    text=v.text_field(candidate[field],500 if extending else 1000).strip()
+                    size=len(text.split())
+                    if not minimum<=size<=maximum:
+                        raise ValueError(f'{field} must have {minimum}–{maximum} words, received {size}')
+                    if extending:
+                        from difflib import SequenceMatcher
+                        first=re.findall(r"\w+(?:['’]\w+)?",current.casefold())
+                        later=re.findall(r"\w+(?:['’]\w+)?",text.casefold())
+                        if (text.casefold() in current.casefold() or current.casefold() in text.casefold()
+                            or SequenceMatcher(None,first,later,autojunk=False).find_longest_match(0,len(first),0,len(later)).size>=8):
+                            raise ValueError('Do not repeat already accepted narration')
+                    new=current.rstrip()+' '+text if extending else text
+                    out={k:x for k,x in row.items() if k!='scene'};out['narration']=new
+                    v.validate_scene_binding(out,row['scene'],request['prompt'],plan['outline'])
+                    return {field:text}
+                def proposal(candidate):
+                    script={k:x for k,x in row.items() if k!='scene'}
+                    script['narration']=current.rstrip()+' '+candidate['addition'] if extending else candidate['narration']
+                    return {'scene':row['scene'],'outline':plan['outline']['scenes'][i],'script':script,
+                            'previous_accepted_narration':current,'measured_duration_repair':True}
+                stage_id={**identity,'scene':row['scene'],'part':part,'prompt_sha':sha(prompt)}
+                saved=journal.load(stage_id)
+                if saved is not None:
+                    candidate=validated(saved['candidate'])
+                    if saved['proposal']!=proposal(candidate) or saved['focus']!=focus:raise ValueError('Saved pacing review changed')
+                else:
+                    candidate=None
+                    feedback=''
+                    for attempt in range(3):
+                        if stop():raise ValueError('Measured narration revision cancelled')
+                        actual=prompt+('\nCorrect this error: '+feedback[:400] if attempt else '')
+                        result=council._run(client,role='JANUS_VIDEO_SCENE',session='video-duration-'+str(request['id']),
+                            prompt=actual,evidence_sha=sha(v.canonical([stage_id,attempt,feedback])),max_tokens=320 if extending else 512,stage=stage)
+                        try:
+                            value=validated(v.obj(result))
+                            verdict=review(proposal(value),focus)
+                            if not isinstance(verdict,dict) or verdict.get('accepted') is not True:
+                                raise SpecificationRejected('Independent reviewer did not approve measured revision')
+                        except (ValueError,SpecificationRejected) as exc:
+                            feedback=str(exc)
+                            stage(f'Video timing scene {row["scene"]}, part {part+1}, attempt {attempt+1}: {feedback[:180]}')
+                            continue
+                        candidate=value
+                        journal.save(stage_id,candidate,proposal(candidate),focus,verdict);break
+                    if candidate is None:return None
+                current=proposal(candidate)['script']['narration']
+                if not extending:break
+            if not lower<=len(current.split())<=upper:
+                stage(f'Video timing scene {row["scene"]} remains outside the measured word budget')
+                return None
+            changed['scripts'][i]['narration']=current
         v.validate_plan(request,changed)
         write_once(result_path,{'plan':changed,'sha256':sha(v.canonical(changed))})
         return changed,result_path
@@ -139,6 +171,7 @@ def correct(state,request,plan,narration,audio_path,client,council,*,review,canc
         # Changed voice would invalidate the measured calibration.
         if new_audio['identity']['voice']!=measured['identity']['voice']:
             raise ValueError('Narration voice changed during measured repair')
+        stage('Video timing: revised %.2fs, target %ss' % (new_audio['total_seconds'],target))
         if abs(new_audio['total_seconds']-target)>=abs(measured['total_seconds']-target):break
         best=(new_plan,new_audio,new_path,path)
     return best
