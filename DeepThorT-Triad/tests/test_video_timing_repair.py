@@ -143,6 +143,54 @@ class TimingRepair(unittest.TestCase):
                 review=review,cancelled=lambda:False,stage=lambda _:None),result)
             self.assertEqual(len(seen),2);self.assertEqual(len(calls),2)
 
+    def test_echoed_scene_is_removed_only_at_complete_sentence_boundary(self):
+        # A native model may return an echoed accepted sentence followed by
+        # fresh content rather than the requested addition-only output.
+        seen=[];calls=[]
+        class Council:
+            def _run(other,client,**kw):
+                current=kw['prompt'].split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
+                index=0 if 'brass lantern' in current else 1
+                calls.append(kw)
+                return json.dumps({'addition':current+' '+self.additions[index]})
+        def review(proposal,focus):
+            seen.append(proposal);return {'accepted':True}
+        with tempfile.TemporaryDirectory() as tmp:
+            result=repair.revised_plan(tmp,self.req,self.plan,self.original,None,Council(),
+                review=review,cancelled=lambda:False,stage=lambda _:None)
+            self.assertIsNotNone(result)
+            revised,path=result
+            self.assertEqual(len(calls),2)
+            self.assertEqual(len(seen),2)
+            for old,new,addition,proposal in zip(self.plan['scripts'],revised['scripts'],self.additions,seen):
+                self.assertEqual(new['narration'],old['narration']+' '+addition)
+                self.assertEqual(proposal['script']['narration'],new['narration'])
+                self.assertEqual(old['visual'],new['visual'])
+            self.assertEqual(v.load_plan(path,self.req),revised)
+        echo=self.plan['scripts'][0]['narration']
+        self.assertTrue(repair._repeats(echo,repair._complete_addition(echo,8,33,echo)))
+        fragment=echo+' '+self.additions[0].rstrip('.')
+        self.assertTrue(repair._repeats(echo,repair._complete_addition(fragment,8,33,echo)))
+
+    def test_third_attempt_uses_fresh_view_without_exact_spoken_prefix(self):
+        calls=[];reviews=[]
+        class Council:
+            def _run(other,client,**kw):
+                prompt=kw['prompt'];calls.append(prompt)
+                if '\nCURRENT NARRATION: ' in prompt:
+                    return json.dumps({'addition':prompt.split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]})
+                index=0 if 'Find a brass lantern' in prompt else 1
+                self.assertIn('ACCEPTED VISUAL:',prompt)
+                self.assertNotIn(self.plan['scripts'][index]['narration'],prompt)
+                return json.dumps({'addition':self.additions[index]})
+        with tempfile.TemporaryDirectory() as tmp:
+            result=repair.revised_plan(tmp,self.req,self.plan,self.original,None,Council(),
+                review=lambda p,_:(reviews.append(p) or {'accepted':True}),cancelled=lambda:False,stage=lambda _:None)
+            self.assertIsNotNone(result)
+            self.assertEqual(len(calls),6)
+            self.assertEqual(len(reviews),2)
+            self.assertEqual(result[0]['scripts'][1]['narration'],self.plan['scripts'][1]['narration']+' '+self.additions[1])
+
     def test_protected_or_already_close_text_not_rewritten(self):
         request=dict(self.req,prompt=self.req['prompt']+' Use the script verbatim.')
         self.assertFalse(repair.eligible(request,self.plan,self.original))

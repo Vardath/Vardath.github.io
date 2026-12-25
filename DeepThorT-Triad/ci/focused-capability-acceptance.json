@@ -1,6 +1,6 @@
 {
-  "reason": "Native measured speech revision reached real 11.45s starting measurement; second scene returned 46 words against 33 maximum. Keep only independently reviewed complete model-authored sentences, reject fragments, request concise correction if needed, then remeasure.",
-  "previous_run": 51776988491,
+  "reason": "Real native timing retest repeatedly echoed previously accepted scene narration. Select only complete novel authored sentences, independently review the resulting full scene, and retry with fresh scene context if the model keeps echoing. Preserve original narration and measured timing requirements.",
+  "previous_run": 51783966938,
   "selection": {
     "broker": true,
     "broker_cases": [

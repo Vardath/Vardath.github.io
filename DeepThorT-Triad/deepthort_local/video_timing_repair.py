@@ -38,21 +38,40 @@ def _actual_identity(request,plan,narration):
     return {'binding':v.binding(request),'plan_sha256':sha(v.canonical(plan)),
             'measured_receipt_sha256':sha(v.canonical(narration))}
 
-def _complete_addition(text,minimum,maximum):
-    """Keep model-authored complete sentences, never an arbitrary word cut.
+def _repeats(accepted,text):
+    from difflib import SequenceMatcher
+    first=re.findall(r"\w+(?:['’]\w+)?",accepted.casefold())
+    later=re.findall(r"\w+(?:['’]\w+)?",text.casefold())
+    if not later:return True
+    a,b=' '.join(first),' '.join(later)
+    return (f' {b} ' in f' {a} ' or f' {a} ' in f' {b} '
+            or SequenceMatcher(None,first,later,autojunk=False).find_longest_match(0,len(first),0,len(later)).size>=8)
 
-    The actual selected text is independently reviewed with the entire scene.
-    If no whole sentence fits, ask the model again instead of fabricating text.
+def _sentences(text):
+    """Yield complete model-authored sentences; never cut arbitrary words."""
+    start=0
+    for match in re.finditer(r'[.!?](?:["”’)]*)?(?=\s|$)',text):
+        segment=text[start:match.end()].strip()
+        if re.search(r'(?i)(?:\b(?:mr|mrs|ms|dr|prof|st|vs|etc|e\.g|i\.e)|\b[a-z])\.$|\.\.\.$',segment):continue
+        if segment:yield segment
+        start=match.end()
+
+def _complete_addition(text,minimum,maximum,accepted=''):
+    """Select novel complete sentences, retaining the original speech exactly.
+
+    If the model echoes a whole accepted sentence before providing new detail,
+    discard only that duplicate. The selected model text is individually
+    reviewed in the full scene. Never use invented words or partial sentences.
     """
-    if len(text.split())<=maximum:return text
-    # End only at a sentence boundary followed by whitespace or the end.
-    # Avoid splitting initials, ellipses, decimal points or abbreviations.
-    for match in reversed(list(re.finditer(r'[.!?](?:["”’)]*)?(?=\s|$)',text))):
-        prefix=text[:match.end()].strip()
-        if not minimum<=len(prefix.split())<=maximum:continue
-        if re.search(r'(?i)(?:\b(?:mr|mrs|ms|dr|prof|st|vs|etc|e\.g|i\.e)|\b[a-z])\.$|\.\.\.$',prefix):continue
-        return prefix
-    return text
+    if minimum<=len(text.split())<=maximum and (not accepted or not _repeats(accepted,text)):
+        return text
+    parts=[]
+    for sentence in _sentences(text):
+        if accepted and _repeats(' '.join([accepted,*parts]),sentence):continue
+        if len(' '.join([*parts,sentence]).split())>maximum:break
+        parts.append(sentence)
+    selected=' '.join(parts)
+    return selected if minimum<=len(selected.split())<=maximum else text
 
 def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,stage):
     """Return a new reviewed plan and exact file path, or None if protected/unrepairable."""
@@ -118,18 +137,13 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                     if not isinstance(candidate,dict) or set(candidate)!={field}:raise ValueError('Return only '+field)
                     text=v.text_field(candidate[field],500 if extending else 1000).strip()
                     raw_size=len(text.split())
-                    if extending and raw_size>maximum:
-                        text=_complete_addition(text,minimum,maximum)
+                    if extending and (raw_size>maximum or _repeats(current,text)):
+                        text=_complete_addition(text,minimum,maximum,current)
+                    if extending and _repeats(current,text):
+                        raise ValueError('Do not repeat already accepted narration')
                     size=len(text.split())
                     if not minimum<=size<=maximum:
                         raise ValueError(f'{field} must have {minimum}–{maximum} words, received {size}')
-                    if extending:
-                        from difflib import SequenceMatcher
-                        first=re.findall(r"\w+(?:['’]\w+)?",current.casefold())
-                        later=re.findall(r"\w+(?:['’]\w+)?",text.casefold())
-                        if (text.casefold() in current.casefold() or current.casefold() in text.casefold()
-                            or SequenceMatcher(None,first,later,autojunk=False).find_longest_match(0,len(first),0,len(later)).size>=8):
-                            raise ValueError('Do not repeat already accepted narration')
                     new=current.rstrip()+' '+text if extending else text
                     out={k:x for k,x in row.items() if k!='scene'};out['narration']=new
                     v.validate_scene_binding(out,row['scene'],request['prompt'],plan['outline'])
@@ -153,6 +167,15 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                         if attempt:
                             repair_hint=(f' Write ONE concise new complete sentence, between {minimum} and {maximum} words, preferably {min(maximum,max(minimum,12))} words. Do not write a paragraph.' if extending else '')
                             actual+='\nCorrect this error: '+feedback[:400]+repair_hint
+                        if extending and attempt==2 and 'repeat' in feedback.casefold():
+                            # A fresh view of the brief without the exact
+                            # previous speech reduces literal prompt copying.
+                            actual=('COBBLE_VIDEO_NARRATION_SUPPLEMENT\nContinue this scene with a fresh sensory detail, consequence or observation. '
+                                'Begin after the described action, do not retell it. '
+                                f'Write only one new complete spoken sentence of {minimum}–{maximum} words. '
+                                'Preserve the tone and setting; no new factual claims or filler. Return JSON {"addition":"new spoken text"}. '
+                                '\nOWNER BRIEF: '+request['prompt']+'\nSCENE: '+v.canonical(plan['outline']['scenes'][i])+
+                                '\nACCEPTED VISUAL: '+row['visual'])
                         result=council._run(client,role='JANUS_VIDEO_SCENE',session='video-duration-'+str(request['id']),
                             prompt=actual,evidence_sha=sha(v.canonical([stage_id,attempt,feedback])),max_tokens=320 if extending else 512,stage=stage)
                         try:
