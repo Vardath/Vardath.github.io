@@ -114,6 +114,9 @@ def exercise(record):
                 print(p.stdout[-16000:],flush=True)
                 if p.returncode:raise RuntimeError('Native library plan failed')
                 value=json.loads(output.read_text('utf8'));calls.append(value)
+                # These are wholly synthetic catalog proposals; retain the actual
+                # rejected answer in diagnostic evidence, not just the exception.
+                print('Native gallery proposal '+str(len(calls))+': '+json.dumps(value['answer'],ensure_ascii=True)[:12000],flush=True)
                 return value.get('client_answer',value['answer'])
         evidence=exercise_project(project,Client())
         if len(calls)<2 or any(c.get('role')!='janus' or c.get('revision')!=ALL_PROFILES['janus'][2] or

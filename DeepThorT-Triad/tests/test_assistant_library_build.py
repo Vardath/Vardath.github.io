@@ -49,4 +49,15 @@ class AssistantLibraryBuildTests(unittest.TestCase):
         changed={'assets':[dict(self.spec['assets'][0],path='missing.md')]}
         model.chat.return_value=json.dumps({'spec':changed,'output':'catalog.db'})
         with self.assertRaises(ValueError):prepare_typed(model,'fixture',row,'Create assistant library',self.root,['notes.md'])
+    def test_explicit_quoted_output_preserved(self):
+        row=actions()['tool.assistant_library_build']
+        model=Mock()
+        phrase='Create assistant library "My Library.db" from notes.md and avatar.png'
+        expected={'spec':self.spec,'output':'My Library.db'}
+        model.chat.side_effect=[json.dumps(dict(expected,output='Library.db')),json.dumps(expected)]
+        got=prepare_typed(model,'fixture',row,phrase,self.root,['notes.md','avatar.png'])
+        self.assertEqual(got,expected)
+        self.assertEqual(model.chat.call_count,2)
+        self.assertFalse((self.root/'My Library.db').exists())
+
 if __name__=='__main__':unittest.main()

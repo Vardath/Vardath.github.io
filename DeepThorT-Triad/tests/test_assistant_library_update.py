@@ -10,7 +10,7 @@ from unittest.mock import Mock
 from PIL import Image
 from deepthort_local import assistant_library_update as m, assistant_library_build as build
 from deepthort_local.assistant_library import AssistantLibrary
-from deepthort_local.chat_action_router import actions, prepare_typed, resolve
+from deepthort_local.chat_action_router import actions, prepare_typed, resolve, typed_generation_schema
 
 class AssistantLibraryUpdateTests(unittest.TestCase):
     def setUp(self):
@@ -77,6 +77,39 @@ class AssistantLibraryUpdateTests(unittest.TestCase):
         self.assertIn(self.avatar['id'],prompt)
         self.assertNotIn('owner notes',prompt)
         self.assertIn('missing',prepare_typed(model,'fixture',row,'Update assistant library',self.root,['catalog.db','notes.md']))
+    def test_bound_output_and_revision_id_choices(self):
+        row=actions()['tool.assistant_library_update']
+        phrase='Update assistant library catalog.db, revise notes from notes.md, select avatar revision 1, save new revision.db.'
+        model=Mock()
+        correct={'spec':self.spec,'output':'revision.db'}
+        model.chat.side_effect=[json.dumps(dict(correct,output='revision.json')),json.dumps(correct)]
+        result=prepare_typed(model,'fixture',row,phrase,self.root,['catalog.db','notes.md'])
+        self.assertEqual(result,correct)
+        self.assertEqual(model.chat.call_count,2)
+        prompt=model.chat.call_args.args[1]
+        self.assertIn('Use exact requested new .db output: revision.db',prompt)
+        schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))['anyOf'][0]['properties']
+        self.assertEqual(schema['output'],{'enum':['revision.db']})
+        spec=schema['spec']['properties']
+        self.assertEqual(spec['catalog'],{'enum':['catalog.db']})
+        fields=spec['assets']['items']['properties']
+        self.assertEqual(fields['path'],{'enum':['notes.md']})
+        prior=fields['previous']['anyOf']
+        self.assertEqual({v['properties']['id']['enum'][0] for v in prior if 'properties' in v},{self.first['id'],self.avatar['id']})
+        self.assertEqual(spec['select']['anyOf'][0]['properties']['id'],{'enum':[self.avatar['id']]})
+        self.assertFalse((self.root/'revision.db').exists())
+        # A syntactically valid invented/replaced ID must be corrected rather
+        # than copied into the review or silently normalized by the host.
+        bad=json.loads(json.dumps(correct))
+        bad['spec']['assets'][0]['previous']['id']='f'*32
+        model.reset_mock();model.chat.side_effect=[json.dumps(bad),json.dumps(correct)]
+        self.assertEqual(prepare_typed(model,'fixture',row,phrase,self.root,['catalog.db','notes.md']),correct)
+        self.assertEqual(model.chat.call_count,2)
+        model.reset_mock();model.chat.side_effect=[json.dumps(bad),json.dumps(bad)]
+        with self.assertRaises(ValueError):
+            prepare_typed(model,'fixture',row,phrase,self.root,['catalog.db','notes.md'])
+        self.assertFalse((self.root/'revision.db').exists())
+
     def test_preserve_selection_in_new_revision(self):
         plan,_=m.review(self.root,'update.json','revision.db');m.execute(self.root,plan)
         self.spec={'catalog':'revision.db','assets':[{'name':'new','path':'manifest.json','category':'reference','origin':'owner_import','previous':None}], 'select':None}

@@ -1,6 +1,6 @@
 {
-  "reason": "Repair malformed native gallery JSON with operation-specific structured output and bounded real-model correction; preserve rejected raw evidence. Retest gallery only.",
-  "previous_run": 51727377228,
+  "reason": "Repair native gallery update output path and observed revision identity binding. Retest gallery only.",
+  "previous_run": 51730984427,
   "selection": {
     "broker": false,
     "broker_cases": [],
