@@ -105,6 +105,44 @@ class TimingRepair(unittest.TestCase):
                 review=review,cancelled=lambda:False,stage=lambda _:None),result)
             self.assertEqual(len(calls),5)
 
+    def test_overlong_model_output_keeps_only_reviewed_complete_sentences(self):
+        # Reproduce the native failure shape: 46 words with an allowed
+        # maximum of 33. No arbitrary words may be cut from a sentence.
+        first = "The wind blew softly through the reeds as small ripples moved between the smooth stones beside me."
+        second = "A bird flew low over the water and settled on a branch near the far bank."
+        third = "Behind me the water carried leaves into the shadows beneath the dark bridge."
+        too_long = " ".join((first, second, third))
+        self.assertEqual(len(too_long.split()),46)
+        self.assertEqual(len((first+" "+second).split()),33)
+        self.assertEqual(repair._complete_addition(too_long,8,33),first+" "+second)
+        fragment = " ".join(too_long.replace(".","").split())
+        self.assertEqual(repair._complete_addition(fragment,8,33),fragment)
+        # Confirm that the real revision path presents exactly the selected
+        # complete sentence(s), not the rejected surplus or synthetic filler.
+        firsts=[self.additions[0],self.additions[1]]
+        seen=[];calls=[]
+        class Council:
+            def _run(other,client,**kw):
+                current=kw['prompt'].split('\nCURRENT NARRATION: ',1)[1].split('\nMEASURED SECONDS:',1)[0]
+                addition=firsts[0 if 'brass lantern' in current else 1]
+                calls.append(kw)
+                return json.dumps({'addition':addition+' '+too_long})
+        def review(proposal,focus):
+            seen.append(proposal);return {'accepted':True}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            result=repair.revised_plan(root,self.req,self.plan,self.original,None,Council(),
+                review=review,cancelled=lambda:False,stage=lambda _:None)
+            self.assertIsNotNone(result)
+            revised,path=result
+            self.assertEqual(len(seen),2);self.assertEqual(len(calls),2)
+            for i,entry in enumerate(seen):
+                self.assertEqual(entry['script']['narration'],self.plan['scripts'][i]['narration']+' '+firsts[i])
+                self.assertEqual(revised['scripts'][i]['narration'],entry['script']['narration'])
+            self.assertEqual(repair.revised_plan(root,self.req,self.plan,self.original,None,Council(),
+                review=review,cancelled=lambda:False,stage=lambda _:None),result)
+            self.assertEqual(len(seen),2);self.assertEqual(len(calls),2)
+
     def test_protected_or_already_close_text_not_rewritten(self):
         request=dict(self.req,prompt=self.req['prompt']+' Use the script verbatim.')
         self.assertFalse(repair.eligible(request,self.plan,self.original))

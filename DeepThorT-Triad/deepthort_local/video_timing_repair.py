@@ -38,6 +38,22 @@ def _actual_identity(request,plan,narration):
     return {'binding':v.binding(request),'plan_sha256':sha(v.canonical(plan)),
             'measured_receipt_sha256':sha(v.canonical(narration))}
 
+def _complete_addition(text,minimum,maximum):
+    """Keep model-authored complete sentences, never an arbitrary word cut.
+
+    The actual selected text is independently reviewed with the entire scene.
+    If no whole sentence fits, ask the model again instead of fabricating text.
+    """
+    if len(text.split())<=maximum:return text
+    # End only at a sentence boundary followed by whitespace or the end.
+    # Avoid splitting initials, ellipses, decimal points or abbreviations.
+    for match in reversed(list(re.finditer(r'[.!?](?:["”’)]*)?(?=\s|$)',text))):
+        prefix=text[:match.end()].strip()
+        if not minimum<=len(prefix.split())<=maximum:continue
+        if re.search(r'(?i)(?:\b(?:mr|mrs|ms|dr|prof|st|vs|etc|e\.g|i\.e)|\b[a-z])\.$|\.\.\.$',prefix):continue
+        return prefix
+    return text
+
 def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,stage):
     """Return a new reviewed plan and exact file path, or None if protected/unrepairable."""
     v.validate_plan(request,plan)
@@ -86,7 +102,7 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                 if minimum>maximum:return None
                 if extending:
                     prompt=('COBBLE_VIDEO_NARRATION_SUPPLEMENT\nActual synthesized speech was measured and needs more spoken content. '
-                        f'Write ONLY new spoken sentences; about {goal} words (allowed {minimum}–{maximum}). '
+                        f'Write ONLY new spoken sentences; about {goal} words (allowed {minimum}–{maximum}). Use short, complete sentences, preferably 8–15 words each. '
                         'Do not reproduce the accepted passage. New meaningful actions or details must continue the same scene. '
                         'No repetition, filler, invented factual claims or imagery changes. Return JSON {"addition":"new spoken text"}. ')
                 else:
@@ -101,6 +117,9 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                     field='addition' if extending else 'narration'
                     if not isinstance(candidate,dict) or set(candidate)!={field}:raise ValueError('Return only '+field)
                     text=v.text_field(candidate[field],500 if extending else 1000).strip()
+                    raw_size=len(text.split())
+                    if extending and raw_size>maximum:
+                        text=_complete_addition(text,minimum,maximum)
                     size=len(text.split())
                     if not minimum<=size<=maximum:
                         raise ValueError(f'{field} must have {minimum}–{maximum} words, received {size}')
@@ -130,7 +149,10 @@ def revised_plan(state,request,plan,narration,client,council,*,review,cancelled,
                     feedback=''
                     for attempt in range(3):
                         if stop():raise ValueError('Measured narration revision cancelled')
-                        actual=prompt+('\nCorrect this error: '+feedback[:400] if attempt else '')
+                        actual=prompt
+                        if attempt:
+                            repair_hint=(f' Write ONE concise new complete sentence, between {minimum} and {maximum} words, preferably {min(maximum,max(minimum,12))} words. Do not write a paragraph.' if extending else '')
+                            actual+='\nCorrect this error: '+feedback[:400]+repair_hint
                         result=council._run(client,role='JANUS_VIDEO_SCENE',session='video-duration-'+str(request['id']),
                             prompt=actual,evidence_sha=sha(v.canonical([stage_id,attempt,feedback])),max_tokens=320 if extending else 512,stage=stage)
                         try:
