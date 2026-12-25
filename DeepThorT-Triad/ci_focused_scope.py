@@ -7,7 +7,7 @@ DURATIONS=(180,480,1200)
 KEYS={'broker','music_seconds','media_apps','new_capabilities'}
 BROKER_CASES=('memory','video')
 NEW_CASES=('scene','packaging','desktop','mobile_chat','vision','audio','tool','grid',
-           'instrument','acoustic','quest','series','translation','search','forms','owned_audio','self','planner_scenarios')
+           'instrument','acoustic','quest','series','translation','search','forms','owned_audio','self','planner_scenarios','promotion')
 # These consumers verify an actual newly produced audio artifact from the exact
 # installed candidate. Do not count an older artifact as a new same-build pass.
 NEW_CASE_DEPS={'instrument':{'audio'},'acoustic':{'audio'}}
@@ -68,19 +68,19 @@ def outputs(scope):
     cases=scope['new_cases']
     # Isolated text fixtures do not use the reviewer. All other scopes
     # retain the full native continuation roles; broker and final unchanged.
-    provision=('writer-planner' if 'series' in cases else 'planner-only') if cases and set(cases)<={'series','translation','planner_scenarios'} else 'all'
+    provision=('writer-planner' if 'series' in cases else 'planner-only') if cases and set(cases)<={'series','translation','planner_scenarios','promotion'} else 'all'
     # The failure-only repair path runs the affected contracts first. Never apply
     # it to the default/manual full scope, media work or an unrelated native case.
     repair_only = (not selected and not scope['media_apps'] and not scope['codec_exports']
                    and set(scope['broker_cases']) <= {'memory'}
-                   and set(cases) <= {'series','translation','planner_scenarios'}
+                   and set(cases) <= {'series','translation','planner_scenarios','promotion'}
                    and bool(scope['broker_cases'] or cases))
     return {'scheduler':str(scope.get('scheduler',False)).lower(),'scheduler_only':str(bool(scope.get('scheduler')) and not any([selected,scope['broker'],scope['media_apps'],scope['codec_exports'],cases])).lower(),'continuation_provision':provision,'browser_only':str(scope.get('browser_only',False)).lower(),'player_only':str(scope.get('player_only',False)).lower(),'repair_only':str(repair_only).lower(),'broker':str(scope['broker']).lower(),'music_enabled':str(bool(selected)).lower(),
             'music_seconds':json.dumps(selected or [DURATIONS[0]],separators=(',',':')),
             'media_apps':str(scope['media_apps']).lower(),'codec_exports':str(scope['codec_exports']).lower(),'new_capabilities':str(scope['new_capabilities']).lower(),
             'new_cases':json.dumps(cases,separators=(',',':')),
             'broker_cases':json.dumps(scope['broker_cases'],separators=(',',':')),
-            'desktop_deps_only':str('desktop' not in cases and bool(set(cases)-{'scene','packaging','planner_scenarios'})).lower(),
+            'desktop_deps_only':str('desktop' not in cases and bool(set(cases)-{'scene','packaging','planner_scenarios','promotion'})).lower(),
             'godot_only':str('grid' not in cases and bool(set(cases)&GODOT_CASES)).lower()}
 
 def main():

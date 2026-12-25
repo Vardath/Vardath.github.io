@@ -2041,3 +2041,40 @@ jobs:
           name: Cobble-original-native-planner-scenarios-diagnostics
           path: ${{ runner.temp }}/cobble-original-setup-files/Native-planner-scenarios-proof.diagnostics.log
           if-no-files-found: ignore
+      - name: Verify native Planner drafts a reviewed book promotion and isolated publisher receipt
+        timeout-minutes: 45
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
+          $fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_book_promotion.py'
+          $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+          $build = Join-Path $out 'Build-receipt.json'
+          $proof = Join-Path $out 'Native-book-promotion-proof.json'
+          & $python -E -m unittest tests.test_ci_native_book_promotion tests.test_book_promotion_ability tests.test_social_publish_ability -v
+          if ($LASTEXITCODE -ne 0) { throw 'Promotion contract failed' }
+          & $python -E $fixture $build $proof
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native promotion or isolated publisher check failed' }
+          $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
+          if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-promotion-and-isolated-text-connector' -or
+              $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
+              @($p.native).Count -lt 1 -or @($p.draft.spec.drafts).Count -ne 1 -or $p.draft.spec.drafts[0].outlet -ne 'reader-news' -or
+              $p.report.publication_authorized -ne $false -or $p.report.spend_authorized -ne $false -or
+              -not $p.connector.approved_receipt -or -not $p.connector.uncertain_restart_blocked -or -not $p.connector.mismatch_refused -or -not $p.connector.unapproved_refused -or
+              $p.connector.synthetic_provider_mutations -ne 2 -or $p.connector.live_network_used -ne $false -or $p.connector.paid_spend -ne $false -or
+              $p.live_discovery_verified -ne $false -or $p.paid_provider_verified -ne $false -or $p.whole_release_verified -ne $false) {
+            throw 'Installed native promotion evidence mismatch'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cobble-original-native-promotion-evidence
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-book-promotion-proof.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Cobble-original-native-promotion-diagnostics
+          path: ${{ runner.temp }}/cobble-original-setup-files/Native-book-promotion-proof.diagnostics.log
+          if-no-files-found: ignore

@@ -1,6 +1,6 @@
 {
-  "reason": "Scientific scenarios and prior scene are green; verify new recurring chat wording and durable scheduler on exact installed Windows.",
-  "previous_run": 51712291371,
+  "reason": "Installed recurring scheduler and earlier affected checks passed; verify model-driven campaign drafting and scoped synthetic posting with restart-safe receipts.",
+  "previous_run": 51715961909,
   "selection": {
     "broker": false,
     "broker_cases": [],
@@ -8,10 +8,12 @@
     "media_apps": false,
     "browser_only": false,
     "codec_exports": false,
-    "new_capabilities": false,
-    "new_cases": [],
+    "new_capabilities": true,
+    "new_cases": [
+      "promotion"
+    ],
     "player_only": false,
-    "scheduler": true
+    "scheduler": false
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false
