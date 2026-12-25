@@ -22,6 +22,7 @@ jobs:
       music_seconds: ${{ steps.scope.outputs.music_seconds }}
       media_apps: ${{ steps.scope.outputs.media_apps }}
       browser_only: ${{ steps.scope.outputs.browser_only }}
+      player_only: ${{ steps.scope.outputs.player_only }}
       codec_exports: ${{ steps.scope.outputs.codec_exports }}
       new_capabilities: ${{ steps.scope.outputs.new_capabilities }}
       new_cases: ${{ steps.scope.outputs.new_cases }}
@@ -63,13 +64,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Affected native inference, canon or provisioning contracts failed' }
           python -m unittest tests.test_coding_library_evidence tests.test_review_library_evidence tests.test_scoped_memory_library_evidence tests.test_conversation_workflow tests.test_interactive_chat tests.test_subject_recall tests.test_subject_useful_memory tests.test_conversation_recall_index tests.test_ci_native_cross_project_memory tests.test_ci_live_broker_memory tests.test_queue_atomic_transitions tests.test_job_queue -v
           if ($LASTEXITCODE -ne 0) { throw 'Affected role, foreground conversation, and queue contracts failed' }
-      - name: Check only affected standalone browser authoring contracts
-        if: ${{ steps.scope.outputs.browser_only == 'true' }}
+      - name: Check only affected standalone app authoring contracts
+        if: ${{ steps.scope.outputs.browser_only == 'true' || steps.scope.outputs.player_only == 'true' }}
         run: |
           python -m unittest tests.test_desktop_runtime_payload tests.test_ci_native_media_application tests.test_production_intent tests.test_triad_native_memory tests.test_triad_inference_recovery -v
-          if ($LASTEXITCODE -ne 0) { throw 'Standalone browser authoring and native recovery contracts failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone app authoring and native recovery contracts failed' }
       - name: Check broad original capability contracts
-        if: ${{ steps.scope.outputs.repair_only != 'true' && steps.scope.outputs.browser_only != 'true' }}
+        if: ${{ steps.scope.outputs.repair_only != 'true' && steps.scope.outputs.browser_only != 'true' && steps.scope.outputs.player_only != 'true' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
@@ -1147,13 +1148,15 @@ jobs:
           & $python -E -m unittest tests.test_ci_native_media_application tests.test_production_intent -v
           if ($LASTEXITCODE -ne 0) { throw 'General media application routing contracts failed' }
           $browserOnly = '${{ needs.build-focused-installer.outputs.browser_only }}' -eq 'true'
+          $playerOnly = '${{ needs.build-focused-installer.outputs.player_only }}' -eq 'true'
           if ($browserOnly) { & $python -E $fixture $build $proof --browser-only }
+          elseif ($playerOnly) { & $python -E $fixture $build $proof --player-only }
           else { & $python -E $fixture $build $proof }
           if ($LASTEXITCODE -ne 0) { throw 'Native model authored browser/player actual behavior failed' }
           $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
           $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
-          $expectedScope = if ($browserOnly) { 'installed-native-model-authored-browser-only' } else { 'installed-native-model-authored-browser-and-media-player' }
-          $expectedKinds = if ($browserOnly) { 'browser' } else { 'browser,player' }
+          $expectedScope = if ($browserOnly) { 'installed-native-model-authored-browser-only' } elseif ($playerOnly) { 'installed-native-model-authored-player-only' } else { 'installed-native-model-authored-browser-and-media-player' }
+          $expectedKinds = if ($browserOnly) { 'browser' } elseif ($playerOnly) { 'player' } else { 'browser,player' }
           if ($p.platform -ne 'win32' -or $p.scope -ne $expectedScope -or
               $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or
               (@($p.app_evidence | ForEach-Object kind) -join ',') -ne $expectedKinds -or $p.whole_release_verified -ne $false) { throw 'Media app evidence mismatch' }

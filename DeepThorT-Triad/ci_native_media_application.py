@@ -367,7 +367,12 @@ def run_host(exe,kind,fixture,profile,log):
         raise ValueError('Independent app behavior evidence incomplete')
     return result
 
-def probe(process,health,temp,progress=lambda _marker:None,*,browser_only=False):
+def selected_app_kinds(*,browser_only=False,player_only=False):
+    if type(browser_only) is not bool or type(player_only) is not bool or (browser_only and player_only):
+        raise ValueError("Select at most one explicit single-app scope")
+    return ("browser",) if browser_only else ("player",) if player_only else tuple(CASES)
+
+def probe(process,health,temp,progress=lambda _marker:None,*,browser_only=False,player_only=False):
     from deepthort_local.client import LocalModelClient
     from deepthort_local.reasoning_council import ReasoningCouncil,sha
     from deepthort_local.specification_guard import inspect_proposal,SpecificationRejected
@@ -416,8 +421,8 @@ def probe(process,health,temp,progress=lambda _marker:None,*,browser_only=False)
         client=Observed(work/'chat.sqlite3',diagnostic_resource_retries=4)
         council=ReasoningCouncil(work/'council.sqlite3')
         evidence=[]
-        for kind,case in CASES.items():
-            if browser_only and kind!='browser':continue
+        for kind in selected_app_kinds(browser_only=browser_only,player_only=player_only):
+            case=CASES[kind]
             progress(kind+' starting')
             brief=case['brief'];contract=case['contract']
             if not is_complete_project_request(brief) or resolve(brief) is not None:raise ValueError('App request did not enter general development lane')
@@ -480,7 +485,7 @@ def probe(process,health,temp,progress=lambda _marker:None,*,browser_only=False)
             progress(kind+' runtime-passed')
         if len({c['pid'] for c in calls})!=len(ROLES) or set(c['role'] for c in calls)!=set(ROLES) or not all(c['observed'] for c in calls):
             raise ValueError('Missing distinct observed real model authoring/review')
-        return {'scope':('installed-native-model-authored-browser-only' if browser_only else 'installed-native-model-authored-browser-and-media-player'),'app_evidence':evidence,
+        return {'scope':('installed-native-model-authored-browser-only' if browser_only else 'installed-native-model-authored-player-only' if player_only else 'installed-native-model-authored-browser-and-media-player'),'app_evidence':evidence,
                 'actual_model_calls':calls,'native_host_sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),
                 'arbitrary_app_authoring_verified':False,'whole_release_verified':False}
 
@@ -489,14 +494,14 @@ def main():
     from ci_native_gemma_midi import hosted_paths
     ROOT=Path(__file__).resolve().parent
     p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('proof',type=Path)
-    p.add_argument('--capped',action='store_true');p.add_argument('--browser-only',action='store_true');args=p.parse_args()
+    p.add_argument('--capped',action='store_true');app_group=p.add_mutually_exclusive_group();app_group.add_argument('--browser-only',action='store_true');app_group.add_argument('--player-only',action='store_true');args=p.parse_args()
     record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
     diagnostic=proof.with_suffix('.diagnostics.log')
     status=proof.with_suffix('.progress.txt')
     if not args.capped:
         from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
         from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
-        code=run_capped([sys.executable,'-E',__file__,str(build),str(proof),'--capped',*(['--browser-only'] if args.browser_only else [])],cwd=str(ROOT),
+        code=run_capped([sys.executable,'-E',__file__,str(build),str(proof),'--capped',*(['--browser-only'] if args.browser_only else ['--player-only'] if args.player_only else [])],cwd=str(ROOT),
                         percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
                         fixed_ram_ceiling=True,observe=app_progress_observer(status,lambda m:print(m,flush=True)))
         if diagnostic.is_file():print(diagnostic.read_text('utf8')[-10000:],flush=True)
@@ -513,7 +518,7 @@ def main():
     def launched(process):
         wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None)
         progress('broker-ready')
-        return probe(process,health,Path(os.environ['RUNNER_TEMP']),progress=progress,browser_only=args.browser_only)
+        return probe(process,health,Path(os.environ['RUNNER_TEMP']),progress=progress,browser_only=args.browser_only,player_only=args.player_only)
     with status.open('x',encoding='ascii',buffering=1) as stages,diagnostic.open('x',encoding='utf8',buffering=1) as log,contextlib.redirect_stdout(log),contextlib.redirect_stderr(log):
         def progress(marker):
             if marker not in APP_PHASES:raise ValueError('Unknown app progress phase')

@@ -20,12 +20,12 @@ def choose(marker=None,*,manual=False):
     The owner-authorized maintainer reconciles actual earlier job receipts.
     """
     full={'broker':True,'music_seconds':list(DURATIONS),'media_apps':True,'new_capabilities':True,
-          'new_cases':list(NEW_CASES),'broker_cases':list(BROKER_CASES),'codec_exports':True,'browser_only':False}
+          'new_cases':list(NEW_CASES),'broker_cases':list(BROKER_CASES),'codec_exports':True,'browser_only':False,'player_only':False}
     if marker is None or manual:return full
     if not isinstance(marker,dict):raise ValueError('Invalid focused acceptance marker')
     if 'selection' not in marker:return full
     selection=marker['selection']
-    if (not isinstance(selection,dict) or not KEYS<=set(selection)<=KEYS|{'new_cases','broker_cases','codec_exports','browser_only'} or type(marker.get('previous_run')) is not int
+    if (not isinstance(selection,dict) or not KEYS<=set(selection)<=KEYS|{'new_cases','broker_cases','codec_exports','browser_only','player_only'} or type(marker.get('previous_run')) is not int
         or marker['previous_run']<=0 or not isinstance(marker.get('reason'),str) or not marker['reason'].strip()
         or marker.get('final_release_acceptance') is not False):
         raise ValueError('Narrowed focused scope requires exact groups, earlier run and reason; never final release')
@@ -48,14 +48,15 @@ def choose(marker=None,*,manual=False):
         or len(set(cases))!=len(cases) or bool(cases)!=selection['new_capabilities']):
         raise ValueError('Choose nonempty known continuation cases exactly when the group is enabled')
     browser_only=selection.get('browser_only',False)
-    if type(browser_only) is not bool:
-        raise ValueError('Browser-only selection must be boolean')
-    if browser_only and (not selection['media_apps'] or selection['broker'] or cases or seconds or codec_exports):
-        raise ValueError('Browser-only evidence must be a separate standalone scope')
+    player_only=selection.get('player_only',False)
+    if type(browser_only) is not bool or type(player_only) is not bool or (browser_only and player_only):
+        raise ValueError('Select at most one explicit single-app scope')
+    if (browser_only or player_only) and (not selection['media_apps'] or selection['broker'] or cases or seconds or codec_exports):
+        raise ValueError('Single-app evidence must be a separate standalone scope')
     closure=set(cases)
     for requested in cases:closure.update(NEW_CASE_DEPS.get(requested,()))
     # Preserve the original workflow order, even when a marker lists later work first.
-    return {**selection,'browser_only':browser_only,'codec_exports':codec_exports,'music_seconds':sorted(seconds),'new_cases':[x for x in NEW_CASES if x in closure],
+    return {**selection,'browser_only':browser_only,'player_only':player_only,'codec_exports':codec_exports,'music_seconds':sorted(seconds),'new_cases':[x for x in NEW_CASES if x in closure],
             'broker_cases':[x for x in BROKER_CASES if x in broker_cases]}
 
 def outputs(scope):
@@ -72,7 +73,7 @@ def outputs(scope):
                    and set(scope['broker_cases']) <= {'memory'}
                    and set(cases) <= {'series','translation'}
                    and bool(scope['broker_cases'] or cases))
-    return {'continuation_provision':provision,'browser_only':str(scope.get('browser_only',False)).lower(),'repair_only':str(repair_only).lower(),'broker':str(scope['broker']).lower(),'music_enabled':str(bool(selected)).lower(),
+    return {'continuation_provision':provision,'browser_only':str(scope.get('browser_only',False)).lower(),'player_only':str(scope.get('player_only',False)).lower(),'repair_only':str(repair_only).lower(),'broker':str(scope['broker']).lower(),'music_enabled':str(bool(selected)).lower(),
             'music_seconds':json.dumps(selected or [DURATIONS[0]],separators=(',',':')),
             'media_apps':str(scope['media_apps']).lower(),'codec_exports':str(scope['codec_exports']).lower(),'new_capabilities':str(scope['new_capabilities']).lower(),
             'new_cases':json.dumps(cases,separators=(',',':')),

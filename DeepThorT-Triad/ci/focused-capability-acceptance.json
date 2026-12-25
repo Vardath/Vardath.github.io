@@ -1,15 +1,16 @@
 {
-  "reason": "Browser-only native run 51681019489 produced the correct forward callback three times but independent reviewer repeatedly confused it with go navigation. Recheck with actual registered-handler source line citations and mandatory real host runtime; previous affected creative-scene gate passed.",
-  "previous_run": 51681019489,
+  "reason": "Native browser authoring and isolated real WebView2 runtime passed run 51689150580; focus the next installed native authoring gate solely on the outstanding media player.",
+  "previous_run": 51689150580,
   "selection": {
     "broker": false,
     "broker_cases": [],
     "music_seconds": [],
     "media_apps": true,
-    "browser_only": true,
+    "browser_only": false,
     "codec_exports": false,
     "new_capabilities": false,
-    "new_cases": []
+    "new_cases": [],
+    "player_only": true
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false

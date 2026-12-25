@@ -11,7 +11,7 @@ class FocusedScopeTests(unittest.TestCase):
         marker={'previous_run':123,'reason':'20 minute scoring repair','final_release_acceptance':False,
                 'selection':{'broker':False,'music_seconds':[1200],'media_apps':False,'new_capabilities':False}}
         scope=choose(marker);flags=outputs(scope)
-        self.assertEqual(flags,{'continuation_provision':'all','browser_only':'false','repair_only':'false','broker':'false','music_enabled':'true','music_seconds':'[1200]','media_apps':'false','codec_exports':'false','new_capabilities':'false','new_cases':'[]','broker_cases':'[]','desktop_deps_only':'false','godot_only':'false'})
+        self.assertEqual(flags,{'continuation_provision':'all','browser_only':'false','player_only':'false','repair_only':'false','broker':'false','music_enabled':'true','music_seconds':'[1200]','media_apps':'false','codec_exports':'false','new_capabilities':'false','new_cases':'[]','broker_cases':'[]','desktop_deps_only':'false','godot_only':'false'})
         marker['selection']['music_seconds']=[];marker['selection']['broker']=True
         self.assertEqual(outputs(choose(marker))['music_enabled'],'false')
     def test_only_failed_memory_series_and_translation_narrow_unaffected_preflight(self):
@@ -183,6 +183,21 @@ class FocusedScopeTests(unittest.TestCase):
         self.assertFalse(choose()['browser_only'])
         for key,changed in [('broker',True),('music_seconds',[480]),('new_capabilities',True),
                             ('codec_exports',True),('media_apps',False),('browser_only','true')]:
+            with self.subTest(key=key):
+                prev=marker['selection'][key];marker['selection'][key]=changed
+                with self.assertRaises(ValueError):choose(marker)
+                marker['selection'][key]=prev
+
+    def test_player_only_is_explicit_standalone_and_never_full(self):
+        marker={'previous_run':123,'reason':'Player behavior retry','final_release_acceptance':False,
+                'selection':{'broker':False,'music_seconds':[],'media_apps':True,'new_capabilities':False,
+                             'codec_exports':False,'browser_only':False,'player_only':True}}
+        self.assertTrue(choose(marker)['player_only'])
+        self.assertEqual(outputs(choose(marker))['player_only'],'true')
+        self.assertFalse(choose(marker,manual=True)['player_only'])
+        self.assertFalse(choose()['player_only'])
+        for key,changed in [('broker',True),('music_seconds',[480]),('new_capabilities',True),
+                            ('codec_exports',True),('media_apps',False),('player_only','true'),('browser_only',True)]:
             with self.subTest(key=key):
                 prev=marker['selection'][key];marker['selection'][key]=changed
                 with self.assertRaises(ValueError):choose(marker)

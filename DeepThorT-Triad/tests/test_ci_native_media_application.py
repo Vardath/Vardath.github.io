@@ -267,3 +267,11 @@ class BrowserResourceDiagnosticTests(unittest.TestCase):
                 fixtures(root,browser_only=True)
             self.assertEqual({p.name for p in (root/'sites').iterdir()},{'one.html','two.html'})
             self.assertIn('actual JavaScript',(root/'sites'/'one.html').read_text())
+
+    def test_single_app_scope_preserves_default_and_rejects_conflicts(self):
+        from ci_native_media_application import selected_app_kinds
+        self.assertEqual(selected_app_kinds(),('browser','player'))
+        self.assertEqual(selected_app_kinds(browser_only=True),('browser',))
+        self.assertEqual(selected_app_kinds(player_only=True),('player',))
+        with self.assertRaises(ValueError):selected_app_kinds(browser_only=True,player_only=True)
+        with self.assertRaises(ValueError):selected_app_kinds(player_only='true')
