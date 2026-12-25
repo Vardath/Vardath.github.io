@@ -51,12 +51,18 @@ def conversation_intent(original):
     if not text or text.endswith('?'):return None
     lead=re.match(r'^(?:schedule(?:\s+a\s+task\s+to)?|set\s+(?:a\s+)?reminder\s+to)\s+(.+)$',text,re.I|re.S)
     task=lead.group(1) if lead else text
-    if not lead and not re.match(r'^(?:remind\s+me\s+to|check|read|review|send|publish|post|upload|download|fetch|monitor|run|generate|create|update|back\s+up|summari[sz]e|research|email)\b',task,re.I):return None
+    if not lead and not re.match(r'^(?:remind\s+me\s+to|check|read|review|send|publish|post|upload|download|fetch|monitor|run|generate|create|update|back\s+up|summari[sz]e|research|email|keep\s+me\s+(?:updated|informed)|give\s+me\s+(?:progress\s+)?(?:updates|reports))\b',task,re.I):return None
     fixed=re.fullmatch(r'(.+?)\s+every\s+([1-9][0-9]*)\s+(minute|hour|day|week)s?(?:\s+starting\s+(.+))?',task,re.I|re.S)
     if fixed:
         try:interval=int(fixed[2])*{'minute':60,'hour':3600,'day':86400,'week':604800}[fixed[3].lower()]
         except ValueError:return None
         return {'task':fixed[1].strip(),'phrase':fixed[4],'interval_seconds':interval,'wall_clock':None}
+    colloquial=re.fullmatch(
+        r'(.+?)\s+((?:every\s+half(?:[-\s]+an)?[-\s]+hour)|(?:half[-\s]+hourly)|every\s+hour|hourly)(?:\s+starting\s+(.+))?',
+        task,re.I|re.S)
+    if colloquial:
+        interval=1800 if 'half' in colloquial[2].lower() else 3600
+        return {'task':colloquial[1].strip(),'phrase':colloquial[3],'interval_seconds':interval,'wall_clock':None}
     daily=re.fullmatch(r'(.+?)\s+(every\s+(?:day|morning|evening|night)|daily)(?:\s+at\s+(.+))?',task,re.I|re.S)
     if daily:return {'task':daily[1].strip(),'phrase':daily[3],'interval_seconds':None,'wall_clock':daily[2].lower()}
     named_weekly=re.fullmatch(r'(.+?)\s+every\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\s+at\s+(.+))?',task,re.I|re.S)

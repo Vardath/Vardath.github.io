@@ -87,7 +87,61 @@ def scheduled_recovery():
         requested=reopened.get(receipts[0]['request_id'])
         _require(requested['prompt']==phrase and requested['state']=='pending' and
                  not reopened.thread('stopped'),'Restart lost the prompt or released cancelled work')
+    recurring_chat_recovery()
     return {'status':'passed','detail':'Actual SQLite task schedule survived reopening, obeyed due time, pause and cancellation, and queued exactly once.'}
+
+
+
+def recurring_chat_recovery():
+    """Exercise the installed chat scheduling entry point with synthetic UI consent."""
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import Mock, patch
+    from .conversation_workflow import ConversationStore
+    from .scheduled_tasks import ScheduledTasks
+    from .scheduled_tasks_dialog import conversation_intent, offer_from_chat
+    variants=('Send progress updates every half hour','Send progress updates every half an hour',
+              'Send progress updates every half-hour','Keep me updated half-hourly',
+              'Give me progress reports half hourly')
+    for phrase in variants:
+        spec=conversation_intent(phrase)
+        _require(spec is not None and spec['interval_seconds']==1800,'Half-hour chat wording failed: '+phrase)
+    for phrase in ('Can you send progress updates every half hour?', 'I read the report every half hour'):
+        _require(conversation_intent(phrase) is None,'Nonrequest scheduled work')
+    with tempfile.TemporaryDirectory(prefix='cobble-recurring-chat-fixture-') as td:
+        path=Path(td)/'conversations.sqlite3'
+        app=Mock();app.attachments=[];app.imported_spec_source=None
+        app._project_key.return_value='fixture';app.current_chat='chat'
+        app.chats.list.return_value=[('chat','Fixture')]
+        app.scheduled_tasks=ScheduledTasks(ConversationStore(path))
+        original='Send progress updates every half hour starting in 30 minutes'
+        observed={'due_utc':1900,'local_iso':'1970-01-01T00:31:40+00:00',
+                  'zone':'UTC','base_utc':100,'phrase':'in 30 minutes'}
+        with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=100), \
+             patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',return_value='UTC'), \
+             patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+             patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=False):
+            _require(offer_from_chat(app,original),'Chat schedule was not recognized')
+            _require(not app.scheduled_tasks.rows('fixture','chat'),'Declined schedule was saved')
+        with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=100), \
+             patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',return_value='UTC'), \
+             patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+             patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=True):
+            _require(offer_from_chat(app,original),'Approved schedule was not saved')
+        store=ConversationStore(path);reopened=ScheduledTasks(store)
+        row=reopened.rows('fixture','chat')[0]
+        _require((row['prompt'],row['interval_seconds'],row['due_utc'],row['original_request'])==
+                 ('Send progress updates',1800,1900,original),'Persisted recurring request changed')
+        _require(reopened.release_due('fixture',['chat'],now=1899,enabled=True) is None,'Premature recurrence')
+        _require(reopened.release_due('fixture',['chat'],now=1900,enabled=False) is None,'Paused recurrence ran')
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            receipts=[r for r in pool.map(lambda _:reopened.release_due('fixture',['chat'],now=1900,enabled=True),range(4)) if r]
+        _require(len(receipts)==1 and store.get(receipts[0]['request_id'])['prompt']=='Send progress updates','Wrong or duplicate recurrence')
+        _require(reopened.rows('fixture','chat')[0]['due_utc']==3700,'Next due was not 30 minutes later')
+        _require(reopened.cancel(row['id'],'fixture','chat',now=1901),'Recurring cancellation failed')
+        _require(ScheduledTasks(ConversationStore(path)).release_due('fixture',['chat'],now=3700,enabled=True) is None,'Cancelled recurrence ran after restart')
+    return {'status':'passed','phrases':len(variants),'interval_seconds':1800,'actual_admissions':1,
+            'reopened':True,'cancelled':True,'decline_respected':True,'ui_and_time_fixture':True,
+            'whole_release_verified':False}
 
 
 def diagnostics_archive():

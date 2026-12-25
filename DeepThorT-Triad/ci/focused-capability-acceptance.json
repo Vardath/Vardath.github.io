@@ -1,6 +1,6 @@
 {
-  "reason": "All three native scientific libraries selected correctly, simulation and optimization passed; repair verified Bayesian result JSON presentation and independently check real role output.",
-  "previous_run": 51708707424,
+  "reason": "Scientific scenarios and prior scene are green; verify new recurring chat wording and durable scheduler on exact installed Windows.",
+  "previous_run": 51712291371,
   "selection": {
     "broker": false,
     "broker_cases": [],
@@ -8,11 +8,10 @@
     "media_apps": false,
     "browser_only": false,
     "codec_exports": false,
-    "new_capabilities": true,
-    "new_cases": [
-      "planner_scenarios"
-    ],
-    "player_only": false
+    "new_capabilities": false,
+    "new_cases": [],
+    "player_only": false,
+    "scheduler": true
   },
   "scope": "exact candidate focused failure and untested acceptance, not final release",
   "final_release_acceptance": false

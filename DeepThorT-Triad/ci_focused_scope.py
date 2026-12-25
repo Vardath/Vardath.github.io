@@ -20,12 +20,12 @@ def choose(marker=None,*,manual=False):
     The owner-authorized maintainer reconciles actual earlier job receipts.
     """
     full={'broker':True,'music_seconds':list(DURATIONS),'media_apps':True,'new_capabilities':True,
-          'new_cases':list(NEW_CASES),'broker_cases':list(BROKER_CASES),'codec_exports':True,'browser_only':False,'player_only':False}
+          'new_cases':list(NEW_CASES),'broker_cases':list(BROKER_CASES),'codec_exports':True,'browser_only':False,'player_only':False,'scheduler':True}
     if marker is None or manual:return full
     if not isinstance(marker,dict):raise ValueError('Invalid focused acceptance marker')
     if 'selection' not in marker:return full
     selection=marker['selection']
-    if (not isinstance(selection,dict) or not KEYS<=set(selection)<=KEYS|{'new_cases','broker_cases','codec_exports','browser_only','player_only'} or type(marker.get('previous_run')) is not int
+    if (not isinstance(selection,dict) or not KEYS<=set(selection)<=KEYS|{'new_cases','broker_cases','codec_exports','browser_only','player_only','scheduler'} or type(marker.get('previous_run')) is not int
         or marker['previous_run']<=0 or not isinstance(marker.get('reason'),str) or not marker['reason'].strip()
         or marker.get('final_release_acceptance') is not False):
         raise ValueError('Narrowed focused scope requires exact groups, earlier run and reason; never final release')
@@ -37,7 +37,9 @@ def choose(marker=None,*,manual=False):
         raise ValueError('Unsupported focused music duration selection')
     codec_exports=selection.get('codec_exports',180 in seconds)
     if type(codec_exports) is not bool:raise ValueError('Codec export selection must be boolean')
-    if not any([selection['broker'],seconds,selection['media_apps'],selection['new_capabilities'],codec_exports]):
+    scheduler=selection.get('scheduler',False)
+    if type(scheduler) is not bool:raise ValueError('Scheduler selection must be boolean')
+    if not any([selection['broker'],seconds,selection['media_apps'],selection['new_capabilities'],codec_exports,scheduler]):
         raise ValueError('Focused acceptance cannot select no native jobs')
     broker_cases=selection.get('broker_cases',list(BROKER_CASES) if selection['broker'] else [])
     if (not isinstance(broker_cases,list) or any(type(x) is not str or x not in BROKER_CASES for x in broker_cases)
@@ -56,7 +58,7 @@ def choose(marker=None,*,manual=False):
     closure=set(cases)
     for requested in cases:closure.update(NEW_CASE_DEPS.get(requested,()))
     # Preserve the original workflow order, even when a marker lists later work first.
-    return {**selection,'browser_only':browser_only,'player_only':player_only,'codec_exports':codec_exports,'music_seconds':sorted(seconds),'new_cases':[x for x in NEW_CASES if x in closure],
+    return {**selection,'browser_only':browser_only,'player_only':player_only,'codec_exports':codec_exports,'scheduler':scheduler,'music_seconds':sorted(seconds),'new_cases':[x for x in NEW_CASES if x in closure],
             'broker_cases':[x for x in BROKER_CASES if x in broker_cases]}
 
 def outputs(scope):
@@ -73,7 +75,7 @@ def outputs(scope):
                    and set(scope['broker_cases']) <= {'memory'}
                    and set(cases) <= {'series','translation','planner_scenarios'}
                    and bool(scope['broker_cases'] or cases))
-    return {'continuation_provision':provision,'browser_only':str(scope.get('browser_only',False)).lower(),'player_only':str(scope.get('player_only',False)).lower(),'repair_only':str(repair_only).lower(),'broker':str(scope['broker']).lower(),'music_enabled':str(bool(selected)).lower(),
+    return {'scheduler':str(scope.get('scheduler',False)).lower(),'scheduler_only':str(bool(scope.get('scheduler')) and not any([selected,scope['broker'],scope['media_apps'],scope['codec_exports'],cases])).lower(),'continuation_provision':provision,'browser_only':str(scope.get('browser_only',False)).lower(),'player_only':str(scope.get('player_only',False)).lower(),'repair_only':str(repair_only).lower(),'broker':str(scope['broker']).lower(),'music_enabled':str(bool(selected)).lower(),
             'music_seconds':json.dumps(selected or [DURATIONS[0]],separators=(',',':')),
             'media_apps':str(scope['media_apps']).lower(),'codec_exports':str(scope['codec_exports']).lower(),'new_capabilities':str(scope['new_capabilities']).lower(),
             'new_cases':json.dumps(cases,separators=(',',':')),

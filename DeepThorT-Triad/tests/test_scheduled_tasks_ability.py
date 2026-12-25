@@ -88,6 +88,49 @@ class ScheduleTests(unittest.TestCase):
         self.assertIsNone(conversation_intent('Explain how to check email every day'))
         self.assertIsNone(conversation_intent('Check my email'))
 
+    def test_plain_language_half_hour_schedule(self):
+        from deepthort_local.scheduled_tasks_dialog import conversation_intent
+        for request,task in (
+            ('Send progress updates every half hour','Send progress updates'),
+            ('Send progress updates every half an hour','Send progress updates'),
+            ('Send progress updates every half-hour','Send progress updates'),
+            ('Keep me updated half-hourly','Keep me updated'),
+            ('Give me progress reports half hourly','Give me progress reports')):
+            self.assertEqual(conversation_intent(request),
+                {'task':task,'phrase':None,'interval_seconds':1800,'wall_clock':None})
+        self.assertEqual(conversation_intent('Send updates hourly starting tomorrow at 9 AM'),
+            {'task':'Send updates','phrase':'tomorrow at 9 AM','interval_seconds':3600,'wall_clock':None})
+        self.assertIsNone(conversation_intent('Can you send progress updates every half hour?'))
+        self.assertIsNone(conversation_intent('Explain half-hourly scheduling'))
+        self.assertIsNone(conversation_intent('Keep me updated'))
+        self.assertIsNone(conversation_intent('I read the report every half hour'))
+
+    def test_half_hour_chat_persists_and_releases_once_after_restart(self):
+        from unittest.mock import Mock,patch
+        from deepthort_local.scheduled_tasks_dialog import offer_from_chat
+        app=Mock();app.attachments=[];app.imported_spec_source=None
+        app._project_key.return_value='p';app.current_chat='c';app.chats.list.return_value=[('c','Chat')]
+        app.scheduled_tasks=self.s
+        original='Send progress updates every half hour starting in 30 minutes'
+        observed={'due_utc':1900,'local_iso':'1970-01-01T00:31:40+00:00',
+                  'zone':'UTC','base_utc':100,'phrase':'in 30 minutes'}
+        with patch('deepthort_local.scheduled_tasks_dialog.time.time',return_value=100), \
+             patch('deepthort_local.scheduled_tasks_dialog.simpledialog.askstring',return_value='UTC'), \
+             patch('deepthort_local.intelligence_temporal.preview',return_value=observed), \
+             patch('deepthort_local.scheduled_tasks_dialog.messagebox.askyesno',return_value=True):
+            self.assertTrue(offer_from_chat(app,original))
+        recovered=ScheduledTasks(ConversationStore(self.path))
+        row=recovered.rows('p','c')[0]
+        self.assertEqual((row['prompt'],row['interval_seconds'],row['due_utc'],row['original_request']),
+                         ('Send progress updates',1800,1900,original))
+        self.assertIsNone(recovered.release_due('p',['c'],now=1899,enabled=True))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            receipts=list(pool.map(lambda _:recovered.release_due('p',['c'],now=1900,enabled=True),range(4)))
+        self.assertEqual(sum(r is not None for r in receipts),1)
+        self.assertEqual(recovered.rows('p','c')[0]['due_utc'],3700)
+        self.assertTrue(recovered.cancel(row['id'],'p','c',now=1901))
+        self.assertIsNone(recovered.release_due('p',['c'],now=3700,enabled=True))
+
     def test_original_request_and_time_evidence_persist_and_match(self):
         import json
         from deepthort_local.intelligence_calendar import parse_utc_due
