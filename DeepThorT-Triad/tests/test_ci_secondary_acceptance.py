@@ -231,9 +231,21 @@ class HostedModelIOTests(unittest.TestCase):
             run.assert_called_once_with()
         self.assertIs(download_model.DiskGate,DiskGate)
 
-    def test_intermediate_workflows_opt_in_but_final_remains_production_paced(self):
+    def test_hosted_workflows_opt_in_without_changing_production_pacing(self):
         folder=Path(__file__).resolve().parents[2]/'.github/workflows'
-        self.assertIn("COBBLE_CI_FAST_MODEL_IO: '1'",(folder/'cobble-original-focused-capabilities.yml').read_text())
-        self.assertNotIn('COBBLE_CI_FAST_MODEL_IO',(folder/'cobble-original-setup.yml').read_text())
+        focused=(folder/'cobble-original-focused-capabilities.yml').read_text()
+        final=(folder/'cobble-original-setup.yml').read_text()
+        self.assertIn("COBBLE_CI_FAST_MODEL_IO: '1'",focused)
+        self.assertIn("COBBLE_CI_FAST_MODEL_IO: '1'",final)
+        self.assertIn("COBBLE_CI_MODEL_CACHE: '1'",final)
+        from ci_focused_continuation import cache_steps
+        restore,save=cache_steps('final')
+        self.assertEqual(final.count(restore),4)
+        self.assertEqual(final.count(save),1)
+        self.assertIn('Restore pinned public desktop runtime and mobile dependency wheels',final)
+        self.assertIn('Pinned mobile wheel download failed',final)
+        self.assertIn('Unexpected desktop runtime digest',final)
+        self.assertIn('--require-hashes',final)
+        self.assertNotIn('continue-on-error:',final)
 
 if __name__=='__main__':unittest.main()

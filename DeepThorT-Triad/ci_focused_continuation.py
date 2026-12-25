@@ -115,6 +115,10 @@ def cache_steps(prefix, *, planner_only_allowed=False):
 
 def expected_continuation(original):
     """Add only precise scope conditions and explicit prerequisite steps."""
+    final_restore,_=cache_steps('final')
+    if original.count(final_restore)!=1:
+        raise ValueError('Exact final public model restore changed')
+    original=original.replace(final_restore,'',1)
     if original.count(TEXT_PROVISION_ORIGINAL)!=1:
         raise ValueError('Exact continuation prerequisite inventory changed')
     original=original.replace(TEXT_PROVISION_ORIGINAL,TEXT_PROVISION_FOCUSED,1)

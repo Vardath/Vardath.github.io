@@ -1,0 +1,6 @@
+{
+  "reason": "All supporting workflows on the combined candidate passed. Run exact fresh Windows installation and full installed capability acceptance with owned synthetic fixtures.",
+  "previous_combined_commit": "a6210a3969be4967776acedc6e5df985fa0f4b4c",
+  "scope": "final comprehensive hosted Windows acceptance; physical owner hardware validation remains separate",
+  "final_release_acceptance": false
+}

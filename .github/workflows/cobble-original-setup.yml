@@ -13,6 +13,11 @@ concurrency:
   group: cobble-original-setup-${{ github.ref }}
   cancel-in-progress: false
 
+# Hosted Windows only: exact hashes, native smoke, and CPU/RAM caps still apply.
+env:
+  COBBLE_CI_FAST_MODEL_IO: '1'
+  COBBLE_CI_MODEL_CACHE: '1'
+
 jobs:
   clean-setup-and-boot:
     runs-on: windows-2022
@@ -31,6 +36,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Restore pinned public desktop runtime and mobile dependency wheels
+        id: mobile_wheel_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/mobile-wheels
+            ${{ runner.temp }}/cobble-desktop-python.tar.gz
+          key: cobble-public-desktop-deps-v1-7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd-${{ hashFiles('DeepThorT-Triad/requirements-mobile-windows.txt') }}
       - name: Provision pinned installer builder and Windows desktop runtime
         run: |
           $ErrorActionPreference = 'Stop'
@@ -118,9 +131,16 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Inno Setup provisioning failed: $($p.ExitCode)" }
           $runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'
           $url = (python -c "from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)").Trim()
-          Invoke-WebRequest $url -OutFile $runtime
+          if (!(Test-Path -LiteralPath $runtime -PathType Leaf) -or (Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') {
+            Invoke-WebRequest $url -OutFile $runtime
+          } else { Write-Host 'Reusing verified pinned desktop-Python archive' }
           if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw 'Unexpected desktop runtime digest' }
           python -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
+          if ($LASTEXITCODE -ne 0 -and '${{ steps.mobile_wheel_cache.outputs.cache-hit }}' -eq 'true') {
+            # Corrupt cache cannot suppress the original locked fresh download.
+            Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'mobile-wheels') -Recurse -Force
+            python -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')
+          }
           if ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed' }
       - name: Build installer from the exact checked-out original engine
         run: |
@@ -223,6 +243,13 @@ jobs:
             disposable_profile_cleaned=$true; external_accounts_used=$false; installed_webview_members_verified=$true
             observed_text=$chat.observed_text; whole_release_verified=$false
           } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Native-WebView-chat-proof.json')
+      - name: Restore pinned public implementation model candidate
+        id: final_cache_restore
+        if: ${{ true }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+          key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
       - name: Verify native model tool choice against the installed original library suite
         run: |
           $ErrorActionPreference = 'Stop'
@@ -293,6 +320,21 @@ jobs:
               $observed.native_full_team_verified -ne $false -or $observed.whole_release_verified -ne $false) {
             throw 'Native coding library proof does not match this installation or scope'
           }
+      - name: Check current-run verified public model cache eligibility
+        id: final_cache_ready
+        if: ${{ always() && !cancelled() && steps.final_cache_restore.outputs.cache-hit != 'true' && true }}
+        run: |
+          $marker = Join-Path $env:RUNNER_TEMP 'cobble-public-qwen-coder-v1.ready'
+          if (Test-Path -LiteralPath $marker -PathType Leaf) {
+            "ready=true" >> $env:GITHUB_OUTPUT
+          }
+      - name: Save only verified immutable public model download
+        id: final_cache_save
+        if: ${{ always() && !cancelled() && steps.final_cache_ready.outputs.ready == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+          key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
       - name: Verify independent review model uses the installed concrete-syntax verifier
         run: |
           $ErrorActionPreference = 'Stop'
@@ -933,6 +975,13 @@ jobs:
             }
           }
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Restore pinned public implementation model candidate
+        id: final_cache_restore
+        if: ${{ true }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+          key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
       - name: Provision all five exact broker roles under existing caps
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1070,6 +1119,13 @@ jobs:
             }
           }
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Restore pinned public implementation model candidate
+        id: final_cache_restore
+        if: ${{ true }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+          key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
       - name: Provision all five exact broker roles under existing caps
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1193,6 +1249,13 @@ jobs:
             }
           }
           "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+      - name: Restore pinned public implementation model candidate
+        id: final_cache_restore
+        if: ${{ true }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+          key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
       - name: Provision exact continuation roles under the existing resource caps
         run: |
           $ErrorActionPreference = 'Stop'
