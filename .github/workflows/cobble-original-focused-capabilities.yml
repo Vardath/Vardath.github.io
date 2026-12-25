@@ -78,6 +78,13 @@ jobs:
       - name: Check affected assistant gallery contracts
         if: ${{ steps.scope.outputs.repair_only == 'true' && contains(fromJSON(steps.scope.outputs.new_cases), 'gallery') }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          $pillow = @(Get-Content requirements-intelligence.txt | Where-Object { $_ -match '^pillow==11\.3\.0 --hash=sha256:' })
+          if ($pillow.Count -ne 1) { throw 'Expected original pinned Pillow dependency' }
+          $pillowLock = Join-Path $env:RUNNER_TEMP 'cobble-gallery-pillow-test.txt'
+          Set-Content -LiteralPath $pillowLock -Value $pillow[0] -Encoding ascii
+          python -m pip --isolated install --only-binary=:all: --require-hashes --no-deps --index-url https://pypi.org/simple -r $pillowLock
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned gallery preflight dependency failed' }
           python -m unittest tests.test_ci_native_assistant_gallery tests.test_assistant_library_build tests.test_assistant_library_update tests.test_assistant_gallery tests.test_ci_secondary_acceptance -v
           if ($LASTEXITCODE -ne 0) { throw 'Assistant gallery contract failed' }
       - name: Check only affected standalone app authoring contracts

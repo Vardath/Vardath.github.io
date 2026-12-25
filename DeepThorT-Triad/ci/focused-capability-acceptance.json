@@ -1,6 +1,6 @@
 {
-  "reason": "Installed promotion and earlier affected checks passed; verify model-driven assistant catalog management and animated avatar rendering.",
-  "previous_run": 51719880295,
+  "reason": "Repair focused Windows gallery preflight: install the original hash-pinned Pillow dependency before importing gallery tests. Retest exact gallery scope.",
+  "previous_run": 51727204214,
   "selection": {
     "broker": false,
     "broker_cases": [],

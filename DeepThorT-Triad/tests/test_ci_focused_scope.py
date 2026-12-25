@@ -62,6 +62,20 @@ class FocusedScopeTests(unittest.TestCase):
         self.assertNotIn('ci_secondary_provision',job)
         self.assertIn('p.actual_admissions -ne 1',job)
 
+    def test_gallery_preflight_installs_pinned_pillow_before_importing_contracts(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[2]
+        workflow=(root/'.github/workflows/cobble-original-focused-capabilities.yml').read_text()
+        step=workflow.split('      - name: Check affected assistant gallery contracts',1)[1].split('      - name:',1)[0]
+        self.assertIn("contains(fromJSON(steps.scope.outputs.new_cases), 'gallery')",step)
+        self.assertIn('requirements-intelligence.txt',step)
+        self.assertIn('--require-hashes',step)
+        self.assertIn('--only-binary=:all:',step)
+        self.assertLess(step.index('python -m pip'),step.index('python -m unittest'))
+        self.assertLess(step.index('Pinned gallery preflight dependency failed'),step.index('python -m unittest'))
+        lock=(root/'DeepThorT-Triad/requirements-intelligence.txt').read_text().splitlines()
+        self.assertEqual(len([line for line in lock if line.startswith('pillow==11.3.0 --hash=sha256:')]),1)
+
     def test_codec_retry_is_independent_of_the_three_minute_song(self):
         marker={'previous_run':123,'reason':'codec diagnostic only','final_release_acceptance':False,
                 'selection':{'broker':False,'music_seconds':[],'media_apps':False,'new_capabilities':False,'codec_exports':True}}
