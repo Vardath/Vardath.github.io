@@ -13,6 +13,10 @@ from .extension_grid import additional_rows
 from .extension_score import score_for_added_phrase
 
 
+class ExtensionStageExhausted(ValueError):
+    """Fresh native candidates failed validation or independent review."""
+
+
 def _sha(x):return digest(canonical(x).encode('utf8'))
 
 def run_extension(state,request,source,prior_request,ledger_evidence,target_seconds,*,author,review,cancelled,stage):
@@ -28,7 +32,8 @@ def run_extension(state,request,source,prior_request,ledger_evidence,target_seco
         raise ValueError('Extension must be a new job in the source conversation')
     if request.get('attachments') not in (None,[], '[]'):raise ValueError('Uploaded music requires its separate authorized intake path')
     original,scope=source_directory(state,source,prior_request)
-    verified,plan,old_rows,old_receipts=verify_original(original,scope,source,composer=c,audit_builder=build_audit)
+    original_cells=[]
+    verified,plan,old_rows,old_receipts=verify_original(original,scope,source,composer=c,audit_builder=build_audit,verified_cells=original_cells)
     if verified!=ledger_evidence:raise ValueError('Original composition no longer matches trusted completed-job ledger')
     tempo=verified['tempo'];new_rows=additional_rows(old_rows,source.seconds,target_seconds,tempo,rate=c.RATE,ppq=c.PPQ,max_segment_seconds=c.MAX_SEGMENT_SECONDS,max_ticks=c.arrangement.MAX_TICKS)
     ext_scope={'schema':'cobble-song-extension-v1','id':request['id'],'project':source.project,'chat_id':source.chat_id,
@@ -41,7 +46,7 @@ def run_extension(state,request,source,prior_request,ledger_evidence,target_seco
     if os.path.lexists(lock):safe(lock)
     def stop():
         if cancelled():raise ValueError('Extension cancelled; approved stages retained')
-    def accepted(name,prompt,check,proposal,budget):
+    def accepted(name,prompt,check,proposal,budget,attempts=4):
         stop();path=root/(name+'.json');identity={'scope':ext_scope,'name':name,'prompt_sha256':digest(prompt.encode('utf8'))}
         if path.exists() or path.is_symlink():
             saved,_=json_file(path)
@@ -51,7 +56,7 @@ def run_extension(state,request,source,prior_request,ledger_evidence,target_seco
             if saved.get('reviewed_proposal_sha256')!=_sha(proposal(candidate)):raise ValueError('Actual reviewed extension score differs')
             return candidate
         feedback=''
-        for attempt in range(4):
+        for attempt in range(attempts):
             stop();actual=prompt+(f'\nRejected: {feedback[:350]}. Correct this stage.' if attempt else '')
             try:
                 candidate=author(name,identity,attempt,actual,budget)
@@ -62,7 +67,7 @@ def run_extension(state,request,source,prior_request,ledger_evidence,target_seco
             except (ValueError,TypeError,KeyError,SpecificationRejected) as e:feedback=str(e);continue
             stop();c.write_once(path,{'identity':identity,'candidate':candidate,'candidate_sha256':_sha(candidate),
                'reviewed_proposal_sha256':_sha(p),'review':verdict});return candidate
-        raise ValueError('Extension stage did not pass: '+name+': '+feedback[:350])
+        raise ExtensionStageExhausted('Extension stage did not pass: '+name+': '+feedback[:350])
     with _file_guard(lock):
         c.write_once(root/'scope.json',ext_scope)
         copy_verified_prefix(original,root,verified,cancelled=cancelled,stage=stage)
@@ -92,7 +97,7 @@ def run_extension(state,request,source,prior_request,ledger_evidence,target_seco
             lexicon=read_lexicon(ensure_dictionary(state,cancelled))
             for row in old_rows:
                 vocal,_=json_file(root/f"phrase-{row['index']:04d}"/'vocal-score.json');previous_line=vocal['line'];used_lyrics.add(previous_line.casefold())
-        receipts=list(old_receipts);new_approvals=[]
+        receipts=list(old_receipts);new_approvals=[];previous_cells=original_cells[-1];theme_cells=original_cells[0]
         for row in new_rows:
             stop();idx=row['index'];group=c.segment_structure(combined_plan,idx);name=f'Music extension phrase {idx}'
             parts=[{'name':p['name'],'program':p['program']} for p in plan['parts']]
@@ -109,8 +114,58 @@ def run_extension(state,request,source,prior_request,ledger_evidence,target_seco
                 return {'source_theme':plan['theme'],'original_opening':opening,'previous_end':context,'section':group,
                         'actual_new_score':score,'actual_new_score_sha256':h,'instruments':plan['parts'],'source_tempo':tempo,
                         'exact_new_phrase_frames':row['frames'],'final_phrase':idx==len(old_rows)+len(new_rows)}
-            value=accepted(name,prompt,measures,proposal,768);raw,spec,h,score,shape=measures(value)
-            used.add(h);relative.add(shape);last=score
+            selection_name=name+' selection'
+            approved_name=name
+            direct_path=root/(name+'.json');selection_path=root/(selection_name+'.json')
+            if os.path.lexists(direct_path) and os.path.lexists(selection_path):
+                raise ValueError('Extension phrase has conflicting approvals')
+            try:
+                # Preserve strict identity checks on any existing direct approval.
+                # A model-selected tool variation is a separate durable stage.
+                if os.path.lexists(selection_path):
+                    raise ExtensionStageExhausted('Resume approved musical variation')
+                value=accepted(name,prompt,measures,proposal,768,attempts=2)
+            except ExtensionStageExhausted:
+                # Use the original composer's existing composition tools on
+                # actual approved original cells, not invented or copied audio.
+                # For a fractional final beat, build options on the whole-beat
+                # grid but validate and review the exact clipped score.
+                full_row=dict(row,ticks=row['beats']*c.PPQ,frames=row['beats']*(c.RATE*60//tempo))
+                options=[];seen=set()
+                def continuation_seed(v):
+                    # A one-bar original may have only 'A' in its progression.
+                    # Its other approved cells remain available; offer a
+                    # contrasting progression for the longer new phrase.
+                    return {**v,'progression':'ABC'} if len(set(v['progression']))<2 else v
+                previous_seed=continuation_seed(previous_cells);theme_seed=continuation_seed(theme_cells)
+                for a,b in ((previous_seed,theme_seed),(theme_seed,previous_seed)):
+                    try:offered=c.variation_candidates(a,b,plan,tempo,full_row,used)
+                    except ValueError:continue
+                    for option in offered:
+                        try:_,_,h,_,shape=measures(option['score'])
+                        except ValueError:continue
+                        if shape in seen:continue
+                        seen.add(shape);options.append({**option,'id':str(len(options)+1)})
+                        if len(options)==4:break
+                    if len(options)==4:break
+                if not options:raise ValueError('No distinct source-based continuation passed the exact musical score checks')
+                choices={x['id']:x for x in options}
+                choice_prompt=('COBBLE_LONG_MUSIC_CHOICE\nChoose which exact original musical variation best extends the actual theme without repeating it. '
+                    'These are different checked compositional developments of previously approved original cells, not copied audio. '
+                    'Keep the source instruments and musical identity, develop the section and resolve the ending where appropriate. '
+                    'Return ONLY JSON {"choice":"id"}.\nCHOICES: '+canonical(options)+'\nSECTION DEVELOPMENT: '+group['development']+
+                    '\nOWNER BRIEF: '+request['prompt']+'\nPHRASE: '+str(idx)+' of '+str(len(old_rows)+len(new_rows)))
+                def checked_choice(v):
+                    if not isinstance(v,dict) or set(v)!={'choice'} or not isinstance(v['choice'],str) or v['choice'] not in choices:
+                        raise ValueError('Choose an offered verified musical variation')
+                    return measures(choices[v['choice']]['score'])
+                def choice_proposal(v):
+                    checked_choice(v);chosen=choices[v['choice']]
+                    return {**proposal(chosen['score']),'compositional_development':chosen['development'],'chosen_option':v['choice']}
+                selected=accepted(selection_name,choice_prompt,checked_choice,choice_proposal,128)
+                value=choices[selected['choice']]['score'];approved_name=selection_name
+            raw,spec,h,score,shape=measures(value)
+            used.add(h);relative.add(shape);last=score;previous_cells=value
             vocal=None
             if vocal_requested:
                 lp=('COBBLE_LONG_MUSIC_LYRICS\nWrite a new short original English lyric continuing the theme and prior line, with a singable melody of four to eight note names. Do not repeat earlier lyrics. '
@@ -122,7 +177,7 @@ def run_extension(state,request,source,prior_request,ledger_evidence,target_seco
                 name_l=name+' lyrics';v=accepted(name_l,lp,lyric_check,lambda v:{'source_theme':plan['theme'],'prior_line':previous_line,'new_lyric':lyric_check(v)},512)
                 vocal=lyric_check(v);previous_line=vocal['line'];used_lyrics.add(previous_line.casefold())
                 new_approvals.append(name_l)
-            receipts.append(c.render_phrase(root,row,raw,spec,h,cancelled=cancelled,stage=stage,vocal=vocal,bpm=tempo));new_approvals.append(name)
+            receipts.append(c.render_phrase(root,row,raw,spec,h,cancelled=cancelled,stage=stage,vocal=vocal,bpm=tempo));new_approvals.append(approved_name)
         rows=old_rows+new_rows;report,dest=c.assemble(root,rows,receipts,len(plan['parts'])+int(vocal_requested),target_seconds,cancelled=cancelled,stage=stage)
         actual_prefix={name:verify_pcm_prefix(original/'complete'/name,dest/name,source.seconds*c.RATE,target_seconds*c.RATE) for name in verified['audio']}
         audit=build_audit(root,combined_plan,rows,receipts);c.write_once(dest/'music-structure-audit.json',audit)

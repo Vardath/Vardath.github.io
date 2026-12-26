@@ -57,6 +57,72 @@ class NativeSourceFixture(unittest.TestCase):
         def forbidden(*args):raise AssertionError('Completed stage regenerated')
         again,dd=run_extension(self.state,new,self.source,self.request,evidence,3,author=forbidden,review=forbidden,cancelled=lambda:False,stage=lambda _:None)
         self.assertEqual((r,d),(again,dd))
+    def test_repeated_native_cells_use_original_variation_tools_and_review(self):
+        import json
+        from deepthort_local.verified_music.extension_production import run_extension
+        evidence,*_=self.verify()
+        new=dict(id=2,project='synthetic',chat_id='fixture',prompt='Extend my original song to 5 seconds. Export WAV and MIDI.')
+        calls=[];approved_scores=[]
+        def author(name,identity,attempt,prompt,budget):
+            calls.append(name)
+            if name=='Music extension structure':
+                return {'sections':[{'name':'Answer','development':'contrasting interval development','weight':1}]}
+            if name.endswith('selection'):
+                self.assertEqual(budget,128)
+                options=json.loads(prompt.split('CHOICES: ',1)[1].split('\nSECTION DEVELOPMENT:',1)[0])
+                self.assertGreaterEqual(len(options),1)
+                self.assertEqual(len({x['id'] for x in options}),len(options))
+                return {'choice':options[-1]['id']}
+            return {'parts':[{'name':'Test tone','A':['C4']*4,'B':['C4']*4,'C':['C4']*4,'velocity':72,'rhythm':'held'}],'progression':'AB'}
+        def review(p,name):
+            if 'actual_new_score' in p:
+                self.assertIn('compositional_development',p)
+                approved_scores.append(p['actual_new_score'])
+            return {'accepted':True,'fixture':True}
+        before={p:hash_file(p) for p in self.root.rglob('*') if p.is_file()}
+        r,d=run_extension(self.state,new,self.source,self.request,evidence,5,author=author,review=review,cancelled=lambda:False,stage=lambda _:None)
+        self.assertEqual(calls,['Music extension structure','Music extension phrase 2','Music extension phrase 2','Music extension phrase 2 selection'])
+        self.assertEqual(r['new_approvals'],['Music extension phrase 2 selection'])
+        raw=(d.parent/'phrase-0002'/'section.mid').read_bytes()
+        self.assertEqual(approved_scores,[composer.arrangement.inspect(raw)])
+        self.assertEqual(composer.inspect_wave(d/'mix.wav',5*composer.RATE)['frames'],5*composer.RATE)
+        self.assertEqual(before,{p:hash_file(p) for p in before})
+        def forbidden(*args):raise AssertionError('Approved choice regenerated')
+        again,dd=run_extension(self.state,new,self.source,self.request,evidence,5,author=forbidden,review=forbidden,cancelled=lambda:False,stage=lambda _:None)
+        self.assertEqual((r,d),(again,dd))
+        # A changed stored selection must fail verification, never regenerate.
+        selected=d.parent/'Music extension phrase 2 selection.json'
+        data=json.loads(selected.read_text('utf8'));data['candidate']={'choice':'999'}
+        selected.write_text(canonical(data),'utf8')
+        with self.assertRaisesRegex(ValueError,'approval differs'):
+            run_extension(self.state,new,self.source,self.request,evidence,5,author=forbidden,review=forbidden,cancelled=lambda:False,stage=lambda _:None)
+
+    def test_variation_cannot_render_without_model_selection_and_independent_review(self):
+        from deepthort_local.verified_music.extension_production import run_extension
+        evidence,*_=self.verify()
+        new=dict(id=2,project='synthetic',chat_id='fixture',prompt='Extend my original song to 5 seconds. Export WAV.')
+        def author(name,identity,attempt,prompt,budget):
+            if name=='Music extension structure':return {'sections':[{'name':'Answer','development':'development','weight':1}]}
+            if name.endswith('selection'):return {'choice':'999'}
+            return {'parts':[{'name':'Test tone','A':['C4']*4,'B':['C4']*4,'C':['C4']*4,'velocity':80,'rhythm':'held'}],'progression':'AB'}
+        def review(p,name):
+            self.assertEqual(name,'Music extension structure')
+            return {'accepted':True,'fixture':True}
+        with self.assertRaisesRegex(ValueError,'Choose an offered verified musical variation'):
+            run_extension(self.state,new,self.source,self.request,evidence,5,author=author,review=review,cancelled=lambda:False,stage=lambda _:None)
+        base=next((self.state/'long-music-extensions').glob('request-*'))
+        self.assertFalse((base/'phrase-0002').exists())
+        self.assertFalse((base/'complete').exists())
+        def choose(name,*args):
+            if name.endswith('selection'):return {'choice':'1'}
+            return author(name,*args)
+        def reject(p,name):
+            return {'accepted':False,'reason':'Independent review rejects this development'}
+        with self.assertRaisesRegex(ValueError,'Independent review rejects'):
+            run_extension(self.state,new,self.source,self.request,evidence,5,author=choose,review=reject,cancelled=lambda:False,stage=lambda _:None)
+        self.assertFalse((base/'Music extension phrase 2 selection.json').exists())
+        self.assertFalse((base/'phrase-0002').exists())
+
     def test_missing_phrase_approval(self):
         (self.root/'Music phrase 1 composition.json').unlink()
         with self.assertRaises(ValueError):self.verify()

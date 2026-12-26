@@ -36,7 +36,7 @@ def verify_pcm_prefix(original, extended, expected_original, expected_extended):
     return hashed.hexdigest()
 
 
-def verify_original(root, scope, source, *, composer, audit_builder):
+def verify_original(root, scope, source, *, composer, audit_builder, verified_cells=None):
     """Use the exact product's existing musical arrangement and PCM auditors.
 
     At initial registration the returned evidence is bound to the trusted job.
@@ -56,7 +56,7 @@ def verify_original(root, scope, source, *, composer, audit_builder):
         plan=composer.allocate_sections(instruments,arrangement,rows)
     if plan['title']!=source.title or len(rows)!=len(evidence['phrases']):raise ValueError('Original source plan identity differs')
     names=list(sorted(evidence['audio']));receipts=[]
-    prior=theme=None;used=set()
+    prior=theme=None;used=set();cells=[]
     # Names sort mix before stems; validate each exact rendered score and stem.
     for row in rows:
         folder=root/f"phrase-{row['index']:04d}";r,_=json_file(folder/'receipt.json')
@@ -95,7 +95,7 @@ def verify_original(root, scope, source, *, composer, audit_builder):
         if digest(canonical(spec).encode('utf8'))!=r['render_spec_sha256']:raise ValueError('Original render specification differs')
         audio={n:composer.inspect_wave(folder/n,row['frames'],require_signal=n=='mix.wav') for n in names}
         if audio!=r['audio'] or composer.verify_stem_sum(folder,names,row['frames'])!=r['max_stem_mix_error']:raise ValueError('Original decoded phrase audio differs')
-        receipts.append(r)
+        receipts.append(r);cells.append(value)
     complete=root/'complete';report,_=json_file(complete/'receipt.json')
     if {n:composer.inspect_wave(complete/n,evidence['frames'],require_signal=n=='mix.wav') for n in names}!=report['audio']:
         raise ValueError('Original completed PCM differs')
@@ -116,4 +116,5 @@ def verify_original(root, scope, source, *, composer, audit_builder):
     evidence.update(semantic_musical_audit_verified=True,approval_hashes=approvals,
         plan_sha256=digest(canonical(plan).encode('utf8')),structure_audit_sha256=audit_sha,tempo=tempo,
         aesthetic_or_listening_quality_verified=False)
+    if verified_cells is not None:verified_cells.extend(cells)
     return evidence,plan,rows,receipts

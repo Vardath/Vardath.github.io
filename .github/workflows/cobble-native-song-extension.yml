@@ -6,6 +6,7 @@ name: Cobble native installed song extension
     - cobble-fresh-windows
     paths:
     - .github/workflows/cobble-native-song-extension.yml
+    - DeepThorT-Triad/deepthort_local/verified_music/extension_production.py
 permissions:
   contents: read
 concurrency:
