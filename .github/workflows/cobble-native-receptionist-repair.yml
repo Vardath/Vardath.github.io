@@ -40,103 +40,165 @@ jobs:
           ${{ runner.temp }}/cobble-desktop-python.tar.gz
 
           '
-        key: cobble-public-desktop-deps-v1-7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd-${{ hashFiles('DeepThorT-Triad/requirements-mobile-windows.txt')
-          }}
+        key: cobble-public-desktop-deps-v1-7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd-${{
+          hashFiles('DeepThorT-Triad/requirements-mobile-windows.txt') }}
     - name: Provision pinned installer builder and Windows desktop runtime
-      run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n$builder = Join-Path $env:RUNNER_TEMP\
-        \ 'innosetup-6.5.3.exe'\nInvoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe'\
-        \ -OutFile $builder\nif ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d')\
-        \ { throw 'Unexpected installer builder digest' }\n$p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT\
-        \ /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru\nif ($p.ExitCode -ne 0) { throw \"Inno Setup provisioning\
-        \ failed: $($p.ExitCode)\" }\n$runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'\n$url = (python\
-        \ -c \"from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET; print(RUNTIME_ASSET)\").Trim()\nif (!(Test-Path\
-        \ -LiteralPath $runtime -PathType Leaf) -or (Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant()\
-        \ -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') {\n  Invoke-WebRequest $url -OutFile $runtime\n\
-        } else { Write-Host 'Reusing verified pinned desktop-Python archive' }\nif ((Get-FileHash -LiteralPath $runtime -Algorithm\
-        \ SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd') { throw\
-        \ 'Unexpected desktop runtime digest' }\npython -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes\
-        \ --index-url https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n\
-        if ($LASTEXITCODE -ne 0 -and '${{ steps.mobile_wheel_cache.outputs.cache-hit }}' -eq 'true') {\n  # Corrupt cache\
-        \ cannot suppress the original locked fresh download.\n  Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\
-        \ -Recurse -Force\n  python -I -m pip --isolated download --no-deps --only-binary=:all: --require-hashes --index-url\
-        \ https://pypi.org/simple -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n}\n\
-        if ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed' }\n"
+      run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n\
+        $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'\nInvoke-WebRequest\
+        \ 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe'\
+        \ -OutFile $builder\nif ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant()\
+        \ -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d')\
+        \ { throw 'Unexpected installer builder digest' }\n$p = Start-Process -FilePath\
+        \ $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS'\
+        \ -Wait -PassThru\nif ($p.ExitCode -ne 0) { throw \"Inno Setup provisioning\
+        \ failed: $($p.ExitCode)\" }\n$runtime = Join-Path $env:RUNNER_TEMP 'cobble-desktop-python.tar.gz'\n\
+        $url = (python -c \"from deepthort_local.desktop_runtime_payload import RUNTIME_ASSET;\
+        \ print(RUNTIME_ASSET)\").Trim()\nif (!(Test-Path -LiteralPath $runtime -PathType\
+        \ Leaf) -or (Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant()\
+        \ -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd')\
+        \ {\n  Invoke-WebRequest $url -OutFile $runtime\n} else { Write-Host 'Reusing\
+        \ verified pinned desktop-Python archive' }\nif ((Get-FileHash -LiteralPath\
+        \ $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd')\
+        \ { throw 'Unexpected desktop runtime digest' }\npython -I -m pip --isolated\
+        \ download --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple\
+        \ -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n\
+        if ($LASTEXITCODE -ne 0 -and '${{ steps.mobile_wheel_cache.outputs.cache-hit\
+        \ }}' -eq 'true') {\n  # Corrupt cache cannot suppress the original locked\
+        \ fresh download.\n  Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP\
+        \ 'mobile-wheels') -Recurse -Force\n  python -I -m pip --isolated download\
+        \ --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple\
+        \ -r requirements-mobile-windows.txt -d (Join-Path $env:RUNNER_TEMP 'mobile-wheels')\n\
+        }\nif ($LASTEXITCODE -ne 0) { throw 'Pinned mobile wheel download failed'\
+        \ }\n"
     - name: Build installer from the exact checked-out original engine
       run: '$ErrorActionPreference = ''Stop''
 
-        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw ''Wrong original source commit'' }
+        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw ''Wrong original source
+        commit'' }
 
         $out = Join-Path $env:RUNNER_TEMP ''cobble-original-setup-files''
 
         $published = Join-Path $env:RUNNER_TEMP ''cobble-webview-published''
 
-        dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release --runtime win-x64 --self-contained
-        false --output $published --source https://api.nuget.org/v3/index.json
+        dotnet publish ./ci_webview2/CobbleWebViewSmoke.csproj --configuration Release
+        --runtime win-x64 --self-contained false --output $published --source https://api.nuget.org/v3/index.json
 
-        if ($LASTEXITCODE -ne 0) { throw ''Embedded browser host did not publish'' }
+        if ($LASTEXITCODE -ne 0) { throw ''Embedded browser host did not publish''
+        }
 
-        python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP ''cobble-desktop-python.tar.gz'')
-        --webview-publish $published --mobile-wheels (Join-Path $env:RUNNER_TEMP ''mobile-wheels'')
+        python -E ci_build_windows_package.py $out --desktop-runtime (Join-Path $env:RUNNER_TEMP
+        ''cobble-desktop-python.tar.gz'') --webview-publish $published --mobile-wheels
+        (Join-Path $env:RUNNER_TEMP ''mobile-wheels'')
 
         if ($LASTEXITCODE -ne 0) { throw ''Fresh installer construction failed'' }
 
         $setup = Join-Path $out ''Cobble-Setup.exe''
 
-        $build = Get-Content -LiteralPath (Join-Path $out ''Build-receipt.json'') -Raw | ConvertFrom-Json
+        $build = Get-Content -LiteralPath (Join-Path $out ''Build-receipt.json'')
+        -Raw | ConvertFrom-Json
 
-        if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm
-        SHA256).Hash.ToLowerInvariant()) { throw ''Setup and original source receipt differ'' }
+        if ($build.source_commit -ne $env:GITHUB_SHA -or $build.setup_sha256 -ne (Get-FileHash
+        -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) { throw ''Setup
+        and original source receipt differ'' }
 
-        if ($build.desktop_runtime.mobile_wheels.runtime_crypto_verified -ne $true -or $build.source_origin_sha256 -notmatch
-        ''^[0-9a-f]{64}$'' -or @($build.webview_sha256.PSObject.Properties).Count -ne 7) { throw ''Combined setup mobile,
-        source or WebView receipt missing'' }
+        if ($build.desktop_runtime.mobile_wheels.runtime_crypto_verified -ne $true
+        -or $build.source_origin_sha256 -notmatch ''^[0-9a-f]{64}$'' -or @($build.webview_sha256.PSObject.Properties).Count
+        -ne 7) { throw ''Combined setup mobile, source or WebView receipt missing''
+        }
 
         '
     - name: Exercise empty-folder install and the exact installed native application
-      run: "$ErrorActionPreference = 'Stop'\n$env:PYTHONIOENCODING = 'utf-8'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$out\
-        \ = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$receipt\
-        \ = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\n$target = Join-Path $env:RUNNER_TEMP\
-        \ ('cobble owned desktop ' + [Guid]::NewGuid().ToString('N'))\n$blocked = Join-Path $env:RUNNER_TEMP ('cobble occupied\
-        \ ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target,$blocked | Out-Null\n$existing\
-        \ = Join-Path $blocked 'keep.txt'\nSet-Content -LiteralPath $existing -Value 'keep exact content'\n$originalHash =\
-        \ (Get-FileHash -LiteralPath $existing -Algorithm SHA256).Hash\n$reject = Start-Process -FilePath $setup -ArgumentList\
-        \ \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$blocked`\"\" -PassThru -Wait\nif ($reject.ExitCode\
-        \ -eq 0 -or (Get-ChildItem -LiteralPath $blocked -Force).Count -ne 1 -or (Get-FileHash -LiteralPath $existing -Algorithm\
-        \ SHA256).Hash -ne $originalHash) { throw 'Fresh setup changed a nonempty destination' }\n$install = Start-Process\
-        \ -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru\
-        \ -Wait\nif ($install.ExitCode -ne 0) { throw \"Fresh empty-folder install exited $($install.ExitCode)\" }\n$python\
-        \ = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P')\
-        \ == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Installed desktop runtime cannot launch native\
-        \ Tk' }\nPush-Location $target\ntry {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH = 'tests'\n  & $python\
-        \ -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_interface_acceptance','test_lattice_ui']);\
-        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==69 and r.wasSuccessful() and not r.skipped\
-        \ and not r.expectedFailures and not r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
-        \ native interface and navigation regression suite did not fully pass' }\n} finally {\n  Pop-Location\n  Remove-Item\
-        \ Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction SilentlyContinue\n  Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue\n\
-        }\n$application = Start-Process -FilePath (Join-Path $target 'Cobble.exe') -WorkingDirectory $target -PassThru\n$heartbeat\
-        \ = Join-Path $target 'state\\desktop-heartbeat.json'\ntry {\n  $deadline = (Get-Date).AddSeconds(50)\n  while (!(Test-Path\
-        \ -LiteralPath $heartbeat) -and !$application.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds\
-        \ 250 }\n  if ($application.HasExited -or !(Test-Path -LiteralPath $heartbeat)) { throw 'Fresh installed launcher\
-        \ did not stay running and report a heartbeat' }\n} finally {\n  if (!$application.HasExited) { & taskkill.exe /PID\
-        \ $application.Id /T /F | Out-Null }\n}\n$sourceProof = Join-Path $out 'Installed-source-rebuild-proof.json'\n& $python\
-        \ -I (Join-Path $target 'ci_installed_source_rebuild.py') (Join-Path $out 'Build-receipt.json') | Tee-Object -FilePath\
-        \ $sourceProof\nif ($LASTEXITCODE -ne 0) { throw 'Installed exact source checkout failed' }\n$origin = Get-Content\
-        \ -LiteralPath $sourceProof -Raw | ConvertFrom-Json\nif ($origin.source_commit -ne $receipt.source_commit -or $origin.source_tree\
-        \ -ne $receipt.source_tree -or\n    $origin.source_files -lt 1000 -or -not $origin.exact_source_bytes -or -not $origin.original_unchanged\
-        \ -or\n    -not $origin.source_only_workspace -or $origin.whole_app_self_upgrade_verified -ne $false) { throw 'Installed\
-        \ exact source checkout proof mismatch' }\n[ordered]@{\n  platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree;\
-        \ setup_sha256=$receipt.setup_sha256\n  installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true\n\
-        \  simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; native_interface_regression_tests=69;\
-        \ native_interface_skipped=0; installed_source_checkout_verified=$true\n  actual_models_verified=$false; original_library_suite_verified=$false;\
-        \ whole_release_verified=$false\n} | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\
+      run: "$ErrorActionPreference = 'Stop'\n$env:PYTHONIOENCODING = 'utf-8'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN\
+        \ = '1'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n\
+        $setup = Join-Path $out 'Cobble-Setup.exe'\n$receipt = Get-Content -LiteralPath\
+        \ (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\n$target =\
+        \ Join-Path $env:RUNNER_TEMP ('cobble owned desktop ' + [Guid]::NewGuid().ToString('N'))\n\
+        $blocked = Join-Path $env:RUNNER_TEMP ('cobble occupied ' + [Guid]::NewGuid().ToString('N'))\n\
+        New-Item -ItemType Directory -Path $target,$blocked | Out-Null\n$existing\
+        \ = Join-Path $blocked 'keep.txt'\nSet-Content -LiteralPath $existing -Value\
+        \ 'keep exact content'\n$originalHash = (Get-FileHash -LiteralPath $existing\
+        \ -Algorithm SHA256).Hash\n$reject = Start-Process -FilePath $setup -ArgumentList\
+        \ \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$blocked`\"\"\
+        \ -PassThru -Wait\nif ($reject.ExitCode -eq 0 -or (Get-ChildItem -LiteralPath\
+        \ $blocked -Force).Count -ne 1 -or (Get-FileHash -LiteralPath $existing -Algorithm\
+        \ SHA256).Hash -ne $originalHash) { throw 'Fresh setup changed a nonempty\
+        \ destination' }\n$install = Start-Process -FilePath $setup -ArgumentList\
+        \ \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\"\
+        \ -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw \"Fresh empty-folder\
+        \ install exited $($install.ExitCode)\" }\n$python = Join-Path $target 'runtime\\\
+        desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert\
+        \ struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE\
+        \ -ne 0) { throw 'Installed desktop runtime cannot launch native Tk' }\nPush-Location\
+        \ $target\ntry {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH\
+        \ = 'tests'\n  & $python -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_interface_acceptance','test_lattice_ui']);\
+        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==69\
+        \ and r.wasSuccessful() and not r.skipped and not r.expectedFailures and not\
+        \ r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
+        \ native interface and navigation regression suite did not fully pass' }\n\
+        } finally {\n  Pop-Location\n  Remove-Item Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction\
+        \ SilentlyContinue\n  Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue\n\
+        }\n$application = Start-Process -FilePath (Join-Path $target 'Cobble.exe')\
+        \ -WorkingDirectory $target -PassThru\n$heartbeat = Join-Path $target 'state\\\
+        desktop-heartbeat.json'\ntry {\n  $deadline = (Get-Date).AddSeconds(50)\n\
+        \  while (!(Test-Path -LiteralPath $heartbeat) -and !$application.HasExited\
+        \ -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }\n  if ($application.HasExited\
+        \ -or !(Test-Path -LiteralPath $heartbeat)) { throw 'Fresh installed launcher\
+        \ did not stay running and report a heartbeat' }\n} finally {\n  if (!$application.HasExited)\
+        \ { & taskkill.exe /PID $application.Id /T /F | Out-Null }\n}\n$sourceProof\
+        \ = Join-Path $out 'Installed-source-rebuild-proof.json'\n& $python -I (Join-Path\
+        \ $target 'ci_installed_source_rebuild.py') (Join-Path $out 'Build-receipt.json')\
+        \ | Tee-Object -FilePath $sourceProof\nif ($LASTEXITCODE -ne 0) { throw 'Installed\
+        \ exact source checkout failed' }\n$origin = Get-Content -LiteralPath $sourceProof\
+        \ -Raw | ConvertFrom-Json\nif ($origin.source_commit -ne $receipt.source_commit\
+        \ -or $origin.source_tree -ne $receipt.source_tree -or\n    $origin.source_files\
+        \ -lt 1000 -or -not $origin.exact_source_bytes -or -not $origin.original_unchanged\
+        \ -or\n    -not $origin.source_only_workspace -or $origin.whole_app_self_upgrade_verified\
+        \ -ne $false) { throw 'Installed exact source checkout proof mismatch' }\n\
+        [ordered]@{\n  platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree;\
+        \ setup_sha256=$receipt.setup_sha256\n  installed_into_empty_folder=$true;\
+        \ guarded_nonempty_folder=$true; bundled_tk_launched=$true\n  simplified_original_controller_native_probe=$true;\
+        \ installed_launcher_heartbeat=$true; native_interface_regression_tests=69;\
+        \ native_interface_skipped=0; installed_source_checkout_verified=$true\n \
+        \ actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false\n\
+        } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\
         \"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+    - name: Install and verify actual pinned desktop regression prerequisites
+      run: "$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN =\
+        \ '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$target = $env:COBBLE_NATIVE_INSTALL\n\
+        $python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n$fixture\
+        \ = Join-Path $target 'ci_native_desktop_capabilities.py'\n$out = Join-Path\
+        \ $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out\
+        \ 'Build-receipt.json'\n$proof = Join-Path $out 'Repair-desktop-dependencies.json'\n\
+        & $python -E $fixture $build $proof --dependencies-only\nif ($LASTEXITCODE\
+        \ -ne 0) { throw 'Installed desktop prerequisite installation failed' }\n\
+        $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content\
+        \ -LiteralPath $build -Raw | ConvertFrom-Json\n$installedHash = (Get-FileHash\
+        \ -LiteralPath (Join-Path $target 'install_desktop_dependencies.py') -Algorithm\
+        \ SHA256).Hash.ToLowerInvariant()\nif ($p.platform -ne 'win32' -or $p.scope\
+        \ -ne 'installed-desktop-dependencies-only' -or\n    $p.source_commit -ne\
+        \ $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256\
+        \ -ne $b.setup_sha256 -or\n    $p.installer_source_sha256 -ne $installedHash\
+        \ -or $p.regression_tests -ne 0 -or\n    $p.artifact_verification_performed\
+        \ -ne $false -or $p.whole_release_verified -ne $false -or\n    $p.desktop_dependency_pins.pypdf\
+        \ -ne '7.1.1' -or $p.desktop_dependency_pins.pdfplumber -ne '0.11.7' -or\n\
+        \    $p.desktop_dependency_pins.reportlab -ne '4.4.3' -or $p.desktop_dependency_pins.coverage\
+        \ -ne '7.16.2' -or\n    $p.desktop_dependency_pins.openpyxl -ne '3.1.5' -or\
+        \ $p.desktop_dependency_pins.'et-xmlfile' -ne '2.0.0' -or\n    $p.desktop_dependency_pins.'python-pptx'\
+        \ -ne '1.0.2' -or $p.desktop_dependency_pins.lxml -ne '5.4.0' -or\n    $p.desktop_dependency_pins.hypothesis\
+        \ -ne '6.151.2' -or $p.desktop_dependency_pins.sortedcontainers -ne '2.4.0'\
+        \ -or\n    $p.desktop_dependency_pins.pillow -ne '11.3.0') { throw 'Desktop\
+        \ prerequisite identity or pin receipt mismatch' }\n"
     - name: Verify installed foreground routing and existing regression contracts
-      run: "$ErrorActionPreference = 'Stop'\n$target=$env:COBBLE_NATIVE_INSTALL\n$python=Join-Path $target 'runtime\\desktop-python\\\
-        python.exe'\nPush-Location $target\ntry {\n  & $python -E -c \"import sys,unittest; sys.path.insert(0,'tests'); suite=unittest.defaultTestLoader.loadTestsFromNames(['test_receptionist_object_questions','test_interactive_chat','test_chat_action_router','test_conversation_workflow']);\
-        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun>5 and r.wasSuccessful() and not r.skipped\
-        \ and not r.expectedFailures and not r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
-        \ routing regression failed' }\n  & $python -E -B ci_native_mobile_chat.py\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
-        \ mobile parity regression failed' }\n} finally { Pop-Location }\n"
+      run: "$ErrorActionPreference = 'Stop'\n$target=$env:COBBLE_NATIVE_INSTALL\n\
+        $python=Join-Path $target 'runtime\\desktop-python\\python.exe'\nPush-Location\
+        \ $target\ntry {\n  & $python -E -c \"import sys,unittest; sys.path.insert(0,'tests');\
+        \ suite=unittest.defaultTestLoader.loadTestsFromNames(['test_receptionist_object_questions','test_interactive_chat','test_chat_action_router','test_conversation_workflow']);\
+        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun>5\
+        \ and r.wasSuccessful() and not r.skipped and not r.expectedFailures and not\
+        \ r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
+        \ routing regression failed' }\n  & $python -E -B ci_native_mobile_chat.py\n\
+        \  if ($LASTEXITCODE -ne 0) { throw 'Installed mobile parity regression failed'\
+        \ }\n} finally { Pop-Location }\n"
     - name: Restore pinned public implementation model candidate
       id: final_cache_restore
       if: ${{ true }}
@@ -145,160 +207,236 @@ jobs:
         path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
         key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
     - name: Provision all five exact broker roles under existing caps
-      run: "$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python\
-        \ = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL\
-        \ 'ci_secondary_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path\
-        \ $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n& $python -E $fixture\
-        \ $build $proof --full-broker\nif ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed'\
-        \ }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n\
-        if ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-full-broker-prerequisites' -or\n    $p.source_commit\
-        \ -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    -not\
-        \ $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count -ne\
-        \ 5 -or\n    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.roles.implementation.revision\
-        \ -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n    $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4'\
-        \ -or\n    $p.roles.receptionist.revision -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef' -or\n    $p.roles.memory.revision\
-        \ -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or\n    -not $p.roles.receptionist.smoke_verified -or -not $p.roles.memory.smoke_verified\
-        \ -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or\n    -not $p.roles.sentinel.smoke_verified\
-        \ -or $p.whole_release_verified -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n}\n"
-    - name: Stage exact two reviewed varied memory test files without changing installed product
-      run: "$ErrorActionPreference = 'Stop'\n$target=$env:COBBLE_NATIVE_INSTALL\n$python=Join-Path $target 'runtime\\desktop-python\\\
-        python.exe'\n$source=Join-Path (Split-Path -Parent (Get-Location).Path) '.github\\ci\\varied-suite\\files'\n$out =\
-        \ Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build=Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json')\
-        \ -Raw | ConvertFrom-Json\n$env:COBBLE_REPAIR_TREE=$build.source_tree\n$verify=\"import os;from pathlib import Path;from\
-        \ deepthort_local.github_self_workspace import verify_installed_source_origin;assert verify_installed_source_origin(Path.cwd(),expected_commit=os.environ['GITHUB_SHA'],expected_tree=os.environ['COBBLE_REPAIR_TREE'])\"\
-        \nPush-Location $target\ntry {\n  & $python -E -c $verify\n  if ($LASTEXITCODE -ne 0) { throw 'Installed source identity\
-        \ mismatch' }\n  $files = @{\n    'ci_live_broker_memory_varied.py' = 'e92fb52de5c0d7b216f1eaa086464c40b1b8927e214ec8bf245de2cdc4053a02'\n\
-        \    'ci_memory_evidence_cases_varied.py' = 'd4b60bda373a986b0a201e0a521f8a0df6536f3ac27289f217cdeae88089fb49'\n\n\
-        \  }\n  foreach ($name in $files.Keys) {\n    $src=Join-Path $source $name\n    $dst=Join-Path $target $name\n   \
-        \ if (Test-Path -LiteralPath $dst) { throw \"Test fixture already exists: $name\" }\n    if ((Get-FileHash -LiteralPath\
-        \ $src -Algorithm SHA256).Hash.ToLowerInvariant() -ne $files[$name]) { throw \"Reviewed fixture hash mismatch: $name\"\
-        \ }\n    [IO.File]::Copy($src,$dst,$false)\n    if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.ToLowerInvariant()\
-        \ -ne $files[$name]) { throw \"Staged fixture hash mismatch: $name\" }\n  }\n  & $python -E -c $verify\n  if ($LASTEXITCODE\
-        \ -ne 0) { throw 'Installed product changed while staging tests' }\n} finally { Pop-Location }\n"
-    - name: Verify original native receptionist, memory and concurrent work on corrected installation
+      run: "$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN =\
+        \ '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL\
+        \ 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL\
+        \ 'ci_secondary_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n\
+        $build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n\
+        & $python -E $fixture $build $proof --full-broker\nif ($LASTEXITCODE -ne 0)\
+        \ { throw 'Continuation model prerequisite verification failed' }\n$p = Get-Content\
+        \ -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath\
+        \ $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope\
+        \ -ne 'same-installer-full-broker-prerequisites' -or\n    $p.source_commit\
+        \ -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256\
+        \ -ne $b.setup_sha256 -or\n    -not $p.original_libraries_verified -or $p.runtime\
+        \ -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count -ne 5 -or\n\
+        \    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573'\
+        \ -or\n    $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4'\
+        \ -or\n    $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4'\
+        \ -or\n    $p.roles.receptionist.revision -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef'\
+        \ -or\n    $p.roles.memory.revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686'\
+        \ -or\n    -not $p.roles.receptionist.smoke_verified -or -not $p.roles.memory.smoke_verified\
+        \ -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified\
+        \ -or\n    -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified\
+        \ -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n\
+        }\n"
+    - name: Stage exact two reviewed varied memory test files without changing installed
+        product
+      run: "$ErrorActionPreference = 'Stop'\n$target=$env:COBBLE_NATIVE_INSTALL\n\
+        $python=Join-Path $target 'runtime\\desktop-python\\python.exe'\n$source=Join-Path\
+        \ (Split-Path -Parent (Get-Location).Path) '.github\\ci\\varied-suite\\files'\n\
+        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build=Get-Content\
+        \ -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\n\
+        $env:COBBLE_REPAIR_TREE=$build.source_tree\n$verify=\"import os;from pathlib\
+        \ import Path;from deepthort_local.github_self_workspace import verify_installed_source_origin;assert\
+        \ verify_installed_source_origin(Path.cwd(),expected_commit=os.environ['GITHUB_SHA'],expected_tree=os.environ['COBBLE_REPAIR_TREE'])\"\
+        \nPush-Location $target\ntry {\n  & $python -E -c $verify\n  if ($LASTEXITCODE\
+        \ -ne 0) { throw 'Installed source identity mismatch' }\n  $files = @{\n \
+        \   'ci_live_broker_memory_varied.py' = 'e92fb52de5c0d7b216f1eaa086464c40b1b8927e214ec8bf245de2cdc4053a02'\n\
+        \    'ci_memory_evidence_cases_varied.py' = 'd4b60bda373a986b0a201e0a521f8a0df6536f3ac27289f217cdeae88089fb49'\n\
+        \n  }\n  foreach ($name in $files.Keys) {\n    $src=Join-Path $source $name\n\
+        \    $dst=Join-Path $target $name\n    if (Test-Path -LiteralPath $dst) {\
+        \ throw \"Test fixture already exists: $name\" }\n    if ((Get-FileHash -LiteralPath\
+        \ $src -Algorithm SHA256).Hash.ToLowerInvariant() -ne $files[$name]) { throw\
+        \ \"Reviewed fixture hash mismatch: $name\" }\n    [IO.File]::Copy($src,$dst,$false)\n\
+        \    if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.ToLowerInvariant()\
+        \ -ne $files[$name]) { throw \"Staged fixture hash mismatch: $name\" }\n \
+        \ }\n  & $python -E -c $verify\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
+        \ product changed while staging tests' }\n} finally { Pop-Location }\n"
+    - name: Verify original native receptionist, memory and concurrent work on corrected
+        installation
       env:
         COBBLE_CI_TRACE_MEMORY_JOBS: '1'
-      run: "$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$installed\
-        \ = $env:COBBLE_NATIVE_INSTALL\n$python = Join-Path $installed 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path\
-        \ $installed 'ci_live_broker_memory.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build =\
-        \ Join-Path $out 'Build-receipt.json'\n$bld=Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n$main=@{setup_sha256=$bld.setup_sha256;\
-        \ memory_revision='bc0390db9d2caa08e5ab2ba4010e0bfe2f969686'}\n$seen=@()\nforeach ($order in @('long-term-first'))\
-        \ {\n  $reverse = $order -eq 'long-term-first'\n  if ($reverse) {\n    $proof = Join-Path $out 'Repair-original-broker-reverse-proof.json'\n\
-        \    & $python -E $fixture --launch-capped --verify-reverse $build $proof\n  } else {\n    $proof = Join-Path $out\
-        \ 'Native-broker-memory-repeat-proof.json'\n    & $python -E $fixture --launch-capped $build $proof\n  }\n  if ($LASTEXITCODE\
-        \ -ne 0) { throw \"Strict shared memory repeat failed: $order\" }\n  $r = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n\
-        \  $a = $r.memory_results[0]\n  $b = $r.memory_results[1]\n  if ($r.source_commit -ne $env:GITHUB_SHA -or $r.setup_sha256\
-        \ -ne $main.setup_sha256 -or\n      $r.platform -ne 'win32' -or $r.memory_revision -ne $main.memory_revision -or\n\
-        \      $r.proof_order -ne $order -or -not $r.broker_routed_memory_verified -or\n      $r.native_full_team_verified\
-        \ -ne $false -or $r.whole_release_verified -ne $false -or\n      $r.memory_results.Count -ne 2 -or $a.broker_pid -le\
-        \ 0 -or $a.broker_pid -ne $b.broker_pid -or\n      $a.broker_pid -in $seen -or $a.memory_worker_pid -le 0 -or $b.memory_worker_pid\
-        \ -le 0 -or\n      $a.memory_worker_pid -ne $b.memory_worker_pid -or\n      $a.memory_worker_pid -eq $a.broker_pid\
-        \ -or $r.physical_memory_workers -ne 1 -or\n      ($r.recall_scopes -join ',') -ne 'active,long_term,useful' -or\n\
-        \      ($reverse -and ($a.duty -ne 'long_term' -or $b.duty -ne 'active')) -or\n      (-not $reverse -and ($a.duty\
-        \ -ne 'active' -or $b.duty -ne 'long_term'))) {\n    throw \"Strict shared memory repeat proof identity mismatch:\
-        \ $order\"\n  }\n  foreach ($row in $r.memory_results) {\n    if ($row.selection_generations -notin @(1,2) -or\n \
-        \       $row.completed_generations -ne ($row.selection_generations+1) -or\n        $row.recovered_empty_final -isnot\
-        \ [bool]) {\n      throw \"Strict shared memory repeat worker evidence mismatch: $order\"\n    }\n  }\n  if ($reverse)\
-        \ {\n    $front = $r.desktop_receptionist\n    if (!$front -or $front.broker_pid -ne $a.broker_pid -or $front.receptionist_pid\
-        \ -le 0 -or\n        $front.receptionist_pid -eq $a.broker_pid -or $front.receptionist_pid -eq $a.memory_worker_pid\
-        \ -or\n        $front.role -ne 'receptionist' -or -not $front.status_read_from_live_store -or\n        -not $front.native_chat_reply_verified\
-        \ -or -not $front.fixture_job_unchanged -or\n        -not $front.through_desktop_composer -or -not $front.unrelated_chat_unchanged\
-        \ -or\n        -not $front.production_broker_verified -or $front.fixture_job_execution_verified -ne $false -or\n \
-        \       $front.whole_release_verified -ne $false) { throw 'Installed receptionist desktop proof mismatch' }\n    $casual\
-        \ = $front.concurrent_casual_conversation\n    if (!$casual -or -not $casual.native_casual_conversation_verified -or\n\
-        \        -not $casual.native_background_analysis_verified -or -not $casual.no_chat_job_queued -or\n        $casual.receptionist_pid\
-        \ -ne $front.receptionist_pid -or\n        $casual.implementation_pid -le 0 -or $casual.implementation_pid -eq $front.receptionist_pid\
-        \ -or\n        $casual.stages.Count -ne 4 -or ($casual.stages.stage -join ',') -ne '1,2,3,4' -or\n        -not $casual.native_attached_text_verified\
-        \ -or -not $casual.stages[3].source_attachment_reply_verified -or\n        $casual.actual_parallel_inference_observed\
-        \ -isnot [bool] -or\n        $casual.whole_release_verified -ne $false) { throw 'Installed concurrent conversation\
-        \ proof mismatch' }\n    foreach ($stage in $casual.stages) {\n      if (-not $stage.chat_during_native_generation\
-        \ -or -not $stage.background_result_verified -or\n          -not $stage.foreground_reply_verified -or -not $stage.actual_role_generation_metadata_verified\
-        \ -or\n          $stage.native_overlap_observed -isnot [bool] -or\n          $stage.admission_slots_at_submission\
-        \ -lt 1) { throw 'Installed conversation stage proof mismatch' }\n    }\n    $subject = $r.subject_review\n    if\
-        \ (!$subject -or $subject.broker_pid -ne $a.broker_pid -or $subject.role -ne 'receptionist' -or\n        -not $subject.through_desktop_composer\
-        \ -or $subject.conversation_rows_scanned -ne 74 -or\n        $subject.matched_sources -ne 4 -or $subject.native_batches\
-        \ -lt 2 -or\n        -not $subject.related_source_alias_verified -or $subject.related_sources_added -lt 1 -or\n  \
-        \      -not $subject.nonliteral_native_recall_verified -or -not $subject.offscreen_subject_recall_verified -or $subject.nonliteral_generated_search_terms\
-        \ -lt 1 -or\n        -not $subject.correction_and_cross_project_labels_verified -or -not $subject.fixture_job_unchanged\
-        \ -or\n        -not $subject.no_team_or_memory_model_route -or -not $subject.complete_subject_ledger -or\n       \
-        \ -not $subject.direct_progress_during_review -or -not $subject.local_evidence_view_verified -or\n        $subject.useful_memory_promoted\
-        \ -lt 1 -or -not $subject.useful_memory_reopen_and_native_selector_verified -or\n        $subject.useful_memory_worker_pid\
-        \ -ne $a.memory_worker_pid -or $subject.useful_memory_completed_generations -ne 1 -or\n        $subject.whole_release_verified\
-        \ -ne $false) { throw 'Installed native subject review proof mismatch' }\n    $correction = $r.conversation_correction\n\
-        \    if (!$correction -or $correction.scope -ne 'installed-broker-explicit-conversation-correction' -or\n        $correction.broker_pid\
-        \ -ne $a.broker_pid -or $correction.memory_worker_pid -ne $a.memory_worker_pid -or\n        $correction.memory_revision\
-        \ -ne $r.memory_revision -or $correction.completed_generations -ne 1 -or\n        -not $correction.explicit_correction_verified\
-        \ -or -not $correction.unrelated_no_native_call_verified -or\n        -not $correction.original_history_preserved\
-        \ -or -not $correction.other_chat_and_project_excluded -or\n        -not $correction.persisted_advisory_verified -or\
-        \ $correction.whole_release_verified -ne $false) { throw 'Installed explicit correction proof mismatch' }\n    $cross\
-        \ = $r.cross_project_memory\n    if (!$cross -or $cross.scope -ne 'installed-broker-cross-project-example' -or\n \
-        \       $cross.broker_pid -ne $a.broker_pid -or $cross.memory_worker_pid -ne $a.memory_worker_pid -or\n        $cross.memory_revision\
-        \ -ne $r.memory_revision -or $cross.completed_generations -ne 1 -or\n        $cross.native_selection_count -ne 1 -or\
-        \ -not $cross.cross_project_example_verified -or\n        -not $cross.advisory_not_requirement -or -not $cross.ordinary_chat_excluded\
-        \ -or\n        -not $cross.stale_source_rejected -or -not $cross.unrelated_sources_excluded -or\n        $cross.whole_release_verified\
-        \ -ne $false) { throw 'Installed cross-project memory proof mismatch' }\n  }\n  $seen += $a.broker_pid\n}\n"
-    - name: Verify varied native receptionist, memory and concurrent work on corrected installation
+      run: "$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN =\
+        \ '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$installed = $env:COBBLE_NATIVE_INSTALL\n\
+        $python = Join-Path $installed 'runtime\\desktop-python\\python.exe'\n$fixture\
+        \ = Join-Path $installed 'ci_live_broker_memory.py'\n$out = Join-Path $env:RUNNER_TEMP\
+        \ 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n\
+        $bld=Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n$main=@{setup_sha256=$bld.setup_sha256;\
+        \ memory_revision='bc0390db9d2caa08e5ab2ba4010e0bfe2f969686'}\n$seen=@()\n\
+        foreach ($order in @('long-term-first')) {\n  $reverse = $order -eq 'long-term-first'\n\
+        \  if ($reverse) {\n    $proof = Join-Path $out 'Repair-original-broker-reverse-proof.json'\n\
+        \    & $python -E $fixture --launch-capped --verify-reverse $build $proof\n\
+        \  } else {\n    $proof = Join-Path $out 'Native-broker-memory-repeat-proof.json'\n\
+        \    & $python -E $fixture --launch-capped $build $proof\n  }\n  if ($LASTEXITCODE\
+        \ -ne 0) { throw \"Strict shared memory repeat failed: $order\" }\n  $r =\
+        \ Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n  $a = $r.memory_results[0]\n\
+        \  $b = $r.memory_results[1]\n  if ($r.source_commit -ne $env:GITHUB_SHA -or\
+        \ $r.setup_sha256 -ne $main.setup_sha256 -or\n      $r.platform -ne 'win32'\
+        \ -or $r.memory_revision -ne $main.memory_revision -or\n      $r.proof_order\
+        \ -ne $order -or -not $r.broker_routed_memory_verified -or\n      $r.native_full_team_verified\
+        \ -ne $false -or $r.whole_release_verified -ne $false -or\n      $r.memory_results.Count\
+        \ -ne 2 -or $a.broker_pid -le 0 -or $a.broker_pid -ne $b.broker_pid -or\n\
+        \      $a.broker_pid -in $seen -or $a.memory_worker_pid -le 0 -or $b.memory_worker_pid\
+        \ -le 0 -or\n      $a.memory_worker_pid -ne $b.memory_worker_pid -or\n   \
+        \   $a.memory_worker_pid -eq $a.broker_pid -or $r.physical_memory_workers\
+        \ -ne 1 -or\n      ($r.recall_scopes -join ',') -ne 'active,long_term,useful'\
+        \ -or\n      ($reverse -and ($a.duty -ne 'long_term' -or $b.duty -ne 'active'))\
+        \ -or\n      (-not $reverse -and ($a.duty -ne 'active' -or $b.duty -ne 'long_term')))\
+        \ {\n    throw \"Strict shared memory repeat proof identity mismatch: $order\"\
+        \n  }\n  foreach ($row in $r.memory_results) {\n    if ($row.selection_generations\
+        \ -notin @(1,2) -or\n        $row.completed_generations -ne ($row.selection_generations+1)\
+        \ -or\n        $row.recovered_empty_final -isnot [bool]) {\n      throw \"\
+        Strict shared memory repeat worker evidence mismatch: $order\"\n    }\n  }\n\
+        \  if ($reverse) {\n    $front = $r.desktop_receptionist\n    if (!$front\
+        \ -or $front.broker_pid -ne $a.broker_pid -or $front.receptionist_pid -le\
+        \ 0 -or\n        $front.receptionist_pid -eq $a.broker_pid -or $front.receptionist_pid\
+        \ -eq $a.memory_worker_pid -or\n        $front.role -ne 'receptionist' -or\
+        \ -not $front.status_read_from_live_store -or\n        -not $front.native_chat_reply_verified\
+        \ -or -not $front.fixture_job_unchanged -or\n        -not $front.through_desktop_composer\
+        \ -or -not $front.unrelated_chat_unchanged -or\n        -not $front.production_broker_verified\
+        \ -or $front.fixture_job_execution_verified -ne $false -or\n        $front.whole_release_verified\
+        \ -ne $false) { throw 'Installed receptionist desktop proof mismatch' }\n\
+        \    $casual = $front.concurrent_casual_conversation\n    if (!$casual -or\
+        \ -not $casual.native_casual_conversation_verified -or\n        -not $casual.native_background_analysis_verified\
+        \ -or -not $casual.no_chat_job_queued -or\n        $casual.receptionist_pid\
+        \ -ne $front.receptionist_pid -or\n        $casual.implementation_pid -le\
+        \ 0 -or $casual.implementation_pid -eq $front.receptionist_pid -or\n     \
+        \   $casual.stages.Count -ne 4 -or ($casual.stages.stage -join ',') -ne '1,2,3,4'\
+        \ -or\n        -not $casual.native_attached_text_verified -or -not $casual.stages[3].source_attachment_reply_verified\
+        \ -or\n        $casual.actual_parallel_inference_observed -isnot [bool] -or\n\
+        \        $casual.whole_release_verified -ne $false) { throw 'Installed concurrent\
+        \ conversation proof mismatch' }\n    foreach ($stage in $casual.stages) {\n\
+        \      if (-not $stage.chat_during_native_generation -or -not $stage.background_result_verified\
+        \ -or\n          -not $stage.foreground_reply_verified -or -not $stage.actual_role_generation_metadata_verified\
+        \ -or\n          $stage.native_overlap_observed -isnot [bool] -or\n      \
+        \    $stage.admission_slots_at_submission -lt 1) { throw 'Installed conversation\
+        \ stage proof mismatch' }\n    }\n    $subject = $r.subject_review\n    if\
+        \ (!$subject -or $subject.broker_pid -ne $a.broker_pid -or $subject.role -ne\
+        \ 'receptionist' -or\n        -not $subject.through_desktop_composer -or $subject.conversation_rows_scanned\
+        \ -ne 74 -or\n        $subject.matched_sources -ne 4 -or $subject.native_batches\
+        \ -lt 2 -or\n        -not $subject.related_source_alias_verified -or $subject.related_sources_added\
+        \ -lt 1 -or\n        -not $subject.nonliteral_native_recall_verified -or -not\
+        \ $subject.offscreen_subject_recall_verified -or $subject.nonliteral_generated_search_terms\
+        \ -lt 1 -or\n        -not $subject.correction_and_cross_project_labels_verified\
+        \ -or -not $subject.fixture_job_unchanged -or\n        -not $subject.no_team_or_memory_model_route\
+        \ -or -not $subject.complete_subject_ledger -or\n        -not $subject.direct_progress_during_review\
+        \ -or -not $subject.local_evidence_view_verified -or\n        $subject.useful_memory_promoted\
+        \ -lt 1 -or -not $subject.useful_memory_reopen_and_native_selector_verified\
+        \ -or\n        $subject.useful_memory_worker_pid -ne $a.memory_worker_pid\
+        \ -or $subject.useful_memory_completed_generations -ne 1 -or\n        $subject.whole_release_verified\
+        \ -ne $false) { throw 'Installed native subject review proof mismatch' }\n\
+        \    $correction = $r.conversation_correction\n    if (!$correction -or $correction.scope\
+        \ -ne 'installed-broker-explicit-conversation-correction' -or\n        $correction.broker_pid\
+        \ -ne $a.broker_pid -or $correction.memory_worker_pid -ne $a.memory_worker_pid\
+        \ -or\n        $correction.memory_revision -ne $r.memory_revision -or $correction.completed_generations\
+        \ -ne 1 -or\n        -not $correction.explicit_correction_verified -or -not\
+        \ $correction.unrelated_no_native_call_verified -or\n        -not $correction.original_history_preserved\
+        \ -or -not $correction.other_chat_and_project_excluded -or\n        -not $correction.persisted_advisory_verified\
+        \ -or $correction.whole_release_verified -ne $false) { throw 'Installed explicit\
+        \ correction proof mismatch' }\n    $cross = $r.cross_project_memory\n   \
+        \ if (!$cross -or $cross.scope -ne 'installed-broker-cross-project-example'\
+        \ -or\n        $cross.broker_pid -ne $a.broker_pid -or $cross.memory_worker_pid\
+        \ -ne $a.memory_worker_pid -or\n        $cross.memory_revision -ne $r.memory_revision\
+        \ -or $cross.completed_generations -ne 1 -or\n        $cross.native_selection_count\
+        \ -ne 1 -or -not $cross.cross_project_example_verified -or\n        -not $cross.advisory_not_requirement\
+        \ -or -not $cross.ordinary_chat_excluded -or\n        -not $cross.stale_source_rejected\
+        \ -or -not $cross.unrelated_sources_excluded -or\n        $cross.whole_release_verified\
+        \ -ne $false) { throw 'Installed cross-project memory proof mismatch' }\n\
+        \  }\n  $seen += $a.broker_pid\n}\n"
+    - name: Verify varied native receptionist, memory and concurrent work on corrected
+        installation
       env:
         COBBLE_CI_TRACE_MEMORY_JOBS: '1'
-      run: "$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$installed\
-        \ = $env:COBBLE_NATIVE_INSTALL\n$python = Join-Path $installed 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path\
-        \ $installed 'ci_live_broker_memory_varied.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n\
-        $build = Join-Path $out 'Build-receipt.json'\n$bld=Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n$main=@{setup_sha256=$bld.setup_sha256;\
-        \ memory_revision='bc0390db9d2caa08e5ab2ba4010e0bfe2f969686'}\n$seen=@()\nforeach ($order in @('long-term-first'))\
-        \ {\n  $reverse = $order -eq 'long-term-first'\n  if ($reverse) {\n    $proof = Join-Path $out 'Repair-varied-broker-reverse-proof.json'\n\
-        \    & $python -E $fixture --launch-capped --verify-reverse $build $proof\n  } else {\n    $proof = Join-Path $out\
-        \ 'Native-broker-memory-repeat-proof.json'\n    & $python -E $fixture --launch-capped $build $proof\n  }\n  if ($LASTEXITCODE\
-        \ -ne 0) { throw \"Strict shared memory repeat failed: $order\" }\n  $r = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n\
-        if ($r.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }\n  $a = $r.memory_results[0]\n\
-        \  $b = $r.memory_results[1]\n  if ($r.source_commit -ne $env:GITHUB_SHA -or $r.setup_sha256 -ne $main.setup_sha256\
-        \ -or\n      $r.platform -ne 'win32' -or $r.memory_revision -ne $main.memory_revision -or\n      $r.proof_order -ne\
-        \ $order -or -not $r.broker_routed_memory_verified -or\n      $r.native_full_team_verified -ne $false -or $r.whole_release_verified\
-        \ -ne $false -or\n      $r.memory_results.Count -ne 2 -or $a.broker_pid -le 0 -or $a.broker_pid -ne $b.broker_pid\
-        \ -or\n      $a.broker_pid -in $seen -or $a.memory_worker_pid -le 0 -or $b.memory_worker_pid -le 0 -or\n      $a.memory_worker_pid\
-        \ -ne $b.memory_worker_pid -or\n      $a.memory_worker_pid -eq $a.broker_pid -or $r.physical_memory_workers -ne 1\
-        \ -or\n      ($r.recall_scopes -join ',') -ne 'active,long_term,useful' -or\n      ($reverse -and ($a.duty -ne 'long_term'\
-        \ -or $b.duty -ne 'active')) -or\n      (-not $reverse -and ($a.duty -ne 'active' -or $b.duty -ne 'long_term'))) {\n\
-        \    throw \"Strict shared memory repeat proof identity mismatch: $order\"\n  }\n  foreach ($row in $r.memory_results)\
-        \ {\n    if ($row.selection_generations -notin @(1,2) -or\n        $row.completed_generations -ne ($row.selection_generations+1)\
-        \ -or\n        $row.recovered_empty_final -isnot [bool]) {\n      throw \"Strict shared memory repeat worker evidence\
-        \ mismatch: $order\"\n    }\n  }\n  if ($reverse) {\n    $front = $r.desktop_receptionist\n    if (!$front -or $front.broker_pid\
-        \ -ne $a.broker_pid -or $front.receptionist_pid -le 0 -or\n        $front.receptionist_pid -eq $a.broker_pid -or $front.receptionist_pid\
-        \ -eq $a.memory_worker_pid -or\n        $front.role -ne 'receptionist' -or -not $front.status_read_from_live_store\
-        \ -or\n        -not $front.native_chat_reply_verified -or -not $front.fixture_job_unchanged -or\n        -not $front.through_desktop_composer\
-        \ -or -not $front.unrelated_chat_unchanged -or\n        -not $front.production_broker_verified -or $front.fixture_job_execution_verified\
-        \ -ne $false -or\n        $front.whole_release_verified -ne $false) { throw 'Installed receptionist desktop proof\
-        \ mismatch' }\n    $casual = $front.concurrent_casual_conversation\n    if (!$casual -or -not $casual.native_casual_conversation_verified\
-        \ -or\n        -not $casual.native_background_analysis_verified -or -not $casual.no_chat_job_queued -or\n        $casual.receptionist_pid\
-        \ -ne $front.receptionist_pid -or\n        $casual.implementation_pid -le 0 -or $casual.implementation_pid -eq $front.receptionist_pid\
-        \ -or\n        $casual.stages.Count -ne 4 -or ($casual.stages.stage -join ',') -ne '1,2,3,4' -or\n        -not $casual.native_attached_text_verified\
-        \ -or -not $casual.stages[3].source_attachment_reply_verified -or\n        $casual.actual_parallel_inference_observed\
-        \ -isnot [bool] -or\n        $casual.whole_release_verified -ne $false) { throw 'Installed concurrent conversation\
-        \ proof mismatch' }\n    foreach ($stage in $casual.stages) {\n      if (-not $stage.chat_during_native_generation\
-        \ -or -not $stage.background_result_verified -or\n          -not $stage.foreground_reply_verified -or -not $stage.actual_role_generation_metadata_verified\
-        \ -or\n          $stage.native_overlap_observed -isnot [bool] -or\n          $stage.admission_slots_at_submission\
-        \ -lt 1) { throw 'Installed conversation stage proof mismatch' }\n    }\n    $subject = $r.subject_review\n    if\
-        \ (!$subject -or $subject.broker_pid -ne $a.broker_pid -or $subject.role -ne 'receptionist' -or\n        -not $subject.through_desktop_composer\
-        \ -or $subject.conversation_rows_scanned -ne 74 -or\n        $subject.matched_sources -ne 4 -or $subject.native_batches\
-        \ -lt 2 -or\n        -not $subject.related_source_alias_verified -or $subject.related_sources_added -lt 1 -or\n  \
-        \      -not $subject.nonliteral_native_recall_verified -or -not $subject.offscreen_subject_recall_verified -or $subject.nonliteral_generated_search_terms\
-        \ -lt 1 -or\n        -not $subject.correction_and_cross_project_labels_verified -or -not $subject.fixture_job_unchanged\
-        \ -or\n        -not $subject.no_team_or_memory_model_route -or -not $subject.complete_subject_ledger -or\n       \
-        \ -not $subject.direct_progress_during_review -or -not $subject.local_evidence_view_verified -or\n        $subject.useful_memory_promoted\
-        \ -lt 1 -or -not $subject.useful_memory_reopen_and_native_selector_verified -or\n        $subject.useful_memory_worker_pid\
-        \ -ne $a.memory_worker_pid -or $subject.useful_memory_completed_generations -ne 1 -or\n        $subject.whole_release_verified\
-        \ -ne $false) { throw 'Installed native subject review proof mismatch' }\n    $correction = $r.conversation_correction\n\
-        \    if (!$correction -or $correction.scope -ne 'installed-broker-explicit-conversation-correction' -or\n        $correction.broker_pid\
-        \ -ne $a.broker_pid -or $correction.memory_worker_pid -ne $a.memory_worker_pid -or\n        $correction.memory_revision\
-        \ -ne $r.memory_revision -or $correction.completed_generations -ne 1 -or\n        -not $correction.explicit_correction_verified\
-        \ -or -not $correction.unrelated_no_native_call_verified -or\n        -not $correction.original_history_preserved\
-        \ -or -not $correction.other_chat_and_project_excluded -or\n        -not $correction.persisted_advisory_verified -or\
-        \ $correction.whole_release_verified -ne $false) { throw 'Installed explicit correction proof mismatch' }\n    $cross\
-        \ = $r.cross_project_memory\n    if (!$cross -or $cross.scope -ne 'installed-broker-cross-project-example' -or\n \
-        \       $cross.broker_pid -ne $a.broker_pid -or $cross.memory_worker_pid -ne $a.memory_worker_pid -or\n        $cross.memory_revision\
-        \ -ne $r.memory_revision -or $cross.completed_generations -ne 1 -or\n        $cross.native_selection_count -ne 1 -or\
-        \ -not $cross.cross_project_example_verified -or\n        -not $cross.advisory_not_requirement -or -not $cross.ordinary_chat_excluded\
-        \ -or\n        -not $cross.stale_source_rejected -or -not $cross.unrelated_sources_excluded -or\n        $cross.whole_release_verified\
-        \ -ne $false) { throw 'Installed cross-project memory proof mismatch' }\n  }\n  $seen += $a.broker_pid\n}\n"
+      run: "$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN =\
+        \ '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$installed = $env:COBBLE_NATIVE_INSTALL\n\
+        $python = Join-Path $installed 'runtime\\desktop-python\\python.exe'\n$fixture\
+        \ = Join-Path $installed 'ci_live_broker_memory_varied.py'\n$out = Join-Path\
+        \ $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out\
+        \ 'Build-receipt.json'\n$bld=Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n\
+        $main=@{setup_sha256=$bld.setup_sha256; memory_revision='bc0390db9d2caa08e5ab2ba4010e0bfe2f969686'}\n\
+        $seen=@()\nforeach ($order in @('long-term-first')) {\n  $reverse = $order\
+        \ -eq 'long-term-first'\n  if ($reverse) {\n    $proof = Join-Path $out 'Repair-varied-broker-reverse-proof.json'\n\
+        \    & $python -E $fixture --launch-capped --verify-reverse $build $proof\n\
+        \  } else {\n    $proof = Join-Path $out 'Native-broker-memory-repeat-proof.json'\n\
+        \    & $python -E $fixture --launch-capped $build $proof\n  }\n  if ($LASTEXITCODE\
+        \ -ne 0) { throw \"Strict shared memory repeat failed: $order\" }\n  $r =\
+        \ Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\nif ($r.fixture_profile\
+        \ -ne 'varied') { throw 'Variety evidence missing or mismatched' }\n  $a =\
+        \ $r.memory_results[0]\n  $b = $r.memory_results[1]\n  if ($r.source_commit\
+        \ -ne $env:GITHUB_SHA -or $r.setup_sha256 -ne $main.setup_sha256 -or\n   \
+        \   $r.platform -ne 'win32' -or $r.memory_revision -ne $main.memory_revision\
+        \ -or\n      $r.proof_order -ne $order -or -not $r.broker_routed_memory_verified\
+        \ -or\n      $r.native_full_team_verified -ne $false -or $r.whole_release_verified\
+        \ -ne $false -or\n      $r.memory_results.Count -ne 2 -or $a.broker_pid -le\
+        \ 0 -or $a.broker_pid -ne $b.broker_pid -or\n      $a.broker_pid -in $seen\
+        \ -or $a.memory_worker_pid -le 0 -or $b.memory_worker_pid -le 0 -or\n    \
+        \  $a.memory_worker_pid -ne $b.memory_worker_pid -or\n      $a.memory_worker_pid\
+        \ -eq $a.broker_pid -or $r.physical_memory_workers -ne 1 -or\n      ($r.recall_scopes\
+        \ -join ',') -ne 'active,long_term,useful' -or\n      ($reverse -and ($a.duty\
+        \ -ne 'long_term' -or $b.duty -ne 'active')) -or\n      (-not $reverse -and\
+        \ ($a.duty -ne 'active' -or $b.duty -ne 'long_term'))) {\n    throw \"Strict\
+        \ shared memory repeat proof identity mismatch: $order\"\n  }\n  foreach ($row\
+        \ in $r.memory_results) {\n    if ($row.selection_generations -notin @(1,2)\
+        \ -or\n        $row.completed_generations -ne ($row.selection_generations+1)\
+        \ -or\n        $row.recovered_empty_final -isnot [bool]) {\n      throw \"\
+        Strict shared memory repeat worker evidence mismatch: $order\"\n    }\n  }\n\
+        \  if ($reverse) {\n    $front = $r.desktop_receptionist\n    if (!$front\
+        \ -or $front.broker_pid -ne $a.broker_pid -or $front.receptionist_pid -le\
+        \ 0 -or\n        $front.receptionist_pid -eq $a.broker_pid -or $front.receptionist_pid\
+        \ -eq $a.memory_worker_pid -or\n        $front.role -ne 'receptionist' -or\
+        \ -not $front.status_read_from_live_store -or\n        -not $front.native_chat_reply_verified\
+        \ -or -not $front.fixture_job_unchanged -or\n        -not $front.through_desktop_composer\
+        \ -or -not $front.unrelated_chat_unchanged -or\n        -not $front.production_broker_verified\
+        \ -or $front.fixture_job_execution_verified -ne $false -or\n        $front.whole_release_verified\
+        \ -ne $false) { throw 'Installed receptionist desktop proof mismatch' }\n\
+        \    $casual = $front.concurrent_casual_conversation\n    if (!$casual -or\
+        \ -not $casual.native_casual_conversation_verified -or\n        -not $casual.native_background_analysis_verified\
+        \ -or -not $casual.no_chat_job_queued -or\n        $casual.receptionist_pid\
+        \ -ne $front.receptionist_pid -or\n        $casual.implementation_pid -le\
+        \ 0 -or $casual.implementation_pid -eq $front.receptionist_pid -or\n     \
+        \   $casual.stages.Count -ne 4 -or ($casual.stages.stage -join ',') -ne '1,2,3,4'\
+        \ -or\n        -not $casual.native_attached_text_verified -or -not $casual.stages[3].source_attachment_reply_verified\
+        \ -or\n        $casual.actual_parallel_inference_observed -isnot [bool] -or\n\
+        \        $casual.whole_release_verified -ne $false) { throw 'Installed concurrent\
+        \ conversation proof mismatch' }\n    foreach ($stage in $casual.stages) {\n\
+        \      if (-not $stage.chat_during_native_generation -or -not $stage.background_result_verified\
+        \ -or\n          -not $stage.foreground_reply_verified -or -not $stage.actual_role_generation_metadata_verified\
+        \ -or\n          $stage.native_overlap_observed -isnot [bool] -or\n      \
+        \    $stage.admission_slots_at_submission -lt 1) { throw 'Installed conversation\
+        \ stage proof mismatch' }\n    }\n    $subject = $r.subject_review\n    if\
+        \ (!$subject -or $subject.broker_pid -ne $a.broker_pid -or $subject.role -ne\
+        \ 'receptionist' -or\n        -not $subject.through_desktop_composer -or $subject.conversation_rows_scanned\
+        \ -ne 74 -or\n        $subject.matched_sources -ne 4 -or $subject.native_batches\
+        \ -lt 2 -or\n        -not $subject.related_source_alias_verified -or $subject.related_sources_added\
+        \ -lt 1 -or\n        -not $subject.nonliteral_native_recall_verified -or -not\
+        \ $subject.offscreen_subject_recall_verified -or $subject.nonliteral_generated_search_terms\
+        \ -lt 1 -or\n        -not $subject.correction_and_cross_project_labels_verified\
+        \ -or -not $subject.fixture_job_unchanged -or\n        -not $subject.no_team_or_memory_model_route\
+        \ -or -not $subject.complete_subject_ledger -or\n        -not $subject.direct_progress_during_review\
+        \ -or -not $subject.local_evidence_view_verified -or\n        $subject.useful_memory_promoted\
+        \ -lt 1 -or -not $subject.useful_memory_reopen_and_native_selector_verified\
+        \ -or\n        $subject.useful_memory_worker_pid -ne $a.memory_worker_pid\
+        \ -or $subject.useful_memory_completed_generations -ne 1 -or\n        $subject.whole_release_verified\
+        \ -ne $false) { throw 'Installed native subject review proof mismatch' }\n\
+        \    $correction = $r.conversation_correction\n    if (!$correction -or $correction.scope\
+        \ -ne 'installed-broker-explicit-conversation-correction' -or\n        $correction.broker_pid\
+        \ -ne $a.broker_pid -or $correction.memory_worker_pid -ne $a.memory_worker_pid\
+        \ -or\n        $correction.memory_revision -ne $r.memory_revision -or $correction.completed_generations\
+        \ -ne 1 -or\n        -not $correction.explicit_correction_verified -or -not\
+        \ $correction.unrelated_no_native_call_verified -or\n        -not $correction.original_history_preserved\
+        \ -or -not $correction.other_chat_and_project_excluded -or\n        -not $correction.persisted_advisory_verified\
+        \ -or $correction.whole_release_verified -ne $false) { throw 'Installed explicit\
+        \ correction proof mismatch' }\n    $cross = $r.cross_project_memory\n   \
+        \ if (!$cross -or $cross.scope -ne 'installed-broker-cross-project-example'\
+        \ -or\n        $cross.broker_pid -ne $a.broker_pid -or $cross.memory_worker_pid\
+        \ -ne $a.memory_worker_pid -or\n        $cross.memory_revision -ne $r.memory_revision\
+        \ -or $cross.completed_generations -ne 1 -or\n        $cross.native_selection_count\
+        \ -ne 1 -or -not $cross.cross_project_example_verified -or\n        -not $cross.advisory_not_requirement\
+        \ -or -not $cross.ordinary_chat_excluded -or\n        -not $cross.stale_source_rejected\
+        \ -or -not $cross.unrelated_sources_excluded -or\n        $cross.whole_release_verified\
+        \ -ne $false) { throw 'Installed cross-project memory proof mismatch' }\n\
+        \  }\n  $seen += $a.broker_pid\n}\n"
     - uses: actions/upload-artifact@v4
       if: ${{ always() && !cancelled() }}
       with:
