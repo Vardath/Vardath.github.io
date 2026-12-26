@@ -1,4 +1,4 @@
-import sys, tempfile, unittest, wave, struct, json, hashlib
+import sys, tempfile, unittest, wave, struct, json, hashlib, os, io
 from pathlib import Path
 from deepthort_local.verified_music.extension_request import recognize
 from deepthort_local.verified_music.wav_intake import capture,verify
@@ -17,6 +17,37 @@ class TestIntake(unittest.TestCase):
             f.setparams((1,2,8000,frames,'NONE','not compressed'))
             f.writeframes(b''.join(struct.pack('<h',i%100) for i in range(frames)))
     def cap(self,**kw):return capture(self.state,{**self.r,**kw},recognize)
+    def test_handle_identity_of_reopened_file(self):
+        from deepthort_local.verified_music import wav_intake as intake
+        another=self.root/'another.wav';self.write(another)
+        if os.name=='nt':
+            with intake._windows_open(self.path) as first, intake._windows_open(self.path) as again, intake._windows_open(another) as other:
+                self.assertEqual(intake._windows_identity(first),intake._windows_identity(again))
+                self.assertNotEqual(intake._windows_identity(first)[0],intake._windows_identity(other)[0])
+        else:
+            with self.path.open('rb') as first, self.path.open('rb') as again, another.open('rb') as other:
+                self.assertEqual(intake._identity(os.fstat(first.fileno())),intake._identity(os.fstat(again.fileno())))
+                self.assertNotEqual(intake._identity(os.fstat(first.fileno())),intake._identity(os.fstat(other.fileno())))
+    def test_capture_rejects_concurrent_source_mutation(self):
+        from deepthort_local.verified_music import wav_intake as intake
+        original=self.path.read_bytes()
+        if os.name=='nt':
+            with self.path.open('r+b'):
+                with self.assertRaises(OSError):intake._copy(self.path,io.BytesIO())
+            with intake._windows_open(self.path):
+                with self.assertRaises(OSError):self.path.open('r+b')
+        else:
+            path=self.path
+            class MutatingSink(io.BytesIO):
+                def write(self,block):
+                    with path.open('ab') as f:f.write(b'x')
+                    return super().write(block)
+            with self.assertRaisesRegex(ValueError,'(?:changed|grew) during capture'):
+                intake._copy(self.path,MutatingSink())
+            self.path.write_bytes(original)
+        output=io.BytesIO();sha,count=intake._copy(self.path,output)
+        self.assertEqual(output.getvalue(),original)
+        self.assertEqual((sha,count),(hashlib.sha256(original).hexdigest(),len(original)))
     def test_capture_and_repeat(self):
         p,r=self.cap()
         self.assertEqual(p.read_bytes(),self.path.read_bytes())

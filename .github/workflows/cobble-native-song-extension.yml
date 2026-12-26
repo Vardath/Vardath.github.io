@@ -194,7 +194,7 @@ jobs:
         \ $target\ntry {\n  & $python -E -c \"import unittest,sys; sys.path.insert(0,'tests');\
         \ loader=unittest.defaultTestLoader; suite=loader.discover('tests',pattern='test_song_extension_*.py');\
         \ suite.addTests(loader.loadTestsFromNames(['test_owner_audio_submission','test_owner_audio_routes','test_attached_extension_production']));\
-        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==133\
+        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==135\
         \ and r.wasSuccessful() and not r.skipped and not r.expectedFailures and not\
         \ r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
         \ extension contracts or scope guards failed' }\n  & $python -E -B ci_native_mobile_chat.py\n\

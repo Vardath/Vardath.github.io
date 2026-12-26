@@ -110,7 +110,100 @@ def _inspect(path, *, max_bytes=MAX_BYTES):
             h.update(block);remaining-=n
     return {'channels':channels,'bits':bits,'sample_rate':rate,'frames':frames,'pcm_sha256':h.hexdigest()}
 
+def _windows_open(src):
+    """Pin a regular file with read sharing only; reject final reparse points."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    import msvcrt
+    k=c.WinDLL('kernel32',use_last_error=True)
+    open_file=k.CreateFileW
+    open_file.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD,c.c_void_p,w.DWORD,w.DWORD,w.HANDLE]
+    open_file.restype=w.HANDLE
+    close=k.CloseHandle
+    close.argtypes=[w.HANDLE];close.restype=w.BOOL
+    # GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, OPEN_REPARSE_POINT.
+    handle=open_file(str(src),0x80000000,1,None,3,0x00200000,None)
+    if handle==c.c_void_p(-1).value:
+        raise c.WinError(c.get_last_error())
+    try:
+        fd=msvcrt.open_osfhandle(handle,os.O_RDONLY|os.O_BINARY)
+    except BaseException:
+        close(handle)
+        raise
+    try:
+        return os.fdopen(fd,'rb')
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _windows_identity(f):
+    """Compare like-for-like native handle IDs, not CRT fstat vs path lstat."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    import msvcrt
+    class Info(c.Structure):
+        _fields_=[('attributes',w.DWORD),('creation',w.FILETIME),
+                  ('access',w.FILETIME),('write',w.FILETIME),
+                  ('volume',w.DWORD),('size_hi',w.DWORD),('size_lo',w.DWORD),
+                  ('links',w.DWORD),('index_hi',w.DWORD),('index_lo',w.DWORD)]
+    class FileId(c.Structure):
+        _fields_=[('volume',c.c_ulonglong),('identifier',c.c_ubyte*16)]
+    k=c.WinDLL('kernel32',use_last_error=True)
+    get_type=k.GetFileType
+    get_type.argtypes=[w.HANDLE];get_type.restype=w.DWORD
+    get_info=k.GetFileInformationByHandle
+    get_info.argtypes=[w.HANDLE,c.POINTER(Info)];get_info.restype=w.BOOL
+    get_id=k.GetFileInformationByHandleEx
+    get_id.argtypes=[w.HANDLE,c.c_int,c.c_void_p,w.DWORD];get_id.restype=w.BOOL
+    handle=msvcrt.get_osfhandle(f.fileno())
+    info=Info();fid=FileId()
+    if get_type(handle)!=1 or not get_info(handle,c.byref(info)):
+        raise ValueError('Audio source is not a regular disk file')
+    if info.attributes & (0x400|0x10):
+        raise ValueError('Linked audio source path rejected')
+    # FileIdInfo (18) provides a 128-bit identifier, including on ReFS.
+    if not get_id(handle,18,c.byref(fid),c.sizeof(fid)):
+        # Older filesystems may lack FileIdInfo. The documented 64-bit ID
+        # is sufficient on those filesystems; fail closed without an ID.
+        identifier=(info.volume,info.index_hi,info.index_lo)
+        if not (info.index_hi or info.index_lo):
+            raise ValueError('Audio source has no verifiable file identity')
+    else:
+        identifier=(fid.volume,bytes(fid.identifier))
+        if not any(fid.identifier):
+            raise ValueError('Audio source has no verifiable file identity')
+    return (identifier,(info.size_hi<<32)|info.size_lo,
+            info.creation.dwHighDateTime,info.creation.dwLowDateTime,
+            info.write.dwHighDateTime,info.write.dwLowDateTime,info.attributes)
+
+
+def _copy_windows(src,out):
+    _local_absolute(src)
+    _check(src)
+    with _windows_open(src) as f:
+        before=_windows_identity(f);size=before[1]
+        if not 44<=size<=MAX_BYTES:raise ValueError('Audio attachment size invalid')
+        _local_absolute(src);_check(src)
+        with _windows_open(src) as current:
+            if _windows_identity(current)!=before:raise ValueError('Audio changed before capture')
+        h=hashlib.sha256();count=0
+        while True:
+            b=f.read(1024*1024)
+            if not b:break
+            count+=len(b)
+            if count>size:raise ValueError('Audio grew during capture')
+            h.update(b);out.write(b)
+        _local_absolute(src);_check(src)
+        with _windows_open(src) as current:
+            if count!=size or _windows_identity(f)!=before or _windows_identity(current)!=before:
+                raise ValueError('Audio changed during capture')
+        return h.hexdigest(),count
+
+
 def _copy(src, out):
+    if os.name=='nt':
+        return _copy_windows(src,out)
     prior=_check(src)
     if not 44<=prior.st_size<=MAX_BYTES:raise ValueError('Audio attachment size invalid')
     h=hashlib.sha256()

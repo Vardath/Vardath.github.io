@@ -68,7 +68,7 @@ class AudioRoutes(unittest.TestCase):
             self.ctrl.submit(self.device,self.key,self.prompt,'chat',project='other',
                 chat='chat',attachments=[str(self.source)])
     def test_desktop_original_handler_wires_capture(self):
-        root=ast.parse(Path('desktop_app.py').read_text())
+        root=ast.parse(Path('desktop_app.py').read_text(encoding='utf-8'))
         candidates=[n for n in ast.walk(root) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)
                     and n.func.attr=='submit' and any(k.arg=='owner_audio_capture' for k in n.keywords)]
         self.assertEqual(len(candidates),1)
