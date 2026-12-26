@@ -104,6 +104,13 @@ _ADVICE = re.compile(r'^(?:why\s+(?:is|are|does|did|was|were)\b|'
                      r'how\s+(?:does|did|would)\b)', re.I)
 
 
+# Object questions can begin with a noun phrase instead of an auxiliary.
+# Keep the new grammar to a single interrogative, never a compound order.
+_OBJECT_QUESTION = re.compile(
+    r'^(?:what|which) (?:[A-Za-z][A-Za-z0-9-]* ){1,7}'
+    r'(?:is|are|was|were|do|does|did|has|have|had)\s+[^?;.!:\n]+\??$', re.I)
+
+
 _TEAM_HANDOFF = re.compile(
     r'^(?:(?:please\s+)?(?:tell|ask)\s+(?:the\s+)?team\s+to\s+|'
     r'(?:please\s+)?(?:send|pass|forward|hand)\s+(?:this\s+)?to\s+(?:the\s+)?team\s*:\s*)'
@@ -209,7 +216,9 @@ def advisory_address(text):
         return True
     if any(c in text for c in (';', '\n')) or '?' in text.rstrip('?'):
         return False
-    return bool((_ADVICE.match(text) or re.match(r'^(?:tell me about|do you know|what do you think)\b',text,re.I)) and not re.search(
+    object_question = bool(_OBJECT_QUESTION.fullmatch(text) and not _FOLLOWUP_DIRECTIVE.search(text)
+                           and not any(_WORK_DIRECTIVE.match(part.strip()) for part in text.split(',')[1:]))
+    return bool((_ADVICE.match(text) or object_question or re.match(r'^(?:tell me about|do you know|what do you think)\b',text,re.I)) and not re.search(
         r'\b(?:and|then|also)\s+(?:please\s+)?(?:build|create|write|make|delete|run|install|send|change|fix|open|start|stop|download|replace|publish|update|edit|search|check)\b',
         text, re.I))
 
