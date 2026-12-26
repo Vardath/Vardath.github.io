@@ -562,6 +562,8 @@ def resolve(text):
     if not isinstance(text,str) or not text.strip():return None
     if is_media_application_request(text):return None  # general app development, not built-in media tools
     if is_video_production_request(text):return None  # complete production lane
+    from .verified_music.conversation_adapter import extension_command
+    if extension_command(text):return None  # preserve source-bound extension lane
     from .long_music import requested_song_seconds
     if requested_song_seconds(text) is not None:return None  # complete duration-bound music lane
     raw=request_text(text)

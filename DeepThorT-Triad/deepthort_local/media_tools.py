@@ -19,6 +19,7 @@ TEXT_EXT = {'.py','.js','.ts','.tsx','.jsx','.html','.css','.json','.md','.txt',
             '.java','.kt','.sh','.ps1','.bat','.cmd','.gitignore','.rst'}
 IMAGE_EXT = {'.png','.jpg','.jpeg','.webp','.bmp','.gif'}
 DOCUMENT_EXT = {'.pdf','.docx','.epub'}
+AUDIO_EXT = {'.wav'}
 
 
 def standalone_svg(response: str) -> str:
@@ -40,7 +41,7 @@ def standalone_svg(response: str) -> str:
         if ET.fromstring(corrected).tag == root_tag:
             return corrected
     raise ValueError('Expected a standalone SVG root in the http://www.w3.org/2000/svg namespace')
-SUPPORTED = TEXT_EXT | IMAGE_EXT | DOCUMENT_EXT
+SUPPORTED = TEXT_EXT | IMAGE_EXT | DOCUMENT_EXT | AUDIO_EXT
 MAX_FILE_BYTES = 24*1024*1024
 MAX_EXTRACT_CHARS = 9_000
 
@@ -50,11 +51,20 @@ def classify(path: str | Path) -> str:
     if ext in IMAGE_EXT: return 'image'
     if ext in TEXT_EXT: return 'text'
     if ext in DOCUMENT_EXT: return 'document'
+    if ext in AUDIO_EXT: return 'audio'
     return 'unsupported'
 
 
 def validate_attachment(path: str | Path) -> Path:
-    p = Path(path).expanduser().resolve(strict=True)
+    raw = Path(path).expanduser()
+    if classify(raw)=='audio':
+        # Do not follow a linked source or change its authority before capture.
+        from .verified_music.wav_intake import _local_absolute, _check, MAX_BYTES
+        p=_local_absolute(raw)
+        if not 44 <= _check(p).st_size <= MAX_BYTES:
+            raise ValueError('WAV attachment size invalid')
+        return p
+    p = raw.resolve(strict=True)
     if not p.is_file(): raise ValueError('Attachment is not a regular file')
     if classify(p) == 'unsupported': raise ValueError(f'Unsupported file format: {p.suffix or "(none)"}')
     from .large_input import MAX_SPEC_SOURCE_BYTES, SPEC_FORMATS
@@ -176,6 +186,8 @@ def extract_attachment(path: str | Path, *, char_limit: int = MAX_EXTRACT_CHARS)
     p = validate_attachment(path)
     if not 100 <= char_limit <= MAX_EXTRACT_CHARS: raise ValueError('Invalid extraction limit')
     kind = classify(p)
+    if kind == 'audio':
+        raise ValueError('WAV is not a text attachment; explicitly request an extension of the attached song or use audio tools.')
     if kind == 'image':
         raise RuntimeError(f'{p.name} is an image, not text. Run Analyze Image using the optional local vision model.')
     if kind == 'document':

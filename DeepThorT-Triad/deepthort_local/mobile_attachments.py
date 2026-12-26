@@ -63,6 +63,13 @@ def validate(data,body):
         if mime not in DOC_MIME[ext]+(OCTET,):raise ValueError('Document MIME mismatch')
         if not (body.startswith(b'%PDF-') if ext=='.pdf' else body.startswith(b'PK\x03\x04')):
             raise ValueError('Document header mismatch')
+    elif kind=='audio' and ext=='.wav':
+        if mime not in ('audio/wav','audio/x-wav','audio/wave','audio/vnd.wave',OCTET):
+            raise ValueError('WAV MIME mismatch')
+        if len(body)<44 or body[:4]!=b'RIFF' or body[8:12]!=b'WAVE' or struct.unpack('<I',body[4:8])[0]+8!=len(body):
+            raise ValueError('WAV header mismatch')
+        # Full PCM/chunk and decoded-length validation occurs before any
+        # source capture is accepted by the original conversation store.
     elif kind=='text':
         if not (mime.startswith('text/') or mime in TEXT_EXTRA or mime==OCTET):raise ValueError('Text MIME mismatch')
         # Original extraction supports UTF-8. Do not accept binary executables

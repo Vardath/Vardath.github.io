@@ -2012,7 +2012,7 @@ class DeepThorTDesktop(tk.Tk):
         self.attachments=[];self._attachment_refresh()
     def _attachment_refresh(self):
         names=', '.join(Path(x).name for x in self.attachments)
-        self.attachment_status.set(names if names else 'No attachments; text, EPUB, DOCX, PDF and images supported')
+        self.attachment_status.set(names if names else 'No attachments; text, EPUB, DOCX, PDF, images and PCM WAV supported')
         self.media_summary.set(f'{len(self.attachments)} attached file(s). Pictures require optional local vision model for description.')
     def _display_image(self,path):
         self.image_photo=None
@@ -4096,6 +4096,27 @@ class DeepThorTDesktop(tk.Tk):
                 return
         if mode=='chat' and not self.imported_spec_source and not self.attachments and command(prompt)[0] in ('status','status_followup','greet'):
             if DeepThorTDesktop._chat_work_control(self,prompt):return
+        from deepthort_local.verified_music.conversation_adapter import extension_command
+        if mode=='chat' and extension_command(prompt):
+            if self.imported_spec_source:
+                self._direct_chat_notice(prompt,'A song extension needs the verified original composition in its original conversation, not an imported brief.')
+                return
+            if not self.project:
+                self._choose_project()
+                if not self.project:return
+            try:
+                from deepthort_local.verified_music.conversation_adapter import submission_audio_capture
+                paths=[str(validate_attachment(x)) for x in self.attachments]
+                capture=submission_audio_capture(prompt,paths)
+                ident=self.conversations.submit(self.current_chat,self._project_key(),'chat',prompt,
+                    attachments=paths,owner_audio_capture=capture)
+            except Exception as exc:
+                messagebox.showerror('Cannot save song extension',str(exc),parent=self);return
+            self.input.delete('1.0','end');self._clear_imported_specification()
+            self._reload_chat();self._render_reply_notice()
+            self.status.set(f'Song extension request #{ident} saved for the existing chat handler.')
+            if not self.node_ready and not self.node_loading and not self.installing:self._auto_start_if_installed()
+            return
         discussion=mode=='chat' and not self.imported_spec_source and not self.attachments and discussion_only(prompt)
         if (mode=='chat' and not discussion and not self.imported_spec_source and not self.attachments
                 and '?' in prompt and len(prompt)<=160):
@@ -4500,6 +4521,8 @@ class DeepThorTDesktop(tk.Tk):
             request=self.delegations.next_subject(priority=view)
         if not request and dedicated and getattr(self,'_mobile_controller',None) is not None:
             request=self._mobile_controller.next_discussion(view)
+        from deepthort_local.verified_music.conversation_adapter import music_work_command
+        if request and music_work_command(request['prompt']):return False  # actual production, not receptionist advice
         from deepthort_local.chat_capabilities import bounded_interactive_attachment
         if not request or self.conversations.semantic_owner(request) or len(request['prompt'])>3200:return False
         attachments=json.loads(request.get('attachments') or '[]')
@@ -5516,6 +5539,22 @@ class DeepThorTDesktop(tk.Tk):
                     self.events.put(('conversation_reply',ident,
                       'The earlier website phonetics run did not finish. Ask to run the Vardath website phonetics test again; no result was verified.'))
                     return
+                from deepthort_local.verified_music.conversation_adapter import extension_command,produce_extension
+                if request['mode']=='chat' and extension_command(original):
+                    from deepthort_local.reasoning_council import ReasoningCouncil
+                    def extension_stopped():return cancelled() or self._quitting or self._explicit_model_stop
+                    def extension_stage(message):self.events.put(('conversation_stage',ident,message))
+                    def extension_review(proposal,focus):
+                        return self._sentinel_alignment(original,request['project'],f'song-extension-{ident}',focus,
+                            json.dumps(proposal,ensure_ascii=False),kind='plan',cancelled=extension_stopped,
+                            memory_chat=request['chat_id'],stage=extension_stage)
+                    try:
+                        answer=produce_extension(STATE,self.conversations,request,self.client,ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
+                            review=extension_review,cancelled=extension_stopped,stage=extension_stage)
+                    except (OSError,ValueError) as exc:
+                        answer='No completed extension was verified: '+str(exc)
+                    if not extension_stopped():self.events.put(('conversation_reply',ident,answer))
+                    return
                 from deepthort_local.interactive_chat import discussion_only,advisory_packet,chat_history
                 if request['mode']=='chat' and not json.loads(request.get('attachments') or '[]') and (request.get('discussion_chat') or discussion_only(original) or
                          self.conversations.discussion_chat(ident)):
@@ -5548,7 +5587,12 @@ class DeepThorTDesktop(tk.Tk):
                             memory_chat=request['chat_id'],stage=music_stage)
                     answer=produce_music(STATE,request,self.client,ReasoningCouncil(STATE/'reasoning-council-v50.sqlite3'),
                         review=music_review,cancelled=music_stopped,stage=music_stage)
-                    if not music_stopped():self.events.put(('conversation_reply',ident,answer))
+                    if not music_stopped():
+                        from deepthort_local.verified_music.conversation_adapter import register_completed_original
+                        try:register_completed_original(STATE,self.conversations,request,stage=music_stage,cancelled=music_stopped)
+                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+                            answer+=' Original composition saved; future extension registration could not be verified: '+str(exc)
+                        if not music_stopped():self.events.put(('conversation_reply',ident,answer))
                     return
                 if DeepThorTDesktop._route_owner_work(self,request,cancelled):return
                 from deepthort_local.team_plan import is_team_request

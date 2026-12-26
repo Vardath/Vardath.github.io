@@ -146,6 +146,19 @@ class MobileController:
             if chat!=self.chat_id(device):raise ValueError('Mobile registry identity mismatch')
         elif not self.app.chats.mobile_thread(project,chat):
             raise ValueError('Unknown shared chat')
+        from .verified_music.conversation_adapter import music_work_command,submission_audio_capture
+        if music_work_command(prompt):
+            # Preserve the same authenticated shared scope and request identity.
+            # An attachment is never silently ignored by the production lane.
+            from .media_tools import validate_attachment
+            paths=[str(p) for p in attachments]
+            capture=submission_audio_capture(prompt,paths)
+            # The authenticated upload staging path belongs to this request.
+            # Capture checks bytes within the new DB transaction; a replay
+            # uses the previous receipt without opening a changed source.
+            if not capture:paths=[str(validate_attachment(p)) for p in attachments]
+            return self.app.conversations.submit(chat,project,'chat',prompt,attachments=paths,
+                mobile_key=device+':'+key,owner_audio_capture=capture)
         if attachments:
             # Same original ordinary chat attachment path. Do not classify as
             # a read-only discussion or invoke a desktop command on transfer.

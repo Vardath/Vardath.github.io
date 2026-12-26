@@ -325,11 +325,25 @@ class ConversationStore:
             with db: yield db
         finally: db.close()
 
-    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None, discussion=False, mobile_key=None):
+    def submit(self, chat_id, project, mode, prompt, attachments=(), source_job_id=None, *, independent=False, direct_source=False, semantic_owner=False, retry_of=None, retry_install_root=None, discussion=False, mobile_key=None, owner_audio_capture=False):
         if mode not in VALID_MODES or not isinstance(prompt,str) or not prompt.strip() or not chat_id:
             raise ValueError('Invalid conversation request')
         if len(prompt) > MAX_STORED_REQUEST_CHARS: raise ValueError(f'Specification exceeds local storage safety ceiling ({MAX_STORED_REQUEST_CHARS:,} characters)')
         if len(attachments)>8: raise ValueError('Too many attachments')
+        # Trusted explicit desktop/mobile submission only. No model-selected
+        # action, project path, retry or background job grants source access.
+        if type(owner_audio_capture) is not bool:
+            raise ValueError('Invalid owner audio submission marker')
+        if owner_audio_capture:
+            if (mode!='chat' or not project or project=='(general)' or len(attachments)!=1 or
+                independent or direct_source or semantic_owner or discussion or retry_of is not None or source_job_id is not None):
+                raise ValueError('Audio intake requires an explicit scoped owner attachment and original chat request')
+            from .verified_music.extension_request import recognize
+            from .verified_music.wav_intake import _binding
+            # Validate explicit binding before any resolver follows links; the
+            # transactional capture checks the original filesystem path itself.
+            _binding({'id':1,'mode':mode,'project':project,'chat_id':chat_id,'prompt':prompt,
+                'attachments':json.dumps(list(attachments))},recognize)
         if type(independent) is not bool or (independent and (mode!='draft_plan' or not project or project=='(general)' or source_job_id is not None)):
             raise ValueError('Independent task requires a new project plan conversation')
         if type(direct_source) is not bool or (direct_source and (not independent or attachments)):
@@ -356,6 +370,10 @@ class ConversationStore:
                 previous=db.execute('SELECT r.request_id,r.prompt,r.chat_id,r.project,r.mode,c.attachments FROM mobile_request_receipts r JOIN conversation_requests c ON c.id=r.request_id WHERE r.key=?',(mobile_key,)).fetchone()
                 if previous:
                     if tuple(previous)[1:]!=(prompt,chat_id,project,mode,json.dumps(list(attachments))):raise ValueError('Mobile request identity was reused with different content')
+                    # Replay returns the existing row, never recaptures a path.
+                    from .verified_music.trusted_intake_ledger import has_bound_receipt
+                    if has_bound_receipt(db,previous['request_id'])!=owner_audio_capture:
+                        raise ValueError('Mobile request identity was reused with different audio attachment authority')
                     return previous['request_id']
             if retry_of is not None:
                 if not semantic_owner or independent:
@@ -395,6 +413,11 @@ class ConversationStore:
             n=db.execute('''INSERT INTO conversation_requests(chat_id,project,mode,prompt,attachments,source_job_id)
                             VALUES(?,?,?,?,?,?)''',
                             (chat_id,project,mode,prompt,json.dumps(list(attachments)),source_job_id)).lastrowid
+            if owner_audio_capture:
+                from .verified_music.trusted_intake_ledger import submit_capture
+                from .verified_music.extension_request import recognize
+                submit_capture(db,self.path.parent,{'id':n,'mode':mode,'project':project,'chat_id':chat_id,
+                    'prompt':prompt,'attachments':json.dumps(list(attachments))},recognize)
             if mobile_key is not None:
                 db.execute('INSERT INTO mobile_request_receipts VALUES(?,?,?,?,?,?)',(mobile_key,n,prompt,chat_id,project,mode))
             if discussion:
@@ -415,6 +438,12 @@ class ConversationStore:
                prompt_characters=len(prompt),attachments=len(attachments),legacy_job=source_job_id)
         if mode=='draft_plan':self.journal(n)
         return n
+
+    def verified_attached_song(self,request):
+        from .verified_music.extension_request import recognize
+        from .verified_music.trusted_intake_ledger import verify_bound
+        with self._db() as db:
+            return verify_bound(db,self.path.parent,request,recognize)
 
     def legacy_folder_retry_candidates(self, exclude_chat):
         """Read the newest unrerouted failed draft per other chat, never an approved job."""
