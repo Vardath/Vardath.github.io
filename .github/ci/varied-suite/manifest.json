@@ -1,0 +1,600 @@
+{
+  "baseline_commit": "9983eac1c52b0a88bb46cd939213656be6db9fa8",
+  "baseline_setup_run_id": 51859719990,
+  "baseline_tree": "6b52a75f5616156275497da3f6c85eeb6c4d8f07",
+  "files": {
+    "ci_acoustic_bank_evidence_varied.py": {
+      "reviewed_source_sha256": "e1d5df785a1faa388ca780518d0abb5f670827a9754a33873ff2f06a9f0d9aad",
+      "sha256": "e1d5df785a1faa388ca780518d0abb5f670827a9754a33873ff2f06a9f0d9aad",
+      "source": "audio-tools-variant/ci_acoustic_bank_evidence_varied.py"
+    },
+    "ci_book_specialist_evidence_varied.py": {
+      "reviewed_source_sha256": "e588b3b8547ae7621bdca9cc8f46f745afa47794ef8ad19d3c2b7446f847c887",
+      "sha256": "e588b3b8547ae7621bdca9cc8f46f745afa47794ef8ad19d3c2b7446f847c887",
+      "source": "specialist-variant/ci_book_specialist_evidence_varied.py"
+    },
+    "ci_book_translation_evidence_varied.py": {
+      "reviewed_source_sha256": "3e24630014e119ab2851b195cced389d347538b0f1f2a549dcac239fd8b06805",
+      "sha256": "3e24630014e119ab2851b195cced389d347538b0f1f2a549dcac239fd8b06805",
+      "source": "translation-variant/ci_book_translation_evidence.py"
+    },
+    "ci_canon_quest_evidence_varied.py": {
+      "reviewed_source_sha256": "ebce9b79ef4dc8d09a2f61b92d4736b93ed047c25eba75f64cc956595e12405f",
+      "sha256": "ebce9b79ef4dc8d09a2f61b92d4736b93ed047c25eba75f64cc956595e12405f",
+      "source": "canon-quest-variant/ci_canon_quest_evidence_varied.py"
+    },
+    "ci_canon_series_evidence_varied.py": {
+      "reviewed_source_sha256": "55eefe151dcf3caa810961f297431aac85c7eaec45b23db1bb90fe0ce26f96dd",
+      "sha256": "55eefe151dcf3caa810961f297431aac85c7eaec45b23db1bb90fe0ce26f96dd",
+      "source": "canon-series-variant/ci_canon_series_evidence_varied.py"
+    },
+    "ci_cobble_owned_edge_varied.py": {
+      "reviewed_source_sha256": "bae439c393e16827079bef3054a9451487a47c5c438ead8dee1b44b9b98e9193",
+      "sha256": "bae439c393e16827079bef3054a9451487a47c5c438ead8dee1b44b9b98e9193",
+      "source": "boot-variant/ci_cobble_owned_edge_varied.py"
+    },
+    "ci_gemma_midi_evidence_varied.py": {
+      "reviewed_source_sha256": "be1529c96d7239432a9fdd2c48db87995b26baed850b2b1b231393743264e471",
+      "sha256": "be1529c96d7239432a9fdd2c48db87995b26baed850b2b1b231393743264e471",
+      "source": "gemma-midi-variant/ci_gemma_midi_evidence_varied.py"
+    },
+    "ci_instrument_stage_evidence_varied.py": {
+      "reviewed_source_sha256": "605dd306184b1e3d4e9b0ad209b27bc036ac519e57815702f01bec2ed066fb8e",
+      "sha256": "605dd306184b1e3d4e9b0ad209b27bc036ac519e57815702f01bec2ed066fb8e",
+      "source": "audio-tools-variant/ci_instrument_stage_evidence_varied.py"
+    },
+    "ci_live_broker_memory_varied.py": {
+      "reviewed_source_sha256": "e92fb52de5c0d7b216f1eaa086464c40b1b8927e214ec8bf245de2cdc4053a02",
+      "sha256": "e92fb52de5c0d7b216f1eaa086464c40b1b8927e214ec8bf245de2cdc4053a02",
+      "source": "broker-variant/ci_live_broker_memory_varied.py"
+    },
+    "ci_memory_evidence_cases_varied.py": {
+      "reviewed_source_sha256": "d4b60bda373a986b0a201e0a521f8a0df6536f3ac27289f217cdeae88089fb49",
+      "sha256": "d4b60bda373a986b0a201e0a521f8a0df6536f3ac27289f217cdeae88089fb49",
+      "source": "broker-variant/ci_memory_evidence_cases_varied.py"
+    },
+    "ci_native_acoustic_bank_varied.py": {
+      "reviewed_source_sha256": "d30a2fb6fe3b2e89b7b6566d125a0b2fc89d27c9354c931f21fffd9bb4281a46",
+      "sha256": "d30a2fb6fe3b2e89b7b6566d125a0b2fc89d27c9354c931f21fffd9bb4281a46",
+      "source": "audio-tools-variant/ci_native_acoustic_bank_varied.py"
+    },
+    "ci_native_assistant_gallery_variant_candidate.py": {
+      "reviewed_source_sha256": "a3473bfb16cb912cc6ff9490fd862b5e65508888c43d8af9d6ec6d9457dff0d4",
+      "sha256": "a3473bfb16cb912cc6ff9490fd862b5e65508888c43d8af9d6ec6d9457dff0d4",
+      "source": "ci_native_assistant_gallery_variant_candidate.py"
+    },
+    "ci_native_attachment_vision_varied.py": {
+      "reviewed_source_sha256": "0c08d95406ecede67dad659712d55d7906e85a0a2c72a5e9ac8deb71abe55569",
+      "sha256": "0c08d95406ecede67dad659712d55d7906e85a0a2c72a5e9ac8deb71abe55569",
+      "source": "attachment-variant/ci_native_attachment_vision_varied.py"
+    },
+    "ci_native_audio_tools_varied.py": {
+      "reviewed_source_sha256": "494258333d10645920e8d18a20938c002cec930dd13622116f0e5df35e31f987",
+      "sha256": "494258333d10645920e8d18a20938c002cec930dd13622116f0e5df35e31f987",
+      "source": "audio-tools-variant/ci_native_audio_tools_varied.py"
+    },
+    "ci_native_book_promotion_varied.py": {
+      "reviewed_source_sha256": "dd309d288a727a47904c02133f33594b0ab61d3f6c5f12154ca396daf1375eb5",
+      "sha256": "dd309d288a727a47904c02133f33594b0ab61d3f6c5f12154ca396daf1375eb5",
+      "source": "promotion-variant/ci_native_book_promotion_varied.py"
+    },
+    "ci_native_book_specialist_varied.py": {
+      "reviewed_source_sha256": "8c73f9b0c579c2d445852d9339aad0b48f21217cdbcef8405826d0fe6b0851c1",
+      "sha256": "8c73f9b0c579c2d445852d9339aad0b48f21217cdbcef8405826d0fe6b0851c1",
+      "source": "specialist-variant/ci_native_book_specialist_varied.py"
+    },
+    "ci_native_book_translation_varied.py": {
+      "reviewed_source_sha256": "b54dda20029d332dd206c7b735509d0abf0fbb7969959ff5f71c0bfec5fcfcc9",
+      "sha256": "4580d16eeb8f7bc4e621789356ab467e10d04f3432a4faa9c567f77224f48372",
+      "source": "translation-variant/ci_native_book_translation.py"
+    },
+    "ci_native_canon_quest_varied.py": {
+      "reviewed_source_sha256": "a5e4ef3aac24c962ebcac215e0176d7dd79a7b2f2e9efe17564a129b06aeeb01",
+      "sha256": "a5e4ef3aac24c962ebcac215e0176d7dd79a7b2f2e9efe17564a129b06aeeb01",
+      "source": "canon-quest-variant/ci_native_canon_quest_varied.py"
+    },
+    "ci_native_canon_series_varied.py": {
+      "reviewed_source_sha256": "dfa732387dffbb4784b75f0137f99a092149c021edb1329b3465776ad66b5da9",
+      "sha256": "dfa732387dffbb4784b75f0137f99a092149c021edb1329b3465776ad66b5da9",
+      "source": "canon-series-variant/ci_native_canon_series_varied.py"
+    },
+    "ci_native_desktop_capabilities_varied.py": {
+      "reviewed_source_sha256": "21a4a8b76d4ac096b7f474958011c7c821b6c16125cc509df375a4e9252d790a",
+      "sha256": "21a4a8b76d4ac096b7f474958011c7c821b6c16125cc509df375a4e9252d790a",
+      "source": "desktop-variant/ci_native_desktop_capabilities_varied.py"
+    },
+    "ci_native_gemma_midi_varied.py": {
+      "reviewed_source_sha256": "0fd62a351c3ebf1a0ffff2900c27e5ae5342e2baa17d28d39829229655004f17",
+      "sha256": "0fd62a351c3ebf1a0ffff2900c27e5ae5342e2baa17d28d39829229655004f17",
+      "source": "gemma-midi-variant/ci_native_gemma_midi_varied.py"
+    },
+    "ci_native_grid_game_variant_candidate.py": {
+      "reviewed_source_sha256": "6fe610d3c7523ca267dbaba40bd1b51b2fd5e22dc91cb09186cc5ade61e2918b",
+      "sha256": "6fe610d3c7523ca267dbaba40bd1b51b2fd5e22dc91cb09186cc5ade61e2918b",
+      "source": "ci_native_grid_game_variant_candidate.py"
+    },
+    "ci_native_instrument_stage_varied.py": {
+      "reviewed_source_sha256": "9b481f404ec041a252329d96535d25e1a1c64bbbb556c21a2aae5235dda957bf",
+      "sha256": "9b481f404ec041a252329d96535d25e1a1c64bbbb556c21a2aae5235dda957bf",
+      "source": "audio-tools-variant/ci_native_instrument_stage_varied.py"
+    },
+    "ci_native_interrupted_work_varied.py": {
+      "reviewed_source_sha256": "203c7426c4adbf86dca6cf4c3e895d40446f91e3e3ae5b121fef41f629d85c90",
+      "sha256": "203c7426c4adbf86dca6cf4c3e895d40446f91e3e3ae5b121fef41f629d85c90",
+      "source": "desktop-variant/ci_native_interrupted_work_varied.py"
+    },
+    "ci_native_long_music_checkpoint_varied.py": {
+      "reviewed_source_sha256": "86d1d2f3270a9e07498c4f4f37452177a64610ffed418badd92b9fc03bf7d49a",
+      "sha256": "86d1d2f3270a9e07498c4f4f37452177a64610ffed418badd92b9fc03bf7d49a",
+      "source": "ci_native_long_music_checkpoint_varied.py"
+    },
+    "ci_native_long_music_variant_candidate.py": {
+      "reviewed_source_sha256": "05be3255db9f84fd6bb405b87c446066e0a4041703a20b8aa77947a4ad075eda",
+      "sha256": "05be3255db9f84fd6bb405b87c446066e0a4041703a20b8aa77947a4ad075eda",
+      "source": "ci_native_long_music_variant_candidate.py"
+    },
+    "ci_native_media_application_candidate.py": {
+      "reviewed_source_sha256": "88bf649d18df9666fe650adb9a137c8f493c28029c56c900f29ab22d38635a9b",
+      "sha256": "88bf649d18df9666fe650adb9a137c8f493c28029c56c900f29ab22d38635a9b",
+      "source": "app-variant/ci_native_media_application_candidate.py"
+    },
+    "ci_native_media_exports_variant_candidate.py": {
+      "reviewed_source_sha256": "eeaaf83318b7ba0c63a5badb05184fbe284ab14d38758114c219dd1e05a76bbe",
+      "sha256": "302e511019d0830adffeb9816c34fe143604f8ff9ef5a7b9f4edc9f4a819ade2",
+      "source": "codec-local/ci_native_media_exports_variant_candidate.py"
+    },
+    "ci_native_mobile_chat_varied.py": {
+      "reviewed_source_sha256": "dec3919446cb3bd052b9babd0e69eca33a681787b80d3f6974e68aee0fb153f6",
+      "sha256": "dec3919446cb3bd052b9babd0e69eca33a681787b80d3f6974e68aee0fb153f6",
+      "source": "mobile-variant/ci_native_mobile_chat_varied.py"
+    },
+    "ci_native_owned_audio_browser_varied.py": {
+      "reviewed_source_sha256": "7479d99c15770342b7b8a03b964390394dded20e00cb6eb94509a409316b8da5",
+      "sha256": "7479d99c15770342b7b8a03b964390394dded20e00cb6eb94509a409316b8da5",
+      "source": "owned-audio-variant/ci_native_owned_audio_browser_varied.py"
+    },
+    "ci_native_phonetic_chat_varied.py": {
+      "reviewed_source_sha256": "33e64b23bfe788233b02949ce9ad25d4ec10ee10fbe703c5df4f4e2b4e7a49fb",
+      "sha256": "33e64b23bfe788233b02949ce9ad25d4ec10ee10fbe703c5df4f4e2b4e7a49fb",
+      "source": "phonetic-variant/ci_native_phonetic_chat_varied.py"
+    },
+    "ci_native_planner_scenarios_variant_candidate.py": {
+      "reviewed_source_sha256": "13237d650e756e43b3ebac8944d65e96eb59a0e03effb255829b8bcea7121e8c",
+      "sha256": "13237d650e756e43b3ebac8944d65e96eb59a0e03effb255829b8bcea7121e8c",
+      "source": "ci_native_planner_scenarios_variant_candidate.py"
+    },
+    "ci_native_role_library_varied.py": {
+      "reviewed_source_sha256": "e1f6376083c7adc86636543496a8ec02b4d9279894a85a26bd58f4c3520296cb",
+      "sha256": "e1f6376083c7adc86636543496a8ec02b4d9279894a85a26bd58f4c3520296cb",
+      "source": "role-variant/ci_native_role_library_varied.py"
+    },
+    "ci_native_scene_options_varied.py": {
+      "reviewed_source_sha256": "7f62207bfb1303e2ac4afdbc8b621ecafcf5d9f15c9c2e0ba89a02055f2c8b9c",
+      "sha256": "7f62207bfb1303e2ac4afdbc8b621ecafcf5d9f15c9c2e0ba89a02055f2c8b9c",
+      "source": "scene-variant/ci_native_scene_options_varied.py"
+    },
+    "ci_native_self_regression_variant_candidate.py": {
+      "reviewed_source_sha256": "fadbaf704032f626d1822daa667c5a874eeae574dcc544d1a3b6cfa694990f9c",
+      "sha256": "fadbaf704032f626d1822daa667c5a874eeae574dcc544d1a3b6cfa694990f9c",
+      "source": "ci_native_self_regression_variant_candidate.py"
+    },
+    "ci_native_team_midi_varied.py": {
+      "reviewed_source_sha256": "5a5d5f126e5b7717440016353ccff046f3663750477d2584104dc5368644e639",
+      "sha256": "5a5d5f126e5b7717440016353ccff046f3663750477d2584104dc5368644e639",
+      "source": "team-midi-variant/ci_native_team_midi_varied.py"
+    },
+    "ci_native_tool_acquisition_varied.py": {
+      "reviewed_source_sha256": "826bdf8c82245cc65547fcc12327ce0a340eeddd532542f8f99818f0720fdcf6",
+      "sha256": "826bdf8c82245cc65547fcc12327ce0a340eeddd532542f8f99818f0720fdcf6",
+      "source": "tool-variant/ci_native_tool_acquisition_varied.py"
+    },
+    "ci_native_video_narration_varied.py": {
+      "reviewed_source_sha256": "189a86ce01129c260646cf1f8b707bb73789ae986d7227c227223c05180c1392",
+      "sha256": "189a86ce01129c260646cf1f8b707bb73789ae986d7227c227223c05180c1392",
+      "source": "video-variant/ci_native_video_narration_varied.py"
+    },
+    "ci_native_video_plan_varied.py": {
+      "reviewed_source_sha256": "01e2814d2f7e6b1ad00c5d89ffa162f49a1e287a78dc67af0b3a455e3a799af1",
+      "sha256": "01e2814d2f7e6b1ad00c5d89ffa162f49a1e287a78dc67af0b3a455e3a799af1",
+      "source": "video-variant/ci_native_video_plan_varied.py"
+    },
+    "ci_native_video_render_varied.py": {
+      "reviewed_source_sha256": "8caf7194ba56ce67e64c29ffef23c80043ff86639b77519ea2b96d8962a60ac0",
+      "sha256": "8caf7194ba56ce67e64c29ffef23c80043ff86639b77519ea2b96d8962a60ac0",
+      "source": "video-variant/ci_native_video_render_varied.py"
+    },
+    "ci_native_webview_search_varied.py": {
+      "reviewed_source_sha256": "27c59ccab3c34110688ff11ca0008502f41b6ee41621b25917b19f98b5ef503b",
+      "sha256": "27c59ccab3c34110688ff11ca0008502f41b6ee41621b25917b19f98b5ef503b",
+      "source": "search-variant/ci_native_webview_search_varied.py"
+    },
+    "ci_native_windows_packaging_varied.py": {
+      "reviewed_source_sha256": "d0e832892218684cfbbd1f6c1b3dba5c659f44a9ec51d84439950dbe8f18ca3d",
+      "sha256": "d0e832892218684cfbbd1f6c1b3dba5c659f44a9ec51d84439950dbe8f18ca3d",
+      "source": "packaging-variant/ci_native_windows_packaging_varied.py"
+    },
+    "ci_owned_audio_browser_evidence_varied.py": {
+      "reviewed_source_sha256": "ff5110b40ec5f5661657d2f4392428f426e3491ca3a9e6258b2a2ed9889cf8f3",
+      "sha256": "ff5110b40ec5f5661657d2f4392428f426e3491ca3a9e6258b2a2ed9889cf8f3",
+      "source": "owned-audio-variant/ci_owned_audio_browser_evidence_varied.py"
+    },
+    "ci_varied_scheduler_candidate.py": {
+      "reviewed_source_sha256": "9aeb6aab93349dff4a92479a27e1afe114964e7bc4de05d097b95a7309f86b1f",
+      "sha256": "9aeb6aab93349dff4a92479a27e1afe114964e7bc4de05d097b95a7309f86b1f",
+      "source": "ci_varied_scheduler_candidate.py"
+    },
+    "owned_audio_browser_workflow_varied.py": {
+      "reviewed_source_sha256": "9c7e04a0390197503d1ccd9e1ddd3503e6704b80152b81c0be46f544cf264140",
+      "sha256": "9c7e04a0390197503d1ccd9e1ddd3503e6704b80152b81c0be46f544cf264140",
+      "source": "owned-audio-variant/owned_audio_browser_workflow_varied.py"
+    },
+    "owned_audio_service_fixture_varied.py": {
+      "reviewed_source_sha256": "250676cfeda759da6707301287e9e4bc7da72f3be19af11c4934d9095e0cdb4f",
+      "sha256": "250676cfeda759da6707301287e9e4bc7da72f3be19af11c4934d9095e0cdb4f",
+      "source": "owned-audio-variant/owned_audio_service_fixture_varied.py"
+    },
+    "test_browser_form_assist_varied.py": {
+      "reviewed_source_sha256": "b15d208729b78786413eed94cc5534cf45cba1c97ecc43fb33fbd67e4aad0f29",
+      "sha256": "b15d208729b78786413eed94cc5534cf45cba1c97ecc43fb33fbd67e4aad0f29",
+      "source": "form-variant/tests/test_browser_form_assist_varied.py"
+    },
+    "test_lyric_singing_varied.py": {
+      "reviewed_source_sha256": "b2604eca37ca8caa7e275084be5c454239d631fbef9fcebb9ee4320a859ce74b",
+      "sha256": "b2604eca37ca8caa7e275084be5c454239d631fbef9fcebb9ee4320a859ce74b",
+      "source": "codec-local/tests/test_lyric_singing_varied.py"
+    },
+    "test_media_exports_varied.py": {
+      "reviewed_source_sha256": "2036dd1c1cc4135bdd025ddae629db1d7309222a1445ce8443400a3fd0189b0b",
+      "sha256": "2036dd1c1cc4135bdd025ddae629db1d7309222a1445ce8443400a3fd0189b0b",
+      "source": "codec-local/tests/test_media_exports_varied.py"
+    },
+    "test_varied_desktop_artifacts.py": {
+      "reviewed_source_sha256": "a474937819dccbdad0a325a43f1b0786a3d34eedadaca05e52d010bec52d8772",
+      "sha256": "a474937819dccbdad0a325a43f1b0786a3d34eedadaca05e52d010bec52d8772",
+      "source": "desktop-variant/tests/test_varied_desktop_artifacts.py"
+    },
+    "test_varied_mobile_transport.py": {
+      "reviewed_source_sha256": "f5ccff38496979c16adeb036a9cd3aeea0d58da74b3d5287894b33c722906009",
+      "sha256": "f5ccff38496979c16adeb036a9cd3aeea0d58da74b3d5287894b33c722906009",
+      "source": "mobile-variant/tests/test_varied_mobile_transport.py"
+    }
+  },
+  "receipt_validation_complete": false,
+  "required_baseline_step_bindings": [
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Build installer from the exact checked-out original engine",
+      "step_index": 4,
+      "variant": "exact-existing-setup-handoff"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Exercise empty-folder install and the exact installed native application",
+      "step_index": 5,
+      "variant": "fresh-nested-install-and-two-heartbeats"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify the built-in browser through the same fresh installed app",
+      "step_index": 6,
+      "variant": "ci_cobble_owned_edge_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify native model tool choice against the installed original library suite",
+      "step_index": 8,
+      "variant": "ci_native_role_library_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify native planning model uses the installed original constraint solver",
+      "step_index": 9,
+      "variant": "ci_native_role_library_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify native coding model uses the installed structural source library",
+      "step_index": 10,
+      "variant": "ci_native_role_library_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify independent review model uses the installed concrete-syntax verifier",
+      "step_index": 13,
+      "variant": "ci_native_role_library_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify each memory role uses only its scoped records",
+      "step_index": 14,
+      "variant": "ci_native_role_library_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify both recall scopes through the installed single capped worker",
+      "step_index": 15,
+      "variant": "ci_live_broker_memory_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify independent shared-memory repeats in both orders",
+      "step_index": 16,
+      "variant": "ci_live_broker_memory_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify installed Windows composer reaches capped Gemma and displays exact MIDI",
+      "step_index": 17,
+      "variant": "ci_native_gemma_midi_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "step": "Verify two synthetic translations through the installed Windows chat",
+      "step_index": 18,
+      "variant": "ci_native_book_translation_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify the website phonetics benchmark from installed Windows chat",
+      "step_index": 19,
+      "variant": "ci_native_phonetic_chat_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify installed native team composes exact model-designed MIDI",
+      "step_index": 21,
+      "variant": "ci_native_team_midi_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Verify actual native storyboard and measured speech timing revision",
+      "step_index": 25,
+      "variant": "ci_native_video_plan_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Synthesize actual speech from the exact accepted native storyboard",
+      "step_index": 28,
+      "variant": "ci_native_video_narration_varied.py"
+    },
+    {
+      "baseline_job": "clean-setup-and-boot",
+      "extra_cli_flags": [],
+      "step": "Render actual model-generated video using the pinned native image engine",
+      "step_index": 31,
+      "variant": "ci_native_video_render_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify contrasting scene drafts with the installed capped model",
+      "step_index": 6,
+      "variant": "ci_native_scene_options_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Independently audit the actual scene drafts against game timeline canon",
+      "step_index": 8,
+      "variant": "ci_native_scene_options_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify native planner packages existing Windows programs without running them",
+      "step_index": 12,
+      "variant": "ci_native_windows_packaging_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Install and exercise original desktop document and project dependencies",
+      "step_index": 15,
+      "variant": "ci_native_desktop_capabilities_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify mobile chat on the same exact original setup",
+      "step_index": 17,
+      "variant": "ci_native_mobile_chat_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify actual installed offline multi-image and document analysis",
+      "step_index": 18,
+      "variant": "ci_native_attachment_vision_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed native creative instrument, acoustic and promotion tools",
+      "step_index": 20,
+      "variant": "ci_native_audio_tools_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed native unfamiliar tool learning and approved execution",
+      "step_index": 23,
+      "variant": "ci_native_tool_acquisition_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "step": "Verify installed native planner creates playable Godot grid",
+      "step_index": 25,
+      "variant": "ci_native_grid_game_variant_candidate.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed native instrument design with real Godot animation and audio",
+      "step_index": 27,
+      "variant": "ci_native_instrument_stage_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed native acoustic bank in real Godot runtime",
+      "step_index": 29,
+      "variant": "ci_native_acoustic_bank_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed native canon quest across two eras with real Godot save and reload",
+      "step_index": 31,
+      "variant": "ci_native_canon_quest_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed native writer drafts and reopens two canon-bound chapters",
+      "step_index": 33,
+      "variant": "ci_native_canon_series_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Validate actual installed EPUB export with pinned external EPUBCheck",
+      "step_index": 35,
+      "variant": "external-epubcheck-varied-edition"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed native model selects and uses two local translation specialists",
+      "step_index": 37,
+      "variant": "ci_native_book_specialist_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify native Planner selects real installed embedded public search fixture",
+      "step_index": 46,
+      "variant": "ci_native_webview_search_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify installed form safety and real Edge loopback behavior",
+      "step_index": 49,
+      "variant": "test_browser_form_assist_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify native Planner operates the owned audio service in real Edge",
+      "step_index": 50,
+      "variant": "ci_native_owned_audio_browser_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "step": "Verify installed native self-investigation and inert regression",
+      "step_index": 54,
+      "variant": "ci_native_self_regression_variant_candidate.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "step": "Verify native Planner uses original Bayesian, simulation and optimization libraries",
+      "step_index": 58,
+      "variant": "ci_native_planner_scenarios_variant_candidate.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [],
+      "step": "Verify native Planner drafts a reviewed book promotion and isolated publisher receipt",
+      "step_index": 61,
+      "variant": "ci_native_book_promotion_varied.py"
+    },
+    {
+      "baseline_job": "continue-installed-capability-tests",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "step": "Verify native Planner builds and revises an assistant library with animated gallery",
+      "step_index": 64,
+      "variant": "ci_native_assistant_gallery_variant_candidate.py"
+    },
+    {
+      "baseline_job": "native-browser-player-authoring",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "step": "Author, independently review and exercise real generated browser and player apps",
+      "step_index": 6,
+      "variant": "ci_native_media_application_candidate.py"
+    },
+    {
+      "baseline_job": "installed-recurring-scheduler",
+      "extra_cli_flags": [],
+      "step": "Exercise exact installed recurring chat scheduler",
+      "step_index": 3,
+      "variant": "ci_varied_scheduler_candidate.py"
+    },
+    {
+      "baseline_job": "actual-installed-codec-exports",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "step": "Verify actual installed media format and synthetic lyric contracts without model provisioning",
+      "step_index": 4,
+      "variant": "ci_native_media_exports_variant_candidate.py"
+    },
+    {
+      "baseline_job": "exact-duration-local-song (180)",
+      "extra_cli_flags": [
+        "--variant"
+      ],
+      "new_duration_seconds": 257,
+      "step": "Compose and independently review actual exact-duration instrumental music",
+      "step_index": 6,
+      "variant": "ci_native_long_music_variant_candidate.py"
+    },
+    {
+      "baseline_job": "exact-duration-local-song (480)",
+      "extra_cli_flags": [],
+      "new_duration_seconds": 668,
+      "step": "Compose and independently review actual exact-duration instrumental music",
+      "step_index": 6,
+      "variant": "ci_native_long_music_checkpoint_varied.py"
+    },
+    {
+      "baseline_job": "exact-duration-local-song (1200)",
+      "extra_cli_flags": [],
+      "new_duration_seconds": 1273,
+      "step": "Compose and independently review actual exact-duration instrumental music",
+      "step_index": 6,
+      "variant": "ci_native_long_music_checkpoint_varied.py"
+    }
+  ],
+  "windows_executed": false
+}
