@@ -40,6 +40,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Cobble-1200-exact-setup-handoff
@@ -932,6 +936,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       id: focused_02
       with:
@@ -1032,6 +1040,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -1166,6 +1178,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -1335,6 +1351,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -2433,6 +2453,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -2616,6 +2640,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -2782,6 +2810,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -2941,6 +2973,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -3107,6 +3143,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -3277,6 +3317,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
@@ -3447,6 +3491,10 @@ jobs:
         sparse-checkout: .github/ci
         sparse-checkout-cone-mode: true
         persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
         name: Varied-Cobble-original-test-only-exact-setup-handoff
