@@ -1,0 +1,13 @@
+{
+  "files": {
+    "book_case.py": "e561ba0cd6cc3a753de209812297bb142134ca00d1befe42ab82d946fa31b72e",
+    "ci_native_dedicated_book_translation.py": "f5d6296eee64043800cbfa56a2ff0db782a3c5a1fa807d4aefbbbd4611cf6e8f",
+    "ci_native_dedicated_classical_translation.py": "39e19e80bdbad5c465d9db1e12ad378f6a1d187467f3c6c179f99f1c65b5142a",
+    "ci_native_dedicated_modern_translation.py": "e68320cf1bc1fb799571aa474dd1de24db1fdfabdd520d6bbe8269a398871907",
+    "extended_cases.py": "62a70894e165eb884483414bc1815b63a8c9fa9c686ad7b25e39175b12b2aaa2",
+    "modern_cases.py": "2a81e8af8ffa17c36c77520262bae7554196a2bd0b218f22585327019b57f85b"
+  },
+  "setup_sha256": "d724b96e0d795c49fb072b958329f178ea5573c4bc75e9aff4f62c8d27964c0b",
+  "source_commit": "edd86d3f7780fef0bc6df7e2c2cbeeb921e34766",
+  "source_tree": "c86be6a2e80c197ffad4e5348be7fa61ec2be7ea"
+}

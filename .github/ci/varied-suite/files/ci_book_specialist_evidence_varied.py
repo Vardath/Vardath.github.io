@@ -3,7 +3,7 @@ import hashlib,json,re,unicodedata
 from pathlib import Path
 from ci_book_translation_evidence import ReportReader
 from deepthort_local import translation_specialist as specialist
-from deepthort_local.book_translation import _fragments,_parse,_check_names
+from deepthort_local.book_translation import _fragments,_parse,_check_names,_aligned_sentences
 SOURCES={
 'Winter-Depot.txt':(
  'Nora keeps four green bottles in the wooden cupboard. The northern window is closed. '
@@ -91,15 +91,35 @@ def verify(root,raw,calls,tools,expected,reviews):
             try:
                 status,draft,note=_parse(review['answer'])
             except ValueError:continue
-            if (status!='untranslated' and review['generation'].get('budget_observed') is True
+            if (status=='draft' and review['generation'].get('budget_observed') is True
                     and review['data']=={'target':'French','source':source,'machine_draft':tool['draft'],'independent_draft':review['data'].get('independent_draft')}
                     and review['data']['independent_draft'] in blind
                     and draft==actual['pre'][1]):
                 valid.append(review)
+        # Independently bind every assembled sentence to its exact native
+        # response, source position, raw machine sentence and blind draft.
+        # No reference translation is passed into the product.
+        for blind_draft in blind:
+            source_rows,raw_rows,blind_rows=map(_aligned_sentences,(source,tool['draft'],blind_draft))
+            if len(source_rows)<2 or not len(source_rows)==len(raw_rows)==len(blind_rows):continue
+            target_rows=_aligned_sentences(actual['pre'][1])
+            if len(target_rows)!=len(source_rows):continue
+            matched=[]
+            for index,(original,mt,other,target) in enumerate(zip(source_rows,raw_rows,blind_rows,target_rows,strict=True)):
+                for review in reviews:
+                    if review['kind']!='postedit' or review['data']!={'target':'French','source':original,
+                            'machine_draft':mt,'independent_draft':other,'parent_source':source,'sentence_index':index}:continue
+                    try:status,draft,note=_parse(review['answer'])
+                    except ValueError:continue
+                    if status=='draft' and review['generation'].get('budget_observed') is True and draft==target:
+                        matched.append(review);break
+            if len(matched)==len(source_rows) and ' '.join(target_rows)==actual['pre'][1]:
+                valid.extend(matched)
         raw_hash=hashlib.sha256(tool['draft'].encode()).hexdigest()
         matching_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p
                         and tool['archive_sha256'] in p and any('Independent source-only draft SHA-256 '+hashlib.sha256(d.encode()).hexdigest() in p for d in blind) and 'Local model reviewed the draft against its source; not human-verified.' in p]
         checks={
+            'draft_confirmed':actual.get('h3')==['Source','French: draft'],
             'anchor':actual['id']==f"p{row['id']}-{start}",
             'source':actual['pre'][0]==source,
             'selection_source':selection['source']==source,
@@ -138,3 +158,4 @@ def verify(root,raw,calls,tools,expected,reviews):
 def indexed_expected(library,chat,paths):
     ids=library.attachment_ids(chat,paths)
     return [(row,start,end,source) for batch in library.batches(chat,ids) for row in batch for start,end,source in _fragments(row['body'])]
+

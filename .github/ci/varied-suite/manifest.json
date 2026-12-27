@@ -1,7 +1,7 @@
 {
-  "baseline_commit": "5d1b267c49eef6533acbcff02976a30c70a1139a",
-  "baseline_setup_run_id": 52176970966,
-  "baseline_tree": "a2cf994ba1ef046d669671a3e4fa52099af7e473",
+  "baseline_commit": "edd86d3f7780fef0bc6df7e2c2cbeeb921e34766",
+  "baseline_setup_run_id": 52183826851,
+  "baseline_tree": "c86be6a2e80c197ffad4e5348be7fa61ec2be7ea",
   "files": {
     "ci_acoustic_bank_evidence_varied.py": {
       "reviewed_source_sha256": "e1d5df785a1faa388ca780518d0abb5f670827a9754a33873ff2f06a9f0d9aad",
@@ -9,8 +9,8 @@
       "source": "audio-tools-variant/ci_acoustic_bank_evidence_varied.py"
     },
     "ci_book_specialist_evidence_varied.py": {
-      "reviewed_source_sha256": "f18c8c7022f5305ace0e96b691fe0857f810e7f0fd03bedf0fa884644398fcd4",
-      "sha256": "f18c8c7022f5305ace0e96b691fe0857f810e7f0fd03bedf0fa884644398fcd4",
+      "reviewed_source_sha256": "2319eea6b9dd76a069e7bc92c694ae30ae0e96ba22173adba9bf191a49b81b25",
+      "sha256": "2319eea6b9dd76a069e7bc92c694ae30ae0e96ba22173adba9bf191a49b81b25",
       "source": "specialist-variant/ci_book_specialist_evidence_varied.py"
     },
     "ci_book_translation_evidence_varied.py": {
@@ -79,8 +79,8 @@
       "source": "promotion-variant/ci_native_book_promotion_varied.py"
     },
     "ci_native_book_specialist_varied.py": {
-      "reviewed_source_sha256": "b19ba06bb2ca5e30058be841ccd0a60fce9aa1da850c1f8c8631977b729b18b7",
-      "sha256": "b19ba06bb2ca5e30058be841ccd0a60fce9aa1da850c1f8c8631977b729b18b7",
+      "reviewed_source_sha256": "347709c33ff09c09630cf741e9c241308396ea8ade5db267f106c9adf37a3edf",
+      "sha256": "347709c33ff09c09630cf741e9c241308396ea8ade5db267f106c9adf37a3edf",
       "source": "specialist-variant/ci_native_book_specialist_varied.py"
     },
     "ci_native_book_translation_varied.py": {
@@ -134,8 +134,8 @@
       "source": "ci_native_long_music_variant_candidate.py"
     },
     "ci_native_media_application_candidate.py": {
-      "reviewed_source_sha256": "0f81d2799410886ddfdcde49f8d0253ad5d32b40c068baba86042d49dfc5c0b2",
-      "sha256": "0f81d2799410886ddfdcde49f8d0253ad5d32b40c068baba86042d49dfc5c0b2",
+      "reviewed_source_sha256": "d7b1d3a12120a1ef2a4d62c0b055c32a78bfd693d316e14f6508b400afb3a779",
+      "sha256": "d7b1d3a12120a1ef2a4d62c0b055c32a78bfd693d316e14f6508b400afb3a779",
       "source": "app-variant/ci_native_media_application_candidate.py"
     },
     "ci_native_media_exports_variant_candidate.py": {

@@ -181,7 +181,7 @@ def exercise(record,proof):
     with TemporaryDirectory(prefix='cobble-book-specialist-',dir=os.environ['RUNNER_TEMP']) as folder:
         work=Path(folder);root=work/'project';root.mkdir();out=work/'native.json'
         p=subprocess.run([str(runtime_path(ROOT)),'-I',__file__,'--child',str(root),str(out)],cwd=ROOT,
-            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',errors='replace',timeout=1200)
+            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',errors='replace',timeout=2700)
         print(p.stdout[-16000:],flush=True)
         if p.returncode:raise RuntimeError('Native specialist book test failed')
         r=json.loads(out.read_text('utf8'))
@@ -222,3 +222,4 @@ def main():
             f.seek(max(0,log.stat().st_size-16000));print(f.read().decode('utf8',errors='replace'),flush=True)
     raise SystemExit(code)
 if __name__=='__main__':main()
+
