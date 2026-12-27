@@ -10,7 +10,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: cobble-varied-final-vocal-bounds-retry-${{ github.ref }}
+  group: cobble-varied-final-player-source-line-retry-${{ github.ref }}
   cancel-in-progress: false
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
@@ -18,7 +18,7 @@ env:
   COBBLE_BASELINE_SHA: 6053d16b777594268253562b20a268aad8540f16
   COBBLE_BASELINE_TREE: 48e9dbf6705af177c78e5ca7e4ce64282ad83c17
 jobs:
-  native-vocal-only:
+  native-player-only:
     runs-on: windows-2022
     timeout-minutes: 350
     defaults:
@@ -125,7 +125,7 @@ jobs:
         '
     - uses: actions/upload-artifact@v4
       with:
-        name: Varied-harness-vocal-only
+        name: Varied-harness-native-player-only
         path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
         if-no-files-found: error
         retention-days: 7
@@ -162,7 +162,7 @@ jobs:
         \ -or\n    -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified\
         \ -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n\
         }\n"
-    - name: Ensure audio encoder pair for 257-second varied export
+    - name: Ensure reviewed encoder pair for owned app media fixtures
       run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse\
         \ HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference\
         \ = 'Stop'\nif (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or\
@@ -181,39 +181,34 @@ jobs:
         \n  $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append\n}\n\
         ffmpeg -version\nif ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }\n\
         ffprobe -version\nif ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }\n"
-    - name: Compose and independently review actual 42-second synthetic vocal song
+    - name: Author, independently review and exercise real generated browser and player
+        apps
       env:
-        COBBLE_SONG_SECONDS: '257'
         PYTHONIOENCODING: utf-8
       run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse\
         \ HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference\
-        \ = 'Stop'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\\
-        python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_long_music_variant_candidate.py'\n\
-        $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build =\
-        \ Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-long-song-257-vocal-only.json'\n\
-        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit\
-        \ -v\nif ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed'\
-        \ }\nif ($env:COBBLE_SONG_SECONDS -eq '257') {\n  Push-Location $env:COBBLE_NATIVE_INSTALL\n\
-        \  try { & $python -E -X utf8 -B -c \"import unittest; r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(['test_media_exports_varied','test_lyric_singing_varied']));\
-        \ assert r.wasSuccessful() and not r.skipped and r.testsRun==9\" } finally\
-        \ { Pop-Location }\n  if ($LASTEXITCODE -ne 0) { throw 'Requested media export\
-        \ codec contracts failed' }\n}\n& $python -E -X utf8 $fixture $build $proof\
-        \ 257 --variant --vocal-only\nif ($LASTEXITCODE -ne 0) { throw 'Actual varied\
-        \ native vocal song failed' }\n$p = Get-Content -LiteralPath $proof -Raw |\
-        \ ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n\
-        if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-broker-native-synthetic-lyric-song'\
+        \ = 'Stop'\ndotnet --list-sdks\nif ($LASTEXITCODE -ne 0) { throw 'Existing\
+        \ .NET SDK unavailable' }\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL\
+        \ 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL\
+        \ 'ci_native_media_application_candidate.py'\n$out = Join-Path $env:RUNNER_TEMP\
+        \ 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n\
+        $proof = Join-Path $out 'Native-media-app-authoring.json'\n& $python -E -X\
+        \ utf8 -m unittest tests.test_ci_native_media_application tests.test_production_intent\
+        \ -v\nif ($LASTEXITCODE -ne 0) { throw 'General media application routing\
+        \ contracts failed' }\n& $python -E -X utf8 $fixture $build $proof --variant\
+        \ --player-only\nif ($LASTEXITCODE -ne 0) { throw 'Native model authored browser/player\
+        \ actual behavior failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n\
+        if ($p.fixture_profile -ne 'varied-v1') { throw 'Variety evidence missing\
+        \ or mismatched' }\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n\
+        if ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-model-authored-player-only'\
         \ -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree\
-        \ -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    $p.target_seconds -ne 42\
-        \ -or $p.fixture_profile -ne 'variety-v1' -or -not $p.vocal_synthesis_verified\
-        \ -or\n    $p.rendered.duration_seconds -ne 42 -or $p.rendered.frames -ne\
-        \ (42 * $p.rendered.sample_rate) -or\n    -not $p.accepted_song_reopened_without_native_calls\
-        \ -or $p.natural_singer_quality_verified -ne $false -or $p.whole_release_verified\
-        \ -ne $false) {\n  throw 'Actual synthetic lyric voice receipt mismatch'\n\
-        }\n"
+        \ -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    $p.app_evidence.Count -ne\
+        \ 1 -or $p.app_evidence[0].kind -ne 'player' -or $p.whole_release_verified\
+        \ -ne $false) { throw 'Media app evidence mismatch' }\n"
     - uses: actions/upload-artifact@v4
       if: always()
       with:
-        name: Varied-Cobble-native-vocal-only-evidence
-        path: ${{ runner.temp }}/cobble-original-setup-files/Native-long-song-257-vocal-only*
+        name: Varied-Cobble-native-player-only-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-media-app-authoring*
         if-no-files-found: error
         retention-days: 7

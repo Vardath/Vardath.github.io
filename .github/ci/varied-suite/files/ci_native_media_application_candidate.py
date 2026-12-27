@@ -103,6 +103,10 @@ def source_operation_review(council,client,kind,proposal):
             browser_control='go' if concern=='navigate' else concern
             line_case=('click',f'Which line in the {browser_control} button handler sends its actual host command?',
                        r'\bpostMessage\s*\(\s*\{\s*["\x27]?action["\x27]?\s*:\s*["\x27]'+expected+r'["\x27]')
+        if kind=='player' and concern in ('seek','volume'):
+            browser_control=concern
+            line_case=('input',f'Which exact source line sets the media element property in the {concern} slider event handler?',
+                       r'\.'+re.escape(expected)+r'\s*=(?!=)[^;\n]+')
         if kind=='player' and concern=='stop':
             browser_control='stop'  # narrow the actual Stop registration
             line_case=('click','Which source line calls the media pause method in the Stop button handler?',r'\.pause\s*\(')
@@ -117,15 +121,16 @@ def source_operation_review(council,client,kind,proposal):
                 # names and onclick registrations. Never manufacture a
                 # handler or discard the actual source if it is indirect.
                 control=re.escape(browser_control)
-                target=r'(?:document\.getElementById\(\s*["\x27]'+control+r'["\x27]\s*\)|\b'+control+r'(?:Btn|Button)?\b)'
-                registration=re.compile(target+r'\s*\.\s*(?:addEventListener\s*\(\s*["\x27]click["\x27]\s*,|onclick\s*=)',re.I)
+                aliases=re.findall(r'\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*document\.getElementById\(\s*["\x27]'+control+r'["\x27]\s*\)',source)
+                target=r'(?:document\.getElementById\(\s*["\x27]'+control+r'["\x27]\s*\)|\b'+control+r'(?:Btn|Button|Input|Slider)?\b'+''.join(r'|\b'+re.escape(alias)+r'\b' for alias in aliases)+')'
+                registration=re.compile(target+r'\s*\.\s*(?:addEventListener\s*\(\s*["\x27]'+event+r'["\x27]\s*,|on'+event+r'\s*=)',re.I)
                 exact=list(registration.finditer(source))
                 if len(exact)==1:
                     start=source.rfind('\n',0,exact[0].start())+1
                     end=re.search(r'\}\s*\)\s*;|\}\s*;',source[exact[0].end():])
                     if end:fragment=source[start:exact[0].end()+end.end()]
-                if concern=='stop' and (len(exact)!=1 or fragment==source):
-                    traces.append({'concern':concern,'observed':'No uniquely registered Stop handler with bounded source','required':expected,'matched':False,
+                if kind=='player' and concern in ('stop','seek','volume') and (len(exact)!=1 or fragment==source):
+                    traces.append({'concern':concern,'observed':'No uniquely registered control handler with bounded source','required':expected,'matched':False,
                                    'source_sha256':sha(proposal),'cited_source_line':None})
                     continue
             elif len(markers)==1:
@@ -248,7 +253,7 @@ def configure_variant():
     CASES['browser']['contract']+=" Include a button id=reload that posts {action:'reload'} to the host on click; reload the real page rather than changing its label. Keep this extra button visible within the same toolbar."
     CASES['player']['brief']='Write a native Windows media player for a listening room for MP3, FLAC, WAV, MP4 and WebM. Open actual local files, play, pause, seek in seconds, volume, stop and rewind to the beginning, report real errors; use WebView2 HTML5 playback.'
     CASES['player']['ids']=[*CASES['player']['ids'],'stop']
-    CASES['player']['contract']+=" Add a button id=stop: stop playback by calling media.pause() and setting media.currentTime=0. Keep all controls compact and visible from initial load, including a nonempty visible status label describing the actual initial ready state. The media video surface itself is a visible control even before a file is opened: render it immediately as a 320 by 180 pixel visible empty video element, not hidden or collapsed, and keep it inside the viewport. The input, buttons, sliders, status and video must all have nonzero visible rectangles immediately on load. Explicitly bind every control using document.getElementById, do not rely on implicit window globals. On actual media errors, prefix the decoder error message with a visible Error label."
+    CASES['player']['contract']+=" Add a button id=stop: stop playback by calling media.pause() and setting media.currentTime=0. Keep all controls compact and visible from initial load, including a nonempty visible status label describing the actual initial ready state. The media video surface itself is a visible control even before a file is opened: render it immediately as a 320 by 180 pixel visible empty video element, not hidden or collapsed, and keep it inside the viewport. The input, buttons, sliders, status and video must all have nonzero visible rectangles immediately on load. Explicitly bind every control using document.getElementById, do not rely on implicit window globals. Convert slider string values to numbers before formatting numeric status or assigning media properties. On actual media errors, prefix the decoder error message with a visible Error label."
     PLAN_OPERATIONS['browser']['reload']=('post a reload action to the page host','reset the displayed address only','reload toolbar document')
     PLAN_OPERATIONS['player']['stop_rewind']=('only reset the seek slider text','pause and set media.currentTime to zero','change playbackRate')
     PLAN_EXPECTED['browser']=(*PLAN_EXPECTED['browser'],0)
