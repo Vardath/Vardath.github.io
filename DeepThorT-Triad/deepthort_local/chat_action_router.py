@@ -43,6 +43,22 @@ def typed_generation_schema(messages):
         choices=[v['id'] for v in json.loads(match[1])]
         return json.dumps({'type':'object','properties':{'choice':{'enum':choices}},
                            'required':['choice'],'additionalProperties':False},separators=(',',':'))
+    if prompt.startswith('COBBLE_LONG_MUSIC_LYRICS\n'):
+        from .long_music import PITCH_NAMES
+        notes=[k for k,v in PITCH_NAMES.items() if 45<=v<=84]
+        line={'type':'string','minLength':1,'maxLength':320}
+        # A very short cadence cannot fit a full sentence. Bind the actual
+        # planner's already-computed word budget in the native grammar; the
+        # songwriter still chooses the words and melody. Keep the dictionary,
+        # syllable-timing and independent musical review unchanged.
+        instruction=prompt.partition('\nOWNER BRIEF:')[0]
+        bounds=re.search(r'The line must contain (\d+) to (\d+) words and at most (\d+) syllables\.',instruction)
+        if bounds:
+            low,high,_=map(int,bounds.groups())
+            if 1<=low<=high<=4:
+                word=r"[A-Za-z]+('[A-Za-z]+)?"
+                line['pattern']="^"+word+"( "+word+"){"+str(low-1)+","+str(high-1)+"}[.!?]?$"
+        return json.dumps({'type':'object','properties':{'line':line,'melody':{'type':'array','items':{'enum':notes},'minItems':4,'maxItems':8}},'required':['line','melody'],'additionalProperties':False},separators=(',',':'))
     from .scenario_evidence import PREFIX as SCENARIO_PREFIX,selection_schema as scenario_schema
     if prompt.startswith(SCENARIO_PREFIX):return scenario_schema(prompt)
     from .book_translation import TRANSLATION_PREFIX,translation_schema,NAME_PREFIX,names_schema
@@ -146,10 +162,6 @@ def typed_generation_schema(messages):
         return json.dumps(obj({'title':bounded(100),'theme':bounded(240),
                                'parts':{'type':'array','items':part,'minItems':1,'maxItems':4},
                                'sections':{'type':'array','items':section,'minItems':1,'maxItems':8}}),separators=(',',':'))
-    if prompt.startswith('COBBLE_LONG_MUSIC_LYRICS\n'):
-        from .long_music import PITCH_NAMES
-        notes=[k for k,v in PITCH_NAMES.items() if 45<=v<=84]
-        return json.dumps(obj({'line':{'type':'string','minLength':1,'maxLength':320},'melody':{'type':'array','items':{'enum':notes},'minItems':4,'maxItems':8}}),separators=(',',':'))
     if prompt.startswith('COBBLE_LONG_MUSIC_VARIATION\n'):
         match=re.search(r'\nCHOICES: (.+)\nOWNER BRIEF:',prompt)
         if not match:return None
