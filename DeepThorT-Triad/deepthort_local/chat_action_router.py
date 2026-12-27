@@ -34,6 +34,15 @@ def typed_generation_schema(messages):
     if not messages or messages[-1].get('role')!='user':return None
     prompt=messages[-1].get('content','')
     if not isinstance(prompt,str):return None
+    # The extension route includes an intervening section-development block.
+    # Bind the same native choice grammar for both original and extension
+    # prompts, including already saved approvals; do not parse extra prose.
+    if prompt.startswith('COBBLE_LONG_MUSIC_CHOICE\n'):
+        match=re.search(r'\nCHOICES: (.+)\n(?:SECTION DEVELOPMENT: [\s\S]*?\n)?OWNER BRIEF:',prompt)
+        if not match:return None
+        choices=[v['id'] for v in json.loads(match[1])]
+        return json.dumps({'type':'object','properties':{'choice':{'enum':choices}},
+                           'required':['choice'],'additionalProperties':False},separators=(',',':'))
     from .scenario_evidence import PREFIX as SCENARIO_PREFIX,selection_schema as scenario_schema
     if prompt.startswith(SCENARIO_PREFIX):return scenario_schema(prompt)
     from .book_translation import TRANSLATION_PREFIX,translation_schema,NAME_PREFIX,names_schema
@@ -141,11 +150,6 @@ def typed_generation_schema(messages):
         from .long_music import PITCH_NAMES
         notes=[k for k,v in PITCH_NAMES.items() if 45<=v<=84]
         return json.dumps(obj({'line':{'type':'string','minLength':1,'maxLength':320},'melody':{'type':'array','items':{'enum':notes},'minItems':4,'maxItems':8}}),separators=(',',':'))
-    if prompt.startswith('COBBLE_LONG_MUSIC_CHOICE\n'):
-        match=re.search(r'\nCHOICES: (.+)\nOWNER BRIEF:',prompt)
-        if not match:return None
-        choices=[v['id'] for v in json.loads(match[1])]
-        return json.dumps(obj({'choice':{'enum':choices}}),separators=(',',':'))
     if prompt.startswith('COBBLE_LONG_MUSIC_VARIATION\n'):
         match=re.search(r'\nCHOICES: (.+)\nOWNER BRIEF:',prompt)
         if not match:return None

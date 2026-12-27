@@ -72,7 +72,15 @@ class NativeSourceFixture(unittest.TestCase):
                 options=json.loads(prompt.split('CHOICES: ',1)[1].split('\nSECTION DEVELOPMENT:',1)[0])
                 self.assertGreaterEqual(len(options),1)
                 self.assertEqual(len({x['id'] for x in options}),len(options))
-                return {'choice':options[-1]['id']}
+                # Verify the actual native grammar dispatcher on this exact
+                # production prompt, not merely the fixture's JSON parsing.
+                from deepthort_local.chat_action_router import typed_generation_schema,typed_model_json
+                schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
+                self.assertEqual(schema,{'type':'object','properties':{'choice':{'enum':[x['id'] for x in options]}},'required':['choice'],'additionalProperties':False})
+                for ordinary in (prompt.replace('\nSECTION DEVELOPMENT: contrasting interval development',''),prompt+'\nRejected: try another.'):
+                    self.assertEqual(json.loads(typed_generation_schema([{'role':'user','content':ordinary}])),schema)
+                with self.assertRaises(ValueError):typed_model_json(json.dumps({'choice':options[-1]['id']})+'\nAn explanation')
+                return typed_model_json(json.dumps({'choice':options[-1]['id']}))
             return {'parts':[{'name':'Test tone','A':['C4']*4,'B':['C4']*4,'C':['C4']*4,'velocity':72,'rhythm':'held'}],'progression':'AB'}
         def review(p,name):
             if 'actual_new_score' in p:
