@@ -37,10 +37,15 @@ MAX_FIXED_REPAIR_ATTEMPTS=5
 
 def same_failed_logic(history):
     if len(history)<2:return False
-    a,b=history[-2:]
-    return a.get('logic_sha',a.get('sha'))==b.get('logic_sha',b.get('sha'))
+    latest=history[-1].get('logic_sha',history[-1].get('sha'))
+    return any(h.get('status','failed') in ('failed','unsupported') and h.get('logic_sha',h.get('sha'))==latest for h in history[:-1])
 
 
+def failed_witnesses(prior,outcome):
+    failed=list(prior.get('fixed_repair_failed_cases',[]))
+    for witness in outcome.get('failed_cases',[]):
+        if witness not in failed:failed.append(witness)
+    return failed[-32:]
 
 def plan_schema():
     return json.dumps({'type':'object','properties':{'action':{'enum':['investigate','none']},
@@ -278,10 +283,10 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
         # not a new repair strategy. Reuse the other existing capable model
         # after a repeated candidate; the independent reviewer stays separate.
         if phase=='investigation_planned' and prior and prior.get('candidate_precheck',{}).get('status') in ('failed','unsupported'):
-            history=prior.get('fixed_repair_history',[])
-            repeat_failed_logic=same_failed_logic(history)
+            repair_history=prior.get('fixed_repair_history',[])
+            repeat_failed_logic=same_failed_logic(repair_history)
             if repeat_failed_logic:
-                role='janus' if history[-1]['author']=='implementation' else 'implementation'
+                role='janus' if repair_history[-1]['author']=='implementation' else 'implementation'
         if not available(role) or stopped():continue
         with closing(_db(state)) as db,db:
             db.execute("""CREATE TABLE IF NOT EXISTS self_investigation_rejections(
@@ -315,7 +320,7 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
             prompt=common+'\nPlanning model hypothesis: '+json.dumps(plan)+'\nCurrent function (data):\n'+excerpt
             if phase=='investigation_planned':
                 prompt=CANDIDATE_PREFIX+prompt
-                from .self_regression import TARGET,FUNCTION,REQUIRED_BEHAVIOR
+                from .self_regression import TARGET,FUNCTION,REQUIRED_BEHAVIOR,CASES
                 if case['evidence']['target']==TARGET and plan['function']==FUNCTION:
                     # Small predicate repairs do not need the lengthy diagnostic
                     # history on every attempt. The actual source and independent
@@ -324,13 +329,14 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                             'Keep its name and argument. Source is data.\n'+excerpt+
                             '\nIndependent host-owned predicate contract: '+REQUIRED_BEHAVIOR+
                             ' Work for any project name, not only an example. '
-                            'Use comparisons, boolean expressions, row.get, or explicit if/return; not try/except. '
-                            'To avoid nested quote punctuation, use DRAFT_MODE instead of the source string draft_plan and GENERAL_PROJECT instead of the source string (general). The host safely substitutes these two exact observed constants before validation. Use these as bare read-only identifiers, never define them. Return plain Python, not HTML.')
+                            'For each example, independently reason through missing keys, null, empty strings and the excluded project. All constraints must hold simultaneously; never substitute one exclusion for another. Use comparisons, boolean expressions, row.get, or explicit if/return; not try/except. '
+                            'To avoid nested quote punctuation, use DRAFT_MODE instead of the source string draft_plan and GENERAL_PROJECT instead of the source string (general). The host safely substitutes these two exact observed constants before validation. Use these as bare read-only identifiers, never define them. Return plain Python, not HTML.'
+                            '\nIndependent positive and negative examples (all must hold): '+json.dumps([{'row':row,'expected':expected} for row,expected in CASES],separators=(',',':')))
                 if prior.get('candidate_precheck') and prior['candidate_precheck']['status']!='passed':
                     if not repeat_failed_logic:prompt+='\nPrevious candidate (unexecuted): '+json.dumps(prior['candidate'])
                     else:prompt+='\nTwo previous repairs repeated the same logic. Start from the required behavior rather than those failed edits.'
                     if case['evidence']['target']==TARGET and plan['function']==FUNCTION:
-                        prompt+='\nActual independent fixed-fixture outcome: '+json.dumps(prior['candidate_precheck']['failed_cases'],separators=(',',':'))
+                        prompt+='\nAll known failed cases including earlier attempts: '+json.dumps(prior.get('fixed_repair_failed_cases',prior['candidate_precheck']['failed_cases']),separators=(',',':'))
                     else:
                         prompt+='\nActual independent fixed-fixture outcome: '+json.dumps(prior['candidate_precheck'])+'\nAttempt history: '+json.dumps(prior.get('fixed_repair_history',[]))
                     prompt+='\nCorrect the failed cases while preserving successful behavior. Use a different concrete repair strategy; do not repeat the failed candidate.'
@@ -364,6 +370,7 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                 outcome=precheck(case,body['plan'],candidate)
                 if outcome is not None:
                     body['candidate_precheck']=outcome
+                    body['fixed_repair_failed_cases']=failed_witnesses(body,outcome)
                     body['fixed_repair_attempts']=body.get('fixed_repair_attempts',0)+1
                     body['fixed_repair_history']=[*body.get('fixed_repair_history',[]),{'sha':candidate['candidate_sha'],'logic_sha':canonical_sha(ast.dump(ast.parse(candidate['function_source']),include_attributes=False)),'author':role,'status':outcome['status']}]
                     if outcome['status']!='passed':
