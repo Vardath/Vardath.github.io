@@ -286,7 +286,7 @@ jobs:
 
         $proof = Join-Path $out ''Native-song-extension.json''
 
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
 
         if ($LASTEXITCODE -ne 0) { throw ''Actual installed native extension failed''
         }
