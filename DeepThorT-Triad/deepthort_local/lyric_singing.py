@@ -105,6 +105,22 @@ def lyric_phrase_limits(row,bpm,ppq=480):
     return max(1,round(seconds*.35)),max(1,round(seconds*1.8)),(ticks-2*breath)//minimum
 
 
+def verified_word_pronunciation(word,lexicon):
+    """Prefer exact dictionary entries; derive regular possessives from a verified base."""
+    key=word.casefold()
+    exact=lexicon.get(key)
+    if exact:return tuple(exact),'dictionary'
+    if key.endswith("'s"):
+        base=lexicon.get(key[:-2])
+        if base and all(p.rstrip('012') in PHONES for p in base):
+            last=base[-1].rstrip('012')
+            if last in {'S','Z','SH','ZH','CH','JH'}:suffix=('IH0','Z')
+            elif last in {'P','T','K','F','TH'}:suffix=('S',)
+            else:suffix=('Z',)
+            return tuple(base)+suffix,'dictionary-base-regular-possessive'
+    raise ValueError('No verified English pronunciation for '+word)
+
+
 def allocate_lyrics(value,lexicon,row,bpm,pitch_names,ppq=480):
     """The model writes lyrics and a melodic cell; a local timing tool meters syllables."""
     if not isinstance(value,dict) or set(value)!={'line','melody'}:
@@ -120,10 +136,10 @@ def allocate_lyrics(value,lexicon,row,bpm,pitch_names,ppq=480):
     low,high,syllable_limit=lyric_phrase_limits(row,bpm,ppq)
     if not low<=len(tokens)<=high:
         raise ValueError(f'Lyric has {len(tokens)} words; this phrase requires {low}–{high} words. Write a different meaningful line within that exact range.')
-    units=[]
+    units=[];pronunciation_sources=[]
     for word in tokens:
-        phones=lexicon.get(word.casefold())
-        if not phones:raise ValueError('No verified English pronunciation for '+word)
+        phones,source=verified_word_pronunciation(word,lexicon)
+        if source!='dictionary':pronunciation_sources.append({'word':word,'source':source})
         ss=syllables(phones)
         for i,unit in enumerate(ss):
             weight=3 if any(p.endswith('1') for p in unit) else 2
@@ -144,7 +160,7 @@ def allocate_lyrics(value,lexicon,row,bpm,pitch_names,ppq=480):
                       'start_tick':start,'duration_ticks':length,'pitch':pitch_names[melody[i%len(melody)]]})
         start+=length
     if start!=ticks-tail:raise ValueError('Vocal score timing mismatch')
-    return {'line':line,'normalized_words':text,'notes':notes,'dictionary_sha256':SHA,'synthetic_lyric_voice':True,
+    return {'line':line,'normalized_words':text,'notes':notes,'dictionary_sha256':SHA,**({'pronunciation_sources':pronunciation_sources} if pronunciation_sources else {}),'synthetic_lyric_voice':True,
             'neural_voice':False,'natural_singer_quality_verified':False}
 
 
