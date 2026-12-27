@@ -38,6 +38,7 @@ def collect_images(case,record,path):
             r=recognize(raw,{'image':name,'layout':'block','language':'ell'},tools)
             if r['source_sha256']!=HASHES[name] or not r['text'] or r['word_count']<1:raise ValueError('No actual OCR transcription')
             result.append({'name':name,'ocr':r})
+            write_json(path.with_name('Dedicated-image-18-'+name+'.json'),result[-1])
         write_json(path,{'case':case,'variants':result})
     else:
         from deepthort_local.gemma_inscription import observe
@@ -122,4 +123,17 @@ def main():
     from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
     from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
     raise SystemExit(run_capped([sys.executable,'-E',__file__,str(build),str(proof),'--case',str(a.case),'--phase','observe'],cwd=ROOT,percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,policy_event=lambda m:print(m,flush=True)))
-if __name__=='__main__':main()
+if __name__=='__main__':
+    try:
+        main()
+    except Exception as error:
+        # The production capped supervisor starts without a console. Retain
+        # the actual exception for diagnosis, rather than hiding it.
+        import traceback
+        if len(sys.argv)>2:
+            path=Path(sys.argv[2]).with_name('Dedicated-image-'+str(sys.argv[sys.argv.index('--case')+1])+'-failure-'+(sys.argv[sys.argv.index('--phase')+1] if '--phase' in sys.argv else 'launch')+'.json')
+            try:
+                write_json(path,{'error_type':type(error).__name__,'error':str(error)[:2000],'traceback':traceback.format_exc()[-9000:]})
+            except OSError:pass
+        raise
+

@@ -3,7 +3,7 @@
     "18-clear.png": "4611c765efa003427d3a61770b92126c0d28a75c6b6801adfecdfa1b22631c36",
     "18-rotated.png": "2e255065c4651b7963b287b99e3473bee8f7c503c9d06f394f1187de4b7c4d51",
     "19-damaged.png": "8608bd8847a7d8454b45fae9cb725ed0a29118f0e4ac9c992e1c0fea0d9cb94b",
-    "ci_native_dedicated_images.py": "7b65a45a7451dc60377a261fdb527649bad349aab37c44e095871812cc1e1b08"
+    "ci_native_dedicated_images.py": "2801a40b41f8e1e55698f696e8aa9403f3cde3bb4e2f0c9692c767e996245155"
   },
   "setup_sha256": "d724b96e0d795c49fb072b958329f178ea5573c4bc75e9aff4f62c8d27964c0b",
   "source_commit": "edd86d3f7780fef0bc6df7e2c2cbeeb921e34766",
