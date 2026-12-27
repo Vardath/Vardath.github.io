@@ -618,6 +618,8 @@ def produce(state,request,client,council,*,review,cancelled,stage):
                     raise ValueError('Previously independently rejected score is not offered')
             except (ValueError,TypeError,KeyError) as e:
                 feedback=str(e)
+                if prompt.startswith('COBBLE_LONG_MUSIC_LYRICS\n') and isinstance(v,dict) and isinstance(v.get('line'),str):
+                    feedback+=' Do not repeat this rejected line: '+json.dumps(v['line'][:240],ensure_ascii=False)
                 if feedback=='Write at least two musically different cells' and isinstance(v,dict):partial=v
                 continue
             from .specification_guard import SpecificationRejected
@@ -775,12 +777,15 @@ def produce(state,request,client,council,*,review,cancelled,stage):
             previous_notes=json.dumps([{'name':p['name'],'last_bar':p[value['progression'][-1]],'rhythm':p['rhythm']} for p in value['parts']],ensure_ascii=False,separators=(',',':'))
             vocal=None
             if vocal_requested:
-                from .lyric_singing import allocate_lyrics
+                from .lyric_singing import allocate_lyrics,lyric_phrase_limits
+                word_min,word_max,syllable_max=lyric_phrase_limits(row,tempo)
                 lyric_prompt=('COBBLE_LONG_MUSIC_LYRICS\nWrite an original sung lyric line that continues this song, and choose a short singable melody. '
                     'Use common English words, not phonetic labels; use four to eight note names in MIDI range 45–84. '
                     'Do not repeat earlier lines unless this is a repeated refrain explicitly intended by the brief. '
                     'The host verifies English pronunciations, allocates exact syllable timing and synthesizes an original synthetic voice. '
-                    'Return compact JSON {line,melody}.\nPHRASE SECONDS: '+str(row['frames']/RATE)+'\nPHRASE: '+str(idx)+' of '+str(len(rows))+
+                    'Return compact JSON {line,melody}. The line must contain '+str(word_min)+' to '+str(word_max)+' words and at most '+str(syllable_max)+' syllables. '
+                    +('Use a brief, meaningful phrase, not a full sentence. ' if word_max<=4 else '')+
+                    '\nPHRASE SECONDS: '+str(row['frames']/RATE)+'\nPHRASE: '+str(idx)+' of '+str(len(rows))+
                     '\nTHEME: '+plan['theme']+'\nSECTION: '+group['development']+'\nPREVIOUS WORDS: '+previous_lyric+
                     '\nOWNER BRIEF: '+request['prompt'])
                 def checked_lyrics(v):

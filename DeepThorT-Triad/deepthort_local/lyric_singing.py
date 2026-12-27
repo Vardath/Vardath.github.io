@@ -96,6 +96,15 @@ def syllables(phones):
     return [phones[a:b] for a,b in zip(boundaries,boundaries[1:])]
 
 
+def lyric_phrase_limits(row,bpm,ppq=480):
+    """Return the same word and syllable bounds used by lyric validation."""
+    seconds=row['frames']/22050
+    ticks=row['ticks']
+    breath=min(ppq,ticks//12)
+    minimum=max(1,round(bpm*ppq*.14/60))
+    return max(1,round(seconds*.35)),max(1,round(seconds*1.8)),(ticks-2*breath)//minimum
+
+
 def allocate_lyrics(value,lexicon,row,bpm,pitch_names,ppq=480):
     """The model writes lyrics and a melodic cell; a local timing tool meters syllables."""
     if not isinstance(value,dict) or set(value)!={'line','melody'}:
@@ -108,9 +117,9 @@ def allocate_lyrics(value,lexicon,row,bpm,pitch_names,ppq=480):
         raise ValueError('Use four to eight safe singable note names (MIDI 45–84)')
     if len(set(melody))<2:raise ValueError('Choose a varied vocal melody')
     tokens=WORD.findall(line);text=' '.join(tokens)
-    seconds=row['frames']/22050
-    if not max(1,round(seconds*.35))<=len(tokens)<=max(1,round(seconds*1.8)):
-        raise ValueError('Choose a meaningful lyric line sized to this phrase')
+    low,high,syllable_limit=lyric_phrase_limits(row,bpm,ppq)
+    if not low<=len(tokens)<=high:
+        raise ValueError(f'Lyric has {len(tokens)} words; this phrase requires {low}–{high} words. Write a different meaningful line within that exact range.')
     units=[]
     for word in tokens:
         phones=lexicon.get(word.casefold())
@@ -124,7 +133,7 @@ def allocate_lyrics(value,lexicon,row,bpm,pitch_names,ppq=480):
     # silence padding in the complete mix; accompaniment always continues.
     ticks=row['ticks'];lead=min(ppq,ticks//12);tail=min(ppq,ticks//12);available=ticks-lead-tail
     minimum=max(1,round(bpm*ppq*.14/60))
-    if len(units)*minimum>available:raise ValueError('Too many syllables for the musical phrase; shorten the actual line')
+    if len(units)*minimum>available:raise ValueError(f'Lyric has {len(units)} syllables; this phrase fits at most {syllable_limit}. Use a shorter original line.')
     rest=available-len(units)*minimum;weights=sum(u['weight'] for u in units)
     spans=[minimum+rest*u['weight']//weights for u in units]
     order=sorted(range(len(units)),key=lambda i:(-(rest*units[i]['weight']%weights),i))
