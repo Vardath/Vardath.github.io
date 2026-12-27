@@ -51,7 +51,7 @@ def child(root,out):
             answer=engine.generate(body['messages'],body['max_tokens'])
             marker='\nNAME INPUT:\n' if prompt.startswith(NAME_PREFIX) else '\nTRANSLATION INPUT:\n'
             data=json.JSONDecoder().raw_decode(prompt.split(marker,1)[1])[0]
-            reviews.append(dict(kind='names' if prompt.startswith(NAME_PREFIX) else 'postedit',data=data,
+            reviews.append(dict(kind='names' if prompt.startswith(NAME_PREFIX) else ('postedit' if 'machine_draft' in data else 'blind'),data=data,
                 answer=answer,generation=engine.last_generation.copy()))
             return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'janus','choices':[{'message':{'content':answer},'finish_reason':'stop'}]}).encode())
         if not prompt.startswith(specialist.PREFIX):raise ValueError('Missing actual specialist selection')

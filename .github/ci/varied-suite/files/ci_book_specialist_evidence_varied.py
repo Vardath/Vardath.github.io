@@ -78,18 +78,27 @@ def verify(root,raw,calls,tools,expected,reviews):
         # Report exactly which invariant failed on the fixed synthetic fixture.
         # Keep all checks; do not expose arbitrary source or model output.
         relevant=[r for r in reviews if r['kind']=='postedit' and r['data'].get('source')==source]
+        blind=[]
+        for item in reviews:
+            if item['kind']!='blind' or item['data']!={'target':'French','source':source}:continue
+            try:
+                status,draft,note=_parse(item['answer'])
+            except ValueError:continue
+            if status!='untranslated' and item['generation'].get('budget_observed') is True:
+                blind.append(draft)
         valid=[]
         for review in relevant:
             try:
                 status,draft,note=_parse(review['answer'])
             except ValueError:continue
             if (status!='untranslated' and review['generation'].get('budget_observed') is True
-                    and review['data']=={'target':'French','source':source,'machine_draft':tool['draft']}
+                    and review['data']=={'target':'French','source':source,'machine_draft':tool['draft'],'independent_draft':review['data'].get('independent_draft')}
+                    and review['data']['independent_draft'] in blind
                     and draft==actual['pre'][1]):
                 valid.append(review)
         raw_hash=hashlib.sha256(tool['draft'].encode()).hexdigest()
         matching_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p
-                        and tool['archive_sha256'] in p and 'Local model reviewed the draft against its source; not human-verified.' in p]
+                        and tool['archive_sha256'] in p and any('Independent source-only draft SHA-256 '+hashlib.sha256(d.encode()).hexdigest() in p for d in blind) and 'Local model reviewed the draft against its source; not human-verified.' in p]
         checks={
             'anchor':actual['id']==f"p{row['id']}-{start}",
             'source':actual['pre'][0]==source,
@@ -100,6 +109,7 @@ def verify(root,raw,calls,tools,expected,reviews):
             'tool_pair':tool['pair']==pair,
             'unreviewed':tool['human_reviewed'] is False,
             'actual_review_output':bool(valid),
+            'independent_source_only_draft':bool(blind),
             'raw_provenance':len(matching_notes)==1,
             'source_hash':tool['source_sha256']==hashlib.sha256(source.encode()).hexdigest(),
             'archive_hash':tool['archive_sha256']==specialist.PACKS[pair]['archive_sha256'],

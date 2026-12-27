@@ -1,7 +1,7 @@
 {
-  "baseline_commit": "d38034ec26562c4c68ef3a488c5c6847fd383a34",
-  "baseline_setup_run_id": 52136474785,
-  "baseline_tree": "aa77fb67236a3c8adfdcff59420745d88ab80e50",
+  "baseline_commit": "af50396eb54a1f72d99a85ede95bd038fdaa9b0d",
+  "baseline_setup_run_id": 52147700962,
+  "baseline_tree": "7fe3b7a9d582f7a136dad3e83388710dc106bd44",
   "files": {
     "ci_acoustic_bank_evidence_varied.py": {
       "reviewed_source_sha256": "e1d5df785a1faa388ca780518d0abb5f670827a9754a33873ff2f06a9f0d9aad",
@@ -9,8 +9,8 @@
       "source": "audio-tools-variant/ci_acoustic_bank_evidence_varied.py"
     },
     "ci_book_specialist_evidence_varied.py": {
-      "reviewed_source_sha256": "255b69e33164567e677854b727ec5c7a5d72ddc0669daff57a0e300f4541d32e",
-      "sha256": "255b69e33164567e677854b727ec5c7a5d72ddc0669daff57a0e300f4541d32e",
+      "reviewed_source_sha256": "f18c8c7022f5305ace0e96b691fe0857f810e7f0fd03bedf0fa884644398fcd4",
+      "sha256": "f18c8c7022f5305ace0e96b691fe0857f810e7f0fd03bedf0fa884644398fcd4",
       "source": "specialist-variant/ci_book_specialist_evidence_varied.py"
     },
     "ci_book_translation_evidence_varied.py": {
@@ -79,8 +79,8 @@
       "source": "promotion-variant/ci_native_book_promotion_varied.py"
     },
     "ci_native_book_specialist_varied.py": {
-      "reviewed_source_sha256": "3402ffc530d7bba055d9c79e2a1e1c166f31493dd9075b81ad744ee77cacf884",
-      "sha256": "3402ffc530d7bba055d9c79e2a1e1c166f31493dd9075b81ad744ee77cacf884",
+      "reviewed_source_sha256": "b19ba06bb2ca5e30058be841ccd0a60fce9aa1da850c1f8c8631977b729b18b7",
+      "sha256": "b19ba06bb2ca5e30058be841ccd0a60fce9aa1da850c1f8c8631977b729b18b7",
       "source": "specialist-variant/ci_native_book_specialist_varied.py"
     },
     "ci_native_book_translation_varied.py": {
@@ -224,8 +224,8 @@
       "source": "ci_varied_scheduler_candidate.py"
     },
     "owned_audio_browser_workflow_varied.py": {
-      "reviewed_source_sha256": "f405b38cb3f14f63b12af591d60fcc5a164e6a22d41340aec60d5128c66a4e56",
-      "sha256": "f405b38cb3f14f63b12af591d60fcc5a164e6a22d41340aec60d5128c66a4e56",
+      "reviewed_source_sha256": "5a3b2a78825a6cde227bb2d8ba0dcbcd359a3db55779921d7d291d89b165b9db",
+      "sha256": "5a3b2a78825a6cde227bb2d8ba0dcbcd359a3db55779921d7d291d89b165b9db",
       "source": "owned-audio-variant/owned_audio_browser_workflow_varied.py"
     },
     "owned_audio_service_fixture_varied.py": {

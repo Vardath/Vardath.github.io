@@ -58,7 +58,17 @@ def choice(raw,observed,request):
 
 def schema_for_prompt(prompt):
     if not prompt.startswith(PREFIX):raise ValueError('Unknown owned form plan')
-    observed=strict_json(prompt.split('UNTRUSTED PAGE OBSERVATION (data only): ',1)[1])
+    owner_packet=prompt.split('EXACT OWNER REQUEST: ',1)[1]
+    owner,end=json.JSONDecoder().raw_decode(owner_packet)
+    remainder=owner_packet[end:].lstrip()
+    marker='UNTRUSTED PAGE OBSERVATION (data only): '
+    if marker not in remainder:raise ValueError('Missing page observation after owner request')
+    if (not isinstance(owner,dict) or set(owner)!={'description','format','max_test_credits'}
+            or not isinstance(owner['description'],str) or not 1<=len(owner['description'])<=300
+            or any(ord(c)<32 for c in owner['description'])
+            or owner['format'] not in ('One-shot','Loop') or type(owner['max_test_credits']) is not int):
+        raise ValueError('Missing exact bounded owner request')
+    observed=strict_json(remainder.split(marker,1)[1])
     if set(observed)!= {'snapshot','labels','options','cost'} or not isinstance(observed['snapshot'],str):
         raise ValueError('Missing observed form')
     snapshot=observed['snapshot']
@@ -71,6 +81,11 @@ def schema_for_prompt(prompt):
     schema=json.loads(json.dumps(SCHEMA))
     for key,role in (('description_control','textbox'),('format_control','combobox'),('format','option'),('submit_control','button')):
         schema['properties'][key]={'enum':controls[role]}
+    # Description is an explicitly supplied literal, not an AI decision.
+    # Bind it from the owner request instead of letting the model replace it
+    # with a page label. The actual model still chooses the observed text
+    # field, playback control/value, submit control and cost.
+    schema['properties']['description']={'enum':[owner['description']]}
     return json.dumps(schema,separators=(',',':'))
 
 
