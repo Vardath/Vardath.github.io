@@ -37,8 +37,7 @@ jobs:
           }}
     - name: Provision pinned installer builder and Windows desktop runtime
       run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\npython -m unittest tests.test_desktop_runtime_payload\
-        \ -v\nif ($LASTEXITCODE -ne 0) { throw 'Installer runtime contracts failed' }\npython -m unittest tests.test_lyric_singing tests.test_lyric_singing_short_closing\
-        \ tests.test_lyric_native_word_bounds -v\nif ($LASTEXITCODE -ne 0) { throw 'Affected vocal word-budget contracts failed' }\n\
+        \ -v\nif ($LASTEXITCODE -ne 0) { throw 'Installer runtime contracts failed' }\npython -m unittest tests.test_translation_conservative_review -v\nif ($LASTEXITCODE -ne 0) { throw 'Affected specialist translation conservative review contracts failed' }\n\
         $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'\nInvoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe'\
         \ -OutFile $builder\nif ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d')\
         \ { throw 'Unexpected installer builder digest' }\n$p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES\

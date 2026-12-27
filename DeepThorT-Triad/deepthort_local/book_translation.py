@@ -263,8 +263,12 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
     name_instruction=('Preserve exact spelling and occurrence counts of these source proper names: '
                       +json.dumps(names,ensure_ascii=False)+'. ' if names else '')
     packet=TRANSLATION_PREFIX+(
-        'Compare the two candidate translations independently against the original source, sentence by sentence. Neither candidate is authoritative. '
-        'When word choices differ, resolve the meaning from the original sentence, not from either candidate. '
+        'Perform a conservative post-edit of the specialist machine draft, sentence by sentence against the original source. '
+        'The independent draft is a second opinion, not a replacement translation. It may contain false friends, incorrect geography, untranslated common nouns or awkward grammar. '
+        'Retain every faithful and idiomatic phrase from the specialist draft, particularly correct lexical choices and directions. '
+        'Change only errors demonstrable from the original source; use the independent draft to recover omissions, wrong word senses, exact names and grammatical agreement. '
+        'Combine the correct parts of both candidates within each sentence instead of selecting either entire candidate. '
+        'When a verb already correctly expresses an action on its direct object, retain that verb; fix agreement or other grammar separately. Translate all ordinary nouns, not just names; never introduce a more specific direction or attribute than the source. '
         'Return a complete faithful translation in the target language; correct wrong word senses, '
         'named entities, grammatical agreement, meaning, quantities, negations, directions and omissions. '
         'Use the source sentence to disambiguate words: distinguish an action on an object from the subject moving away; preserve who does what to whom, locative phrases, and modifiers. Avoid adding attributes absent from the source. Prefer idiomatic grammar over literal dictionary similarity. Include every sentence, especially the last. Do not add, omit, merge or reorder sentences. '
