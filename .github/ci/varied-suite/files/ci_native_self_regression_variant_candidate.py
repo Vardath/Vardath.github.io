@@ -119,6 +119,22 @@ def run_fixture(work,call,*,wait_for_retry=time.sleep,variant=False):
         prior_count=len(calls)
         step=investigation.run_once(project,state,Client(),lambda:False)
         if step is None:
+            # Preserve the precise installed rejection instead of a generic
+            # "did not advance" error. No diagnostic changes product state.
+            logfile=state/'logs'/'desktop.jsonl'
+            diagnostic=logfile.read_text('utf8',errors='replace').splitlines()[-12:]
+            with closing(sqlite3.connect(state/'self-development.sqlite3')) as db:
+                rejection_rows=db.execute('SELECT case_key,phase,failures,failure_stage,retry_at FROM self_investigation_rejections').fetchall()
+            probe={}
+            if steps and calls and steps[-1]['state']=='investigation_planned':
+                try:
+                    previous=steps[-1]
+                    diagnostic_case={'source':base,'functions':[regression.FUNCTION],'evidence':previous['evidence'],'key':previous['key']}
+                    candidate=investigation._candidate(diagnostic_case,previous['plan'],calls[-1].get('client_answer',calls[-1]['answer']))
+                    probe=regression.precheck(diagnostic_case,previous['plan'],candidate)
+                except (ValueError,TypeError,KeyError,SyntaxError) as exc:
+                    probe={'error_type':type(exc).__name__,'reason':str(exc)}
+            print('SELF_REJECTION_DIAGNOSTICS '+json.dumps({'recent_events':diagnostic,'rejections':rejection_rows,'last_step':steps[-1] if steps else None,'last_native':calls[-1] if calls else None,'independent_precheck':probe}),flush=True)
             # A genuinely malformed model candidate must be rejected, but
             # the app can recover using its normal persisted retry deadline.
             # Keep the rejected raw response and validate the failure separately.

@@ -1,4 +1,3 @@
-# Independent remaining test checks; fix only harness provisioning and fixture placement.
 name: Cobble varied Windows acceptance
 'on':
   workflow_dispatch: null
@@ -11,105 +10,14 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: cobble-varied-downstream-retry-${{ github.ref }}
+  group: cobble-varied-final-affected-retest-${{ github.ref }}
   cancel-in-progress: false
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
   COBBLE_CI_MODEL_CACHE: '1'
-  COBBLE_BASELINE_SHA: 259ff642b418a038b1ee6d87ec7a73cc5205c838
-  COBBLE_BASELINE_TREE: 4994defcedf6667720235f76592840c449e55569
+  COBBLE_BASELINE_SHA: d38034ec26562c4c68ef3a488c5c6847fd383a34
+  COBBLE_BASELINE_TREE: aa77fb67236a3c8adfdcff59420745d88ab80e50
 jobs:
-  form-only:
-    runs-on: windows-2022
-    timeout-minutes: 350
-    defaults:
-      run:
-        shell: pwsh
-        working-directory: DeepThorT-Triad
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        ref: ${{ env.COBBLE_BASELINE_SHA }}
-      env:
-        GIT_CONFIG_COUNT: '1'
-        GIT_CONFIG_KEY_0: core.autocrlf
-        GIT_CONFIG_VALUE_0: 'false'
-    - uses: actions/checkout@v4
-      with:
-        ref: ${{ github.sha }}
-        path: acceptance-harness
-        sparse-checkout: .github/ci
-        sparse-checkout-cone-mode: true
-        persist-credentials: false
-      env:
-        GIT_CONFIG_COUNT: '1'
-        GIT_CONFIG_KEY_0: core.autocrlf
-        GIT_CONFIG_VALUE_0: 'false'
-    - uses: actions/download-artifact@v4
-      with:
-        name: Cobble-original-test-only-exact-setup-handoff
-        path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '52067971736'
-        github-token: ${{ github.token }}
-    - name: Install the same hashed setup in a new empty Windows runner
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'aac8756b9da9f75559207d4776a062c5352ecee8639a3505eb2de626a1af77eb') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
-    - name: Verify and stage the separate test-only variety harness
-      run: '$ErrorActionPreference = ''Stop''
-
-        if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or (git rev-parse ''HEAD:DeepThorT-Triad'') -ne $env:COBBLE_BASELINE_TREE -or (git -C ../acceptance-harness rev-parse HEAD) -ne $env:GITHUB_SHA) { throw ''Separate checkout identity mismatch'' }
-
-        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = $env:GITHUB_SHA
-
-        $target = $env:COBBLE_NATIVE_INSTALL
-
-        $python=Join-Path $target ''runtime\desktop-python\python.exe''
-
-        $harness=(Resolve-Path ''../acceptance-harness/.github/ci/varied-suite'').Path
-
-        $out=Join-Path $env:RUNNER_TEMP ''cobble-original-setup-files''
-
-        $receipt=Join-Path $out ''Varied-harness-staging.json''
-
-        & $python -I (Join-Path $harness ''stage_installed_variety.py'') $target $harness (Join-Path $out ''Build-receipt.json'') $receipt
-
-        if ($LASTEXITCODE -ne 0) { throw ''Test-only staging failed'' }
-
-        $p=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-
-        $b=Get-Content -LiteralPath (Join-Path $out ''Build-receipt.json'') -Raw | ConvertFrom-Json
-
-        if ($p.status -ne ''passed'' -or $p.scope -ne ''varied-test-only-harness-staging'' -or $p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.setup_sha256 -ne $b.setup_sha256 -or $p.workflow_commit -ne $env:GITHUB_SHA -or $p.run_id -ne $env:GITHUB_RUN_ID -or $p.production_files_overwritten -ne 0 -or -not $p.production_files_verified_before_and_after -or @($p.staged_test_files.PSObject.Properties).Count -ne 51 -or $p.whole_release_verified -ne $false) { throw ''Varied staging receipt mismatch'' }
-
-        '
-    - uses: actions/upload-artifact@v4
-      with:
-        name: Varied-harness-continue-installed-capability-tests-form-only
-        path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
-        if-no-files-found: error
-        retention-days: 7
-    - name: Restore pinned public implementation model candidate
-      id: final_cache_restore
-      if: ${{ true }}
-      uses: actions/cache/restore@v4
-      with:
-        path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
-        key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
-    - name: Provision exact continuation roles under the existing resource caps
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n& $python -E -X utf8 $fixture $build $proof\nif ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count -ne 3 -or\n    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n    $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or\n    -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n}\n"
-    - uses: actions/upload-artifact@v4
-      with:
-        name: Varied-Cobble-original-continuation-prerequisites-evidence-form-only
-        path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
-        if-no-files-found: error
-    - name: Verify installed form safety and real Edge loopback behavior
-      timeout-minutes: 8
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$installed = $env:COBBLE_NATIVE_INSTALL\n$python = Join-Path $installed 'runtime\\openvino-env\\Scripts\\python.exe'\nif (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Installed native browser bridge runtime missing' }\n$edge = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) |\n  Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Microsoft\\Edge\\Application\\msedge.exe' } |\n  Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1\nif (-not $edge) { throw 'No installed Edge browser for the required loopback test' }\n$env:COBBLE_TEST_BROWSER = $edge\n@'\nimport hashlib, importlib.metadata, importlib.util, sys, unittest\nfrom pathlib import Path\ninstall, source = map(lambda value: Path(value).resolve(), sys.argv[1:3])\nsys.path.insert(0, str(install))\nfor name in ('browser_authenticated', 'browser_authenticated_form', 'browser_form_assist', 'browser_form_bridge'):\n    rel = Path('deepthort_local') / (name + '.py')\n    assert hashlib.sha256((install / rel).read_bytes()).digest() == hashlib.sha256((source / rel).read_bytes()).digest(), str(rel)\nassert importlib.metadata.version('playwright') == '1.65.2'\nimport shutil\nfixture = install / 'test_browser_form_assist_varied.py'\ntest_path = install / 'tests' / fixture.name\nassert test_path.parent.is_dir() and not test_path.exists()\nshutil.copyfile(fixture, test_path)\nassert hashlib.sha256(test_path.read_bytes()).digest() == hashlib.sha256(fixture.read_bytes()).digest()\nspec = importlib.util.spec_from_file_location('synthetic_forms', test_path)\nmod = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(mod)\nimport deepthort_local.browser_form_assist as loaded\nassert Path(loaded.__file__).resolve().is_relative_to(install)\nresult = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(mod))\nif not result.wasSuccessful() or result.skipped or result.testsRun != 11:\n    raise SystemExit('Installed form suite failed, skipped, or incomplete')\n'@ | & $python -I -B - $installed $PWD.Path\nif ($LASTEXITCODE -ne 0) { throw 'Required installed browser form check failed' }\n\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$b=Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\n$h=Get-Content -LiteralPath (Join-Path $out 'Varied-harness-staging.json') -Raw | ConvertFrom-Json\nif ($b.source_commit -ne $env:COBBLE_BASELINE_SHA -or $b.source_tree -ne $env:COBBLE_BASELINE_TREE -or $h.workflow_commit -ne $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA -or $h.run_id -ne $env:GITHUB_RUN_ID) { throw 'Exact varied test identity mismatch' }\n[ordered]@{status='passed'; platform='win32'; scope='installed-browser-form-synthetic'; fixture_profile='varied'; source_commit=$b.source_commit; source_tree=$b.source_tree; setup_sha256=$b.setup_sha256; workflow_commit=$h.workflow_commit; run_id=$h.run_id; tests_run=11; skipped=0; live_accounts_used=$false; whole_release_verified=$false} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $out 'Varied-browser-form.json') -Encoding utf8\n"
-    - uses: actions/upload-artifact@v4
-      with:
-        name: Varied-Cobble-varied-browser-form-evidence
-        path: ${{ runner.temp }}/cobble-original-setup-files/Varied-browser-form.json
-        if-no-files-found: error
-        retention-days: 7
   owned-audio-only:
     runs-on: windows-2022
     timeout-minutes: 350
@@ -140,10 +48,10 @@ jobs:
       with:
         name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '52067971736'
+        run-id: '52136474785'
         github-token: ${{ github.token }}
     - name: Install the same hashed setup in a new empty Windows runner
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'aac8756b9da9f75559207d4776a062c5352ecee8639a3505eb2de626a1af77eb') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '116d1d3d7df36cb955290195f90bdc62e624e6da56501b6a9cbd147dbc7a2173') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
     - name: Verify and stage the separate test-only variety harness
       run: '$ErrorActionPreference = ''Stop''
 
@@ -216,7 +124,7 @@ jobs:
         name: Varied-Cobble-original-continuation-prerequisites-diagnostics
         path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.diagnostics.log
         if-no-files-found: ignore
-  science-only:
+  self-investigation-only:
     runs-on: windows-2022
     timeout-minutes: 350
     defaults:
@@ -246,10 +154,10 @@ jobs:
       with:
         name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '52067971736'
+        run-id: '52136474785'
         github-token: ${{ github.token }}
     - name: Install the same hashed setup in a new empty Windows runner
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'aac8756b9da9f75559207d4776a062c5352ecee8639a3505eb2de626a1af77eb') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '116d1d3d7df36cb955290195f90bdc62e624e6da56501b6a9cbd147dbc7a2173') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
     - name: Verify and stage the separate test-only variety harness
       run: '$ErrorActionPreference = ''Stop''
 
@@ -280,7 +188,7 @@ jobs:
         '
     - uses: actions/upload-artifact@v4
       with:
-        name: Varied-harness-continue-installed-capability-tests-science-only
+        name: Varied-harness-continue-installed-capability-tests-self-investigation-only
         path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
         if-no-files-found: error
         retention-days: 7
@@ -295,24 +203,24 @@ jobs:
       run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n& $python -E -X utf8 $fixture $build $proof\nif ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count -ne 3 -or\n    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n    $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or\n    -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n}\n"
     - uses: actions/upload-artifact@v4
       with:
-        name: Varied-Cobble-original-continuation-prerequisites-evidence-science-only
+        name: Varied-Cobble-original-continuation-prerequisites-evidence-self-investigation-only
         path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
         if-no-files-found: error
-    - name: Verify native Planner uses original Bayesian, simulation and optimization libraries
-      timeout-minutes: 45
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_planner_scenarios_variant_candidate.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-planner-scenarios-proof.json'\n& $python -E -X utf8 -m unittest tests.test_ci_native_planner_scenarios -v\nif ($LASTEXITCODE -ne 0) { throw 'Planner scenario verifier contract failed' }\n& $python -E -X utf8 $fixture $build $proof --variant\nif ($LASTEXITCODE -ne 0) { throw 'Installed actual native Planner scenarios failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\nif ($p.fixture_profile -ne 'variety-v1') { throw 'Variety evidence missing or mismatched' }\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-planner-original-scenarios' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or\n    $p.setup_sha256 -ne $b.setup_sha256 -or $p.native.role -ne 'janus' -or\n    $p.native.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.native.pid -le 0 -or $p.verified_cases -ne 3 -or\n    @($p.native.cases).Count -ne 3 -or ($p.native.cases.kind -join ',') -ne 'bayes,simulation,optimization' -or\n    $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false) {\n  throw 'Installed native scenario identity or coverage mismatch'\n}\n"
+    - name: Verify installed native self-investigation and inert regression
+      timeout-minutes: 75
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_self_regression_variant_candidate.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-self-regression-proof.json'\n$depFixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_desktop_capabilities_varied.py'\n$depProof = Join-Path $out 'Self-investigation-dependencies-only.json'\n& $python -E -X utf8 $depFixture $build $depProof --dependencies-only\nif ($LASTEXITCODE -ne 0) { throw 'Required installed desktop dependency provisioning failed' }\n$d = Get-Content -LiteralPath $depProof -Raw | ConvertFrom-Json\nif ($d.scope -ne 'installed-desktop-dependencies-only' -or $d.desktop_dependency_pins.hypothesis -ne '6.151.2' -or $d.source_commit -ne $env:GITHUB_SHA -or $d.artifact_verification_performed -ne $false) { throw 'Self-investigation dependency receipt mismatch' }\n& $python -E -X utf8 $fixture $build $proof --variant\nif ($LASTEXITCODE -ne 0) { throw 'Installed native self-regression failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\nif ($p.fixture_profile -ne 'variety-v1') { throw 'Variety evidence missing or mismatched' }\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-inert-self-regression' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or\n    $p.setup_sha256 -ne $b.setup_sha256 -or $p.verified.fixed_cases -ne 8 -or $p.verified.held_out_cases -ne 8 -or\n    -not $p.verified.property_and_symbolic_search_completed -or -not $p.verified.original_unchanged -or\n    $p.verified.model_generated_python_executed -ne $false -or $p.verified.installation_authorized -ne $false -or\n    $p.verified.whole_app_self_upgrade_verified -ne $false -or $p.whole_release_verified -ne $false -or\n    $p.production_broker_verified -ne $false) {\n  throw 'Installed self-regression proof mismatch'\n}\n"
     - uses: actions/upload-artifact@v4
       with:
-        name: Varied-Cobble-original-native-planner-scenarios-evidence
-        path: ${{ runner.temp }}/cobble-original-setup-files/Native-planner-scenarios-proof.json
+        name: Varied-Cobble-original-installed-native-self-regression-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-self-regression-proof.json
         if-no-files-found: error
     - uses: actions/upload-artifact@v4
       if: failure()
       with:
-        name: Varied-Cobble-original-native-planner-scenarios-diagnostics
-        path: ${{ runner.temp }}/cobble-original-setup-files/Native-planner-scenarios-proof.diagnostics.log
+        name: Varied-Cobble-original-self-regression-diagnostics
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-self-regression-proof.diagnostics.log
         if-no-files-found: ignore
-  gallery-only:
+  native-browser-player-authoring:
     runs-on: windows-2022
     timeout-minutes: 350
     defaults:
@@ -342,10 +250,10 @@ jobs:
       with:
         name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '52067971736'
+        run-id: '52136474785'
         github-token: ${{ github.token }}
     - name: Install the same hashed setup in a new empty Windows runner
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'aac8756b9da9f75559207d4776a062c5352ecee8639a3505eb2de626a1af77eb') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '116d1d3d7df36cb955290195f90bdc62e624e6da56501b6a9cbd147dbc7a2173') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
     - name: Verify and stage the separate test-only variety harness
       run: '$ErrorActionPreference = ''Stop''
 
@@ -376,7 +284,97 @@ jobs:
         '
     - uses: actions/upload-artifact@v4
       with:
-        name: Varied-harness-continue-installed-capability-tests-gallery-only
+        name: Varied-harness-native-browser-player-authoring
+        path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
+        if-no-files-found: error
+        retention-days: 7
+    - name: Restore pinned public implementation model candidate
+      id: final_cache_restore
+      if: ${{ true }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+        key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
+    - name: Provision all five exact broker roles under existing caps
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n& $python -E -X utf8 $fixture $build $proof --full-broker\nif ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-full-broker-prerequisites' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count -ne 5 -or\n    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n    $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or\n    $p.roles.receptionist.revision -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef' -or\n    $p.roles.memory.revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or\n    -not $p.roles.receptionist.smoke_verified -or -not $p.roles.memory.smoke_verified -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or\n    -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n}\n"
+    - name: Ensure reviewed encoder pair for owned app media fixtures
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\nif (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {\n  $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'\n  $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'\n  $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'\n  $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'\n  curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url\n  if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }\n  if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }\n  Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force\n  $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\\bin'\n  if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }\n  $env:Path = \"$bin;$env:Path\"\n  $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append\n}\nffmpeg -version\nif ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }\nffprobe -version\nif ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }\n"
+    - name: Author, independently review and exercise real generated browser and player apps
+      env:
+        PYTHONIOENCODING: utf-8
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\ndotnet --list-sdks\nif ($LASTEXITCODE -ne 0) { throw 'Existing .NET SDK unavailable' }\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_media_application_candidate.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-media-app-authoring.json'\n& $python -E -X utf8 -m unittest tests.test_ci_native_media_application tests.test_production_intent -v\nif ($LASTEXITCODE -ne 0) { throw 'General media application routing contracts failed' }\n& $python -E -X utf8 $fixture $build $proof --variant\nif ($LASTEXITCODE -ne 0) { throw 'Native model authored browser/player actual behavior failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\nif ($p.fixture_profile -ne 'varied-v1') { throw 'Variety evidence missing or mismatched' }\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-model-authored-browser-and-media-player' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    $p.app_evidence.Count -ne 2 -or $p.whole_release_verified -ne $false) { throw 'Media app evidence mismatch' }\n"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Varied-Cobble-native-browser-player-authoring-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-media-app-authoring*
+        if-no-files-found: error
+        retention-days: 7
+  specialist-translation-only:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ env.COBBLE_BASELINE_SHA }}
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: acceptance-harness
+        sparse-checkout: .github/ci
+        sparse-checkout-cone-mode: true
+        persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '52136474785'
+        github-token: ${{ github.token }}
+    - name: Install the same hashed setup in a new empty Windows runner
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '116d1d3d7df36cb955290195f90bdc62e624e6da56501b6a9cbd147dbc7a2173') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+    - name: Verify and stage the separate test-only variety harness
+      run: '$ErrorActionPreference = ''Stop''
+
+        if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or (git rev-parse ''HEAD:DeepThorT-Triad'') -ne $env:COBBLE_BASELINE_TREE -or (git -C ../acceptance-harness rev-parse HEAD) -ne $env:GITHUB_SHA) { throw ''Separate checkout identity mismatch'' }
+
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = $env:GITHUB_SHA
+
+        $target = $env:COBBLE_NATIVE_INSTALL
+
+        $python=Join-Path $target ''runtime\desktop-python\python.exe''
+
+        $harness=(Resolve-Path ''../acceptance-harness/.github/ci/varied-suite'').Path
+
+        $out=Join-Path $env:RUNNER_TEMP ''cobble-original-setup-files''
+
+        $receipt=Join-Path $out ''Varied-harness-staging.json''
+
+        & $python -I (Join-Path $harness ''stage_installed_variety.py'') $target $harness (Join-Path $out ''Build-receipt.json'') $receipt
+
+        if ($LASTEXITCODE -ne 0) { throw ''Test-only staging failed'' }
+
+        $p=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+
+        $b=Get-Content -LiteralPath (Join-Path $out ''Build-receipt.json'') -Raw | ConvertFrom-Json
+
+        if ($p.status -ne ''passed'' -or $p.scope -ne ''varied-test-only-harness-staging'' -or $p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.setup_sha256 -ne $b.setup_sha256 -or $p.workflow_commit -ne $env:GITHUB_SHA -or $p.run_id -ne $env:GITHUB_RUN_ID -or $p.production_files_overwritten -ne 0 -or -not $p.production_files_verified_before_and_after -or @($p.staged_test_files.PSObject.Properties).Count -ne 51 -or $p.whole_release_verified -ne $false) { throw ''Varied staging receipt mismatch'' }
+
+        '
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-harness-continue-installed-capability-tests-specialist-translation-only
         path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
         if-no-files-found: error
         retention-days: 7
@@ -391,20 +389,115 @@ jobs:
       run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n& $python -E -X utf8 $fixture $build $proof\nif ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-independent-continuation-prerequisites' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count -ne 3 -or\n    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n    $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or\n    -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n}\n"
     - uses: actions/upload-artifact@v4
       with:
-        name: Varied-Cobble-original-continuation-prerequisites-evidence-gallery-only
+        name: Varied-Cobble-original-continuation-prerequisites-evidence-specialist-translation-only
         path: ${{ runner.temp }}/cobble-original-setup-files/Native-continuation-prerequisites.json
         if-no-files-found: error
-    - name: Verify native Planner builds and revises an assistant library with animated gallery
+    - name: Verify installed native model selects and uses two local translation specialists
       timeout-minutes: 45
-      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_assistant_gallery_variant_candidate.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-assistant-gallery-proof.json'\n$depFixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_desktop_capabilities_varied.py'\n$depProof = Join-Path $out 'Gallery-dependencies-only.json'\n& $python -E -X utf8 $depFixture $build $depProof --dependencies-only\nif ($LASTEXITCODE -ne 0) { throw 'Required installed desktop dependencies failed' }\n$d = Get-Content -LiteralPath $depProof -Raw | ConvertFrom-Json\nif ($d.scope -ne 'installed-desktop-dependencies-only' -or $d.desktop_dependency_pins.pillow -ne '11.3.0' -or $d.source_commit -ne $env:GITHUB_SHA -or $d.artifact_verification_performed -ne $false) { throw 'Gallery dependency receipt mismatch' }\n& $python -E -X utf8 -m unittest tests.test_ci_native_assistant_gallery tests.test_assistant_library_build tests.test_assistant_library_update tests.test_assistant_gallery -v\nif ($LASTEXITCODE -ne 0) { throw 'Assistant library contract failed' }\n& $python -E -X utf8 $fixture $build $proof --variant\nif ($LASTEXITCODE -ne 0) { throw 'Actual native library and animated gallery check failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\nif ($p.fixture_profile -ne 'variety-v1') { throw 'Variety evidence missing or mismatched' }\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-assistant-gallery' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    @($p.native).Count -lt 2 -or -not $p.evidence.both_origins_preserved -or -not $p.evidence.previous_catalog_preserved -or\n    -not $p.evidence.preview.native_gui -or -not $p.evidence.preview.source_unchanged -or\n    $p.evidence.preview.decoded_frames -ne 3 -or @($p.evidence.preview.rendered_colors).Count -lt 3 -or\n    $p.evidence.model_created_art_verified -ne $false -or $p.evidence.external_extension_installed -ne $false -or\n    $p.whole_release_verified -ne $false) {\n  throw 'Installed native assistant gallery evidence mismatch'\n}\n"
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_book_specialist_varied.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-book-specialist-proof.json'\n& $python -E -X utf8 $fixture $build $proof\nif ($LASTEXITCODE -ne 0) { throw 'Installed native translation specialist failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\nif ($p.variant -ne 'winter-depot-archive-v1') { throw 'Variety evidence missing or mismatched' }\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\n$reportHash = (Get-FileHash -LiteralPath (Join-Path $out 'Native-book-specialist.html') -Algorithm SHA256).Hash.ToLowerInvariant()\nif ($p.platform -ne 'win32' -or $p.scope -ne 'installed-native-book-specialist' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    $p.verified.report_sha256 -ne $reportHash -or $p.verified.editions -ne 2 -or $p.verified.fragments -ne 4 -or\n    $p.verified.facts -ne 15 -or $p.verified.native_model_choices -ne 4 -or $p.verified.actual_specialist_results -ne 4 -or\n    $p.verified.actual_postedit_fragments -ne 4 -or $p.verified.fixture_sentences_verified -ne 20 -or\n    ($p.acquisition.decisions -join ',') -ne 'False,True,True,True' -or\n    ($p.acquisition.pairs -join ',') -ne 'en-fr,en-fr,it-fr' -or\n    ($p.acquisition.private_runtime_pairs -join ',') -ne 'en-fr,it-fr' -or\n    -not $p.acquisition.declined_unmodified -or -not $p.acquisition.same_pack_reused -or -not $p.acquisition.unrelated_queue_untouched -or -not $p.acquisition.composer_results_persisted_and_painted -or $p.acquisition.live_accounts_used -ne $false -or\n    -not $p.verified.exact_source_coverage -or -not $p.verified.source_unchanged -or\n    $p.native.role -ne 'janus' -or $p.native.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    -not $p.native.first_completed_fragment_reused -or -not $p.production_specialist_tool_executed -or\n    $p.verified.full_book_quality_verified -ne $false -or $p.verified.unseen_language_verified -ne $false -or\n    $p.production_broker_verified -ne $false -or $p.whole_release_verified -ne $false) {\n  throw 'Installed translation specialist evidence mismatch'\n}\n"
     - uses: actions/upload-artifact@v4
       with:
-        name: Varied-Cobble-original-native-assistant-gallery-evidence
-        path: ${{ runner.temp }}/cobble-original-setup-files/Native-assistant-gallery-proof.json
+        name: Varied-Cobble-original-installed-book-specialist-evidence
+        path: '${{ runner.temp }}/cobble-original-setup-files/Native-book-specialist-proof.json
+
+          ${{ runner.temp }}/cobble-original-setup-files/Native-book-specialist.html
+
+          '
         if-no-files-found: error
     - uses: actions/upload-artifact@v4
       if: failure()
       with:
-        name: Varied-Cobble-original-native-assistant-gallery-diagnostics
-        path: ${{ runner.temp }}/cobble-original-setup-files/Native-assistant-gallery-proof.diagnostics.log
+        name: Varied-Cobble-original-native-book-specialist-diagnostics
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-book-specialist-proof.diagnostics.log
         if-no-files-found: ignore
+  song-257:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: DeepThorT-Triad
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ env.COBBLE_BASELINE_SHA }}
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        path: acceptance-harness
+        sparse-checkout: .github/ci
+        sparse-checkout-cone-mode: true
+        persist-credentials: false
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '52136474785'
+        github-token: ${{ github.token }}
+    - name: Install the same hashed setup in a new empty Windows runner
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '116d1d3d7df36cb955290195f90bdc62e624e6da56501b6a9cbd147dbc7a2173') { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {\n  throw 'Continuation setup or source identity mismatch'\n}\n$target = Join-Path $env:RUNNER_TEMP ('cobble continuation desktop ' + [Guid]::NewGuid().ToString('N'))\nNew-Item -ItemType Directory -Path $target | Out-Null\n$install = Start-Process -FilePath $setup -ArgumentList \"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`\"$target`\"\" -PassThru -Wait\nif ($install.ExitCode -ne 0) { throw 'Continuation fresh installation failed' }\n$python = Join-Path $target 'runtime\\desktop-python\\python.exe'\n& $python -I -c \"import struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE -ne 0) { throw 'Continuation installed desktop runtime failed native Tk' }\n& $python -I -c \"import sys,pathlib; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); from deepthort_local.github_self_workspace import verify_installed_source_origin; assert verify_installed_source_origin(root,expected_commit=sys.argv[2],expected_tree=sys.argv[3])\" $target $build.source_commit $build.source_tree\nif ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath (Join-Path $target 'Cobble-source-origin.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $build.source_origin_sha256) { throw 'Continuation installed source revision mismatch' }\n$expected = @($build.webview_sha256.PSObject.Properties)\nif ($expected.Count -ne 7) { throw 'Continuation setup browser manifest differs' }\nforeach ($entry in $expected) {\n  if ($entry.Name -notmatch '^runtime/cobble-webview/[A-Za-z0-9.]+$' -or\n      $entry.Value -ne (Get-FileHash -LiteralPath (Join-Path $target $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()) {\n    throw 'Continuation installed browser file hash mismatch'\n  }\n}\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
+    - name: Verify and stage the separate test-only variety harness
+      run: '$ErrorActionPreference = ''Stop''
+
+        if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or (git rev-parse ''HEAD:DeepThorT-Triad'') -ne $env:COBBLE_BASELINE_TREE -or (git -C ../acceptance-harness rev-parse HEAD) -ne $env:GITHUB_SHA) { throw ''Separate checkout identity mismatch'' }
+
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = $env:GITHUB_SHA
+
+        $target = $env:COBBLE_NATIVE_INSTALL
+
+        $python=Join-Path $target ''runtime\desktop-python\python.exe''
+
+        $harness=(Resolve-Path ''../acceptance-harness/.github/ci/varied-suite'').Path
+
+        $out=Join-Path $env:RUNNER_TEMP ''cobble-original-setup-files''
+
+        $receipt=Join-Path $out ''Varied-harness-staging.json''
+
+        & $python -I (Join-Path $harness ''stage_installed_variety.py'') $target $harness (Join-Path $out ''Build-receipt.json'') $receipt
+
+        if ($LASTEXITCODE -ne 0) { throw ''Test-only staging failed'' }
+
+        $p=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+
+        $b=Get-Content -LiteralPath (Join-Path $out ''Build-receipt.json'') -Raw | ConvertFrom-Json
+
+        if ($p.status -ne ''passed'' -or $p.scope -ne ''varied-test-only-harness-staging'' -or $p.source_commit -ne $env:COBBLE_BASELINE_SHA -or $p.source_tree -ne $env:COBBLE_BASELINE_TREE -or $p.setup_sha256 -ne $b.setup_sha256 -or $p.workflow_commit -ne $env:GITHUB_SHA -or $p.run_id -ne $env:GITHUB_RUN_ID -or $p.production_files_overwritten -ne 0 -or -not $p.production_files_verified_before_and_after -or @($p.staged_test_files.PSObject.Properties).Count -ne 51 -or $p.whole_release_verified -ne $false) { throw ''Varied staging receipt mismatch'' }
+
+        '
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Varied-harness-song-257
+        path: ${{ runner.temp }}/cobble-original-setup-files/Varied-harness-staging.json
+        if-no-files-found: error
+        retention-days: 7
+    - name: Restore pinned public implementation model candidate
+      id: final_cache_restore
+      if: ${{ true }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/cobble-public-qwen-coder-v1
+        key: cobble-public-qwen-coder-v1-25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4
+    - name: Provision all five exact broker roles under existing caps
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'\n$env:PYTHONIOENCODING = 'utf-8'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_secondary_provision.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out 'Native-continuation-prerequisites.json'\n& $python -E -X utf8 $fixture $build $proof --full-broker\nif ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'same-installer-full-broker-prerequisites' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    -not $p.original_libraries_verified -or $p.runtime -ne '2026.4.1.0' -or\n    @($p.roles.PSObject.Properties).Count -ne 5 -or\n    $p.roles.janus.revision -ne '2fa313c463ddcaac532d0ddfc6daa76b08991573' -or\n    $p.roles.implementation.revision -ne '25d797085dbbe41b1aa8d32bc9ab1e35b7ac10f4' -or\n    $p.roles.sentinel.revision -ne '0e0f06a3823a72ab3755ecf9715050b5125cf5a4' -or\n    $p.roles.receptionist.revision -ne 'b467368d16b75df14055562fe927ae8e1f15f7ef' -or\n    $p.roles.memory.revision -ne 'bc0390db9d2caa08e5ab2ba4010e0bfe2f969686' -or\n    -not $p.roles.receptionist.smoke_verified -or -not $p.roles.memory.smoke_verified -or\n    -not $p.roles.janus.smoke_verified -or -not $p.roles.implementation.smoke_verified -or\n    -not $p.roles.sentinel.smoke_verified -or $p.whole_release_verified -ne $false) {\n  throw 'Continuation exact role prerequisite receipt mismatch'\n}\n"
+    - name: Ensure audio encoder pair for 257-second varied export
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\nif (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)) {\n  $url = 'https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip'\n  $expected = 'B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57'\n  $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-8.1.2-full_build.zip'\n  $dest = Join-Path $env:RUNNER_TEMP 'cobble-video-ffmpeg-8.1.2'\n  curl.exe --fail --location --retry 3 --retry-delay 3 --connect-timeout 30 --max-time 240 --output $archive $url\n  if ($LASTEXITCODE -ne 0) { throw 'FFmpeg download failed' }\n  if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive digest mismatch' }\n  Expand-Archive -LiteralPath $archive -DestinationPath $dest -Force\n  $bin = Join-Path $dest 'ffmpeg-8.1.2-full_build\\bin'\n  if (!(Test-Path -LiteralPath (Join-Path $bin 'ffmpeg.exe')) -or !(Test-Path -LiteralPath (Join-Path $bin 'ffprobe.exe'))) { throw 'Pinned FFmpeg pair missing' }\n  $env:Path = \"$bin;$env:Path\"\n  $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append\n}\nffmpeg -version\nif ($LASTEXITCODE -ne 0) { throw 'FFmpeg unavailable' }\nffprobe -version\nif ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }\n"
+    - name: Compose and independently review actual exact-duration instrumental music
+      env:
+        COBBLE_SONG_SECONDS: '257'
+        PYTHONIOENCODING: utf-8
+      run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse HEAD)\n$env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA\n$ErrorActionPreference = 'Stop'\n$python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\\desktop-python\\python.exe'\n$fixture = Join-Path $env:COBBLE_NATIVE_INSTALL 'ci_native_long_music_variant_candidate.py'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n$build = Join-Path $out 'Build-receipt.json'\n$proof = Join-Path $out ('Native-long-song-' + $env:COBBLE_SONG_SECONDS + '.json')\n& $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v\nif ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }\nif ($env:COBBLE_SONG_SECONDS -eq '257') {\n  Push-Location $env:COBBLE_NATIVE_INSTALL\n  try { & $python -E -X utf8 -B -c \"import unittest; r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(['test_media_exports_varied','test_lyric_singing_varied'])); assert r.wasSuccessful() and not r.skipped and r.testsRun==9\" } finally { Pop-Location }\n  if ($LASTEXITCODE -ne 0) { throw 'Requested media export codec contracts failed' }\n}\n& $python -E -X utf8 $fixture $build $proof $env:COBBLE_SONG_SECONDS --variant\nif ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song failed' }\n$p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json\nif ($p.fixture_profile -ne 'variety-v1' -or $p.expected_instruments -ne 2 -or $p.expected_bpm -ne 120 -or $p.rendered.segment_count -ne 13 -or -not $p.requested_exports.mp3.verification.full_decode_verified -or -not $p.requested_exports.flac.verification.lossless_pcm_verified -or -not $p.requested_exports.midi.full_symbolic_roundtrip_verified) { throw 'Variety evidence missing or mismatched' }\n$b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json\nif ($p.platform -ne 'win32' -or $p.scope -ne 'installed-broker-native-long-instrumental-song' -or\n    $p.source_commit -ne $env:GITHUB_SHA -or $p.source_tree -ne $b.source_tree -or $p.setup_sha256 -ne $b.setup_sha256 -or\n    $p.rendered.duration_seconds -ne [int]$env:COBBLE_SONG_SECONDS -or\n    $p.rendered.frames -ne ([int]$env:COBBLE_SONG_SECONDS * $p.rendered.sample_rate) -or\n    -not $p.accepted_song_reopened_without_native_calls -or $p.whole_release_verified -ne $false) {\n    throw 'Native song receipt mismatch'\n}\nif ($env:COBBLE_SONG_SECONDS -eq '257' -and\n    ($p.vocal_capability.scope -ne 'installed-broker-native-synthetic-lyric-song' -or\n     $p.vocal_capability.target_seconds -ne 42 -or $p.vocal_capability.fixture_profile -ne 'variety-v1' -or -not $p.vocal_capability.vocal_synthesis_verified -or\n     $p.vocal_capability.natural_singer_quality_verified -ne $false)) {\n    throw 'Actual synthetic lyric voice receipt mismatch'\n}\n"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Varied-Cobble-native-exact-song-257-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Native-long-song-*
+        if-no-files-found: error
+        retention-days: 7

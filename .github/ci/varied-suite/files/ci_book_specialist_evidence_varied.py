@@ -3,7 +3,7 @@ import hashlib,json,re,unicodedata
 from pathlib import Path
 from ci_book_translation_evidence import ReportReader
 from deepthort_local import translation_specialist as specialist
-from deepthort_local.book_translation import _fragments
+from deepthort_local.book_translation import _fragments,_parse,_check_names
 SOURCES={
 'Winter-Depot.txt':(
  'Nora keeps four green bottles in the wooden cupboard. The northern window is closed. '
@@ -57,14 +57,39 @@ def verify_sentences(name,prose):
     return len(rows)
 
 
-def verify(root,raw,calls,tools,expected):
-    reader=ReportReader();reader.feed(raw.decode('utf8'));reader.close()
+class SpecialistReportReader(ReportReader):
+    def handle_starttag(self,tag,attrs):
+        super().handle_starttag(tag,attrs)
+        if self.article is not None and tag in ('p','h3'):
+            self.article.setdefault(tag,[]).append('')
+            self.field=tag
+    def handle_data(self,data):
+        if self.article is not None and self.field in ('p','h3'):
+            self.article[self.field][-1]+=data
+        else:super().handle_data(data)
+
+
+def verify(root,raw,calls,tools,expected,reviews):
+    reader=SpecialistReportReader();reader.feed(raw.decode('utf8'));reader.close()
     if len(reader.rows)!=len(expected) or len(calls)!=len(expected) or len(tools)!=len(expected):raise ValueError('Missing native fragment or output')
     drafts={}
     for actual,(row,start,end,source),selection,tool in zip(reader.rows,expected,calls,tools,strict=True):
         pair='en-fr' if row['name']=='Winter-Depot.txt' else 'it-fr'
         # Report exactly which invariant failed on the fixed synthetic fixture.
         # Keep all checks; do not expose arbitrary source or model output.
+        relevant=[r for r in reviews if r['kind']=='postedit' and r['data'].get('source')==source]
+        valid=[]
+        for review in relevant:
+            try:
+                status,draft,note=_parse(review['answer'])
+            except ValueError:continue
+            if (status!='untranslated' and review['generation'].get('budget_observed') is True
+                    and review['data']=={'target':'French','source':source,'machine_draft':tool['draft']}
+                    and draft==actual['pre'][1]):
+                valid.append(review)
+        raw_hash=hashlib.sha256(tool['draft'].encode()).hexdigest()
+        matching_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p
+                        and tool['archive_sha256'] in p and 'Local model reviewed the draft against its source; not human-verified.' in p]
         checks={
             'anchor':actual['id']==f"p{row['id']}-{start}",
             'source':actual['pre'][0]==source,
@@ -74,7 +99,8 @@ def verify(root,raw,calls,tools,expected):
             'budget':selection['generation'].get('budget_observed') is True,
             'tool_pair':tool['pair']==pair,
             'unreviewed':tool['human_reviewed'] is False,
-            'tool_output':actual['pre'][1]==tool['draft'],
+            'actual_review_output':bool(valid),
+            'raw_provenance':len(matching_notes)==1,
             'source_hash':tool['source_sha256']==hashlib.sha256(source.encode()).hexdigest(),
             'archive_hash':tool['archive_sha256']==specialist.PACKS[pair]['archive_sha256'],
             'model_hash':tool['model_sha256']==specialist.PACKS[pair]['files']['model.bin']['sha256'],
@@ -96,7 +122,7 @@ def verify(root,raw,calls,tools,expected):
         if (root/name).read_text('utf8')!=SOURCES[name]:raise ValueError('Original source changed')
     if 'PRIVATE-UNRELATED' in raw.decode():raise ValueError('Unselected work reached report')
     return dict(variant='winter-depot-archive-v1',editions=len(SOURCES),fragments=len(expected),facts=sum(map(len,FACTS.values()))+3,
-        native_model_choices=len(calls),actual_specialist_results=len(tools),fixture_sentences_verified=sentences,exact_source_coverage=True,source_unchanged=True,
+        native_model_choices=len(calls),actual_specialist_results=len(tools),actual_postedit_fragments=len(expected),fixture_sentences_verified=sentences,exact_source_coverage=True,source_unchanged=True,
         report_sha256=hashlib.sha256(raw).hexdigest(),full_book_quality_verified=False,unseen_language_verified=False)
 
 def indexed_expected(library,chat,paths):

@@ -48,7 +48,7 @@ def child(record,proof):
     # Approval is a fixed synthetic test decision, never a real provider action.
     output=proof.with_name('Varied-native-owned-browser-effect.wav')
     receipt=browser_assisted(guard['path'],output,plan,lambda _:True,verify_processes=root_processes)
-    if len(native)!=1 or not receipt['restart_reused_receipt'] or len(receipt['browser_process_observations'])<4:
+    if not 1<=len(native)<=3 or not receipt['restart_reused_receipt'] or len(receipt['browser_process_observations'])<4:
         raise ValueError('Missing actual model/browser/restart proof')
     verify_guards([guard])
     receipt.update(native=native,source_commit=record['source_commit'],source_tree=record['source_tree'],

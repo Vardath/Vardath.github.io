@@ -41,11 +41,19 @@ def child(root,out):
     db=root/'state'/'book.sqlite3';library=BookLibrary(db);library.ingest('fixture',outside)
     paths=[str(root/name) for name in SOURCES];question='Please translate both attached manuscripts into French'
     if not intent(question,paths):raise ValueError('Ordinary book translation intent missing')
-    engine=Engine('janus');calls=[];tools=[]
+    engine=Engine('janus');calls=[];tools=[];reviews=[]
     def transport(req,timeout):
         body=json.loads(req.data)
         if body['triad_role']!='janus' or body['model']!=MODEL_ID:raise ValueError('Unexpected model')
         prompt=body['messages'][-1]['content']
+        from deepthort_local.book_translation import NAME_PREFIX,TRANSLATION_PREFIX
+        if prompt.startswith((NAME_PREFIX,TRANSLATION_PREFIX)):
+            answer=engine.generate(body['messages'],body['max_tokens'])
+            marker='\nNAME INPUT:\n' if prompt.startswith(NAME_PREFIX) else '\nTRANSLATION INPUT:\n'
+            data=json.JSONDecoder().raw_decode(prompt.split(marker,1)[1])[0]
+            reviews.append(dict(kind='names' if prompt.startswith(NAME_PREFIX) else 'postedit',data=data,
+                answer=answer,generation=engine.last_generation.copy()))
+            return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'janus','choices':[{'message':{'content':answer},'finish_reason':'stop'}]}).encode())
         if not prompt.startswith(specialist.PREFIX):raise ValueError('Missing actual specialist selection')
         source=json.loads(prompt.split('SOURCE DATA: ',1)[1])
         answer=engine.generate(body['messages'],body['max_tokens'])
@@ -65,7 +73,7 @@ def child(root,out):
             run_turn(db,client,'fixture',question,paths,lambda:len(tools)>=1,lambda _:None)
             raise ValueError('Cancellation did not interrupt report')
         except InterruptedError:pass
-        if len(tools)!=1 or len(calls)!=1 or list((db.parent/'book-translation-drafts').glob('*.html')):
+        if len(tools)!=1 or len(calls)!=1 or reviews or list((db.parent/'book-translation-drafts').glob('*.html')):
             raise ValueError('Interrupted translation published or duplicate execution')
         first_call=calls[0];first_tool=tools[0]
         client=LocalModelClient(root/'state'/'model.sqlite3',timeout=None,role='janus')
@@ -75,7 +83,7 @@ def child(root,out):
         raise ValueError('Completed fragment was not reused')
     raw=reports[0].read_bytes();expected=indexed_expected(library,'fixture',paths)
     try:
-        checked=verify(root,raw,calls,tools,expected)
+        checked=verify(root,raw,calls,tools,expected,reviews)
     except ValueError:
         # Only this fixed, owned CI fixture is printed on a failed check.
         # Never expose general application translation content or user files.
@@ -84,10 +92,11 @@ def child(root,out):
             for (row,start,end,source),tool in zip(expected,tools,strict=True)
             if row['name'] in SOURCES and isinstance(tool.get('draft'),str)
             and len(tool['draft'])<=2600],ensure_ascii=True),flush=True)
+        print('CI_OWNED_POSTEDITS '+json.dumps(reviews,ensure_ascii=True),flush=True)
         raise
     (root/'report.html').write_bytes(raw)
     with out.open('x',encoding='utf8') as f:json.dump(dict(native_pid=os.getpid(),role='janus',revision=ALL_PROFILES['janus'][2],
-        calls=calls,tools=tools,verified=checked,first_completed_fragment_reused=True),f)
+        calls=calls,tools=tools,reviews=reviews,verified=checked,first_completed_fragment_reused=True),f)
 
 def installed_acquisition_composer():
     """Actual installed Tk Send and capped child; synthetic dialog choices only."""
@@ -180,7 +189,7 @@ def exercise(record,proof):
             raise ValueError('Native role or recovery mismatch')
         library=BookLibrary(root/'state'/'book.sqlite3')
         raw=(root/'report.html').read_bytes()
-        checked=verify(root,raw,r['calls'],r['tools'],indexed_expected(library,'fixture',[str(root/name) for name in SOURCES]))
+        checked=verify(root,raw,r['calls'],r['tools'],indexed_expected(library,'fixture',[str(root/name) for name in SOURCES]),r['reviews'])
         if checked!=r['verified']:raise ValueError('Independent installed evidence mismatch')
         with proof.with_name('Varied-native-book-specialist.html').open('xb') as f:f.write(raw)
         return dict(variant='winter-depot-archive-v1',platform='win32',scope='installed-native-book-specialist',source_commit=record['source_commit'],

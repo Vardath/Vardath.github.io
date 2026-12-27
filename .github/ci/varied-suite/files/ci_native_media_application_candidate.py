@@ -103,6 +103,9 @@ def source_operation_review(council,client,kind,proposal):
             browser_control='go' if concern=='navigate' else concern
             line_case=('click',f'Which line in the {browser_control} button handler sends its actual host command?',
                        r'\bpostMessage\s*\(\s*\{\s*["\x27]?action["\x27]?\s*:\s*["\x27]'+expected+r'["\x27]')
+        if kind=='player' and concern=='stop':
+            browser_control='stop'  # narrow the actual Stop registration
+            line_case=('click','Which source line calls the media pause method in the Stop button handler?',r'\.pause\s*\(')
         selected=None
         if line_case:
             from deepthort_local.chat_action_router import typed_model_json
@@ -121,6 +124,10 @@ def source_operation_review(council,client,kind,proposal):
                     start=source.rfind('\n',0,exact[0].start())+1
                     end=re.search(r'\}\s*\)\s*;|\}\s*;',source[exact[0].end():])
                     if end:fragment=source[start:exact[0].end()+end.end()]
+                if concern=='stop' and (len(exact)!=1 or fragment==source):
+                    traces.append({'concern':concern,'observed':'No uniquely registered Stop handler with bounded source','required':expected,'matched':False,
+                                   'source_sha256':sha(proposal),'cited_source_line':None})
+                    continue
             elif len(markers)==1:
                 start=source.rfind('\n',0,markers[0].start())+1
                 end=re.search(r'\}\s*\)\s*;?',source[markers[0].end():])

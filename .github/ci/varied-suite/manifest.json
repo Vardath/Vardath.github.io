@@ -1,7 +1,7 @@
 {
-  "baseline_commit": "259ff642b418a038b1ee6d87ec7a73cc5205c838",
-  "baseline_setup_run_id": 52067971736,
-  "baseline_tree": "4994defcedf6667720235f76592840c449e55569",
+  "baseline_commit": "d38034ec26562c4c68ef3a488c5c6847fd383a34",
+  "baseline_setup_run_id": 52136474785,
+  "baseline_tree": "aa77fb67236a3c8adfdcff59420745d88ab80e50",
   "files": {
     "ci_acoustic_bank_evidence_varied.py": {
       "reviewed_source_sha256": "e1d5df785a1faa388ca780518d0abb5f670827a9754a33873ff2f06a9f0d9aad",
@@ -9,8 +9,8 @@
       "source": "audio-tools-variant/ci_acoustic_bank_evidence_varied.py"
     },
     "ci_book_specialist_evidence_varied.py": {
-      "reviewed_source_sha256": "e588b3b8547ae7621bdca9cc8f46f745afa47794ef8ad19d3c2b7446f847c887",
-      "sha256": "e588b3b8547ae7621bdca9cc8f46f745afa47794ef8ad19d3c2b7446f847c887",
+      "reviewed_source_sha256": "255b69e33164567e677854b727ec5c7a5d72ddc0669daff57a0e300f4541d32e",
+      "sha256": "255b69e33164567e677854b727ec5c7a5d72ddc0669daff57a0e300f4541d32e",
       "source": "specialist-variant/ci_book_specialist_evidence_varied.py"
     },
     "ci_book_translation_evidence_varied.py": {
@@ -79,8 +79,8 @@
       "source": "promotion-variant/ci_native_book_promotion_varied.py"
     },
     "ci_native_book_specialist_varied.py": {
-      "reviewed_source_sha256": "8c73f9b0c579c2d445852d9339aad0b48f21217cdbcef8405826d0fe6b0851c1",
-      "sha256": "8c73f9b0c579c2d445852d9339aad0b48f21217cdbcef8405826d0fe6b0851c1",
+      "reviewed_source_sha256": "3402ffc530d7bba055d9c79e2a1e1c166f31493dd9075b81ad744ee77cacf884",
+      "sha256": "3402ffc530d7bba055d9c79e2a1e1c166f31493dd9075b81ad744ee77cacf884",
       "source": "specialist-variant/ci_native_book_specialist_varied.py"
     },
     "ci_native_book_translation_varied.py": {
@@ -134,8 +134,8 @@
       "source": "ci_native_long_music_variant_candidate.py"
     },
     "ci_native_media_application_candidate.py": {
-      "reviewed_source_sha256": "9cce169ea1330236a4f072967cebc596cbfc66e34beb6fa96cb4c0d854f423cc",
-      "sha256": "9cce169ea1330236a4f072967cebc596cbfc66e34beb6fa96cb4c0d854f423cc",
+      "reviewed_source_sha256": "14a8b5b147885ddc897ae93c8828035363ea9382bbb1c8a22111959ad9647c42",
+      "sha256": "14a8b5b147885ddc897ae93c8828035363ea9382bbb1c8a22111959ad9647c42",
       "source": "app-variant/ci_native_media_application_candidate.py"
     },
     "ci_native_media_exports_variant_candidate.py": {
@@ -149,8 +149,8 @@
       "source": "mobile-variant/ci_native_mobile_chat_varied.py"
     },
     "ci_native_owned_audio_browser_varied.py": {
-      "reviewed_source_sha256": "7479d99c15770342b7b8a03b964390394dded20e00cb6eb94509a409316b8da5",
-      "sha256": "7479d99c15770342b7b8a03b964390394dded20e00cb6eb94509a409316b8da5",
+      "reviewed_source_sha256": "74f8a0f771ca8b98cc998c2ec9d3a0b75cfd82916bc0305422dac67ce124c5a8",
+      "sha256": "74f8a0f771ca8b98cc998c2ec9d3a0b75cfd82916bc0305422dac67ce124c5a8",
       "source": "owned-audio-variant/ci_native_owned_audio_browser_varied.py"
     },
     "ci_native_phonetic_chat_varied.py": {
@@ -174,8 +174,8 @@
       "source": "scene-variant/ci_native_scene_options_varied.py"
     },
     "ci_native_self_regression_variant_candidate.py": {
-      "reviewed_source_sha256": "fadbaf704032f626d1822daa667c5a874eeae574dcc544d1a3b6cfa694990f9c",
-      "sha256": "fadbaf704032f626d1822daa667c5a874eeae574dcc544d1a3b6cfa694990f9c",
+      "reviewed_source_sha256": "055b65211f57a39214b2b1a84a02a2e616fdddf55ec194da29c5bb6eeaa58af7",
+      "sha256": "055b65211f57a39214b2b1a84a02a2e616fdddf55ec194da29c5bb6eeaa58af7",
       "source": "ci_native_self_regression_variant_candidate.py"
     },
     "ci_native_team_midi_varied.py": {
@@ -214,8 +214,8 @@
       "source": "packaging-variant/ci_native_windows_packaging_varied.py"
     },
     "ci_owned_audio_browser_evidence_varied.py": {
-      "reviewed_source_sha256": "ff5110b40ec5f5661657d2f4392428f426e3491ca3a9e6258b2a2ed9889cf8f3",
-      "sha256": "ff5110b40ec5f5661657d2f4392428f426e3491ca3a9e6258b2a2ed9889cf8f3",
+      "reviewed_source_sha256": "4bdd0d5027f07276acf54d1fbb65ceede6df1b03a93d580a8f73eea25ffd96ff",
+      "sha256": "4bdd0d5027f07276acf54d1fbb65ceede6df1b03a93d580a8f73eea25ffd96ff",
       "source": "owned-audio-variant/ci_owned_audio_browser_evidence_varied.py"
     },
     "ci_varied_scheduler_candidate.py": {
@@ -224,8 +224,8 @@
       "source": "ci_varied_scheduler_candidate.py"
     },
     "owned_audio_browser_workflow_varied.py": {
-      "reviewed_source_sha256": "9c7e04a0390197503d1ccd9e1ddd3503e6704b80152b81c0be46f544cf264140",
-      "sha256": "9c7e04a0390197503d1ccd9e1ddd3503e6704b80152b81c0be46f544cf264140",
+      "reviewed_source_sha256": "f405b38cb3f14f63b12af591d60fcc5a164e6a22d41340aec60d5128c66a4e56",
+      "sha256": "f405b38cb3f14f63b12af591d60fcc5a164e6a22d41340aec60d5128c66a4e56",
       "source": "owned-audio-variant/owned_audio_browser_workflow_varied.py"
     },
     "owned_audio_service_fixture_varied.py": {
