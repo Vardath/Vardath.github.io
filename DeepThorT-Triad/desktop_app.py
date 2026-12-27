@@ -6976,8 +6976,8 @@ class DeepThorTDesktop(tk.Tk):
             [(key,f"{key.capitalize()} · {row['project']}") for key,row in rows],select)
 
     def _restart_chat_control(self,prompt):
-        from deepthort_local.chat_action_router import normalized
-        if len(prompt)>130:return False
+        from deepthort_local.chat_action_router import normalized,explicit_control_prompt
+        if len(prompt)>130 or not explicit_control_prompt(prompt):return False
         text=normalized(prompt)
         match=re.fullmatch(r'(?:(?:hey )?receptionist |please )?(continue|resume|cancel)'
                            r'(?: interrupted (work|(?:job|request) [1-9][0-9]{0,11})| (the work|it))?',text)
@@ -12019,6 +12019,8 @@ class DeepThorTDesktop(tk.Tk):
     def _is_local_diagnostic_request(text):
         # A command must be the entire user turn, not a feature heading
         # or a word buried inside a pasted development specification.
+        from deepthort_local.chat_action_router import explicit_control_prompt
+        if not explicit_control_prompt(text):return False
         text=text.strip().casefold()
         if len(text)>240 or '\n' in text or '\r' in text:return False
         target=r'(?:cobble|deepthortriad|deepthort|yourself|the app|the ai|ai|this app|the model)'

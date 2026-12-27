@@ -568,6 +568,44 @@ def allows_video_stock(text):
     if re.search(r'\b(?:no|without|avoid|don t use|do not use|never use)\s+(?:any\s+)?(?:stock|online|internet|wikimedia|external)\b',norm):return False
     return bool(re.search(r'\b(?:stock (?:images|photos|visuals|imagery)|wikimedia commons|online (?:images|photos)|internet (?:images|photos))\b',norm))
 
+# Maintenance and interface-control commands are never inferred from a
+# similar word, a prior turn, or a model's guess. Task-specific tools and
+# general project work retain their natural-language planning routes.
+_CONTROL_PREFIXES = ('install_', 'start_', 'stop_', 'cancel_', 'approve_',
+                     'rollback_', 'restore_', 'pause_', 'resume_', 'retry_', 'run_', 'set_janus_')
+_CONTROL_IDS = frozenset({
+    'diagnose', 'export_diagnostics', 'locate_diagnostics', 'export_github_self_update',
+    'review_self_installation', 'review_self_rollback', 'review_interface_self_update',
+    'show_gpt_watchdog', 'show_openai_gateway', 'show_github_oauth', 'network_permissions_dialog',
+    'new_chat', 'close_chat', 'rename_chat', 'clear_attachments', 'mark_interface_messages_read',
+    'toggle_task', 'unlink_task_job', 'edit_personal_preferences', 'choose_project',
+    'local_mcp_dialog', 'show_webhook_receiver', 'enroll_learning_tool', 'apply_proposal',
+    'scheduled_requests', 'condition_monitor_dialog', 'event_trigger_dialog',
+    'roadmap_automation', 'portable_procedure_dialog', 'portable_skill_dialog',
+})
+
+def is_explicit_control(ident):
+    return ident in _CONTROL_IDS or ident.startswith(_CONTROL_PREFIXES)
+
+def explicit_control_prompt(text):
+    """Require a current directive, not a mention, hypothetical or bare question."""
+    raw = str(text).strip()
+    if not raw or any(c in raw for c in ('\n', '\r', ';')):return False
+    addressed = re.sub(r'^\s*@?(?:janus|receptionist)\b[,:!\s]*','',raw,flags=re.I)
+    if addressed.startswith(('"', "'", chr(96), '“', '‘')):return False
+    if addressed.startswith('/action '):return True
+    if addressed.endswith('?') and not re.match(
+            r'^(?:please\s+|(?:can|could|would|will)\s+you\s+)',addressed,re.I):return False
+    norm = normalized(request_text(addressed))
+    if re.search(r'\b(?:if|whether|suppose|hypothetically|hypothetical|might|maybe|someday|later|not yet)\b',norm):return False
+    if re.match(r'^(?:(?:show|tell|check|explain|describe) (?:me )?)?(?:what|how|why|when|where|which|whether)\b',norm):return False
+    return True
+
+def explanatory_action_question(text):
+    norm=normalized(request_text(text))
+    return bool(re.match(r'^(?:(?:now|then|next) )*(?:show|tell|check|explain|describe|review|inspect) (?:me )?'
+                         r'(?:what|how|why|when|where|which|whether|if)\b',norm))
+
 def self_change(text):
     norm=normalized(request_text(text))
     return bool(re.match(r'^(?:fix|repair|redesign|improve|upgrade|modify|change|develop|implement|update)\b',norm)
@@ -616,7 +654,9 @@ def resolve(text):
         'open my gmail':'show_gmail_read',
     }
     account_norm=re.sub(r' please$','',norm)
-    if account_norm in account_commands:return actions().get(account_commands[account_norm])
+    if account_norm in account_commands:
+        ident=account_commands[account_norm]
+        return actions().get(ident) if not is_explicit_control(ident) or explicit_control_prompt(text) else None
     # Explicit inventory reads, not a request to inspect a particular
     # repository/file, change an account, or perform a compound operation.
     # Dispatch the normal approval dialog without a multi-model chat round.
@@ -627,7 +667,16 @@ def resolve(text):
     from .account_chat import explicit_gmail_search
     if explicit_gmail_search(raw):return actions().get('show_gmail_read')
     exact=[row for row in actions().values() if any(norm==normalized(v) for v in labels(row))]
-    if len(exact)==1:return exact[0]
+    if len(exact)==1:
+        row=exact[0]
+        return row if not is_explicit_control(row['id']) or explicit_control_prompt(text) else None
+    # 'Now' is a deliberate timing qualifier, not an argument to discard
+    # for general tools. Match it only for standalone administrative controls.
+    control_norm=re.sub(r'^now ','',re.sub(r' now$','',norm))
+    if control_norm!=norm and explicit_control_prompt(text):
+        controls=[row for row in actions().values() if is_explicit_control(row['id'])
+                  and any(control_norm==normalized(v) for v in labels(row))]
+        if len(controls)==1:return controls[0]
     prefixes=[]
     for row in actions().values():
         for label in labels(row):
@@ -643,7 +692,8 @@ def resolve(text):
             # unqualified lifecycle commands.
             if row['id'].startswith('tool.') or row['method'] in COMPOSER_HANDLERS or row['id']=='show_assistant_gallery':
                 return row
-    if self_change(text):return actions()['run_github_self_update']
+    if self_change(text):
+        return actions()['run_github_self_update'] if explicit_control_prompt(text) else None
     if re.match(r'^(?:build|create|generate|produce|develop|implement|write|make|design|fix|repair|redesign|upgrade|modify|improve)\b',norm) and re.search(r'\b(?:app|application|program|software|game|mod|extension|project|script|code|source|website|interface|ui|installer|updater|plugin)\b',norm):
         return actions()['queue_input.plan']
     return None
@@ -697,7 +747,7 @@ def candidates(text,*,history=()):
     A referential command may use the latest completed exchange as subject
     context, never as authorization or as an additional command to execute.
     """
-    if is_video_production_request(text):return []
+    if is_video_production_request(text) or explanatory_action_question(text):return []
     raw=request_text(text);norm=normalized(raw)
     if raw.startswith(('"',"'",chr(96))):return []
     # Temporal connectives are ordinary speech, not additional actions.
@@ -734,6 +784,7 @@ def candidates(text,*,history=()):
     # existing model selection still sees the original unmodified request.
     expanded.update(advisory_terms(words,vocabulary))
     for row in actions().values():
+        if is_explicit_control(row['id']):continue
         terms=row_terms[row['id']]
         overlap=words&terms
         related=(expanded-words)&terms
@@ -746,6 +797,9 @@ def candidates(text,*,history=()):
     return [actions()[key] for _,_,_,key in ranked[:18]]
 
 def select_model(client,session,text,offered,*,history=()):
+    # A stale or externally supplied shortlist cannot authorize an app control.
+    if explanatory_action_question(text):return None
+    offered=[r for r in offered if not is_explicit_control(r['id'])]
     if not offered:return None
     ids={r['id']:r for r in offered}
     prompt=('Select an EXISTING app operation only if the user is asking to perform it now. '
@@ -775,6 +829,10 @@ COMPOSER_HANDLERS=frozenset({'_queue_input','_queue_independent_prompt','_queue_
 def invoke(ui,ident,original,*,request_id=None):
     row=actions().get(ident)
     if row is None:raise ValueError('Unknown conversational action')
+    if is_explicit_control(ident):
+        requested=resolve(original)
+        if not requested or requested['id']!=ident:
+            raise ValueError('This built-in control requires an explicit current command')
     method=row['method']
     handler=getattr(ui,method)
     if method in COMPOSER_HANDLERS:

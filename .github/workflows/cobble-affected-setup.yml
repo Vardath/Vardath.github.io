@@ -37,7 +37,7 @@ jobs:
           }}
     - name: Provision pinned installer builder and Windows desktop runtime
       run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\npython -m unittest tests.test_desktop_runtime_payload\
-        \ -v\nif ($LASTEXITCODE -ne 0) { throw 'Installer runtime contracts failed' }\npython -m unittest tests.test_gpt_watchdog -v\nif ($LASTEXITCODE -ne 0) { throw 'Optional GPT watchdog focused contracts failed' }\n\
+        \ -v\nif ($LASTEXITCODE -ne 0) { throw 'Installer runtime contracts failed' }\npython -m unittest tests.test_gpt_watchdog -v\nif ($LASTEXITCODE -ne 0) { throw 'Optional GPT watchdog focused contracts failed' }\npython -m unittest tests.test_explicit_controls -v\nif ($LASTEXITCODE -ne 0) { throw 'Explicit built-in controls failed' }\n\
         $builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'\nInvoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe'\
         \ -OutFile $builder\nif ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d')\
         \ { throw 'Unexpected installer builder digest' }\n$p = Start-Process -FilePath $builder -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES\
@@ -102,7 +102,7 @@ jobs:
         try {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH = 'tests'\n  & $python -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_interface_acceptance','test_lattice_ui']);\
         \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==69 and r.wasSuccessful() and not r.skipped and\
         \ not r.expectedFailures and not r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed native interface\
-        \ and navigation regression suite did not fully pass' }\n  & $python -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_gpt_watchdog','test_gpt_watchdog_ui']); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==10 and r.wasSuccessful() and not r.skipped else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed optional GPT watchdog focused tests failed' }\n} finally {\n  Pop-Location\n  Remove-Item Env:DEEPTHORT_UNCAPPED_TEST\
+        \ and navigation regression suite did not fully pass' }\n  & $python -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_gpt_watchdog','test_gpt_watchdog_ui']); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==10 and r.wasSuccessful() and not r.skipped else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed optional GPT watchdog focused tests failed' }\n  & $python -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_explicit_controls']); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==6 and r.wasSuccessful() and not r.skipped else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed explicit control tests failed' }\n} finally {\n  Pop-Location\n  Remove-Item Env:DEEPTHORT_UNCAPPED_TEST\
         \ -ErrorAction SilentlyContinue\n  Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue\n}\n$application = Start-Process\
         \ -FilePath (Join-Path $target 'Cobble.exe') -WorkingDirectory $target -PassThru\n$heartbeat = Join-Path $target 'state\\desktop-heartbeat.json'\n\
         try {\n  $deadline = (Get-Date).AddSeconds(50)\n  while (!(Test-Path -LiteralPath $heartbeat) -and !$application.HasExited -and\
@@ -116,7 +116,7 @@ jobs:
         \ $origin.source_only_workspace -or $origin.whole_app_self_upgrade_verified -ne $false) { throw 'Installed exact source checkout\
         \ proof mismatch' }\n[ordered]@{\n  platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree; setup_sha256=$receipt.setup_sha256\n\
         \  installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true\n  simplified_original_controller_native_probe=$true;\
-        \ installed_launcher_heartbeat=$true; native_interface_regression_tests=69; native_interface_skipped=0; gpt_watchdog_regression_tests=10; installed_source_checkout_verified=$true\n\
+        \ installed_launcher_heartbeat=$true; native_interface_regression_tests=69; native_interface_skipped=0; gpt_watchdog_regression_tests=10; explicit_control_regression_tests=6; installed_source_checkout_verified=$true\n\
         \  actual_models_verified=$false; original_library_suite_verified=$false; whole_release_verified=$false\n} | ConvertTo-Json\
         \ | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
     - uses: actions/upload-artifact@v4

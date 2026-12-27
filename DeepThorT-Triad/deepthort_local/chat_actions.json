@@ -200,6 +200,11 @@
       "diagnose yourself",
       "diagnose the app",
       "self diagnose",
+      "run self diagnose",
+      "run self diagnosis",
+      "run a self diagnosis",
+      "perform self diagnosis",
+      "diagnose Cobble",
       "diagnose deepthortriad"
     ]
   },

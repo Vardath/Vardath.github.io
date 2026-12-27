@@ -1,6 +1,6 @@
 """Local receptionist and spare-worker chat, separate from project execution."""
 import re
-from .chat_action_router import normalized
+from .chat_action_router import normalized,explicit_control_prompt
 
 COMMANDS={
     'stop this build':'stop', 'stop the build':'stop', 'cancel this build':'stop',
@@ -63,20 +63,23 @@ def command(text):
 
     if re.fullmatch(r'(?:(?:stop|cancel) (?:all |(?:the |my )?(?:prior|previous|pending|queued) )'
                     r'(?:jobs|work|tasks|requests)|stop work and cancel (?:all |(?:the )?(?:prior|previous) )?jobs)',control):
-        return 'stop_all',None
+        return ('stop_all',None) if explicit_control_prompt(raw) else (None,None)
     if control in ('stop','stop work','stop working','cancel work','stop current task','stop the current task',
                    'stop the current job','cancel the current job','stop the current build','cancel this job'):
-        return 'stop',None
+        return ('stop',None) if explicit_control_prompt(raw) else (None,None)
     match=re.fullmatch(r'(?:stop|cancel) (?:plan|planning request|team request) ([1-9][0-9]{0,11})',control)
-    if match:return 'stop_plan',int(match[1])
+    if match:return ('stop_plan',int(match[1])) if explicit_control_prompt(raw) else (None,None)
     match=re.fullmatch(r'(stop|cancel|open|show) job ([1-9][0-9]*)',control)
     if match and len(match[2])<=12:
+        if not explicit_control_prompt(raw):return None,None
         return ('open' if match[1] in ('open','show') else 'stop'),int(match[2])
     clauses=[normalized(part) for part in re.split(r'[?;]+',raw) if normalized(part)]
     if clauses and COMMANDS.get(clauses[0])=='status' and all(
             COMMANDS.get(part)=='status' or part in ('has it run','what is going on') for part in clauses[1:]):
         return 'status',None
-    return COMMANDS.get(control),None
+    kind=COMMANDS.get(control)
+    if kind=='stop' and not explicit_control_prompt(raw):return None,None
+    return kind,None
 
 def available_role(health,expected_pid,*,planning=False):
     if not isinstance(health,dict) or health.get('pid')!=expected_pid or not expected_pid:return None
