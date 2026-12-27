@@ -15,8 +15,8 @@ concurrency:
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
   COBBLE_CI_MODEL_CACHE: '1'
-  COBBLE_BASELINE_SHA: 9983eac1c52b0a88bb46cd939213656be6db9fa8
-  COBBLE_BASELINE_TREE: 6b52a75f5616156275497da3f6c85eeb6c4d8f07
+  COBBLE_BASELINE_SHA: 259ff642b418a038b1ee6d87ec7a73cc5205c838
+  COBBLE_BASELINE_TREE: 4994defcedf6667720235f76592840c449e55569
 jobs:
   clean-setup-and-boot:
     runs-on: windows-2022
@@ -46,9 +46,9 @@ jobs:
         GIT_CONFIG_VALUE_0: 'false'
     - uses: actions/download-artifact@v4
       with:
-        name: Cobble-1200-exact-setup-handoff
+        name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '51921648220'
+        run-id: '52067971736'
         github-token: ${{ github.token }}
     - name: Build installer from the exact checked-out original engine
       run: |
@@ -207,7 +207,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-receptionist-library-proof.json'
-        & $python -E $fixture $build $testReceipt
+        & $python -E -X utf8 $fixture $build $testReceipt
         if ($LASTEXITCODE -ne 0) { throw 'The installed native receptionist did not select, run and use an original library' }
         $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -232,7 +232,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-planner-library-proof.json'
-        & $python -E $fixture --role janus $build $testReceipt
+        & $python -E -X utf8 $fixture --role janus $build $testReceipt
         if ($LASTEXITCODE -ne 0) { throw 'The native planner did not verify and explain the dependency cycle' }
         $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -259,7 +259,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-coding-library-proof.json'
-        & $python -E $fixture --role implementation $build $testReceipt
+        & $python -E -X utf8 $fixture --role implementation $build $testReceipt
         if ($LASTEXITCODE -ne 0) { throw 'The native coding model did not select and use structural source evidence' }
         $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -303,7 +303,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-review-library-proof.json'
-        & $python -E $fixture --role sentinel $build $testReceipt
+        & $python -E -X utf8 $fixture --role sentinel $build $testReceipt
         if ($LASTEXITCODE -ne 0) { throw 'The independent review model did not verify and flag the missed rename' }
         $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -333,7 +333,7 @@ jobs:
         $processes = @()
         foreach ($lane in @('active','long-term')) {
           $testReceipt = Join-Path $out "Native-memory-$lane-library-proof.json"
-          & $python -E $fixture --role "memory-$lane" $build $testReceipt
+          & $python -E -X utf8 $fixture --role "memory-$lane" $build $testReceipt
           if ($LASTEXITCODE -ne 0) { throw "Native memory $lane did not select and use the scoped ranking library" }
           $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -364,7 +364,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-broker-memory-proof.json'
-        $output = @(& $python -E $fixture --launch-capped $build $testReceipt)
+        $output = @(& $python -E -X utf8 $fixture --launch-capped $build $testReceipt)
         $proofExit = $LASTEXITCODE
         $output | Write-Output
         if ($proofExit -ne 0) {
@@ -395,7 +395,7 @@ jobs:
           if ($reverse) {
             $diagnostic = Join-Path $out 'Diagnostic-broker-reverse-order.json'
             Write-Output 'Diagnosing failure with a fresh capped broker and long-term memory first; not an acceptance retry.'
-            & $python -E $fixture --launch-capped --diagnose-reverse $build $diagnostic
+            & $python -E -X utf8 $fixture --launch-capped --diagnose-reverse $build $diagnostic
             Write-Output "Reverse-order diagnostic exit: $LASTEXITCODE"
             $snapshots = [IO.Path]::ChangeExtension($diagnostic,'.broker.log')
             if (Test-Path -LiteralPath $snapshots) {
@@ -404,7 +404,7 @@ jobs:
             if (Test-Path -LiteralPath $diagnostic) { throw 'The diagnostic unexpectedly wrote a proof receipt' }
             $warm = Join-Path $out 'Diagnostic-broker-warm-long-term.json'
             Write-Output 'Testing cold long-term, active, then the same warm long-term worker; not an acceptance retry.'
-            & $python -E $fixture --launch-capped --diagnose-warm-long $build $warm
+            & $python -E -X utf8 $fixture --launch-capped --diagnose-warm-long $build $warm
             Write-Output "Warm long-term diagnostic exit: $LASTEXITCODE"
             $snapshots = [IO.Path]::ChangeExtension($warm,'.broker.log')
             if (Test-Path -LiteralPath $snapshots) {
@@ -415,13 +415,13 @@ jobs:
           if ($reverse -or $invalidSelection) {
             $settled = Join-Path $out 'Diagnostic-broker-settled-receptionist.json'
             Write-Output 'Comparing first-use full-team recall after the receptionist settles; not an acceptance retry.'
-            & $python -E $fixture --launch-capped --diagnose-settled-front $build $settled
+            & $python -E -X utf8 $fixture --launch-capped --diagnose-settled-front $build $settled
             Write-Output "Settled-receptionist diagnostic exit: $LASTEXITCODE"
             if (Test-Path -LiteralPath $settled) { throw 'The settled-receptionist diagnostic unexpectedly wrote a proof receipt' }
           }
           $isolated = Join-Path $out 'Diagnostic-isolated-supervised-memory.json'
           Write-Output 'Comparing the same first Active recall with one supervised worker but no resident peers.'
-          & $python -E $fixture --launch-capped --diagnose-isolated $build $isolated
+          & $python -E -X utf8 $fixture --launch-capped --diagnose-isolated $build $isolated
           Write-Output "Isolated supervised diagnostic exit: $LASTEXITCODE"
           if (Test-Path -LiteralPath $isolated) { throw 'The isolated diagnostic unexpectedly wrote a proof receipt' }
           throw 'The installed capped broker did not verify both scopes on one memory worker'
@@ -467,10 +467,10 @@ jobs:
           $reverse = $order -eq 'long-term-first'
           if ($reverse) {
             $proof = Join-Path $out 'Native-broker-memory-reverse-proof.json'
-            & $python -E $fixture --launch-capped --verify-reverse $build $proof
+            & $python -E -X utf8 $fixture --launch-capped --verify-reverse $build $proof
           } else {
             $proof = Join-Path $out 'Native-broker-memory-repeat-proof.json'
-            & $python -E $fixture --launch-capped $build $proof
+            & $python -E -X utf8 $fixture --launch-capped $build $proof
           }
           if ($LASTEXITCODE -ne 0) { throw "Strict shared memory repeat failed: $order" }
           $r = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
@@ -568,7 +568,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-Gemma-MIDI-proof.json'
-        & $python -E $fixture $build $testReceipt
+        & $python -E -X utf8 $fixture $build $testReceipt
         $composerExit = $LASTEXITCODE
         $progressFile = Join-Path $out 'Native-Gemma-progress.log'
         if (Test-Path -LiteralPath $progressFile) { Get-Content -LiteralPath $progressFile -Tail 25 }
@@ -615,7 +615,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-book-translation-proof.json'
-        & $python -E $fixture $build $testReceipt --variant
+        & $python -E -X utf8 $fixture $build $testReceipt --variant
         if ($LASTEXITCODE -ne 0) { throw 'The installed planner did not translate both bounded synthetic book fixtures' }
         $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -648,7 +648,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-website-phonetics-proof.json'
-        & $python -E $fixture $build $testReceipt
+        & $python -E -X utf8 $fixture $build $testReceipt
         if ($LASTEXITCODE -ne 0) { throw 'The installed chat did not reproduce the exact website phonetics benchmark' }
         $observed = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($observed.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -709,7 +709,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-team-midi-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed native team score failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -760,9 +760,9 @@ jobs:
         $proof = Join-Path $out 'Native-video-plan-proof.json'
         Push-Location $env:COBBLE_NATIVE_INSTALL
         try {
-          & $python -E -m unittest tests.test_ci_native_video_plan tests.test_video_outline_constraints tests.test_video_timing_repair tests.test_specification_guard_v61 -v
+          & $python -E -X utf8 -m unittest tests.test_ci_native_video_plan tests.test_video_outline_constraints tests.test_video_timing_repair tests.test_specification_guard_v61 -v
           if ($LASTEXITCODE -ne 0) { throw 'Video planning acceptance contract failed' }
-          & $python -E $fixture $build $proof
+          & $python -E -X utf8 $fixture $build $proof
           if ($LASTEXITCODE -ne 0) { throw 'Native installed video planning/review failed' }
         } finally { Pop-Location }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
@@ -810,9 +810,9 @@ jobs:
         $proof = Join-Path $out 'Native-video-narration-proof.json'
         Push-Location $env:COBBLE_NATIVE_INSTALL
         try {
-          & $python -E -m unittest tests.test_ci_native_video_narration -v
+          & $python -E -X utf8 -m unittest tests.test_ci_native_video_narration -v
           if ($LASTEXITCODE -ne 0) { throw 'Narration evidence contract failed' }
-          & $python -E $fixture $build $storyboard $proof
+          & $python -E -X utf8 $fixture $build $storyboard $proof
           if ($LASTEXITCODE -ne 0) { throw 'Actual installed Windows speech synthesis failed' }
         } finally { Pop-Location }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
@@ -877,9 +877,9 @@ jobs:
         $proof = Join-Path $out 'Native-video-render-proof.json'
         Push-Location $env:COBBLE_NATIVE_INSTALL
         try {
-          & $python -E -m unittest tests.test_native_image_generation tests.test_ci_native_video_render -v
+          & $python -E -X utf8 -m unittest tests.test_native_image_generation tests.test_ci_native_video_render -v
           if ($LASTEXITCODE -ne 0) { throw 'Native generated image or video evidence contract failed' }
-          & $python -E $fixture $build $storyboard $narration $proof
+          & $python -E -X utf8 $fixture $build $storyboard $narration $proof
           if ($LASTEXITCODE -ne 0) { throw 'Actual pinned diffusion and audiovisual rendering failed' }
         } finally { Pop-Location }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
@@ -1135,7 +1135,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-codec-export-proof.json'
-        & $python -E $fixture $build $proof --variant
+        & $python -E -X utf8 $fixture $build $proof --variant
         if ($LASTEXITCODE -ne 0) { throw 'Actual installed media codec verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1256,7 +1256,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -1311,9 +1311,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-media-app-authoring.json'
-        & $python -E -m unittest tests.test_ci_native_media_application tests.test_production_intent -v
+        & $python -E -X utf8 -m unittest tests.test_ci_native_media_application tests.test_production_intent -v
         if ($LASTEXITCODE -ne 0) { throw 'General media application routing contracts failed' }
-        & $python -E $fixture $build $proof --variant
+        & $python -E -X utf8 $fixture $build $proof --variant
         if ($LASTEXITCODE -ne 0) { throw 'Native model authored browser/player actual behavior failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1429,7 +1429,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -1462,7 +1462,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-scene-candidate-proof.json'
-        & $python -E $fixture $build $testReceipt
+        & $python -E -X utf8 $fixture $build $testReceipt
         if ($LASTEXITCODE -ne 0) { throw 'The installed model did not produce the two scoped scene drafts' }
         $p = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($p.variant -ne 'frost-vault-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1500,7 +1500,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $testReceipt = Join-Path $out 'Native-scene-review-proof.json'
-        & $python -E $fixture $build $testReceipt --review
+        & $python -E -X utf8 $fixture $build $testReceipt --review
         if ($LASTEXITCODE -ne 0) { throw 'Independent installed reviewer did not reconcile the actual drafts and contradictory game fact' }
         $p = Get-Content -LiteralPath $testReceipt -Raw | ConvertFrom-Json
         if ($p.variant -ne 'frost-vault-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1552,9 +1552,9 @@ jobs:
         $proof = Join-Path $out 'Native-windows-packaging-proof.json'
         Push-Location $env:COBBLE_NATIVE_INSTALL
         try {
-          & $python -E -m unittest tests.test_ci_native_windows_packaging -v
+          & $python -E -X utf8 -m unittest tests.test_ci_native_windows_packaging -v
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows packaging contract failed' }
-          & $python -E $fixture $build $proof
+          & $python -E -X utf8 $fixture $build $proof
           if ($LASTEXITCODE -ne 0) { throw 'Native planner or real Windows compilation failed' }
         } finally { Pop-Location }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
@@ -1600,7 +1600,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-desktop-capability-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed desktop dependency or artifact capability failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.variant -ne 'night-garden-temperature-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1674,9 +1674,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-attachment-vision-proof.json'
-        & $python -E $installer --portable-node
+        & $python -E -X utf8 $installer --portable-node
         if ($LASTEXITCODE -ne 0) { throw 'Pinned local vision dependency or model installation failed' }
-        & $python -E $fixture $build $proof --planner-review
+        & $python -E -X utf8 $fixture $build $proof --planner-review
         if ($LASTEXITCODE -ne 0) { throw 'Actual installed multi-image vision inference failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -1716,7 +1716,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Varied-native-audio-tools-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed native creative audio or promotional draft proof failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.variant -ne 'crystal-night-garden-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1768,7 +1768,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-unfamiliar-tool-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed owned unfamiliar-tool learning failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -1807,7 +1807,7 @@ jobs:
         Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip' -OutFile $archive
         $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($hash -ne 'a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001') { throw 'Official Godot archive hash mismatch' }
-        & $python -E $fixture $build $proof $archive --variant
+        & $python -E -X utf8 $fixture $build $proof $archive --variant
         if ($LASTEXITCODE -ne 0) { throw 'Installed native playable grid test failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -1847,7 +1847,7 @@ jobs:
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-instrument-stage-proof.json'
         $archive = Join-Path $env:RUNNER_TEMP 'Godot_v4.8-stable_win64.exe.zip'
-        & $python -E $fixture $build $proof $archive
+        & $python -E -X utf8 $fixture $build $proof $archive
         if ($LASTEXITCODE -ne 0) { throw 'Installed native instrument stage test failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.variant -ne 'crystal-night-garden-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1888,7 +1888,7 @@ jobs:
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-acoustic-bank-proof.json'
         $archive = Join-Path $env:RUNNER_TEMP 'Godot_v4.8-stable_win64.exe.zip'
-        & $python -E $fixture $build $proof $archive
+        & $python -E -X utf8 $fixture $build $proof $archive
         if ($LASTEXITCODE -ne 0) { throw 'Installed native acoustic runtime bank failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.variant -ne 'crystal-night-garden-v1') { throw 'Variety evidence missing or mismatched' }
@@ -1928,7 +1928,7 @@ jobs:
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-canon-quest-proof.json'
         $archive = Join-Path $env:RUNNER_TEMP 'Godot_v4.8-stable_win64.exe.zip'
-        & $python -E $fixture $build $proof $archive
+        & $python -E -X utf8 $fixture $build $proof $archive
         if ($LASTEXITCODE -ne 0) { throw 'Installed native canon quest failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -1969,7 +1969,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-canon-series-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed native canon series writing failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -2061,7 +2061,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-book-specialist-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed native translation specialist failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.variant -ne 'winter-depot-archive-v1') { throw 'Variety evidence missing or mismatched' }
@@ -2145,7 +2145,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-webview-search-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed native embedded search fixture failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -2230,7 +2230,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-owned-browser-proof.json'
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Installed owned browser workflow failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.variant -ne 'one-shot-latch-v1') { throw 'Variety evidence missing or mismatched' }
@@ -2279,7 +2279,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-self-regression-proof.json'
-        & $python -E $fixture $build $proof --variant
+        & $python -E -X utf8 $fixture $build $proof --variant
         if ($LASTEXITCODE -ne 0) { throw 'Installed native self-regression failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1') { throw 'Variety evidence missing or mismatched' }
@@ -2323,9 +2323,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-planner-scenarios-proof.json'
-        & $python -E -m unittest tests.test_ci_native_planner_scenarios -v
+        & $python -E -X utf8 -m unittest tests.test_ci_native_planner_scenarios -v
         if ($LASTEXITCODE -ne 0) { throw 'Planner scenario verifier contract failed' }
-        & $python -E $fixture $build $proof --variant
+        & $python -E -X utf8 $fixture $build $proof --variant
         if ($LASTEXITCODE -ne 0) { throw 'Installed actual native Planner scenarios failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1') { throw 'Variety evidence missing or mismatched' }
@@ -2363,9 +2363,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-book-promotion-proof.json'
-        & $python -E -m unittest tests.test_ci_native_book_promotion tests.test_book_promotion_ability tests.test_social_publish_ability -v
+        & $python -E -X utf8 -m unittest tests.test_ci_native_book_promotion tests.test_book_promotion_ability tests.test_social_publish_ability -v
         if ($LASTEXITCODE -ne 0) { throw 'Promotion contract failed' }
-        & $python -E $fixture $build $proof
+        & $python -E -X utf8 $fixture $build $proof
         if ($LASTEXITCODE -ne 0) { throw 'Actual native promotion or isolated publisher check failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'varied') { throw 'Variety evidence missing or mismatched' }
@@ -2403,9 +2403,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-assistant-gallery-proof.json'
-        & $python -E -m unittest tests.test_ci_native_assistant_gallery tests.test_assistant_library_build tests.test_assistant_library_update tests.test_assistant_gallery -v
+        & $python -E -X utf8 -m unittest tests.test_ci_native_assistant_gallery tests.test_assistant_library_build tests.test_assistant_library_update tests.test_assistant_gallery -v
         if ($LASTEXITCODE -ne 0) { throw 'Assistant library contract failed' }
-        & $python -E $fixture $build $proof --variant
+        & $python -E -X utf8 $fixture $build $proof --variant
         if ($LASTEXITCODE -ne 0) { throw 'Actual native library and animated gallery check failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1') { throw 'Variety evidence missing or mismatched' }
@@ -2531,7 +2531,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -2585,14 +2585,14 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out ('Native-long-song-' + $env:COBBLE_SONG_SECONDS + '.json')
-        & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v
         if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
         if ($env:COBBLE_SONG_SECONDS -eq '257') {
           Push-Location $env:COBBLE_NATIVE_INSTALL
-          try { & $python -E -B -c "import unittest; r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(['test_media_exports_varied','test_lyric_singing_varied'])); assert r.wasSuccessful() and not r.skipped and r.testsRun==9" } finally { Pop-Location }
+          try { & $python -E -X utf8 -B -c "import unittest; r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(['test_media_exports_varied','test_lyric_singing_varied'])); assert r.wasSuccessful() and not r.skipped and r.testsRun==9" } finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'Requested media export codec contracts failed' }
         }
-        & $python -E $fixture $build $proof $env:COBBLE_SONG_SECONDS --variant
+        & $python -E -X utf8 $fixture $build $proof $env:COBBLE_SONG_SECONDS --variant
         if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1' -or $p.expected_instruments -ne 2 -or $p.expected_bpm -ne 120 -or $p.rendered.segment_count -ne 13 -or -not $p.requested_exports.mp3.verification.full_decode_verified -or -not $p.requested_exports.flac.verification.lossless_pcm_verified -or -not $p.requested_exports.midi.full_symbolic_roundtrip_verified) { throw 'Variety evidence missing or mismatched' }
@@ -2718,7 +2718,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -2747,7 +2747,7 @@ jobs:
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $ErrorActionPreference = 'Stop'
         if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or
-            (git rev-parse "HEAD:DeepThorT-Triad") -ne '6b52a75f5616156275497da3f6c85eeb6c4d8f07' -or
+            (git rev-parse "HEAD:DeepThorT-Triad") -ne '4994defcedf6667720235f76592840c449e55569' -or
             (git -C ../acceptance-harness rev-parse HEAD) -ne $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA) { throw 'Exact separate product/harness checkout mismatch' }
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
@@ -2755,9 +2755,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-long-song-668-phase-20.json'
-        & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v
         if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
-        & $python -E $fixture $build $proof 668 --stop-at 20 --prior-sha $env:COBBLE_PRIOR_SHA
+        & $python -E -X utf8 $fixture $build $proof 668 --stop-at 20 --prior-sha $env:COBBLE_PRIOR_SHA
         if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song phase failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1' -or $p.target_seconds -ne 668) { throw 'Variety evidence missing or mismatched' }
@@ -2888,7 +2888,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -2921,7 +2921,7 @@ jobs:
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $ErrorActionPreference = 'Stop'
         if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or
-            (git rev-parse "HEAD:DeepThorT-Triad") -ne '6b52a75f5616156275497da3f6c85eeb6c4d8f07' -or
+            (git rev-parse "HEAD:DeepThorT-Triad") -ne '4994defcedf6667720235f76592840c449e55569' -or
             (git -C ../acceptance-harness rev-parse HEAD) -ne $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA) { throw 'Exact separate product/harness checkout mismatch' }
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
@@ -2929,9 +2929,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-long-song-668-phase-35.json'
-        & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v
         if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
-        & $python -E $fixture $build $proof 668 --stop-at 35 --prior-sha $env:COBBLE_PRIOR_SHA
+        & $python -E -X utf8 $fixture $build $proof 668 --stop-at 35 --prior-sha $env:COBBLE_PRIOR_SHA
         if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song phase failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1' -or $p.target_seconds -ne 668) { throw 'Variety evidence missing or mismatched' }
@@ -3051,7 +3051,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -3080,7 +3080,7 @@ jobs:
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $ErrorActionPreference = 'Stop'
         if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or
-            (git rev-parse "HEAD:DeepThorT-Triad") -ne '6b52a75f5616156275497da3f6c85eeb6c4d8f07' -or
+            (git rev-parse "HEAD:DeepThorT-Triad") -ne '4994defcedf6667720235f76592840c449e55569' -or
             (git -C ../acceptance-harness rev-parse HEAD) -ne $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA) { throw 'Exact separate product/harness checkout mismatch' }
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
@@ -3088,9 +3088,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-long-song-1273-phase-20.json'
-        & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v
         if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
-        & $python -E $fixture $build $proof 1273 --stop-at 20 --prior-sha $env:COBBLE_PRIOR_SHA
+        & $python -E -X utf8 $fixture $build $proof 1273 --stop-at 20 --prior-sha $env:COBBLE_PRIOR_SHA
         if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song phase failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1' -or $p.target_seconds -ne 1273) { throw 'Variety evidence missing or mismatched' }
@@ -3221,7 +3221,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -3254,7 +3254,7 @@ jobs:
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $ErrorActionPreference = 'Stop'
         if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or
-            (git rev-parse "HEAD:DeepThorT-Triad") -ne '6b52a75f5616156275497da3f6c85eeb6c4d8f07' -or
+            (git rev-parse "HEAD:DeepThorT-Triad") -ne '4994defcedf6667720235f76592840c449e55569' -or
             (git -C ../acceptance-harness rev-parse HEAD) -ne $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA) { throw 'Exact separate product/harness checkout mismatch' }
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
@@ -3262,9 +3262,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-long-song-1273-phase-40.json'
-        & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v
         if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
-        & $python -E $fixture $build $proof 1273 --stop-at 40 --prior-sha $env:COBBLE_PRIOR_SHA
+        & $python -E -X utf8 $fixture $build $proof 1273 --stop-at 40 --prior-sha $env:COBBLE_PRIOR_SHA
         if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song phase failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1' -or $p.target_seconds -ne 1273) { throw 'Variety evidence missing or mismatched' }
@@ -3395,7 +3395,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -3428,7 +3428,7 @@ jobs:
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $ErrorActionPreference = 'Stop'
         if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or
-            (git rev-parse "HEAD:DeepThorT-Triad") -ne '6b52a75f5616156275497da3f6c85eeb6c4d8f07' -or
+            (git rev-parse "HEAD:DeepThorT-Triad") -ne '4994defcedf6667720235f76592840c449e55569' -or
             (git -C ../acceptance-harness rev-parse HEAD) -ne $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA) { throw 'Exact separate product/harness checkout mismatch' }
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
@@ -3436,9 +3436,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-long-song-1273-phase-60.json'
-        & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v
         if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
-        & $python -E $fixture $build $proof 1273 --stop-at 60 --prior-sha $env:COBBLE_PRIOR_SHA
+        & $python -E -X utf8 $fixture $build $proof 1273 --stop-at 60 --prior-sha $env:COBBLE_PRIOR_SHA
         if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song phase failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1' -or $p.target_seconds -ne 1273) { throw 'Variety evidence missing or mismatched' }
@@ -3569,7 +3569,7 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-continuation-prerequisites.json'
-        & $python -E $fixture $build $proof --full-broker
+        & $python -E -X utf8 $fixture $build $proof --full-broker
         if ($LASTEXITCODE -ne 0) { throw 'Continuation model prerequisite verification failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         $b = Get-Content -LiteralPath $build -Raw | ConvertFrom-Json
@@ -3602,7 +3602,7 @@ jobs:
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $ErrorActionPreference = 'Stop'
         if ((git rev-parse HEAD) -ne $env:COBBLE_BASELINE_SHA -or
-            (git rev-parse "HEAD:DeepThorT-Triad") -ne '6b52a75f5616156275497da3f6c85eeb6c4d8f07' -or
+            (git rev-parse "HEAD:DeepThorT-Triad") -ne '4994defcedf6667720235f76592840c449e55569' -or
             (git -C ../acceptance-harness rev-parse HEAD) -ne $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA) { throw 'Exact separate product/harness checkout mismatch' }
         $env:GITHUB_SHA = $env:COBBLE_BASELINE_SHA
         $python = Join-Path $env:COBBLE_NATIVE_INSTALL 'runtime\desktop-python\python.exe'
@@ -3610,9 +3610,9 @@ jobs:
         $out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
         $build = Join-Path $out 'Build-receipt.json'
         $proof = Join-Path $out 'Native-long-song-1273-phase-64.json'
-        & $python -E -m unittest tests.test_long_music tests.test_music_structure_audit -v
+        & $python -E -X utf8 -m unittest tests.test_long_music tests.test_music_structure_audit -v
         if ($LASTEXITCODE -ne 0) { throw 'Exact music timing contract failed' }
-        & $python -E $fixture $build $proof 1273 --stop-at 64 --prior-sha $env:COBBLE_PRIOR_SHA
+        & $python -E -X utf8 $fixture $build $proof 1273 --stop-at 64 --prior-sha $env:COBBLE_PRIOR_SHA
         if ($LASTEXITCODE -ne 0) { throw 'Actual exact-duration native song phase failed' }
         $p = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($p.fixture_profile -ne 'variety-v1' -or $p.target_seconds -ne 1273) { throw 'Variety evidence missing or mismatched' }
