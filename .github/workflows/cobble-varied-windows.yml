@@ -10,7 +10,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: cobble-varied-player-only-final-${{ github.ref }}
+  group: cobble-varied-player-visibility-${{ github.ref }}
   cancel-in-progress: false
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
