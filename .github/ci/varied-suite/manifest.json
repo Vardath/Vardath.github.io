@@ -124,8 +124,8 @@
       "source": "desktop-variant/ci_native_interrupted_work_varied.py"
     },
     "ci_native_long_music_checkpoint_varied.py": {
-      "reviewed_source_sha256": "86d1d2f3270a9e07498c4f4f37452177a64610ffed418badd92b9fc03bf7d49a",
-      "sha256": "86d1d2f3270a9e07498c4f4f37452177a64610ffed418badd92b9fc03bf7d49a",
+      "reviewed_source_sha256": "98e8950d366b8305132267028d32be24576502570a089d517134efe3ba49a79a",
+      "sha256": "98e8950d366b8305132267028d32be24576502570a089d517134efe3ba49a79a",
       "source": "ci_native_long_music_checkpoint_varied.py"
     },
     "ci_native_long_music_variant_candidate.py": {

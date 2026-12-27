@@ -7,9 +7,9 @@ from contextlib import nullcontext, closing
 from pathlib import Path
 
 ROLES=('janus','sentinel')
-BASELINE='9983eac1c52b0a88bb46cd939213656be6db9fa8'
-TREE='6b52a75f5616156275497da3f6c85eeb6c4d8f07'
-SETUP='f8a3417da51d9c13205056368b90b4e9e58650d05901658bb2bbf80c7d21ae12'
+BASELINE='259ff642b418a038b1ee6d87ec7a73cc5205c838'
+TREE='4994defcedf6667720235f76592840c449e55569'
+SETUP='aac8756b9da9f75559207d4776a062c5352ecee8639a3505eb2de626a1af77eb'
 from ci_native_long_music_variant_candidate import VARIETY_BRIEFS
 PHASES={668:(20,35),1273:(20,40,60,64)}
 def bounds(seconds,stop):
