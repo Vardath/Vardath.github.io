@@ -59,6 +59,30 @@ class PosteditTests(unittest.TestCase):
         result=_review_specialist_draft(client,'sentences','French',source,RAW,lambda:False)
         self.assertEqual(result[:2],('draft',correct))
         self.assertIn('preserve all 2 source sentences',client.calls[-1][1])
+    def test_aligned_sentence_native_calls_and_resume(self):
+        source='Nora keeps four green bottles. The door is shut.'
+        raw=dict(RAW,draft=RAW['draft']+' La porte est ouverte.')
+        correct=FIXED+' La porte est fermée.'
+        client=Client(['{"names":["Nora"]}',answer(correct),answer(FIXED),answer('La porte est fermée.')])
+        for _ in range(2):
+            status,draft,note=_review_specialist_draft(client,'aligned','French',source,raw,lambda:False)
+            self.assertEqual((status,draft),('draft',correct))
+        self.assertEqual(len(client.calls),4)
+        for i,(_,prompt,_) in enumerate(client.calls[2:]):
+            packet=json.loads(prompt.split('TRANSLATION INPUT:\n')[1])
+            self.assertEqual(packet['parent_source'],source)
+            self.assertEqual(packet['sentence_index'],i)
+            self.assertEqual(packet['source'],bt._aligned_sentences(source)[i])
+            self.assertEqual(packet['machine_draft'],bt._aligned_sentences(raw['draft'])[i])
+    def test_aligned_failed_sentence_not_silently_approved(self):
+        source='Nora keeps four green bottles. The door is shut.'
+        raw=dict(RAW,draft=RAW['draft']+' La porte est ouverte.')
+        correct=FIXED+' La porte est fermée.'
+        client=Client(['{"names":["Nora"]}',answer(correct),answer(FIXED),'invalid','invalid'])
+        status,draft,note=_review_specialist_draft(client,'aligned','French',source,raw,lambda:False)
+        self.assertEqual(status,'uncertain')
+        self.assertIn('Sentence 2 could not be reviewed',note)
+        self.assertTrue(draft.endswith('La porte est ouverte.'))
     def test_cancel(self):
         client=Client([])
         with self.assertRaises(InterruptedError):
