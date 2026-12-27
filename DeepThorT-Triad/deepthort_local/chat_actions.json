@@ -1373,6 +1373,20 @@
     ]
   },
   {
+    "id": "show_gpt_watchdog",
+    "label": "GPT watchdog",
+    "method": "_show_gpt_watchdog",
+    "args": [],
+    "kwargs": {},
+    "aliases": [
+      "Open GPT watchdog",
+      "Enable GPT watchdog",
+      "Connect to GPT",
+      "Connect to OpenAI API",
+      "OpenAI API watchdog"
+    ]
+  },
+  {
     "id": "show_podcast_generation",
     "label": "Podcast generation…",
     "method": "_show_podcast_generation",

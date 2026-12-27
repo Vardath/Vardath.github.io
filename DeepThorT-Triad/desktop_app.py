@@ -674,7 +674,7 @@ class DeepThorTDesktop(tk.Tk):
                 ('Network permissions…',self._network_permissions_dialog),('Local MCP…',self._local_mcp_dialog),
                 ('Connect GitHub account…',self._show_github_oauth),('GitHub account',self._show_github_account),
                 ('Drive storage',self._show_drive_storage),('Gmail read',self._show_gmail_read),
-                ('OpenAI gateway',self._show_openai_gateway),('Webhook receiver',self._show_webhook_receiver),
+                ('OpenAI gateway',self._show_openai_gateway),('GPT watchdog',self._show_gpt_watchdog),('Webhook receiver',self._show_webhook_receiver),
                 ('Approvals & PC Activity',lambda:self.tabs.select(9))]),
             ('Monitoring & help',[
                 ('Processes',lambda:self.tabs.select(4)),('Operatives',lambda:self.tabs.select(5)),
@@ -2337,6 +2337,10 @@ class DeepThorTDesktop(tk.Tk):
     def _show_openai_gateway(self):
         from deepthort_local.openai_gateway_dialog import show
         show(self)
+
+    def _show_gpt_watchdog(self):
+        from deepthort_local.gpt_watchdog_dialog import show
+        show(self, STATE)
 
     def _show_webhook_receiver(self):
         from deepthort_local.webhook_dialog import show
