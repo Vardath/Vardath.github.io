@@ -1,13 +1,5 @@
 # Narrow product repair: exact fresh setup, no repeated native capability round.
 name: Cobble affected repair fresh Windows setup
-true:
-  push:
-    branches:
-    - cobble-fresh-windows
-    paths:
-    - DeepThorT-Triad/ci/full-capability-acceptance.json
-    - .github/workflows/cobble-original-setup.yml
-  workflow_dispatch: null
 permissions:
   contents: read
 concurrency:
