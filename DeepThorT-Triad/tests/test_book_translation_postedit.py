@@ -27,7 +27,7 @@ def answer(draft,status='draft',note=''):
 
 class PosteditTests(unittest.TestCase):
     def test_review_and_resume_preserve_raw(self):
-        client=Client(['{"names":["Nora"]}',answer(FIXED)])
+        client=Client(['{"names":["Nora"]}',answer(FIXED),answer(FIXED)])
         before=dict(RAW)
         for _ in range(2):
             status,draft,note=_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)
@@ -36,21 +36,29 @@ class PosteditTests(unittest.TestCase):
             self.assertIn(RAW['archive_sha256'],note)
             self.assertIn('not human-verified',note)
         self.assertEqual(RAW,before)
-        self.assertEqual(len(client.calls),2)
-        self.assertIn(RAW['draft'],client.calls[1][1])
+        self.assertEqual(len(client.calls),3)
+        self.assertNotIn(RAW['draft'],client.calls[1][1])
+        self.assertIn(RAW['draft'],client.calls[2][1])
     def test_name_failure_feedback_then_repair(self):
-        client=Client(['{"names":["Nora"]}',answer('Elle garde quatre bouteilles vertes.'),answer(FIXED)])
+        client=Client(['{"names":["Nora"]}',answer(FIXED),answer('Elle garde quatre bouteilles vertes.'),answer(FIXED)])
         result=_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)
         self.assertEqual(result[:2],('draft',FIXED))
         self.assertIn('changed an identified proper name',client.calls[-1][1])
     def test_double_failure_discloses_raw(self):
-        client=Client(['{"names":["Nora"]}','invalid',answer('Elle garde quatre bouteilles vertes.')])
+        client=Client(['{"names":["Nora"]}',answer(FIXED),'invalid',answer('Elle garde quatre bouteilles vertes.')])
         status,draft,note=_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)
         self.assertEqual((status,draft),('uncertain',RAW['draft']))
         self.assertIn('uncorrected specialist draft',note)
     def test_unvalidated_names_uncertain(self):
-        client=Client(['{"names":["invented"]}',answer(FIXED)])
+        client=Client(['{"names":["invented"]}',answer(FIXED),answer(FIXED)])
         self.assertEqual(_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)[0],'uncertain')
+    def test_sentence_omission_retries(self):
+        source=SOURCE+' The door is shut.'
+        correct=FIXED+' La porte est fermée.'
+        client=Client(['{"names":["Nora"]}',answer(FIXED),answer(correct),answer(FIXED),answer(correct)])
+        result=_review_specialist_draft(client,'sentences','French',source,RAW,lambda:False)
+        self.assertEqual(result[:2],('draft',correct))
+        self.assertIn('preserve all 2 source sentences',client.calls[-1][1])
     def test_cancel(self):
         client=Client([])
         with self.assertRaises(InterruptedError):

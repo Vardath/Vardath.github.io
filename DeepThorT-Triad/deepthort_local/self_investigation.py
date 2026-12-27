@@ -193,11 +193,38 @@ def _plan(answer,case):
     if obj['action']=='none' and obj['function']:raise ValueError('Declined investigation must have empty function')
     return obj
 
+def _expand_observed_literals(text,case,plan):
+    """For the bounded predicate only, allow symbolic names for its observed
+    string literals. This avoids fragile nested quotes in generated JSON.
+    The model still writes every operator, key and control-flow decision.
+    No source text is executed, and the independently reviewed candidate is
+    the exact expanded Python, not the placeholder representation.
+    """
+    if (case['evidence']['target']!='deepthort_local/conversation_memory.py'
+            or plan['function']!='_cross_allowed'):
+        return text
+    aliases={'DRAFT_MODE':'draft_plan','GENERAL_PROJECT':'(general)'}
+    original=_functions(case['source'])[plan['function']]
+    observed={n.value for n in ast.walk(original) if isinstance(n,ast.Constant) and isinstance(n.value,str)}
+    tree=ast.parse(text)
+    used={n.id for n in ast.walk(tree) if isinstance(n,ast.Name) and n.id in aliases}
+    if not used:return text
+    if any(aliases[name] not in observed for name in used):
+        raise ValueError('Alias not bound to an observed source literal')
+    class Substitute(ast.NodeTransformer):
+        def visit_Name(self,node):
+            if node.id not in used:return node
+            if not isinstance(node.ctx,ast.Load):raise ValueError('Literal alias must be read-only')
+            return ast.copy_location(ast.Constant(aliases[node.id]),node)
+    return ast.unparse(Substitute().visit(tree))
+
+
 def _candidate(case,plan,answer):
     obj=strict_json(answer.strip().removeprefix('```json').removesuffix('```').strip())
     if not isinstance(obj,dict) or set(obj)!={'function_source'} or not isinstance(obj['function_source'],str):raise ValueError('Invalid candidate')
     text=obj['function_source'].strip()
     if not text or len(text)>MAX_FUNCTION:raise ValueError('Candidate exceeds bound')
+    text=_expand_observed_literals(text,case,plan)
     original=ast.parse(case['source']);replacement=ast.parse(text)
     if len(replacement.body)!=1 or not isinstance(replacement.body[0],ast.FunctionDef):raise ValueError('One function required')
     old=_functions(case['source'])[plan['function']];new=replacement.body[0]
@@ -298,7 +325,7 @@ def run_once(root,state,client,stopped,*,available=lambda role:True):
                             '\nIndependent host-owned predicate contract: '+REQUIRED_BEHAVIOR+
                             ' Work for any project name, not only an example. '
                             'Use comparisons, boolean expressions, row.get, or explicit if/return; not try/except. '
-                            'Both parentheses of the literal "(general)" belong inside the string. Return plain Python, not HTML.')
+                            'To avoid nested quote punctuation, use DRAFT_MODE instead of the source string draft_plan and GENERAL_PROJECT instead of the source string (general). The host safely substitutes these two exact observed constants before validation. Use these as bare read-only identifiers, never define them. Return plain Python, not HTML.')
                 if prior.get('candidate_precheck') and prior['candidate_precheck']['status']!='passed':
                     if not repeat_failed_logic:prompt+='\nPrevious candidate (unexecuted): '+json.dumps(prior['candidate'])
                     else:prompt+='\nTwo previous repairs repeated the same logic. Start from the required behavior rather than those failed edits.'
