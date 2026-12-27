@@ -153,6 +153,15 @@ def source_operation_review(council,client,kind,proposal):
             answer=council._run(client,role='SENTINEL_APP_SOURCE_TRACE',session=kind+'-source-'+concern,
                                 evidence_sha=sha(proposal+'\n'+question),prompt=prompt,max_tokens=64).strip()
             matched=answer==expected
+            if not matched and kind=='player' and concern in ('seek','volume'):
+                # A correctly extracted identifier can appear in a complete
+                # explanatory sentence. Permit only the exact affirmative
+                # response grammar, and corroborate the actual assignment.
+                observed=re.fullmatch(r'The property that changes in the (seek|volume) slider input event handler is (?:\*\*)?([A-Za-z_$][\w$]*)(?:\*\*)?\.',answer)
+                if observed and observed.groups()==(concern,expected):
+                    assignment=re.search(r'(?m)^.*\b'+re.escape(concern)+r'\s*\.\s*addEventListener\s*\(\s*[\"\x27]input[\"\x27].*?\.[ ]*'+re.escape(expected)+r'\s*=(?!=)[^;\n]*',source)
+                    if assignment:
+                        matched=True;selected=assignment[0].strip()
             if not matched and concern=='seek' and re.fullmatch(r'[A-Za-z_$][\w$]*\.currentTime',answer):
                 # A native auditor may accurately cite the qualified property
                 # rather than its bare name. Accept only a literal assignment
@@ -239,7 +248,7 @@ def configure_variant():
     CASES['browser']['contract']+=" Include a button id=reload that posts {action:'reload'} to the host on click; reload the real page rather than changing its label. Keep this extra button visible within the same toolbar."
     CASES['player']['brief']='Write a native Windows media player for a listening room for MP3, FLAC, WAV, MP4 and WebM. Open actual local files, play, pause, seek in seconds, volume, stop and rewind to the beginning, report real errors; use WebView2 HTML5 playback.'
     CASES['player']['ids']=[*CASES['player']['ids'],'stop']
-    CASES['player']['contract']+=" Add a button id=stop: stop playback by calling media.pause() and setting media.currentTime=0. Keep all controls compact and visible."
+    CASES['player']['contract']+=" Add a button id=stop: stop playback by calling media.pause() and setting media.currentTime=0. Keep all controls compact and visible from initial load, including a nonempty visible status label describing the actual initial ready state. Explicitly bind every control using document.getElementById, do not rely on implicit window globals. On actual media errors, prefix the decoder error message with a visible Error label."
     PLAN_OPERATIONS['browser']['reload']=('post a reload action to the page host','reset the displayed address only','reload toolbar document')
     PLAN_OPERATIONS['player']['stop_rewind']=('only reset the seek slider text','pause and set media.currentTime to zero','change playbackRate')
     PLAN_EXPECTED['browser']=(*PLAN_EXPECTED['browser'],0)
@@ -535,6 +544,7 @@ def probe(process,health,temp,progress=lambda _marker:None,*,browser_only=False,
                     break
                 except (ValueError,TypeError,KeyError,SpecificationRejected) as exc:
                     feedback=str(exc)[:900]
+                    print('CI_NATIVE_APP_ATTEMPT_FAILURE '+json.dumps({'kind':kind,'attempt':attempt+1,'feedback':feedback}),flush=True)
                     if previous_candidate:previous=previous_candidate[:4000]
             if passed is None:raise ValueError(kind+' native application did not pass: '+feedback)
             evidence.append(passed)

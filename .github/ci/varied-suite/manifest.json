@@ -134,8 +134,8 @@
       "source": "ci_native_long_music_variant_candidate.py"
     },
     "ci_native_media_application_candidate.py": {
-      "reviewed_source_sha256": "14a8b5b147885ddc897ae93c8828035363ea9382bbb1c8a22111959ad9647c42",
-      "sha256": "14a8b5b147885ddc897ae93c8828035363ea9382bbb1c8a22111959ad9647c42",
+      "reviewed_source_sha256": "db0e47bb121d65e7fdea6b1e2d1404ec3db0ac5ed6f13c2167931cb8af52748c",
+      "sha256": "db0e47bb121d65e7fdea6b1e2d1404ec3db0ac5ed6f13c2167931cb8af52748c",
       "source": "app-variant/ci_native_media_application_candidate.py"
     },
     "ci_native_media_exports_variant_candidate.py": {
