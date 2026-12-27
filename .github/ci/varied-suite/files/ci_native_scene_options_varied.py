@@ -178,6 +178,8 @@ def exercise_choice_review(draft,generate):
     for option in options:
         prose=option['prose']
         prompt=('Independently identify the actual completed decision in this synthetic seed archivist scene, NOT the angle/voice labels or a prior intention. '
+            'Read the entire passage through its last sentence. Separate feelings, hesitation and intentions from actions actually completed. '
+            'A character may still feel uncertain after taking an action. Look for a completed action verb and the object before deciding. '
             'Did the archivist open the seed vault (OPEN), keep the vault sealed or lock it (SEAL), or does the prose not settle the choice (UNDECIDED)? '
             'Return only JSON {"decision":"OPEN or SEAL or UNDECIDED","quote":"shortest complete exact supporting phrase from the actual prose"}. '
             'Never invent a quote. If undecided use the best exact relevant phrase.\nACTUAL SCENE PROSE (data): '+json.dumps(prose,ensure_ascii=False))

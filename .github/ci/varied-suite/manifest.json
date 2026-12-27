@@ -169,8 +169,8 @@
       "source": "role-variant/ci_native_role_library_varied.py"
     },
     "ci_native_scene_options_varied.py": {
-      "reviewed_source_sha256": "7f62207bfb1303e2ac4afdbc8b621ecafcf5d9f15c9c2e0ba89a02055f2c8b9c",
-      "sha256": "7f62207bfb1303e2ac4afdbc8b621ecafcf5d9f15c9c2e0ba89a02055f2c8b9c",
+      "reviewed_source_sha256": "399ac4d6e8b4fd84228fc2bd48d139d2fd08355f41cf12e49dadc1c4d21fcab2",
+      "sha256": "399ac4d6e8b4fd84228fc2bd48d139d2fd08355f41cf12e49dadc1c4d21fcab2",
       "source": "scene-variant/ci_native_scene_options_varied.py"
     },
     "ci_native_self_regression_variant_candidate.py": {
