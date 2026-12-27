@@ -166,14 +166,15 @@ def main():
     from ci_native_gemma_midi import hosted_paths
     ROOT=Path(__file__).resolve().parent
     p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('proof',type=Path)
-    p.add_argument('seconds',type=int);p.add_argument('--capped',action='store_true');p.add_argument('--variant',action='store_true');args=p.parse_args()
+    p.add_argument('seconds',type=int);p.add_argument('--capped',action='store_true');p.add_argument('--variant',action='store_true');p.add_argument('--vocal-only',action='store_true');args=p.parse_args()
+    if args.vocal_only and (not args.variant or args.seconds!=257):p.error('Vocal-only retry requires varied 257-second gate')
     if args.seconds not in (VARIETY_BRIEFS if args.variant else (180,480,1200)):p.error('Duration not in chosen acceptance profile')
     record,build,proof=hosted_paths(ROOT,args.build,args.proof,env=os.environ,platform=sys.platform)
     diagnostic=proof.with_suffix('.diagnostics.log')
     if not args.capped:
         from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
         from deepthort_local.win_cpu_cap import run_capped,MAX_RAM_PERCENT
-        code=run_capped([sys.executable,'-E',__file__,str(build),str(proof),str(args.seconds),'--capped']+(['--variant'] if args.variant else []),cwd=str(ROOT),
+        code=run_capped([sys.executable,'-E',__file__,str(build),str(proof),str(args.seconds),'--capped']+(['--variant'] if args.variant else [])+(['--vocal-only'] if args.vocal_only else []),cwd=str(ROOT),
                         percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,
                         fixed_ram_ceiling=True)
         if diagnostic.is_file():print(diagnostic.read_text('utf8')[-10000:],flush=True)
@@ -190,6 +191,8 @@ def main():
     def launched(process):
         wait_for_broker(health,pid=process.pid,alive=lambda:process.poll() is None)
         temp=Path(os.environ['RUNNER_TEMP'])
+        if args.vocal_only:
+            return probe(process,health,temp,42,vocal=True,variant=True)
         result=probe(process,health,temp,args.seconds,variant=args.variant)
         if args.seconds==(257 if args.variant else 180):
             # Reuse the existing exact model processes after the duration and
