@@ -7,9 +7,9 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib, json, os, re, sys
 
-BASELINE_COMMIT='6053d16b777594268253562b20a268aad8540f16'
-BASELINE_TREE='48e9dbf6705af177c78e5ca7e4ce64282ad83c17'
-BASELINE_RUN=52173554851
+BASELINE_COMMIT='5d1b267c49eef6533acbcff02976a30c70a1139a'
+BASELINE_TREE='a2cf994ba1ef046d669671a3e4fa52099af7e473'
+BASELINE_RUN=52176970966
 def sha(data):return hashlib.sha256(data).hexdigest()
 
 def stage(install, harness, build, verify):
