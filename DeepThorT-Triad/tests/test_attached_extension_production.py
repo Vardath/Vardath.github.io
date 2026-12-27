@@ -34,6 +34,20 @@ class ProductionScope(unittest.TestCase):
         self.assertEqual(self.store.get(self.request_id)['prompt'],self.request['prompt'])
         alternate={**self.receipt,'sha256':'0'*64}
         self.assertNotEqual(_scope_child(self.root,self.request,alternate,p,1)[0],root)
+    def test_instrumental_child_does_not_acquire_lyric_dictionary(self):
+        profile=broad_profile(self.snap)
+        root,_,child=_scope_child(self.root,self.request,self.receipt,profile,1)
+        # Exercise the actual composer through its vocal dispatch. Stop at the
+        # subsequent export-format boundary; this is not a mocked music pass.
+        with patch('deepthort_local.lyric_singing.ensure_dictionary',
+                   side_effect=AssertionError('Instrumental child requested singing')) as dictionary, patch(
+                   'deepthort_local.media_exports.requested_formats',
+                   side_effect=ValueError('Reached instrumental format dispatch')) as formats:
+            with self.assertRaisesRegex(ValueError,'Reached instrumental format dispatch'):
+                c.produce(root,child,None,None,review=None,cancelled=lambda:False,stage=lambda _:None)
+            dictionary.assert_not_called()
+            formats.assert_called_once_with(child['prompt'],'audio')
+
     def test_cancelled_never_calls_native_production(self):
         with patch.object(c,'produce') as producer, self.assertRaisesRegex(ValueError,'cancelled'):
             run(self.root,self.store,self.request,None,None,review=None,cancelled=lambda:True,stage=lambda _:None)

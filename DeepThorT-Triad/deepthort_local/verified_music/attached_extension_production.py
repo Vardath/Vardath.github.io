@@ -56,7 +56,7 @@ def _scope_child(state,request,source_receipt,profile,seconds):
     # original brief remains separately bound, not embedded as a second
     # competing time request. Explicit style in it is supplied via review.
     child={**{k:request[k] for k in ('id','project','chat_id')},'mode':'chat','attachments':[],
-        'prompt':f'Compose an original instrumental song of {seconds} seconds. Create a new musical development with a compatible atmosphere and a deliberate ending. '
+        'prompt':f'Compose an original instrumental song of {seconds} seconds, without vocals. Create a new musical development with a compatible atmosphere and a deliberate ending. '
             + 'Do not transcribe or reproduce any recording, song, melody, hook, lyrics or missing music. '
             + 'Broad source audio observations: '+canonical(profile)+'.'}
     return root,binding,child
