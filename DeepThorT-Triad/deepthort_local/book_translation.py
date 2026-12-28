@@ -499,7 +499,7 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
         'Adjudicate two existing translations against the exact source field only. Do NOT translate anew. '
         'First examine the source verbs, objects, tense, pronouns, quantities, qualifiers, polarity and directions. '
         'Compare Candidate A and Candidate B for real semantic differences, not stylistic preferences. '
-        'Choose Candidate A verbatim unless Candidate B corrects an actual source error without introducing another. '
+        'Choose Candidate A verbatim unless Candidate B corrects an actual source error without introducing another. Do not discard exact dates, times, relationships or other specific details merely because a more general expression sounds fluent. '
         'If both candidates preserve the same meaning, choose Candidate A verbatim with status draft; stylistic equivalence is not uncertainty. '
         'If neither is faithful, or you cannot determine fidelity, choose the closer candidate and mark uncertain. '
         'Return JSON status, draft (exactly one candidate verbatim), note (quote original source words and explain why). '
@@ -526,6 +526,20 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
     except InterruptedError:raise
     except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):
         return 'uncertain',raw.strip(),'Independent edit review unavailable; unedited specialist retained for manual comparison.'
+
+
+def _review_note_conflicts_with_unchanged_machine(note):
+    """Reject explicit correction instructions that were not applied.
+
+    Only a narrow, explicit assertion about the machine text or replacement
+    of a quoted term qualifies, not criticism of the independent candidate.
+    The reviewer must retry rather than the app inventing a replacement.
+    """
+    if not isinstance(note,str):return False
+    return bool(re.search(
+        r"\b(?:machine (?:draft|translation|sentence)|machine's (?:draft|translation))[^.!?]{0,160}\b(?:is incorrect|is wrong|is inaccurate|is not accurate|is grammatically incorrect)\b"
+        r"|\b(?:the machine (?:draft|translation) uses)[^.!?]{0,160}\bwhich is incorrect\b",
+        note,re.I))
 
 
 def _sentence_postedits(client,session,language,source,raw,independent,names,cancelled,*,disputed_names=(),roundtrip=None,calendar_receipt=None,source_context=None,grammar_hint="",grammar_evidence=None):
@@ -591,6 +605,8 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
                 _check_names(original,draft,local_names)
                 _check_source_copy(original,draft,language,calendar_receipt)
                 if draft!=mt and not note.strip():raise ValueError('A changed machine sentence requires a source-grounded correction note')
+                if status=='draft' and draft==mt and _review_note_conflicts_with_unchanged_machine(note):
+                    raise ValueError('Your note identifies a machine-draft error but the draft is unchanged; apply the source-grounded correction or mark uncertain')
                 if status=='draft' and any(n not in note for n in local_disputes):raise ValueError('The reviewer must explicitly resolve each disputed name')
                 if status=='draft' and draft!=mt:
                     status,draft,decision=_adjudicate_edit(client,tag+'-adjudication',language,original,mt,draft,other,local_names,cancelled,parent_source=source,sentence_index=index,calendar_receipt=calendar_receipt,**({'grammar_hint':local_grammar} if local_grammar else {}))
@@ -715,6 +731,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
             _check_source_copy(source,draft,language,result)
             if draft!=raw.strip() and not note.strip():
                 raise ValueError('A changed machine draft requires a specific source-grounded correction note')
+            if status=='draft' and draft==raw.strip() and _review_note_conflicts_with_unchanged_machine(note):
+                raise ValueError('Your note identifies a machine-draft error but the draft is unchanged; apply the source-grounded correction or mark uncertain')
             if status=='draft' and any(n not in note for n in disputed_names):
                 raise ValueError('The reviewer must explicitly resolve each disputed name')
             if status=='draft' and draft!=raw.strip():

@@ -49,7 +49,7 @@ def mentions(text,code):
 def source_code(receipt):
     if not isinstance(receipt,dict):return None
     pair=receipt.get('pair','')
-    if pair in ('indic-specialist','multilingual'):
+    if pair in ('indic-specialist','multilingual','hymt3','translategemma'):
         evidence=receipt.get('source_language_candidates')
         return evidence[0] if isinstance(evidence,(tuple,list)) and len(evidence)==1 else None
     token=pair.partition('-')[0]
@@ -185,6 +185,18 @@ def threshold_candidates(source,code):
             for name,pattern in _THRESHOLD_SOURCE.get(code,{}).items()
             for m in re.finditer(pattern,_normalize(source))]
 
+# Explicit relative-week expressions contain a specific time reference.
+# Conservative full forms (not an inference from vague "upcoming").
+_RELATIVE_WEEK = {
+    'zh': {'next':r'(?:下周|下星期|下个星期|下個星期|下禮拜|下礼拜)', 'previous':r'(?:上周|上星期|上个星期|上個星期|上禮拜|上礼拜)'},
+    'ja': {'next':r'来週', 'previous':r'先週'},
+    'en': {'next':r'\b(?:next week|the following week)\b', 'previous':r'\b(?:last week|the previous week)\b'},
+    'fr': {'next':r'\b(?:la semaine prochaine|la semaine suivante)\b', 'previous':r'\b(?:la semaine dernière|la semaine précédente)\b'},
+}
+def relative_week_mentions(text,code):
+    if not isinstance(text,str) or len(text)>2600:return []
+    return [label for label,pattern in _RELATIVE_WEEK.get(code,{}).items() if re.search(pattern,_normalize(text))]
+
 def calendar_evidence(source,language,receipt):
     from .translation_multilingual import CODES
     code=ALIASES.get(source_code(receipt),source_code(receipt))
@@ -195,20 +207,22 @@ def calendar_evidence(source,language,receipt):
     restrictive=code=='de' and bool(re.search(r'(?<!\w)erst\s+(?:nachdem|wenn|nach)\b',_normalize(source)))
     restricted=restrictive_quantity(source,code)
     thresholds=threshold_candidates(source,code)
-    if not (hits or clocks or restrictive or restricted or thresholds):return None
-    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target}
+    weeks=relative_week_mentions(source,code)
+    if not (hits or clocks or restrictive or restricted or thresholds or weeks):return None
+    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks}
 
 def review_hint(source,language,receipt):
     e=calendar_evidence(source,language,receipt)
     if not e:return ''
     return ('Independent offline temporal evidence (lexical candidates, not a translation): '
             +json.dumps(e,ensure_ascii=False)+'. '
-            'Check weekday context and preserve explicit weekdays, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
+            'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
 
 def conflict(source,draft,language,receipt):
     e=calendar_evidence(source,language,receipt)
     if not e:return False
     target=e['target_language_code']
+    if target in _RELATIVE_WEEK and set(e['explicit_relative_weeks'])-set(relative_week_mentions(draft,target)):return True
     if e['restrictive_quantity_expressions'] and target in _RESTRICTED_TARGET and not re.search(_RESTRICTED_TARGET[target],_normalize(draft)):
         return True
     # Do not treat absence of a particular threshold phrase as a definitive

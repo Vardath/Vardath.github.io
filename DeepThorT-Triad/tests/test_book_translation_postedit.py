@@ -106,3 +106,11 @@ class PosteditTests(unittest.TestCase):
         for draft in ('Nora Nora', 'Norabelle', 'nora'):
             with self.subTest(draft=draft),self.assertRaises(ValueError):
                 _check_names(SOURCE,draft,['Nora'])
+
+    def test_unapplied_machine_error_note_requires_retry(self):
+        self.assertTrue(bt._review_note_conflicts_with_unchanged_machine("The machine translation uses the wrong word, which is incorrect."))
+        self.assertFalse(bt._review_note_conflicts_with_unchanged_machine("The machine translation is accurate. The independent draft is incorrect."))
+        client=Client(['{"names":["Nora"]}',answer(FIXED),answer(RAW['draft'],note='The machine translation is incorrect.'),answer(FIXED,note='green bottles')])
+        result=_review_specialist_draft(client,'contradictory','French',SOURCE,RAW,lambda:False)
+        self.assertEqual(result[:2],('draft',FIXED))
+        self.assertIn('draft is unchanged',client.calls[-1][1])

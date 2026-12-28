@@ -60,3 +60,13 @@ class CalendarEvidenceTests(unittest.TestCase):
 
         self.assertFalse(conflict('温度が四十度以上になったら、二時間以上待つこと。','At 40 degrees or above, wait over two hours.','English',{'pair':'ja-en'}))
         self.assertFalse(conflict('At least 20 minutes when the price is over 3 dollars.','Mindestens 20 Minuten bei einem Preis über 3 Dollar.','German',{'pair':'en-de'}))
+
+    def test_neural_receipts_retain_source_calendar_evidence(self):
+        for pair in ('hymt3','translategemma','multilingual'):
+            receipt={'pair':pair,'source_language_candidates':['zh']}
+            self.assertTrue(conflict('下周我们开会。','We will have an upcoming meeting.','English',receipt))
+            self.assertFalse(conflict('下周我们开会。','We will meet next week.','English',receipt))
+            self.assertFalse(conflict('下周我们开会。','We will meet the following week.','English',receipt))
+            self.assertFalse(conflict('下周我们开会。','We will meet soon.','English',{'pair':pair,'source_language_candidates':['zh','ja']}))
+        self.assertTrue(conflict('Meet him next Monday.','Rencontrez-le la semaine prochaine.','French',{'pair':'hymt3','source_language_candidates':['en']}))
+        self.assertFalse(conflict('Meet him next Monday.','Rencontrez-le lundi prochain.','French',{'pair':'hymt3','source_language_candidates':['en']}))
