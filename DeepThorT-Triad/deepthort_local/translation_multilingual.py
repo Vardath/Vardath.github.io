@@ -116,7 +116,7 @@ def source_evidence(source):
     # plausible candidate, but never widen the set to an unrelated language
     # or treat the evidence as a precise language identification.
     families=(frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','da')),
-              frozenset(('mr','gom','hi')),frozenset(('zh','wuu')))
+              frozenset(('mr','gom','hi','ne')),frozenset(('zh','wuu')))
     for count in (2,3):
         if len(rows)<=count:break
         candidates=tuple(ALIASES.get(row[0],row[0]) for row in rows[:count])

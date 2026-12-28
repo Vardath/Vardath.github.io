@@ -504,7 +504,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         'Do not call tools.\nTRANSLATION INPUT:\n'
         +json.dumps({'target':language,'source':source,'machine_draft':raw,'independent_draft':independent,
                      **({'document_context':source_context} if source_context else {}),
-                     **({'roundtrip_diagnostic_not_proof':result['roundtrip'],'source_language_candidates':result['source_language_candidates']} if result['pair'] in ('multilingual','indic-specialist') else {})},ensure_ascii=False))
+                     **({'source_language_candidates':result['source_language_candidates']} if result.get('source_language_candidates') else {}),
+                     **({'roundtrip_diagnostic_not_proof':result['roundtrip']} if result['pair'] in ('multilingual','indic-specialist') else {})},ensure_ascii=False))
     lookup=getattr(client,'completed_exchange',None)
     feedback=''; uncertain_review=None
     for attempt in range(2):

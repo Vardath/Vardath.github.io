@@ -49,6 +49,15 @@ class TranslationSpecialist(unittest.TestCase):
             self.assertEqual(s.evidence_pairs(long,pairs,source_context=long+'\n'+context),('de-en',))
             detector.assert_called_once_with(long)
 
+    def test_ranked_related_language_evidence_only_admits_top_candidate(self):
+        source='A sufficiently long ambiguous related-language source.'
+        with patch.object(s,'detect_source_for_app',return_value=None),patch.object(s,'family_evidence_for_app',return_value=('id','ms')):
+            self.assertEqual(s.evidence_pairs(source,('id-en','ms-en','fr-en')),('id-en',))
+            self.assertEqual(s.evidence_pairs(source,('ms-en','fr-en')),())
+        with patch.object(s,'detect_source_for_app',return_value='fr'),patch.object(s,'family_evidence_for_app',return_value=('id','ms')) as family:
+            self.assertEqual(s.evidence_pairs(source,('id-en','fr-en')),('fr-en',))
+            family.assert_not_called()
+
     def test_generated_metadata_crlf_is_accepted_only_by_exact_reviewed_digest(self):
         from hashlib import sha256
         with tempfile.TemporaryDirectory() as tmp:

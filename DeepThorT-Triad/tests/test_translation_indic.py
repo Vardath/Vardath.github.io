@@ -32,6 +32,10 @@ class IndicTranslationTests(TestCase):
             self.assertIsNone(indic.available(d,'French','test'))
             self.assertIsNone(indic.available(d,'English','test'))
         with TemporaryDirectory() as d,patch.object(indic,'ready',return_value=True),patch.object(indic,'verified'),patch.object(indic.broad,'source_evidence',return_value=('hi','mr')):
+            self.assertEqual(indic.available(d,'English','test'),'hi')
+        with TemporaryDirectory() as d,patch.object(indic,'ready',return_value=True),patch.object(indic,'verified'),patch.object(indic.broad,'source_evidence',return_value=('ne','hi')):
+            self.assertEqual(indic.available(d,'English','test'),'ne')
+        with TemporaryDirectory() as d,patch.object(indic,'ready',return_value=True),patch.object(indic,'verified'),patch.object(indic.broad,'source_evidence',return_value=('mr','gom')):
             self.assertIsNone(indic.available(d,'English','test'))
     def test_receipt_preserves_source_and_provenance(self):
         src='The glass bowl is beside the blue cup.'

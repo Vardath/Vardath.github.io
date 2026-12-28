@@ -81,7 +81,7 @@ def acquire(base):
 def available(base,language,source):
     if language not in CODES or not ready(base):return None
     evidence=broad.source_evidence(source)
-    if len(evidence)!=1:return None
+    if not evidence or any(c not in TAGS for c in evidence):return None
     code=evidence[0];target=CODES[language]
     if code not in TAGS or (code=='en')==(target=='en'):return None
     try:
@@ -126,11 +126,11 @@ def translate_local(base,language,source):
     parts=_aligned_sentences(source)
     drafts,model=translate(parts,code,target)
     backs,_=translate(drafts,target,code)
-    return checked(dict(pair=PACK,draft=' '.join(drafts),source_sha256=hashlib.sha256(source.encode()).hexdigest(),manifest_sha256=MANIFEST_SHA256,model_sha256=model,license='MIT',source_language=code,source_language_candidates=[code],target_language=language,backend='IndicTrans2 200M CTranslate2 CPU int8',roundtrip=' '.join(backs),human_reviewed=False),language,source)
+    return checked(dict(pair=PACK,draft=' '.join(drafts),source_sha256=hashlib.sha256(source.encode()).hexdigest(),manifest_sha256=MANIFEST_SHA256,model_sha256=model,license='MIT',source_language=code,source_language_candidates=list(broad.source_evidence(source)),target_language=language,backend='IndicTrans2 200M CTranslate2 CPU int8',roundtrip=' '.join(backs),human_reviewed=False),language,source)
 def checked(r,language,source):
     if not isinstance(r,dict) or r.get('pair')!=PACK or r.get('manifest_sha256')!=MANIFEST_SHA256 or r.get('source_sha256')!=hashlib.sha256(source.encode()).hexdigest():raise ValueError('Indic receipt identity mismatch')
     code=r.get('source_language');tgt=CODES.get(language)
-    if code not in TAGS or tgt not in TAGS or (code=='en')==(tgt=='en') or r.get('target_language')!=language or r.get('source_language_candidates')!=[code]:raise ValueError('Indic receipt language mismatch')
+    if code not in TAGS or tgt not in TAGS or (code=='en')==(tgt=='en') or r.get('target_language')!=language or not isinstance(r.get('source_language_candidates'),list) or not 1<=len(r['source_language_candidates'])<=3 or r['source_language_candidates'][0]!=code or any(c not in TAGS for c in r['source_language_candidates']):raise ValueError('Indic receipt language mismatch')
     direction='en-indic' if code=='en' else 'indic-en'
     if r.get('model_sha256')!=MANIFEST[direction]['files']['model.bin']['sha256'] or r.get('license')!='MIT' or r.get('human_reviewed') is not False:raise ValueError('Indic receipt provenance mismatch')
     if any(not isinstance(r.get(k),str) or not 1<=len(r[k])<=2600 for k in ('draft','roundtrip')):raise ValueError('Indic receipt output missing')
