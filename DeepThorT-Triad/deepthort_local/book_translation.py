@@ -121,6 +121,45 @@ def _protected_names(client,session,language,source,cancelled,*,source_context=N
         return None
 
 
+def _grammar_review_names(source,guesses,machine,evidence):
+    """Use validated source grammar to triage conflicting name guesses.
+
+    Exact copies of potentially ambiguous names and specific named-entity tags are
+    retained. Ordinary inflected words with no specific named-entity evidence
+    must not become hard locks just because a small model selected an index.
+    This is advisory source analysis, never approval of a translation.
+    """
+    if guesses is None or not evidence:return guesses
+    from .translation_modern_morphology import checked_evidence
+    try:row=checked_evidence(evidence,source,evidence['source_language'])
+    except (ValueError,TypeError,KeyError):return guesses
+    tokens=row['tokens']
+    generic={'','MISC'}
+    functional={'DET','ADP','PRON','AUX','VERB','ADV','CCONJ','SCONJ','PART','NUM','ADJ'}
+    def ordinary(t):
+        if t['entity'] not in generic:return False
+        if t['pos'] in functional:return True
+        # Nominal inflection is a second grammatical cue; unknown nouns,
+        # names in a specific entity span and uninflected words stay disputed.
+        return t['pos']=='NOUN' and bool(re.search(r'(?:^|[|])(?:Case|Number)=',t['morph']))
+    kept=[]
+    for name in guesses:
+        spans=[m.span() for m in re.finditer(r'(?<!\w)'+re.escape(name)+r'(?!\w)',source)]
+        matching=[t for t in tokens if (t['start'],t['end']) in spans]
+        # Exact machine copies are still protected, no new assertion that an
+        # ambiguous word is ordinary solely because a tagger thinks so.
+        copied=bool(re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',machine))
+        if not spans or len(matching)!=len(spans) or not all(ordinary(t) for t in matching) or copied:
+            kept.append(name)
+    # Recover independently identified high-confidence Latin proper names
+    # missed by the selector, retaining exact spelling and source occurrence.
+    candidates=set(name_candidates(source))
+    for t in tokens:
+        if t['text'] in candidates and t['pos']=='PROPN' and t['entity'] in {'PER','PERSON','LOC','GPE','ORG'} and t['text'] not in kept:
+            kept.append(t['text'])
+    return kept
+
+
 def _corroborate_names(source,machine,names):
     """Distinguish corroborated names from uncertain capitalization guesses.
 
@@ -341,9 +380,11 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
                 answer=client.chat(tag,request,max_tokens=900,triad_role='janus',cancelled=cancelled,history_rows=[])
             _check(cancelled)
             status,draft,note=_parse(answer)
-            if status=='untranslated':raise ValueError('No independent draft')
+            if status!='draft':raise ValueError('No complete independent draft')
             _check_names(source,draft,names or [])
             _check_sentence_coverage(source,draft)
+            if parent_source is not None and len(_aligned_sentences(source))==1 and len(_target_unit_segments(draft,language))!=1:
+                raise ValueError('Translate only the one requested source unit, not its surrounding context')
             _check_source_copy(source,draft,language)
             return draft
         except InterruptedError:raise
@@ -572,6 +613,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     if grammar_hint:
         provenance+='Source morphology '+grammar['model']+'; evidence SHA-256 '+sha256(json.dumps(grammar,sort_keys=True,ensure_ascii=True).encode()).hexdigest()+'; advisory only. '
     name_guesses=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}))
+    if language in LATIN_TARGETS:name_guesses=_grammar_review_names(source,name_guesses,raw,grammar)
     names,disputed_names=_corroborate_names(source,raw,name_guesses)
     if name_guesses is None:names=None
     rows=_receipt_alignment(source,result)

@@ -52,6 +52,34 @@ class NativeAlignment(unittest.TestCase):
         self.assertEqual(result[:2],('uncertain',self.raw))
         self.assertIn('Sentence 2 could not be reviewed',result[2])
 
+    def test_blind_unit_rejects_context_leak_and_retries(self):
+        source='The window is open.'
+        context='The door is closed. The window is open.'
+        response=lambda text,status='draft':json.dumps(dict(status=status,draft=text,note=''),ensure_ascii=False)
+        self.client.chat.side_effect=[response('La porte est fermée. La fenêtre est ouverte.'),response('La fenêtre est ouverte.')]
+        draft=b._independent_specialist_draft(self.client,'blind','French',source,[],lambda:False,parent_source=context)
+        self.assertEqual(draft,'La fenêtre est ouverte.')
+        self.assertEqual(self.client.chat.call_count,2)
+        self.assertIn('one requested source unit',self.client.chat.call_args.args[1])
+
+    def test_uncertain_blind_draft_cannot_corroborate_an_edit(self):
+        self.client.chat.return_value=json.dumps(dict(status='uncertain',draft='La fenêtre est ouverte.',note='Unclear subject.'))
+        self.assertIsNone(b._independent_specialist_draft(self.client,'blind','French','The window is open.',[],lambda:False))
+        self.assertEqual(self.client.chat.call_count,2)
+
+    def test_source_grammar_demotes_only_corroborated_ordinary_name_guesses(self):
+        from hashlib import sha256
+        from deepthort_local import translation_modern_morphology as g
+        source='Schlüssel Anna Rose'
+        def token(text,start,pos,entity,morph):
+            return dict(text=text,start=start,end=start+len(text),pos=pos,morph=morph,entity=entity,dep='dep',head=start,lemma=text)
+        evidence=dict(source_language='de',source_sha256=sha256(source.encode()).hexdigest(),model=g.model_name('de'),manifest_sha256=g.MANIFEST_SHA256,human_reviewed=False,tokens=[
+            token('Schlüssel',0,'NOUN','MISC','Case=Acc|Number=Sing'),token('Anna',10,'PROPN','PER','Case=Nom'),token('Rose',15,'NOUN','PER','Case=Nom')])
+        self.assertEqual(b._grammar_review_names(source,['Schlüssel','Rose'],'Key and Anna and a rose.',evidence),['Rose','Anna'])
+        self.assertEqual(b._grammar_review_names(source,['Schlüssel'],'Schlüssel and Anna.',evidence),['Schlüssel','Anna'])
+        self.assertEqual(b._grammar_review_names(source,['Schlüssel'],'Key.',dict(evidence,source_sha256='bad')),['Schlüssel'])
+        self.assertIsNone(b._grammar_review_names(source,None,'Key.',evidence))
+
     def test_unspaced_source_exact_citations(self):
         self.assertTrue(b._reason_cites_source('请到图书馆，不要去医院。','The quoted source “图书馆” means library.'))
         self.assertTrue(b._reason_cites_source('新しい建物に入ってください。','The original “新しい” says new.'))
