@@ -44,13 +44,27 @@ def validated(path,name):
         for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
     return h.hexdigest()==PACKS[name][2]
 
+def pali_locator(question):
+    # A cited verse is a retrieval hint, never a substitute for exact source matching.
+    matches={int(n) for n in re.findall(r'\bDhammapada\s+(?:verse\s+)?([0-9]{1,3})\b',question,re.I)}
+    return next(iter(matches)) if len(matches)==1 and all(1<=n<=423 for n in matches) else None
+
+def pali_packs(question):
+    verse=pali_locator(question)
+    if verse is None:return tuple(PALI_PACKS)
+    selected=[]
+    for name in PALI_PACKS:
+        m=re.fullmatch(r'dhp([0-9]+)-([0-9]+)-(?:pli|en)\.json',name)
+        if m and int(m[1])<=verse<=int(m[2]):selected.append(name)
+    return tuple(selected)
+
 def prepare(question,root=ROOT):
     """Explicit classical-translation requests may fetch public reference files."""
     kind=requested(question)
     if kind is None:return None
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     if linked(root) or linked(root.parent):raise ValueError('Linked reference cache refused')
-    names=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else tuple(PALI_PACKS) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml','asv.json')
+    names=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else pali_packs(question) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml','asv.json')
     for name in names:
         p=root/name
         if validated(p,name):continue
@@ -225,7 +239,7 @@ def hebrew(source,archive,lexicon,asv=None,kind='hebrew'):
     if comparison:result['published_reference_translation']=comparison
     return result
 
-def pali(source,root):
+def pali(source,root,*,verse_number=None):
     # Exact whole-verse alignment, never a loose similarity lookup. Segment
     # IDs must match between the two editions; skip ambiguous matches.
     target=_skey(source)
@@ -242,6 +256,7 @@ def pali(source,root):
             m=re.fullmatch(r'(dhp[0-9]+):([1-9][0-9]*)',k)
             if m:verses.setdefault(m[1],[]).append((int(m[2]),k,line))
         for verse,rows in verses.items():
+            if verse_number is not None and verse!=f'dhp{verse_number}':continue
             rows.sort()
             if _skey(' '.join(line for _,_,line in rows))!=target:continue
             if not all(k in english and english[k].strip() for _,k,_ in rows):continue
@@ -260,12 +275,12 @@ def aid(question,records,root=ROOT):
     kind=requested(question)
     if not kind:return []
     root=Path(root)
-    sources=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else tuple(PALI_PACKS) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml')
+    sources=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else pali_packs(question) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml')
     if not all(validated(root/name,name) for name in sources):return []
     evidence=[]
     for record in records:
         content=record['content']
-        result=sanskrit(content,root/'rigveda.csv',root/'rigveda-griffith.txt') if kind=='sanskrit' else pali(content,root) if kind=='pali' else hebrew(content,root/'morphhb.zip',root/'HebrewStrong.xml',root/'asv.json' if validated(root/'asv.json','asv.json') else None,kind)
+        result=sanskrit(content,root/'rigveda.csv',root/'rigveda-griffith.txt') if kind=='sanskrit' else pali(content,root,verse_number=pali_locator(question)) if kind=='pali' else hebrew(content,root/'morphhb.zip',root/'HebrewStrong.xml',root/'asv.json' if validated(root/'asv.json','asv.json') else None,kind)
         if result:evidence.append({'filename':record['name'],**result})
     return evidence
 

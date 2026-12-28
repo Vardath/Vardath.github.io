@@ -83,6 +83,31 @@ class DocumentTranslationTests(unittest.TestCase):
             self.assertEqual(chapter.getElementsByTagName('a')[0].getAttribute('href'),'#x')
             self.assertEqual(chapter.getElementsByTagName('a')[0].firstChild.data,'hello')
             self.assertIn(b'>hello</a>',z.read('OEBPS/nav.xhtml'))
+    def test_epub_title_context_reuses_only_contextual_heading_draft(self):
+        data=io.BytesIO()
+        with zipfile.ZipFile(data,'w') as z:
+            z.writestr('mimetype','application/epub+zip')
+            z.writestr('META-INF/container.xml','<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>')
+            z.writestr('book.opf','<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Le phare</dc:title><dc:language>fr</dc:language></metadata><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="n" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest></package>')
+            z.writestr('chapter.xhtml','<html><head><title>Le phare</title></head><body><h1>Le phare</h1><p>Le bateau approche du phare.</p><p>Le phare</p></body></html>')
+            z.writestr('nav.xhtml','<html><body><nav><a href="chapter.xhtml">Le phare</a></nav></body></html>')
+        raw=data.getvalue();calls=[]
+        def translate(client,session,language,locator,source,cancelled,**kwargs):
+            calls.append((locator,source,kwargs['source_context']))
+            return 'draft',('The lighthouse' if source=='Le phare' else 'The boat approaches the lighthouse.'),''
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'source.epub';p.write_bytes(raw)
+            with patch.object(d,'_translate_fragment',side_effect=translate):
+                reply=d.run_turn(Path(td)/'local.db',None,'chat','Translate the attached file preserving its format into English',[str(p)],lambda:False,lambda *args:None)
+            self.assertIn('same-format translation draft',reply)
+            heading_calls=[x for x in calls if d._epub_title_location(x[0]) and x[1]=='Le phare']
+            self.assertEqual(len(heading_calls),1)
+            self.assertIn('Le bateau approche du phare.',heading_calls[0][2])
+            self.assertTrue(any('/p' in x[0] and x[1]=='Le phare' for x in calls))
+            with zipfile.ZipFile(next((Path(td)/'document-translation-drafts').glob('*.epub'))) as z:
+                for filename in ('book.opf','chapter.xhtml','nav.xhtml'):self.assertIn(b'The lighthouse',z.read(filename))
+            self.assertEqual(raw,p.read_bytes())
+
     def test_markdown_keeps_frontmatter_and_indented_code(self):
         raw=b'---\ntitle: bonjour\n---\n# bonjour\n\n    bonjour\n'
         self.assertEqual(d.transform(raw,'.md',fake,'','English'),raw.replace(b'# bonjour',b'# hello'))

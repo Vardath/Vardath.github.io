@@ -83,3 +83,22 @@ class ClassicalReferenceTests(TestCase):
             p.write_text(json.dumps({'translation':'ASV: American Standard Version (1901)',
                'books':[{'name':'Wrong book','chapters':[{'chapter':1,'verses':[{'verse':1,'text':'not Genesis'}]}]}]}))
             self.assertIsNone(c._asv_verse(p,'Gen.1.1',{1}))
+
+    def test_pali_locator_downloads_only_cited_range_and_still_checks_exact_source(self):
+        import json
+        with TemporaryDirectory() as t:
+            root=Path(t);packs={};contents={}
+            for name,data in {'dhp1-20-pli.json':{'dhp8:1':'saddhaṁ','dhp8:2':'dhammo'},
+                              'dhp1-20-en.json':{'dhp8:1':'faith','dhp8:2':'teaching'},
+                              'dhp21-32-pli.json':{'dhp21:1':'other'},
+                              'dhp21-32-en.json':{'dhp21:1':'other'}}.items():
+                payload=json.dumps(data).encode();url='https://example.invalid/'+name
+                packs[name]=(url,len(payload),hashlib.sha256(payload).hexdigest());contents[url]=payload
+            question='Translate Pali (Dhammapada 8) into English'
+            with patch.object(c,'PALI_PACKS',packs),patch.dict(c.PACKS,packs),patch.object(c.urllib.request,'urlopen',side_effect=lambda request,**kwargs:io.BytesIO(contents[request.full_url])) as fetch:
+                c.prepare(question,root)
+                self.assertEqual(fetch.call_count,2)
+                records=[{'name':'source.txt','content':'saddhaṁ dhammo'}]
+                self.assertEqual(c.aid(question,records,root)[0]['edition'],'Dhammapada 8')
+                self.assertEqual(c.aid('Translate Pali (Dhammapada 9) into English',records,root),[])
+                self.assertEqual(c.aid(question,[{'name':'x','content':'saddhaṁ'}],root),[])

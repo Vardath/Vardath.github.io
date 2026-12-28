@@ -224,6 +224,39 @@ def _short_document_context(raw,extension,question,language,cancelled,*,pdf_page
     return '\n'.join(slots) if 0<size<=420 else None
 
 
+def _epub_title_location(locator):
+    return (locator.startswith('EPUB title/') or ' title/' in locator
+            or bool(re.search(r'/(?:h[1-6])(?:/|$)',locator))
+            or bool(re.search(r'/nav/.*?/a(?:/|$)',locator)))
+
+def _epub_title_contexts(raw,question,language,cancelled):
+    # Use only the actual XHTML chapter title/headings and visible prose. A
+    # unique exact heading shared by metadata/navigation/chapter can be
+    # translated consistently; conflicting chapter contexts stay independent.
+    titles={};prose={}
+    def collect(value,locator):
+        _check(cancelled)
+        # Package members include directories; locator begins with full XHTML path.
+        m=re.match(r'^(.*?\.xhtml)(?: title)?/',locator,re.I)
+        if not m:return value
+        path=m[1];body=value.strip()
+        if not body:return value
+        if ' title/' in locator or re.search(r'/h[1-6](?:/|$)',locator):
+            titles.setdefault(body,set()).add(path)
+        elif '/body/' in locator and '/nav/' not in locator:
+            rows=prose.setdefault(path,[])
+            if sum(len(x)+1 for x in rows)<390:rows.append(body)
+        return value
+    transform(raw,'.epub',collect,question,language)
+    contexts={}
+    for title,paths in titles.items():
+        if len(paths)!=1 or len(title)>100:continue
+        sentences=prose.get(next(iter(paths)),[])
+        if not sentences:continue
+        context=title+'\n'+'\n'.join(sentences)
+        contexts[title]=context[:420]
+    return contexts
+
 def run_turn(db,client,chat,question,paths,cancelled,stage):
     # Local output only, never replace the source. Model exchanges use stable
     # source/slot keys so interrupted work can resume without repeating inference.
@@ -237,6 +270,8 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
         _check(cancelled)
         pdf_pages=isolated_inspect(raw)
     source_context=_short_document_context(raw,extension,question,language,cancelled,pdf_pages=pdf_pages)
+    title_contexts=_epub_title_contexts(raw,question,language,cancelled) if extension=='.epub' else {}
+    title_drafts={}
     key=hashlib.sha256(json.dumps([chat,path.name,hashlib.sha256(raw).hexdigest(),language,question],ensure_ascii=True).encode()).hexdigest()[:24]
     issues=[];count=0;seen_chars=0
     def change(value,locator):
@@ -249,16 +284,21 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
         count+=1;seen_chars+=len(body)
         if seen_chars>MAX_BOOK_CHARS:raise ValueError('Document text exceeds the local translation budget')
         stage(f'Translating {path.name}: text slot {count:,}')
+        title_context=title_contexts.get(body) if _epub_title_location(locator) and extension=='.epub' else None
+        if title_context and body in title_drafts:return head+title_drafts[body]+tail
         pieces=[]
+        previous_issues=len(issues)
         for start,end,fragment in _fragments(body):
-            status,draft,note=_translate_fragment(client,f'doc-{key}-{count}-{start}',language,locator,fragment,cancelled,source_context=source_context)
+            status,draft,note=_translate_fragment(client,f'doc-{key}-{count}-{start}',language,locator,fragment,cancelled,source_context=title_context or source_context)
             if status!='draft' or not draft.strip() or Counter(PLACEHOLDER.findall(fragment))!=Counter(PLACEHOLDER.findall(draft)):
                 issues.append((locator,status,note))
                 pieces.append(fragment)
             else:
                 # Preserve whitespace between fragments instead of merging words.
                 pieces.append(draft.strip()+fragment[len(fragment.rstrip()):])
-        return head+''.join(pieces)+tail
+        result=''.join(pieces)
+        if title_context and len(issues)==previous_issues:title_drafts[body]=result
+        return head+result+tail
     translated=translate_pages(pdf_pages,change) if pdf_pages is not None else transform(raw,extension,change,question,language)
     _check(cancelled)
     if _read(path)!=raw:raise ValueError('Document changed during translation; no output saved')
