@@ -197,6 +197,30 @@ def relative_week_mentions(text,code):
     if not isinstance(text,str) or len(text)>2600:return []
     return [label for label,pattern in _RELATIVE_WEEK.get(code,{}).items() if re.search(pattern,_normalize(text))]
 
+def relative_weekday_mentions(text,code):
+    """Specific relative weekdays, distinct from an unspecified week."""
+    if not isinstance(text,str) or len(text)>2600:return set()
+    source=_normalize(text)
+    hits=set()
+    for day,forms in _data().get(code,{}).items():
+        for form in forms:
+            word=re.escape(_normalize(form))
+            if code=='zh':
+                # 下周一 / 下星期一, rather than a bare week reference.
+                patterns={'next':r'下'+word,'previous':r'上'+word}
+            elif code=='ja':
+                patterns={'next':r'来週(?:の)?'+word,'previous':r'先週(?:の)?'+word}
+            elif code=='en':
+                patterns={'next':r'(?<!\w)(?:next|the following)\s+'+word+r'(?!\w)',
+                          'previous':r'(?<!\w)(?:last|the previous)\s+'+word+r'(?!\w)'}
+            elif code=='fr':
+                patterns={'next':r'(?<!\w)'+word+r'\s+(?:prochain|suivant)(?!\w)',
+                          'previous':r'(?<!\w)'+word+r'\s+(?:dernier|précédent)(?!\w)'}
+            else:continue
+            for direction,pattern in patterns.items():
+                if re.search(pattern,source):hits.add((direction,day))
+    return hits
+
 def calendar_evidence(source,language,receipt):
     from .translation_multilingual import CODES
     code=ALIASES.get(source_code(receipt),source_code(receipt))
@@ -208,8 +232,9 @@ def calendar_evidence(source,language,receipt):
     restricted=restrictive_quantity(source,code)
     thresholds=threshold_candidates(source,code)
     weeks=relative_week_mentions(source,code)
-    if not (hits or clocks or restrictive or restricted or thresholds or weeks):return None
-    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks}
+    relative_days=relative_weekday_mentions(source,code)
+    if not (hits or clocks or restrictive or restricted or thresholds or weeks or relative_days):return None
+    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
 
 def review_hint(source,language,receipt):
     e=calendar_evidence(source,language,receipt)
@@ -222,7 +247,14 @@ def conflict(source,draft,language,receipt):
     e=calendar_evidence(source,language,receipt)
     if not e:return False
     target=e['target_language_code']
-    if target in _RELATIVE_WEEK and set(e['explicit_relative_weeks'])-set(relative_week_mentions(draft,target)):return True
+    if target in _RELATIVE_WEEK:
+        source_relative=set(map(tuple,e['explicit_relative_weekdays']))
+        target_relative=relative_weekday_mentions(draft,target)
+        if source_relative-target_relative:return True
+        # A source-specific next/last weekday can be expressed without a
+        # separate word for week. An unspecified week cannot become a day.
+        covered=set(relative_week_mentions(draft,target))|{direction for direction,day in source_relative & target_relative}
+        if set(e['explicit_relative_weeks'])-covered:return True
     if e['restrictive_quantity_expressions'] and target in _RESTRICTED_TARGET and not re.search(_RESTRICTED_TARGET[target],_normalize(draft)):
         return True
     # Do not treat absence of a particular threshold phrase as a definitive

@@ -147,6 +147,21 @@ class IndependentTranslationReview(unittest.TestCase):
         status,draft,note=b._adjudicate_edit(self.client,'a','French',self.source,self.raw.replace('rouge','bleue'),self.raw,None,['Ana'],lambda:False)
         self.assertEqual((status,draft),('uncertain',self.raw))
 
+    def test_scoped_edit_adjudication_supplies_exact_parent_context(self):
+        src='She did not close the door.'
+        old='Elle a fermé la porte.'
+        fixed='Elle n’a pas fermé la porte.'
+        def guarded_call(tag,prompt,**kwargs):
+            packet=json.loads(prompt.split('TRANSLATION INPUT:\n',1)[1])
+            if packet.get('parent_source')!=self.source or packet.get('sentence_index')!=1:
+                raise ValueError('Unexpected translated source scope')
+            self.assertEqual(packet['source'],src)
+            self.assertEqual(packet['candidate_a'],old)
+            self.assertEqual(packet['candidate_b'],fixed)
+            return json.dumps({'status':'draft','draft':fixed,'note':'Source not close means n’a pas fermé.'})
+        self.client.chat.side_effect=guarded_call
+        self.assertEqual(b._adjudicate_edit(self.client,'scope','French',src,old,fixed,None,[],lambda:False,parent_source=self.source,sentence_index=1)[:2],('draft',fixed))
+
 if __name__=='__main__':unittest.main()
 
 

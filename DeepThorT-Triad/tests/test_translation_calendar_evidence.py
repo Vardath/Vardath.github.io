@@ -70,3 +70,17 @@ class CalendarEvidenceTests(unittest.TestCase):
             self.assertFalse(conflict('下周我们开会。','We will meet soon.','English',{'pair':pair,'source_language_candidates':['zh','ja']}))
         self.assertTrue(conflict('Meet him next Monday.','Rencontrez-le la semaine prochaine.','French',{'pair':'hymt3','source_language_candidates':['en']}))
         self.assertFalse(conflict('Meet him next Monday.','Rencontrez-le lundi prochain.','French',{'pair':'hymt3','source_language_candidates':['en']}))
+
+    def test_relative_specific_day_is_not_required_to_say_week(self):
+        r={'pair':'hymt3','source_language_candidates':['zh']}
+        src='我下周三要去车站，上周五已经订票。'
+        self.assertFalse(conflict(src,'I must go to the station next Wednesday; I booked the ticket last Friday.','English',r))
+        self.assertTrue(conflict(src,'I must go to the station Wednesday; I booked the ticket last Friday.','English',r))
+        self.assertTrue(conflict(src,'I must go to the station next Friday; I booked the ticket last Wednesday.','English',r))
+        self.assertTrue(conflict('下周我们开会。','We meet next Monday.','English',r))
+
+    def test_relative_weekday_cross_language(self):
+        r={'pair':'hymt3','source_language_candidates':['en']}
+        self.assertFalse(conflict('They will visit next Tuesday.','Ils viendront mardi prochain.','French',r))
+        self.assertTrue(conflict('They will visit next Tuesday.','Ils viendront mardi dernier.','French',r))
+        self.assertTrue(conflict('They will visit next Tuesday.','Ils viendront mardi.','French',r))
