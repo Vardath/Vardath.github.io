@@ -23,10 +23,10 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
     hits=[]
     def find(pattern,text):
         return re.search(pattern,text,re.I)
-    def contradiction(pattern,wrong,explanation,*,except_source=None):
+    def contradiction(pattern,wrong,explanation,*,except_source=None,except_context=True):
         cue=find(pattern,source)
         opposite=find(wrong,target)
-        if cue and opposite and not (except_source and find(except_source,surrounding)):
+        if cue and opposite and not (except_source and find(except_source,surrounding if except_context else source)):
             hits.append(f'Source {cue.group()!r} conflicts with target {opposite.group()!r}: {explanation}')
     if lang=='english':
         if code=='id':
@@ -52,9 +52,9 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
         identity=r'\bPersonalausweis(?:es|e|en)?\b'
         passport=r'\bReisepass(?:es|e|en)?\b'
         if lang=='english':
-            contradiction(identity,r'\bpassport(?:s)?\b','identity card is not a passport',except_source=passport)
-            contradiction(passport,r'\bidentity\s+card(?:s)?\b','passport is not an identity card',except_source=identity)
+            contradiction(identity,r'\bpassport(?:s)?\b','identity card is not a passport',except_source=passport,except_context=False)
+            contradiction(passport,r'\bidentity\s+card(?:s)?\b','passport is not an identity card',except_source=identity,except_context=False)
         else:
-            contradiction(identity,r'\bpasseport(?:s)?\b','identity card is not a passport',except_source=passport)
-            contradiction(passport,r'\bcarte(?:s)?\s+d[’\']identit[ée]\b','passport is not an identity card',except_source=identity)
+            contradiction(identity,r'\bpasseport(?:s)?\b','identity card is not a passport',except_source=passport,except_context=False)
+            contradiction(passport,r'\bcarte(?:s)?\s+d[’\']identit[ée]\b','passport is not an identity card',except_source=identity,except_context=False)
     return hits

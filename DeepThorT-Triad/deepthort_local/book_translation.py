@@ -36,7 +36,7 @@ FRAGMENT_CHARS = 420
 TRANSLATION_PREFIX = 'COBBLE_BOOK_TRANSLATION_FRAGMENT\n'
 NAME_PREFIX = 'COBBLE_BOOK_TRANSLATION_NAMES\n'
 # Distinguish noun-class agreement from claims about a person's sex.
-GENDER_REVIEW_HINT = ("Grammatical noun gender is not biological sex or personal gender. Use target noun-class, number and case agreement for inanimate nouns, articles, numerals and adjectives even if source has no gender inflection; Spanish un vaso limpio and French une tasse propre are ordinary agreement, not new facts. In Slavic and other inflected target languages check numeral gender, case and agreement with the counted noun; do not retain an ungrammatical numeral merely because its numeric value is correct. Preserve explicit personal gender, but do not add a person's gender if unspecified. ")
+GENDER_REVIEW_HINT = ("Grammatical noun gender is not biological sex or personal gender. Use target noun-class, number and case agreement for inanimate nouns, articles, numerals and adjectives even if source has no gender inflection; Spanish un vaso limpio and French une tasse propre are ordinary agreement, not new facts. In context, pronouns referring to a translated inanimate antecedent must agree with its target-language grammatical gender and case, rather than being copied from the source pronouns. Resolve technical and polysemous nouns using their described function and surrounding actions. In Slavic and other inflected target languages check numeral gender, case and agreement with the counted noun; do not retain an ungrammatical numeral merely because its numeric value is correct. Preserve explicit personal gender, but do not add a person's gender if unspecified. ")
 # Capitalization alone must not turn sentence-initial pronouns into names.
 # These are ordinary grammatical pronouns in the supported Latin-script languages.
 PRONOUNS=frozenset(('i','he','she','we','they','you','it','ik','jij','je','hij','zij','ze','wij','we','jullie','u',
@@ -628,10 +628,18 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
             _check_names(source,draft,names or [])
             _check_sentence_coverage(source,draft)
             _check_source_copy(source,draft,language,calendar_receipt)
-            # A retry can recover a missing source citation, but never override
-            # an explicitly uncertain judgment or a concrete lexical conflict.
-            if lexical_conflicts(source,draft,language,calendar_receipt,context=parent_source):
-                status='uncertain'
+            # An apparently confident choice can contradict an exact lexical
+            # diagnostic. Request a fresh judgment rather than accepting that
+            # choice or substituting the other translation automatically.
+            selected_conflicts=lexical_conflicts(source,draft,language,calendar_receipt,context=parent_source)
+            alternative_conflicts=proposed_conflicts if draft==raw.strip() else raw_conflicts
+            if status=='draft' and selected_conflicts and not alternative_conflicts and not attempt:
+                prior=('uncertain',draft,'Edit adjudication: '+note)
+                retry_reason=('The selected candidate contradicts exact source lexical evidence: '
+                              +'; '.join(selected_conflicts)+'. The other candidate lacks that specific contradiction; '
+                              'check its complete meaning and grammar independently.')
+                continue
+            if selected_conflicts:status='uncertain'
             cited=_reason_cites_source(source,note)
             if status=='draft' and not cited and not attempt:
                 prior=('uncertain',draft,'Edit adjudication: '+note)

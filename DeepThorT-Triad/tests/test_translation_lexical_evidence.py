@@ -75,4 +75,38 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertIn('gedoofd',c.chat.call_args_list[1].args[1])
         self.assertNotIn('candidate_b',c.chat.call_args_list[1].args[1])
 
+
+    def test_separate_document_type_does_not_suppress_local_contradiction(self):
+        context='Der Personalausweis liegt im Schrank. Der Reisepass ist in der Tasche.'
+        r={'source_language':'de'}
+        self.assertTrue(lexical_conflicts('Der Personalausweis liegt im Schrank.','Le passeport est dans le placard.','French',r,context=context))
+        self.assertFalse(lexical_conflicts('Der Personalausweis liegt im Schrank.','La carte d’identité est dans le placard.','French',r,context=context))
+        self.assertFalse(lexical_conflicts('Der Personalausweis liegt neben dem Reisepass.','La carte d’identité est à côté du passeport.','French',r,context=context))
+
+    def test_adjudicator_reconsiders_confident_conflicting_candidate(self):
+        c=Mock()
+        c.completed_exchange.return_value=None
+        source='Adikku sedang tidur.'
+        wrong='My younger brother is asleep.'
+        good='My younger sibling is asleep.'
+        response=lambda status,draft: json.dumps({'status':status,'draft':draft,'note':'Adikku indicates a younger sibling.'})
+        c.chat.side_effect=[response('draft',wrong),response('draft',good)]
+        result=b._adjudicate_edit(c,'test','English',source,wrong,good,None,[],lambda:False,calendar_receipt={'source_language':'id'})
+        self.assertEqual(result[:2],('draft',good))
+        self.assertEqual(c.chat.call_count,2)
+        self.assertIn('contradicts exact source lexical evidence',c.chat.call_args.args[1])
+
+    def test_adjudicator_preserves_explicit_or_continued_uncertainty(self):
+        c=Mock()
+        c.completed_exchange.return_value=None
+        source='동생이 왔다.'
+        wrong='My younger sister came.'
+        good='My younger sibling came.'
+        for first,count in [('uncertain',1),('draft',2)]:
+            c.reset_mock()
+            c.chat.side_effect=[json.dumps({'status':first,'draft':wrong,'note':'동생 is a sibling.'},ensure_ascii=False),json.dumps({'status':'draft','draft':wrong,'note':'동생 is a sibling.'},ensure_ascii=False)]
+            result=b._adjudicate_edit(c,'test','English',source,wrong,good,None,[],lambda:False,calendar_receipt={'source_language':'ko'})
+            self.assertEqual(result[0],'uncertain')
+            self.assertEqual(c.chat.call_count,count)
+
 if __name__=='__main__':unittest.main()
