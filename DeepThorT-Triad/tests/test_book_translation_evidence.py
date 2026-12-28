@@ -22,7 +22,7 @@ class Evidence(TestCase):
         self.db=self.root/'state'/'books.sqlite3'
         BookLibrary(self.db).ingest('fixture',unused)
 
-    def report(self, outputs):
+    def report(self, outputs, *, expected_untranslated=0):
         class ScriptedModel:
             def chat(_,tag,prompt,**kwargs):
                 if prompt.startswith('COBBLE_BOOK_TRANSLATION_NAMES\n'):return '{"names":[]}'
@@ -31,7 +31,7 @@ class Evidence(TestCase):
                 return json.dumps({'status':'draft','draft':outputs[index],'note':''})
         result=run_turn(self.db,ScriptedModel(),'fixture','Translate the attached books into French',
                         [str(self.root/case.filename) for case in CASES],lambda:False,lambda _:None)
-        self.assertIn('untranslated: 0',result)
+        self.assertIn(f'untranslated: {expected_untranslated}',result)
         return max((self.db.parent/'book-translation-drafts').glob('*.html'),key=lambda p:p.stat().st_mtime_ns)
 
     def test_independent_checker_accepts_two_exact_editions(self):
@@ -42,10 +42,14 @@ class Evidence(TestCase):
 
     def test_plausible_errors_cannot_pass_on_shape_alone(self):
         for incorrect in (FRENCH[1].replace('ne traverse pas','traverse'),
-                          FRENCH[1].replace('dangereux','sûr'),
-                          FRENCH[1]+' Une nouvelle phrase.'):
+                          FRENCH[1].replace('dangereux','sûr')):
             with self.subTest(incorrect=incorrect), self.assertRaisesRegex(ValueError,'missed or changed'):
                 verify(self.report((FRENCH[0],incorrect)),self.root)
+
+    def test_extra_sentence_is_rejected_before_evidence_validation(self):
+        path=self.report((FRENCH[0],FRENCH[1]+' Une nouvelle phrase.'),expected_untranslated=1)
+        with self.assertRaises(ValueError):
+            verify(path,self.root)
 
     def test_failure_names_synthetic_fixture_and_preserves_draft(self):
         wrong=FRENCH[0].replace('deux','trois')

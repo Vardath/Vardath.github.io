@@ -180,7 +180,7 @@ def translate_local(base,language,source):
     return dict(pair=PACK,draft=draft,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         manifest_sha256=MANIFEST_SHA256,model_sha256=FILES['model.bin'][1],license=LICENSE,
         source_language=code,source_language_candidates=list(evidence),target_language=language,backend='MADLAD-400 CTranslate2 CPU int8',
-        roundtrip=' '.join(backs),human_reviewed=False)
+        roundtrip=' '.join(backs),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
 
 def _call(operation,language,source,cancelled=lambda:False):
     import subprocess
@@ -227,6 +227,8 @@ def checked(receipt,language,source):
         or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600
         or not isinstance(receipt.get('roundtrip'),str) or not 1<=len(receipt['roundtrip'])<=2600):
         raise ValueError('Multilingual translation receipt mismatch')
+    from .book_translation import _receipt_alignment
+    _receipt_alignment(source,receipt)
     return receipt
 
 def invoke(language,source,cancelled=lambda:False):

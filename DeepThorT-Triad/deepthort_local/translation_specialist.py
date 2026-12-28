@@ -295,7 +295,7 @@ def translate_local(base,pair,source):
     return dict(pair=pair,draft=draft,source_language_candidates=list(candidates),source_sha256=hashlib.sha256(source.encode('utf8')).hexdigest(),
         archive_sha256=row['archive_sha256'],model_sha256=row['files']['model.bin']['sha256'],license=row['license'],
         source_language=row['source'],target_language=row['target'],backend='CTranslate2 CPU int8',
-        human_reviewed=False)
+        aligned_units=[dict(source=s,draft=d) for s,d in zip(segments,drafts,strict=True)],human_reviewed=False)
 
 def invoke(pair,source):
     """Production invocation inherits the existing Windows aggregate job cap."""
@@ -316,6 +316,8 @@ def invoke(pair,source):
     if (value.get('pair')!=pair or value.get('source_sha256')!=hashlib.sha256(source.encode('utf8')).hexdigest()
           or value.get('model_sha256')!=row['files']['model.bin']['sha256'] or value.get('archive_sha256')!=row['archive_sha256']
           or value.get('human_reviewed') is not False):raise ValueError('Specialist receipt mismatch')
+    from .book_translation import _receipt_alignment
+    _receipt_alignment(source,value)
     return value
 
 if __name__=='__main__':

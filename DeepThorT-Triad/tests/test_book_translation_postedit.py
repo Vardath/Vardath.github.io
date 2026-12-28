@@ -27,7 +27,7 @@ def answer(draft,status='draft',note=''):
 
 class PosteditTests(unittest.TestCase):
     def test_review_and_resume_preserve_raw(self):
-        client=Client(['{"names":["Nora"]}',answer(FIXED),answer(FIXED)])
+        client=Client(['{"names":["Nora"]}',answer(FIXED,note='green bottles; keeps'),answer(FIXED,note='green bottles; keeps')])
         before=dict(RAW)
         for _ in range(2):
             status,draft,note=_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)
@@ -40,22 +40,22 @@ class PosteditTests(unittest.TestCase):
         self.assertNotIn(RAW['draft'],client.calls[1][1])
         self.assertIn(RAW['draft'],client.calls[2][1])
     def test_name_failure_feedback_then_repair(self):
-        client=Client(['{"names":["Nora"]}',answer(FIXED),answer('Elle garde quatre bouteilles vertes.'),answer(FIXED)])
+        client=Client(['{"names":["Nora"]}',answer(FIXED,note='green bottles; keeps'),answer('Elle garde quatre bouteilles vertes.'),answer(FIXED,note='green bottles; keeps')])
         result=_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)
         self.assertEqual(result[:2],('draft',FIXED))
         self.assertIn('changed an identified proper name',client.calls[-1][1])
     def test_double_failure_discloses_raw(self):
-        client=Client(['{"names":["Nora"]}',answer(FIXED),'invalid',answer('Elle garde quatre bouteilles vertes.')])
+        client=Client(['{"names":["Nora"]}',answer(FIXED,note='green bottles; keeps'),'invalid',answer('Elle garde quatre bouteilles vertes.')])
         status,draft,note=_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)
         self.assertEqual((status,draft),('uncertain',RAW['draft']))
         self.assertIn('uncorrected specialist draft',note)
     def test_unvalidated_names_uncertain(self):
-        client=Client(['{"names":["invented"]}',answer(FIXED),answer(FIXED)])
+        client=Client(['{"names":["invented"]}',answer(FIXED,note='green bottles; keeps'),answer(FIXED,note='green bottles; keeps'),answer(FIXED,note='green bottles; keeps')])
         self.assertEqual(_review_specialist_draft(client,'s','French',SOURCE,RAW,lambda:False)[0],'uncertain')
     def test_sentence_omission_retries(self):
         source=SOURCE+' The door is shut.'
         correct=FIXED+' La porte est fermée.'
-        client=Client(['{"names":["Nora"]}',answer(FIXED),answer(correct),answer(FIXED),answer(correct)])
+        client=Client(['{"names":["Nora"]}',answer(FIXED,note='green bottles; keeps'),answer(correct,note='green bottles; shut door'),answer(FIXED,note='green bottles; keeps'),answer(correct,note='green bottles; shut door')])
         result=_review_specialist_draft(client,'sentences','French',source,RAW,lambda:False)
         self.assertEqual(result[:2],('draft',correct))
         self.assertIn('preserve all 2 source sentences',client.calls[-1][1])
@@ -63,7 +63,7 @@ class PosteditTests(unittest.TestCase):
         source='Nora keeps four green bottles. The door is shut.'
         raw=dict(RAW,draft=RAW['draft']+' La porte est ouverte.')
         correct=FIXED+' La porte est fermée.'
-        client=Client(['{"names":["Nora"]}',answer(correct),answer(FIXED),answer('La porte est fermée.')])
+        client=Client(['{"names":["Nora"]}',answer(correct,note='green bottles; shut door'),answer(FIXED,note='green bottles; keeps'),answer('La porte est fermée.',note='shut door')])
         for _ in range(2):
             status,draft,note=_review_specialist_draft(client,'aligned','French',source,raw,lambda:False)
             self.assertEqual((status,draft),('draft',correct))
@@ -78,7 +78,7 @@ class PosteditTests(unittest.TestCase):
         source='Nora keeps four green bottles. The door is shut.'
         raw=dict(RAW,draft=RAW['draft']+' La porte est ouverte.')
         correct=FIXED+' La porte est fermée.'
-        client=Client(['{"names":["Nora"]}',answer(correct),answer(FIXED),'invalid','invalid'])
+        client=Client(['{"names":["Nora"]}',answer(correct,note='green bottles; shut door'),answer(FIXED,note='green bottles; keeps'),'invalid','invalid'])
         status,draft,note=_review_specialist_draft(client,'aligned','French',source,raw,lambda:False)
         self.assertEqual(status,'uncertain')
         self.assertIn('Sentence 2 could not be reviewed',note)
