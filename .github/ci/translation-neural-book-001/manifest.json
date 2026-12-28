@@ -1,0 +1,11 @@
+{
+  "source_commit": "23d15351b41d4c42c7dd55df4d367435bf9ba9cd",
+  "source_tree": "b0b29ea4b923a2c836080aa803fc85ec8a5ba849",
+  "setup_sha256": "f801f24585f36bdc16d5215dc54596a4fcaf1e1d574fe0f9c2bdc9b50c7bbb9c",
+  "files": {
+    "book_case1853.py": "e79af6c0c10c2ea30db98624e08fa491639ac3a9f236c521b0f41d11f691f1d4",
+    "ci_native_neural_book1853.py": "da9ae38634c9d6cc9f0730581cb2c262dcdd282af4edbecc3f4ec6378dd26d7c",
+    "ci_translation_pack_acquisition.py": "498a584f81ca6d46cfe035cd955aa9a74139c7f12b3ccaf852bb00632d6ba025",
+    "ci_translation_repair_provision.py": "cef243b32b14ab8d7b04460e6ac542eae53044d0c798e683b3f15b26d434ddc0"
+  }
+}
