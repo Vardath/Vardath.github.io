@@ -1,0 +1,114 @@
+{
+  "source": "https://github.com/Vuizur/Wiktionary-Dictionaries/tree/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3",
+  "license": "CC BY-SA 3.0 / GFDL; English Wiktionary via Wiktextract and Vuizur",
+  "files": {
+    "latin": {
+      "language": "Latin",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Latin-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 25516118,
+      "sha256": "06f5cbd591469de7004a2b1d6d8805d0d71ffff695f224389bd1bf05e2698419"
+    },
+    "ancient greek": {
+      "language": "Ancient Greek",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Ancient%20Greek-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 16372784,
+      "sha256": "a9fcab9df76bc969ca0ce7d7684e57c1ffb66918c3584433d9e33dc2db2fe91c"
+    },
+    "old english": {
+      "language": "Old English",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Old%20English-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 1449844,
+      "sha256": "2cc53b3da28aaa84db9c13421a396580728adc730d160c04458b4429eff7a1cc"
+    },
+    "gothic": {
+      "language": "Gothic",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Gothic-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 4876044,
+      "sha256": "1a858f3bd2818bcbcf8939d07957da697ec2d0510bb8a2a638f0c5d72680b873"
+    },
+    "sanskrit": {
+      "language": "Sanskrit",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Sanskrit-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 3760335,
+      "sha256": "7dcfbda941df7c210a469d2f11900496dabd38b22562c7f5292270c93f4bc3b4"
+    },
+    "pali": {
+      "language": "Pali",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Pali-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 606589,
+      "sha256": "f2290c5a35b2c0d4ba1056a306559a97c3b1cea690d5bc38050a321cde45403e"
+    },
+    "aramaic": {
+      "language": "Aramaic",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Aramaic-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 155930,
+      "sha256": "276db24e9ae36aac4e5a597fe64288172e1303e01a7507cca4247e8eb39bdf36"
+    },
+    "hebrew": {
+      "language": "Hebrew",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Hebrew-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 2259776,
+      "sha256": "fe200c988b381920bf14da5ed86c98768971b22fc53785747b1729f192c7aa88"
+    },
+    "akkadian": {
+      "language": "Akkadian",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Akkadian-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 113367,
+      "sha256": "61639c5360299b52658ffb773b8c7cc9294af3a8850a2eafc9296171a7a4edba"
+    },
+    "sumerian": {
+      "language": "Sumerian",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Sumerian-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 162381,
+      "sha256": "dce3e6463316c70747187f10152ced72087cc4da5ff77b6a27a7185f6f81493f"
+    },
+    "coptic": {
+      "language": "Coptic",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Coptic-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 2971409,
+      "sha256": "a26f46c1939223643b9fc8a79357c9dadada70d91e14a3f5f955dd9f670cddd9"
+    },
+    "old norse": {
+      "language": "Old Norse",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Old%20Norse-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 784736,
+      "sha256": "ae68a754291903b87097c32c882cbaf77711ded3cd8ccaadc764ea0144f7e622"
+    },
+    "middle english": {
+      "language": "Middle English",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Middle%20English-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 1701721,
+      "sha256": "8b093bdccc2873de2c377eeaba81a3b865909e0f8325be7aa5fcf018373e0f2a"
+    },
+    "old church slavonic": {
+      "language": "Old Church Slavonic",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Old%20Church%20Slavonic-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 851245,
+      "sha256": "8429671f1bb7117df1ee08689bde34eecb23323f6f7b1c991807479d4124a870"
+    },
+    "classical syriac": {
+      "language": "Classical Syriac",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Classical%20Syriac-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 895171,
+      "sha256": "c2ce622cf302ab2b0826bac7eeef98733972b34911f2feea9b67e218c000ecc6"
+    },
+    "geez": {
+      "language": "Ge'ez",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Ge%27ez-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 36414,
+      "sha256": "0aec6a0e5d0d87d159c7dc5a9ae05edf6c7f64fbfaeb950b1fc7179e0b7294e0"
+    },
+    "classical nahuatl": {
+      "language": "Classical Nahuatl",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Classical%20Nahuatl-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 206385,
+      "sha256": "fda1ff9014fb46027e6150efad51e82e994251ce78711619a3af93a54a0f10f1"
+    },
+    "tibetan": {
+      "language": "Tibetan",
+      "url": "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Tibetan-English%20Wiktionary%20dictionary.tsv",
+      "bytes": 287705,
+      "sha256": "89ced70186842a4a40d2a2caa102e3cb8e6b4898a920fa188e89bf11a8bf80fe"
+    }
+  }
+}
