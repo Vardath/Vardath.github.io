@@ -25,6 +25,15 @@ class SourceCopyTests(unittest.TestCase):
         with patch.object(specialist,'detect_source_for_app',return_value='en'):
             with self.assertRaises(ValueError):b._check_source_copy(text,text,'German')
 
+    def test_near_english_copy_in_mixed_output(self):
+        source='The gardener placed the empty bucket beside the old shed. He returned later.'
+        draft='A gardener placed the empty bucket beside the old shed. Gero itzuli zen.'
+        with self.assertRaisesRegex(ValueError,'still untranslated'):
+            b._check_source_copy(source,draft,'Basque',{'source_language':'en'})
+        b._check_source_copy(source,'Lorezainak ontzi hutsa estalpe zaharraren ondoan jarri zuen. Gero itzuli zen.','Basque',{'source_language':'en'})
+        b._check_source_copy(source,draft,'English',{'source_language':'en'})
+        b._check_source_copy(source,draft,'Basque',{'source_language_candidates':['en','eu']})
+
     def test_review_cannot_replace_translation_with_original(self):
         source='Ne laissez pas les documents dans le couloir.'
         raw='Do not leave the documents in the corridor.'

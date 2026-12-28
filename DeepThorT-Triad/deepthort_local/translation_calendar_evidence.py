@@ -325,7 +325,7 @@ def review_hint(source,language,receipt):
     if not e:return hint
     return hint+('Independent offline temporal evidence (lexical candidates, not a translation): '
             +json.dumps(e,ensure_ascii=False)+'. '
-            'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
+            'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action; Japanese だけを restricts the direct object, not the destination, time, instrument or recipient), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
 
 def conflict(source,draft,language,receipt):
     # An unchanged draft with a concrete reverse discrepancy warrants a
@@ -351,6 +351,18 @@ def conflict(source,draft,language,receipt):
         if set(e['explicit_relative_weeks'])-covered:return True
     if e['restrictive_quantity_expressions'] and target in _RESTRICTED_TARGET and not re.search(_RESTRICTED_TARGET[target],_normalize(draft)):
         return True
+    # For a single Japanese object-focus restriction, English 'only to',
+    # 'only at', etc. attaches the restriction to a different phrase.
+    # An equivalent object restriction elsewhere is still allowed. The
+    # flag requests source-grounded review, it does not rewrite the output.
+    if (target=='en' and source_code(receipt)=='ja' and
+            len(e['restrictive_quantity_expressions'])==1 and
+            e['restrictive_quantity_expressions'][0].endswith('を')):
+        markers=list(re.finditer(_RESTRICTED_TARGET['en'],_normalize(draft)))
+        if len(markers)==1 and markers[0].group() in ('only','solely','exclusively','just'):
+            if re.match(r'\s+(?:to|at|in|on|for|with|from|by|during|before|after)\b',
+                        _normalize(draft)[markers[0].end():]):
+                return True
     # Do not treat absence of a particular threshold phrase as a definitive
     # omission; translations may use equivalent syntax or symbols. Flag an
     # explicit opposite comparison only when a single threshold exists.

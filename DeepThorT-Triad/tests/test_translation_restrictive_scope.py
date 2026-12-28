@@ -6,6 +6,13 @@ class RestrictiveScopeTests(unittest.TestCase):
         self.assertTrue(conflict(source,'Put the old papers on the desk.','English',{'pair':'ja-en'}))
         self.assertFalse(conflict(source,'Put only the old papers on the desk.','English',{'pair':'ja-en'}))
         self.assertIn('だけを', review_hint(source,'English',{'pair':'ja-en'}))
+    def test_object_focus_must_not_shift_to_destination(self):
+        source='赤い箱だけを倉庫に運んでください。'
+        receipt={'pair':'ja-en'}
+        self.assertTrue(conflict(source,'Please carry the red box only to the warehouse.','English',receipt))
+        self.assertFalse(conflict(source,'Please carry only the red box to the warehouse.','English',receipt))
+        self.assertFalse(conflict(source,'Please carry the red box alone to the warehouse.','English',receipt))
+        self.assertFalse(conflict('倉庫だけに箱を運んでください。','Carry the box only to the warehouse.','English',receipt))
     def test_extent_is_not_object_focus(self):
         self.assertFalse(conflict('できるだけ早く帰ります。','I will return as soon as possible.','English',{'pair':'ja-en'}))
         self.assertFalse(conflict('この本だけでなく、新聞も読んだ。','I read this book and the newspaper.','English',{'pair':'ja-en'}))
