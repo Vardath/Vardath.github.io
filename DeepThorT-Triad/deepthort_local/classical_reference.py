@@ -380,9 +380,23 @@ def pali(source,root,*,verse_number=None):
         for verse,rows in verses.items():
             if verse_number is not None and verse!=f'dhp{verse_number}':continue
             rows.sort()
-            if _skey(' '.join(line for _,_,line in rows))!=target:continue
-            if not all(k in english and english[k].strip() for _,k,_ in rows):continue
             if [n for n,_,_ in rows]!=list(range(1,len(rows)+1)):continue
+            # Bilara assigns the closing chapter title (and, for the last
+            # chapter, editorial appendix) to the final verse's segment IDs.
+            # Recognize that boundary only at the last verse of a pinned
+            # chapter. Match the complete canonical verse before the title,
+            # or the complete edition entry if the user included its closure.
+            # No arbitrary partial verse or fuzzy match is admitted.
+            chapter=re.fullmatch(r'dhp([0-9]+)-([0-9]+)-pli\.json',name)
+            canonical=rows
+            if chapter and verse=='dhp'+chapter.group(2):
+                for index,(_,_,line) in enumerate(rows):
+                    if index>=4 and re.fullmatch(r'\w+vaggo\s+\w+\.',line.strip(),re.I):
+                        canonical=rows[:index];break
+            if _skey(' '.join(line for _,_,line in rows))!=target:
+                if canonical is rows or _skey(' '.join(line for _,_,line in canonical))!=target:continue
+                rows=canonical
+            if not all(k in english and english[k].strip() for _,k,_ in rows):continue
             matches.append({'edition':'Dhammapada '+verse.removeprefix('dhp'),
                 'credit':PALI_CREDIT,'source_key':'exact full verse',
                 'columns':'Pali segment, aligned published English interpretation',

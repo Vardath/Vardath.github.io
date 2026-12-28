@@ -76,6 +76,29 @@ class ClassicalReferenceTests(TestCase):
                 (p/'dhp1-20-en.json').write_text('{}')
                 self.assertIsNone(c.pali('deva dhammo',p))
 
+    def test_pali_chapter_final_verse_excludes_explicit_editorial_closure_only(self):
+        import json
+        with TemporaryDirectory() as t:
+            p=Path(t);packs={}
+            lines={'dhp20:1':'saddhaṁ,','dhp20:2':'dhammo,','dhp20:3':'mittaṁ,','dhp20:4':'sukhaṁ.',
+                   'dhp20:5':'Yamakavaggo paṭhamo.','dhp20:6':'Additional editorial matter.'}
+            english={'dhp20:1':'faith,','dhp20:2':'teaching,','dhp20:3':'friendship,','dhp20:4':'happiness.',
+                     'dhp20:5':'First chapter.','dhp20:6':'Additional editorial matter.'}
+            for name,data in {'dhp1-20-pli.json':lines,'dhp1-20-en.json':english}.items():
+                payload=json.dumps(data).encode();(p/name).write_bytes(payload)
+                packs[name]=('https://example.invalid/'+name,len(payload),hashlib.sha256(payload).hexdigest())
+            with patch.object(c,'PALI_PACKS',packs),patch.dict(c.PACKS,packs):
+                verse=' '.join(list(lines.values())[:4])
+                result=c.pali(verse,p,verse_number=20)
+                self.assertEqual(result['edition'],'Dhammapada 20')
+                self.assertEqual(len(result['terms']),4)
+                self.assertNotIn('First chapter',result['published_reference_translation']['quoted_published_translation'])
+                self.assertIsNone(c.pali('saddhaṁ dhammo',p,verse_number=20))
+                self.assertIsNone(c.pali(verse,p,verse_number=19))
+                full=c.pali(' '.join(lines.values()),p,verse_number=20)
+                self.assertEqual(len(full['terms']),6)
+                self.assertIsNone(c.pali(verse+' Yamakavaggo paṭhamo.',p,verse_number=20))
+
     def test_asv_book_order_mismatch_is_rejected(self):
         import json
         with TemporaryDirectory() as t:
