@@ -113,13 +113,29 @@ def acquire(base,pack):
         if (base/pack).exists():raise ValueError('Pack destination appeared during installation')
         staged.rename(base/pack)
     return install_receipt(pack,True)
+def admitted_evidence(pack,evidence,source):
+    """Accept bounded ambiguity only for families the specialist actually covers.
+
+    Indonesian and Malay can be hard to distinguish in short written text.
+    Keep both labels as hypotheses, not a confirmed language. Other unresolved
+    families retain their existing conservative fallback.
+    """
+    if not isinstance(evidence,(list,tuple)) or not evidence or any(not isinstance(c,str) for c in evidence):return False
+    if len(evidence)==1:return evidence[0] in codes(pack) or normalize(pack,evidence[0]) in codes(pack)
+    if len(set(evidence))!=len(evidence):return False
+    if evidence[0]=='zh' and broad.han_text(source) and 2<=len(evidence)<=3 and set(evidence)<=broad.HAN_LABELS:return True
+    return (pack=='hymt3' and len(evidence)==2 and set(evidence)=={'id','ms'} and
+            all(c in codes(pack) for c in evidence))
+
+
 def available(base,pack,language,source,*,source_context=None):
     dst=target(pack,language)
     if not dst:return None
     try:verify(base,pack,full=False);_runtime(base)
     except (ValueError,OSError):return None
     evidence,_=broad.contextual_source_evidence(source,source_context)
-    if len(evidence)!=1 and not (evidence and evidence[0]=='zh' and set(evidence)<=broad.HAN_LABELS and broad.han_text(source)):return None
+    if not admitted_evidence(pack,evidence,source):return None
+    if len(evidence)>1 and dst in evidence:return None
     src=normalize(pack,evidence[0])
     return src if src in codes(pack) and src!=dst else None
 def _infer_hymt(model,tokenizer,src,dst,text):
@@ -168,7 +184,7 @@ def checked(pack,row,language,source,*,source_context=None):
     if (not isinstance(row,dict) or set(row)!=required or any(row[k]!=v for k,v in base.items()) or
         row['source_sha256']!=hashlib.sha256(source.encode()).hexdigest() or row['target_language']!=language or
         target(pack,language) is None or row['source_language'] not in codes(pack) or row['source_language']==target(pack,language) or
-        (row['source_language_candidates']!=[row['source_language']] and not (row['source_language']=='zh' and broad.han_text(source) and isinstance(row['source_language_candidates'],list) and 2<=len(row['source_language_candidates'])<=3 and row['source_language_candidates'][0]=='zh' and len(set(row['source_language_candidates']))==len(row['source_language_candidates']) and set(row['source_language_candidates'])<=broad.HAN_LABELS)) or row['backend']!=pack+' offline Transformers CPU' or row['human_reviewed'] is not False or
+        (not isinstance(row['source_language_candidates'],list) or not row['source_language_candidates'] or row['source_language_candidates'][0]!=row['source_language'] or not admitted_evidence(pack,row['source_language_candidates'],source) or target(pack,language) in row['source_language_candidates']) or row['backend']!=pack+' offline Transformers CPU' or row['human_reviewed'] is not False or
         any(not isinstance(row[k],str) or not 1<=len(row[k])<=2600 for k in ('draft','roundtrip'))):
         raise ValueError('Neural translation receipt mismatch')
     return row

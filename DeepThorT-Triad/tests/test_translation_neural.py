@@ -37,6 +37,22 @@ class NeuralTests(unittest.TestCase):
             self.assertIsNone(n.available('.', 'hymt3','English','Hello.'))
         with patch.object(n,'verify'),patch.object(n,'_runtime'),patch.object(n.broad,'source_evidence',return_value=['en','fr']):
             self.assertIsNone(n.available('.', 'translategemma','French','Hello.'))
+    def test_bounded_indonesian_malay_ambiguity_not_claimed_as_certainty(self):
+        source='Dia membaca dan menyimpan tiga buku di dalam rumah.'
+        with patch.object(n,'verify'),patch.object(n,'_runtime'),patch.object(n.broad,'source_evidence',return_value=['id','ms']):
+            self.assertEqual(n.available('.', 'hymt3','English',source),'id')
+            self.assertIsNone(n.available('.', 'hymt3','Malay',source))
+            self.assertIsNone(n.available('.', 'translategemma','English',source))
+        receipt=n.install_receipt('hymt3',False);receipt.pop('downloaded')
+        receipt.update(draft='They read and stored three books inside the house.',roundtrip=source,
+                       source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_language='id',
+                       source_language_candidates=['id','ms'],target_language='English',
+                       backend='hymt3 offline Transformers CPU',human_reviewed=False)
+        self.assertEqual(n.checked('hymt3',receipt,'English',source),receipt)
+        for labels in (['id','en'],['id','id'],['ms','id'],['id','ms','en']):
+            with self.assertRaises(ValueError):
+                n.checked('hymt3',dict(receipt,source_language_candidates=labels),'English',source)
+
     def test_receipt_bound_to_source_and_provider(self):
         p='translategemma';source='The blue door.'
         row=n.install_receipt(p,False);row.pop('downloaded')

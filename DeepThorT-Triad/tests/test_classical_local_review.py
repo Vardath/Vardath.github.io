@@ -1,4 +1,5 @@
 import json
+import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -23,9 +24,12 @@ class ClassicalLocalReview(TestCase):
                 self.assertEqual(p,packet);return first
             data=json.loads(p.split('REVIEW DATA:\n',1)[1])
             self.assertEqual(data['source_packet'],packet)
-            self.assertEqual(data['first_draft'],first)
-            if phase=='review-literal':answer='Caesar came.'
+            if phase=='review-literal':
+                self.assertEqual(data['first_draft'],first)
+                answer='Caesar came.' 
             elif phase=='review-gloss-1':
+                self.assertNotIn('first_draft',data)
+                self.assertEqual(data['original_packet_sha256'],hashlib.sha256(packet.encode('utf8')).hexdigest())
                 self.assertEqual(data['terms'],[{'id':'1','surface':'Caesar','filename':'text.txt'},
                                                 {'id':'2','surface':'venit.','filename':'text.txt'}])
                 answer={'1':'Caesar; subject','2':'came; third person perfect'}
@@ -90,6 +94,33 @@ class ClassicalLocalReview(TestCase):
         out=answer_classical_attachment(self.prompt,'source',ask)
         self.assertIn('Exact source token coverage could not be established',out)
         self.assertIn('provisional',out)
+    def test_component_scope_removes_competing_instruction_and_literal_draft(self):
+        original='Translate this Biblical Hebrew text into English with Roman transliteration and grammatical notes.'
+        source='Owner-attached source data:\nactual text\nExact reference annotation'
+        packet='You are the receptionist. Answer entire question.\n'+source+'\nCurrent owner question (verbatim):\n'+original
+        phases=[]
+        def ask(role,phase,prompt):
+            if phase=='draft':return 'Incorrect whole answer'
+            data=json.loads(prompt.split('REVIEW DATA:\n',1)[1])
+            phases.append(phase)
+            if phase=='review-literal':return json.dumps({'status':'corrected','answer':'literal rendering','note':''})
+            self.assertEqual(data['source_packet'],source)
+            self.assertEqual(data['requested_target'],'English')
+            self.assertNotIn('first_draft',data)
+            self.assertNotIn('Answer entire question',prompt)
+            if phase=='review-transliteration':
+                self.assertEqual(data['scheme'],'Roman')
+                answer='literal rendering'  # invalid section, not merely malformed JSON
+            elif phase=='review-transliteration-retry':
+                answer='ʾāmar'
+            else:answer='third person singular; verb'
+            return json.dumps({'status':'corrected','answer':answer,'note':''})
+        out=answer_classical_attachment(original,packet,ask,source_records=[{'kind':'text','name':'x','content':'אמר'}])
+        self.assertIn('**Transliteration**\nʾāmar',out)
+        self.assertIn('review-transliteration-retry',phases)
+        self.assertIn('**Grammatical notes**\nthird person singular; verb',out)
+        self.assertNotIn('unverified draft',out)
+
     def test_attested_word_segmentation_and_visarga_only(self):
         cols='book#chapter#strophe#verse#position#word#substring_position#surface_form#lemma#coarse_pos#case#number#gender#person#tense_mode#synsets\n'
         # Synthetic annotated rows exercise the corpus-matching mechanism.
