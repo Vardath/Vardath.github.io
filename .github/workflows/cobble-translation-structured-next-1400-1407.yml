@@ -56,7 +56,7 @@ jobs:
         \ = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n\
         $setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath\
         \ (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree\
-        \ -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '598a45284c30c07b9956967a553c3fb057ff730fb80813cf9613d57caf000383')\
+        \ -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne 'a93328fd80137496c38c30011b17fa2c6c4408f5b826181a2f21bc2383350038')\
         \ { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse\
         \ HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n\
         \    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm\
