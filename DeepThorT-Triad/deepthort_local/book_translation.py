@@ -203,7 +203,7 @@ def _parse(raw):
     return status, draft.strip(), note.strip()
 
 
-def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None):
+def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None,source_context=None):
     """Native model selects an already installed specialist; it never installs or guesses."""
     from . import translation_specialist as specialist
     from .structured_source import strict_json
@@ -212,7 +212,7 @@ def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None):
     # A biased constrained generator must not choose a source language that
     # contradicts independent language evidence. It still reviews and selects
     # the eligible specialist; ambiguous/unsupported inputs use the general path.
-    pairs=specialist.evidence_pairs(source,pairs)
+    pairs=specialist.evidence_pairs(source,pairs,source_context=source_context)
     if not pairs:return None
     prompt=specialist.selection_packet(language,source,pairs,language_evidence=True)
     tag=session+'-specialist-choice'
@@ -581,8 +581,8 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
         return None
 
 
-def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None):
-    specialist_result=_specialist_receipt(client,session,language,source,cancelled,pairs=pairs)
+def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None):
+    specialist_result=_specialist_receipt(client,session,language,source,cancelled,pairs=pairs,source_context=source_context)
     if specialist_result is not None:return specialist_result
     indic_result=_multilingual_receipt(client,session,language,source,cancelled,indic=True)
     if indic_result is not None:return indic_result
@@ -737,6 +737,7 @@ def translate(library, client, chat, language, cancelled, stage, *, selected=Non
             f'Processed {done:,} indexed passages. Draft fragments: {counts["draft"]:,}; '
             f'uncertain: {counts["uncertain"]:,}; untranslated: {counts["untranslated"]:,}. '
             'Machine translation, not independently verified. Only indexed text is covered.')
+
 
 
 

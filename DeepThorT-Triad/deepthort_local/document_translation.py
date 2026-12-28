@@ -202,12 +202,33 @@ def transform(raw,extension,change,question,language):
         return translate_pages(isolated_inspect(raw),change)
     raise ValueError('No same-format document translator for this file')
 
+def _short_document_context(raw,extension,question,language,cancelled):
+    """Gather actual translatable slots only; abstain on longer/mixed documents."""
+    if extension=='.pdf':
+        # PDF extraction and rendering are isolated separately. Don't render
+        # an extra copy solely to collect evidence.
+        return None
+    slots=[];size=0
+    def collect(value,locator):
+        nonlocal size
+        _check(cancelled)
+        if isinstance(value,str):
+            body=value.strip()
+            if body and any(c.isalpha() for c in body) and not PLACEHOLDER.fullmatch(body):
+                size+=len(body)+1
+                if size<=420:slots.append(body)
+        return value
+    transform(raw,extension,collect,question,language)
+    return '\n'.join(slots) if 0<size<=420 else None
+
+
 def run_turn(db,client,chat,question,paths,cancelled,stage):
     # Local output only, never replace the source. Model exchanges use stable
     # source/slot keys so interrupted work can resume without repeating inference.
     if not intent(question,paths):raise ValueError('Explicit structured translation request required')
     path=Path(paths[0]).absolute()
     language=target_language(question);raw=_read(path)
+    source_context=_short_document_context(raw,path.suffix.lower(),question,language,cancelled)
     key=hashlib.sha256(json.dumps([chat,path.name,hashlib.sha256(raw).hexdigest(),language,question],ensure_ascii=True).encode()).hexdigest()[:24]
     issues=[];count=0;seen_chars=0
     def change(value,locator):
@@ -222,7 +243,7 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
         stage(f'Translating {path.name}: text slot {count:,}')
         pieces=[]
         for start,end,fragment in _fragments(body):
-            status,draft,note=_translate_fragment(client,f'doc-{key}-{count}-{start}',language,locator,fragment,cancelled)
+            status,draft,note=_translate_fragment(client,f'doc-{key}-{count}-{start}',language,locator,fragment,cancelled,source_context=source_context)
             if status!='draft' or not draft.strip() or Counter(PLACEHOLDER.findall(fragment))!=Counter(PLACEHOLDER.findall(draft)):
                 issues.append((locator,status,note))
                 pieces.append(fragment)
@@ -247,3 +268,4 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
         temp.rename(dest)
     finally:temp.unlink(missing_ok=True)
     return f'Local same-format translation draft ({language}): {dest}\nTranslated {count:,} text slots. Source unchanged. Machine translation, not independently verified.'
+

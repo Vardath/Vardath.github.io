@@ -50,7 +50,7 @@ class DocumentTranslationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as dir:
             p=Path(dir)/'file.json';raw=b'{"test":"bonjour {name}","other":"rouge"}';p.write_bytes(raw)
             q='Translate the attached file into English'
-            def translate(client,session,language,locator,source,cancelled):return 'draft',fake(source,locator),''
+            def translate(client,session,language,locator,source,cancelled,**kwargs):return 'draft',fake(source,locator),''
             with patch.object(d,'_translate_fragment',side_effect=translate):
                 result=b.run_turn(Path(dir)/'local.db',None,'chat',q,[str(p)],lambda:False,lambda *x:None)
             self.assertIn('same-format translation draft',result)
@@ -86,6 +86,15 @@ class DocumentTranslationTests(unittest.TestCase):
     def test_markdown_keeps_frontmatter_and_indented_code(self):
         raw=b'---\ntitle: bonjour\n---\n# bonjour\n\n    bonjour\n'
         self.assertEqual(d.transform(raw,'.md',fake,'','English'),raw.replace(b'# bonjour',b'# hello'))
+    def test_short_document_language_context_uses_only_selected_text(self):
+        raw=b'id,description,code\n12,Bonjour le monde,FOREIGN-CODE\n13,Le dossier est sur la table,OTHER-CODE\n'
+        prompt='Translate only the description column into English'
+        sample=d._short_document_context(raw,'.csv',prompt,'English',lambda:False)
+        self.assertEqual(sample,'Bonjour le monde\nLe dossier est sur la table')
+        self.assertIsNone(d._short_document_context(
+            json.dumps({'body':'le monde '*60}).encode(),'.json',prompt,'English',lambda:False))
+        self.assertIsNone(d._short_document_context(b'not PDF','.pdf',prompt,'English',lambda:False))
+
     def test_pdf_simple_layout_and_graphics_refusal(self):
         try:
             from reportlab.pdfgen.canvas import Canvas
@@ -104,3 +113,4 @@ class DocumentTranslationTests(unittest.TestCase):
         self.assertEqual(float(dst.pages[0].mediabox.width),500)
         stream=io.BytesIO();c=Canvas(stream,pagesize=(500,700));c.drawString(30,655,'bonjour');c.rect(10,10,20,20);c.save()
         with self.assertRaises(ValueError):inspect_pdf(stream.getvalue())
+

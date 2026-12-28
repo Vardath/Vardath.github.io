@@ -184,8 +184,14 @@ def detect_source_for_app(source):
         return code if isinstance(code,str) and re.fullmatch(r'[a-z]{2,3}',code) else None
     except (subprocess.SubprocessError,OSError,ValueError,RuntimeError,TypeError):return None
 
-def evidence_pairs(source,pairs):
+def evidence_pairs(source,pairs,*,source_context=None):
     code=detect_source_for_app(source)
+    # A short structured label is often below the language identifier's
+    # minimum length. Only use actual, bounded document text when local
+    # evidence is too short, never override a confident different language.
+    if code is None and sum(c.isalpha() for c in source)<20:
+        if isinstance(source_context,str) and source in source_context and len(source_context)<=420:
+            code=detect_source_for_app(source_context)
     # The reviewed Norwegian Tatoeba pack covers Norwegian Bokmål and Nynorsk.
     if code in ('nb','nn','nob','nno'):code='no'
     return tuple(p for p in pairs if p.split('-',1)[0]==code)
@@ -292,4 +298,5 @@ if __name__=='__main__':
     if len(sys.argv)!=1:raise SystemExit('Unexpected specialist invocation')
     data=json.load(sys.stdin)
     print(json.dumps(translate_local(root_default(),data['pair'],data['source']),ensure_ascii=True))
+
 

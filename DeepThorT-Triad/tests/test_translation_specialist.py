@@ -24,6 +24,26 @@ class TranslationSpecialist(unittest.TestCase):
         self.assertEqual(schema['properties']['pair']['enum'],['general','English to French'])
         with self.assertRaises(ValueError):s.choice('{"pair":"Italian to French"}',('en-fr',))
 
+    def test_short_label_uses_document_evidence_without_overriding_local_language(self):
+        pairs=('fr-en','de-en')
+        short='Fermer'
+        context='Fermer\nLe document est prêt pour la signature.'
+        with patch.object(s,'detect_source_for_app',side_effect=[None,'fr']) as detector:
+            self.assertEqual(s.evidence_pairs(short,pairs,source_context=context),('fr-en',))
+            self.assertEqual([c.args[0] for c in detector.call_args_list],[short,context])
+        with patch.object(s,'detect_source_for_app',return_value='de') as detector:
+            self.assertEqual(s.evidence_pairs(short,pairs,source_context=context),('de-en',))
+            detector.assert_called_once_with(short)
+        with patch.object(s,'detect_source_for_app',side_effect=[None,None]):
+            self.assertEqual(s.evidence_pairs(short,pairs,source_context=context),())
+        with patch.object(s,'detect_source_for_app',return_value=None) as detector:
+            self.assertEqual(s.evidence_pairs(short,pairs,source_context='Other document'),())
+            detector.assert_called_once_with(short)
+        long='Une phrase suffisamment longue, mais ambiguë.'
+        with patch.object(s,'detect_source_for_app',return_value=None) as detector:
+            self.assertEqual(s.evidence_pairs(long,pairs,source_context=long+'\n'+context),())
+            detector.assert_called_once_with(long)
+
     def test_generated_metadata_crlf_is_accepted_only_by_exact_reviewed_digest(self):
         from hashlib import sha256
         with tempfile.TemporaryDirectory() as tmp:
@@ -158,3 +178,4 @@ class TranslationSpecialist(unittest.TestCase):
         self.assertEqual(out['draft'],'first second')
         self.assertEqual(translator.translate_batch.call_args.args[0],[['First sentence.'],['Second sentence.']])
         self.assertEqual(ct.Translator.call_count,1)
+
