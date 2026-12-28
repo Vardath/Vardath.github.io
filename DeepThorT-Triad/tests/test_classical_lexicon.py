@@ -78,4 +78,25 @@ class LexiconBudgetTests(unittest.TestCase):
             self.assertIn('account or explanation',packet)
             self.assertIn('"unmatched_forms":150',packet)
             self.assertIn('omitted glosses unverified',packet)
+    def test_shared_reference_and_dictionary_budget(self):
+        # A moderately long exact reference can fit by itself yet starve
+        # the independent lexical source. Both witnesses must remain visible.
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'source.txt';p.write_text('הָאָ֜רֶץ דֶּ֠שֶׁא עֵ֣שֶׂב',encoding='utf8')
+            q='Translate this Biblical Hebrew text into English with literal translation and word meanings.'
+            reference=[{'filename':'source.txt','edition':'fixture-only','credit':'source credit',
+                'terms':[['דֶּ֠שֶׁא','1877','HNcmsa','sprout; grass']]*30,
+                'published_reference_translation':{'quoted_published_translation':'The earth brought forth grass.'}}]
+            entries=[{'filename':'source.txt','language':'Hebrew','credit':'dictionary credit',
+                'terms':[{'form':'דֶּ֠שֶׁא','match':'accent-folded, ambiguous','candidates':[
+                {'lemma_or_headword':'דשא','meaning_options':'grass; herb; vegetation'}]}]}]
+            with patch('deepthort_local.classical_reference.aid',return_value=reference),patch('deepthort_local.classical_lexicon.evidence',return_value=entries):
+                packet=interactive_attachment_packet(q,[str(p)],reference_root=Path(d),budget=4400)
+            self.assertIn('Verified public reference annotations',packet)
+            self.assertIn('dictionary candidates',packet)
+            self.assertIn('grass; herb; vegetation',packet)
+            self.assertIn('The earth brought forth grass.',packet)
+            self.assertIn(p.read_text(),packet)
+            self.assertTrue(packet.endswith(q))
+            self.assertLessEqual(len(packet),4400)
 if __name__=='__main__':unittest.main()
