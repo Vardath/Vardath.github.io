@@ -186,6 +186,8 @@ def detect_source_for_app(source):
 
 def evidence_pairs(source,pairs):
     code=detect_source_for_app(source)
+    # The reviewed Norwegian Tatoeba pack covers Norwegian Bokmål and Nynorsk.
+    if code in ('nb','nn','nob','nno'):code='no'
     return tuple(p for p in pairs if p.split('-',1)[0]==code)
 
 def selection_label(pair):
@@ -290,3 +292,4 @@ if __name__=='__main__':
     if len(sys.argv)!=1:raise SystemExit('Unexpected specialist invocation')
     data=json.load(sys.stdin)
     print(json.dumps(translate_local(root_default(),data['pair'],data['source']),ensure_ascii=True))
+

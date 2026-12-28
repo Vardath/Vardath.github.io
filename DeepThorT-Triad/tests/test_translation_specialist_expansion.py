@@ -6,7 +6,8 @@ from deepthort_local import translation_specialist_dialog as d
 
 class ExpandedSpecialistTests(unittest.TestCase):
     def test_pinned_model_receipts(self):
-        for pair in ('de-en','en-de','ru-en','ar-en','zh-en','nl-en','pt-en','he-en','el-en','es-en'):
+        for pair in tuple(s.PACKS):
+            if pair in ('en-fr','it-fr'):continue
             with self.subTest(pair=pair):
                 pack=s.PACKS[pair]
                 self.assertEqual(pack['license'],'CC-BY-4.0')
@@ -31,11 +32,16 @@ class ExpandedSpecialistTests(unittest.TestCase):
                     self.assertIsNone(d.intent(noncommand))
 
     def test_source_detection_never_selects_incompatible_pack(self):
-        pairs=('de-en','ru-en','ar-en','zh-en','nl-en','pt-en','he-en')
-        for code in ('de','ru','ar','zh','nl','pt','he','hi',None):
+        pairs=tuple(pair for pair in s.PACKS if pair.endswith('-en'))
+        for code in (*[p.split('-')[0] for p in pairs],'hi',None):
             with patch.object(s,'detect_source_for_app',return_value=code):
                 self.assertEqual(s.evidence_pairs('source text',pairs),
                     (code+'-en',) if code and code+'-en' in pairs else ())
+
+    def test_norwegian_variants_do_not_route_to_other_language_packs(self):
+        for code in ('nb','nn','nob','nno','no'):
+            with patch.object(s,'detect_source_for_app',return_value=code):
+                self.assertEqual(s.evidence_pairs('source text',('sv-en','da-en','no-en')),('no-en',))
 
     def test_changed_member_even_with_matching_archive_receipt_refused(self):
         pair='zh-en'
@@ -62,3 +68,4 @@ class ExpandedSpecialistTests(unittest.TestCase):
             b._check_sentence_coverage(source,'It is raining today.')
         self.assertEqual(b._sentence_boundary_count('Wait 2.5 seconds. Stop.'),2)
         self.assertEqual(b._sentence_boundary_count('أين أنت؟ أنا هنا.'),2)
+

@@ -173,5 +173,41 @@ class GemmaInscriptionTests(unittest.TestCase):
             (root/'photo.png').write_bytes(b'edited')
             with self.assertRaises(ValueError):m.execute(root,plan)
             self.assertFalse((root/'observed.json').exists())
+class DenseInscriptionTests(unittest.TestCase):
+    def test_fallback_original_pixels_and_uncertainty(self):
+        w,h=201,183
+        with Image.new('RGB',(w,h),(130,90,60)) as im:
+            d=ImageDraw.Draw(im)
+            for i in range(0,w,15): d.line((i,0,min(i+15,w-1),h-1),fill=(50,30,20),width=3)
+            rgb=im.tobytes()
+        packet={'prompt':'Full image','original':[402,366],'size':[w,h],'hint':'cuneiform'}
+        answers=iter(['WEDGE','UNREADABLE','42','𒀀','AN','some phrase','unknown','DINGIR','TABLET'])
+        count=[]
+        def native(p,region,cw,ch):
+            if len(count)<2:
+                self.assertEqual((cw,ch,region),(w,h,rgb))
+                count.append(p);return 'bad JSON'
+            index=len(count)-2;row,col=divmod(index,3)
+            x,r=col*w//3,(col+1)*w//3;y,b=row*h//3,(row+1)*h//3
+            self.assertEqual((cw,ch),(r-x,b-y))
+            self.assertEqual(region,b''.join(rgb[(j*w+x)*3:(j*w+r)*3] for j in range(y,b)))
+            count.append(p);return next(answers)
+        result=m.parse(m.regional_reply(native,packet,rgb),packet['original'])
+        self.assertEqual(len(result),9);self.assertEqual(len(count),11)
+        self.assertEqual([r['candidates'] for r in result],[[],[],[],['𒀀'],['AN'],[],[],['DINGIR'],[]])
+        for r in result:
+            x,y,w,h=r['box'];self.assertTrue(x>=0 and y>=0 and x+w<=402 and y+h<=366)
+    def test_blank_does_not_invent(self):
+        rgb=bytes([120,80,70])*(90*90);packet={'prompt':'full','original':[90,90],'size':[90,90],'hint':'cuneiform'}
+        calls=[]
+        self.assertEqual(m.regional_reply(lambda *a:(calls.append(a),'bad')[1],packet,rgb),'{"observations":[]}')
+        self.assertEqual(len(calls),2)
+    def test_valid_full_frame_no_fallback(self):
+        rgb=bytes([150,100,75,100,75,50])*(90*45);packet={'prompt':'full','original':[90,90],'size':[90,90],'hint':'cuneiform'}
+        calls=[]
+        result=m.regional_reply(lambda *a:(calls.append(a),'{"observations":[{"candidates":["𒀀"],"rect":[0,0,500,500]}]}')[1],packet,rgb)
+        self.assertEqual(m.parse(result,[90,90])[0]['candidates'],['𒀀']);self.assertEqual(len(calls),1)
+
 if __name__=='__main__':unittest.main()
+
 

@@ -187,6 +187,48 @@ def regional_label(answer):
     if text.casefold().rstrip('.') in _GENERIC_REGION:return []
     return [text.rstrip('.') or text]
 
+def dense_candidate_reply(generate,packet,rgb,width,height):
+    """Fallback for a dense photo when the model cannot express coordinates.
+
+    Fixed non-overlapping image crops are spatial evidence, not detected glyph
+    boundaries. Every label is only an unverified single candidate within the
+    broad region. Empty regions honestly retain uncertainty.
+    """
+    if rgb==rgb[:3]*(width*height):return '{"observations":[]}'
+    columns=3 if width>=180 else 2
+    rows=3 if height>=180 else 2
+    if min(width,height)<48:return '{"observations":[]}'
+    observations=[]
+    for row in range(rows):
+        for col in range(columns):
+            x=col*width//columns;y=row*height//rows
+            r=(col+1)*width//columns;b=(row+1)*height//rows
+            w,h=r-x,b-y
+            crop=b''.join(rgb[(j*width+x)*3:(j*width+r)*3] for j in range(y,b))
+            if crop==crop[:3]*(w*h):continue
+            prompt=('Examine this exact crop of an inscription. Identify ONE individual sign, only if a specific visible sign can be distinguished from surrounding strokes. '
+                    'Return only its specific glyph symbol or conventional sign identifier, not a word meaning, translation, or description of the tablet. If the sign is damaged, too dense, or uncertain, say unknown. '
+                    'Do not infer words from historical context. Uncertain script hint: '+json.dumps(packet['hint'],ensure_ascii=False)+'.')
+            try:
+                labels=regional_label(generate(prompt,crop,w,h))
+                # A known script hint is not evidence of that script. The
+                # cuneiform route admits only actual Unicode glyphs or a
+                # conventional uppercase sign identifier, never prose.
+                if 'cuneiform' in packet['hint'].casefold():
+                    labels=[v for v in labels if
+                            re.fullmatch(r'[𒀀-𒕏]{1,4}',v) or
+                            (re.fullmatch(r'[A-ZŠṢṬḪŊ][A-ZŠṢṬḪŊ0-9₀₁₂₃₄₅₆₇₈₉.]{0,19}',v)
+                             and v.casefold().rstrip('.') not in _GENERIC_REGION | {
+                                 'cuneiform','sumerian','akkadian','tablet','wedge','wedges',
+                                 'line','lines','text','inscription','letter','letters','sign','signs',
+                                 'word','words','symbol','writing','unknown','unidentified','illegible',
+                                 'uncertain','damaged','unreadable','none','na','n.a'})]
+            except (ValueError,TypeError):labels=[]
+            observations.append({'candidates':labels,'rect':[1000*x//width,1000*y//height,(1000*r+width-1)//width,(1000*b+height-1)//height]})
+    value=json.dumps({'observations':observations},ensure_ascii=False,separators=(',',':'))
+    parse(value,packet['original'])
+    return value
+
 def regional_reply(generate,packet,rgb):
     """One admitted native model sees the original or bounded spatial crops.
 
@@ -198,7 +240,9 @@ def regional_reply(generate,packet,rgb):
     if len(rgb)!=width*height*3:raise ValueError('Invalid region pixels')
     regions=separated_regions(rgb,width,height)
     if not regions:
-        answer=generate_reply(lambda prompt:generate(prompt,rgb,width,height),packet)
+        try:answer=generate_reply(lambda prompt:generate(prompt,rgb,width,height),packet)
+        except ValueError:
+            return dense_candidate_reply(generate,packet,rgb,width,height)
         # A mathematically uniform image cannot contain a visible outline.
         # Still run native inference, but never retain a contradicted proposal.
         if rgb==rgb[:3]*(width*height):return '{"observations":[]}'
@@ -253,12 +297,16 @@ def observe(raw,hint,*,root=ROOT,generate=native_generate,cancelled=lambda:False
             rows=parse(answer,original)
             record(Path(root)/'state','gemma','inscription_result',trace_id=folder.name,worker_pid=pid,
                    candidate_count=len(rows),native_inference=generate is native_generate)
+            reference=None
+            if 'cuneiform' in hint.casefold():
+                from deepthort_local.cuneiform_reference import annotate
+                reference=annotate(rows)
             return {'schema':SCHEMA,'image_sha256':packet['image_sha256'],'image_dimensions':original,
                     'inference_dimensions':size,'coordinate_system':'EXIF-oriented original image pixels','pixel_sha256':packet['pixel_sha256'],'script_hint':hint,
                     'observations':rows,'model':MODEL_NAME,'revision':REVISION,'worker_pid':pid,
                     'native_inference_verified':generate is native_generate,'observations_verified':False,
-                    'translation_verified':False,'reference_required':True,
-                    'limitations':'Model-proposed glyph readings and approximate boxes only; use source-matched glyph sheets and dictionaries, and independently verify uncertain signs.'}
+                    'translation_verified':False,'reference_required':True,'reference_matches':reference,
+                    'limitations':'Model-proposed glyph readings and approximate boxes (which may be broad crop regions) only; use source-matched glyph sheets and dictionaries, and independently verify uncertain signs.'}
     finally:LOCK.release()
 
 def validate(root,plan):return guard.validate(root,plan,schema=SCHEMA,checked=checked,output_suffix='.json',extra=EXTRA)
@@ -287,4 +335,5 @@ def main():
     except Exception as e:print(json.dumps({'status':'blocked','error_type':type(e).__name__,'reason':str(e)[:300]}),flush=True);return 1
 
 if __name__=='__main__':sys.exit(main())
+
 

@@ -31,7 +31,7 @@ def approval_text(pair):
     return (f"Install {row['source']} to {row['target']} translation pack?\n\n"
         f"Publisher archive: {row['url']}\nSHA-256: {row['archive_sha256']}\n"
         f"Data license: {row['license']}\n"
-        "Downloads the reviewed archive (under 320 MB) and pinned conversion packages; the converted pack is approximately 80 MB. "
+        f"Downloads the reviewed archive (under 320 MB) and pinned conversion packages; the converted pack is approximately {sum(f['bytes'] for f in row['files'].values())//1_000_000+1} MB. "
         "Uses Cobble's existing capped native runtime. No user text is uploaded, no new subscription or charge is required. "
         "Existing valid packs are reused.\n\nProceed with this exact pack?")
 
