@@ -1,7 +1,7 @@
 {
-  "source_commit": "89b2c1bdcaba23a693a865b4f5cea1d1f8594845",
-  "source_tree": "bcd5f9cc317cfea7347fdd236e57aa771d2749ee",
-  "setup_sha256": "0bc24721d7daa4c4203c6fd73ba93b7ee1b8c6c155d6c1340624cd5fc0e87613",
+  "source_commit": "6cc799f34829dc92a94c8b4819c14c6e4b6f34a8",
+  "source_tree": "dbcf4e111ebfd68476e290341dba0b3883ef9115",
+  "setup_sha256": "18c74f162be09d4531cebb4c41358b32f7cced96cbc200061a3d38e5e1efd725",
   "files": {
     "ci_book_specialist_evidence_final_gate.py": "d7bbae0310f9d4df43e61f611160acc7a24e7b38fdf60182f65d27f364070312",
     "ci_native_book_specialist_final_gate.py": "15f818bf2524352df482450434a535d2263dc82b64ba6358e7c7f5d59052cba8",
