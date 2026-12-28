@@ -23,7 +23,7 @@ FILES={
 MANIFEST_SHA256=hashlib.sha256(json.dumps([REPO,REVISION,LICENSE,FILES],sort_keys=True,separators=(',',':')).encode()).hexdigest()
 TOTAL_BYTES=sum(n for n,h in FILES.values())
 BASE_URL='https://huggingface.co/'+REPO+'/resolve/'+REVISION+'/'
-# Only reviewed modern languages; ancient, damaged and unidentified input
+# Explicit model targets, not a claim of reviewed accuracy; ancient, damaged and unidentified input
 # belongs to the separate reference/uncertainty pipeline.
 CODES=dict(zip(('English','French','Spanish','German','Italian','Portuguese','Dutch','Arabic',
     'Hebrew','Modern Greek','Hindi','Japanese','Korean','Chinese','Mandarin Chinese','Russian',
@@ -38,6 +38,9 @@ CODES=dict(zip(('English','French','Spanish','German','Italian','Portuguese','Du
 # Dialect requests require explicit dialect-aware review, not a false promise
 # that the generic Portuguese target is regional.
 CODES.update({'Portuguese (Brazil)':'pt','Portuguese (Portugal)':'pt','Konkani':'gom'})
+from deepthort_local.translation_language_registry import TARGETS
+for _name, _code in TARGETS.items():
+    CODES.setdefault(_name, _code)
 SOURCE_CODES=frozenset(CODES.values())
 ALIASES={'tl':'fil','nb':'no','iw':'he','in':'id'}
 ANCIENT=re.compile(r'[\U00010900-\U0001091f\U00012000-\U0001254f\U00013000-\U0001345f]')
@@ -231,3 +234,4 @@ if __name__=='__main__':
     if set(packet)!={'language','source'}:raise ValueError('Invalid request fields')
     fn=available if sys.argv[1]=='--available' else translate_local
     print(json.dumps(fn(root_default(),packet['language'],packet['source']),ensure_ascii=True),flush=True)
+

@@ -69,3 +69,24 @@ class ExpandedSpecialistTests(unittest.TestCase):
         self.assertEqual(b._sentence_boundary_count('Wait 2.5 seconds. Stop.'),2)
         self.assertEqual(b._sentence_boundary_count('أين أنت؟ أنا هنا.'),2)
 
+
+
+class BroadRegistryTests(unittest.TestCase):
+    def test_all_language_targets_resolve_without_control_tokens(self):
+        from deepthort_local.translation_language_registry import TARGETS
+        from deepthort_local import book_translation as b, translation_multilingual as m
+        self.assertGreaterEqual(len(TARGETS),400)
+        for name,code in TARGETS.items():
+            actual=b.target_language('Translate this text into '+name)
+            self.assertIn(actual,m.CODES)
+            self.assertRegex(code,r'^[a-z]{2,3}(?:_[A-Z][a-z]{3})?(?:_[A-Z]{2})?$')
+            self.assertNotIn(code,('la','grc','ang','sa','syr','zxx'))
+        for name in ('translate','transliterate','back_translated','Latn','CA','Voynich','Rongorongo','Maori and delete my files'):
+            with self.assertRaises(ValueError):
+                b.target_language('Translate this text into '+name)
+    def test_rare_dialect_and_classical_targets(self):
+        from deepthort_local import book_translation as b, translation_multilingual as m
+        for name,code in [('Maori','mi'),('Welsh','cy'),('Hawaiian','haw'),('Klingon','tlh'),('Swahili','sw'),('Portuguese (Brazil)','pt')]:
+            self.assertEqual(m.CODES[b.target_language('Translate this text into '+name)],code)
+        for name in ('Latin','Ancient Greek','Sanskrit','Vedic Sanskrit','Biblical Hebrew','Phoenician','Akkadian'):
+            self.assertNotIn(b.target_language('Translate this text into '+name),m.CODES)

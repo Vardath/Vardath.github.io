@@ -27,8 +27,11 @@ LANGUAGES = {name.casefold(): name for name in (
 # Canonical targets remain an allowlisted language, never subsequent instructions.
 LANGUAGES.update({'greek':'Modern Greek','brazilian portuguese':'Portuguese (Brazil)',
                   'european portuguese':'Portuguese (Portugal)','bokmål':'Norwegian (Bokmål)'})
+from .translation_language_registry import TARGETS
+for _name in TARGETS:
+    LANGUAGES.setdefault(' '.join(_name.casefold().split()), _name)
 TRANSLATE = re.compile(r'^\s*(?:(?:can you|could you)\s+)?(?:please\s+)?translate\b', re.I)
-TARGET = re.compile(r'\b(?:to|into)\s+([^\W\d_][\w ()-]{1,60})[.!?]?\s*$', re.I)
+TARGET = re.compile(r"\b(?:to|into)\s+([^\W\d_][\w ()'’-]{1,60})[.!?]?\s*$", re.I)
 FRAGMENT_CHARS = 420
 TRANSLATION_PREFIX = 'COBBLE_BOOK_TRANSLATION_FRAGMENT\n'
 NAME_PREFIX = 'COBBLE_BOOK_TRANSLATION_NAMES\n'
@@ -685,5 +688,6 @@ def translate(library, client, chat, language, cancelled, stage, *, selected=Non
             f'Processed {done:,} indexed passages. Draft fragments: {counts["draft"]:,}; '
             f'uncertain: {counts["uncertain"]:,}; untranslated: {counts["untranslated"]:,}. '
             'Machine translation, not independently verified. Only indexed text is covered.')
+
 
 
