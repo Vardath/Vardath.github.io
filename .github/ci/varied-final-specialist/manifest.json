@@ -1,0 +1,10 @@
+{
+  "files": {
+    "ci_native_book_specialist_final_gate.py": "15f818bf2524352df482450434a535d2263dc82b64ba6358e7c7f5d59052cba8",
+    "ci_book_specialist_evidence_final_gate.py": "39bc3a7785cddaaf46971a1c2d64418847864b6be2660e0b983e63ce49c436d5",
+    "ci_translation_repair_provision.py": "cef243b32b14ab8d7b04460e6ac542eae53044d0c798e683b3f15b26d434ddc0"
+  },
+  "setup_sha256": "a12b618fbe777d7c3270d24f62021db26cd20f2105bd11b34b5eb96f2206b907",
+  "source_commit": "a0932c7952b74ee4c536a20f3a59c4ea1ed9de77",
+  "source_tree": "8433fdc82300e4ea2f469b0b756a2fb7831d6b9a"
+}
