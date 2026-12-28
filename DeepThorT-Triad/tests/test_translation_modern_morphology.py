@@ -28,6 +28,19 @@ class MorphologyTests(unittest.TestCase):
         hint=g.review_hint(source,self.evidence(source,tokens))
         self.assertLess(len(hint),3400)
         self.assertIn('possibly partial',hint)
+    def test_unit_grammar_excludes_surrounding_words(self):
+        source='Die Tür. Das Fenster.'
+        tokens=[self.token('Die',0,'DET'),self.token('Tür',4),self.token('.',7,'PUNCT'),self.token('Das',9,'DET'),self.token('Fenster',13),self.token('.',20,'PUNCT')]
+        row=self.evidence(source,tokens)
+        hint=g.review_hint(source,row,span=(0,8))
+        self.assertIn('Tür',hint)
+        self.assertNotIn('Fenster',hint)
+        other=g.review_hint(source,row,span=(9,21))
+        self.assertIn('Fenster',other)
+        self.assertNotIn('Tür',other)
+        self.assertEqual(g.review_hint(source,row,span=(0,0)),'')
+        self.assertEqual(g.review_hint('A different source',row,span=(0,8)),'')
+
     def test_no_pack_does_not_invoke_subprocess(self):
         with tempfile.TemporaryDirectory() as base,patch('deepthort_local.translation_specialist.root_default',return_value=Path(base)),patch('subprocess.run') as run:
             self.assertIsNone(g.evidence_for_app('Die Tür','de'));run.assert_not_called()
@@ -69,6 +82,19 @@ class MorphologyTests(unittest.TestCase):
         self.assertEqual(g.review_hint('张老师',row),'')
         b.pop('romanization')
         self.assertEqual(g.review_hint(source,row),'')
+    def test_shared_chinese_script_uses_chinese_specialist_source_identity(self):
+        source='李老师正在图书馆。'
+        with patch.object(g,'evidence_for_app',return_value={'diagnostic':True}) as probe:
+            self.assertEqual(g.evidence_for_specialist(source,{'source_language_candidates':['zh','wuu'],'pair':'zh-de'}),{'diagnostic':True})
+            probe.assert_called_once_with(source,'zh')
+            probe.reset_mock()
+            self.assertEqual(g.evidence_for_specialist(source,{'source_language_candidates':['zh','wuu'],'pair':'multilingual','source_language':'zh'}),{'diagnostic':True})
+            probe.assert_called_once_with(source,'zh')
+            probe.reset_mock()
+            self.assertIsNone(g.evidence_for_specialist(source,{'source_language_candidates':['zh','ja'],'pair':'zh-de'}))
+            self.assertIsNone(g.evidence_for_specialist(source,{'source_language_candidates':['zh','wuu'],'pair':'multilingual','source_language':'ja'}))
+            probe.assert_not_called()
+
     def test_chinese_dependencies_are_pinned_and_opt_in(self):
         text=d.approval_text(g.PACK)
         self.assertIn('Mandarin Chinese',text)

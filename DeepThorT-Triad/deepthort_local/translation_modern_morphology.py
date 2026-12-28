@@ -201,19 +201,40 @@ def evidence_for_app(source,code=None):
     except (OSError,ValueError,TypeError,KeyError,RuntimeError,subprocess.SubprocessError):return None
 
 
-def review_hint(source,evidence):
+def evidence_for_specialist(source,result):
+    """Use validated specialist source identity for shared-script ambiguity."""
+    codes=result.get('source_language_candidates') or []
+    if len(codes)<=1:
+        return evidence_for_app(source,codes[0] if codes else None)
+    pair=result.get('pair','')
+    # Mandarin and Wu may be indistinguishable to a text language detector.
+    # A previously selected Chinese source specialist makes the written-Chinese
+    # advisory useful, without asserting a spoken dialect or certain name reading.
+    if set(codes)=={'zh','wuu'} and (pair.startswith('zh-') or (pair=='multilingual' and result.get('source_language')=='zh')):
+        return evidence_for_app(source,'zh')
+    return None
+
+
+def review_hint(source,evidence,*,span=None):
     """Return compact source-grounded grammatical hints, explicitly fallible."""
     if not evidence:return ''
     try:row=checked_evidence(evidence,source,evidence['source_language'])
     except (ValueError,TypeError,KeyError):return ''
     # Preserve source order, prioritize grammatical cues and avoid flooding the
     # resident model's context window. The full exact source is still in its prompt.
+    if span is not None:
+        start,end=span
+        if not 0<=start<end<=len(source):return ''
+        tokens=[t for t in row['tokens'] if start<=t['start'] and t['end']<=end]
+    else:
+        tokens=row['tokens']
     data=[]
-    for t in row['tokens']:
+    for t in tokens:
         if t['pos'] in ('PUNCT','SPACE'):continue
         item=(t['text'],t['pos'],t['morph'],t['lemma'],t['entity'])
         if t.get('romanization'):item=(*item,t['romanization'])
         if len(json.dumps(data+[item],ensure_ascii=False))>2800:break
         data.append(item)
+    if not data:return ''
     return ('Offline source-language morphology (fallible diagnostic, possibly partial full-source context, not ground truth): '+json.dumps(data,ensure_ascii=False)+'. '
        'These are exact source tokens with part of speech, grammatical features, lemma and named-entity hints. Verify using context; tags can be wrong. Do not copy an ordinary noun or verb as a proper name solely because it begins with a capital letter. Preserve the source tense, negation, number, case and register when expressed. '+('Chinese proper-name pronunciation hints are Mandarin pinyin candidates, not definitive readings; retain the actual name and its title, use contextual transliteration, not a different Western name or an omitted name. ' if evidence['source_language']=='zh' else 'Japanese name readings are dictionary kana candidates, not certain pronunciations. Respect polite forms, auxiliary negation, tense and particles; grammatical tags and readings are fallible. ' if evidence['source_language']=='ja' else ''))

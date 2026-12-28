@@ -97,6 +97,22 @@ class NativeAlignment(unittest.TestCase):
         self.assertFalse(b._reason_cites_source('Book returned','Source says bookcase.'))
         self.assertTrue(b._reason_cites_source('The book was returned','The source says book.'))
 
+    def test_adjudication_excludes_other_sentences_from_source_scope(self):
+        source='The flowers wilted.'
+        parent=source+' The owner closed the gate.'
+        raw='Les fleurs fleurissaient.'
+        proposed='Les fleurs se sont fanées.'
+        self.client.chat.return_value=json.dumps(dict(status='draft',draft=proposed,note='The source says wilted.'))
+        result=b._adjudicate_edit(self.client,'scope','French',source,raw,proposed,None,[],lambda:False,parent_source=parent,sentence_index=0)
+        self.assertEqual(result[:2],('draft',proposed))
+        prompt=self.client.chat.call_args.args[1]
+        self.assertNotIn('closed the gate',prompt)
+        data=json.loads(prompt.split('TRANSLATION INPUT:\n',1)[1])
+        self.assertEqual(data['source'],source)
+        self.assertNotIn('parent_source',data)
+        self.assertIn('another sentence',prompt)
+        self.assertIn('stylistic equivalence is not uncertainty',prompt)
+
     def test_adjudication_requires_source_citation_and_uses_grammar(self):
         source='请到图书馆，不要去医院。'
         raw='Please go to the hospital.'
