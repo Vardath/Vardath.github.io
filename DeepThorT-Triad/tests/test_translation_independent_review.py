@@ -64,6 +64,28 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertTrue(all(c.kwargs['triad_role']=='receptionist' for c in self.client.chat.call_args_list))
         self.assertIn('source-aligned',note)
 
+    def test_paragraph_disagreement_review_is_aligned_first(self):
+        drafts=b._aligned_sentences(self.raw)
+        machine=self.raw.replace('rouge','bleue')
+        self.receipt['draft']=machine
+        self.client.chat.side_effect=[json.dumps({'status':'draft','draft':d,'note':'Source-grounded correction.'},ensure_ascii=False) for d in drafts]
+        with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value=self.raw):
+            result=b._review_specialist_draft(self.client,'session','French',self.source,self.receipt,lambda:False)
+        self.assertEqual(result[:2],('draft',self.raw))
+        for idx,call in enumerate(self.client.chat.call_args_list):
+            payload=json.JSONDecoder().raw_decode(call.args[1].split('TRANSLATION INPUT:\n',1)[1])[0]
+            self.assertEqual(payload['source'],b._aligned_sentences(self.source)[idx])
+            self.assertEqual(payload['parent_source'],self.source)
+            self.assertEqual(payload['sentence_index'],idx)
+        self.assertIn('source-aligned',result[2])
+    def test_source_alignment_handles_indic_and_urdu_full_stops(self):
+        for source in ('पहला वाक्य। दूसरा वाक्य।','پہلا جملہ۔ دوسرا جملہ۔'):
+            self.assertEqual(len(b._aligned_sentences(source)),2)
+            with self.assertRaises(ValueError):b._check_sentence_coverage(source,'First sentence.')
+            b._check_sentence_coverage(source,'First sentence. Second sentence.')
+    def test_function_words_are_not_proper_names(self):
+        self.assertEqual(b.name_candidates('La ragazza chiama Marta. Il medico trova Rino.'),['Marta','Rino'])
+        self.assertEqual(b.name_candidates('The captain meets Jo. A nurse helps Lúcia.'),['Jo','Lúcia'])
     def test_proper_names_use_indices_without_unicode_loss_or_pronoun_capture(self):
         self.client.chat.return_value='{"indices":[2]}'
         src='Zij bracht een doos naar Lúcia. Daarna ging zij weg.'

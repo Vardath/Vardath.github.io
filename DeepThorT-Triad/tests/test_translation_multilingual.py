@@ -40,6 +40,15 @@ class BroadTests(unittest.TestCase):
             self.assertEqual(b.source_evidence('A long ambiguous contemporary language sample.'),('ms','id'))
             fake.rank=lambda source:[('ms',-10),('ru',-15),('id',-100)]
             self.assertEqual(b.source_evidence('A long ambiguous contemporary language sample.'),())
+    def test_related_three_language_family_remains_explicit(self):
+        from deepthort_local import translation_specialist as s
+        import sys,types
+        fake=types.ModuleType('py3langid')
+        fake.rank=lambda source:[('mr',-10),('gom',-19),('hi',-30),('ne',-80)]
+        with patch.object(s,'detect_source',return_value=None),patch.dict(sys.modules,{'py3langid':fake}):
+            self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),('mr','gom','hi'))
+            fake.rank=lambda source:[('mr',-10),('gom',-19),('ru',-30),('ne',-80)]
+            self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),())
     def test_pack_installation_is_explicit(self):
         ui=Mock();ui.installing=False;ui.install_process=None
         self.assertIsNone(d.start(ui,Path('.'),Path('.'),'Install multilingual translation pack',b.PACK,approve=lambda prompt:False))

@@ -17,7 +17,7 @@ LANGUAGES = {name.casefold(): name for name in (
     'Polish', 'Ukrainian', 'Swedish', 'Norwegian', 'Danish', 'Finnish',
     'Vietnamese', 'Turkish', 'Persian', 'Indonesian', 'Romanian',
     'Malay', 'Thai', 'Bengali', 'Urdu', 'Tamil', 'Telugu', 'Kannada', 'Malayalam',
-    'Marathi', 'Gujarati', 'Punjabi', 'Punjabi (Gurmukhi)', 'Nepali', 'Sinhala',
+    'Marathi', 'Konkani', 'Gujarati', 'Punjabi', 'Punjabi (Gurmukhi)', 'Nepali', 'Sinhala',
     'Burmese', 'Khmer', 'Lao', 'Tagalog', 'Swahili', 'Amharic', 'Yoruba',
     'Hausa', 'Somali', 'Czech', 'Slovak', 'Hungarian', 'Icelandic', 'Welsh',
     'Norwegian (Bokmål)', 'Portuguese (Brazil)', 'Portuguese (Portugal)', 'Pali',
@@ -38,6 +38,11 @@ PRONOUNS=frozenset(('i','he','she','we','they','you','it','ik','jij','je','hij',
     'ich','du','er','sie','es','wir','ihr','je','tu','il','elle','nous','vous','ils','elles',
     'yo','tú','él','ella','nosotros','vosotros','ellos','ellas','eu','ele','ela','nós','vós','eles','elas',
     'io','lui','lei','noi','voi','loro'))
+# Short grammatical determiners are not names when used as an article before
+# a lower-case word. Keep potentially named particles in other contexts.
+ARTICLES=frozenset(('a','an','the','le','la','les','un','une','des','el','los','las',
+    'una','unos','unas','il','lo','gli','i','uno','dei','della','delle','der','die','das',
+    'den','dem','ein','eine','einen','einer','de','het','een','o','os','as','um','uma'))
 LATIN_TARGETS = frozenset(('English','French','Spanish','German','Italian','Portuguese','Dutch','Latin','Polish','Swedish','Norwegian','Danish','Finnish','Vietnamese','Turkish','Indonesian','Romanian','Malay','Tagalog','Swahili','Yoruba','Hausa','Somali','Czech','Slovak','Hungarian','Icelandic','Welsh','Norwegian (Bokmål)','Portuguese (Brazil)','Portuguese (Portugal)','Old Norse'))
 
 def translation_schema():
@@ -51,6 +56,9 @@ def name_candidates(source):
     words=[]
     for m in re.finditer(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*",source):
         word=m.group()
+        if word.casefold() in ARTICLES and re.match(r'\s+[^\W\d_]',source[m.end():]):
+            next_word=source[m.end():].lstrip()
+            if next_word and next_word[0].islower():continue
         if (word[0].isupper() and any(c.islower() for c in word)
                 and all(not c.isalpha() or 'LATIN' in unicodedata.name(c,'') for c in word)
                 and word.casefold() not in PRONOUNS and word not in words):
@@ -238,7 +246,7 @@ def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None):
 def _sentence_boundary_count(text):
     # Explicit sentence endings include CJK and Arabic punctuation, without
     # interpreting decimal points or abbreviations inside words as boundaries.
-    return len(re.findall(r'[.!?؟]+(?=\s|$)|[。！？]+',text.rstrip()))
+    return len(re.findall(r'[.!?]+(?=\s|$)|[。！？؟۔।॥։]+',text.rstrip()))
 
 
 def _check_sentence_coverage(source,draft):
@@ -293,7 +301,7 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
 
 def _aligned_sentences(text):
     # Keep literal sentence punctuation and split only at an explicit boundary.
-    return [part.strip() for part in re.split(r'(?<=[.!?؟])\s+|(?<=[。！？])(?=\S)|(?<=[。！？])\s+',text.strip()) if part.strip()]
+    return [part.strip() for part in re.split(r'(?<=[.!?])\s+|(?<=[。！？؟۔।॥։])(?=\S)|(?<=[。！？؟۔।॥։])\s+',text.strip()) if part.strip()]
 
 
 def _sentence_postedits(client,session,language,source,raw,independent,names,cancelled):
@@ -311,10 +319,13 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
         local_names=[name for name in names or [] if re.search(r'(?<!\w)'+re.escape(name)+r'(?!\w)',original)]
         base=TRANSLATION_PREFIX+(
             'Edit ONLY the indicated sentence. Read its original source before the two translations. '
-            'Keep the machine translation as the starting point, correcting just the demonstrable errors. '
+            'Compare the original grammar first, not the fluency of either candidate. Start from the machine translation, correcting just demonstrable errors. '
+            'If both proposals have a different mistake, combine their correct parts. ' 
             'Do not replace a correct action verb, object, direction, quantity, or polarity with a different word sense. '
             'Use the second translation to identify missing or incorrect meaning and grammatical agreement. '
-            'In particular, independently check who performs the action, the direct object, direction and any gender agreement. '
+            'Independently check who performs the action, the direct object, direction and any gender agreement; resolve pronouns and named characters using surrounding context. '
+            'Never use a masculine adjective for an explicitly female subject or vice versa. Distinguish a prohibition from an absence, memory from forgetting, and cardinal from intercardinal directions. '
+            'Any error identified in your note must actually be corrected in draft, not merely described. ' 
             'A noun describing a countable physical object must not become an abstract concept. '
             'The surrounding source is context only, not text to translate again. '
             'Return exactly one complete sentence in the target language, no additional sentence. '
@@ -327,7 +338,7 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
         for attempt in range(2):
             _check(cancelled)
             request=base if not attempt else base+'\nPrior sentence invalid: '+feedback[:240]
-            tag=session+'-specialist-sentence-v2-'+str(index)+'-'+str(attempt)
+            tag=session+'-specialist-sentence-v3-'+str(index)+'-'+str(attempt)
             try:
                 answer=lookup(tag,request) if callable(lookup) else None
                 if answer is None:answer=client.chat(tag,request,max_tokens=320,triad_role='receptionist',cancelled=cancelled,history_rows=[])
@@ -371,6 +382,15 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
                     +result['archive_sha256']+'); original draft SHA-256 '+raw_hash+'. ')
     names=_protected_names(client,session,language,source,cancelled)
     independent=_independent_specialist_draft(client,session,language,source,names,cancelled)
+    # If the two independent drafts differ at multiple sentence boundaries,
+    # source-aligned review is safer than a single 4B rewriting a paragraph.
+    # Each decision still sees the complete paragraph as context.
+    if independent and len(_aligned_sentences(source))>1 and raw.strip()!=independent.strip():
+        aligned=_sentence_postedits(client,session,language,source,raw,independent,names,cancelled)
+        if aligned is not None:
+            status,draft,note=aligned
+            blind_hash=sha256(independent.encode('utf8')).hexdigest()
+            return status,draft,provenance+'Independent source-only draft SHA-256 '+blind_hash+'. Independent source-aligned review; not human-verified. '+note
     # Retain complete-paragraph context: retranslation of every machine
     # sentence can destroy correctly resolved pronouns and proper names.
     # The separately trained reviewer compares the exact machine and planner
@@ -383,7 +403,9 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
         'If the machine draft faithfully conveys the complete source, copy it verbatim, even when the independent draft uses different correct words. '
         'If any meaning is demonstrably wrong, minimally correct the relevant expression. Do not rewrite the rest. '
         'Keep the exact people, objects, numbers, units, tense, directions, negations, and sequence; '
-        'preserve grammatical gender where expressed. Use contextual word senses, not dictionary guesses. '
+        'preserve grammatical gender where expressed, including adjective/adverb agreement with the named subject. Use contextual word senses, not dictionary guesses. '
+        'The two candidates may each have a different mistake; combine their correct parts instead of selecting one in its entirety. '
+        'If a note identifies a mistake, ensure the delivered draft contains the actual correction, not the mistake. ' 
         'Transliterate names across scripts rather than substituting a different person or translating names into ordinary words. '
         'Do not introduce attributes or change a correct action. Preserve all source sentences, including the last. '
         +name_instruction+
@@ -398,7 +420,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
     for attempt in range(2):
         _check(cancelled)
         request=packet if not attempt else packet+'\nRe-examine only the prior review concern: '+feedback[:240]+'. Resolve it directly from source grammar if possible. If meaningful ambiguity genuinely remains, retain uncertain status; do not assert certainty.'
-        tag=session+'-specialist-postedit-v5-'+str(attempt)
+        tag=session+'-specialist-postedit-v6-'+str(attempt)
         try:
             answer=lookup(tag,request) if callable(lookup) else None
             if answer is None:
@@ -427,7 +449,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
     aligned=_sentence_postedits(client,session,language,source,raw,independent,names,cancelled)
     if aligned is not None:
         status,draft,note=aligned
-        return status,draft,provenance+'Independent source-aligned review; not human-verified. '+note
+        return status,draft,provenance+'Independent source-only draft SHA-256 '+(sha256(independent.encode('utf8')).hexdigest() if independent else 'unavailable')+'. Independent source-aligned review; not human-verified. '+note
     if uncertain_review is not None:return uncertain_review
     return 'uncertain',raw,provenance+'Local review could not be validated; this is the uncorrected specialist draft, not human-verified.'
 

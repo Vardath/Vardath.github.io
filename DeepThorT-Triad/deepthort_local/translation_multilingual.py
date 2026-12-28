@@ -37,7 +37,7 @@ CODES=dict(zip(('English','French','Spanish','German','Italian','Portuguese','Du
     'mr','gu','pa','pa','ne','si','my','km','lo','fil','sw','am','yo','ha','so','cs','sk','hu','is','cy','no'),strict=True))
 # Dialect requests require explicit dialect-aware review, not a false promise
 # that the generic Portuguese target is regional.
-CODES.update({'Portuguese (Brazil)':'pt','Portuguese (Portugal)':'pt'})
+CODES.update({'Portuguese (Brazil)':'pt','Portuguese (Portugal)':'pt','Konkani':'gom'})
 SOURCE_CODES=frozenset(CODES.values())
 ALIASES={'tl':'fil','nb':'no','iw':'he','in':'id'}
 ANCIENT=re.compile(r'[\U00010900-\U0001091f\U00012000-\U0001254f\U00013000-\U0001345f]')
@@ -109,9 +109,25 @@ def source_evidence(source):
     from py3langid import rank
     rows=rank(source)
     if len(rows)<3:return ()
-    pair=tuple(ALIASES.get(row[0],row[0]) for row in rows[:2])
-    if frozenset(pair) not in (frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','da'))):return ()
-    return pair if rows[1][1]-rows[2][1]>=20 else ()
+    # A small coherent language family may remain ambiguous. Include each
+    # plausible candidate, but never widen the set to an unrelated language
+    # or treat the evidence as a precise language identification.
+    families=(frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','da')),
+              frozenset(('mr','gom','hi')))
+    for count in (2,3):
+        if len(rows)<=count:break
+        candidates=tuple(ALIASES.get(row[0],row[0]) for row in rows[:count])
+        if len(set(candidates))!=count or any(c not in SOURCE_CODES for c in candidates):continue
+        if not any(set(candidates)<=family for family in families):continue
+        if rows[count-1][1]-rows[count][1]<20:continue
+        # Check substantial individual sentences against the same family.
+        for part in re.split(r'[.!?।]+\s*|\n+',source):
+            if sum(c.isalpha() for c in part)>=20:
+                detected=detect_source(part)
+                detected=ALIASES.get(detected,detected)
+                if detected and detected not in candidates:break
+        else:return candidates
+    return ()
 
 def source_code(source):
     evidence=source_evidence(source)
@@ -196,7 +212,7 @@ def checked(receipt,language,source):
     if (not isinstance(receipt,dict) or receipt.get('pair')!=PACK or receipt.get('manifest_sha256')!=MANIFEST_SHA256
         or receipt.get('model_sha256')!=FILES['model.bin'][1] or receipt.get('source_sha256')!=hashlib.sha256(source.encode()).hexdigest()
         or receipt.get('source_language') not in SOURCE_CODES or receipt.get('target_language')!=language
-        or not isinstance(receipt.get('source_language_candidates'),list) or not 1<=len(receipt['source_language_candidates'])<=2
+        or not isinstance(receipt.get('source_language_candidates'),list) or not 1<=len(receipt['source_language_candidates'])<=3
         or receipt['source_language_candidates'][0]!=receipt['source_language'] or any(c not in SOURCE_CODES for c in receipt['source_language_candidates'])
         or receipt.get('license')!=LICENSE or receipt.get('human_reviewed') is not False
         or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600

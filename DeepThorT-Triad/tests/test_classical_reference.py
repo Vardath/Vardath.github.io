@@ -14,9 +14,9 @@ class ClassicalReferenceTests(TestCase):
     def test_download_is_fixed_and_reused(self):
         with TemporaryDirectory() as t:
             root=Path(t);payload=b'public reference';record=('https://example.invalid/file',len(payload),hashlib.sha256(payload).hexdigest())
-            with patch.dict(c.PACKS,{'rigveda.csv':record}),patch.object(c.urllib.request,'urlopen',return_value=io.BytesIO(payload)) as fetch:
+            with patch.dict(c.PACKS,{'rigveda.csv':record,'rigveda-griffith.txt':record}),patch.object(c.urllib.request,'urlopen',side_effect=lambda *args,**kwargs:io.BytesIO(payload)) as fetch:
                 c.prepare('Translate the attached Sanskrit verse',root);c.prepare('Translate the attached Sanskrit verse',root)
-                self.assertEqual(fetch.call_count,1)
+                self.assertEqual(fetch.call_count,2)
                 self.assertEqual(fetch.call_args.args[0].full_url,record[0])
                 self.assertEqual((root/'rigveda.csv').read_bytes(),payload)
                 (root/'rigveda.csv').write_bytes(b'invalid')
@@ -30,6 +30,16 @@ class ClassicalReferenceTests(TestCase):
             self.assertIsNone(c.sanskrit('अग्नि',p))
             p.write_text(columns+row+row.replace('1#2#3#','1#2#4#'),encoding='utf8')
             self.assertIsNone(c.sanskrit('देव',p))
+    def test_published_edition_numbers_must_match_and_credit_remains_distinct(self):
+        with TemporaryDirectory() as t:
+            p=Path(t)/'griffith.txt'
+            p.write_text('MANDALA 1\nHYMN 2\n1. first\n2. next\nHYMN 3\n1. other',encoding='utf8')
+            out=c.griffith_stanza(p,'1.2.2',{1,2})
+            self.assertEqual(out['quoted_published_translation'],'next')
+            self.assertTrue(out['reference_only'])
+            self.assertIn('Griffith',out['credit'])
+            self.assertIsNone(c.griffith_stanza(p,'1.2.2',{1,2,3}))
+            self.assertIsNone(c.griffith_stanza(p,'1.2.3',{1,2}))
     def test_hebrew_exact_consonants_and_lexical_evidence(self):
         with TemporaryDirectory() as t:
             p=Path(t);archive=p/'b.zip';lex=p/'lex.xml'
