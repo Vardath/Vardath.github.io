@@ -8,6 +8,7 @@ import json,re,sys,tempfile,threading,time
 from .translation_specialist import PACKS
 from . import translation_multilingual as broad
 from . import translation_indic as indic
+from . import translation_modern_morphology as grammar
 
 def intent(prompt):
     if not isinstance(prompt,str) or len(prompt)>160 or '\n' in prompt or '\r' in prompt:return None
@@ -16,6 +17,7 @@ def intent(prompt):
     raw=raw.rstrip('.!')
     if raw=='/action install_translation_multilingual' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |a )?(?:multilingual translation pack|translation pack multilingual)',raw):return broad.PACK
     if raw=='/action install_translation_indic' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |an? )?indic translation pack',raw):return indic.PACK
+    if raw=='/action install_translation_morphology' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |a )?(?:modern morphology|translation morphology|translation grammar) pack',raw):return grammar.PACK
     for pair,row in PACKS.items():
         if raw=='/action install_translation_'+pair.replace('-','_'):return pair
         if re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:an? |the )?translation pack '+re.escape(pair),raw):return pair
@@ -24,6 +26,7 @@ def intent(prompt):
     return None
 
 def approval_text(pair):
+    if pair==grammar.PACK:return f"Install the pinned MIT German, Norwegian Bokmål and Ukrainian source-grammar models? Approximately {grammar.TOTAL_ARCHIVES//1_000_000+1} MB download and {grammar.TOTAL_BYTES//1_000_000+1} MB installed data. Uses the existing spaCy intelligence runtime locally; no source text uploaded. Advisory linguistic evidence, not a translation-quality guarantee. Manifest SHA-256: {grammar.MANIFEST_SHA256}. Proceed?"
     if pair==indic.PACK:return f"Install the pinned MIT IndicTrans2 model pair and isolated dependencies? Approximately 450 MB of model data; hash-verified, local CPU translation, no customer text is sent online. Manifest SHA-256: {indic.MANIFEST_SHA256}. Proceed?"
     if pair==broad.PACK:
         return (f'Install the pinned MADLAD-400 multilingual translation model?\n\nPublisher: {broad.REPO}\nRevision: {broad.REVISION}\nData manifest SHA-256: {broad.MANIFEST_SHA256}\nLicense: {broad.LICENSE}\nApproximately 3 GB of verified model data will download once. Local CPU inference; no customer text is sent online, no new subscription or charge. Existing verified data is reused.\n\nProceed?')
@@ -43,6 +46,9 @@ class InstallHandle:
     def finish(self,code):self._code=code
 
 def checked_receipt(pair,row):
+    if pair==grammar.PACK:
+        if not isinstance(row,dict) or type(row.get('downloaded')) is not bool or row!=grammar.install_receipt(row['downloaded']):raise ValueError('Morphology install receipt mismatch')
+        return row
     if pair==indic.PACK:
         if not isinstance(row,dict) or type(row.get('downloaded')) is not bool or row!=indic.install_receipt(row['downloaded']):raise ValueError('Indic install receipt mismatch')
         return row
@@ -82,7 +88,7 @@ def supervised(root,state,pair,handle,quitting):
     from .triad_job import child_server,verify_root_cap
     from .source_security import linked
     root=Path(root).resolve(strict=True);state=Path(state).absolute()
-    if (pair not in PACKS and pair not in (broad.PACK,indic.PACK)) or linked(state) or state.resolve(strict=True)!=state or state.parent!=root:raise ValueError('Unreviewed installation state')
+    if (pair not in PACKS and pair not in (broad.PACK,indic.PACK,grammar.PACK)) or linked(state) or state.resolve(strict=True)!=state or state.parent!=root:raise ValueError('Unreviewed installation state')
     verify_root_cap(include_cpu=True)
     with tempfile.TemporaryDirectory(prefix='translation-install-',dir=state) as folder:
         log=Path(folder)/'install.log'
@@ -121,7 +127,7 @@ def start(ui,root,state,prompt,pair,*,approve=None,run=None):
     def work():
         try:
             row=checked_receipt(pair,run(root,state,pair,handle,lambda:ui._quitting))
-            label='IndicTrans2' if pair==indic.PACK else 'multilingual MADLAD-400' if pair==broad.PACK else f"{PACKS[pair]['source']} to {PACKS[pair]['target']}"
+            label='source morphology (German, Norwegian Bokmål, Ukrainian)' if pair==grammar.PACK else 'IndicTrans2' if pair==indic.PACK else 'multilingual MADLAD-400' if pair==broad.PACK else f"{PACKS[pair]['source']} to {PACKS[pair]['target']}"
             answer=f"Verified {label} local translation pack: "+('installed.' if row['downloaded'] else 'already installed; no download needed.')+" The pack is available for model-selected local translation."
             handle.finish(0);ui.events.put(('translation_pack_reply',ident,answer,True,handle))
         except InterruptedError:

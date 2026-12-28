@@ -1,0 +1,75 @@
+import json,tempfile,unittest,zipfile
+from pathlib import Path
+from hashlib import sha256
+from unittest.mock import patch
+from deepthort_local import translation_modern_morphology as g
+from deepthort_local import translation_specialist_dialog as d
+
+class MorphologyTests(unittest.TestCase):
+    def token(self,text,start,pos='NOUN'):
+        return {'text':text,'start':start,'end':start+len(text),'pos':pos,'morph':'','entity':'','dep':'ROOT','head':start,'lemma':text.lower()}
+    def evidence(self,source,tokens):
+        return {'source_language':'de','source_sha256':sha256(source.encode()).hexdigest(),'model':g.MANIFEST['de']['model'],'manifest_sha256':g.MANIFEST_SHA256,'human_reviewed':False,'tokens':tokens}
+    def test_exact_alignment_and_source_binding(self):
+        source='Die Tür'
+        row=self.evidence(source,[self.token('Die',0,'DET'),self.token('Tür',4)])
+        self.assertEqual(g.checked_evidence(row,source,'de'),row)
+        self.assertIn('fallible diagnostic',g.review_hint(source,row))
+        self.assertEqual(g.review_hint('Das Tor',row),'')
+    def test_missing_and_overlapping_source_not_accepted(self):
+        source='Die Tür'
+        for tokens in ([self.token('Tür',4)],[self.token('Die',0),self.token('Die',0)],[self.token('Die',0)]):
+            with self.assertRaises(ValueError):g.checked_evidence(self.evidence(source,tokens),source,'de')
+    def test_hint_bounded_and_source_retained(self):
+        source=' '.join('Wort'+str(i) for i in range(60))
+        tokens=[];i=0
+        for w in source.split():
+            t=self.token(w,i);t['morph']='X'*80;tokens.append(t);i+=len(w)+1
+        hint=g.review_hint(source,self.evidence(source,tokens))
+        self.assertLess(len(hint),3400)
+        self.assertIn('possibly partial',hint)
+    def test_no_pack_does_not_invoke_subprocess(self):
+        with tempfile.TemporaryDirectory() as base,patch('deepthort_local.translation_specialist.root_default',return_value=Path(base)),patch('subprocess.run') as run:
+            self.assertIsNone(g.evidence_for_app('Die Tür','de'));run.assert_not_called()
+    def test_intent_and_receipt(self):
+        self.assertEqual(d.intent('Please install the modern morphology pack.'),g.PACK)
+        self.assertIsNone(d.intent('What happens if I install the modern morphology pack?'))
+        self.assertIsNone(d.intent('install the modern morphology pack?'))
+        self.assertEqual(d.checked_receipt(g.PACK,g.install_receipt(False)),g.install_receipt(False))
+        row=g.install_receipt(True);row['manifest_sha256']='wrong'
+        with self.assertRaises(ValueError):d.checked_receipt(g.PACK,row)
+    def test_native_review_prompt_uses_source_grammar(self):
+        from deepthort_local import book_translation as b
+        class Client:
+            def __init__(self,replies):self.replies=iter(replies);self.calls=[]
+            def chat(self,tag,prompt,**kwargs):
+                self.calls.append((tag,prompt,kwargs));return next(self.replies)
+        def answer(draft):return json.dumps({'status':'draft','draft':draft,'note':''})
+        source='Die Tür ist geschlossen.'
+        tokens=[self.token('Die',0,'DET'),self.token('Tür',4),self.token('ist',8,'AUX'),self.token('geschlossen',12,'VERB'),self.token('.',23,'PUNCT')]
+        row=self.evidence(source,tokens)
+        raw={'draft':'The door is closed.','pair':'de-en','archive_sha256':'f'*64,'source_language_candidates':['de']}
+        client=Client(['{"indices":[]}',answer(raw['draft']),answer(raw['draft'])])
+        with patch.object(g,'evidence_for_app',return_value=row) as probe:
+            result=b._review_specialist_draft(client,'grammar','English',source,raw,lambda:False)
+        probe.assert_called_once_with(source,'de')
+        self.assertEqual(result[:2],('draft',raw['draft']))
+        self.assertIn('Source morphology de_core_news_sm',result[2])
+        self.assertIn('fallible diagnostic',client.calls[0][1])
+        self.assertIn('fallible diagnostic',client.calls[-1][1])
+    def test_data_only_fixture_and_hash_reject(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);wheel=base/'test.whl';data=b'data only'
+            with zipfile.ZipFile(wheel,'w') as z:
+                z.writestr('model/model-3.8.0/config.cfg',data)
+                z.writestr('model/__init__.py','raise RuntimeError("never import")')
+            row={'archive_bytes':wheel.stat().st_size,'archive_sha256':sha256(wheel.read_bytes()).hexdigest(),'prefix':'model/model-3.8.0/','files':{'config.cfg':{'bytes':len(data),'sha256':sha256(data).hexdigest()}}}
+            with patch.dict(g.MANIFEST,{'de':row}):
+                p=g.extract_verified(wheel,base/'root','de')
+                self.assertEqual(list(p.iterdir()),[p/'config.cfg'])
+                (p/'config.cfg').write_bytes(b'bad')
+                with self.assertRaises(ValueError):g.verify(base/'root','de')
+                with wheel.open('ab') as f:f.write(b'x')
+                with self.assertRaises(ValueError):g.extract_verified(wheel,base/'invalid','de')
+
+if __name__=='__main__':unittest.main()

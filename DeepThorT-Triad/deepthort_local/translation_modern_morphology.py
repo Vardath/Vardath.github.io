@@ -1,0 +1,159 @@
+"""Pinned local POS/morphology evidence for translation, not a translation oracle."""
+from pathlib import Path,PurePosixPath
+from hashlib import sha256
+from importlib.metadata import version
+import json,tempfile,zipfile
+
+ROOT=Path(__file__).resolve().parents[1]
+MANIFEST=json.loads(Path(__file__).with_name('modern_morphology_manifest.json').read_text('utf8'))
+RUNTIME='3.8.15'
+PACK='modern-morphology'
+MANIFEST_SHA256=sha256(json.dumps(MANIFEST,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+TOTAL_BYTES=sum(i['bytes'] for row in MANIFEST.values() for i in row['files'].values())
+TOTAL_ARCHIVES=sum(row['archive_bytes'] for row in MANIFEST.values())
+
+def _sha(p):
+    with p.open('rb') as f:return __import__('hashlib').file_digest(f,'sha256').hexdigest()
+
+def _linked(p):
+    from deepthort_local.source_security import linked
+    return linked(p)
+
+def verify(base,code):
+    row=MANIFEST[code];base=Path(base);p=base/PACK/code
+    if any(_linked(d) for d in (base,base/PACK,p)) or not p.is_dir() or p.resolve().parent!= (base/PACK).resolve():raise ValueError('Unsafe or missing grammar pack')
+    actual=set()
+    for f in p.rglob('*'):
+        if _linked(f):raise ValueError('Linked grammar model path')
+        if f.is_file():
+            if f.stat().st_nlink!=1:raise ValueError('Linked grammar model file')
+            name=f.relative_to(p).as_posix();actual.add(name)
+            check=row['files'].get(name)
+            if not check or f.stat().st_size!=check['bytes'] or _sha(f)!=check['sha256']:raise ValueError('Grammar model file hash mismatch')
+        elif not f.is_dir():raise ValueError('Invalid grammar model path')
+    if actual!=set(row['files']):raise ValueError('Incomplete grammar model')
+    return p
+
+def extract_verified(wheel,base,code):
+    """Extract reviewed data members only; no wheel code is imported or run."""
+    row=MANIFEST[code];base=Path(base);wheel=Path(wheel)
+    if _linked(wheel) or wheel.stat().st_size!=row['archive_bytes'] or _sha(wheel)!=row['archive_sha256']:raise ValueError('Grammar model archive hash mismatch')
+    base.mkdir(exist_ok=True,parents=True)
+    if _linked(base) or _linked(base.parent):raise ValueError('Unsafe grammar pack base')
+    dest=base/PACK;dest.mkdir(exist_ok=True)
+    if _linked(dest):raise ValueError('Unsafe grammar pack root')
+    if (dest/code).exists():return verify(base,code)
+    with tempfile.TemporaryDirectory(prefix='.grammar-data-',dir=dest) as tmp:
+        p=Path(tmp)/code;p.mkdir()
+        with zipfile.ZipFile(wheel) as z:
+            for name,check in row['files'].items():
+                rel=PurePosixPath(name)
+                if rel.is_absolute() or any(x in ('..','.') for x in rel.parts):raise ValueError('Unsafe reviewed path')
+                entry=z.getinfo(row['prefix']+name)
+                if entry.is_dir() or entry.file_size!=check['bytes'] or (entry.external_attr>>16)&0o170000==0o120000:raise ValueError('Invalid archive data entry')
+                data=z.read(entry)
+                if sha256(data).hexdigest()!=check['sha256']:raise ValueError('Grammar member hash mismatch')
+                out=p.joinpath(*rel.parts);out.parent.mkdir(parents=True,exist_ok=True)
+                with out.open('xb') as f:f.write(data)
+        if (dest/code).exists():raise ValueError('Grammar model destination appeared')
+        p.rename(dest/code)
+    return verify(base,code)
+
+def analyze_local(base,code,source):
+    if code not in MANIFEST or not isinstance(source,str) or not 1<=len(source)<=420:raise ValueError('Unsupported grammar request')
+    if version('spacy')!=RUNTIME:raise ValueError('Pinned spaCy runtime unavailable')
+    import spacy
+    spacy.require_cpu()
+    nlp=spacy.load(verify(base,code),exclude=MANIFEST[code]['exclude'])
+    doc=nlp(source)
+    if len(doc)>250:raise ValueError('Grammar token evidence exceeds bound')
+    return {'source_language':code,'source_sha256':sha256(source.encode()).hexdigest(),'model':MANIFEST[code]['model'],'manifest_sha256':MANIFEST_SHA256,'human_reviewed':False,
+            'tokens':[{'text':t.text,'start':t.idx,'end':t.idx+len(t.text),'pos':t.pos_,'morph':str(t.morph),'entity':t.ent_type_,'dep':t.dep_,'head':t.head.idx,'lemma':t.lemma_} for t in doc if not t.is_space]}
+
+
+def install_receipt(downloaded):
+    return {'pair':PACK,'manifest_sha256':MANIFEST_SHA256,'license':'MIT','downloaded':downloaded}
+
+
+def verified_pack(base):
+    for code in MANIFEST:verify(base,code)
+    if version('spacy')!=RUNTIME:raise ValueError('Pinned spaCy runtime unavailable')
+
+
+def acquire_all(base):
+    """Download exactly the reviewed data-only wheels; never install wheel code."""
+    from urllib.request import Request,build_opener,HTTPRedirectHandler
+    from urllib.parse import urlsplit
+    class ReleaseAssetsOnly(HTTPRedirectHandler):
+        def redirect_request(self,req,fp,code,msg,headers,newurl):
+            url=urlsplit(newurl)
+            if url.scheme!='https' or url.hostname not in ('release-assets.githubusercontent.com','objects.githubusercontent.com') or url.username or url.password or url.port not in (None,443):raise ValueError('Unreviewed grammar model redirect')
+            return super().redirect_request(req,fp,code,msg,headers,newurl)
+    base=Path(base)
+    if version('spacy')!=RUNTIME:raise ValueError('Install the pinned intelligence runtime before grammar models')
+    base.mkdir(exist_ok=True,parents=True)
+    if _linked(base) or _linked(base.parent):raise ValueError('Unsafe grammar model base')
+    for code,row in MANIFEST.items():
+        if (base/PACK/code).exists():
+            verify(base,code);continue
+        with tempfile.TemporaryDirectory(prefix='.grammar-download-',dir=base) as tmp:
+            wheel=Path(tmp)/'model.whl';total=0
+            with build_opener(ReleaseAssetsOnly()).open(Request(row['url'],headers={'User-Agent':'Cobble pinned grammar pack'}),timeout=90) as response,wheel.open('xb') as out:
+                for block in iter(lambda:response.read(1024*1024),b''):
+                    total+=len(block)
+                    if total>row['archive_bytes']:raise ValueError('Grammar archive exceeds reviewed size')
+                    out.write(block)
+            extract_verified(wheel,base,code)
+    verified_pack(base)
+
+
+def checked_evidence(row,source,code):
+    if not isinstance(row,dict) or row.get('source_language')!=code or row.get('source_sha256')!=sha256(source.encode()).hexdigest() or row.get('manifest_sha256')!=MANIFEST_SHA256 or row.get('model')!=MANIFEST[code]['model'] or row.get('human_reviewed') is not False:raise ValueError('Grammar evidence identity mismatch')
+    tokens=row.get('tokens')
+    if not isinstance(tokens,list) or not 1<=len(tokens)<=250:raise ValueError('Invalid grammar token count')
+    last=0
+    for t in tokens:
+        if not isinstance(t,dict) or set(t)!={'text','start','end','pos','morph','entity','dep','head','lemma'} or type(t['start']) is not int or type(t['end']) is not int or not last<=t['start']<t['end']<=len(source) or t['text']!=source[t['start']:t['end']] or any(not isinstance(t[k],str) or len(t[k])>512 for k in ('pos','morph','entity','dep','lemma')) or type(t['head']) is not int or not 0<=t['head']<len(source):raise ValueError('Invalid grammar token alignment')
+        if source[last:t['start']].strip():raise ValueError('Incomplete grammar source coverage')
+        last=t['end']
+    if source[last:].strip():raise ValueError('Incomplete grammar source coverage')
+    return row
+
+
+def evidence_for_app(source,code=None):
+    """Consult the installed pack via the same private capped runtime as MT."""
+    import subprocess
+    from .translation_specialist import root_default,detect_source_for_app
+    from .triad_profiles import runtime_path
+    from .triad_job import verify_root_cap
+    from .intelligence_mode_readiness import runtime_read_guard
+    if not isinstance(source,str) or not 1<=len(source)<=420:return None
+    base=root_default()
+    if not (base/PACK).is_dir() or _linked(base/PACK):return None
+    code=code or detect_source_for_app(source)
+    if code in ('nb','nn','nob','nno'):code='no'
+    if code not in MANIFEST or not (base/PACK/code).is_dir():return None
+    try:
+        verify_root_cap(include_cpu=True)
+        with runtime_read_guard(ROOT):
+            child=subprocess.run([str(runtime_path(ROOT)),'-I','-c',
+                'import sys,json;sys.path.insert(0,sys.argv[1]);from deepthort_local.translation_modern_morphology import analyze_local;from deepthort_local.translation_specialist import root_default;print(json.dumps(analyze_local(root_default(),sys.argv[2],json.load(sys.stdin)),ensure_ascii=True))',str(ROOT),code],cwd=ROOT,input=json.dumps(source,ensure_ascii=True),capture_output=True,text=True,check=True,timeout=60)
+        return checked_evidence(json.loads(child.stdout),source,code)
+    except (OSError,ValueError,TypeError,KeyError,RuntimeError,subprocess.SubprocessError):return None
+
+
+def review_hint(source,evidence):
+    """Return compact source-grounded grammatical hints, explicitly fallible."""
+    if not evidence:return ''
+    try:row=checked_evidence(evidence,source,evidence['source_language'])
+    except (ValueError,TypeError,KeyError):return ''
+    # Preserve source order, prioritize grammatical cues and avoid flooding the
+    # resident model's context window. The full exact source is still in its prompt.
+    data=[]
+    for t in row['tokens']:
+        if t['pos'] in ('PUNCT','SPACE'):continue
+        item=(t['text'],t['pos'],t['morph'],t['lemma'],t['entity'])
+        if len(json.dumps(data+[item],ensure_ascii=False))>2800:break
+        data.append(item)
+    return ('Offline source-language morphology (fallible diagnostic, possibly partial full-source context, not ground truth): '+json.dumps(data,ensure_ascii=False)+'. '
+       'These are exact source tokens with part of speech, grammatical features, lemma and named-entity hints. Verify using context; tags can be wrong. Do not copy an ordinary noun or verb as a proper name solely because it begins with a capital letter. Preserve the source tense, negation, number, case and register when expressed. ')

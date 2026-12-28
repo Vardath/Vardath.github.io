@@ -39,7 +39,7 @@ jobs:
       run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n\
         python -m unittest tests.test_desktop_runtime_payload tests.test_translation_specialist\
         \ tests.test_translation_specialist_dialog tests.test_translation_specialist_expansion\
-        \ tests.test_translation_independent_review tests.test_translation_source_copy tests.test_translation_native_alignment tests.test_book_translation_postedit tests.test_book_translation_evidence tests.test_classical_reference\
+        \ tests.test_translation_independent_review tests.test_translation_source_copy tests.test_translation_modern_morphology tests.test_translation_native_alignment tests.test_book_translation_postedit tests.test_book_translation_evidence tests.test_classical_reference\
         \ tests.test_chat_capabilities tests.test_translation_expansion tests.test_translation_multilingual\
         \ tests.test_translation_reference_alignment tests.test_translation_indic\
         \ tests.test_cuneiform_reference tests.test_document_translation tests.test_classical_lexicon -v\nif ($LASTEXITCODE -ne 0) { throw 'Focused\
@@ -133,13 +133,13 @@ jobs:
         \ struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE\
         \ -ne 0) { throw 'Installed desktop runtime cannot launch native Tk' }\nPush-Location\
         \ $target\ntry {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH\
-        \ = 'tests'\n  & $python -c \"import unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_book_translation','test_translation_specialist','test_translation_specialist_dialog','test_translation_specialist_expansion','test_translation_independent_review','test_translation_source_copy','test_translation_native_alignment','test_book_translation_postedit','test_classical_reference','test_chat_capabilities','test_translation_expansion','test_translation_multilingual','test_translation_reference_alignment','test_document_translation','test_classical_lexicon','test_gemma_inscription']);\
-        \ expected=suite.countTestCases(); r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if expected>=146 and r.testsRun==expected\
+        \ = 'tests'\n  & $python -c \"import unittest,sys,json,pathlib; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_book_translation','test_translation_specialist','test_translation_specialist_dialog','test_translation_specialist_expansion','test_translation_independent_review','test_translation_source_copy','test_translation_modern_morphology','test_translation_native_alignment','test_book_translation_postedit','test_classical_reference','test_chat_capabilities','test_translation_expansion','test_translation_multilingual','test_translation_reference_alignment','test_document_translation','test_classical_lexicon','test_gemma_inscription']);\
+        \ expected=suite.countTestCases(); r=unittest.TextTestRunner(verbosity=2).run(suite); pathlib.Path('translation-focused-count.json').write_text(json.dumps(dict(total=r.testsRun,passed=r.testsRun-len(r.skipped)-len(r.errors)-len(r.failures),skipped=len(r.skipped)))); sys.exit(0 if expected>=153 and r.testsRun==expected\
         \ and r.wasSuccessful() and all('test_pdf_simple_layout_and_graphics_refusal' in str(x[0]) for x in r.skipped) and not r.expectedFailures and not\
         \ r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE -ne 0) { throw 'Installed\
         \ translation-focused contracts failed' }\n} finally {\n  Pop-Location\n \
         \ Remove-Item Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction SilentlyContinue\n\
-        \  Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue\n}\n$application\
+        \  Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue\n}\n$translationCounts = Get-Content -LiteralPath (Join-Path $target 'translation-focused-count.json') | ConvertFrom-Json\nRemove-Item -LiteralPath (Join-Path $target 'translation-focused-count.json')\n$application\
         \ = Start-Process -FilePath (Join-Path $target 'Cobble.exe') -WorkingDirectory\
         \ $target -PassThru\n$heartbeat = Join-Path $target 'state\\desktop-heartbeat.json'\n\
         try {\n  $deadline = (Get-Date).AddSeconds(50)\n  while (!(Test-Path -LiteralPath\
@@ -162,7 +162,7 @@ jobs:
         [ordered]@{\n  platform='win32'; source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree;\
         \ setup_sha256=$receipt.setup_sha256\n  installed_into_empty_folder=$true;\
         \ guarded_nonempty_folder=$true; bundled_tk_launched=$true\n  simplified_original_controller_native_probe=$true;\
-        \ installed_launcher_heartbeat=$true; translation_focused_regression_tests=140;\
+        \ installed_launcher_heartbeat=$true; translation_focused_regression_tests=$translationCounts.passed; translation_focused_regression_attempted=$translationCounts.total;\
         \ installed_source_checkout_verified=$true\n  actual_models_verified=$false;\
         \ original_library_suite_verified=$false; whole_release_verified=$false\n\
         } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\
@@ -210,6 +210,11 @@ jobs:
     - DeepThorT-Triad/deepthort_local/translation_indic.py
     - DeepThorT-Triad/tests/test_translation_native_alignment.py
     - DeepThorT-Triad/tests/test_translation_source_copy.py
+    - DeepThorT-Triad/tests/test_translation_modern_morphology.py
+    - DeepThorT-Triad/deepthort_local/translation_modern_morphology.py
+    - DeepThorT-Triad/deepthort_local/modern_morphology_manifest.json
+    - DeepThorT-Triad/deepthort_local/translation_specialist_dialog.py
+    - DeepThorT-Triad/install_translation_specialist.py
     - DeepThorT-Triad/tests/test_book_translation_postedit.py
     - DeepThorT-Triad/tests/test_book_translation_evidence.py
   workflow_dispatch: null

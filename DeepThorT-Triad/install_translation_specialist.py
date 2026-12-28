@@ -13,7 +13,8 @@ sys.path.insert(0,str(ROOT))
 from deepthort_local.translation_specialist import PACKS,FINAL,root_default,sha
 from deepthort_local import translation_multilingual as broad
 from deepthort_local import translation_indic as indic
-INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK)
+from deepthort_local import translation_modern_morphology as grammar
+INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK,grammar.PACK)
 
 class ReviewedPublisherOnly(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
@@ -53,6 +54,7 @@ def install(pair):
     def receipt(downloaded):
         if pair==broad.PACK:return broad.install_receipt(downloaded)
         if pair==indic.PACK:return indic.install_receipt(downloaded)
+        if pair==grammar.PACK:return grammar.install_receipt(downloaded)
         return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=downloaded)
     # Run actual conversion in the same private interpreter; no Windows job or
     # resource-limit change, no automatic model or library replacement.
@@ -77,6 +79,12 @@ def install(pair):
         if linked(base) or linked(base.parent) or base.resolve().parent!=base.parent.resolve():
             raise ValueError('Unreviewed translation pack directory')
         reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
+        if pair==grammar.PACK:
+            if shutil.disk_usage(base).free<reserve+grammar.TOTAL_BYTES+grammar.TOTAL_ARCHIVES+128*1024**2:raise ValueError('Insufficient storage for morphology models')
+            report_stage('publisher_model_data')
+            subprocess.run([str(runtime),'-I',str(__file__),'--morphology-data'],cwd=ROOT,check=True)
+            report_stage('completed')
+            return receipt(True)
         if pair==indic.PACK:
             total=sum(m['size'] for pack in indic.MANIFEST.values() for m in pack['files'].values())
             if shutil.disk_usage(base).free<reserve+total+1024**3:raise ValueError('Insufficient storage for Indic specialist')
@@ -112,11 +120,16 @@ def main():
         from deepthort_local.translation_specialist import verify
         verify_root_cap(include_cpu=True)
         if sys.argv[2]==broad.PACK:broad.verify(root_default())
+        elif sys.argv[2]==grammar.PACK:grammar.verified_pack(root_default())
         elif sys.argv[2]==indic.PACK:
             if not indic.ready(root_default()):raise ValueError('Indic dependencies unavailable')
             for direction in indic.MANIFEST:indic.verified(root_default(),direction)
         else:verify(root_default(),sys.argv[2])
         return
+    if len(sys.argv)==2 and sys.argv[1]=='--morphology-data':
+        from deepthort_local.triad_job import verify_root_cap
+        verify_root_cap(include_cpu=True)
+        grammar.acquire_all(root_default());return
     if len(sys.argv)==2 and sys.argv[1]=='--indic-data':
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
