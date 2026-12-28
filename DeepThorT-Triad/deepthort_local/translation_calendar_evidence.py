@@ -127,7 +127,7 @@ def explicit_days(source,code,hits):
 _JA_NUMBER=r'[0-9０-９一二三四五六七八九十百千何数]+'
 _JA_COUNTER=r'(?:ページ|頁|個|つ|枚|本|冊|人|件|回|行|箇所|台|匹|時間|分|日|文字|語|項目|部分|種類|章|段落|杯|袋|箱)'
 _RESTRICTED_SOURCE={
-    'ja':r'(?:'+_JA_NUMBER+_JA_COUNTER+r'(?:の[^。！？、]{1,14})?だけ)(?!でなく|でもなく|ではなく|である|だが|ど)',
+    'ja':r'(?:'+_JA_NUMBER+_JA_COUNTER+r'(?:の[^。！？、]{1,14})?だけ)(?!でなく|でもなく|ではなく|である|だが|ど)|(?<!できる)(?<!出来る)だけ(?:を|が)(?![も])',
     'zh':r'(?:(?:仅仅?|只)(?:需要|允许|能|可(?:以)?|检查|使用|取出|阅读|确认|保留|查看|剩下|剩余))',
 }
 _RESTRICTED_TARGET={
@@ -227,10 +227,13 @@ def relative_weekday_mentions(text,code):
 _TEMPORAL_RESTRICT={
     'en':r"(?<!\w)(?:only\s+(?:after|once|when)|not\s+until)(?!\w)",
     'de':r"(?<!\w)erst\s+(?:nachdem|wenn|nach)\b",
+    'da':r"(?<!\w)først\s+(?:klokken|kl\.?|når|efter)\b",
+    'nb':r"(?<!\w)først\s+(?:klokken|klokka|kl\.?|når|etter)\b",
+    'sv':r"(?<!\w)först\s+(?:klockan|kl\.?|när|efter)\b",
     'fr':r"(?<!\w)(?:seulement|uniquement)\s+(?:après|lorsque|quand)\b",
 }
 _TEMPORAL_TARGET={
-    'en':r"\b(?:only\s+(?:after|once|when|then)|not\s+until|not\b[^.!?]{0,100}\b(?:until|before)|cannot\b[^.!?]{0,100}\buntil)\b",
+    'en':r"\b(?:only\s+(?:after|once|when|then|at)|not\s+until|no\s+earlier\s+than|not\b[^.!?]{0,100}\b(?:until|before)|cannot\b[^.!?]{0,100}\buntil)\b",
     'ja':r"(?:初めて|はじめて|ようやく|やっと|(?:て|で)から(?:でなければ|でないと|じゃないと|でなければならない|のみ)|(?:た|の)後(?:で|に)?(?:のみ|だけ|に限)|までは?[^。！？]{0,50}(?:ない|なかった|ません|ませんでした|ず)|以前(?:は|に)?[^。！？]{0,50}(?:ない|なかった|ません|ず))",
     'fr':r"\b(?:seulement|uniquement)\s+(?:après|lorsque|quand|alors)\b|\b(?:ne|n[’'])[^.!?]{0,100}\b(?:qu[’']après|qu[’']une fois|que lorsque|pas avant)\b",
 }

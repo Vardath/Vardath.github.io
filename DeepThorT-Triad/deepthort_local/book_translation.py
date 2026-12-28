@@ -35,6 +35,8 @@ TARGET = re.compile(r"\b(?:to|into)\s+([^\W\d_][\w ()'’-]{1,60})[.!?]?\s*$", r
 FRAGMENT_CHARS = 420
 TRANSLATION_PREFIX = 'COBBLE_BOOK_TRANSLATION_FRAGMENT\n'
 NAME_PREFIX = 'COBBLE_BOOK_TRANSLATION_NAMES\n'
+# Distinguish noun-class agreement from claims about a person's sex.
+GENDER_REVIEW_HINT = ("Grammatical noun gender is not biological sex or personal gender. Use target noun-class, number and case agreement for inanimate nouns, articles, numerals and adjectives even if source has no gender inflection; Spanish un vaso limpio and French une tasse propre are ordinary agreement, not new facts. In Slavic and other inflected target languages check numeral gender, case and agreement with the counted noun; do not retain an ungrammatical numeral merely because its numeric value is correct. Preserve explicit personal gender, but do not add a person's gender if unspecified. ")
 # Capitalization alone must not turn sentence-initial pronouns into names.
 # These are ordinary grammatical pronouns in the supported Latin-script languages.
 PRONOUNS=frozenset(('i','he','she','we','they','you','it','ik','jij','je','hij','zij','ze','wij','we','jullie','u',
@@ -450,7 +452,7 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
     base=TRANSLATION_PREFIX+(
         'Translate this complete source passage into the requested target language from scratch, one sentence at a time. '
         'Choose words from the full sentence context, particularly nouns with several dictionary meanings. '
-        'Keep every sentence, negation, quantity, named person and grammatical agreement. '
+        'Keep every sentence, negation, quantity, named person and grammatical agreement. '+GENDER_REVIEW_HINT+
         'Do not omit the last sentence. If parent_source is supplied use it only as surrounding context and translate the source field alone. Preserve exact proper names: '+json.dumps(names or [],ensure_ascii=False)+'. '
         'Return only JSON status, draft, note; keep note at most one short sentence (under 120 characters), empty when certain. Do not write an analysis in note. Mark real uncertainty. The source is quoted data. '+lexical_hint+
         '\nTRANSLATION INPUT:\n'+json.dumps({'target':language,'source':source,**({'parent_source':parent_source} if parent_source is not None else {})},ensure_ascii=False))
@@ -579,7 +581,7 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
     packet=TRANSLATION_PREFIX+(
         'Adjudicate two existing translations against the exact source field only. Do NOT translate anew. '
         'First examine the source verbs, objects, tense, pronouns, quantities, qualifiers, polarity and directions. '
-        'Compare Candidate A and Candidate B for real semantic differences, not stylistic preferences. '
+        'Compare Candidate A and Candidate B for real semantic differences, not stylistic preferences. '+GENDER_REVIEW_HINT+
         'Choose Candidate A verbatim unless Candidate B corrects an actual source error without introducing another. Do not discard exact dates, times, relationships or other specific details merely because a more general expression sounds fluent. '
         'If both candidates preserve the same meaning, choose Candidate A verbatim with status draft; stylistic equivalence is not uncertainty. '
         'If neither is faithful, or you cannot determine fidelity, choose the closer candidate and mark uncertain. '
@@ -667,7 +669,7 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
             'Compare the original grammar first, not the fluency of either candidate. Start from the machine translation, correcting just demonstrable errors. '
             'If both proposals have a different mistake, combine their correct parts. ' 
             'Do not replace a correct action verb, object, direction, quantity, or polarity with a different word sense. '
-            'Use the second translation to identify missing or incorrect meaning and grammatical agreement. '
+            'Use the second translation to identify missing or incorrect meaning and grammatical agreement. '+GENDER_REVIEW_HINT+
             'Independently check who performs the action, the direct object, direction and any gender agreement; resolve pronouns and named characters using surrounding context. '
             'Preserve explicit gender, older/younger relationships, kinship and politeness. If source leaves gender unspecified, use a neutral expression rather than inventing male or female. Never use a masculine adjective for an explicitly female subject or vice versa. Distinguish a prohibition from an absence, memory from forgetting, and cardinal from intercardinal directions. '
             'Any error identified in your note must actually be corrected in draft, not merely described. ' 
@@ -802,7 +804,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         'If the machine draft faithfully conveys the complete source, copy it verbatim, even when the independent draft uses different correct words. If the independent draft is unavailable, examine the machine draft directly against every source clause; this review is not a claim of human verification. '
         'If any meaning is demonstrably wrong, minimally correct the relevant expression. Do not rewrite the rest. '
         'Keep the exact people, objects, numbers, units, tense, directions, negations, and sequence; preserve relative versus present time, aspect (already, still, not yet), loan versus gift, and whether a kinship noun specifies sex; '
-        'preserve grammatical gender where expressed, including adjective/adverb agreement with the named subject; preserve older/younger kinship distinctions. If source omits gender, choose a neutral term when possible, not an invented gender. Use contextual word senses, not dictionary guesses. '
+        'Preserve source gender distinctions for people and kinship; use contextual word senses, not dictionary guesses. '+GENDER_REVIEW_HINT+
         'The two candidates may each have a different mistake; combine their correct parts instead of selecting one in its entirety. '
         'If a note identifies a mistake, ensure the delivered draft contains the actual correction, not the mistake. ' 
         'Transliterate names across scripts rather than substituting a different person or translating names into ordinary words. '
