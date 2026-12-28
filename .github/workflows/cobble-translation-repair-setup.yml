@@ -203,4 +203,8 @@ jobs:
     - DeepThorT-Triad/deepthort_local/document_translation.py
     - DeepThorT-Triad/deepthort_local/document_pdf_layout.py
     - DeepThorT-Triad/deepthort_local/translation_multilingual.py
+    - DeepThorT-Triad/deepthort_local/chat_capabilities.py
+    - DeepThorT-Triad/deepthort_local/classical_lexicon.py
+    - DeepThorT-Triad/deepthort_local/lexicon_manifest.json
+    - DeepThorT-Triad/tests/test_classical_lexicon.py
   workflow_dispatch: null

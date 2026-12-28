@@ -58,8 +58,13 @@ def attachment_advice(original):
     """A question about supplied material, not authorization for a new job."""
     from .interactive_chat import ordinary_advice,team_handoff
     if SELF_REVIEW.search(original) or team_handoff(original):return False
-    if not re.search(r'\b(?:attached|attachment|supplied|picture|image|drawing|screenshot|photo|file|document|note)s?\b',original,re.I):
-        return False
+    explicit_source=bool(re.search(r'\b(?:attached|attachment|supplied|picture|image|drawing|screenshot|photo|file|document|note)s?\b',original,re.I))
+    # A short imperative may identify its attachment as “this Latin text” rather than
+    # explicitly saying attached. Only admit that form for an explicit linguistic gloss.
+    short_text_reference=bool(re.match(r'^\s*(?:(?:please|(?:can|could|would) you)\s+)*(?:translate|transliterate)\b',original,re.I)
+                              and re.search(r'\b(?:this|the supplied)\s+(?:[^\W\d_]+\s+){0,4}(?:text|passage|verse|inscription)\b',original,re.I)
+                              and re.search(r'\b(?:word meanings|literal (?:rendering|translation|gloss)|grammatical notes|lexical (?:notes|ambiguity)|transliteration)\b',original,re.I))
+    if not (explicit_source or short_text_reference):return False
     actions=(r'build|create|write|make|delete|run|install|send|change|fix|open|start|stop|'
              r'download|replace|publish|update|edit|search|check|modify|revise|execute|convert|'
              r'export|save|submit|rename|move|copy|email|forward')
