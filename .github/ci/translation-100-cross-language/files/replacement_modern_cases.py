@@ -19,4 +19,6 @@ CASES=(
     Case(1070, 70, "Chinese", "German", "周五的会议没有取消，只是推迟到下午四点。请不要把旧议程发给王经理。"),
     Case(1071, 71, "Arabic", "French", "طلبت ليلى من أخيها أن يحتفظ بنسخة واحدة من العقد في المكتب. يجب إرسال النسختين الأخريين قبل مساء الخميس."),
     Case(1072, 72, "Modern Greek", "Italian", "Ο Νίκος θα φέρει τα δύο μικρά κουτιά αύριο το πρωί. Το μεγάλο κουτί πρέπει να μείνει στο κατάστημα μέχρι την Παρασκευή."),
+    Case(1163, 22, "Vietnamese", "English", "Nếu đèn báo vẫn nhấp nháy, hãy ngắt điện máy trước khi tháo tấm phía sau. Đợi ít nhất mười lăm phút rồi mới chạm vào dây cáp."),
+    Case(1164, 23, "English", "Thai", "The eastern gate remains locked until Wednesday morning. Workers must enter through the side door beside the warehouse, not the main entrance."),
 )
