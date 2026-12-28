@@ -652,6 +652,8 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     else:
         provenance=('Offline specialist '+result['pair']+' (OPUS-MT; CC BY 4.0; source archive SHA-256 '
                     +result['archive_sha256']+'); original draft SHA-256 '+raw_hash+'. ')
+    if result.get('source_context_sha256'):
+        provenance+='Source language is a contextual candidate, not certain; same-document evidence SHA-256 '+result['source_context_sha256']+'. '
     from .translation_modern_morphology import evidence_for_specialist,review_hint as grammar_review_hint
     grammar=evidence_for_specialist(source,result)
     grammar_hint=grammar_review_hint(source,grammar)
@@ -695,10 +697,10 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     dispute_instruction=('Previously suggested names that were not corroborated by the machine draft: '+json.dumps(disputed_names,ensure_ascii=False)+'. Independently decide from source grammar whether each is a real name or an ordinary word. German common nouns, sentence-initial commands and occupations are not proper names. Restore actual names where lost, translate ordinary words. In note explicitly classify each listed candidate using its original spelling, even when the draft is unchanged. ' if disputed_names else '')
     packet=TRANSLATION_PREFIX+(
         'You are an independent multilingual translation reviewer. Compare the COMPLETE machine draft to the original source '
-        'before considering the independent draft, which may be wrong. Read all source sentences in order. Use document_context only to resolve the source wording; translate the source field alone. '
+        'before considering the independent draft, which may be wrong. Read all source sentences in order. Use document_context only to resolve the source wording; translate the source field alone. Source language candidates are hypotheses, not assertions; verify against the actual source. '
         'If the machine draft faithfully conveys the complete source, copy it verbatim, even when the independent draft uses different correct words. If the independent draft is unavailable, examine the machine draft directly against every source clause; this review is not a claim of human verification. '
         'If any meaning is demonstrably wrong, minimally correct the relevant expression. Do not rewrite the rest. '
-        'Keep the exact people, objects, numbers, units, tense, directions, negations, and sequence; '
+        'Keep the exact people, objects, numbers, units, tense, directions, negations, and sequence; preserve relative versus present time, aspect (already, still, not yet), loan versus gift, and whether a kinship noun specifies sex; '
         'preserve grammatical gender where expressed, including adjective/adverb agreement with the named subject; preserve older/younger kinship distinctions. If source omits gender, choose a neutral term when possible, not an invented gender. Use contextual word senses, not dictionary guesses. '
         'The two candidates may each have a different mistake; combine their correct parts instead of selecting one in its entirety. '
         'If a note identifies a mistake, ensure the delivered draft contains the actual correction, not the mistake. ' 
@@ -712,6 +714,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         +json.dumps({'target':language,'source':source,'machine_draft':raw,'independent_draft':independent,
                      **({'document_context':source_context} if source_context else {}),
                      **({'source_language_candidates':result['source_language_candidates']} if result.get('source_language_candidates') else {}),
+                     **({'contextual_language_evidence_is_tentative':True} if result.get('source_context_sha256') else {}),
                      **({'roundtrip_diagnostic_not_proof':result['roundtrip']} if result['pair'] in ('multilingual','indic-specialist','hymt3','translategemma') else {})},ensure_ascii=False))
     lookup=getattr(client,'completed_exchange',None)
     feedback=''; uncertain_review=None
@@ -793,18 +796,19 @@ def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False
         from . import translation_multilingual as broad
     from .structured_source import strict_json
     args=(neural_pack,language,source) if neural_pack else (language,source)
-    if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled):return None
+    context_kwargs={'source_context':source_context} if source_context and not indic else {}
+    if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled,**context_kwargs):return None
     _check(cancelled)
     digest=broad.manifest_hash(neural_pack) if neural_pack else broad.MANIFEST_SHA256
-    key=sha256(json.dumps([neural_pack+'-v1' if neural_pack else 'indic-v2' if indic else 'multilingual-v2',session,language,source,digest],
+    key=sha256(json.dumps([neural_pack+'-v1' if neural_pack else 'indic-v2' if indic else 'multilingual-v2',session,language,source,digest]+([sha256(source_context.encode('utf8')).hexdigest()] if context_kwargs else []),
                           ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
     cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
     try:
         if _plain_if_exists(cache):
             if cache.stat().st_size>50000:raise ValueError('Oversized multilingual cache')
-            receipt=broad.checked(neural_pack,strict_json(cache.read_text('utf8')),language,source) if neural_pack else broad.checked(strict_json(cache.read_text('utf8')),language,source)
+            receipt=broad.checked(neural_pack,strict_json(cache.read_text('utf8')),language,source,**context_kwargs) if neural_pack else broad.checked(strict_json(cache.read_text('utf8')),language,source,**context_kwargs)
         else:
-            receipt=broad.invoke(*args,cancelled)
+            receipt=broad.invoke(*args,cancelled,**context_kwargs)
             staged=cache.with_name(cache.name+'.'+uuid4().hex+'.tmp')
             try:
                 with staged.open('x',encoding='utf8') as f:json.dump(receipt,f,ensure_ascii=True,sort_keys=True)

@@ -113,13 +113,13 @@ def acquire(base,pack):
         if (base/pack).exists():raise ValueError('Pack destination appeared during installation')
         staged.rename(base/pack)
     return install_receipt(pack,True)
-def available(base,pack,language,source):
+def available(base,pack,language,source,*,source_context=None):
     dst=target(pack,language)
     if not dst:return None
     try:verify(base,pack,full=False);_runtime(base)
     except (ValueError,OSError):return None
-    evidence=broad.source_evidence(source)
-    if len(evidence)!=1:return None
+    evidence,_=broad.contextual_source_evidence(source,source_context)
+    if len(evidence)!=1 and not (evidence and evidence[0]=='zh' and set(evidence)<=broad.HAN_LABELS and broad.han_text(source)):return None
     src=normalize(pack,evidence[0])
     return src if src in codes(pack) and src!=dst else None
 def _infer_hymt(model,tokenizer,src,dst,text):
@@ -134,10 +134,11 @@ def _infer_gemma(pipe,src,dst,text):
     answer=out[0]['generated_text'][-1]['content']
     if not isinstance(answer,str):raise ValueError('Unexpected TranslateGemma output')
     return answer.strip()
-def translate_local(base,pack,language,source):
+def translate_local(base,pack,language,source,*,source_context=None):
     private_environment(offline=True)
-    src=available(base,pack,language,source)
+    src=available(base,pack,language,source,source_context=source_context)
     if not src:raise ValueError('No admitted modern translation route')
+    evidence,context_hash=broad.contextual_source_evidence(source,source_context)
     dst=target(pack,language);path=verify(base,pack);_runtime(base)
     import torch
     with torch.inference_mode():
@@ -156,25 +157,28 @@ def translate_local(base,pack,language,source):
             back=_infer_gemma(pipe,dst,src,draft)
     receipt=install_receipt(pack,False);receipt.pop('downloaded')
     receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
-        source_language=src,source_language_candidates=[src],target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
-    return checked(pack,receipt,language,source)
-def checked(pack,row,language,source):
+        source_language=src,source_language_candidates=[src,*evidence[1:]],**({'source_context_sha256':context_hash} if context_hash else {}),target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+    return checked(pack,receipt,language,source,source_context=source_context)
+def checked(pack,row,language,source,*,source_context=None):
     base=install_receipt(pack,False);base.pop('downloaded')
     required=set(base)|{'draft','roundtrip','source_sha256','source_language','source_language_candidates','target_language','backend','human_reviewed'}
+    if isinstance(row,dict) and 'source_context_sha256' in row:
+        required.add('source_context_sha256')
+        if not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or row['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest():raise ValueError('Contextual language evidence mismatch')
     if (not isinstance(row,dict) or set(row)!=required or any(row[k]!=v for k,v in base.items()) or
         row['source_sha256']!=hashlib.sha256(source.encode()).hexdigest() or row['target_language']!=language or
         target(pack,language) is None or row['source_language'] not in codes(pack) or row['source_language']==target(pack,language) or
-        row['source_language_candidates']!=[row['source_language']] or row['backend']!=pack+' offline Transformers CPU' or row['human_reviewed'] is not False or
+        (row['source_language_candidates']!=[row['source_language']] and not (row['source_language']=='zh' and broad.han_text(source) and isinstance(row['source_language_candidates'],list) and 2<=len(row['source_language_candidates'])<=3 and row['source_language_candidates'][0]=='zh' and len(set(row['source_language_candidates']))==len(row['source_language_candidates']) and set(row['source_language_candidates'])<=broad.HAN_LABELS)) or row['backend']!=pack+' offline Transformers CPU' or row['human_reviewed'] is not False or
         any(not isinstance(row[k],str) or not 1<=len(row[k])<=2600 for k in ('draft','roundtrip'))):
         raise ValueError('Neural translation receipt mismatch')
     return row
-def _call(pack,operation,language,source,cancelled):
+def _call(pack,operation,language,source,cancelled,*,source_context=None):
     from deepthort_local.triad_profiles import runtime_path
     from deepthort_local.triad_job import verify_root_cap
     from deepthort_local.intelligence_mode_readiness import runtime_read_guard
     verify_root_cap(include_cpu=True)
     with runtime_read_guard(ROOT):
-        packet=json.dumps(dict(language=language,source=source),ensure_ascii=True)
+        packet=json.dumps(dict(language=language,source=source,**({'source_context':source_context} if source_context is not None else {})),ensure_ascii=True)
         env=dict(os.environ,HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',DO_NOT_TRACK='1',HF_HUB_DISABLE_IMPLICIT_TOKEN='1')
         with subprocess.Popen([str(runtime_path(ROOT)),'-I',str(Path(__file__).resolve()),pack,operation],cwd=ROOT,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
             try:
@@ -187,15 +191,15 @@ def _call(pack,operation,language,source,cancelled):
                 if p.poll() is None:p.kill();p.communicate()
     if len(output)>50000:raise ValueError('Oversized local translation receipt')
     return json.loads(output)
-def available_for_app(pack,language,source,cancelled=lambda:False):
+def available_for_app(pack,language,source,cancelled=lambda:False,*,source_context=None):
     if not target(pack,language) or not (root_default()/pack).is_dir():return None
     try:
-        result=_call(pack,'--available',language,source,cancelled)
+        result=_call(pack,'--available',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}))
         return result if isinstance(result,str) and result in codes(pack) else None
     except InterruptedError:raise
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):return None
-def invoke(pack,language,source,cancelled=lambda:False):
-    return checked(pack,_call(pack,'--translate',language,source,cancelled),language,source)
+def invoke(pack,language,source,cancelled=lambda:False,*,source_context=None):
+    return checked(pack,_call(pack,'--translate',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {})),language,source,source_context=source_context)
 if __name__=='__main__':
     private_environment()
     deny_inference_network()
@@ -203,6 +207,6 @@ if __name__=='__main__':
     verify_root_cap(include_cpu=True)
     if len(sys.argv)!=3 or sys.argv[1] not in PACKS or sys.argv[2] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
     packet=json.load(sys.stdin)
-    if set(packet)!={'language','source'}:raise ValueError('Invalid request fields')
+    if set(packet) not in ({'language','source'},{'language','source','source_context'}):raise ValueError('Invalid request fields')
     fn=available if sys.argv[2]=='--available' else translate_local
-    print(json.dumps(fn(root_default(),sys.argv[1],packet['language'],packet['source']),ensure_ascii=True),flush=True)
+    print(json.dumps(fn(root_default(),sys.argv[1],packet['language'],packet['source'],source_context=packet.get('source_context')),ensure_ascii=True),flush=True)
