@@ -9,7 +9,8 @@ MANIFEST=json.loads(Path(__file__).with_name('modern_morphology_manifest.json').
 RUNTIME='3.8.15'
 PACK='modern-morphology'
 CHINESE_DEPS={'spacy-pkuseg':'1.0.1','pypinyin':'0.55.0'}
-MANIFEST_SHA256=sha256(json.dumps(MANIFEST,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+JANOME={'name':'Janome','version':'0.5.0','wheel_sha256':'d098670394a77881ce2f6b7d696c0ea5ff74c0c8cf74a8a882159ec82c0e6dc7','license':'Apache-2.0 with bundled MeCab-IPADIC notices','model':'Janome-0.5.0-MeCab-IPADIC'}
+MANIFEST_SHA256=sha256(json.dumps({'spacy':MANIFEST,'japanese':JANOME},sort_keys=True,separators=(',',':')).encode()).hexdigest()
 TOTAL_BYTES=sum(i['bytes'] for row in MANIFEST.values() for i in row['files'].values())
 TOTAL_ARCHIVES=sum(row['archive_bytes'] for row in MANIFEST.values())
 
@@ -60,8 +61,45 @@ def extract_verified(wheel,base,code):
         p.rename(dest/code)
     return verify(base,code)
 
+def japanese_tokens(source):
+    # Pure Python dictionary/tagger in the explicitly approved private runtime.
+    # Surface spans are source-bound; IPADIC has no dependency parse here.
+    if version('Janome')!=JANOME['version']:raise ValueError('Pinned Japanese grammar dependency unavailable')
+    from janome.tokenizer import Tokenizer
+    rows=[]; cursor=0
+    pos_map={'名詞':'NOUN','動詞':'VERB','形容詞':'ADJ','副詞':'ADV','助詞':'PART','助動詞':'AUX','記号':'PUNCT','接続詞':'CONJ','連体詞':'DET','感動詞':'INTJ','接頭詞':'PREFIX'}
+    for t in Tokenizer().tokenize(source):
+        start=source.find(t.surface,cursor)
+        if start<0 or source[cursor:start].strip():raise ValueError('Japanese token source mismatch')
+        cursor=start+len(t.surface)
+        if t.surface.isspace():continue
+        tags=t.part_of_speech.split(',')
+        pos=pos_map.get(tags[0],'X');entity=''
+        if len(tags)>2 and tags[1]=='固有名詞':
+            pos='PROPN';entity={'人名':'PERSON','地域':'LOCATION','組織':'ORG'}.get(tags[2],'')
+        if len(tags)>1 and tags[0]=='名詞' and tags[1]=='数':pos='NUM'
+        features=[]
+        if t.base_form=='ない':features.append('Negative')
+        if t.base_form=='ん' and pos=='AUX':features.append('PossibleNegation')
+        if t.base_form in ('ます','です','くださる'):features.append('Polite')
+        if t.base_form=='た' and pos=='AUX':features.append('PastOrPerfective')
+        if t.base_form=='ので' and pos=='PART':features.append('Causal')
+        features+=[x for x in (t.infl_type,t.infl_form) if x!='*']
+        rows.append({'text':t.surface,'start':start,'end':cursor,'pos':pos,'morph':'|'.join(features),
+                     'entity':entity,'dep':'','head':start,'lemma':t.base_form if t.base_form!='*' else t.surface,
+                     'romanization':t.reading if pos=='PROPN' and t.reading!='*' else ''})
+    if not 1<=len(rows)<=250:raise ValueError('Japanese token evidence exceeds bound')
+    return rows
+
+
+def model_name(code):return JANOME['model'] if code=='ja' else MANIFEST[code]['model']
+
+
 def analyze_local(base,code,source):
-    if code not in MANIFEST or not isinstance(source,str) or not 1<=len(source)<=420:raise ValueError('Unsupported grammar request')
+    if code not in (*MANIFEST,'ja') or not isinstance(source,str) or not 1<=len(source)<=420:raise ValueError('Unsupported grammar request')
+    if code=='ja':
+        if not (Path(base)/PACK).is_dir() or _linked(Path(base)/PACK):raise ValueError('Missing approved morphology pack')
+        return {'source_language':code,'source_sha256':sha256(source.encode()).hexdigest(),'model':model_name(code),'manifest_sha256':MANIFEST_SHA256,'human_reviewed':False,'tokens':japanese_tokens(source)}
     if version('spacy')!=RUNTIME:raise ValueError('Pinned spaCy runtime unavailable')
     if code=='zh':verify_chinese_dependencies()
     import spacy
@@ -86,7 +124,7 @@ def analyze_local(base,code,source):
 
 
 def install_receipt(downloaded):
-    return {'pair':PACK,'manifest_sha256':MANIFEST_SHA256,'license':'MIT','downloaded':downloaded}
+    return {'pair':PACK,'manifest_sha256':MANIFEST_SHA256,'license':'MIT and Apache-2.0 (Janome with IPADIC notices)','downloaded':downloaded}
 
 
 def verify_chinese_dependencies():
@@ -97,6 +135,7 @@ def verified_pack(base):
     for code in MANIFEST:verify(base,code)
     if version('spacy')!=RUNTIME:raise ValueError('Pinned spaCy runtime unavailable')
     if 'zh' in MANIFEST:verify_chinese_dependencies()
+    if version('Janome')!=JANOME['version']:raise ValueError('Pinned Japanese grammar dependency unavailable')
 
 
 def acquire_all(base):
@@ -127,13 +166,13 @@ def acquire_all(base):
 
 
 def checked_evidence(row,source,code):
-    if not isinstance(row,dict) or row.get('source_language')!=code or row.get('source_sha256')!=sha256(source.encode()).hexdigest() or row.get('manifest_sha256')!=MANIFEST_SHA256 or row.get('model')!=MANIFEST[code]['model'] or row.get('human_reviewed') is not False:raise ValueError('Grammar evidence identity mismatch')
+    if not isinstance(row,dict) or row.get('source_language')!=code or row.get('source_sha256')!=sha256(source.encode()).hexdigest() or row.get('manifest_sha256')!=MANIFEST_SHA256 or row.get('model')!=model_name(code) or row.get('human_reviewed') is not False:raise ValueError('Grammar evidence identity mismatch')
     tokens=row.get('tokens')
     if not isinstance(tokens,list) or not 1<=len(tokens)<=250:raise ValueError('Invalid grammar token count')
     last=0
     for t in tokens:
-        if not isinstance(t,dict) or set(t)!=({'text','start','end','pos','morph','entity','dep','head','lemma'}|({'romanization'} if code=='zh' else set())) or type(t['start']) is not int or type(t['end']) is not int or not last<=t['start']<t['end']<=len(source) or t['text']!=source[t['start']:t['end']] or any(not isinstance(t[k],str) or len(t[k])>512 for k in ('pos','morph','entity','dep','lemma')) or type(t['head']) is not int or not 0<=t['head']<len(source):raise ValueError('Invalid grammar token alignment')
-        if code=='zh' and (not isinstance(t['romanization'],str) or len(t['romanization'])>512):raise ValueError('Invalid pronunciation diagnostic')
+        if not isinstance(t,dict) or set(t)!=({'text','start','end','pos','morph','entity','dep','head','lemma'}|({'romanization'} if code in ('zh','ja') else set())) or type(t['start']) is not int or type(t['end']) is not int or not last<=t['start']<t['end']<=len(source) or t['text']!=source[t['start']:t['end']] or any(not isinstance(t[k],str) or len(t[k])>512 for k in ('pos','morph','entity','dep','lemma')) or type(t['head']) is not int or not 0<=t['head']<len(source):raise ValueError('Invalid grammar token alignment')
+        if code in ('zh','ja') and (not isinstance(t['romanization'],str) or len(t['romanization'])>512):raise ValueError('Invalid pronunciation diagnostic')
         if source[last:t['start']].strip():raise ValueError('Incomplete grammar source coverage')
         last=t['end']
     if source[last:].strip():raise ValueError('Incomplete grammar source coverage')
@@ -152,7 +191,7 @@ def evidence_for_app(source,code=None):
     if not (base/PACK).is_dir() or _linked(base/PACK):return None
     code=code or detect_source_for_app(source)
     if code in ('nb','nn','nob','nno'):code='no'
-    if code not in MANIFEST or not (base/PACK/code).is_dir():return None
+    if code not in (*MANIFEST,'ja') or (code!='ja' and not (base/PACK/code).is_dir()):return None
     try:
         verify_root_cap(include_cpu=True)
         with runtime_read_guard(ROOT):
@@ -177,4 +216,4 @@ def review_hint(source,evidence):
         if len(json.dumps(data+[item],ensure_ascii=False))>2800:break
         data.append(item)
     return ('Offline source-language morphology (fallible diagnostic, possibly partial full-source context, not ground truth): '+json.dumps(data,ensure_ascii=False)+'. '
-       'These are exact source tokens with part of speech, grammatical features, lemma and named-entity hints. Verify using context; tags can be wrong. Do not copy an ordinary noun or verb as a proper name solely because it begins with a capital letter. Preserve the source tense, negation, number, case and register when expressed. '+('Chinese proper-name pronunciation hints are Mandarin pinyin candidates, not definitive readings; retain the actual name and its title, use contextual transliteration, not a different Western name or an omitted name. ' if evidence['source_language']=='zh' else ''))
+       'These are exact source tokens with part of speech, grammatical features, lemma and named-entity hints. Verify using context; tags can be wrong. Do not copy an ordinary noun or verb as a proper name solely because it begins with a capital letter. Preserve the source tense, negation, number, case and register when expressed. '+('Chinese proper-name pronunciation hints are Mandarin pinyin candidates, not definitive readings; retain the actual name and its title, use contextual transliteration, not a different Western name or an omitted name. ' if evidence['source_language']=='zh' else 'Japanese name readings are dictionary kana candidates, not certain pronunciations. Respect polite forms, auxiliary negation, tense and particles; grammatical tags and readings are fallible. ' if evidence['source_language']=='ja' else ''))

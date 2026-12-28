@@ -1,3 +1,4 @@
 # Pinned only for the explicitly approved morphology pack. CPython 3.12 x64 Windows.
 spacy-pkuseg==1.0.1 --hash=sha256:1de1f4fb62f730d72b5d80daf858783b8662e489539d7724b0c7766258860f87
 pypinyin==0.55.0 --hash=sha256:d53b1e8ad2cdb815fb2cb604ed3123372f5a28c6f447571244aca36fc62a286f
+Janome==0.5.0 --hash=sha256:d098670394a77881ce2f6b7d696c0ea5ff74c0c8cf74a8a882159ec82c0e6dc7

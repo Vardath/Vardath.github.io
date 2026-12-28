@@ -92,4 +92,32 @@ class MorphologyTests(unittest.TestCase):
                 with wheel.open('ab') as f:f.write(b'x')
                 with self.assertRaises(ValueError):g.extract_verified(wheel,base/'invalid','de')
 
+
+class JapaneseMorphologyTests(unittest.TestCase):
+    def test_japanese_source_tags_and_alignment(self):
+        from types import SimpleNamespace
+        import sys
+        source='田中は来ない。'
+        raw=[('田中','名詞,固有名詞,人名,姓','田中','タナカ'),('は','助詞,係助詞,*,*','は','ハ'),('来','動詞,自立,*,*','来る','コ'),('ない','助動詞,*,*,*','ない','ナイ'),('。','記号,句点,*,*','。','。')]
+        toks=[SimpleNamespace(surface=a,part_of_speech=b,base_form=c,reading=d,infl_type='*',infl_form='*') for a,b,c,d in raw]
+        stub=SimpleNamespace(Tokenizer=lambda:SimpleNamespace(tokenize=lambda x:iter(toks)))
+        with patch.dict(sys.modules,{'janome':SimpleNamespace(tokenizer=stub),'janome.tokenizer':stub}),patch.object(g,'version',return_value='0.5.0'):
+            rows=g.japanese_tokens(source)
+            self.assertEqual(rows[0]['entity'],'PERSON')
+            self.assertEqual(rows[0]['romanization'],'タナカ')
+            self.assertIn('Negative',rows[3]['morph'])
+            row={'source_language':'ja','source_sha256':sha256(source.encode()).hexdigest(),'model':g.model_name('ja'),'manifest_sha256':g.MANIFEST_SHA256,'human_reviewed':False,'tokens':rows}
+            self.assertEqual(g.checked_evidence(row,source,'ja'),row)
+            hint=g.review_hint(source,row)
+            self.assertIn('dictionary kana candidates',hint)
+            self.assertIn('Negative',hint)
+            self.assertEqual(g.review_hint('鈴木は来ない。',row),'')
+    def test_japanese_pack_explicit_and_version_pinned(self):
+        self.assertIn('Japanese Janome',d.approval_text(g.PACK))
+        row=g.install_receipt(False)
+        self.assertIn('Apache-2.0',row['license'])
+        self.assertEqual(d.checked_receipt(g.PACK,row),row)
+        with patch.object(g,'version',return_value='0.4.0'):
+            with self.assertRaises(ValueError):g.japanese_tokens('田中')
+
 if __name__=='__main__':unittest.main()
