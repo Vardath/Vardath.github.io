@@ -6,6 +6,7 @@ name: Cobble dedicated translation 100 first coverage batch
     - cobble-fresh-windows
     paths:
     - .github/workflows/cobble-translation-100-batch-one.yml
+    - .github/ci/translation-100-batch-one/**
 permissions:
   contents: read
   actions: read
