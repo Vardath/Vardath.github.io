@@ -282,6 +282,43 @@ def _check_sentence_coverage(source,draft):
         raise ValueError(f'Translation must preserve all {count} source sentences in order')
 
 
+def _check_source_copy(source,draft,language,receipt=None):
+    """Reject substantially untranslated source units, not names or loanwords.
+
+    Only act when language identity is established and the requested target is
+    distinct. Source-identical dialect text, short phrases, proper names and
+    ambiguous language evidence are not treated as failed translation here.
+    This is a coverage guard, never proof of semantic accuracy.
+    """
+    import unicodedata
+    from .translation_multilingual import CODES,ALIASES
+    from .translation_specialist import detect_source_for_app
+    target=CODES.get(language)
+    if not target:return
+    def normalize(value):
+        return ' '.join(re.findall(r'[^\W_]+',unicodedata.normalize('NFC',value).casefold()))
+    normalized=normalize(draft)
+    if not normalized:return
+    copies=[]
+    for part in _aligned_sentences(source):
+        letters=sum(ch.isalpha() for ch in part)
+        key=normalize(part)
+        if letters>=24 and key and f' {key} ' in f' {normalized} ':
+            copies.append(part)
+    if not copies:return
+    target=ALIASES.get(target,target)
+    receipt=receipt or {}
+    candidates=receipt.get('source_language_candidates',()) or ()
+    codes={ALIASES.get(c,c) for c in candidates if isinstance(c,str)}
+    code=receipt.get('source_language')
+    if isinstance(code,str):codes.add(ALIASES.get(code,code))
+    if not codes:
+        code=detect_source_for_app(source)
+        if code:codes.add(ALIASES.get(code,code))
+    if codes and target not in codes:
+        raise ValueError('A substantive source sentence is still untranslated; return the actual requested target-language sentence')
+
+
 def _independent_specialist_draft(client,session,language,source,names,cancelled,*,parent_source=None):
     """Blind source-only second opinion avoids anchoring on machine errors."""
     base=TRANSLATION_PREFIX+(
@@ -306,6 +343,7 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
             if status=='untranslated':raise ValueError('No independent draft')
             _check_names(source,draft,names or [])
             _check_sentence_coverage(source,draft)
+            _check_source_copy(source,draft,language)
             return draft
         except InterruptedError:raise
         except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError) as exc:
@@ -320,7 +358,7 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
             if not translated:return None
             pieces.append(translated)
         candidate=' '.join(pieces)
-        try:_check_sentence_coverage(source,candidate);_check_names(source,candidate,names or [])
+        try:_check_sentence_coverage(source,candidate);_check_names(source,candidate,names or []);_check_source_copy(source,candidate,language)
         except ValueError:return None
         return candidate
     return None
@@ -371,6 +409,7 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
     Independence is not proof of correctness. Neither candidate may be rewritten
     here, so a third model cannot introduce another silent semantic change.
     """
+    _check_source_copy(source,proposed,language,calendar_receipt)
     if proposed==raw.strip():return 'draft',proposed,''
     if independent and proposed==independent.strip():
         return 'draft',proposed,'The independent source-only draft corroborates this edit.'
@@ -397,6 +436,7 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
             raise ValueError('Invalid independent edit adjudication')
         _check_names(source,draft,names or [])
         _check_sentence_coverage(source,draft)
+        _check_source_copy(source,draft,language,calendar_receipt)
         # Do not treat a language model's confidence or an unsupported edit as
         # proof. A reason must cite at least one exact source token.
         source_words=set(re.findall(r'[^\W_]+',source.casefold()))
@@ -463,6 +503,7 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
                 if status=='untranslated' or len(_target_unit_segments(draft,language))!=1:
                     raise ValueError('Expected exactly one translated sentence')
                 _check_names(original,draft,local_names)
+                _check_source_copy(original,draft,language,calendar_receipt)
                 if draft!=mt and not note.strip():raise ValueError('A changed machine sentence requires a source-grounded correction note')
                 if status=='draft' and any(n not in note for n in local_disputes):raise ValueError('The reviewer must explicitly resolve each disputed name')
                 if status=='draft' and draft!=mt:
@@ -576,6 +617,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
             if status=='untranslated':raise ValueError('Reviewer did not produce a translation')
             _check_names(source,draft,names or [])
             _check_sentence_coverage(source,draft)
+            _check_source_copy(source,draft,language,result)
             if draft!=raw.strip() and not note.strip():
                 raise ValueError('A changed machine draft requires a specific source-grounded correction note')
             if status=='draft' and any(n not in note for n in disputed_names):
@@ -694,6 +736,7 @@ def _review_name_disagreement(client,session,language,source,names,candidate,can
                 if entry is None or not entry[1].strip() or entry[1].strip().casefold() not in rdraft.casefold():return None
         _check_names(source,rdraft,protected+surviving)
         _check_sentence_coverage(source,rdraft)
+        _check_source_copy(source,rdraft,language)
         return _checked_source_gaps(source,('draft',rdraft,'Independent source-grammar name review: '+reason))
     except InterruptedError:raise
     except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):return None
@@ -711,6 +754,9 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
         _check(cancelled)
         result=invoke()
         if result is None:continue
+        if result[0]=='draft':
+            try:_check_source_copy(source,result[1],language)
+            except ValueError as exc:result=('uncertain',result[1],result[2]+' '+str(exc))
         if result[0]=='draft':
             if not unresolved:return result
             # Each alternative independently translates and reviews the exact
@@ -748,6 +794,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
         if status!='untranslated':
             _check_names(source,draft,names or [])
             _check_sentence_coverage(source,draft)
+            _check_source_copy(source,draft,language)
         if names is None and status=='draft':
             status,note='uncertain','Proper-name selection could not be verified; inspect names against the original.'
         return _checked_source_gaps(source,(status,draft,note))
@@ -780,6 +827,7 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
                 possible=_parse(reply)
                 if possible[0]=='draft' and names:
                     _check_sentence_coverage(source,possible[1])
+                    _check_source_copy(source,possible[1],language)
                     _checked_source_gaps(source,possible)
                     _,disputed=_corroborate_names(source,possible[1],names)
                     if disputed and name_disagreement is None:name_disagreement=possible
