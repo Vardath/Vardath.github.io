@@ -29,8 +29,9 @@ class IndependentTranslationReview(unittest.TestCase):
         revised=self.raw.replace('tasse rouge','tasse bleue')
         self.receipt['draft']=revised
         status,draft,note=self.review([{'status':'draft','draft':self.raw,'note':''},
-                                       {'status':'draft','draft':self.raw,'note':'red means rouge, not bleue'}])
-        self.assertEqual((status,draft),('draft',self.raw));self.assertEqual(self.client.chat.call_count,2)
+                                       {'status':'draft','draft':self.raw,'note':'red means rouge, not bleue'},
+                                       {'status':'draft','draft':self.raw,'note':'Source red cup means tasse rouge.'}])
+        self.assertEqual((status,draft),('draft',self.raw));self.assertEqual(self.client.chat.call_count,3)
         self.assertIn('red means rouge',note)
     def test_invalid_reviews_keep_original_as_unverified(self):
         status,draft,note=self.review([{'status':'draft','draft':self.raw.split('.')[0]+'.','note':'shortened'},
@@ -124,5 +125,28 @@ class IndependentTranslationReview(unittest.TestCase):
         self.assertEqual(result[:2],('draft',self.raw))
         self.assertEqual(self.client.chat.call_count,3)
 
+    def test_unsubstantiated_changed_prohibition_is_rejected_by_adjudication(self):
+        source="Do not open the door until Ana returns."
+        raw="N’ouvrez pas la porte avant le retour d’Ana."
+        degraded="La porte n’a pas été ouverte avant le retour d’Ana."
+        self.client.chat.return_value=json.dumps({'status':'draft','draft':raw,'note':'Do not open is a prohibition, not a past report.'})
+        status,draft,note=b._adjudicate_edit(self.client,'a','French',source,raw,degraded,None,['Ana'],lambda:False)
+        self.assertEqual((status,draft),('draft',raw))
+        self.assertEqual(self.client.chat.call_args.kwargs['triad_role'],'janus')
+
+    def test_uncorroborated_candidate_cannot_invent_third_translation(self):
+        source="Ana returned the blue cup."
+        raw="Ana a rendu la tasse bleue."
+        changed="Ana a rendu la tasse rouge."
+        self.client.chat.return_value=json.dumps({'status':'draft','draft':'Ana came back with a green cup.','note':'Ana returned'})
+        status,draft,note=b._adjudicate_edit(self.client,'a','French',source,raw,changed,None,['Ana'],lambda:False)
+        self.assertEqual((status,draft),('uncertain',raw))
+
+    def test_adjudication_requires_source_evidence(self):
+        self.client.chat.return_value=json.dumps({'status':'draft','draft':self.raw,'note':'Looks fine.'})
+        status,draft,note=b._adjudicate_edit(self.client,'a','French',self.source,self.raw.replace('rouge','bleue'),self.raw,None,['Ana'],lambda:False)
+        self.assertEqual((status,draft),('uncertain',self.raw))
+
 if __name__=='__main__':unittest.main()
+
 
