@@ -204,6 +204,8 @@ jobs:
     - DeepThorT-Triad/deepthort_local/document_pdf_layout.py
     - DeepThorT-Triad/deepthort_local/translation_multilingual.py
     - DeepThorT-Triad/deepthort_local/translation_neural.py
+    - DeepThorT-Triad/deepthort_local/translation_calendar_evidence.py
+    - DeepThorT-Triad/tests/test_translation_calendar_evidence.py
     - DeepThorT-Triad/tests/test_translation_contextual_evidence.py
     - DeepThorT-Triad/deepthort_local/chat_capabilities.py
     - DeepThorT-Triad/deepthort_local/classical_lexicon.py
