@@ -187,9 +187,10 @@ def detect_source_for_app(source):
 def evidence_pairs(source,pairs,*,source_context=None):
     code=detect_source_for_app(source)
     # A short structured label is often below the language identifier's
-    # minimum length. Only use actual, bounded document text when local
-    # evidence is too short, never override a confident different language.
-    if code is None and sum(c.isalpha() for c in source)<20:
+    # minimum length or insufficient likelihood margin. Only use actual,
+    # bounded document text when local evidence is inconclusive; never
+    # override a confident different language.
+    if code is None:
         if isinstance(source_context,str) and source in source_context and len(source_context)<=420:
             code=detect_source_for_app(source_context)
     # The reviewed Norwegian Tatoeba pack covers Norwegian Bokmål and Nynorsk.

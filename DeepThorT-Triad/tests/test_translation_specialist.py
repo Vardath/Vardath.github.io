@@ -42,6 +42,11 @@ class TranslationSpecialist(unittest.TestCase):
         long='Une phrase suffisamment longue, mais ambiguë.'
         with patch.object(s,'detect_source_for_app',return_value=None) as detector:
             self.assertEqual(s.evidence_pairs(long,pairs,source_context=long+'\n'+context),())
+            self.assertEqual([c.args[0] for c in detector.call_args_list],[long,long+'\n'+context])
+        with patch.object(s,'detect_source_for_app',side_effect=[None,'fr']):
+            self.assertEqual(s.evidence_pairs(long,pairs,source_context=long+'\n'+context),('fr-en',))
+        with patch.object(s,'detect_source_for_app',return_value='de') as detector:
+            self.assertEqual(s.evidence_pairs(long,pairs,source_context=long+'\n'+context),('de-en',))
             detector.assert_called_once_with(long)
 
     def test_generated_metadata_crlf_is_accepted_only_by_exact_reviewed_digest(self):
