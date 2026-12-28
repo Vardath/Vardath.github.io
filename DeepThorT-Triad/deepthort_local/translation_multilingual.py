@@ -116,15 +116,21 @@ def source_evidence(source):
     # plausible candidate, but never widen the set to an unrelated language
     # or treat the evidence as a precise language identification.
     families=(frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','da')),
-              frozenset(('mr','gom','hi')))
+              frozenset(('mr','gom','hi')),frozenset(('zh','wuu')))
     for count in (2,3):
         if len(rows)<=count:break
         candidates=tuple(ALIASES.get(row[0],row[0]) for row in rows[:count])
         if len(set(candidates))!=count or any(c not in SOURCE_CODES for c in candidates):continue
         if not any(set(candidates)<=family for family in families):continue
+        if set(candidates)=={'zh','wuu'}:
+            # Han writing can be shared by multiple Chinese varieties. Do not
+            # infer a spoken dialect, and do not admit mixed Kana/Hangul text.
+            def han(c):return '\u3400' <= c <= '\u9fff' or '\U00020000' <= c <= '\U000323af'
+            letters=[c for c in source if c.isalpha()]
+            if not letters or not all(han(c) for c in letters):continue
         if rows[count-1][1]-rows[count][1]<20:continue
         # Check substantial individual sentences against the same family.
-        for part in re.split(r'[.!?।]+\s*|\n+',source):
+        for part in re.split(r'[.!?。！？।]+\s*|\n+',source):
             if sum(c.isalpha() for c in part)>=20:
                 detected=detect_source(part)
                 detected=ALIASES.get(detected,detected)

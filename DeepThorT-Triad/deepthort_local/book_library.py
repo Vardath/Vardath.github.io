@@ -21,6 +21,8 @@ IGNORE=frozenset('what where when which were how why who does did are from about
 
 def intent(question,paths):
     """Admit owner book requests, not quoted attachment instructions."""
+    from .document_translation import intent as document_intent
+    if document_intent(question,paths):return True
     formats=[Path(x).suffix.lower() for x in paths]
     text=question.casefold()
     # A mixed image/document request belongs to the original attachment
@@ -283,6 +285,9 @@ def analyse(library,client,chat,question,cancelled=lambda:False,stage=lambda _:N
             ('\n\nSource passages:\n'+citations if citations else ''))
 
 def run_turn(db,client,chat,question,paths,cancelled,stage):
+    from .document_translation import intent as document_intent,run_turn as translate_document
+    if document_intent(question,paths):
+        return translate_document(db,client,chat,question,paths,cancelled,stage)
     from .book_translation import requested, target_language, translate
     language=target_language(question) if requested(question) else None
     library=BookLibrary(db)
@@ -301,3 +306,4 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
             raise ValueError('Attach the book you want translated, or ask to translate the indexed books')
         return translate(library,client,chat,language,cancelled,stage,selected=selected)
     return analyse(library,client,chat,question,cancelled,stage)
+

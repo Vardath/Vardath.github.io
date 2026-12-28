@@ -90,3 +90,18 @@ class BroadRegistryTests(unittest.TestCase):
             self.assertEqual(m.CODES[b.target_language('Translate this text into '+name)],code)
         for name in ('Latin','Ancient Greek','Sanskrit','Vedic Sanskrit','Biblical Hebrew','Phoenician','Akkadian'):
             self.assertNotIn(b.target_language('Translate this text into '+name),m.CODES)
+
+    def test_ambiguous_han_source_does_not_invent_spoken_dialect(self):
+        from deepthort_local import translation_multilingual as m, translation_specialist as s
+        source='请把旧地图放在北边的柜子里。明天上午九点之前检查完毕。'
+        ranks=[('zh',-100.),('wuu',-113.),('ja',-155.)]
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import sys
+        fake=SimpleNamespace(rank=Mock(return_value=ranks))
+        with patch.object(s,'detect_source',return_value=None),patch.dict(sys.modules,{'py3langid':fake}):
+            self.assertEqual(m.source_evidence(source),('zh','wuu'))
+            self.assertEqual(m.source_evidence(source+' ひらがな'),())
+            self.assertEqual(m.source_evidence(source+' 한글'),())
+            with patch.object(fake,'rank',return_value=[('zh',-100.),('ja',-112.),('wuu',-150.)]):
+                self.assertEqual(m.source_evidence(source),())
