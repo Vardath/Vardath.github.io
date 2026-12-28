@@ -1,0 +1,80 @@
+{
+  "en-indic": {
+    "repo": "zaidwhys/indictrans2-en-indic-dist-200M-ct2-int8",
+    "revision": "abf8512c45febe9cc9fbb30ee781bb3be4f18956",
+    "files": {
+      "LICENSE": {
+        "size": 1128,
+        "sha256": "383258420065a19d9fef0daf00d10792d3f8a5ccf783d94a91f5d6755386615b"
+      },
+      "README.md": {
+        "size": 1584,
+        "sha256": "8765ad382a17369b9fbb85c0a98fb10847cfdb1071a95bfe3b23f85e80ce8fe4"
+      },
+      "config.json": {
+        "size": 232,
+        "sha256": "fd782624788113fe180ddc1b8973919be65a77aa5654ef6edf96b6910b20b1a9"
+      },
+      "model.SRC": {
+        "size": 759425,
+        "sha256": "3cedc5cbcc740369b76201942a0f096fec7287fee039b55bdb956f301235b914"
+      },
+      "model.TGT": {
+        "size": 3256903,
+        "sha256": "ac9257c8e76b8b607705b959cc3d075656ea33032f7a974e467b8941df6e98d4"
+      },
+      "model.bin": {
+        "size": 214673579,
+        "sha256": "c2cbf665f6a11655291641f6cf4bf047bd86bdec0c7ea368f948bc8a01b27c8d"
+      },
+      "provenance.json": {
+        "size": 224,
+        "sha256": "da0af8b20575645bd3ce8cdf8d3a0c3f777d953cab1b545bbfcc400c936b82be"
+      },
+      "source_vocabulary.json": {
+        "size": 543579,
+        "sha256": "db69a05542e4af09355a524cd9dd421b5276d99a00e6cb29f0ff330dd4c2c9b6"
+      },
+      "target_vocabulary.json": {
+        "size": 4531602,
+        "sha256": "2f0150b3d759c0fd58cbbcf17ee7caf34d3f19e59fc0ec5d7d7fb7508eddfa0b"
+      }
+    },
+    "xet_id": "6af2e0979a924912ede0a8eb"
+  },
+  "indic-en": {
+    "repo": "manasdutta04/indictrans2-indic-en-dist-200M-ct2",
+    "revision": "42a77c8d182f005185f2b56e57cce2a252a2a928",
+    "files": {
+      "README.md": {
+        "size": 2057,
+        "sha256": "c16379b9d58c53ce1ec8ef1056055360bc364972762f224d6e922db61a88967a"
+      },
+      "config.json": {
+        "size": 223,
+        "sha256": "8f6496adfc930cbfecbe8281112197705c488fab47d34b4829b06d7f478909af"
+      },
+      "model.SRC": {
+        "size": 3256903,
+        "sha256": "ac9257c8e76b8b607705b959cc3d075656ea33032f7a974e467b8941df6e98d4"
+      },
+      "model.TGT": {
+        "size": 759425,
+        "sha256": "3cedc5cbcc740369b76201942a0f096fec7287fee039b55bdb956f301235b914"
+      },
+      "model.bin": {
+        "size": 216250571,
+        "sha256": "f6d84c3a17072d086407cff4dfca08cf444a2fb550b2ba8589d3fb10d62d1201"
+      },
+      "source_vocabulary.json": {
+        "size": 4409392,
+        "sha256": "2ff49c008d38db52374040405d7e44d15b5397355307defdb2896b4b0135a7bf"
+      },
+      "target_vocabulary.json": {
+        "size": 510897,
+        "sha256": "7dabfabf69dd1cf567dac17f01528f0e38e71bbf0ba78287cb60697ca1346a39"
+      }
+    },
+    "xet_id": "6b164c86bc9b1f1290fd5cf1"
+  }
+}
