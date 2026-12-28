@@ -77,21 +77,34 @@ def _native_draft(r,role):
     return draft if status=='draft' and draft else None
 
 def _aligned_review_evidence(source,raw,rendered,reviews,blind):
+    import itertools
     originals,machine,output=map(_aligned_sentences,(source,raw,rendered))
-    if len(originals)<2 or not len(originals)==len(machine)==len(output):return False
-    # Match an entire paragraph blind response, or a real blind response
-    # to every original sentence under the same exact parent source.
-    full_candidates=[_aligned_sentences(x) for x in blind]
-    full_candidates=[x for x in full_candidates if len(x)==len(originals)]
-    def candidate_matches(i,original,mt,wanted,allowed):
-        for review in reviews:
-            if review['kind']!='postedit' or _native_draft(review,'receptionist')!=wanted:continue
-            data=review['data'];alt=data.get('independent_draft')
-            if alt in allowed and data=={'target':'French','source':original,'machine_draft':mt,'independent_draft':alt,'parent_source':source,'sentence_index':i}:return True
-        return False
-    for candidate in full_candidates:
-        if all(candidate_matches(i,o,m,v,[candidate[i]]) for i,(o,m,v) in enumerate(zip(originals,machine,output,strict=True))):return True
-    return all(candidate_matches(i,o,m,v,[_native_draft(r,'janus') for r in reviews if r['kind']=='blind' and r['data']=={'target':'French','source':o,'parent_source':source} and _native_draft(r,'janus')]) for i,(o,m,v) in enumerate(zip(originals,machine,output,strict=True)))
+    if len(originals)<2 or not len(originals)==len(machine)==len(output):return set()
+    # Reconstruct the actual whole-passage blind draft, including the
+    # production fallback's exact joined source-aligned native responses.
+    candidates=set(blind)
+    alternatives=[]
+    for original in originals:
+        values=[]
+        for r in reviews:
+            if r.get('kind')!='blind' or r.get('data')!={'target':'French','source':original,'parent_source':source}:continue
+            if r.get('role')!='janus' or r.get('revision')!=ALL_PROFILES['janus'][2] or r['generation'].get('budget_observed') is not True:continue
+            try:status,draft,note=_parse(r['answer'])
+            except ValueError:continue
+            if status!='untranslated' and draft and len(_aligned_sentences(draft))==1:values.append(draft)
+        alternatives.append(sorted(set(values)))
+    if all(alternatives):
+        candidates.update(' '.join(rows) for rows in itertools.product(*alternatives))
+    hashes=set()
+    for candidate in candidates:
+        parts=_aligned_sentences(candidate)
+        if len(parts)!=len(originals):continue
+        if all(any(r['kind']=='postedit' and _native_draft(r,'receptionist')==v
+          and r['data']=={'target':'French','source':o,'machine_draft':m,'independent_draft':d,'parent_source':source,'sentence_index':i}
+          for r in reviews) for i,(o,m,d,v) in enumerate(zip(originals,machine,parts,output,strict=True))):
+            hashes.add(hashlib.sha256(candidate.encode()).hexdigest())
+    return hashes
+
 
 def verify(root,raw,calls,tools,expected,reviews):
     reader=SpecialistReportReader();reader.feed(raw.decode('utf8'));reader.close()
@@ -128,8 +141,9 @@ def verify(root,raw,calls,tools,expected,reviews):
         matching_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p
                         and tool['archive_sha256'] in p and any('Independent source-only draft SHA-256 '+hashlib.sha256(s.encode()).hexdigest() in p for s in blind) and 'Local model reviewed the draft against its source; not human-verified.' in p]
         aligned=_aligned_review_evidence(source,tool['draft'],actual['pre'][1],reviews,blind)
-        aligned_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p and tool['archive_sha256'] in p and 'Independent source-aligned review; not human-verified.' in p]
+        aligned_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p and tool['archive_sha256'] in p and any('Independent source-only draft SHA-256 '+h in p for h in aligned) and 'Independent source-aligned review; not human-verified.' in p]
         checks={
+            'complete_draft':'French: draft' in actual.get('h3',[]),
             'anchor':actual['id']==f"p{row['id']}-{start}",
             'source':actual['pre'][0]==source,
             'selection_source':selection['source']==source,
@@ -154,7 +168,7 @@ def verify(root,raw,calls,tools,expected,reviews):
     for name,fragments in drafts.items():
         prose=unicodedata.normalize('NFC',' '.join(fragments)).casefold()
         if name=='Winter-Depot.txt' and re.search(r'\b(?:bouteilles? rouges?|fenêtre du sud|ne se souvient pas|avec un ami)\b',prose):raise ValueError('Contradictory bottle, direction, memory or companion evidence')
-        if name=='Archivio.txt' and (re.search(r'\b(?:manuscrit moderne|fenêtre du nord|ne se souvient pas|bougies? bleues?)\b',prose) or not re.search(r"\bn['’]oublie pas la date\b",prose)):raise ValueError('Contradictory age, direction, memory or candle evidence')
+        if name=='Archivio.txt' and (re.search(r'\b(?:manuscrit moderne|fenêtre du nord|sud[- ](?:ouest|est)|ne se souvient pas|bougies? bleues?)\b',prose) or not re.search(r"\bn['’]oublie pas la date\b",prose)):raise ValueError('Contradictory age, direction, memory or candle evidence')
         for fact in FACTS[name]:
             if not all(re.search(term,prose) for term in fact):raise ValueError('Missing expected fact '+name+': '+repr(fact))
         sentences+=verify_sentences(name,prose)

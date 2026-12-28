@@ -15,8 +15,8 @@ concurrency:
 env:
   COBBLE_CI_FAST_MODEL_IO: '1'
   COBBLE_CI_MODEL_CACHE: '1'
-  COBBLE_BASELINE_SHA: 6cc799f34829dc92a94c8b4819c14c6e4b6f34a8
-  COBBLE_BASELINE_TREE: dbcf4e111ebfd68476e290341dba0b3883ef9115
+  COBBLE_BASELINE_SHA: 122afb06a94bf0f73ba21f051c65a6dc066943a8
+  COBBLE_BASELINE_TREE: 27003a5a97b6a72e6699f93e5175e968381c972e
 jobs:
   final-varied-specialist:
     runs-on: windows-2022
@@ -48,7 +48,7 @@ jobs:
       with:
         name: Cobble-original-test-only-exact-setup-handoff
         path: ${{ runner.temp }}/cobble-original-setup-files
-        run-id: '52205510179'
+        run-id: '52213831057'
         github-token: ${{ github.token }}
     - name: Install the same hashed setup in a new empty Windows runner
       run: "$env:COBBLE_ACCEPTANCE_WORKFLOW_SHA = (git -C ../acceptance-harness rev-parse\
@@ -56,7 +56,7 @@ jobs:
         \ = 'Stop'\n$out = Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'\n\
         $setup = Join-Path $out 'Cobble-Setup.exe'\n$build = Get-Content -LiteralPath\
         \ (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json\nif ($build.source_tree\
-        \ -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '18c74f162be09d4531cebb4c41358b32f7cced96cbc200061a3d38e5e1efd725')\
+        \ -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '2cc5a42b5775996bfd5f2e6d8101779ae70bcb829b084b5dc1966048bbfdfbf8')\
         \ { throw 'Pinned continuation installer identity mismatch' }\nif ((git rev-parse\
         \ HEAD) -ne $env:GITHUB_SHA -or $build.source_commit -ne $env:GITHUB_SHA -or\n\
         \    $build.setup_sha256 -ne (Get-FileHash -LiteralPath $setup -Algorithm\
