@@ -44,7 +44,7 @@ def installed_acquisition(pairs):
         send=next(w for w in view.chat.composer.master.winfo_children() if w.winfo_class()=='Button' and w.cget('text')=='Send')
         callback_errors=[]
         app.report_callback_exception=lambda kind,error,trace:callback_errors.append(kind.__name__)
-        for i,brief in enumerate('Install translation pack '+pair for pair in pairs):
+        for i,brief in enumerate('Install multilingual translation pack' for pair in pairs):
             view.chat.composer.insert('1.0',brief);send.invoke();app.update()
             end=monotonic()+40*60
             while app.installing and monotonic()<end:
@@ -68,7 +68,10 @@ def installed_acquisition(pairs):
                 or app.conversations.get(unrelated)['state']!='pending' or app.jobs.items(app._project_key())):
             raise ValueError('Installed pack approval or queue isolation failed')
         if receipts!=[broad.install_receipt(not restored)]:raise ValueError('Unexpected pinned model install receipt')
-        broad.verify(base)
+        from deepthort_local.triad_profiles import runtime_path
+        import subprocess
+        verify=subprocess.run([str(runtime_path(base.parent.parent)), '-I', str(base.parent.parent/'install_translation_specialist.py'), '--verify', broad.PACK], cwd=base.parent.parent, capture_output=True, text=True)
+        if verify.returncode:raise RuntimeError('Pinned native pack verification failed: '+str(verify.returncode))
     return {'decisions':[r['accepted'] for r in reviews],'pairs':[r['pair'] for r in receipts],
             'receipts':receipts,'responses':responses,
             'composer_results_persisted_and_painted':True,'live_accounts_used':False}

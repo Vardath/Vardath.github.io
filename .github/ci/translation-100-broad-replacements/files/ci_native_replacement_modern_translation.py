@@ -134,14 +134,26 @@ def main():
     p.add_argument('--first',type=int,default=1);p.add_argument('--last',type=int,default=len(CASES));p.add_argument('--native',action='store_true');p.add_argument('--capped',action='store_true')
     a=p.parse_args();record,build,proof=hosted_paths(ROOT,a.build,a.proof,env=os.environ,platform=sys.platform)
     if a.native:
-        execute(record,proof,a.first,a.last);return
+        try:execute(record,proof,a.first,a.last)
+        except Exception as exc:
+            import traceback
+            with proof.with_suffix('.native-error.json').open('x',encoding='utf8') as f:
+                json.dump(dict(error_type=type(exc).__name__,error=str(exc)[:500],trace=traceback.format_exc()[-4000:]),f,ensure_ascii=False,indent=2)
+            raise
+        return
     from deepthort_local.triad_profiles import runtime_path
     if a.capped:
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
         from ci_translation_pack_acquisition import installed_acquisition
         pairs=list(dict.fromkeys(PAIR_BY_PARENT[case.parent] for case in CASES[a.first-1:a.last] if case.parent in PAIR_BY_PARENT))
-        acquisition=installed_acquisition(pairs) if pairs else {'pairs':[],'native_general_translation':True}
+        try:
+            acquisition=installed_acquisition(pairs) if pairs else {'pairs':[],'native_general_translation':True}
+        except Exception as exc:
+            import traceback
+            with proof.with_suffix('.acquisition-error.json').open('x',encoding='utf8') as f:
+                json.dump(dict(error_type=type(exc).__name__,error=str(exc)[:500],trace=traceback.format_exc()[-4000:]),f,ensure_ascii=False,indent=2)
+            raise
         with proof.with_suffix('.acquisition.json').open('x',encoding='utf8') as f:
             json.dump(acquisition,f,indent=2)
         # The pinned model runtime, not the desktop Python, hosts OpenVINO.
