@@ -95,6 +95,32 @@ class DocumentTranslationTests(unittest.TestCase):
             json.dumps({'body':'le monde '*60}).encode(),'.json',prompt,'English',lambda:False))
         self.assertIsNone(d._short_document_context(b'not PDF','.pdf',prompt,'English',lambda:False))
 
+    def test_pdf_context_uses_single_isolated_extraction(self):
+        try:
+            from reportlab.pdfgen.canvas import Canvas
+            from pypdf import PdfReader
+        except ImportError:
+            self.skipTest('Optional PDF dependencies are not installed')
+        from deepthort_local import document_pdf_layout as layout
+        source=io.BytesIO();canvas=Canvas(source,pagesize=(500,700))
+        for word in ('bonjour','rouge'):
+            canvas.drawString(30,655,word);canvas.showPage()
+        canvas.save();raw=source.getvalue()
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'source.pdf';p.write_bytes(raw);calls=[]
+            def translate(client,session,language,locator,source,cancelled,**kwargs):
+                calls.append(kwargs['source_context'])
+                return 'draft',fake(source,locator),''
+            with patch.object(layout,'isolated_inspect',side_effect=layout.inspect_pdf) as inspect, patch.object(d,'_translate_fragment',side_effect=translate):
+                result=b.run_turn(Path(td)/'local.db',None,'chat','Translate the attached file preserving its format into English',[str(p)],lambda:False,lambda *a:None)
+            self.assertEqual(inspect.call_count,1)
+            self.assertEqual(calls,['bonjour\nrouge','bonjour\nrouge'])
+            self.assertIn('same-format translation draft',result)
+            out=list((Path(td)/'document-translation-drafts').glob('*.pdf'))
+            self.assertEqual(len(out),1)
+            self.assertEqual([page.extract_text().strip() for page in PdfReader(out[0]).pages],['hello','red'])
+            self.assertEqual(p.read_bytes(),raw)
+
     def test_pdf_simple_layout_and_graphics_refusal(self):
         try:
             from reportlab.pdfgen.canvas import Canvas

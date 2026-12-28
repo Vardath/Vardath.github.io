@@ -202,12 +202,10 @@ def transform(raw,extension,change,question,language):
         return translate_pages(isolated_inspect(raw),change)
     raise ValueError('No same-format document translator for this file')
 
-def _short_document_context(raw,extension,question,language,cancelled):
+def _short_document_context(raw,extension,question,language,cancelled,*,pdf_pages=None):
     """Gather actual translatable slots only; abstain on longer/mixed documents."""
-    if extension=='.pdf':
-        # PDF extraction and rendering are isolated separately. Don't render
-        # an extra copy solely to collect evidence.
-        return None
+    if extension=='.pdf' and pdf_pages is None:
+        return None  # PDF extraction is performed once by run_turn.
     slots=[];size=0
     def collect(value,locator):
         nonlocal size
@@ -218,7 +216,11 @@ def _short_document_context(raw,extension,question,language,cancelled):
                 size+=len(body)+1
                 if size<=420:slots.append(body)
         return value
-    transform(raw,extension,collect,question,language)
+    if extension=='.pdf':
+        for page in pdf_pages:
+            for row in page['rows']:
+                collect(row['source'],'PDF language context')
+    else:transform(raw,extension,collect,question,language)
     return '\n'.join(slots) if 0<size<=420 else None
 
 
@@ -228,7 +230,13 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
     if not intent(question,paths):raise ValueError('Explicit structured translation request required')
     path=Path(paths[0]).absolute()
     language=target_language(question);raw=_read(path)
-    source_context=_short_document_context(raw,path.suffix.lower(),question,language,cancelled)
+    extension=path.suffix.lower()
+    pdf_pages=None
+    if extension=='.pdf':
+        from .document_pdf_layout import isolated_inspect,translate_pages
+        _check(cancelled)
+        pdf_pages=isolated_inspect(raw)
+    source_context=_short_document_context(raw,extension,question,language,cancelled,pdf_pages=pdf_pages)
     key=hashlib.sha256(json.dumps([chat,path.name,hashlib.sha256(raw).hexdigest(),language,question],ensure_ascii=True).encode()).hexdigest()[:24]
     issues=[];count=0;seen_chars=0
     def change(value,locator):
@@ -251,7 +259,7 @@ def run_turn(db,client,chat,question,paths,cancelled,stage):
                 # Preserve whitespace between fragments instead of merging words.
                 pieces.append(draft.strip()+fragment[len(fragment.rstrip()):])
         return head+''.join(pieces)+tail
-    translated=transform(raw,path.suffix.lower(),change,question,language)
+    translated=translate_pages(pdf_pages,change) if pdf_pages is not None else transform(raw,extension,change,question,language)
     _check(cancelled)
     if _read(path)!=raw:raise ValueError('Document changed during translation; no output saved')
     if not count:raise ValueError('No translatable text found')
