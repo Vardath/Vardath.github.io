@@ -153,9 +153,14 @@ def detect_source(source):
     def confident(text):
         results=rank(text)
         if len(results)<2:return None
-        margin=results[0][1]-results[1][1]
+        # The exact Norwegian pack supports both written standards. Collapse
+        # only those labels before measuring separation from other languages.
+        canonical=lambda code:'no' if code in ('no','nb','nn','nob','nno') else code
+        code=canonical(results[0][0])
+        other=next((score for label,score in results[1:] if canonical(label)!=code),None)
+        if other is None:return None
+        margin=results[0][1]-other
         if not math.isfinite(margin) or margin<20:return None
-        code=results[0][0]
         return code if re.fullmatch(r'[a-z]{2,3}',code) and code!='zxx' else None
     code=confident(source)
     if code is None:return None

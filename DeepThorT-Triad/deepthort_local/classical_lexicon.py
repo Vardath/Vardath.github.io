@@ -60,6 +60,74 @@ def acquire(kind,root=ROOT):
     finally:
         if tmp and tmp.exists():tmp.unlink()
 
+# UniMorph's pinned, data-only Wiktionary paradigms: CC BY-SA 3.0.
+# They supply possible form/lemma combinations, not contextual grammatical analyses.
+MORPH_PACKS={
+    'old english':('ang','825a9e35208fd8fcbc340bd8129d69012386e048',7034720,'e1568ebdf73db88cf3adc1f9d976524d458ef0c9fc69fbef926d0af9dfe8d580'),
+    'latin':('lat','050924c9f013e6aba4d7c87be243a1d79b6c5b10',40357629,'7aed5a2fd17c29474e85e315d42654d1794a3d3efc956b387714ca601a608a2b'),
+    'gothic':('got','d3aa0b4386646cd6c7c24eb36796726d234ab418',14287321,'90983d0a16f46b34dc1056d29637d5aeabbb54d744ab37be8edfe22d5bc5b42b'),
+}
+def morphology_pack(kind,root=ROOT,*,download=True):
+    code,rev,size,digest=MORPH_PACKS[kind]
+    root=Path(root)
+    path=root/(code+'-unimorph.tsv')
+    def verified(p):
+        if not p.is_file() or linked(p) or p.stat().st_size!=size:return False
+        h=sha256()
+        with p.open('rb') as f:
+            for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
+        return h.hexdigest()==digest
+    if not download:return path if verified(path) else None
+    root.mkdir(parents=True,exist_ok=True)
+    if linked(root) or linked(root.parent):raise ValueError('Linked morphology cache refused')
+    if verified(path):return path
+    if path.exists() or path.is_symlink():raise ValueError('Existing morphology failed integrity check')
+    tmp=None
+    try:
+        url=f'https://raw.githubusercontent.com/unimorph/{code}/{rev}/{code}'
+        with NamedTemporaryFile(dir=root,prefix='morphology-',suffix='.part',delete=False) as out:
+            tmp=Path(out.name);h=sha256();count=0
+            with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Cobble offline morphology'}),timeout=45) as inp:
+                for block in iter(lambda:inp.read(1024*1024),b''):
+                    count+=len(block)
+                    if count>size:raise ValueError('Morphology exceeds pinned size')
+                    h.update(block);out.write(block)
+        if count!=size or h.hexdigest()!=digest:raise ValueError('Morphology release digest mismatch')
+        if path.exists():
+            if not verified(path):raise ValueError('Morphology cache collision')
+        else:os.replace(tmp,path)
+        return path
+    finally:
+        if tmp and tmp.exists():tmp.unlink()
+
+def morphology_lookup(source,path,kind,max_words=80):
+    tokens=words(source)[:max_words]
+    def key(s):
+        n=normalized(s.replace('ä','æ').replace('Ä','Æ') if kind=='old english' else s,True)
+        # Historical English editions vary in vowel and thorn spelling.
+        # These are deliberately marked relaxed, never exact forms.
+        return n.replace('ä','æ').replace('ð','þ') if kind=='old english' else n
+    exact={normalized(w) for w in tokens};relaxed={key(w) for w in tokens}
+    found=defaultdict(set);alternate=defaultdict(set)
+    with Path(path).open(encoding='utf8') as f:
+        for line in f:
+            cols=line.rstrip('\n').split('\t')
+            if len(cols)<3:continue
+            lemma,form,features=cols[:3]
+            n=normalized(form);r=key(form)
+            record=(lemma[:100],features[:160])
+            if n in exact:found[n].add(record)
+            elif r in relaxed:alternate[r].add(record)
+    rows=[]
+    for token in tokens:
+        values=found[normalized(token)];mode='exact form'
+        if not values:
+            values=alternate[key(token)];mode='orthography-folded candidate'
+        if values:
+            rows.append({'form':token,'match':mode,'candidate_count':len(values),
+                         'possibilities':[list(x) for x in sorted(values)[:5]]})
+    return rows
+
 def normalized(text,fold=False):
     text=unicodedata.normalize('NFC',text).casefold()
     return ''.join(c for c in unicodedata.normalize('NFD',text) if unicodedata.category(c)!='Mn') if fold else text

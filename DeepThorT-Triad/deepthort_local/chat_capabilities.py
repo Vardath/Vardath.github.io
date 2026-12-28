@@ -259,6 +259,21 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
                      'Do not invent unmarked vowels or substitute Hebrew letters for Roman transliteration. '
                      'Keep this reading distinct from literal translation. '+json.dumps(readings,ensure_ascii=False))
             if len(head)+len(source)+len(support)+len(tail)<=budget:source+=support
+    # Resolve the actual dictionary first so aligned corpus evidence cannot
+    # consume the entire context before any independent lexical candidate fits.
+    lex=[]
+    if attachment_advice_output_budget(original)>256:
+        from .classical_lexicon import language as lexical_language,evidence as lexical_evidence
+        if lexical_language(original):
+            try:
+                lex=(lexical_evidence(original,source_records) if reference_root is None else
+                     lexical_evidence(original,source_records,reference_root,download=False))
+            except (ValueError,OSError,RuntimeError):
+                lex=[]
+    lex_reserved=0
+    if any(row['candidates'] for item in lex for row in item['terms']):
+        import json
+        lex_reserved=min(1200,350+len(json.dumps(lex,ensure_ascii=False)))
     # Explicit ancient-language translation uses reviewed public reference
     # material. Only fixed immutable public URLs are requested; no user input
     # is transmitted. Ordinary advice never downloads reference files.
@@ -281,7 +296,7 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
                          +json.dumps(evidence,ensure_ascii=False,separators=(',',':')))
             else:
                 support='\n\nNo exact source-bound classical reference match was verified. State this limitation and distinguish any draft reading from established lexical evidence.'
-            if len(head)+len(source)+len(support)+len(tail)<=budget:source+=support
+            if len(head)+len(source)+len(support)+len(tail)<=budget-lex_reserved:source+=support
             elif evidence:
                 # Do not silently remove the aligned edition when a large
                 # glossary exceeds the local context. Keep complete reference
@@ -298,24 +313,43 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
                     dest['terms']=[]
                     for term in item.get('terms',[]):
                         dest['terms'].append(term)
-                        if len(head)+len(source)+len(support_text())+len(tail)>budget:
+                        if len(head)+len(source)+len(support_text())+len(tail)>budget-lex_reserved:
                             dest['terms'].pop()
                 support=support_text()
                 if len(head)+len(source)+len(support)+len(tail)<=budget:source+=support
                 else:
                     note='\n\nThe complete reference evidence exceeds the context budget; do not claim reference verification or omit source clauses.'
                     if len(head)+len(source)+len(note)+len(tail)<=budget:source+=note
+    if attachment_advice_output_budget(original)>256 and lexical_language(original):
+        # A source-only morphology resource is independent of translation
+        # candidates. Do not download for an undeciphered script or ordinary chat.
+        from .classical_lexicon import MORPH_PACKS,morphology_pack,morphology_lookup
+        kind=lexical_language(original)
+        if kind in MORPH_PACKS:
+            import json
+            try:
+                path=(morphology_pack(kind) if reference_root is None else morphology_pack(kind,reference_root,download=False))
+                if path is not None:
+                    code,rev,*_=MORPH_PACKS[kind]
+                    rows=[row for item in source_records for row in morphology_lookup(item['content'],path,kind)]
+                    # Complete source is already present. Fit intact candidate
+                    # rows; report that others were omitted, never truncate tags.
+                    selected=[]
+                    prefix=('\n\nUniMorph possible grammatical forms (CC BY-SA 3.0, Wiktionary paradigms; '
+                            'https://github.com/unimorph/'+code+'/tree/'+rev+'). Alternatives are not context-resolved. '
+                            'N=noun V=verb ADJ=adjective; SG/PL singular/plural; NOM/ACC/DAT/GEN cases. '
+                            'Use the complete sentence to decide; do not invent missing forms. ')
+                    for row in rows:
+                        selected.append(row)
+                        if len(head)+len(source)+len(prefix)+len(json.dumps(selected,ensure_ascii=False))+len(tail)>budget-lex_reserved-60:
+                            selected.pop()
+                    if selected:source+=prefix+json.dumps(selected,ensure_ascii=False)+'; '+str(len(rows)-len(selected))+' rows omitted for context.'
+            except (ValueError,OSError,RuntimeError):pass
     # Local dictionary candidates supplement exact corpus witnesses, including
     # classical languages for which no aligned passage is available.
     if attachment_advice_output_budget(original)>256:
-        from .classical_lexicon import language as lexical_language,evidence as lexical_evidence
         if lexical_language(original):
             import json
-            try:
-                lex=(lexical_evidence(original,source_records) if reference_root is None else
-                     lexical_evidence(original,source_records,reference_root,download=False))
-            except (ValueError,OSError,RuntimeError):
-                lex=[]
             if lex:
                 support=('\n\nSource-form dictionary candidates, not a verified translation. '
                          'Cite the credited dictionary. Prefer context-appropriate glosses, preserve original forms, '

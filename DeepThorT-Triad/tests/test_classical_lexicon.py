@@ -96,7 +96,40 @@ class LexiconBudgetTests(unittest.TestCase):
             self.assertIn('dictionary candidates',packet)
             self.assertIn('grass; herb; vegetation',packet)
             self.assertIn('The earth brought forth grass.',packet)
-            self.assertIn(p.read_text(encoding='utf-8'),packet)
+            self.assertIn(p.read_text(),packet)
             self.assertTrue(packet.endswith(q))
             self.assertLessEqual(len(packet),4400)
+    def test_long_aligned_reference_leaves_dictionary_space(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'source.txt';p.write_text('הָאָ֜רֶץ דֶּ֠שֶׁא עֵ֣שֶׂב',encoding='utf8')
+            q='Translate this Biblical Hebrew text into English with literal translation and word meanings.'
+            reference=[{'filename':'source.txt','edition':'fixture only','credit':'source credit',
+                'terms':[['דֶּ֠שֶׁא','1877','HNcmsa','sprout; grass; '+str(i)+'x'*130] for i in range(60)],
+                'published_reference_translation':{'quoted_published_translation':'The earth brought forth grass.'}}]
+            entries=[{'filename':'source.txt','language':'Hebrew','credit':'dictionary credit',
+                'terms':[{'form':'דֶּ֠שֶׁא','match':'accent-folded, ambiguous','candidates':[
+                {'lemma_or_headword':'דשא','meaning_options':'grass; herb; vegetation'}]}]}]
+            with patch('deepthort_local.classical_reference.aid',return_value=reference),patch('deepthort_local.classical_lexicon.evidence',return_value=entries):
+                packet=interactive_attachment_packet(q,[str(p)],reference_root=Path(d),budget=6500)
+            self.assertIn('Exact source-aligned reference excerpts',packet)
+            self.assertIn('dictionary candidates',packet)
+            self.assertIn('grass; herb; vegetation',packet)
+            self.assertIn('The earth brought forth grass.',packet)
+            self.assertIn(p.read_text(encoding='utf8'),packet)
+            self.assertTrue(packet.endswith(q))
+            self.assertLessEqual(len(packet),6500)
 if __name__=='__main__':unittest.main()
+
+class MorphologyCandidates(unittest.TestCase):
+    def test_exact_and_relaxed_are_not_contextual_certainty(self):
+        from deepthort_local.classical_lexicon import morphology_lookup
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'forms';p.write_text('aqua\taquam\tN;ACC;SG\n'
+                'aquo\taquam\tV;SBJV\nloquor\tloquitur\tV;PRS;3;SG\n',encoding='utf8')
+            rows=morphology_lookup('Aquam loquitur ignotum',p,'latin')
+            self.assertEqual([r['form'] for r in rows],['Aquam','loquitur'])
+            self.assertEqual(rows[0]['candidate_count'],2)
+            self.assertTrue(all(r['match']=='exact form' for r in rows))
+    def test_morphology_is_not_queried_for_unknown_script(self):
+        from deepthort_local.classical_lexicon import language
+        self.assertIsNone(language('Translate the undeciphered Rongorongo into Latin'))

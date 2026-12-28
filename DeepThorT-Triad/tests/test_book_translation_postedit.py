@@ -83,6 +83,20 @@ class PosteditTests(unittest.TestCase):
         self.assertEqual(status,'uncertain')
         self.assertIn('Sentence 2 could not be reviewed',note)
         self.assertTrue(draft.endswith('La porte est ouverte.'))
+    def test_false_name_uncertainty_requires_independent_source_grammar(self):
+        source='Schließe die Tür.'
+        raw={'draft':'Close the door.','pair':'de-en','archive_sha256':'f'*64}
+        doubtful=answer(raw['draft'],'uncertain','Schließe and Tür may be names.')
+        for independent_review,expected in [
+            (answer(raw['draft'],note='Schließe = ordinary imperative : Close\nTür = ordinary noun : door'),'draft'),
+            (answer(raw['draft'],note='Both are definitely ordinary words.'),'uncertain'),
+            (answer(raw['draft'],'uncertain','Name remains unresolved.'),'uncertain'),
+            (answer('Open the door.',note='Schließe = ordinary imperative : Open\nTür = ordinary noun : door'),'uncertain')
+        ]:
+            client=Client(['{"names":["Schließe","Tür"]}',answer(raw['draft']),doubtful,doubtful,independent_review])
+            with self.subTest(expected=expected):
+                result=_review_specialist_draft(client,'slot','English',source,raw,lambda:False)
+                self.assertEqual(result[:2],(expected,raw['draft']))
     def test_cancel(self):
         client=Client([])
         with self.assertRaises(InterruptedError):

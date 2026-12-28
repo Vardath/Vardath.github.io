@@ -27,6 +27,25 @@ class DocumentTranslationTests(unittest.TestCase):
         self.assertEqual(result.documentElement.getAttribute('id'),'bonjour')
         self.assertEqual(result.getElementsByTagName('b')[0].firstChild.data,'red')
         self.assertIn('<!--bonjour-->',result.toxml())
+    def test_selected_csv_column_with_trailing_format_constraint(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);path=root/'fixture.csv'
+            raw=b'id,description,price\nA1,bonjour,12.50\n';path.write_bytes(raw)
+            question='Translate only the description column of the attached CSV into English, preserving all other columns and CSV structure'
+            def translate(client,session,language,locator,source,cancelled,**kwargs):
+                self.assertEqual(language,'English')
+                self.assertEqual(source,'bonjour')
+                return 'draft','hello',''
+            with patch.object(d,'_translate_fragment',side_effect=translate):
+                reply=b.run_turn(root/'local.db',None,'chat',question,[str(path)],lambda:False,lambda *x:None)
+            self.assertIn('same-format translation draft',reply)
+            out=next((root/'document-translation-drafts').glob('*.csv'))
+            self.assertEqual(list(csv.reader(io.StringIO(out.read_text()))),[['id','description','price'],['A1','hello','12.50']])
+            self.assertEqual(path.read_bytes(),raw)
+            from deepthort_local.book_translation import target_language
+            for request in (question+' and upload it',question+', then send it to German'):
+                with self.assertRaises(ValueError):target_language(request)
+
     def test_xml_external_entities_refused(self):
         with self.assertRaisesRegex(ValueError,'DTD'):
             d.transform(b'<!DOCTYPE x [<!ENTITY a SYSTEM "file:///private">]><x>&a;</x>', '.xml',fake,'','English')

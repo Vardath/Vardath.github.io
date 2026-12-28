@@ -49,6 +49,18 @@ class TranslationSpecialist(unittest.TestCase):
             self.assertEqual(s.evidence_pairs(long,pairs,source_context=long+'\n'+context),('de-en',))
             detector.assert_called_once_with(long)
 
+    def test_norwegian_written_variants_do_not_block_shared_translation_pack(self):
+        import sys,types
+        fake=types.ModuleType('py3langid')
+        source='A sufficiently long test string in a written language.'
+        fake.rank=lambda text:[('nn',-10),('no',-13),('da',-36),('sv',-75)]
+        with patch.dict(sys.modules,{'py3langid':fake}):
+            self.assertEqual(s.detect_source(source),'no')
+            fake.rank=lambda text:[('no',-10),('nn',-13),('da',-20),('sv',-60)]
+            self.assertIsNone(s.detect_source(source))
+            fake.rank=lambda text:[('da',-10),('nn',-15),('no',-17),('sv',-60)]
+            self.assertIsNone(s.detect_source(source))
+
     def test_ranked_related_language_evidence_only_admits_top_candidate(self):
         source='A sufficiently long ambiguous related-language source.'
         with patch.object(s,'detect_source_for_app',return_value=None),patch.object(s,'family_evidence_for_app',return_value=('id','ms')):
