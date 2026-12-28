@@ -221,6 +221,28 @@ def relative_weekday_mentions(text,code):
                 if re.search(pattern,source):hits.add((direction,day))
     return hits
 
+# The source must expressly limit when an action is possible. Plain "after"
+# is deliberately not a restriction. These patterns are advisory review cues,
+# not replacements to insert in the translations.
+_TEMPORAL_RESTRICT={
+    'en':r"(?<!\w)(?:only\s+(?:after|once|when)|not\s+until)(?!\w)",
+    'de':r"(?<!\w)erst\s+(?:nachdem|wenn|nach)\b",
+    'fr':r"(?<!\w)(?:seulement|uniquement)\s+(?:après|lorsque|quand)\b",
+}
+_TEMPORAL_TARGET={
+    'en':r"\b(?:only\s+(?:after|once|when|then)|not\s+until|not\b[^.!?]{0,100}\b(?:until|before)|cannot\b[^.!?]{0,100}\buntil)\b",
+    'ja':r"(?:初めて|はじめて|ようやく|やっと|(?:て|で)から(?:でなければ|でないと|じゃないと|でなければならない|のみ)|(?:た|の)後(?:で|に)?(?:のみ|だけ|に限)|までは?[^。！？]{0,50}(?:ない|なかった|ません|ませんでした|ず)|以前(?:は|に)?[^。！？]{0,50}(?:ない|なかった|ません|ず))",
+    'fr':r"\b(?:seulement|uniquement)\s+(?:après|lorsque|quand|alors)\b|\b(?:ne|n[’'])[^.!?]{0,100}\b(?:qu[’']après|qu[’']une fois|que lorsque|pas avant)\b",
+}
+_DEICTIC_PERIOD={
+    'en':r"\bthat\s+(?:morning|afternoon|evening|night|day)\b",
+    'fr':r"\b(?:ce\s+matin|cet\s+après-midi|ce\s+soir|cette\s+nuit|ce\s+jour)[-‑– ]là\b",
+}
+_PRESENT_PERIOD={
+    'en':r"\bthis\s+(?:morning|afternoon|evening|night|day)\b",
+    'fr':r"\b(?:ce\s+matin|cet\s+après-midi|ce\s+soir|cette\s+nuit|ce\s+jour)\b(?![-‑– ]là)",
+}
+
 def calendar_evidence(source,language,receipt):
     from .translation_multilingual import CODES
     code=ALIASES.get(source_code(receipt),source_code(receipt))
@@ -228,13 +250,14 @@ def calendar_evidence(source,language,receipt):
     if not code or not target:return None
     hits=mentions(source,code)
     clocks=clock_mentions(source,code)
-    restrictive=code=='de' and bool(re.search(r'(?<!\w)erst\s+(?:nachdem|wenn|nach)\b',_normalize(source)))
+    restrictive=bool(code in _TEMPORAL_RESTRICT and re.search(_TEMPORAL_RESTRICT[code],_normalize(source)))
+    deictic_period=bool(code in _DEICTIC_PERIOD and re.search(_DEICTIC_PERIOD[code],_normalize(source)))
     restricted=restrictive_quantity(source,code)
     thresholds=threshold_candidates(source,code)
     weeks=relative_week_mentions(source,code)
     relative_days=relative_weekday_mentions(source,code)
-    if not (hits or clocks or restrictive or restricted or thresholds or weeks or relative_days):return None
-    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
+    if not (hits or clocks or restrictive or restricted or thresholds or weeks or relative_days or deictic_period):return None
+    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'nonpresent_deictic_period':deictic_period,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
 
 def review_hint(source,language,receipt):
     e=calendar_evidence(source,language,receipt)
@@ -247,6 +270,12 @@ def conflict(source,draft,language,receipt):
     e=calendar_evidence(source,language,receipt)
     if not e:return False
     target=e['target_language_code']
+    # Require an independent retry if an explicit time restriction is
+    # absent, or if a non-present deictic period has become distinctly present.
+    if e['restrictive_temporal_qualifier'] and target in _TEMPORAL_TARGET and not re.search(_TEMPORAL_TARGET[target],_normalize(draft)):
+        return True
+    if e['nonpresent_deictic_period'] and target in _PRESENT_PERIOD and re.search(_PRESENT_PERIOD[target],_normalize(draft)) and not re.search(_DEICTIC_PERIOD[target],_normalize(draft)):
+        return True
     if target in _RELATIVE_WEEK:
         source_relative=set(map(tuple,e['explicit_relative_weekdays']))
         target_relative=relative_weekday_mentions(draft,target)

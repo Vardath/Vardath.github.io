@@ -84,3 +84,19 @@ class CalendarEvidenceTests(unittest.TestCase):
         self.assertFalse(conflict('They will visit next Tuesday.','Ils viendront mardi prochain.','French',r))
         self.assertTrue(conflict('They will visit next Tuesday.','Ils viendront mardi dernier.','French',r))
         self.assertTrue(conflict('They will visit next Tuesday.','Ils viendront mardi.','French',r))
+
+    def test_explicit_restrictive_time_is_not_plain_sequence(self):
+        r={'pair':'hymt3','source_language_candidates':['en']}
+        src='She entered only after the rain stopped.'
+        self.assertTrue(conflict(src,'雨がやんでから入った。','Japanese',r))
+        self.assertFalse(conflict(src,'雨がやんで初めて彼女は入った。','Japanese',r))
+        self.assertFalse(conflict('She entered after the rain stopped.','雨がやんでから入った。','Japanese',r))
+        self.assertFalse(conflict(src,"Elle n’est entrée qu’après la fin de la pluie.",'French',r))
+    def test_that_time_is_not_this_time(self):
+        r={'pair':'hymt3','source_language_candidates':['en']}
+        self.assertTrue(conflict('He returned that evening.','Il est revenu ce soir.','French',r))
+        self.assertFalse(conflict('He returned that evening.','Il est revenu ce soir-là.','French',r))
+        self.assertFalse(conflict('He returned this evening.','Il est revenu ce soir.','French',r))
+        f={'pair':'hymt3','source_language_candidates':['fr']}
+        self.assertTrue(conflict('Il est arrivé ce jour-là.','He arrived this day.','English',f))
+        self.assertFalse(conflict('Il est arrivé ce jour-là.','He arrived that day.','English',f))
