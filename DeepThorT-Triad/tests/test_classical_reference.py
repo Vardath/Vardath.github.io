@@ -119,3 +119,45 @@ class ClassicalReferenceTests(TestCase):
         self.assertEqual(hebrew_graphemic('שָׂם'),'śām')
         self.assertEqual(hebrew_graphemic('וּ'),'ū')
         with self.assertRaises(ValueError):hebrew_graphemic('not Hebrew')
+
+    def test_vedic_dependency_annotation_requires_exact_source_and_keeps_roles(self):
+        rows=("# text = devaḥ phalaṃ khādati\n"
+              "# sent_id = synthetic-1\n# citation_text=Test corpus\n# citation_chapter=1.1\n"
+              "1\tdevaḥ\tdeva\tNOUN\t_\tCase=Nom|Number=Sing\t3\tnsubj\t_\t_\n"
+              "2\tphalaṃ\tphala\tNOUN\t_\tCase=Acc\t3\tobj\t_\t_\n"
+              "3\tkhādati\tkhād\tVERB\t_\tPerson=3|Number=Sing\t0\troot\t_\t_\n")
+        with TemporaryDirectory() as t:
+            p=Path(t)/'ref.conllu';p.write_text(rows,encoding='utf8')
+            result=c.vedic_dependencies('devaḥ phalaṃ khādati',[p])
+            self.assertEqual(result['terms'][0][4],'nsubj (subject)')
+            self.assertEqual(result['terms'][1][4],'obj (direct object)')
+            self.assertEqual(result['terms'][0][-1],'khādati')
+            self.assertIn('CC BY-SA 4.0',result['credit'])
+            self.assertNotIn('published_reference_translation',result)
+            self.assertIsNone(c.vedic_dependencies('devaḥ khādati',[p]))
+            self.assertIsNone(c.vedic_dependencies('devaḥ phalaṃ khādati other',[p]))
+            self.assertIsNone(c.vedic_dependencies('devaḥ phalaṃ khādati',[p,p]))
+
+    def test_vedic_optional_data_has_immutable_urls_and_explicit_trigger(self):
+        self.assertTrue(c.vedic_requested('Translate Vedic Sanskrit to English'))
+        self.assertTrue(c.vedic_requested('Translate Atharvaveda into English'))
+        self.assertFalse(c.vedic_requested('Translate modern Sanskrit'))
+        self.assertEqual(c.requested('Translate Atharvaveda passage'),'sanskrit')
+        self.assertEqual(len(c.VEDIC_PACKS),3)
+        for name,(size,digest) in c.VEDIC_PACKS.items():
+            url,actual_size,actual_digest=c.PACKS[name]
+            self.assertIn(c.VEDIC_REV,url)
+            self.assertEqual((actual_size,actual_digest),(size,digest))
+
+    def test_vedic_optional_fetch_failure_preserves_existing_reference_pack(self):
+        with TemporaryDirectory() as t:
+            root=Path(t);payload=b'public reference'
+            rec=('https://example.invalid/old',len(payload),hashlib.sha256(payload).hexdigest())
+            def fetch(request,**kwargs):
+                if request.full_url==rec[0]:return io.BytesIO(payload)
+                raise OSError('optional resource unavailable')
+            with patch.dict(c.PACKS,{'rigveda.csv':rec,'rigveda-griffith.txt':rec}),patch.object(c.urllib.request,'urlopen',side_effect=fetch):
+                self.assertEqual(c.prepare('Translate Vedic Sanskrit',root),root)
+                self.assertTrue(c.validated(root/'rigveda.csv','rigveda.csv'))
+                self.assertTrue(c.validated(root/'rigveda-griffith.txt','rigveda-griffith.txt'))
+                self.assertFalse(any((root/name).exists() for name in c.VEDIC_PACKS))

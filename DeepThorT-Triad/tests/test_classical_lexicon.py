@@ -133,3 +133,27 @@ class MorphologyCandidates(unittest.TestCase):
     def test_morphology_is_not_queried_for_unknown_script(self):
         from deepthort_local.classical_lexicon import language
         self.assertIsNone(language('Translate the undeciphered Rongorongo into Latin'))
+
+class VedicDependencyPacketTests(unittest.TestCase):
+    def test_compact_packet_prioritizes_critical_dependency_rows_and_keeps_citation(self):
+        with tempfile.TemporaryDirectory() as d:
+            from pathlib import Path
+            from unittest.mock import patch
+            from deepthort_local.chat_capabilities import interactive_attachment_packet
+            p=Path(d)/'source.txt';p.write_text('devaḥ phalaṃ khādati',encoding='utf8')
+            q='Translate this Vedic Sanskrit sentence into English with literal translation and word meanings.'
+            rows=[['form'+str(i),'lemma','NOUN','Case=Gen','nmod (nominal modifier)','form'] for i in range(60)]
+            core=[['devaḥ','deva','NOUN','Case=Nom','nsubj (subject)','khādati'],
+                  ['phalaṃ','phala','NOUN','Case=Acc','obj (direct object)','khādati'],
+                  ['khādati','khād','VERB','Person=3','root (main predicate)','ROOT']]
+            reference=[{'filename':'source.txt','edition':'long exact witness','credit':'witness credit',
+                'terms':[['form','lemma','NOUN','masc','gloss'+str(i)+'x'*100] for i in range(70)],
+                'published_reference_translation':{'quoted_published_translation':'fixture only.'}},
+                {'filename':'source.txt','edition':'UD fixture','source_key':'exact complete annotated sentence',
+                 'credit':'UD credit CC BY-SA 4.0','columns':'form,lemma,pos,morph,role,head','terms':rows+core}]
+            with patch('deepthort_local.classical_reference.aid',return_value=reference),patch('deepthort_local.classical_lexicon.evidence',return_value=[]):
+                packet=interactive_attachment_packet(q,[str(p)],reference_root=Path(d),budget=4400)
+            for text in ('nsubj (subject)','obj (direct object)','root (main predicate)','UD credit CC BY-SA 4.0','fixture only.','devaḥ phalaṃ khādati'):
+                self.assertIn(text,packet)
+            self.assertLessEqual(len(packet),4400)
+            self.assertTrue(packet.endswith(q))

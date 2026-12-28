@@ -28,10 +28,28 @@ SANSKRIT_CREDIT='Hellwig, Hettrich, Modi and Pinkal, Multi-layer Annotation of t
 GRIFFITH_CREDIT='Ralph T. H. Griffith, The Hymns of the Rigveda, second edition (1896), public-domain translation; Wikisource digital transcription CC BY-SA 3.0, corpus curation Arishinapally Saketh Rayudu (MIT), https://github.com/SanonRa/rigveda-text/tree/1f39c0e3c6930728e45dfa2271e74c8185696b9b'
 ASV_CREDIT='American Standard Version (1901), public-domain English edition; digitized by scrollmapper/bible_databases, https://github.com/scrollmapper/bible_databases/tree/59b18c5af5845728c275d5b7178ad0d024172b1f'
 HEBREW_CREDIT='Open Scriptures Hebrew Bible, Westminster Leningrad Codex; lemma/morphology CC BY 4.0; https://github.com/openscriptures/morphhb. Strong’s public-domain definitions, Open Scriptures transcription CC BY 4.0; https://github.com/openscriptures/HebrewLexicon'
+# Source-only grammatical annotation, not a translation corpus. See the
+# exact release data and its CC BY-SA 4.0 attribution in VEDIC_CREDIT.
+VEDIC_REV='3ce6c31c379d4fc65a4f5073d126b1b24b45dadf'
+VEDIC_CREDIT=('Hellwig, Scarlata, Ackermann, Widmer, et al., UD Sanskrit-Vedic, '
+              'CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), '
+              'source annotation fields selected and role labels expanded; '
+              'https://github.com/UniversalDependencies/UD_Sanskrit-Vedic/tree/'+VEDIC_REV)
+VEDIC_PACKS={
+    'sa_vedic-ud-dev.conllu':(3484944,'f103e93cea236173afe93652c1ed251bc1dd2716c230ab95eab31a8090527871'),
+    'sa_vedic-ud-test.conllu':(3035277,'242546c3d6709c7c30d9c443039eb1483bc6d8f45b4873f821b60c19756cce43'),
+    'sa_vedic-ud-train.conllu':(23873734,'05829c606047956b25aa6ebbd1fd2b11255ed04840fb90c3661f102b556c791d'),
+}
+PACKS.update({name:('https://raw.githubusercontent.com/UniversalDependencies/UD_Sanskrit-Vedic/'+VEDIC_REV+'/'+name,size,digest)
+              for name,(size,digest) in VEDIC_PACKS.items()})
+
+def vedic_requested(question):
+    return bool(re.search(r'\b(?:Vedic Sanskrit|Rigveda|Ṛgveda|Atharvaveda|Yajurveda|Samaveda|Brāhmaṇa|Brahmana|Upanishad)\b',question,re.I))
+
 def requested(question):
     if re.search(r'\b(?:what (?:would|will) happen if|what if|if I were to|could I|can I)\b',question,re.I):return None
     if not re.search(r'\b(?:translat(?:e|ion|ing)|literal rendering|word meanings|glosses)\b',question,re.I):return None
-    if re.search(r'\b(?:Sanskrit|Rigveda|Ṛgveda|Vedic Sanskrit)\b',question,re.I):return 'sanskrit'
+    if re.search(r'\bSanskrit\b',question,re.I) or vedic_requested(question):return 'sanskrit'
     if re.search(r'\b(?:Pali|Pāli|Dhammapada)\b',question,re.I):return 'pali'
     if re.search(r'\b(?:Biblical Aramaic|Aramaic)\b',question,re.I):return 'aramaic'
     if re.search(r'\b(?:Biblical Hebrew|ancient Hebrew|Masoretic|Hebrew Bible)\b',question,re.I):return 'hebrew'
@@ -65,10 +83,14 @@ def prepare(question,root=ROOT):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     if linked(root) or linked(root.parent):raise ValueError('Linked reference cache refused')
     names=('rigveda.csv','rigveda-griffith.txt') if kind=='sanskrit' else pali_packs(question) if kind=='pali' else ('morphhb.zip','HebrewStrong.xml','asv.json')
+    if kind=='sanskrit' and vedic_requested(question):names+=tuple(VEDIC_PACKS)
     for name in names:
         p=root/name
         if validated(p,name):continue
-        if p.exists() or p.is_symlink():raise ValueError('Existing classical reference failed integrity check')
+        optional=name in VEDIC_PACKS
+        if p.exists() or p.is_symlink():
+            if optional:continue  # Fail closed for dependency evidence; retain other independent sources.
+            raise ValueError('Existing classical reference failed integrity check')
         url,size,expected=PACKS[name]
         tmp=None
         try:
@@ -83,12 +105,67 @@ def prepare(question,root=ROOT):
             if p.exists():
                 if not validated(p,name):raise ValueError('Unexpected classical reference cache collision')
             else:os.replace(tmp,p)
+        except (ValueError,OSError):
+            if not optional:raise
         finally:
             if tmp and tmp.exists():tmp.unlink()
     return root
 
 def _skey(text):
     return ''.join(c for c in unicodedata.normalize('NFC',text).casefold().replace('ṁ','ṃ') if c.isalpha() or unicodedata.category(c)=='Mn')
+
+def vedic_dependencies(source,paths):
+    """Match a complete attested UD sentence, never a guessed fragment."""
+    try:reading=devanagari_iast(source)
+    except ValueError:reading=source
+    target=_skey(reading)
+    if not target:return None
+    matches=[]
+    for path in paths:
+        block=[]
+        def inspect(lines):
+            meta={line[2:].split('=',1)[0].strip():line.split('=',1)[1].strip()
+                  for line in lines if line.startswith('# ') and '=' in line}
+            if _skey(meta.get('text',''))!=target:return None
+            rows=[]
+            for line in lines:
+                if line.startswith('#'):continue
+                cols=line.split('\t')
+                if len(cols)!=10:return None
+                if not cols[0].isdigit():continue  # multiword surface or empty node
+                if not cols[6].isdigit():return None
+                rows.append(cols)
+            ids={row[0]:row[1] for row in rows}
+            if len(ids)!=len(rows) or not rows or any(row[6]!='0' and row[6] not in ids for row in rows):return None
+            if any(not meta.get(k) for k in ('sent_id','citation_text','citation_chapter')):return None
+            rel={'nsubj':'subject','csubj':'clausal subject','obj':'direct object',
+                 'iobj':'indirect object','vocative':'direct address','root':'main predicate',
+                 'amod':'adjectival modifier','nmod':'nominal modifier','det':'determiner'}
+            terms=[]
+            for row in rows:
+                role=row[7]; expanded=rel.get(role.split(':')[0],role)
+                terms.append([row[1],row[2],row[3],row[5],role+' ('+expanded+')',
+                              ids.get(row[6],'ROOT')])
+            return {'edition':meta['citation_text']+' '+meta['citation_chapter']+' (UD sentence '+meta['sent_id']+')',
+                    'credit':VEDIC_CREDIT,'source_key':'exact complete annotated sentence',
+                    'orthographic_IAST':reading,
+                    'columns':'form, lemma, part of speech, morphology, syntactic role, governing form',
+                    'grammar':'Source morphology and dependency annotation, not word meanings or a finished translation. Preserve subject/object/address distinctions; dictionary alternatives remain context-dependent.',
+                    'terms':terms}
+        with Path(path).open(encoding='utf8') as f:
+            for line in f:
+                if line.strip():
+                    block.append(line.rstrip('\r\n'))
+                    if len(block)>512:raise ValueError('Unexpected oversized Vedic annotation record')
+                else:
+                    if result:=inspect(block):
+                        matches.append(result)
+                        if len(matches)>1:return None
+                    block=[]
+        if block and (result:=inspect(block)):
+            matches.append(result)
+            if len(matches)>1:return None
+    return matches[0] if len(matches)==1 else None
 
 def _hkey(text):
     # Consonants are used for retrieval only; original vocalization and source
@@ -311,5 +388,8 @@ def aid(question,records,root=ROOT):
         content=record['content']
         result=sanskrit(content,root/'rigveda.csv',root/'rigveda-griffith.txt') if kind=='sanskrit' else pali(content,root,verse_number=pali_locator(question)) if kind=='pali' else hebrew(content,root/'morphhb.zip',root/'HebrewStrong.xml',root/'asv.json' if validated(root/'asv.json','asv.json') else None,kind)
         if result:evidence.append({'filename':record['name'],**result})
+        if kind=='sanskrit' and vedic_requested(question) and all(validated(root/name,name) for name in VEDIC_PACKS):
+            dependencies=vedic_dependencies(content,[root/name for name in VEDIC_PACKS])
+            if dependencies:evidence.append({'filename':record['name'],**dependencies})
     return evidence
 
