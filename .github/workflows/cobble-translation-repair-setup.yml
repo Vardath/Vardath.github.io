@@ -39,7 +39,7 @@ jobs:
       run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\npython -m unittest\
         \ tests.test_desktop_runtime_payload tests.test_translation_specialist tests.test_translation_specialist_dialog\
         \ tests.test_translation_specialist_expansion tests.test_translation_independent_review tests.test_classical_reference\
-        \ tests.test_chat_capabilities tests.test_translation_expansion tests.test_translation_multilingual -v\nif ($LASTEXITCODE -ne 0) { throw 'Focused translation or installer\
+        \ tests.test_chat_capabilities tests.test_translation_expansion tests.test_translation_multilingual tests.test_translation_reference_alignment -v\nif ($LASTEXITCODE -ne 0) { throw 'Focused translation or installer\
         \ runtime contracts failed' }\n$builder = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'\nInvoke-WebRequest\
         \ 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile\
         \ $builder\nif ((Get-FileHash -LiteralPath $builder -Algorithm SHA256).Hash.ToLowerInvariant()\
@@ -112,8 +112,8 @@ jobs:
         \ struct,tkinter; assert struct.calcsize('P') == 8; w=tkinter.Tk(); w.destroy()\"\nif ($LASTEXITCODE\
         \ -ne 0) { throw 'Installed desktop runtime cannot launch native Tk' }\nPush-Location $target\n\
         try {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH = 'tests'\n  & $python -c \"import\
-        \ unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_book_translation','test_translation_specialist','test_translation_specialist_dialog','test_translation_specialist_expansion','test_translation_independent_review','test_classical_reference','test_chat_capabilities','test_translation_expansion','test_translation_multilingual']);\
-        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==70 and r.wasSuccessful()\
+        \ unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_book_translation','test_translation_specialist','test_translation_specialist_dialog','test_translation_specialist_expansion','test_translation_independent_review','test_classical_reference','test_chat_capabilities','test_translation_expansion','test_translation_multilingual','test_translation_reference_alignment']);\
+        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==73 and r.wasSuccessful()\
         \ and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE\
         \ -ne 0) { throw 'Installed translation-focused contracts failed' }\n} finally {\n  Pop-Location\n\
         \  Remove-Item Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction SilentlyContinue\n  Remove-Item Env:PYTHONPATH\
@@ -133,7 +133,7 @@ jobs:
         \ $false) { throw 'Installed exact source checkout proof mismatch' }\n[ordered]@{\n  platform='win32';\
         \ source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree; setup_sha256=$receipt.setup_sha256\n\
         \  installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true\n\
-        \  simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; translation_focused_regression_tests=70;\
+        \  simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; translation_focused_regression_tests=73;\
         \ installed_source_checkout_verified=$true\n  actual_models_verified=$false; original_library_suite_verified=$false;\
         \ whole_release_verified=$false\n} | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\
         \"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"

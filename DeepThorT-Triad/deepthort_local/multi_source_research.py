@@ -57,6 +57,27 @@ def excerpts(text,q):
     hits.sort(key=lambda e:(-len(e['matched_terms']),e['line'],e['start']))
     return hits[:MAX_EXCERPTS]
 
+
+def aligned_edition_lines(text):
+    """Retain explicit numbered edition/translations as literal reference lines.
+
+    A numbered record with an immediately following language-tagged translation
+    is not proof of visible signs or of the reliability of the edition.
+    Do not restore missing lines or infer a pairing across gaps.
+    """
+    rows=[]; lines=text.split('\n'); section=None
+    for i,line in enumerate(lines):
+        if line.strip().casefold() in ('obverse','reverse','left','right','edge','top','bottom'):
+            section=line.strip()
+        if i+1>=len(lines):break
+        if not re.fullmatch(r'\s*\d{1,4}[a-z]?\.\s+.{1,960}',line):continue
+        translated=lines[i+1]
+        if not re.fullmatch(r'\s*[a-z]{2,3}(?:-[A-Za-z]{2,8})?:\s+.{1,960}',translated):continue
+        rows.append({'source_line':i+1,'translation_line':i+2,'section':section,
+                     'source':line,'translation':translated,'reference_only':True})
+        if len(rows)>=100:break
+    return rows
+
 def assemble(s,observations):
     checked(s)
     if not isinstance(observations,list) or len(observations)!=len(s['urls']):raise ValueError('Every reviewed URL needs an observation')
@@ -71,7 +92,7 @@ def assemble(s,observations):
         if not duplicate:
             for t in found:matrix[t].append(ident)
         sources.append({'id':ident,'url':url,'hostname':host,'status':'retrieved',
-                        'duplicate_text_of':duplicate,'matched_terms':found,'excerpts':excerpts(p['text'],q),'evidence':p})
+                        'duplicate_text_of':duplicate,'matched_terms':found,'excerpts':excerpts(p['text'],q),'aligned_edition_lines':aligned_edition_lines(p['text']),'evidence':p})
     return {'schema':REPORT_SCHEMA,'question':s['question'],'reviewed_urls':s['urls'],
             'sources':sources,'term_source_matrix':matrix,'uncovered_terms':[t for t,ids in matrix.items() if not ids],
             'retrieved_count':sum(r['status']=='retrieved' for r in sources),'distinct_text_count':len(digests),
@@ -113,3 +134,4 @@ def main():
     except Exception as e:
         print(json.dumps({'status':'blocked','error_type':type(e).__name__,'reason':'Research evidence unavailable; inspect exact approved URLs and report scope'}),flush=True);return 1
 if __name__=='__main__':sys.exit(main())
+

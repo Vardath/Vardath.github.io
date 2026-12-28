@@ -143,6 +143,17 @@ class GemmaInscriptionTests(unittest.TestCase):
         with Image.new('RGB',(10,10),'white') as im:
             buf=io.BytesIO();im.save(buf,format='BMP')
         with self.assertRaises(Exception):m.pixels(buf.getvalue())
+    def test_full_frame_generic_placeholders_are_not_sign_identifications(self):
+        raw=json.dumps({'observations':[
+            {'candidates':['glyph','unknown','triangle'],'rect':[10,10,200,200]},
+            {'candidates':['Symbol.'],'rect':[300,300,500,500]}]})
+        self.assertEqual(m.parse(raw,[100,100]),[
+            {'candidates':['triangle'],'box':[1,1,19,19]},
+            {'candidates':[],'box':[30,30,20,20]}])
+        packet=m.make_packet('a'*64,[100,100],[100,100],'b'*64,'')
+        self.assertIn('"candidates":[]',packet['prompt'])
+        self.assertNotIn('glyph or short sign label',packet['prompt'])
+
     def test_cancel_before_worker(self):
         with self.assertRaises(RuntimeError):m.observe(photo(),'',cancelled=lambda:True)
     def test_chat_preparation_and_source_guard(self):
@@ -163,3 +174,4 @@ class GemmaInscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):m.execute(root,plan)
             self.assertFalse((root/'observed.json').exists())
 if __name__=='__main__':unittest.main()
+
