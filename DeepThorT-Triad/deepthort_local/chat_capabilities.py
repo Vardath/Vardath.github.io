@@ -67,7 +67,14 @@ def attachment_advice(original):
         return False
     if re.search(r'\buse\b[^.?!;]{0,150}\bto\s+(?:'+actions+r')\b',original,re.I):
         return False
-    return bool(ordinary_advice(original) or re.match(r'^\s*(?:(?:please|(?:can|could|would) you)\s+)*(?:which|what (?:is|are|does|did|can you see)|what.s in|how (?:is|does)|'
+    # An imperative requesting a short source-bound linguistic reading is
+    # equivalent to a question about that attachment.  Leave ordinary book
+    # translation, file creation and explicit team work in their own lanes.
+    direct_gloss=bool(re.match(r'^\s*(?:(?:please|(?:can|could|would) you)\s+)*'
+        r'(?:translate|transliterate)\b',original,re.I)
+        and re.search(r'\b(?:transliterat(?:e|ion|ing)|literal (?:rendering|translation|gloss|word meanings)|'
+                      r'word meanings|grammatical notes|lexical (?:notes|ambiguity))\b',original,re.I))
+    return bool(direct_gloss or ordinary_advice(original) or re.match(r'^\s*(?:(?:please|(?:can|could|would) you)\s+)*(?:which|what (?:is|are|does|did|can you see)|what.s in|how (?:is|does)|'
         r'compare|describe|summari[sz]e|explain|identify)\b',original,re.I))
 
 

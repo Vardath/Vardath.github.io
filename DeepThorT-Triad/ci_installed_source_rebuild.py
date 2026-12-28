@@ -33,4 +33,24 @@ if __name__=='__main__':
         raise ValueError('Disposable installed Windows runner required')
     receipt_path=Path(sys.argv[1]).resolve(strict=True)
     if not receipt_path.is_relative_to(temp):raise ValueError('Expected owned exact build receipt')
-    print(json.dumps(verify(ROOT,json.loads(receipt_path.read_text('utf8'))),sort_keys=True),flush=True)
+    # CI may share a rate-limited public IP. The read-only Actions token is
+    # used only for the exact GitHub API repository, never for raw-file URLs
+    # or redirects, and does not enter installed user state or logs.
+    token=os.environ.pop('COBBLE_CI_GITHUB_READ_TOKEN','')
+    if token:
+        from urllib.request import Request,urlopen
+        from urllib.parse import urlsplit
+        from unittest.mock import patch
+        public_fetch=checkout._fetch
+        def authenticated_fetch(url):
+            parts=urlsplit(url)
+            if (parts.scheme,parts.netloc)!=('https','api.github.com') or not parts.path.startswith('/repos/'+checkout.REPO+'/'):
+                return public_fetch(url)
+            request=Request(url,headers={'User-Agent':'DeepThorTriad-CI-source-proof','Accept':'application/vnd.github+json'})
+            request.add_unredirected_header('Authorization','Bearer '+token)
+            with urlopen(request,timeout=90) as response:return response.read()
+        with patch.object(checkout,'_fetch',authenticated_fetch):
+            proof=verify(ROOT,json.loads(receipt_path.read_text('utf8')))
+    else:
+        proof=verify(ROOT,json.loads(receipt_path.read_text('utf8')))
+    print(json.dumps(proof,sort_keys=True),flush=True)

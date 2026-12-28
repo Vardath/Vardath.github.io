@@ -85,6 +85,26 @@ class ChatCapabilityTests(unittest.TestCase):
                         'What is a translation?'):
             self.assertEqual(attachment_advice_output_budget(request),256,request)
 
+    def test_direct_short_translation_gloss_routes_without_triggering_file_work(self):
+        from deepthort_local.chat_capabilities import attachment_advice, bounded_interactive_attachment, attachment_advice_output_budget
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/'verse.txt';source.write_text('Synthetic source',encoding='utf8')
+            for request in (
+                'Translate the attached Sanskrit verse into English with IAST transliteration and word meanings.',
+                'Please translate the attached Biblical Aramaic passage into English. Distinguish script from language and give separate literal word meanings.',
+                'Translate the attached Old English passage into English with coherent literal rendering and grammatical notes.',
+                'Could you transliterate the attached text with separate word meanings?'):
+                self.assertTrue(bounded_interactive_attachment(request,[str(source)]),request)
+                self.assertEqual(attachment_advice_output_budget(request),MAX_REQUEST_OUTPUT_TOKENS)
+            for request in (
+                'Translate the attached book into English.',
+                'Translate the attached passage with literal rendering and then export the result.',
+                'Translate the attached passage with word meanings. Run a program.',
+                'Tell the team to translate the attached passage with word meanings.'):
+                self.assertFalse(attachment_advice(request),request)
+            source.write_bytes(b'x'*4801)
+            self.assertFalse(bounded_interactive_attachment('Translate the attached text with word meanings.',[str(source)]))
+
     def test_explicit_sanskrit_iast_request_gets_exact_local_source_aid(self):
         from deepthort_local.chat_capabilities import interactive_attachment_packet
         with tempfile.TemporaryDirectory() as folder:
@@ -191,3 +211,4 @@ class ChatCapabilityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
