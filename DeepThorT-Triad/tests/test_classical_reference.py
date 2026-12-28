@@ -102,3 +102,20 @@ class ClassicalReferenceTests(TestCase):
                 self.assertEqual(c.aid(question,records,root)[0]['edition'],'Dhammapada 8')
                 self.assertEqual(c.aid('Translate Pali (Dhammapada 9) into English',records,root),[])
                 self.assertEqual(c.aid(question,[{'name':'x','content':'saddhaṁ'}],root),[])
+
+    def test_actual_morphology_labels_expanded_from_archive(self):
+        with TemporaryDirectory() as t:
+            p=Path(t);archive=p/'b.zip';lex=p/'lex.xml';prefix='morphhb-'+'a'*40
+            with zipfile.ZipFile(archive,'w') as z:
+                z.writestr(prefix+'/wlc/Dan.xml','<osis><verse osisID="Dan.2.1"><w lemma="123" morph="ANcmsa">מַלְכָּא</w></verse></osis>')
+                z.writestr(prefix+'/parsing/Oshm.xml','<TEI><entryFree n="ANcmsa">Aramaic: Noun common masculine singular absolute</entryFree></TEI>')
+            lex.write_text('<lexicon><entry id="H123"><meaning>king</meaning></entry></lexicon>',encoding='utf8')
+            result=c.hebrew('מלכא',archive,lex,kind='aramaic')
+            self.assertIn('masculine singular',result['terms'][0][2])
+
+    def test_hebrew_graphemic_romanization_is_not_original_script(self):
+        from deepthort_local.script_transliteration import hebrew_graphemic
+        self.assertEqual(hebrew_graphemic('שָׁלוֹם'),'šālōm')
+        self.assertEqual(hebrew_graphemic('שָׂם'),'śām')
+        self.assertEqual(hebrew_graphemic('וּ'),'ū')
+        with self.assertRaises(ValueError):hebrew_graphemic('not Hebrew')

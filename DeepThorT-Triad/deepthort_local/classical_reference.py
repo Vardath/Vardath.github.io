@@ -137,11 +137,36 @@ def sanskrit(source,path,griffith=None):
             terms=[]
             for r in data:
                 senses=[s.split('~')[0] for s in r.get('synsets','').split('+') if '~' in s]
-                row=[r['surface_form'],r['lemma'],r['coarse_pos'],r['case'],r['number'],r['gender'],r['person'],r['tense_mode'],' / '.join(senses[:3])]
+                case={'1':'nominative','2':'vocative','3':'accusative','4':'instrumental','5':'dative','6':'ablative','7':'genitive','8':'locative'}.get(r['case'],r['case'])
+                number={'1':'singular','2':'dual','3':'plural'}.get(r['number'],r['number'])
+                person={'1':'first person','2':'second person','3':'third person'}.get(r['person'],r['person'])
+                # Some corpus pronouns are tagged ADJ and the dictionary
+                # supplies headword senses rather than inflected meanings.
+                # Keep both evidence types but expand unambiguous pronoun
+                # person/number/case, so a plural form isn't glossed as I.
+                lemma=r['lemma']
+                pronoun={
+                    ('mad','1'):('I','me','my'),
+                    ('mad','2'):('we two','us two','our (dual)'),
+                    ('mad','3'):('we','us','our'),
+                    ('tvad','1'):('you (singular)','you (singular)','your (singular)'),
+                    ('tvad','2'):('you two','you two','your (dual)'),
+                    ('tvad','3'):('you (plural)','you (plural)','your (plural)'),
+                }.get((lemma,r['number']))
+                if pronoun and r['case'] in ('1','3','5','7'):
+                    ix={'1':0,'3':1,'5':1,'7':2}[r['case']]
+                    gloss=pronoun[ix]
+                    if r['case']=='5':gloss='to/for '+gloss
+                    senses=['inflected pronoun: '+gloss]
+                    person='first person' if lemma=='mad' else 'second person'
+                    rpos='PRONOUN'
+                else:rpos=r['coarse_pos']
+                grammar=' '.join(v for v in (rpos,case,number,person,r['tense_mode']) if v and v!='_')
+                row=[r['surface_form'],r['lemma'],grammar,r['gender'],' / '.join(senses[:3])]
                 terms.append(row)
             matches.append({'edition':'Ṛgveda '+'.'.join(key),'credit':SANSKRIT_CREDIT,'source_key':'exact stanza','orthographic_IAST':reading,'source_corpus_words':words,
-                    'columns':'form, lemma, POS, corpus case, number, gender, person, tense/mood, possible dictionary senses',
-                    'grammar':'For noun cases, 1=nominative, 2=vocative, 3=accusative, 4=instrumental, 5=dative, 6=ablative, 7=genitive, 8=locative. Number 1=singular, 2=dual, 3=plural. Person 1=first, 2=second, 3=third. A verb subject may be implicit; do not treat an accusative noun as the subject. The senses are alternatives not context-resolved meanings.','terms':terms})
+                    'columns':'form, lemma, expanded corpus grammar, original gender code, possible dictionary senses',
+                    'grammar':'Expanded morphology is corpus annotation, not conjecture. A verb subject may be implicit; do not treat an accusative noun as the subject. Senses are alternatives, not context-resolved meanings.','terms':terms})
             if len(matches)>1:return None
     if not matches:return None
     result=matches[0]
@@ -198,8 +223,12 @@ def _asv_verse(asv,locator,book_chapter_numbers):
 def hebrew(source,archive,lexicon,asv=None,kind='hebrew'):
     target=_hkey(source)
     if not target:return None
-    matches=[]; chapter_numbers={}
+    matches=[]; chapter_numbers={}; morph_labels={}
     with zipfile.ZipFile(archive) as z:
+        code_files=[i for i in z.infolist() if re.fullmatch(r'morphhb-[0-9a-f]{40}/parsing/Oshm\.xml',i.filename) and i.file_size<1_000_000]
+        if len(code_files)==1:
+            codes=ET.fromstring(z.read(code_files[0]))
+            morph_labels={e.attrib.get('n',''):' '.join(''.join(e.itertext()).split()) for e in codes.findall('.//{*}entryFree')}
         for i in z.infolist():
             if not re.fullmatch(r'morphhb-[0-9a-f]{40}/wlc/[A-Za-z0-9]+\.xml',i.filename):continue
             if i.file_size>6_000_000:raise ValueError('Unexpected morphology file size')
@@ -230,10 +259,10 @@ def hebrew(source,archive,lexicon,asv=None,kind='hebrew'):
     terms=[]
     for form,lemma,morph in words:
         numbers=re.findall(r'\d+',lemma)
-        terms.append([form,lemma,morph,entries.get(numbers[-1],'') if numbers else ''])
+        terms.append([form,lemma,morph_labels.get(morph,morph),entries.get(numbers[-1],'') if numbers else ''])
     result={'edition':locator,'credit':HEBREW_CREDIT,'source_key':'exact consonantal verse, compare original vowel points and written/read variants',
             'language':kind,'script':'Hebrew alphabet',
-            'columns':'annotated form, Strong lemma number, OSHB morphology, possible dictionary meanings',
+            'columns':'annotated form, Strong lemma number, OSHB morphology (expanded when available), possible dictionary meanings',
             'grammar':'OSHB codes: H Biblical Hebrew, A Biblical Aramaic, C conjunction, T particle, R preposition, N noun, V verb; p participle where appropriate. Dictionary alternatives are not fixed translations.','terms':terms}
     comparison=_asv_verse(asv,locator,chapter_numbers.get(tuple(locator.split('.')[:2]),set()))
     if comparison:result['published_reference_translation']=comparison
