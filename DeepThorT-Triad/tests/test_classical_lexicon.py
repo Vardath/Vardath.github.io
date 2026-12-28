@@ -157,3 +157,28 @@ class VedicDependencyPacketTests(unittest.TestCase):
                 self.assertIn(text,packet)
             self.assertLessEqual(len(packet),4400)
             self.assertTrue(packet.endswith(q))
+
+
+import unittest
+from copy import deepcopy
+from deepthort_local.chat_capabilities import _concise_dictionary_options,_bounded_lexical_packet
+
+class ClassicalContextualGlossTests(unittest.TestCase):
+    def test_brief_senses_unchanged(self):
+        value='grass; herb; vegetation'
+        self.assertEqual(_concise_dictionary_options(value),value)
+    def test_verbose_repetitive_dictionary_is_bounded(self):
+        value='wind; air; wind; a movement through the atmosphere; '+('a long alternative; '*20)
+        result=_concise_dictionary_options(value)
+        self.assertLessEqual(len(result),92)
+        self.assertEqual(result.count('wind'),1)
+        self.assertTrue(result.endswith('…'))
+        self.assertIn('air',result)
+    def test_full_dictionary_evidence_is_not_mutated(self):
+        evidence=[{'filename':'sample.txt','terms':[{'form':'x','candidates':[
+            {'lemma_or_headword':'y','meaning_options':'sense; another sense; '+('a long alternative; '*20)}]}]}]
+        original=deepcopy(evidence)
+        shortened=_bounded_lexical_packet(evidence)
+        self.assertEqual(evidence,original)
+        self.assertEqual(shortened[0]['terms'][0]['form'],'x')
+        self.assertTrue(shortened[0]['terms'][0]['candidates'][0]['meaning_options'].endswith('…'))
