@@ -1,0 +1,11 @@
+{
+  "source_commit": "6cc799f34829dc92a94c8b4819c14c6e4b6f34a8",
+  "source_tree": "dbcf4e111ebfd68476e290341dba0b3883ef9115",
+  "setup_sha256": "18c74f162be09d4531cebb4c41358b32f7cced96cbc200061a3d38e5e1efd725",
+  "files": {
+    "ci_native_replacement_modern_translation.py": "a75793f051397d3198a5914fdf3707d23d3b24f66c779336484eba7faa28ff1c",
+    "replacement_modern_cases.py": "d950bbb799a4cc4f0a9f921b1bd4f75228eb3d2376fac4ad5d50d5da7a9ae1e8",
+    "ci_translation_repair_provision.py": "cef243b32b14ab8d7b04460e6ac542eae53044d0c798e683b3f15b26d434ddc0",
+    "ci_translation_pack_acquisition.py": "55637ff845d4f880607d54c11b097c6d5f59499904244c9a47bed97b1eb8a218"
+  }
+}
