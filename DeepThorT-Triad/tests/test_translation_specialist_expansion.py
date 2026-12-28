@@ -6,7 +6,7 @@ from deepthort_local import translation_specialist_dialog as d
 
 class ExpandedSpecialistTests(unittest.TestCase):
     def test_pinned_model_receipts(self):
-        for pair in ('de-en','en-de','ru-en','ar-en','zh-en','nl-en','pt-en','he-en'):
+        for pair in ('de-en','en-de','ru-en','ar-en','zh-en','nl-en','pt-en','he-en','el-en','es-en'):
             with self.subTest(pair=pair):
                 pack=s.PACKS[pair]
                 self.assertEqual(pack['license'],'CC-BY-4.0')

@@ -184,4 +184,5 @@ jobs:
     - cobble-fresh-windows
     paths:
     - .github/workflows/cobble-translation-repair-setup.yml
+    - DeepThorT-Triad/deepthort_local/translation_specialist_manifest.json
   workflow_dispatch: null

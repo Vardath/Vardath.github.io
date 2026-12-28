@@ -631,6 +631,144 @@
           "sha256": "da607c9cc0497976ad6aded72c18487e3100276a7572e1a9a06955e2ae11d2c1"
         }
       }
+    },
+    "es-en": {
+      "url": "https://object.pouta.csc.fi/Tatoeba-MT-models/spa-eng/opus-2021-02-19.zip",
+      "archive_sha256": "9e8424c19bc86992b7d723c23d07193933e7c53d67f551ae3471af6065cc64f6",
+      "source": "Spanish",
+      "target": "English",
+      "license": "CC-BY-4.0",
+      "source_members": {
+        "LICENSE": {
+          "bytes": 18652,
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+        },
+        "README.md": {
+          "bytes": 1228,
+          "sha256": "ea439e386dbf1d4a60ba9360f796674efa9e49389a1b63242601503ff964bc18"
+        },
+        "decoder.yml": {
+          "bytes": 259,
+          "sha256": "aec96eb0d7bb8fe173121f3e53bc50306bd6233cb008cac9aab4f561fed43057"
+        },
+        "opus.spm32k-spm32k.transformer.model1.npz.best-perplexity.npz": {
+          "bytes": 309987327,
+          "sha256": "b46ac28041eb38b49f2db212dae658bcbf2dd111d4a823149019057937474138"
+        },
+        "opus.spm32k-spm32k.vocab.yml": {
+          "bytes": 1110869,
+          "sha256": "70a4abeee6024920b9c7490c6c0b4bc8e0ba6f47728a312bf17c6ccd6067e7d3"
+        },
+        "source.spm": {
+          "bytes": 825924,
+          "sha256": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3"
+        },
+        "target.spm": {
+          "bytes": 801636,
+          "sha256": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"
+        }
+      },
+      "model_member": "opus.spm32k-spm32k.transformer.model1.npz.best-perplexity.npz",
+      "vocab_member": "opus.spm32k-spm32k.vocab.yml",
+      "files": {
+        "LICENSE": {
+          "bytes": 18652,
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+        },
+        "README.md": {
+          "bytes": 1228,
+          "sha256": "ea439e386dbf1d4a60ba9360f796674efa9e49389a1b63242601503ff964bc18"
+        },
+        "config.json": {
+          "bytes": 255,
+          "sha256": "ab8edb706893e227a5a6435f0938210f1e36ae0ebba94acd40720110865ab347"
+        },
+        "model.bin": {
+          "bytes": 82713357,
+          "sha256": "ffd1e8c8b6ae59edc0d28d472ca52a412eb81c9665ada494c53d4cb6c765fb74"
+        },
+        "shared_vocabulary.json": {
+          "bytes": 1276136,
+          "sha256": "040e48c9d00734f48506e052695837720bd1f6aa01c70636cde83038362baf19"
+        },
+        "source.spm": {
+          "bytes": 825924,
+          "sha256": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3"
+        },
+        "target.spm": {
+          "bytes": 801636,
+          "sha256": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"
+        }
+      }
+    },
+    "el-en": {
+      "url": "https://object.pouta.csc.fi/Tatoeba-MT-models/ell-eng/opus-2021-02-18.zip",
+      "archive_sha256": "e4fa58e3ad4329fcb827130ff5dc49d2ecbe65ac55d0f0df00ccf2d4981670f7",
+      "source": "Greek",
+      "target": "English",
+      "license": "CC-BY-4.0",
+      "source_members": {
+        "LICENSE": {
+          "bytes": 18652,
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+        },
+        "README.md": {
+          "bytes": 749,
+          "sha256": "6b5ce4b42c51d5c0d0d6561abd6b77292414f2371c06d66277a87354e82a199e"
+        },
+        "decoder.yml": {
+          "bytes": 259,
+          "sha256": "aec96eb0d7bb8fe173121f3e53bc50306bd6233cb008cac9aab4f561fed43057"
+        },
+        "opus.spm32k-spm32k.transformer.model1.npz.best-perplexity.npz": {
+          "bytes": 302509839,
+          "sha256": "cc21a8cd63e6df18e2e1ec16a85583b459901259615bd026e88954191f4897bc"
+        },
+        "opus.spm32k-spm32k.vocab.yml": {
+          "bytes": 1185393,
+          "sha256": "4f82e1ee552e8ccb4ab1c7fb0f7d422e6e0dea5ac3b982b1456d207f443f0506"
+        },
+        "source.spm": {
+          "bytes": 980883,
+          "sha256": "bee972267c98b6b1a76f145633153e8ab43bfcb8ccff5f45bb037bf6abe11874"
+        },
+        "target.spm": {
+          "bytes": 785769,
+          "sha256": "a4ca101588b35305395691b5cb777bd027001be694918a313ecb8a219a3f3786"
+        }
+      },
+      "model_member": "opus.spm32k-spm32k.transformer.model1.npz.best-perplexity.npz",
+      "vocab_member": "opus.spm32k-spm32k.vocab.yml",
+      "files": {
+        "LICENSE": {
+          "bytes": 18652,
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+        },
+        "README.md": {
+          "bytes": 749,
+          "sha256": "6b5ce4b42c51d5c0d0d6561abd6b77292414f2371c06d66277a87354e82a199e"
+        },
+        "config.json": {
+          "bytes": 255,
+          "sha256": "ab8edb706893e227a5a6435f0938210f1e36ae0ebba94acd40720110865ab347"
+        },
+        "model.bin": {
+          "bytes": 80818477,
+          "sha256": "7eaf21969f8a85621419751d1480efe99bf368c9dcc9f66e8ed5fcb194e5ab1f"
+        },
+        "shared_vocabulary.json": {
+          "bytes": 1964912,
+          "sha256": "66e64b14abdb8befd1a21c4cac5060bd227cd8ec8510c48b74e55b6e457fc527"
+        },
+        "source.spm": {
+          "bytes": 980883,
+          "sha256": "bee972267c98b6b1a76f145633153e8ab43bfcb8ccff5f45bb037bf6abe11874"
+        },
+        "target.spm": {
+          "bytes": 785769,
+          "sha256": "a4ca101588b35305395691b5cb777bd027001be694918a313ecb8a219a3f3786"
+        }
+      }
     }
   }
 }
