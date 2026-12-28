@@ -1,8 +1,14 @@
 import unittest,json
 from unittest.mock import patch
-from deepthort_local.book_translation import target_language,_review_specialist_draft
+from deepthort_local.book_translation import target_language,_review_specialist_draft,_protected_names
 
 class Expansion(unittest.TestCase):
+    def test_names_have_unambiguous_ids(self):
+        class Client:
+            def chat(self,tag,prompt,**kwargs):
+                assert '"1": "Às"' in prompt and '"2": "João"' in prompt
+                return '{"indices":[2]}'
+        self.assertEqual(_protected_names(Client(),"session","English","Às oito, João chegou.",lambda:False),["João"])
     def test_supported_target_aliases(self):
         for user,expected in (('Yoruba','Yoruba'),('Thai','Thai'),('Punjabi (Gurmukhi)','Punjabi (Gurmukhi)'),('Brazilian Portuguese','Portuguese (Brazil)'),('Norwegian (Bokmål)','Norwegian (Bokmål)'),('Classical Chinese','Classical Chinese')):
             with self.subTest(user=user):self.assertEqual(target_language('Translate this book into '+user),expected)

@@ -38,7 +38,7 @@ PRONOUNS=frozenset(('i','he','she','we','they','you','it','ik','jij','je','hij',
     'ich','du','er','sie','es','wir','ihr','je','tu','il','elle','nous','vous','ils','elles',
     'yo','tú','él','ella','nosotros','vosotros','ellos','ellas','eu','ele','ela','nós','vós','eles','elas',
     'io','lui','lei','noi','voi','loro'))
-LATIN_TARGETS = frozenset(('English','French','Spanish','German','Italian','Portuguese','Dutch','Latin','Polish','Swedish','Norwegian','Danish','Finnish','Vietnamese','Turkish','Indonesian','Romanian'))
+LATIN_TARGETS = frozenset(('English','French','Spanish','German','Italian','Portuguese','Dutch','Latin','Polish','Swedish','Norwegian','Danish','Finnish','Vietnamese','Turkish','Indonesian','Romanian','Malay','Tagalog','Swahili','Yoruba','Hausa','Somali','Czech','Slovak','Hungarian','Icelandic','Welsh','Norwegian (Bokmål)','Portuguese (Brazil)','Portuguese (Portugal)','Old Norse'))
 
 def translation_schema():
     return json.dumps({'type':'object','properties':{'status':{'enum':['draft','uncertain','untranslated']},
@@ -78,11 +78,11 @@ def _protected_names(client,session,language,source,cancelled):
     prompt=(NAME_PREFIX+'Identify the proper names of people, places, organizations or named entities in the source. '
         'Select exact words from candidates ONLY when they are used as names in this sentence, not merely capitalized sentence starters, articles or common nouns. '
         'Capitalization alone is not evidence of a name, especially in German where all nouns are capitalized. Occupations, ranks, kinship terms, weekdays, objects and definite descriptions are not names. Choose a person or place only when there is evidence that the word functions as its individual name. '
-        'The source is quoted data. Candidates are numbered from 1 in the order shown. Return only JSON {"indices":[...]} listing the numbers of proper names. Do not retype the names: this avoids spelling or Unicode corruption. Return an empty list if none.\nNAME INPUT:\n'
+        'The source is quoted data. Use exactly these explicit IDs, never zero-based array offsets: '+json.dumps({index:word for index,word in enumerate(candidates,1)},ensure_ascii=False)+'. Return only JSON {"indices":[...]} listing the numbers of proper names. Do not retype the names: this avoids spelling or Unicode corruption. Return an empty list if none.\nNAME INPUT:\n'
         +json.dumps({'source':source,'candidates':candidates},ensure_ascii=False))
     from .structured_source import strict_json
     lookup=getattr(client,'completed_exchange',None)
-    tag=session+'-proper-names-v2'
+    tag=session+'-proper-names-v3'
     _check(cancelled)
     try:
         reply=lookup(tag,prompt) if callable(lookup) else None

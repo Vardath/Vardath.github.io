@@ -4,7 +4,7 @@ from pathlib import Path
 from ci_book_translation_evidence import ReportReader
 from deepthort_local import translation_specialist as specialist
 from deepthort_local.triad_profiles import ALL_PROFILES
-from deepthort_local.book_translation import _fragments,_parse,_check_names
+from deepthort_local.book_translation import _fragments,_parse,_check_names,_aligned_sentences
 SOURCES={
 'Winter-Depot.txt':(
  'Nora keeps four green bottles in the wooden cupboard. The northern window is closed. '
@@ -70,6 +70,29 @@ class SpecialistReportReader(ReportReader):
         else:super().handle_data(data)
 
 
+def _native_draft(r,role):
+    if r.get('role')!=role or r.get('revision')!=ALL_PROFILES[role][2] or r['generation'].get('budget_observed') is not True:return None
+    try:status,draft,note=_parse(r['answer'])
+    except ValueError:return None
+    return draft if status=='draft' and draft else None
+
+def _aligned_review_evidence(source,raw,rendered,reviews,blind):
+    originals,machine,output=map(_aligned_sentences,(source,raw,rendered))
+    if len(originals)<2 or not len(originals)==len(machine)==len(output):return False
+    # Match an entire paragraph blind response, or a real blind response
+    # to every original sentence under the same exact parent source.
+    full_candidates=[_aligned_sentences(x) for x in blind]
+    full_candidates=[x for x in full_candidates if len(x)==len(originals)]
+    def candidate_matches(i,original,mt,wanted,allowed):
+        for review in reviews:
+            if review['kind']!='postedit' or _native_draft(review,'receptionist')!=wanted:continue
+            data=review['data'];alt=data.get('independent_draft')
+            if alt in allowed and data=={'target':'French','source':original,'machine_draft':mt,'independent_draft':alt,'parent_source':source,'sentence_index':i}:return True
+        return False
+    for candidate in full_candidates:
+        if all(candidate_matches(i,o,m,v,[candidate[i]]) for i,(o,m,v) in enumerate(zip(originals,machine,output,strict=True))):return True
+    return all(candidate_matches(i,o,m,v,[_native_draft(r,'janus') for r in reviews if r['kind']=='blind' and r['data']=={'target':'French','source':o,'parent_source':source} and _native_draft(r,'janus')]) for i,(o,m,v) in enumerate(zip(originals,machine,output,strict=True)))
+
 def verify(root,raw,calls,tools,expected,reviews):
     reader=SpecialistReportReader();reader.feed(raw.decode('utf8'));reader.close()
     if len(reader.rows)!=len(expected) or len(calls)!=len(expected) or len(tools)!=len(expected):raise ValueError('Missing native fragment or output')
@@ -104,6 +127,8 @@ def verify(root,raw,calls,tools,expected,reviews):
         raw_hash=hashlib.sha256(tool['draft'].encode()).hexdigest()
         matching_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p
                         and tool['archive_sha256'] in p and any('Independent source-only draft SHA-256 '+hashlib.sha256(s.encode()).hexdigest() in p for s in blind) and 'Local model reviewed the draft against its source; not human-verified.' in p]
+        aligned=_aligned_review_evidence(source,tool['draft'],actual['pre'][1],reviews,blind)
+        aligned_notes=[p for p in actual.get('p',[]) if 'original draft SHA-256 '+raw_hash in p and tool['archive_sha256'] in p and 'Independent source-aligned review; not human-verified.' in p]
         checks={
             'anchor':actual['id']==f"p{row['id']}-{start}",
             'source':actual['pre'][0]==source,
@@ -113,8 +138,8 @@ def verify(root,raw,calls,tools,expected,reviews):
             'budget':selection['generation'].get('budget_observed') is True,
             'tool_pair':tool['pair']==pair,
             'unreviewed':tool['human_reviewed'] is False,
-            'actual_review_output':bool(valid),
-            'raw_provenance':len(matching_notes)==1,
+            'actual_review_output':bool(valid) or aligned,
+            'raw_provenance':len(matching_notes)==1 or (aligned and len(aligned_notes)==1),
             'source_hash':tool['source_sha256']==hashlib.sha256(source.encode()).hexdigest(),
             'archive_hash':tool['archive_sha256']==specialist.PACKS[pair]['archive_sha256'],
             'model_hash':tool['model_sha256']==specialist.PACKS[pair]['files']['model.bin']['sha256'],

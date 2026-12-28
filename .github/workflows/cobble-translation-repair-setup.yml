@@ -113,7 +113,7 @@ jobs:
         \ -ne 0) { throw 'Installed desktop runtime cannot launch native Tk' }\nPush-Location $target\n\
         try {\n  $env:DEEPTHORT_UNCAPPED_TEST = '1'\n  $env:PYTHONPATH = 'tests'\n  & $python -c \"import\
         \ unittest,sys; suite=unittest.defaultTestLoader.loadTestsFromNames(['test_book_translation','test_translation_specialist','test_translation_specialist_dialog','test_translation_specialist_expansion','test_translation_independent_review','test_classical_reference','test_chat_capabilities','test_translation_expansion']);\
-        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==62 and r.wasSuccessful()\
+        \ r=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if r.testsRun==63 and r.wasSuccessful()\
         \ and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses else 1)\"\n  if ($LASTEXITCODE\
         \ -ne 0) { throw 'Installed translation-focused contracts failed' }\n} finally {\n  Pop-Location\n\
         \  Remove-Item Env:DEEPTHORT_UNCAPPED_TEST -ErrorAction SilentlyContinue\n  Remove-Item Env:PYTHONPATH\
@@ -133,7 +133,7 @@ jobs:
         \ $false) { throw 'Installed exact source checkout proof mismatch' }\n[ordered]@{\n  platform='win32';\
         \ source_commit=$env:GITHUB_SHA; source_tree=$receipt.source_tree; setup_sha256=$receipt.setup_sha256\n\
         \  installed_into_empty_folder=$true; guarded_nonempty_folder=$true; bundled_tk_launched=$true\n\
-        \  simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; translation_focused_regression_tests=62;\
+        \  simplified_original_controller_native_probe=$true; installed_launcher_heartbeat=$true; translation_focused_regression_tests=63;\
         \ installed_source_checkout_verified=$true\n  actual_models_verified=$false; original_library_suite_verified=$false;\
         \ whole_release_verified=$false\n} | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'Installed-boot-proof.json')\n\
         \"COBBLE_NATIVE_INSTALL=$target\" >> $env:GITHUB_ENV\n"
