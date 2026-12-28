@@ -90,7 +90,7 @@ class ChatCapabilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source=Path(folder)/'owned.txt';source.write_text('संस्कृतम् । शान्तिः ॥',encoding='utf8')
             request='What is the English translation of the attached Sanskrit text, with IAST transliteration?'
-            packet=interactive_attachment_packet(request,[str(source)])
+            packet=interactive_attachment_packet(request,[str(source)],reference_root=Path(folder)/'no-reference')
             self.assertIn('saṃskṛtam | śāntiḥ ||',packet)
             self.assertIn('not a translation or an interpretation',packet)
             self.assertTrue(packet.endswith(request))
