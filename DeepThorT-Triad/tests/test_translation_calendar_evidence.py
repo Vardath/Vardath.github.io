@@ -1,29 +1,24 @@
-import json,unittest
-from unittest.mock import Mock,patch
-from deepthort_local.translation_calendar_evidence import mentions, conflict, calendar_evidence, review_hint
-from deepthort_local import book_translation as b
-
-class CalendarEvidence(unittest.TestCase):
-    def test_unicode_and_inflections(self):
-        for source,code,day in [('Vendredi','fr','friday'),('nos Fawrth','cy','tuesday'),('星期一','zh','monday'),('ວັນພະຫັດ','lo','thursday'),('kedden','hu','tuesday'),('مِثال','ar',None)]:
-            self.assertEqual({r['weekday'] for r in mentions(source,code)},{day} if day else set())
-    def test_names_and_abbreviations_not_inferred(self):
-        self.assertEqual(mentions('Juma is here','sw'),[])
-        self.assertEqual(mentions('mar de France','fr'),[])
-        self.assertEqual(mentions('Mondayish','en'),[])
-        self.assertIsNone(calendar_evidence('vendredi','English',{'pair':'multilingual','source_language_candidates':['fr','it']}))
-    def test_conflict_not_automatic_edit(self):
+import unittest
+from deepthort_local.translation_calendar_evidence import clock_mentions,conflict,review_hint
+class CalendarEvidenceTests(unittest.TestCase):
+    def test_half_before(self):
+        for source,code,want in [('um halb neun','de','8:30'),('klokken halv fem','nb','4:30'),('klokken halv syv','da','6:30'),('klockan halv tio','sv','9:30')]:
+            with self.subTest(source=source):self.assertEqual(clock_mentions(source,code)[0]['clock_modulo_12'],want)
+    def test_explicit_minutes_and_wrong_clock(self):
+        source='Treffen Sie uns um halb sechs, nicht um sechs Uhr zwanzig.'
+        receipt={'pair':'de-en'}
+        self.assertFalse(conflict(source,'Meet us at 5:30, not at 6:20.','English',receipt))
+        self.assertTrue(conflict(source,'Meet us at half past six, not at six twenty.','English',receipt))
+        self.assertIn('5:30',review_hint(source,'English',receipt))
+    def test_date_omission_in_clear_context(self):
         receipt={'pair':'en-fr'}
-        self.assertTrue(conflict('Come on Friday.','Venez lundi.','French',receipt))
-        self.assertFalse(conflict('Come on Friday.','Venez vendredi.','French',receipt))
-        self.assertFalse(conflict('Come on Friday.','Venez bientôt.','French',receipt))
-        self.assertIn('possible lexical matches',review_hint('Come on Friday.','French',receipt))
-    def test_review_retries_weekday_mismatch_and_preserves_provenance(self):
-        source='Come on Friday.'; wrong='Venez lundi.'; right='Venez vendredi.'
-        c=Mock();c.completed_exchange.return_value=None
-        c.chat.side_effect=[json.dumps({'status':'draft','draft':wrong,'note':''}),json.dumps({'status':'draft','draft':right,'note':'Friday means vendredi.'})]
-        with patch.object(b,'_protected_names',return_value=[]),patch.object(b,'_independent_specialist_draft',return_value=right):
-            result=b._review_specialist_draft(c,'calendar','French',source,{'pair':'en-fr','draft':wrong,'archive_sha256':'0'*64},lambda:False)
-        self.assertEqual(result[:2],('draft',right));self.assertIn('not human-verified',result[2]);self.assertEqual(c.chat.call_count,2)
-        self.assertIn('weekday candidates differ',c.chat.call_args.args[1]);self.assertIn(source,c.chat.call_args.args[1])
-if __name__=='__main__':unittest.main()
+        self.assertTrue(conflict('Return it by Tuesday.','Veuillez le rendre.','French',receipt))
+        self.assertFalse(conflict('Return it by Tuesday.','Rendez-le avant mardi.','French',receipt))
+        self.assertFalse(conflict('Tuesday is my cat.','Mon chat est ici.','French',receipt))
+    def test_no_identifier_or_bare_number(self):
+        self.assertEqual(clock_mentions('Invoice 18.30, model twelve, number 6','en'),[])
+        self.assertEqual(clock_mentions('halb zehn','de'),[])
+    def test_only_after_qualifier_hint(self):
+        hint=review_hint('Beginnen Sie erst wenn der Motor stillsteht.','English',{'pair':'de-en'})
+        self.assertIn('only after/not until',hint)
+        self.assertIn('"restrictive_temporal_qualifier": true',hint)

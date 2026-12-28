@@ -39,7 +39,7 @@ jobs:
       run: "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n\
         python -m unittest tests.test_desktop_runtime_payload tests.test_translation_specialist\
         \ tests.test_translation_specialist_dialog tests.test_translation_specialist_expansion\
-        \ tests.test_translation_independent_review tests.test_translation_source_copy tests.test_translation_modern_morphology tests.test_translation_native_alignment tests.test_book_translation_postedit tests.test_book_translation_evidence tests.test_classical_reference\
+        \ tests.test_translation_independent_review tests.test_translation_source_copy tests.test_translation_modern_morphology tests.test_translation_native_alignment tests.test_translation_calendar_evidence tests.test_book_translation_postedit tests.test_book_translation_evidence tests.test_classical_reference\
         \ tests.test_chat_capabilities tests.test_translation_expansion tests.test_translation_multilingual\
         \ tests.test_translation_reference_alignment tests.test_translation_indic\
         \ tests.test_cuneiform_reference tests.test_document_translation tests.test_classical_lexicon -v\nif ($LASTEXITCODE -ne 0) { throw 'Focused\

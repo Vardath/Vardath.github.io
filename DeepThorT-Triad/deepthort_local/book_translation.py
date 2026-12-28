@@ -596,7 +596,7 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
                     status,draft,decision=_adjudicate_edit(client,tag+'-adjudication',language,original,mt,draft,other,local_names,cancelled,parent_source=source,sentence_index=index,calendar_receipt=calendar_receipt,**({'grammar_hint':local_grammar} if local_grammar else {}))
                     note=(note+' '+decision).strip() if draft!=mt else 'Proposed edit was not applied. '+decision
                 if status=='draft' and conflict(original,draft,language,calendar_receipt):
-                    raise ValueError('Explicit weekday candidates differ across source and draft; independently verify the day in context')
+                    raise ValueError('Explicit temporal candidates differ or an explicitly stated weekday is missing; independently verify exact day and clock values in context')
                 drafts.append(draft)
                 if status=='uncertain':
                     uncertain=True;notes.append(note)
@@ -718,7 +718,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
                 status,draft,decision=_adjudicate_edit(client,tag+'-adjudication',language,source,raw,draft,independent,names,cancelled,calendar_receipt=result,**({'grammar_hint':grammar_hint} if grammar_hint else {}))
                 note=(note+' '+decision).strip() if draft!=raw.strip() else 'Proposed edit was not applied. '+decision
             if status=='draft' and conflict(source,draft,language,result):
-                raise ValueError('Explicit weekday candidates differ across source and draft; independently verify the day in context')
+                raise ValueError('Explicit temporal candidates differ or an explicitly stated weekday is missing; independently verify exact day and clock values in context')
             if names is None and status=='draft':
                 status,note='uncertain','Proper-name selection could not be verified; inspect against the original.'
             blind_hash=sha256(independent.encode('utf8')).hexdigest() if independent else 'unavailable'
