@@ -210,7 +210,22 @@ def sanskrit(source,path,griffith=None):
             try:hymn_numbers.setdefault(key[:2],set()).add(int(key[2]))
             except ValueError:pass
             words=[r['word'] for r in data if r['substring_position']=='1']
-            if _skey(' '.join(words))!=target:continue
+            segmented=[r['surface_form'] for r in data]
+            # Padapatha-style segmented input may spell the same complete
+            # stanza with sandhi removed. Match the attested segmentation,
+            # not an approximate or partial sequence. Allow only the
+            # explicitly recorded final s/visarga transcription variant.
+            source_forms=[_skey(w) for w in reading.split() if _skey(w)]
+            reference_forms=[_skey(w) for w in segmented]
+            def same_form(a,b):
+                return a==b or (len(a)==len(b) and len(a)>1 and
+                    a[:-1]==b[:-1] and {a[-1],b[-1]}=={'s','ḥ'})
+            continuous=_skey(' '.join(words))==target
+            segmented_match=(len(source_forms)==len(reference_forms) and
+                all(same_form(a,b) for a,b in zip(source_forms,reference_forms)))
+            if not continuous and not segmented_match:continue
+            source_key=('exact stanza' if continuous else
+                'complete attested segmented stanza; final s/visarga transcription variants only')
             terms=[]
             for r in data:
                 senses=[s.split('~')[0] for s in r.get('synsets','').split('+') if '~' in s]
@@ -241,7 +256,8 @@ def sanskrit(source,path,griffith=None):
                 grammar=' '.join(v for v in (rpos,case,number,person,r['tense_mode']) if v and v!='_')
                 row=[r['surface_form'],r['lemma'],grammar,r['gender'],' / '.join(senses[:3])]
                 terms.append(row)
-            matches.append({'edition':'Ṛgveda '+'.'.join(key),'credit':SANSKRIT_CREDIT,'source_key':'exact stanza','orthographic_IAST':reading,'source_corpus_words':words,
+            matches.append({'edition':'Ṛgveda '+'.'.join(key),'credit':SANSKRIT_CREDIT,'source_key':source_key,'orthographic_IAST':reading,'source_corpus_words':words,
+                    'source_corpus_segmented_forms':segmented,
                     'columns':'form, lemma, expanded corpus grammar, original gender code, possible dictionary senses',
                     'grammar':'Expanded morphology is corpus annotation, not conjecture. A verb subject may be implicit; do not treat an accusative noun as the subject. Senses are alternatives, not context-resolved meanings.','terms':terms})
             if len(matches)>1:return None

@@ -4626,7 +4626,7 @@ class DeepThorTDesktop(tk.Tk):
                         remote_scope=remote_scope,
                         source_visible=self._mobile_controller.bridge.subject_source_visible if remote_subject else None)
                 elif attachment_advice:
-                    from deepthort_local.chat_capabilities import interactive_attachment_packet,per_source_attachment_advice,answer_per_source,attachment_advice_output_budget
+                    from deepthort_local.chat_capabilities import interactive_attachment_packet,per_source_attachment_advice,answer_per_source,attachment_advice_output_budget,classical_attachment_translation,answer_classical_attachment
                     def recheck_attachment():
                         if remote_attachment:
                             if not getattr(self,'_mobile_controller',None):raise PermissionError('Mobile pairing unavailable')
@@ -4655,6 +4655,15 @@ class DeepThorTDesktop(tk.Tk):
                             recheck_attachment()
                             return result
                         answer=answer_per_source(request['prompt'],source_records,ask_source,
+                            cancelled=lambda:self._quitting or (self.conversations.get(ident) or {}).get('state')!='running')
+                    elif classical_attachment_translation(request['prompt']):
+                        def ask_classical(role,phase,content):
+                            recheck_attachment()
+                            response=self.planner_client.chat_as(role,f'interactive-chat-{ident}-classical-{phase}',content,
+                                max_tokens=attachment_advice_output_budget(request['prompt']),library_request=request['prompt'])
+                            recheck_attachment()
+                            return response
+                        answer=answer_classical_attachment(request['prompt'],packet,ask_classical,
                             cancelled=lambda:self._quitting or (self.conversations.get(ident) or {}).get('state')!='running')
                     else:
                         answer=self.planner_client.chat_as('receptionist',f'interactive-chat-{ident}',packet,
