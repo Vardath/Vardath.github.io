@@ -106,17 +106,29 @@ def install_local(archive,base,pair):
     if dest.exists() or dest.is_symlink():return verify(base,pair)
     with tempfile.TemporaryDirectory(prefix='.opus-specialist-',dir=base) as folder:
         incoming=Path(folder)/'source';incoming.mkdir()
+        pack=PACKS[pair]
+        model_member=pack.get('model_member',DATA[2])
+        vocab_member=pack.get('vocab_member',DATA[3])
+        if any(not re.fullmatch(r'[A-Za-z0-9_.+-]+',n) for n in (model_member,vocab_member)) or not model_member.endswith('.npz') or not vocab_member.endswith('.yml'):
+            raise ValueError('Unreviewed archive member names')
+        members=(*DATA[:2],model_member,vocab_member,*DATA[4:])
+        reviewed=pack.get('source_members')
+        if reviewed is not None and set(reviewed)!=set(members):raise ValueError('Unreviewed archive member set')
         with zipfile.ZipFile(archive) as z:
-            if len(z.namelist())!=len(set(z.namelist())) or not set(DATA)<=set(z.namelist()):raise ValueError('Unexpected archive members')
-            for name in DATA:
+            if len(z.namelist())!=len(set(z.namelist())) or not set(members)<=set(z.namelist()):raise ValueError('Unexpected archive members')
+            for name in members:
                 i=z.getinfo(name)
                 if i.is_dir() or not 0<i.file_size<320_000_000 or (i.external_attr>>16)&0o170000==0o120000:
                     raise ValueError('Unsafe pack data')
                 with z.open(i) as source,(incoming/name).open('xb') as output:shutil.copyfileobj(source,output,1024*1024)
+                if reviewed is not None:
+                    receipt=reviewed[name]
+                    if (incoming/name).stat().st_size!=receipt['bytes'] or sha(incoming/name)!=receipt['sha256']:
+                        raise ValueError('Publisher data differs from reviewed member: '+name)
         # Verify fixed decoder path references before calling the pinned converter.
         import yaml
         cfg=yaml.safe_load((incoming/'decoder.yml').read_text('utf8'))
-        if cfg.get('models')!=[DATA[2]] or cfg.get('vocabs')!=[DATA[3],DATA[3]]:
+        if cfg.get('models')!=[model_member] or cfg.get('vocabs')!=[vocab_member,vocab_member]:
             raise ValueError('Unreviewed archive references')
         from ctranslate2.converters import OpusMTConverter
         staged=Path(folder)/pair

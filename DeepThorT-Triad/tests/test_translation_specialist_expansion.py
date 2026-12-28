@@ -1,0 +1,64 @@
+import hashlib,json,tempfile,unittest,zipfile
+from pathlib import Path
+from unittest.mock import patch
+from deepthort_local import translation_specialist as s
+from deepthort_local import translation_specialist_dialog as d
+
+class ExpandedSpecialistTests(unittest.TestCase):
+    def test_pinned_model_receipts(self):
+        for pair in ('de-en','en-de','ru-en','ar-en','zh-en','nl-en'):
+            with self.subTest(pair=pair):
+                pack=s.PACKS[pair]
+                self.assertEqual(pack['license'],'CC-BY-4.0')
+                self.assertEqual(set(pack['files']),set(s.FINAL))
+                self.assertEqual(set(pack['source_members']),
+                    set((*s.DATA[:2],pack['model_member'],pack['vocab_member'],*s.DATA[4:])))
+                self.assertRegex(pack['archive_sha256'],r'^[a-f0-9]{64}$')
+                for record in (*pack['source_members'].values(),*pack['files'].values()):
+                    self.assertRegex(record['sha256'],r'^[a-f0-9]{64}$')
+                    self.assertGreater(record['bytes'],0)
+
+    def test_explicit_only_install_routing_for_every_pair(self):
+        for pair,row in s.PACKS.items():
+            with self.subTest(pair=pair):
+                self.assertEqual(d.intent('Please install translation pack '+pair),pair)
+                self.assertEqual(d.intent('Install '+row['source']+' to '+row['target']+' translation pack'),pair)
+                self.assertEqual(d.intent('/action install_translation_'+pair.replace('-','_')),pair)
+                for noncommand in ('Can I install translation pack '+pair+'?',
+                  'What happens if I install translation pack '+pair,
+                  'Install translation pack '+pair+' and delete my data',
+                  '"Install translation pack '+pair+'"'):
+                    self.assertIsNone(d.intent(noncommand))
+
+    def test_source_detection_never_selects_incompatible_pack(self):
+        pairs=('de-en','ru-en','ar-en','zh-en','nl-en')
+        for code in ('de','ru','ar','zh','nl','hi',None):
+            with patch.object(s,'detect_source_for_app',return_value=code):
+                self.assertEqual(s.evidence_pairs('source text',pairs),
+                    (code+'-en',) if code and code+'-en' in pairs else ())
+
+    def test_changed_member_even_with_matching_archive_receipt_refused(self):
+        pair='zh-en'
+        pack=s.PACKS[pair]
+        payloads={n:b'reviewed' for n in pack['source_members']}
+        review={n:{'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()} for n,b in payloads.items()}
+        payloads[pack['model_member']]=b'changed!'
+        with tempfile.TemporaryDirectory() as temp:
+            p=Path(temp);archive=p/'a.zip'
+            with zipfile.ZipFile(archive,'w') as z:
+                for n,data in payloads.items():z.writestr(n,data)
+            patched=dict(pack,archive_sha256=s.sha(archive),source_members=review)
+            with patch.dict(s.PACKS,{pair:patched}),patch.object(s,'runtime_ok',return_value=True):
+                with self.assertRaisesRegex(ValueError,'Publisher data differs'):
+                    s.install_local(archive,p/'models',pair)
+                self.assertFalse((p/'models'/pair).exists())
+
+    def test_sentence_coverage_across_scripts(self):
+        from deepthort_local import book_translation as b
+        source='今天下雨。明天我们走。'
+        self.assertEqual(len(b._aligned_sentences(source)),2)
+        b._check_sentence_coverage(source,'It is raining today. We leave tomorrow.')
+        with self.assertRaises(ValueError):
+            b._check_sentence_coverage(source,'It is raining today.')
+        self.assertEqual(b._sentence_boundary_count('Wait 2.5 seconds. Stop.'),2)
+        self.assertEqual(b._sentence_boundary_count('أين أنت؟ أنا هنا.'),2)

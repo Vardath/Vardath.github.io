@@ -204,10 +204,9 @@ def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None):
         return None
 
 def _sentence_boundary_count(text):
-    # Count explicit terminal punctuation groups, excluding decimal points.
-    # The scoped specialist route is European prose, not an assumption that
-    # all natural languages ought to share European sentence structure.
-    return len(re.findall(r'[.!?]+(?=\s|$)',text.rstrip()))
+    # Explicit sentence endings include CJK and Arabic punctuation, without
+    # interpreting decimal points or abbreviations inside words as boundaries.
+    return len(re.findall(r'[.!?؟]+(?=\s|$)|[。！？]+',text.rstrip()))
 
 
 def _check_sentence_coverage(source,draft):
@@ -249,7 +248,7 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
 
 def _aligned_sentences(text):
     # Keep literal sentence punctuation and split only at an explicit boundary.
-    return [part.strip() for part in re.split(r'(?<=[.!?])\s+',text.strip()) if part.strip()]
+    return [part.strip() for part in re.split(r'(?<=[.!?؟])\s+|(?<=[。！？])(?=\S)|(?<=[。！？])\s+',text.strip()) if part.strip()]
 
 
 def _sentence_postedits(client,session,language,source,raw,independent,names,cancelled):

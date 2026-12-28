@@ -12,10 +12,11 @@ def intent(prompt):
     raw=prompt.strip().casefold()
     if raw.endswith('?') or raw.startswith(('"',"'",chr(96))):return None
     raw=raw.rstrip('.!')
-    if raw in ('/action install_translation_en_fr','/action install_translation_it_fr'):
-        return raw.rsplit('_',2)[-2]+'-'+raw.rsplit('_',1)[-1]
-    m=re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:an? |the )?(?:(english|italian)[ -](?:to[ -])?french translation pack|translation pack (en-fr|it-fr))',raw)
-    if m:return m[2] or ('en-fr' if m[1]=='english' else 'it-fr')
+    for pair,row in PACKS.items():
+        if raw=='/action install_translation_'+pair.replace('-','_'):return pair
+        if re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:an? |the )?translation pack '+re.escape(pair),raw):return pair
+        source=re.escape(row['source'].casefold());target=re.escape(row['target'].casefold())
+        if re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:an? |the )?'+source+r'[ -](?:to[ -])?'+target+r' translation pack',raw):return pair
     return None
 
 def approval_text(pair):
