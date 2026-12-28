@@ -626,6 +626,9 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
     raw_hash=sha256(raw.encode('utf8')).hexdigest()
     if result['pair']=='indic-specialist':
         provenance=('Offline IndicTrans2 specialist (MIT; pinned data manifest SHA-256 '+result['manifest_sha256']+'); original draft SHA-256 '+raw_hash+'; diagnostic round-trip SHA-256 '+sha256(result['roundtrip'].encode('utf8')).hexdigest()+'. ')
+    elif result['pair'] in ('hymt3','translategemma'):
+        from .translation_neural import MANIFEST
+        provenance=('Offline '+MANIFEST[result['pair']]['repo']+' ('+MANIFEST[result['pair']]['license']+'; pinned data manifest SHA-256 '+result['manifest_sha256']+'); original draft SHA-256 '+raw_hash+'; diagnostic round-trip SHA-256 '+sha256(result['roundtrip'].encode('utf8')).hexdigest()+'. ')
     elif result['pair']=='multilingual':
         provenance=('Offline multilingual specialist (MADLAD-400; Apache-2.0; pinned data manifest SHA-256 '
                     +result['manifest_sha256']+'); original draft SHA-256 '+raw_hash+
@@ -693,7 +696,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled,*,s
         +json.dumps({'target':language,'source':source,'machine_draft':raw,'independent_draft':independent,
                      **({'document_context':source_context} if source_context else {}),
                      **({'source_language_candidates':result['source_language_candidates']} if result.get('source_language_candidates') else {}),
-                     **({'roundtrip_diagnostic_not_proof':result['roundtrip']} if result['pair'] in ('multilingual','indic-specialist') else {})},ensure_ascii=False))
+                     **({'roundtrip_diagnostic_not_proof':result['roundtrip']} if result['pair'] in ('multilingual','indic-specialist','hymt3','translategemma') else {})},ensure_ascii=False))
     lookup=getattr(client,'completed_exchange',None)
     feedback=''; uncertain_review=None
     for attempt in range(2):
@@ -762,24 +765,28 @@ def _checked_source_gaps(source,result):
     return result
 
 
-def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False,source_context=None):
+def _multilingual_receipt(client,session,language,source,cancelled,*,indic=False,neural_pack=None,source_context=None):
     # Work on exact private source bytes; no network or automatic model install.
-    if indic:
+    if neural_pack:
+        from . import translation_neural as broad
+    elif indic:
         from . import translation_indic as broad
     else:
         from . import translation_multilingual as broad
     from .structured_source import strict_json
-    if not hasattr(client,'db') or not broad.available_for_app(language,source,cancelled):return None
+    args=(neural_pack,language,source) if neural_pack else (language,source)
+    if not hasattr(client,'db') or not broad.available_for_app(*args,cancelled):return None
     _check(cancelled)
-    key=sha256(json.dumps(['indic-v2' if indic else 'multilingual-v2',session,language,source,broad.MANIFEST_SHA256],
+    digest=broad.manifest_hash(neural_pack) if neural_pack else broad.MANIFEST_SHA256
+    key=sha256(json.dumps([neural_pack+'-v1' if neural_pack else 'indic-v2' if indic else 'multilingual-v2',session,language,source,digest],
                           ensure_ascii=True,separators=(',',':')).encode()).hexdigest()
     cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
     try:
         if _plain_if_exists(cache):
             if cache.stat().st_size>50000:raise ValueError('Oversized multilingual cache')
-            receipt=broad.checked(strict_json(cache.read_text('utf8')),language,source)
+            receipt=broad.checked(neural_pack,strict_json(cache.read_text('utf8')),language,source) if neural_pack else broad.checked(strict_json(cache.read_text('utf8')),language,source)
         else:
-            receipt=broad.invoke(language,source,cancelled)
+            receipt=broad.invoke(*args,cancelled)
             staged=cache.with_name(cache.name+'.'+uuid4().hex+'.tmp')
             try:
                 with staged.open('x',encoding='utf8') as f:json.dump(receipt,f,ensure_ascii=True,sort_keys=True)
@@ -834,12 +841,20 @@ def _review_name_disagreement(client,session,language,source,names,candidate,can
     except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):return None
 
 
+def _neural_receipt(client,session,language,source,cancelled,pack,*,source_context=None):
+    from .translation_neural import root_default
+    if not (root_default()/pack).is_dir():return None
+    return _multilingual_receipt(client,session,language,source,cancelled,neural_pack=pack,source_context=source_context)
+
+
 def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None):
     from .translation_specialist import GAP
     unresolved=[]
     routes=(
         ('exact pair',lambda:_specialist_receipt(client,session,language,source,cancelled,pairs=pairs,source_context=source_context)),
         ('Indic',lambda:_multilingual_receipt(client,session,language,source,cancelled,indic=True,**({'source_context':source_context} if source_context else {}))),
+        ('Hy-MT3',lambda:_neural_receipt(client,session,language,source,cancelled,'hymt3',source_context=source_context)),
+        ('TranslateGemma',lambda:_neural_receipt(client,session,language,source,cancelled,'translategemma',source_context=source_context)),
         ('multilingual',lambda:_multilingual_receipt(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}))),
     )
     for route,invoke in routes:

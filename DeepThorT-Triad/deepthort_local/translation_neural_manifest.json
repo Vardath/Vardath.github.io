@@ -1,0 +1,110 @@
+{
+  "hymt3": {
+    "files": {
+      "LICENSE.txt": {
+        "git_blob_sha1": "7a3099d9e85efe74232548b47874c3fafe71c96c",
+        "size": 9673
+      },
+      "README.md": {
+        "git_blob_sha1": "7464c078e6953214790c7d1ac31e4fccad213d3a",
+        "size": 21239
+      },
+      "chat_template.jinja": {
+        "git_blob_sha1": "11f06996e3fdef5fc75a350af36dc9862e34cbde",
+        "size": 654
+      },
+      "config.json": {
+        "git_blob_sha1": "c6e85db0902c91fc5d78d14a756f30930308197d",
+        "size": 1348
+      },
+      "generation_config.json": {
+        "git_blob_sha1": "47115bfcd78eb620a3292f6cbbe5db76df0326ce",
+        "size": 221
+      },
+      "model.safetensors": {
+        "sha256": "60f9eeed302c887606f4fee9e96a3113b751123a5132651fdcfd39f2a82bf9f6",
+        "size": 3582202056
+      },
+      "special_tokens_map.json": {
+        "git_blob_sha1": "ede21e29cb7086f12a84eca01cda0a448e368772",
+        "size": 488
+      },
+      "tokenizer.json": {
+        "git_blob_sha1": "bc8fca20a7f6dbb3c6a6d9e814c6efc999ec80fe",
+        "size": 9527287
+      },
+      "tokenizer_config.json": {
+        "git_blob_sha1": "04a620eef4b09f76d35f8a6f4ac331d96f01eee2",
+        "size": 165815
+      }
+    },
+    "gated": false,
+    "license": "Apache-2.0",
+    "repo": "tencent/Hy-MT3-1.8B",
+    "revision": "3e6f986e50bc409f31168973183bf653b236174d"
+  },
+  "translategemma": {
+    "files": {
+      "README.md": {
+        "git_blob_sha1": "44f3690778da1770bf19d64bace73480c5825bcc",
+        "size": 17508
+      },
+      "added_tokens.json": {
+        "git_blob_sha1": "e17bde03d42feda32d1abfca6d3b598b9a020df7",
+        "size": 35
+      },
+      "chat_template.jinja": {
+        "git_blob_sha1": "d571968f9770221512d29627697012202451983c",
+        "size": 16982
+      },
+      "config.json": {
+        "git_blob_sha1": "84ed56cf42ac645cf9e34f99548f0c1db6c2ee10",
+        "size": 2618
+      },
+      "generation_config.json": {
+        "git_blob_sha1": "2fde3a7918391229df4dc54a3c57b7bed4fd332a",
+        "size": 156
+      },
+      "model-00001-of-00002.safetensors": {
+        "sha256": "6187566ec8d00990103cd9243b306aceaa352697abfa3bb6fcbc5ce7a64ce142",
+        "size": 4961251752
+      },
+      "model-00002-of-00002.safetensors": {
+        "sha256": "40c6a896b2275866e8bf56abc1da85f37a0d1d8fee824ad3008ea3231f4a3b70",
+        "size": 3639026128
+      },
+      "model.safetensors.index.json": {
+        "git_blob_sha1": "63f4efcf7f2f61a304bde053a8c55b8a59eb7355",
+        "size": 90594
+      },
+      "preprocessor_config.json": {
+        "git_blob_sha1": "cbd4f0cd77e39566f11921f9995bb3a4d008a83e",
+        "size": 570
+      },
+      "processor_config.json": {
+        "git_blob_sha1": "453c7966d4b5d0b4a317c585989f64c58c2a6bf0",
+        "size": 70
+      },
+      "special_tokens_map.json": {
+        "git_blob_sha1": "1a6193244714d3d78be48666cb02cdbfac62ad86",
+        "size": 662
+      },
+      "tokenizer.json": {
+        "sha256": "7d4046bf0505a327dd5a0abbb427ecd4fc82f99c2ceaa170bc61ecde12809b0c",
+        "size": 33384570
+      },
+      "tokenizer.model": {
+        "sha256": "1299c11d7cf632ef3b4e11937501358ada021bbdf7c47638d13c0ee982f2e79c",
+        "size": 4689074
+      },
+      "tokenizer_config.json": {
+        "git_blob_sha1": "ad0c34f8dd76c7138b35b3973f3b4a422d5136a9",
+        "size": 1155415
+      }
+    },
+    "gated": true,
+    "license": "Gemma Terms of Use",
+    "repo": "google/translategemma-4b-it",
+    "revision": "10042cb0e6e7fdce748996a71dc3dc432a4e0c89"
+  }
+}

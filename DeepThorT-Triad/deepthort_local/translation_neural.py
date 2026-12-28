@@ -1,0 +1,208 @@
+"""Optional, pinned, on-demand translation specialists. Text inference is offline."""
+from __future__ import annotations
+import hashlib,json,os,re,subprocess,sys,tempfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent.parent
+sys.path.insert(0,str(ROOT))
+from deepthort_local.source_security import linked
+from deepthort_local.translation_specialist import root_default
+from deepthort_local import translation_multilingual as broad
+
+MANIFEST=json.loads(Path(__file__).with_name('translation_neural_manifest.json').read_text('utf8'))
+PACKS=tuple(MANIFEST)
+RUNTIME='neural-translation-runtime'
+# Source-language evidence is still conservative; unsupported/classical text
+# remains with the reference-assisted pipeline, never a fabricated translation.
+HY_CODES=frozenset('zh en fr it km de my vi fa pt ms gu es id ur ja tl te tr hi mr ru he ar pl bn ko cs ta th nl uk el cy si ro ca pa hu gl sd bg eu as sr af or hr lb kn sk mt ml sl eo sq yi lo mk hy jv be ka su lt az ceb lv uz war et ky sw fi tk am sv tg so da tt mg nb ba ht nn ku is ckb ga ps gd ne'.split())
+# Conservative subset of the documented template-supported languages.
+GEMMA_CODES=frozenset('ar bg bn ca cs da de el en es et fa fi fr gu he hi hr hu id is it ja kn ko lt lv ml mr ms nl no pl pt ro ru sk sl sr sv sw ta te th tr uk ur vi zh'.split())
+NAMES={v:k for k,v in broad.CODES.items()}
+NAMES.update({'zh':'Chinese','en':'English','el':'Modern Greek','nb':'Norwegian Bokmål','no':'Norwegian','tl':'Filipino','fil':'Filipino','pt':'Portuguese','pa':'Punjabi'})
+def codes(pack):
+    return HY_CODES if pack=='hymt3' else GEMMA_CODES if pack=='translategemma' else frozenset()
+def normalize(pack,code):
+    if code=='no' and pack=='hymt3':return 'nb'
+    if code=='fil' and pack=='hymt3':return 'tl'
+    return code
+def target(pack,language):
+    if language in ('Portuguese (Brazil)','Portuguese (Portugal)'):return None
+    value=normalize(pack,broad.CODES.get(language))
+    return value if value in codes(pack) else None
+def manifest_hash(pack):
+    return hashlib.sha256(json.dumps(MANIFEST[pack],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+def weights_hash(pack):
+    return hashlib.sha256(json.dumps({k:v['sha256'] for k,v in MANIFEST[pack]['files'].items() if k.endswith('.safetensors')},sort_keys=True,separators=(',',':')).encode()).hexdigest()
+def install_receipt(pack,downloaded):
+    return dict(pair=pack,manifest_sha256=manifest_hash(pack),model_sha256=weights_hash(pack),license=MANIFEST[pack]['license'],downloaded=downloaded)
+def private_environment(*,offline=True):
+    # This must run before importing HF or transformers, in the private child.
+    os.environ['HF_HUB_DISABLE_TELEMETRY']='1'
+    os.environ['DO_NOT_TRACK']='1'
+    os.environ['HF_HUB_DISABLE_UPDATE_CHECK']='1'
+    os.environ['HF_HUB_DISABLE_IMPLICIT_TOKEN']='1'
+    if offline:
+        os.environ['HF_HUB_OFFLINE']='1'
+        os.environ['TRANSFORMERS_OFFLINE']='1'
+    else:
+        os.environ['HF_HUB_OFFLINE']='0'
+        os.environ['TRANSFORMERS_OFFLINE']='0'
+def deny_inference_network():
+    # Inference subprocess only: refuse Python socket connections and DNS.
+    # This supplements local_files_only/offline flags, not an OS sandbox.
+    def guard(event,args):
+        if event in ('socket.connect','socket.getaddrinfo','socket.gethostbyname','socket.gethostbyaddr','socket.getnameinfo','socket.sendto'):
+            raise PermissionError('Neural translation inference is offline')
+    sys.addaudithook(guard)
+
+def _runtime(base):
+    p=Path(base)/RUNTIME
+    if linked(p) or not p.is_dir() or p.resolve().parent!=Path(base).resolve():raise ValueError('Private neural translation runtime missing')
+    # Separate dependencies prevent replacement of Cobble worker libraries.
+    from importlib.metadata import distributions
+    canonical=lambda s:re.sub(r'[-_.]+','-',s).lower()
+    actual={canonical(d.metadata['Name']):d.version for d in distributions(path=[str(p)])}
+    lock=ROOT/'requirements-translation-neural-win312.txt'
+    for line in lock.read_text('utf8').splitlines():
+        if not line or line.startswith('#'):continue
+        match=re.match(r'^([\w.-]+)==([^ ]+)',line)
+        name,version=match.groups() if match else ('torch','2.8.0+cpu')
+        if actual.get(canonical(name))!=version:raise ValueError('Neural runtime dependency differs: '+name)
+    if str(p) not in sys.path:sys.path.insert(0,str(p))
+    return p
+def verify(base,pack,*,full=True):
+    base=Path(base);p=base/pack;files=MANIFEST[pack]['files']
+    if linked(base) or linked(p) or not p.is_dir() or p.resolve().parent!=base.resolve():raise ValueError('Local neural translation pack not available')
+    if {q.name for q in p.iterdir()}!=set(files):raise ValueError('Unexpected neural pack contents')
+    for name,row in files.items():
+        q=p/name
+        if linked(q) or not q.is_file() or q.stat().st_size!=row['size']:raise ValueError('Neural pack file differs: '+name)
+        if full:
+            if 'sha256' in row:h=hashlib.sha256();expected=row['sha256']
+            else:
+                h=hashlib.sha1();h.update(('blob '+str(row['size'])+'\0').encode());expected=row['git_blob_sha1']
+            with q.open('rb') as f:
+                for block in iter(lambda:f.read(8*1024*1024),b''):h.update(block)
+            if h.hexdigest()!=expected:raise ValueError('Neural pack digest differs: '+name)
+    return p
+def acquire(base,pack):
+    """Called only by the explicit approved installer. Never accepts terms.
+    For gated Google files the user must independently accept the official
+    terms and authenticate to HF; no token is supplied on the command line.
+    """
+    import shutil
+    base=Path(base);base.mkdir(parents=True,exist_ok=True)
+    if linked(base) or linked(base.parent):raise ValueError('Unsafe pack directory')
+    if (base/pack).exists():
+        verify(base,pack)
+        return install_receipt(pack,False)
+    private_environment(offline=False)
+    _runtime(base)
+    from huggingface_hub import snapshot_download
+    row=MANIFEST[pack]
+    with tempfile.TemporaryDirectory(prefix='.neural-model-',dir=base) as tmp:
+        staged=Path(tmp)/pack
+        # Only official publisher, exact pinned revision and data filenames;
+        # never use arbitrary input URLs or download Python model code.
+        snapshot_download(repo_id=row['repo'],revision=row['revision'],local_dir=staged,
+            allow_patterns=list(row['files']),token=True if row['gated'] else False)
+        cache=staged/'.cache'
+        if cache.exists():
+            if linked(cache):raise ValueError('Unexpected download-cache link')
+            shutil.rmtree(cache)
+        verify(Path(tmp),pack)
+        if (base/pack).exists():raise ValueError('Pack destination appeared during installation')
+        staged.rename(base/pack)
+    return install_receipt(pack,True)
+def available(base,pack,language,source):
+    dst=target(pack,language)
+    if not dst:return None
+    try:verify(base,pack,full=False);_runtime(base)
+    except (ValueError,OSError):return None
+    evidence=broad.source_evidence(source)
+    if len(evidence)!=1:return None
+    src=normalize(pack,evidence[0])
+    return src if src in codes(pack) and src!=dst else None
+def _infer_hymt(model,tokenizer,src,dst,text):
+    prompt=f'Translate the following {NAMES.get(src,src)} text into {NAMES.get(dst,dst)}. Preserve every fact, name, relationship, number, negation, and sentence meaning. Return only the translation.\n{text}'
+    messages=[{'role':'user','content':prompt}]
+    inputs=tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,return_tensors='pt',return_dict=True)
+    result=model.generate(**inputs,max_new_tokens=768,do_sample=False)
+    return tokenizer.decode(result[0,inputs['input_ids'].shape[-1]:],skip_special_tokens=True).strip()
+def _infer_gemma(pipe,src,dst,text):
+    messages=[{'role':'user','content':[{'type':'text','source_lang_code':src,'target_lang_code':dst,'text':text}]}]
+    out=pipe(text=messages,max_new_tokens=768,do_sample=False)
+    answer=out[0]['generated_text'][-1]['content']
+    if not isinstance(answer,str):raise ValueError('Unexpected TranslateGemma output')
+    return answer.strip()
+def translate_local(base,pack,language,source):
+    private_environment(offline=True)
+    src=available(base,pack,language,source)
+    if not src:raise ValueError('No admitted modern translation route')
+    dst=target(pack,language);path=verify(base,pack);_runtime(base)
+    import torch
+    with torch.inference_mode():
+        if pack=='hymt3':
+            from transformers import AutoTokenizer,AutoModelForCausalLM
+            tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False)
+            model=AutoModelForCausalLM.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
+            draft=_infer_hymt(model,tokenizer,src,dst,source)
+            back=_infer_hymt(model,tokenizer,dst,src,draft)
+        else:
+            from transformers import AutoProcessor,AutoModelForImageTextToText,pipeline
+            processor=AutoProcessor.from_pretrained(path,local_files_only=True,trust_remote_code=False)
+            model=AutoModelForImageTextToText.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True,dtype=torch.bfloat16,device_map='cpu').eval()
+            pipe=pipeline('image-text-to-text',model=model,processor=processor)
+            draft=_infer_gemma(pipe,src,dst,source)
+            back=_infer_gemma(pipe,dst,src,draft)
+    receipt=install_receipt(pack,False);receipt.pop('downloaded')
+    receipt.update(draft=draft,roundtrip=back,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+        source_language=src,source_language_candidates=[src],target_language=language,backend=pack+' offline Transformers CPU',human_reviewed=False)
+    return checked(pack,receipt,language,source)
+def checked(pack,row,language,source):
+    base=install_receipt(pack,False);base.pop('downloaded')
+    required=set(base)|{'draft','roundtrip','source_sha256','source_language','source_language_candidates','target_language','backend','human_reviewed'}
+    if (not isinstance(row,dict) or set(row)!=required or any(row[k]!=v for k,v in base.items()) or
+        row['source_sha256']!=hashlib.sha256(source.encode()).hexdigest() or row['target_language']!=language or
+        target(pack,language) is None or row['source_language'] not in codes(pack) or row['source_language']==target(pack,language) or
+        row['source_language_candidates']!=[row['source_language']] or row['backend']!=pack+' offline Transformers CPU' or row['human_reviewed'] is not False or
+        any(not isinstance(row[k],str) or not 1<=len(row[k])<=2600 for k in ('draft','roundtrip'))):
+        raise ValueError('Neural translation receipt mismatch')
+    return row
+def _call(pack,operation,language,source,cancelled):
+    from deepthort_local.triad_profiles import runtime_path
+    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+    verify_root_cap(include_cpu=True)
+    with runtime_read_guard(ROOT):
+        packet=json.dumps(dict(language=language,source=source),ensure_ascii=True)
+        env=dict(os.environ,HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',DO_NOT_TRACK='1',HF_HUB_DISABLE_IMPLICIT_TOKEN='1')
+        with subprocess.Popen([str(runtime_path(ROOT)),'-I',str(Path(__file__).resolve()),pack,operation],cwd=ROOT,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
+            try:
+                while True:
+                    if cancelled():raise InterruptedError('Local translation cancelled')
+                    try:output,_=p.communicate(packet,timeout=.5);break
+                    except subprocess.TimeoutExpired:packet=None
+                if p.returncode:raise ValueError('Neural native translation failed')
+            finally:
+                if p.poll() is None:p.kill();p.communicate()
+    if len(output)>50000:raise ValueError('Oversized local translation receipt')
+    return json.loads(output)
+def available_for_app(pack,language,source,cancelled=lambda:False):
+    if not target(pack,language) or not (root_default()/pack).is_dir():return None
+    try:
+        result=_call(pack,'--available',language,source,cancelled)
+        return result if isinstance(result,str) and result in codes(pack) else None
+    except InterruptedError:raise
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):return None
+def invoke(pack,language,source,cancelled=lambda:False):
+    return checked(pack,_call(pack,'--translate',language,source,cancelled),language,source)
+if __name__=='__main__':
+    private_environment()
+    deny_inference_network()
+    from deepthort_local.triad_job import verify_root_cap
+    verify_root_cap(include_cpu=True)
+    if len(sys.argv)!=3 or sys.argv[1] not in PACKS or sys.argv[2] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
+    packet=json.load(sys.stdin)
+    if set(packet)!={'language','source'}:raise ValueError('Invalid request fields')
+    fn=available if sys.argv[2]=='--available' else translate_local
+    print(json.dumps(fn(root_default(),sys.argv[1],packet['language'],packet['source']),ensure_ascii=True),flush=True)

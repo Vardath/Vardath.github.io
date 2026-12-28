@@ -14,7 +14,8 @@ from deepthort_local.translation_specialist import PACKS,FINAL,root_default,sha
 from deepthort_local import translation_multilingual as broad
 from deepthort_local import translation_indic as indic
 from deepthort_local import translation_modern_morphology as grammar
-INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK,grammar.PACK)
+from deepthort_local import translation_neural as neural
+INSTALL_PACKS=(*PACKS,broad.PACK,indic.PACK,grammar.PACK,*neural.PACKS)
 
 class ReviewedPublisherOnly(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
@@ -54,6 +55,7 @@ def install(pair):
     def receipt(downloaded):
         if pair==broad.PACK:return broad.install_receipt(downloaded)
         if pair==indic.PACK:return indic.install_receipt(downloaded)
+        if pair in neural.PACKS:return neural.install_receipt(pair,downloaded)
         if pair==grammar.PACK:return grammar.install_receipt(downloaded)
         return dict(pair=pair,archive_sha256=PACKS[pair]['archive_sha256'],model_sha256=PACKS[pair]['files']['model.bin']['sha256'],license=PACKS[pair]['license'],downloaded=downloaded)
     # Run actual conversion in the same private interpreter; no Windows job or
@@ -81,6 +83,23 @@ def install(pair):
         if linked(base) or linked(base.parent) or base.resolve().parent!=base.parent.resolve():
             raise ValueError('Unreviewed translation pack directory')
         reserve=require_storage(base,install=True,app_root=ROOT,temp=base)['reserve_bytes']
+        if pair in neural.PACKS:
+            total=sum(f['size'] for f in neural.MANIFEST[pair]['files'].values())
+            if shutil.disk_usage(base).free<reserve+total+3*1024**3:raise ValueError('Insufficient neural translation storage')
+            deps=base/neural.RUNTIME
+            lock=ROOT/'requirements-translation-neural-win312.txt'
+            if sha(lock)!='78270361508fc8fd0b501e049b07f4ec703b8f70041d057892f9b3b03ec5fce8':raise ValueError('Neural dependency lock differs')
+            if not deps.exists():
+                with tempfile.TemporaryDirectory(prefix='.neural-dependencies-',dir=base) as tmp:
+                    staged=Path(tmp)/neural.RUNTIME
+                    report_stage('pinned_dependencies')
+                    subprocess.run([str(runtime),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--no-compile','--index-url','https://pypi.org/simple','--target',str(staged),'-r',str(lock)],cwd=ROOT,check=True)
+                    staged.rename(deps)
+            if linked(deps):raise ValueError('Unsafe neural runtime path')
+            report_stage('publisher_model_data')
+            subprocess.run([str(runtime),'-I',str(__file__),'--neural-data',pair],cwd=ROOT,check=True)
+            report_stage('completed')
+            return receipt(True)
         if pair==grammar.PACK:
             if shutil.disk_usage(base).free<reserve+grammar.TOTAL_BYTES+grammar.TOTAL_ARCHIVES+128*1024**2:raise ValueError('Insufficient storage for morphology models')
             report_stage('publisher_model_data')
@@ -121,13 +140,19 @@ def main():
         from deepthort_local.triad_job import verify_root_cap
         from deepthort_local.translation_specialist import verify
         verify_root_cap(include_cpu=True)
-        if sys.argv[2]==broad.PACK:broad.verify(root_default())
+        if sys.argv[2] in neural.PACKS:
+            neural.private_environment();neural.verify(root_default(),sys.argv[2]);neural._runtime(root_default())
+        elif sys.argv[2]==broad.PACK:broad.verify(root_default())
         elif sys.argv[2]==grammar.PACK:grammar.verified_pack(root_default())
         elif sys.argv[2]==indic.PACK:
             if not indic.ready(root_default()):raise ValueError('Indic dependencies unavailable')
             for direction in indic.MANIFEST:indic.verified(root_default(),direction)
         else:verify(root_default(),sys.argv[2])
         return
+    if len(sys.argv)==3 and sys.argv[1]=='--neural-data' and sys.argv[2] in neural.PACKS:
+        from deepthort_local.triad_job import verify_root_cap
+        verify_root_cap(include_cpu=True)
+        neural.acquire(root_default(),sys.argv[2]);return
     if len(sys.argv)==2 and sys.argv[1]=='--morphology-data':
         from deepthort_local.triad_job import verify_root_cap
         verify_root_cap(include_cpu=True)
