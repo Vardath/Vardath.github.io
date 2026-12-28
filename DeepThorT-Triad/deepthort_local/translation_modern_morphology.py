@@ -2,7 +2,7 @@
 from pathlib import Path,PurePosixPath
 from hashlib import sha256
 from importlib.metadata import version
-import json,tempfile,zipfile
+import json,tempfile,zipfile,unicodedata
 
 ROOT=Path(__file__).resolve().parents[1]
 MANIFEST=json.loads(Path(__file__).with_name('modern_morphology_manifest.json').read_text('utf8'))
@@ -211,6 +211,17 @@ def evidence_for_specialist(source,result):
     # A previously selected Chinese source specialist makes the written-Chinese
     # advisory useful, without asserting a spoken dialect or certain name reading.
     if set(codes)=={'zh','wuu'} and (pair.startswith('zh-') or (pair=='multilingual' and result.get('source_language')=='zh')):
+        return evidence_for_app(source,'zh')
+    # The dedicated multilingual models can return three written-Chinese
+    # candidates. Require the exact source receipt and a Han-only script,
+    # rather than claiming that Mandarin, Wu or Cantonese was identified.
+    han_family={'zh','wuu','yue'}
+    letters=[ch for ch in source if ch.isalpha()]
+    if (set(codes)<=han_family and 'zh' in codes and pair in ('hymt3','translategemma','multilingual')
+            and result.get('source_language')=='zh'
+            and result.get('source_sha256')==sha256(source.encode('utf8')).hexdigest()
+            and len(letters)>=12
+            and all(unicodedata.name(ch,'').startswith(('CJK UNIFIED IDEOGRAPH','CJK COMPATIBILITY IDEOGRAPH')) for ch in letters)):
         return evidence_for_app(source,'zh')
     return None
 

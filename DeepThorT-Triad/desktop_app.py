@@ -4663,7 +4663,7 @@ class DeepThorTDesktop(tk.Tk):
                                 max_tokens=attachment_advice_output_budget(request['prompt']),library_request=request['prompt'])
                             recheck_attachment()
                             return response
-                        answer=answer_classical_attachment(request['prompt'],packet,ask_classical,
+                        answer=answer_classical_attachment(request['prompt'],packet,ask_classical,source_records=source_records,
                             cancelled=lambda:self._quitting or (self.conversations.get(ident) or {}).get('state')!='running')
                     else:
                         answer=self.planner_client.chat_as('receptionist',f'interactive-chat-{ident}',packet,

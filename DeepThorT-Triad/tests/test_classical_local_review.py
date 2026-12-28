@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from deepthort_local import classical_reference as ref
-from deepthort_local.chat_capabilities import classical_attachment_translation,answer_classical_attachment
+from deepthort_local.chat_capabilities import classical_attachment_translation,answer_classical_attachment,classical_review_plan
 
 class ClassicalLocalReview(TestCase):
     prompt='Translate this Classical Latin text into English with literal translation and word meanings.'
@@ -15,17 +15,27 @@ class ClassicalLocalReview(TestCase):
     def test_distinct_roles_and_exact_source_review(self):
         packet='Exact source packet: [source]\n'+self.prompt
         first='Candidate with incorrect tense.'
-        expected='Corrected complete rendering and gloss.'
+        source=[{'kind':'text','name':'text.txt','content':'Caesar venit.'}]
         seen=[]
         def ask(role,phase,p):
             seen.append((role,phase))
             if phase=='draft':
                 self.assertEqual(p,packet);return first
             data=json.loads(p.split('REVIEW DATA:\n',1)[1])
-            self.assertEqual(data,{'source_packet':packet,'first_draft':first})
-            return json.dumps({'status':'corrected','answer':expected,'note':'Tense corrected.'})
-        self.assertEqual(answer_classical_attachment(self.prompt,packet,ask),expected)
-        self.assertEqual(seen,[('receptionist','draft'),('janus','review')])
+            self.assertEqual(data['source_packet'],packet)
+            self.assertEqual(data['first_draft'],first)
+            if phase=='review-literal':answer='Caesar came.'
+            elif phase=='review-gloss-1':
+                self.assertEqual(data['terms'],[{'id':'1','surface':'Caesar','filename':'text.txt'},
+                                                {'id':'2','surface':'venit.','filename':'text.txt'}])
+                answer={'1':'Caesar; subject','2':'came; third person perfect'}
+            else:self.fail(phase)
+            return json.dumps({'status':'corrected','answer':answer,'note':'Tense corrected.'})
+        answer=answer_classical_attachment(self.prompt,packet,ask,source_records=source)
+        self.assertIn('**Literal translation**\nCaesar came.',answer)
+        self.assertIn('**Word meanings**\n1. **Caesar**',answer)
+        self.assertIn('2. **venit.**',answer)
+        self.assertEqual(seen,[('receptionist','draft'),('janus','review-literal'),('janus','review-gloss-1')])
     def test_incomplete_review_cannot_claim_accuracy(self):
         for bad in ('', 'I agree', '{"status":"agrees","answer":"","note":""}',
                     '{"status":"agrees","answer":"bad","answer":"duplicate","note":""}'):
@@ -41,6 +51,45 @@ class ClassicalLocalReview(TestCase):
         with self.assertRaises(InterruptedError):
             answer_classical_attachment(self.prompt,'source',first,cancelled=lambda:bool(count))
         self.assertEqual(count,[1])
+    def test_multisection_review_never_drops_glosses(self):
+        question='Translate this Pali text into English with IAST transliteration, word meanings, grammatical notes and interpretation.'
+        records=[{'kind':'text','name':'a.txt','content':'a b c d e f g h'}]
+        self.assertEqual([p[0] for p in classical_review_plan(question,records)],
+                         ['literal','transliteration','gloss-1','gloss-2','grammar','interpretation'])
+        calls=[]
+        def ask(role,phase,packet):
+            calls.append(phase)
+            if phase=='draft':return 'raw first draft'
+            data=json.loads(packet.split('REVIEW DATA:\n',1)[1])
+            if phase=='review-literal':return '{"status":"corrected","answer":"a literal rendering","note":""} trailing text'
+            if phase=='review-gloss-1':return json.dumps({'status':'corrected','answer':{'1':'missing other terms'},'note':''})
+            if 'gloss-' in phase:answer={t['id']:'gloss '+t['surface'] for t in data['terms']}
+            else:answer='section '+data['section']
+            return json.dumps({'status':'corrected','answer':answer,'note':''})
+        out=answer_classical_attachment(question,'source packet',ask,source_records=records)
+        for heading in ('Literal translation','Transliteration','Word meanings','Grammatical notes','Interpretive notes'):
+            self.assertIn('**'+heading+'**',out)
+        for n,term in enumerate('abcdefgh',1):self.assertIn(f'{n}. **{term}**',out)
+        self.assertIn('review-literal-retry',calls)
+        self.assertIn('review-gloss-1-retry',calls)
+        self.assertNotIn('unverified draft',out)
+        self.assertNotIn('raw first draft',out)
+    def test_missing_indexed_gloss_marks_unverified_draft_not_literal_only(self):
+        source=[{'kind':'text','name':'x','content':'deva ā naraḥ'}]
+        def ask(role,phase,p):
+            if phase=='draft':return 'original word analysis'
+            return json.dumps({'status':'corrected','answer':'only sentence','note':''})
+        result=answer_classical_attachment(self.prompt,'source',ask,source_records=source)
+        self.assertIn('**Literal translation**',result)
+        self.assertIn('Word meanings (gloss-1)',result)
+        self.assertIn('original unverified draft',result)
+        self.assertIn('original word analysis',result)
+    def test_unindexed_gloss_is_explicitly_provisional(self):
+        def ask(role,phase,p):
+            return 'draft' if phase=='draft' else json.dumps({'status':'agrees','answer':'reviewed text','note':''})
+        out=answer_classical_attachment(self.prompt,'source',ask)
+        self.assertIn('Exact source token coverage could not be established',out)
+        self.assertIn('provisional',out)
     def test_attested_word_segmentation_and_visarga_only(self):
         cols='book#chapter#strophe#verse#position#word#substring_position#surface_form#lemma#coarse_pos#case#number#gender#person#tense_mode#synsets\n'
         # Synthetic annotated rows exercise the corpus-matching mechanism.

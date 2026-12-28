@@ -95,6 +95,19 @@ class MorphologyTests(unittest.TestCase):
             self.assertIsNone(g.evidence_for_specialist(source,{'source_language_candidates':['zh','wuu'],'pair':'multilingual','source_language':'ja'}))
             probe.assert_not_called()
 
+    def test_han_neural_specialist_requires_exact_receipt_and_script(self):
+        source='李老师今天上午在图书馆整理三本历史书。'
+        raw={'source_language_candidates':['wuu','zh','yue'],'pair':'hymt3','source_language':'zh','source_sha256':sha256(source.encode()).hexdigest()}
+        with patch.object(g,'evidence_for_app',return_value={'diagnostic':True}) as probe:
+            self.assertEqual(g.evidence_for_specialist(source,raw),{'diagnostic':True})
+            probe.assert_called_once_with(source,'zh')
+            probe.reset_mock()
+            for changed in ({'source_sha256':'wrong'},{'source_language':'ja'},{'source_language_candidates':['zh','ja','yue']},{'pair':'unknown'}):
+                self.assertIsNone(g.evidence_for_specialist(source,dict(raw,**changed)))
+            mixed=source+'です'
+            self.assertIsNone(g.evidence_for_specialist(mixed,dict(raw,source_sha256=sha256(mixed.encode()).hexdigest())))
+            probe.assert_not_called()
+
     def test_chinese_dependencies_are_pinned_and_opt_in(self):
         text=d.approval_text(g.PACK)
         self.assertIn('Mandarin Chinese',text)
