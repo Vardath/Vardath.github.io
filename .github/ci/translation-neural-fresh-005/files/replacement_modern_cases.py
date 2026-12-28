@@ -9,7 +9,7 @@ class Case:
     source:str
     pack:str='hymt3'
 CASES=(
-    Case(1872,1840,'Indonesian','English',"Dina menyerahkan dua kunci kepada adiknya pagi tadi. Adiknya belum mengembalikan kunci ketiga karena pintu belakang masih terkunci."),
+    Case(1872,1840,'Indonesian','English',"Dina menyerahkan tiga kunci kepada adiknya pagi tadi. Adiknya belum mengembalikan kunci ketiga karena pintu belakang masih terkunci."),
     Case(1873,1842,'Persian','English',"مینا نامه را روی میز خواهرش گذاشت، نه روی میز خودش. او از خواهرش خواست که پاکت را تا فردا باز نکند."),
     Case(1874,1843,'English','Zulu',"Put seven empty baskets behind the barn. If it rains tonight, carry only the smallest basket inside.",'multilingual'),
     Case(1875,1844,'English','Mongolian',"The eastern gate is open, but the western gate is locked. The caretaker will open it tomorrow afternoon.",'multilingual'),
