@@ -133,6 +133,28 @@ class QueuePolicy:
                     'Conversation hold released. Other holds, model readiness and existing approvals still govern work admission.')
             db.execute('INSERT INTO mobile_queue_control VALUES(?,?,?,?,?)',(receipt,project,chat_id,int(held),detail))
             return detail
+    def set_rank(self,project,chat_id=None,*,rank,visible):
+        """Set a one-based visible rank atomically, preserving other entries."""
+        if type(rank) is not int or rank<1 or project==GENERAL:raise ValueError('Invalid priority rank')
+        with closing(self.connect()) as db,db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM project_priority WHERE project=? AND removed=0',(project,)).fetchone():
+                raise ValueError('Removed or unknown project cannot be reordered')
+            if chat_id is None:
+                table='project_priority';key='project';scope=' WHERE removed=0';args=();chosen=project
+            else:
+                table='task_priority';key='chat_id';scope=' WHERE project=?';args=(project,);chosen=chat_id
+            rows=[(r[0],r[1]) for r in db.execute(f'SELECT {key},position FROM {table}'+scope+' ORDER BY position',args) if r[0] in visible]
+            keys=[r[0] for r in rows]
+            if chosen not in keys or rank>len(keys):raise ValueError('Priority must identify an existing visible queue entry and rank')
+            old=keys.index(chosen)
+            if old==rank-1:return False
+            keys.pop(old);keys.insert(rank-1,chosen)
+            for name,(_,position) in zip(keys,rows,strict=True):
+                sql=f'UPDATE {table} SET position=? WHERE {key}=?';params=(position,name)
+                if chat_id is not None:sql+=' AND project=?';params+=(project,)
+                db.execute(sql,params)
+            return True
     def move(self,project,chat_id=None,*,delta,visible):
         if delta not in (-1,1) or project==GENERAL:raise ValueError('Invalid queue move')
         with closing(self.connect()) as db,db:

@@ -4087,6 +4087,16 @@ class DeepThorTDesktop(tk.Tk):
                 self.status.set('Website phonetics uses the selected project folder, not attachments.')
                 return
         if mode=='chat' and not self.imported_spec_source and not self.attachments:
+            from deepthort_local.queue_chat_control import intent as priority_intent,execute as priority_execute
+            priority_action=priority_intent(prompt)
+            if priority_action:
+                try:
+                    reply=priority_execute(self.project_queue,self._project_queue_rows(),priority_action,self._project_key(),self.current_chat)
+                except (OSError,ValueError,sqlite3.Error) as exc:reply='Priority change refused: '+str(exc)
+                self._direct_chat_notice(prompt,'Receptionist: '+reply)
+                self._refresh_jobs()
+                return
+        if mode=='chat' and not self.imported_spec_source and not self.attachments:
             from deepthort_local.translation_specialist_dialog import intent as translation_pack_intent,start as start_translation_pack
             pair=translation_pack_intent(prompt)
             if pair:
