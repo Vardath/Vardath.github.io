@@ -22,3 +22,41 @@ class CalendarEvidenceTests(unittest.TestCase):
         hint=review_hint('Beginnen Sie erst wenn der Motor stillsteht.','English',{'pair':'de-en'})
         self.assertIn('only after/not until',hint)
         self.assertIn('"restrictive_temporal_qualifier": true',hint)
+
+    def test_japanese_explicit_quantity_restriction(self):
+        source='印刷する前に、最初の四ページだけ確認して。'
+        receipt={'pair':'ja-en'}
+        self.assertTrue(conflict(source,'Check the first four pages before printing.','English',receipt))
+        self.assertFalse(conflict(source,'Check only the first four pages before printing.','English',receipt))
+        self.assertIn('四ページだけ',review_hint(source,'English',receipt))
+    def test_restriction_equivalents_in_french_and_german(self):
+        source='リンゴを六つだけ取って。'
+        self.assertFalse(conflict(source,"Ne prenez que six pommes.",'French',{'pair':'ja-fr'}))
+        self.assertFalse(conflict(source,'Nehmen Sie lediglich sechs Äpfel.','German',{'pair':'ja-de'}))
+        self.assertTrue(conflict(source,'Prenez six pommes.','French',{'pair':'ja-fr'}))
+    def test_chinese_classifier_is_not_restriction(self):
+        receipt={'pair':'zh-en'}
+        self.assertFalse(conflict('三只猫在窗口睡觉。','Three cats sleep by the window.','English',receipt))
+        self.assertFalse(conflict('只要你来，我就等。','As long as you come, I will wait.','English',receipt))
+        self.assertTrue(conflict('请只检查文件的第三页。','Please check page three of the document.','English',receipt))
+        self.assertFalse(conflict('请只检查文件的第三页。','Please check only page three of the document.','English',receipt))
+    def test_no_restriction_from_japanese_extent_or_not_only(self):
+        receipt={'pair':'ja-en'}
+        self.assertFalse(conflict('できるだけ早く来てください。','Come as soon as possible.','English',receipt))
+        self.assertFalse(conflict('二冊だけでなく三冊も読んだ。','I read not two but three books.','English',receipt))
+
+    def test_inclusive_threshold_source_evidence(self):
+        source='温度が四十度以上になったら、電源を切る。'
+        self.assertIn('inclusive_lower',review_hint(source,'English',{'pair':'ja-en'}))
+        self.assertTrue(conflict(source,'Turn off the power if the temperature rises above 40 degrees.','English',{'pair':'ja-en'}))
+        self.assertFalse(conflict(source,'Turn off the power when the temperature reaches 40 degrees or above.','English',{'pair':'ja-en'}))
+    def test_exclusive_threshold_rejects_inclusive(self):
+        source='温度が十度未満になったら、窓を閉める。'
+        self.assertTrue(conflict(source,'Close the window at most 10 degrees.','English',{'pair':'ja-en'}))
+        self.assertFalse(conflict(source,'Close the window below 10 degrees.','English',{'pair':'ja-en'}))
+    def test_threshold_avoids_unrelated_quantity_and_multiple_hints(self):
+        self.assertFalse(conflict('十度の角度を測る。','Measure an angle of ten degrees.','English',{'pair':'ja-en'}))
+        self.assertFalse(conflict('At least two boxes and at most four books.','Mindestens zwei Kisten und höchstens vier Bücher.','German',{'pair':'en-de'}))
+
+        self.assertFalse(conflict('温度が四十度以上になったら、二時間以上待つこと。','At 40 degrees or above, wait over two hours.','English',{'pair':'ja-en'}))
+        self.assertFalse(conflict('At least 20 minutes when the price is over 3 dollars.','Mindestens 20 Minuten bei einem Preis über 3 Dollar.','German',{'pair':'en-de'}))

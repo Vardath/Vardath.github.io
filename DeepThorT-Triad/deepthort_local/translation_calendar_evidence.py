@@ -120,6 +120,71 @@ def explicit_days(source,code,hits):
     text=_normalize(source)
     return [x for x in hits if re.search(r'(?<!\w)(?:'+cue+r')\s+(?:(?:next|last|nächsten|letzten)\s+)?'+re.escape(x['form'])+r'(?!\w)',text)]
 
+
+# Source-bound restrictive quantity markers. A bare "だけ" can mean
+# extent (as much as), and Chinese "只" can be a classifier. Require a
+# specific quantifier construction or unmistakable restrictive verb.
+_JA_NUMBER=r'[0-9０-９一二三四五六七八九十百千何数]+'
+_JA_COUNTER=r'(?:ページ|頁|個|つ|枚|本|冊|人|件|回|行|箇所|台|匹|時間|分|日|文字|語|項目|部分|種類|章|段落|杯|袋|箱)'
+_RESTRICTED_SOURCE={
+    'ja':r'(?:'+_JA_NUMBER+_JA_COUNTER+r'(?:の[^。！？、]{1,14})?だけ)(?!でなく|でもなく|ではなく|である|だが|ど)',
+    'zh':r'(?:(?:仅仅?|只)(?:需要|允许|能|可(?:以)?|检查|使用|取出|阅读|确认|保留|查看|剩下|剩余))',
+}
+_RESTRICTED_TARGET={
+    'en':r"\b(?:only|just|solely|exclusively|merely|alone|nothing but|nothing else|no more than|no other|no need to|limit(?:ed)? to|restrict(?:ed)? to)\b",
+    'fr':r"\b(?:seulement|uniquement|exclusivement|simplement|juste|rien que|pas plus de|limité(?:e|es|s)? à|restreint(?:e|es|s)? à)\b|\b(?:ne|n[’'])[^.!?]{0,140}\bqu(?:e\b|[’'])",
+    'de':r"\b(?:nur|lediglich|bloß|allein|ausschließlich|nicht mehr als|keine weiteren|beschränkt auf|begrenzt auf)\b",
+}
+def restrictive_quantity(source,code):
+    pattern=_RESTRICTED_SOURCE.get(code)
+    if not pattern:return []
+    return [m.group() for m in re.finditer(pattern,_normalize(source))]
+
+
+_THRESHOLD_SOURCE={
+    'ja':{
+        'inclusive_lower':r'[0-9０-９一二三四五六七八九十百千]+(?:度|メートル|キロ|人|個|冊|歳|分|時間)以上',
+        'inclusive_upper':r'[0-9０-９一二三四五六七八九十百千]+(?:度|メートル|キロ|人|個|冊|歳|分|時間)以下',
+        'exclusive_upper':r'[0-9０-９一二三四五六七八九十百千]+(?:度|メートル|キロ|人|個|冊|歳|分|時間)未満',
+    },
+    'en':{'inclusive_lower':r'\bat least\s+(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)\b',
+          'inclusive_upper':r'\bat most\s+(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)\b'},
+    'de':{'inclusive_lower':r'\bmindestens\s+(?:[0-9]+|ein(?:e|en|er|em)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn)\b',
+          'inclusive_upper':r'\bhöchstens\s+(?:[0-9]+|ein(?:e|en|er|em)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn)\b'},
+}
+_THRESHOLD_OPPOSITES={
+    'en':{'inclusive_lower':r'\b(?:more than|greater than|above|over)\s+(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)\b',
+          'inclusive_upper':r'\b(?:less than|fewer than|under|below)\s+(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)\b',
+          'exclusive_upper':r'\b(?:at most|no more than|up to)\s+(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)\b'},
+    'fr':{'inclusive_lower':r'\b(?:plus de|supérieur à)\s+\d+\b',
+          'inclusive_upper':r'\b(?:moins de|inférieur à)\s+\d+\b',
+          'exclusive_upper':r"\b(?:au plus|jusqu[’']à)\s+\d+\b"},
+    'de':{'inclusive_lower':r'\b(?:mehr als|über)\s+\d+\b',
+          'inclusive_upper':r'\b(?:weniger als|unter)\s+\d+\b',
+          'exclusive_upper':r'\b(?:höchstens|bis zu)\s+\d+\b'},
+}
+def _threshold_number(text):
+    # Conservative, bounded decoder of actual observed number tokens.
+    text=unicodedata.normalize('NFKC',text)
+    if (m:=re.search(r'[0-9]+',text)):return int(m.group())
+    if (m:=re.search(r'[一二三四五六七八九十百千]+',text)):
+        digits={x:i for i,x in enumerate('一二三四五六七八九',1)}
+        scales={'十':10,'百':100,'千':1000};total=0;pending=0
+        for c in m.group():
+            if c in digits:pending=digits[c]
+            else:total+=(pending or 1)*scales[c];pending=0
+        return total+pending
+    for code in ('en','de'):
+        for i,word in enumerate(CLOCK_WORDS[code].split(),1):
+            if re.search(r'(?<!\w)'+word+r'(?!\w)',text):return i
+    if re.search(r'\bein(?:e|en|er|em)?\b',text):return 1
+    return None
+
+def threshold_candidates(source,code):
+    return [{'expression':m.group(),'relation':name,'number':_threshold_number(m.group())}
+            for name,pattern in _THRESHOLD_SOURCE.get(code,{}).items()
+            for m in re.finditer(pattern,_normalize(source))]
+
 def calendar_evidence(source,language,receipt):
     from .translation_multilingual import CODES
     code=ALIASES.get(source_code(receipt),source_code(receipt))
@@ -128,20 +193,31 @@ def calendar_evidence(source,language,receipt):
     hits=mentions(source,code)
     clocks=clock_mentions(source,code)
     restrictive=code=='de' and bool(re.search(r'(?<!\w)erst\s+(?:nachdem|wenn|nach)\b',_normalize(source)))
-    if not (hits or clocks or restrictive):return None
-    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'target_language_code':target}
+    restricted=restrictive_quantity(source,code)
+    thresholds=threshold_candidates(source,code)
+    if not (hits or clocks or restrictive or restricted or thresholds):return None
+    return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target}
 
 def review_hint(source,language,receipt):
     e=calendar_evidence(source,language,receipt)
     if not e:return ''
     return ('Independent offline temporal evidence (lexical candidates, not a translation): '
             +json.dumps(e,ensure_ascii=False)+'. '
-            'Check weekday context and preserve explicit weekdays, restrictions (only after/not until), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
+            'Check weekday context and preserve explicit weekdays, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
 
 def conflict(source,draft,language,receipt):
     e=calendar_evidence(source,language,receipt)
     if not e:return False
     target=e['target_language_code']
+    if e['restrictive_quantity_expressions'] and target in _RESTRICTED_TARGET and not re.search(_RESTRICTED_TARGET[target],_normalize(draft)):
+        return True
+    # Do not treat absence of a particular threshold phrase as a definitive
+    # omission; translations may use equivalent syntax or symbols. Flag an
+    # explicit opposite comparison only when a single threshold exists.
+    thresholds=e['quantitative_threshold_candidates']
+    if len(thresholds)==1 and (opposite:=_THRESHOLD_OPPOSITES.get(target,{}).get(thresholds[0]['relation'])) and thresholds[0]['number'] is not None and any(_threshold_number(m.group())==thresholds[0]['number'] for m in re.finditer(opposite,_normalize(draft))):
+        if not re.search(r'\b(?:or equal to|or more|or less|or fewer|or above|or below|and above|and below|ou égal|oder gleich|oder mehr|oder weniger)\b',_normalize(draft)):
+            return True
     hits=mentions(draft,target)
     a={x['weekday'] for x in e['source_weekday_lexical_candidates']}
     b={x['weekday'] for x in hits}
