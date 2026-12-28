@@ -83,8 +83,11 @@ class BroadTests(unittest.TestCase):
             result=book._translate_fragment(Mock(),'s','French','x','Source text',lambda:False)
             self.assertEqual(result[:2],('uncertain','first'))
             self.assertIn('multilingual uncertain SHA-256',result[2])
-        with patch.object(book,'_specialist_receipt',return_value=('uncertain','first [illegible]','source gap')),patch.object(book,'_multilingual_receipt') as broad:
+        with patch.object(book,'_specialist_receipt',return_value=('uncertain','first','ambiguous readable span')) as specialist,patch.object(book,'_multilingual_receipt',return_value=None) as broad:
             result=book._translate_fragment(Mock(),'s','French','x','Source [illegible]',lambda:False)
             self.assertEqual(result[:2],('uncertain','first [illegible]'))
-            broad.assert_not_called()
+            self.assertEqual(specialist.call_args.args[3],'Source')
+            self.assertEqual(broad.call_count,2)
+            self.assertIn('source gap',result[2].lower())
 if __name__=='__main__':unittest.main()
+
