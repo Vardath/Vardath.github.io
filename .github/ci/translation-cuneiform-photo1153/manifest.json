@@ -1,0 +1,9 @@
+{
+  "source_commit": "37f2f0e7d6b3c7745041d1e2c5f3364fb9c2af6f",
+  "source_tree": "41ca215c091bb146243ac6e80509713d3b21a845",
+  "setup_sha256": "484ba6d76023c04552ed893660ec16838bc611ba3fba8bb2a00d0d8b553ff18e",
+  "files": {
+    "ci_native_replacement_cuneiform1153.py": "6f788fff26ec6e88f4cbc805b99b5994d9a3eff1a588068acdabfb7d79eb91b4",
+    "ci_translation_repair_provision.py": "cef243b32b14ab8d7b04460e6ac542eae53044d0c798e683b3f15b26d434ddc0"
+  }
+}
