@@ -42,4 +42,40 @@ class LexiconPacketContractTests(unittest.TestCase):
             self.assertIn('aquam',packet)
             self.assertIn('water',packet)
             self.assertTrue(packet.endswith(q))
+
+import unittest,tempfile
+from pathlib import Path
+from unittest.mock import patch
+from deepthort_local.classical_lexicon import lookup
+from deepthort_local.chat_capabilities import interactive_attachment_packet
+
+class LexiconBudgetTests(unittest.TestCase):
+    def test_pointed_aramaic_is_ambiguous_not_exact(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'lex.tsv';p.write_text('עלמא\tnoun; eternity; world\n',encoding='utf8')
+            row=lookup('עָלְמָ֖א',p,'aramaic')[0]
+            self.assertEqual(row['match'],'accent-folded, ambiguous')
+            self.assertIn('eternity',row['candidates'][0]['meaning_options'])
+            self.assertIn('world',row['candidates'][0]['meaning_options'])
+
+    def test_compact_keeps_alternatives_and_full_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'source.txt';p.write_text('λόγος καὶ ὕδωρ',encoding='utf8')
+            q='Translate this Ancient Greek text literally and provide word meanings.'
+            term={'form':'λόγος','match':'accent-folded, ambiguous','candidates':[
+                {'lemma_or_headword':'λόγος','meaning_options':'word or speech'},
+                {'lemma_or_headword':'λόγος','meaning_options':'account or explanation'}]}
+            # The full list cannot fit but two genuine alternate senses can.
+            entries=[{'filename':'source.txt','language':'Greek','credit':'fixture reference',
+                'terms':[term]+[{'form':'unmatched'+str(i),'match':'no entry found','candidates':[]} for i in range(150)]}]
+            with patch('deepthort_local.classical_lexicon.evidence',return_value=entries):
+                packet=interactive_attachment_packet(q,[str(p)],budget=2000)
+            self.assertLessEqual(len(packet),2000)
+            self.assertTrue(packet.endswith(q))
+            self.assertIn('λόγος καὶ ὕδωρ',packet)
+            self.assertIn('Compact source-form dictionary candidates',packet)
+            self.assertIn('word or speech',packet)
+            self.assertIn('account or explanation',packet)
+            self.assertIn('"unmatched_forms":150',packet)
+            self.assertIn('omitted glosses unverified',packet)
 if __name__=='__main__':unittest.main()

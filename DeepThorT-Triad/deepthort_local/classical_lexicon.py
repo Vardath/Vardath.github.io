@@ -85,7 +85,7 @@ def lookup(source,path,kind,max_words=80):
     if not tokens:return []
     tokens=tokens[:max_words]
     exact={normalized(w) for w in tokens}
-    relaxed={normalized(w,True) for w in tokens} if kind in {'latin','ancient greek','old english','gothic','middle english','old norse','sanskrit','pali'} else set()
+    relaxed={normalized(w,True) for w in tokens} if kind in {'latin','ancient greek','old english','gothic','middle english','old norse','sanskrit','pali','hebrew','aramaic','classical syriac'} else set()
     entries=defaultdict(list); folded=defaultdict(list)
     with Path(path).open(encoding='utf8') as file:
         for line in file:
