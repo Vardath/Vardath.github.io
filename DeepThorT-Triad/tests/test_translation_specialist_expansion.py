@@ -6,7 +6,7 @@ from deepthort_local import translation_specialist_dialog as d
 
 class ExpandedSpecialistTests(unittest.TestCase):
     def test_pinned_model_receipts(self):
-        for pair in ('de-en','en-de','ru-en','ar-en','zh-en','nl-en'):
+        for pair in ('de-en','en-de','ru-en','ar-en','zh-en','nl-en','pt-en','he-en'):
             with self.subTest(pair=pair):
                 pack=s.PACKS[pair]
                 self.assertEqual(pack['license'],'CC-BY-4.0')
@@ -31,8 +31,8 @@ class ExpandedSpecialistTests(unittest.TestCase):
                     self.assertIsNone(d.intent(noncommand))
 
     def test_source_detection_never_selects_incompatible_pack(self):
-        pairs=('de-en','ru-en','ar-en','zh-en','nl-en')
-        for code in ('de','ru','ar','zh','nl','hi',None):
+        pairs=('de-en','ru-en','ar-en','zh-en','nl-en','pt-en','he-en')
+        for code in ('de','ru','ar','zh','nl','pt','he','hi',None):
             with patch.object(s,'detect_source_for_app',return_value=code):
                 self.assertEqual(s.evidence_pairs('source text',pairs),
                     (code+'-en',) if code and code+'-en' in pairs else ())

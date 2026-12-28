@@ -26,9 +26,15 @@ class Model:
             return result
         source = json.loads(prompt.split('\nTRANSLATION INPUT:\n', 1)[1].split('\nCheck the required')[0])
         self.packets.append(source)
-        reply = (dict(status='uncertain', draft='Traduction provisoire', note='Unknown name')
-                 if 'LAST_SIGN' in source['source'] else
-                 dict(status='draft', draft='Bonjour <script>inert</script>', note=''))
+        # This synthetic coverage/escaping fixture must still supply one
+        # target sentence for each explicit source sentence. It is not a
+        # semantic translation acceptance fixture.
+        import re
+        sentences=max(1,len(re.findall(r'(?<!\d)\.(?=\s|$)',source['source'].rstrip())))
+        uncertain='LAST_SIGN' in source['source']
+        phrase='Traduction provisoire.' if uncertain else 'Bonjour <script>inert</script>.'
+        reply=dict(status='uncertain' if uncertain else 'draft',draft=' '.join([phrase]*sentences),
+                   note='Unknown name' if uncertain else '')
         result = json.dumps(reply)
         self.cache[(tag, prompt)] = result
         return result
@@ -277,3 +283,4 @@ class Translation(TestCase):
         fragments = list(_fragments(original))
         self.assertEqual(''.join(text for _, _, text in fragments), original)
         self.assertTrue(all(text == original[start:end] for start, end, text in fragments))
+
