@@ -57,6 +57,26 @@ class MorphologyTests(unittest.TestCase):
         self.assertIn('Source morphology de_core_news_sm',result[2])
         self.assertIn('fallible diagnostic',client.calls[0][1])
         self.assertIn('fallible diagnostic',client.calls[-1][1])
+    def test_chinese_name_diagnostic_is_bound_to_source(self):
+        source='王老师'
+        a=self.token('王',0,'PROPN');a.update(entity='PERSON',romanization='wang')
+        b=self.token('老师',1);b.update(romanization='')
+        row={'source_language':'zh','source_sha256':sha256(source.encode()).hexdigest(),'model':g.MANIFEST['zh']['model'],'manifest_sha256':g.MANIFEST_SHA256,'human_reviewed':False,'tokens':[a,b]}
+        hint=g.review_hint(source,row)
+        self.assertIn('wang',hint)
+        self.assertIn('not definitive readings',hint)
+        self.assertIn('retain the actual name',hint)
+        self.assertEqual(g.review_hint('张老师',row),'')
+        b.pop('romanization')
+        self.assertEqual(g.review_hint(source,row),'')
+    def test_chinese_dependencies_are_pinned_and_opt_in(self):
+        text=d.approval_text(g.PACK)
+        self.assertIn('Mandarin Chinese',text)
+        self.assertIn('pronunciation dependencies',text)
+        with patch.object(g,'version',side_effect=lambda name:g.CHINESE_DEPS[name]):
+            g.verify_chinese_dependencies()
+        with patch.object(g,'version',return_value='0.0.0'):
+            with self.assertRaises(ValueError):g.verify_chinese_dependencies()
     def test_data_only_fixture_and_hash_reject(self):
         with tempfile.TemporaryDirectory() as tmp:
             base=Path(tmp);wheel=base/'test.whl';data=b'data only'

@@ -69,6 +69,8 @@ def install(pair):
         report_stage('pinned_dependencies')
         subprocess.run([str(runtime),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input',
             '--index-url','https://pypi.org/simple','-r',str(ROOT/'requirements-translation-specialist-win312.txt')],cwd=ROOT,check=True)
+        if pair==grammar.PACK:
+            subprocess.run([str(runtime),'-m','pip','--isolated','install','--only-binary=:all:','--require-hashes','--no-deps','--no-input','--index-url','https://pypi.org/simple','-r',str(ROOT/'requirements-translation-morphology-win312.txt')],cwd=ROOT,check=True)
         verified=subprocess.run([str(runtime),'-I',str(__file__),'--verify',pair],cwd=ROOT,capture_output=True,text=True)
         if verified.returncode==0:return receipt(False)
         report_stage('storage_and_safety')

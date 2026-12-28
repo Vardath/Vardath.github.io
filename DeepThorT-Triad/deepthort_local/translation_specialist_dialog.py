@@ -26,7 +26,7 @@ def intent(prompt):
     return None
 
 def approval_text(pair):
-    if pair==grammar.PACK:return f"Install the pinned MIT German, Norwegian Bokmål and Ukrainian source-grammar models? Approximately {grammar.TOTAL_ARCHIVES//1_000_000+1} MB download and {grammar.TOTAL_BYTES//1_000_000+1} MB installed data. Uses the existing spaCy intelligence runtime locally; no source text uploaded. Advisory linguistic evidence, not a translation-quality guarantee. Manifest SHA-256: {grammar.MANIFEST_SHA256}. Proceed?"
+    if pair==grammar.PACK:return f"Install the pinned MIT English, German, Norwegian Bokmål, Ukrainian and Mandarin Chinese source-grammar models? Approximately {grammar.TOTAL_ARCHIVES//1_000_000+1} MB download and {grammar.TOTAL_BYTES//1_000_000+1} MB installed data. Includes approximately 4 MB of pinned Chinese tokenization and pronunciation dependencies. Uses the existing spaCy intelligence runtime locally; no source text uploaded. Advisory linguistic evidence, not a translation-quality guarantee. Manifest SHA-256: {grammar.MANIFEST_SHA256}. Proceed?"
     if pair==indic.PACK:return f"Install the pinned MIT IndicTrans2 model pair and isolated dependencies? Approximately 450 MB of model data; hash-verified, local CPU translation, no customer text is sent online. Manifest SHA-256: {indic.MANIFEST_SHA256}. Proceed?"
     if pair==broad.PACK:
         return (f'Install the pinned MADLAD-400 multilingual translation model?\n\nPublisher: {broad.REPO}\nRevision: {broad.REVISION}\nData manifest SHA-256: {broad.MANIFEST_SHA256}\nLicense: {broad.LICENSE}\nApproximately 3 GB of verified model data will download once. Local CPU inference; no customer text is sent online, no new subscription or charge. Existing verified data is reused.\n\nProceed?')
@@ -127,7 +127,7 @@ def start(ui,root,state,prompt,pair,*,approve=None,run=None):
     def work():
         try:
             row=checked_receipt(pair,run(root,state,pair,handle,lambda:ui._quitting))
-            label='source morphology (German, Norwegian Bokmål, Ukrainian)' if pair==grammar.PACK else 'IndicTrans2' if pair==indic.PACK else 'multilingual MADLAD-400' if pair==broad.PACK else f"{PACKS[pair]['source']} to {PACKS[pair]['target']}"
+            label='source morphology (English, German, Norwegian Bokmål, Ukrainian, Mandarin Chinese)' if pair==grammar.PACK else 'IndicTrans2' if pair==indic.PACK else 'multilingual MADLAD-400' if pair==broad.PACK else f"{PACKS[pair]['source']} to {PACKS[pair]['target']}"
             answer=f"Verified {label} local translation pack: "+('installed.' if row['downloaded'] else 'already installed; no download needed.')+" The pack is available for model-selected local translation."
             handle.finish(0);ui.events.put(('translation_pack_reply',ident,answer,True,handle))
         except InterruptedError:

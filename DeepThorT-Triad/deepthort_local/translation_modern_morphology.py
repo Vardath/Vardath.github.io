@@ -8,6 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 MANIFEST=json.loads(Path(__file__).with_name('modern_morphology_manifest.json').read_text('utf8'))
 RUNTIME='3.8.15'
 PACK='modern-morphology'
+CHINESE_DEPS={'spacy-pkuseg':'1.0.1','pypinyin':'0.55.0'}
 MANIFEST_SHA256=sha256(json.dumps(MANIFEST,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 TOTAL_BYTES=sum(i['bytes'] for row in MANIFEST.values() for i in row['files'].values())
 TOTAL_ARCHIVES=sum(row['archive_bytes'] for row in MANIFEST.values())
@@ -62,22 +63,40 @@ def extract_verified(wheel,base,code):
 def analyze_local(base,code,source):
     if code not in MANIFEST or not isinstance(source,str) or not 1<=len(source)<=420:raise ValueError('Unsupported grammar request')
     if version('spacy')!=RUNTIME:raise ValueError('Pinned spaCy runtime unavailable')
+    if code=='zh':verify_chinese_dependencies()
     import spacy
     spacy.require_cpu()
     nlp=spacy.load(verify(base,code),exclude=MANIFEST[code]['exclude'])
     doc=nlp(source)
     if len(doc)>250:raise ValueError('Grammar token evidence exceeds bound')
-    return {'source_language':code,'source_sha256':sha256(source.encode()).hexdigest(),'model':MANIFEST[code]['model'],'manifest_sha256':MANIFEST_SHA256,'human_reviewed':False,
-            'tokens':[{'text':t.text,'start':t.idx,'end':t.idx+len(t.text),'pos':t.pos_,'morph':str(t.morph),'entity':t.ent_type_,'dep':t.dep_,'head':t.head.idx,'lemma':t.lemma_} for t in doc if not t.is_space]}
+    tokens=[]
+    for t in doc:
+        if t.is_space:continue
+        row={'text':t.text,'start':t.idx,'end':t.idx+len(t.text),'pos':t.pos_,'morph':str(t.morph),'entity':t.ent_type_,'dep':t.dep_,'head':t.head.idx,'lemma':t.lemma_}
+        if code=='zh':
+            # Source-derived pronunciation only: never substitute a name from
+            # a dictionary or treat a polyphonic character as unambiguous.
+            from pypinyin import lazy_pinyin,Style
+            if t.ent_type_=='PERSON' or t.pos_=='PROPN':
+                row['romanization']=' '.join(lazy_pinyin(t.text,style=Style.NORMAL))
+            else:row['romanization']=''
+        tokens.append(row)
+    return {'source_language':code,'source_sha256':sha256(source.encode()).hexdigest(),'model':MANIFEST[code]['model'],'manifest_sha256':MANIFEST_SHA256,'human_reviewed':False,'tokens':tokens}
+
 
 
 def install_receipt(downloaded):
     return {'pair':PACK,'manifest_sha256':MANIFEST_SHA256,'license':'MIT','downloaded':downloaded}
 
 
+def verify_chinese_dependencies():
+    for name,expected in CHINESE_DEPS.items():
+        if version(name)!=expected:raise ValueError('Pinned Chinese tokenizer/pronunciation dependency unavailable')
+
 def verified_pack(base):
     for code in MANIFEST:verify(base,code)
     if version('spacy')!=RUNTIME:raise ValueError('Pinned spaCy runtime unavailable')
+    if 'zh' in MANIFEST:verify_chinese_dependencies()
 
 
 def acquire_all(base):
@@ -113,7 +132,8 @@ def checked_evidence(row,source,code):
     if not isinstance(tokens,list) or not 1<=len(tokens)<=250:raise ValueError('Invalid grammar token count')
     last=0
     for t in tokens:
-        if not isinstance(t,dict) or set(t)!={'text','start','end','pos','morph','entity','dep','head','lemma'} or type(t['start']) is not int or type(t['end']) is not int or not last<=t['start']<t['end']<=len(source) or t['text']!=source[t['start']:t['end']] or any(not isinstance(t[k],str) or len(t[k])>512 for k in ('pos','morph','entity','dep','lemma')) or type(t['head']) is not int or not 0<=t['head']<len(source):raise ValueError('Invalid grammar token alignment')
+        if not isinstance(t,dict) or set(t)!=({'text','start','end','pos','morph','entity','dep','head','lemma'}|({'romanization'} if code=='zh' else set())) or type(t['start']) is not int or type(t['end']) is not int or not last<=t['start']<t['end']<=len(source) or t['text']!=source[t['start']:t['end']] or any(not isinstance(t[k],str) or len(t[k])>512 for k in ('pos','morph','entity','dep','lemma')) or type(t['head']) is not int or not 0<=t['head']<len(source):raise ValueError('Invalid grammar token alignment')
+        if code=='zh' and (not isinstance(t['romanization'],str) or len(t['romanization'])>512):raise ValueError('Invalid pronunciation diagnostic')
         if source[last:t['start']].strip():raise ValueError('Incomplete grammar source coverage')
         last=t['end']
     if source[last:].strip():raise ValueError('Incomplete grammar source coverage')
@@ -153,7 +173,8 @@ def review_hint(source,evidence):
     for t in row['tokens']:
         if t['pos'] in ('PUNCT','SPACE'):continue
         item=(t['text'],t['pos'],t['morph'],t['lemma'],t['entity'])
+        if t.get('romanization'):item=(*item,t['romanization'])
         if len(json.dumps(data+[item],ensure_ascii=False))>2800:break
         data.append(item)
     return ('Offline source-language morphology (fallible diagnostic, possibly partial full-source context, not ground truth): '+json.dumps(data,ensure_ascii=False)+'. '
-       'These are exact source tokens with part of speech, grammatical features, lemma and named-entity hints. Verify using context; tags can be wrong. Do not copy an ordinary noun or verb as a proper name solely because it begins with a capital letter. Preserve the source tense, negation, number, case and register when expressed. ')
+       'These are exact source tokens with part of speech, grammatical features, lemma and named-entity hints. Verify using context; tags can be wrong. Do not copy an ordinary noun or verb as a proper name solely because it begins with a capital letter. Preserve the source tense, negation, number, case and register when expressed. '+('Chinese proper-name pronunciation hints are Mandarin pinyin candidates, not definitive readings; retain the actual name and its title, use contextual transliteration, not a different Western name or an omitted name. ' if evidence['source_language']=='zh' else ''))
