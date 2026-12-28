@@ -96,7 +96,7 @@ class LexiconBudgetTests(unittest.TestCase):
             self.assertIn('dictionary candidates',packet)
             self.assertIn('grass; herb; vegetation',packet)
             self.assertIn('The earth brought forth grass.',packet)
-            self.assertIn(p.read_text(),packet)
+            self.assertIn(p.read_text(encoding='utf-8'),packet)
             self.assertTrue(packet.endswith(q))
             self.assertLessEqual(len(packet),4400)
 if __name__=='__main__':unittest.main()
