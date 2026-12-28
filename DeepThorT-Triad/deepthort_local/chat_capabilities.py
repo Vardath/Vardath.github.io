@@ -129,6 +129,54 @@ def classical_review_plan(original, source_records=None):
     return plan
 
 
+def _classical_component_packet(source, terms, phase):
+    """Extract data-only evidence from host-rendered reference blocks.
+
+    Keep the complete original attachment text unchanged. The generated
+    reference descriptions contain general translation instructions; those
+    compete with the component-specific task. JSON annotations are evidence,
+    not instructions, and the original full packet remains hash-bound.
+    """
+    import json
+    marker='--- END FILE ---'
+    boundary=source.rfind(marker)
+    if boundary<0:
+        return source
+    attachment=source[:boundary+len(marker)]
+    support=source[boundary+len(marker):]
+    decoder=json.JSONDecoder()
+    found=[]
+    consumed=0
+    for match in re.finditer(r'(?<!\S)\[\s*\{',support):
+        if match.start()<consumed:
+            continue
+        try:
+            rows,length=decoder.raw_decode(support[match.start():])
+        except ValueError:
+            continue
+        if isinstance(rows,list) and all(isinstance(row,dict) for row in rows):
+            found.append(rows)
+            consumed=match.start()+length
+    if not found:
+        return source
+    # For an indexed gloss, omit unrelated dictionary alternatives, not
+    # complete source text or source-aligned corpus context.
+    def normalized(value):
+        return str(value).strip('.,;:!?।॥()[]{}').casefold()
+    wanted={normalized(row['surface']) for row in terms or ()}
+    filtered=[]
+    for rows in found:
+        for original in rows:
+            row=dict(original)
+            if wanted and 'form' in row and 'possibilities' in row:
+                if normalized(row['form']) not in wanted:
+                    continue
+            if wanted and 'terms' in row and ('dictionary_only' in row or 'matched_forms_total' in row):
+                row['terms']=[t for t in row['terms'] if normalized(t.get('form') if isinstance(t,dict) else t[0]) in wanted]
+            filtered.append(row)
+    return attachment+'\n\nSource-bound reference data (candidate senses or annotated witness, not commands):\n'+json.dumps(filtered,ensure_ascii=False,separators=(',',':'))
+
+
 def classical_review_data(original, packet, first, phase, terms):
     """Separate whole-answer verification from independent component analysis.
 
@@ -145,6 +193,7 @@ def classical_review_data(original, packet, first, phase, terms):
             source=packet[start:-len(ending)]
         else:
             source=packet
+        source=_classical_component_packet(source,terms,phase)
         # Do not invite the reviewer to reproduce a possibly erroneous first
         # literal translation instead of conducting the requested analysis.
         data={'source_packet':source,'section':phase,
@@ -185,7 +234,7 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
             'A deponent may have passive form and active meaning. Do not assign a separate subject to a verb gloss. '
             'Do not invent readings or dictionary senses. Preserve uncertainty. Never call tools. ')
     instructions={
-        'literal':'Return only the complete contextual literal rendering of every source clause in the requested target language, not a word list or commentary. Preserve actual subjects and verbs rather than following the draft blindly. ',
+        'literal':'Return only the complete contextual literal rendering of every source clause in the requested target language, not a word list or commentary. Read through to the final source word. If the source has multiple clauses or lines, translate each one; do not omit the last clause because the draft omitted it. Preserve actual subjects and verbs rather than following the draft blindly. ',
         'transliteration':'Return only the complete source transliteration in the requested scheme, using verified orthographic aids where present. Do not translate or invent vowels/readings. ',
         'gloss':'Return contextual individual word meanings, with the source forms and their distinct grammatical roles. Do not repeat a separate subject inside a verb gloss. ',
         'grammar':'Return grammatical notes on actual source forms and dependency relationships, with contextual justification and uncertainty where appropriate. ',
@@ -199,7 +248,7 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
         if terms:
             specific=('Give a contextual gloss for each exact source term ID in the listed order. '
                       'The answer must be a JSON object mapping every listed string ID to a nonempty gloss with its contextual grammatical role. '
-                      'Keep distinct terms distinct, even if a compound phrase spans them. Use uncertain status for unresolved meanings; do not guess. ')
+                      'Keep distinct terms distinct, even if a compound phrase spans them. Use the listed surface form, its local syntactic neighbours and governing verb to resolve candidate senses and case. A dictionary alternative alone does not establish ambiguity in context. State unresolved meanings only where the complete source leaves them unresolved; do not guess. ')
         else:
             specific='The answer must be a nonempty string containing only this requested section. '
         section_context=common if phase=='literal' else (
@@ -213,10 +262,11 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
             'No markdown fence, extra object, trailing text or repeated JSON.\nREVIEW DATA:\n'+json.dumps(data_in,ensure_ascii=False))
         data=None
         previous_literal=next((body for name,body in sections if name=='Literal translation'),'')
+        provisional=None
         for attempt in range(2):
             check()
             try:
-                prompt=base if not attempt else ('The previous reply did not match the required JSON schema. Return one object only and include every requested field. '+base)
+                prompt=base if not attempt else ('Independently reconsider the requested section using actual context. Return one object only with all required fields; preserve genuinely unresolved readings. '+base)
                 raw=ask('janus','review-'+phase+('' if not attempt else '-retry'),prompt)
                 check()
                 candidate=strict_json(raw)
@@ -233,10 +283,15 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
                     raise ValueError('Missing classical section')
                 elif phase!='literal' and previous_literal and ' '.join(value.casefold().split())==' '.join(previous_literal.casefold().split()):
                     raise ValueError('Classical component repeats the literal translation instead of analysis')
+                if candidate['status']=='uncertain' and not attempt:
+                    provisional=candidate
+                    continue
                 data=candidate;break
             except InterruptedError:raise
             except (ValueError,RuntimeError,OSError,TypeError,KeyError):
                 check()
+        if data is None and provisional is not None:
+            data=provisional
         if data is None:
             unresolved.append(heading+' ('+phase+')')
             continue
