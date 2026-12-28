@@ -1,0 +1,65 @@
+import hashlib,tempfile,unittest
+from pathlib import Path
+from unittest.mock import Mock,patch
+from deepthort_local import translation_multilingual as b,translation_specialist_dialog as d,book_translation as book
+
+class BroadTests(unittest.TestCase):
+    def test_explicit_not_questions(self):
+        self.assertEqual(d.intent('Please install the multilingual translation pack.'),b.PACK)
+        self.assertIsNone(d.intent('Should I install the multilingual translation pack?'))
+        self.assertIsNone(d.intent('What happens if I install the multilingual translation pack'))
+        self.assertIn('Approximately 3 GB',d.approval_text(b.PACK))
+        self.assertEqual(d.checked_receipt(b.PACK,b.install_receipt(False)),b.install_receipt(False))
+        with self.assertRaises(ValueError):d.checked_receipt(b.PACK,dict(b.install_receipt(False),model_sha256='bad'))
+    def test_exact_data_and_safe_redirect(self):
+        self.assertTrue(b._approved_url(b.BASE_URL+'model.bin?download=true'))
+        self.assertTrue(b._approved_url('https://huggingface.co/api/resolve-cache/models/'+b.REPO+'/'+b.REVISION+'/config.json'))
+        for u in ('http://huggingface.co/'+b.REPO,'https://huggingface.co/evil/model.bin','https://evil.invalid/model.bin','https://huggingface.co@evil.invalid/data','https://us.aws.cdn.hf.co/anything'):
+            self.assertFalse(b._approved_url(u))
+        with tempfile.TemporaryDirectory() as folder,patch.object(b,'runtime_ok',return_value=True):
+            base=Path(folder);pack=base/b.PACK;pack.mkdir()
+            data=b'test'
+            with patch.dict(b.FILES,{'config.json':(len(data),hashlib.sha256(data).hexdigest())},clear=True):
+                (pack/'config.json').write_bytes(data)
+                self.assertEqual(b.verify(base),pack)
+                (pack/'config.json').write_bytes(b'fail')
+                with self.assertRaises(ValueError):b.verify(base)
+    def test_ancient_and_gap_no_modern_guess(self):
+        from deepthort_local import translation_specialist as s
+        with patch.object(s,'detect_source',return_value='en') as detect:
+            for text in ('Ancient symbols: 𐤀𐤁𐤂','This is [illegible]','Text including 𒀭𒁹'):
+                self.assertIsNone(b.source_code(text))
+            detect.assert_not_called()
+            self.assertEqual(b.source_code('A clear modern English sentence.'),'en')
+            self.assertNotIn('Sanskrit',b.CODES)
+    def test_related_language_uncertainty_keeps_both_candidates(self):
+        from deepthort_local import translation_specialist as s
+        import sys,types
+        fake=types.ModuleType('py3langid');fake.rank=lambda source:[('ms',-10),('id',-15),('jv',-100)]
+        with patch.object(s,'detect_source',return_value=None),patch.dict(sys.modules,{'py3langid':fake}):
+            self.assertEqual(b.source_evidence('A long ambiguous contemporary language sample.'),('ms','id'))
+            fake.rank=lambda source:[('ms',-10),('ru',-15),('id',-100)]
+            self.assertEqual(b.source_evidence('A long ambiguous contemporary language sample.'),())
+    def test_pack_installation_is_explicit(self):
+        ui=Mock();ui.installing=False;ui.install_process=None
+        self.assertIsNone(d.start(ui,Path('.'),Path('.'),'Install multilingual translation pack',b.PACK,approve=lambda prompt:False))
+        ui.conversations.submit.assert_not_called()
+        with self.assertRaises(ValueError):d.start(ui,Path('.'),Path('.'),'What if I install multilingual translation pack?',b.PACK,approve=lambda prompt:True)
+    def test_receipt_checked_and_cancellation_preserves_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c=Mock();c.db=Path(folder)/'state.sqlite3'
+            source='The book is open.';lang='Korean'
+            receipt=dict(pair=b.PACK,manifest_sha256=b.MANIFEST_SHA256,model_sha256=b.FILES['model.bin'][1],
+                source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_language='en',source_language_candidates=['en'],target_language=lang,
+                license=b.LICENSE,human_reviewed=False,draft='책이 열려 있다.',roundtrip='The book is open.')
+            with patch.object(b,'available_for_app',return_value='en'),patch.object(b,'invoke',return_value=receipt) as invoke,patch.object(book,'_review_specialist_draft',return_value=('draft',receipt['draft'],'test')):
+                with self.assertRaises(InterruptedError):book._multilingual_receipt(c,'run',lang,source,lambda:invoke.called)
+                self.assertEqual(book._multilingual_receipt(c,'run',lang,source,lambda:False)[1],receipt['draft'])
+                invoke.assert_called_once()
+            with self.assertRaises(ValueError):b.checked(dict(receipt,human_reviewed=True),lang,source)
+            with self.assertRaises(ValueError):b.checked(receipt,lang,'Another source')
+    def test_exact_pair_retains_priority(self):
+        with patch.object(book,'_specialist_receipt',return_value=('draft','exact','proof')),patch.object(book,'_multilingual_receipt') as broad:
+            self.assertEqual(book._translate_fragment(Mock(),'s','French','x','Source text',lambda:False)[1],'exact')
+            broad.assert_not_called()
+if __name__=='__main__':unittest.main()

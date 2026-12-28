@@ -6,12 +6,14 @@ from __future__ import annotations
 from pathlib import Path
 import json,re,sys,tempfile,threading,time
 from .translation_specialist import PACKS
+from . import translation_multilingual as broad
 
 def intent(prompt):
     if not isinstance(prompt,str) or len(prompt)>160 or '\n' in prompt or '\r' in prompt:return None
     raw=prompt.strip().casefold()
     if raw.endswith('?') or raw.startswith(('"',"'",chr(96))):return None
     raw=raw.rstrip('.!')
+    if raw=='/action install_translation_multilingual' or re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:the |a )?(?:multilingual translation pack|translation pack multilingual)',raw):return broad.PACK
     for pair,row in PACKS.items():
         if raw=='/action install_translation_'+pair.replace('-','_'):return pair
         if re.fullmatch(r'(?:cobble[, ]+)?(?:please )?install (?:an? |the )?translation pack '+re.escape(pair),raw):return pair
@@ -20,6 +22,8 @@ def intent(prompt):
     return None
 
 def approval_text(pair):
+    if pair==broad.PACK:
+        return (f'Install the pinned MADLAD-400 multilingual translation model?\n\nPublisher: {broad.REPO}\nRevision: {broad.REVISION}\nData manifest SHA-256: {broad.MANIFEST_SHA256}\nLicense: {broad.LICENSE}\nApproximately 3 GB of verified model data will download once. Local CPU inference; no customer text is sent online, no new subscription or charge. Existing verified data is reused.\n\nProceed?')
     row=PACKS[pair]
     return (f"Install {row['source']} to {row['target']} translation pack?\n\n"
         f"Publisher archive: {row['url']}\nSHA-256: {row['archive_sha256']}\n"
@@ -36,6 +40,9 @@ class InstallHandle:
     def finish(self,code):self._code=code
 
 def checked_receipt(pair,row):
+    if pair==broad.PACK:
+        if not isinstance(row,dict) or type(row.get('downloaded')) is not bool or row!=broad.install_receipt(row['downloaded']):raise ValueError('Multilingual install receipt mismatch')
+        return row
     expected=PACKS[pair]
     if (not isinstance(row,dict) or set(row)!={'pair','archive_sha256','model_sha256','license','downloaded'}
             or row['pair']!=pair or row['archive_sha256']!=expected['archive_sha256']
@@ -46,7 +53,7 @@ def checked_receipt(pair,row):
 
 INSTALL_STAGES=frozenset(('resource_admission','installation_lock','existing_pack_verification',
                          'runtime_compatibility','pinned_dependencies','storage_and_safety',
-                         'publisher_archive','native_conversion','native_conversion_dependency',
+                         'publisher_archive','publisher_model_data','native_conversion','native_conversion_dependency',
                          'native_conversion_config_json','native_conversion_model_bin','native_conversion_shared_vocabulary_json',
                          'native_conversion_source_spm','native_conversion_target_spm','native_conversion_license',
                          'native_conversion_readme_md','completed'))
@@ -69,7 +76,7 @@ def supervised(root,state,pair,handle,quitting):
     from .triad_job import child_server,verify_root_cap
     from .source_security import linked
     root=Path(root).resolve(strict=True);state=Path(state).absolute()
-    if pair not in PACKS or linked(state) or state.resolve(strict=True)!=state or state.parent!=root:raise ValueError('Unreviewed installation state')
+    if (pair not in PACKS and pair!=broad.PACK) or linked(state) or state.resolve(strict=True)!=state or state.parent!=root:raise ValueError('Unreviewed installation state')
     verify_root_cap(include_cpu=True)
     with tempfile.TemporaryDirectory(prefix='translation-install-',dir=state) as folder:
         log=Path(folder)/'install.log'
@@ -108,7 +115,8 @@ def start(ui,root,state,prompt,pair,*,approve=None,run=None):
     def work():
         try:
             row=checked_receipt(pair,run(root,state,pair,handle,lambda:ui._quitting))
-            answer=f"Verified {PACKS[pair]['source']} to {PACKS[pair]['target']} local translation pack: "+('installed.' if row['downloaded'] else 'already installed; no download needed.')+" The pack is available for model-selected local translation."
+            label='multilingual MADLAD-400' if pair==broad.PACK else f"{PACKS[pair]['source']} to {PACKS[pair]['target']}"
+            answer=f"Verified {label} local translation pack: "+('installed.' if row['downloaded'] else 'already installed; no download needed.')+" The pack is available for model-selected local translation."
             handle.finish(0);ui.events.put(('translation_pack_reply',ident,answer,True,handle))
         except InterruptedError:
             handle.finish(1);ui.events.put(('translation_pack_reply',ident,'Installation cancelled. No completion was claimed; retry verifies any existing pack.',False,handle))

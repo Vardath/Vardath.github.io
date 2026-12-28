@@ -1,0 +1,217 @@
+"""Pinned data-only multilingual translation backend; all inference stays local."""
+from __future__ import annotations
+import hashlib,json,re,sys,tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request,build_opener,HTTPRedirectHandler
+
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+from deepthort_local.source_security import linked
+from deepthort_local.translation_specialist import GAP,runtime_ok,sha,root_default
+
+PACK='multilingual'
+REPO='Nextcloud-AI/madlad400-3b-mt-ct2-int8'
+REVISION='aa32bbdeba7880eff2096ec044cb155a340a9400'
+LICENSE='Apache-2.0'
+FILES={
+    'config.json':(224,'90fb54962455a4e0a0bc7235c0f063d7e46d9c1a1ae003af8059809abd6aeece'),
+    'shared_vocabulary.json':(5477099,'c327551ce3ca6efc7b437e11a267f79979893332dda8a1d146e2c950815193f8'),
+    'spiece.model':(4427844,'ef11ac9a22c7503492f56d48dce53be20e339b63605983e9f27d2cd0e0f3922c'),
+    'model.bin':(2950208329,'77b9fd9ab97c1259d07089b5f854393dad81bc5fb5647d3f9a5d101c94f40daa'),
+    'README.md':(10014,'2eff7bccfc46f4d54591fcc34a0bed496407cfc104df5e5b883b4d5332ee62b0'),
+}
+MANIFEST_SHA256=hashlib.sha256(json.dumps([REPO,REVISION,LICENSE,FILES],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+TOTAL_BYTES=sum(n for n,h in FILES.values())
+BASE_URL='https://huggingface.co/'+REPO+'/resolve/'+REVISION+'/'
+# Only reviewed modern languages; ancient, damaged and unidentified input
+# belongs to the separate reference/uncertainty pipeline.
+CODES=dict(zip(('English','French','Spanish','German','Italian','Portuguese','Dutch','Arabic',
+    'Hebrew','Modern Greek','Hindi','Japanese','Korean','Chinese','Mandarin Chinese','Russian',
+    'Polish','Ukrainian','Swedish','Norwegian','Danish','Finnish','Vietnamese','Turkish',
+    'Persian','Indonesian','Romanian','Malay','Thai','Bengali','Urdu','Tamil','Telugu','Kannada',
+    'Malayalam','Marathi','Gujarati','Punjabi','Punjabi (Gurmukhi)','Nepali','Sinhala',
+    'Burmese','Khmer','Lao','Tagalog','Swahili','Amharic','Yoruba','Hausa','Somali',
+    'Czech','Slovak','Hungarian','Icelandic','Welsh','Norwegian (Bokmål)'),
+    ('en','fr','es','de','it','pt','nl','ar','he','el','hi','ja','ko','zh','zh','ru',
+    'pl','uk','sv','no','da','fi','vi','tr','fa','id','ro','ms','th','bn','ur','ta','te','kn','ml',
+    'mr','gu','pa','pa','ne','si','my','km','lo','fil','sw','am','yo','ha','so','cs','sk','hu','is','cy','no'),strict=True))
+# Dialect requests require explicit dialect-aware review, not a false promise
+# that the generic Portuguese target is regional.
+CODES.update({'Portuguese (Brazil)':'pt','Portuguese (Portugal)':'pt'})
+SOURCE_CODES=frozenset(CODES.values())
+ALIASES={'tl':'fil','nb':'no','iw':'he','in':'id'}
+ANCIENT=re.compile(r'[\U00010900-\U0001091f\U00012000-\U0001254f\U00013000-\U0001345f]')
+
+def install_receipt(downloaded):
+    return dict(pair=PACK,manifest_sha256=MANIFEST_SHA256,model_sha256=FILES['model.bin'][1],
+                license=LICENSE,downloaded=downloaded)
+
+def verify(base,*,full=True):
+    base=Path(base);p=base/PACK
+    if not runtime_ok():raise RuntimeError('Pinned translation runtime missing')
+    if linked(base) or linked(p) or not p.is_dir() or p.resolve().parent!=base.resolve():raise ValueError('Unavailable multilingual pack')
+    if {q.name for q in p.iterdir()}!=set(FILES):raise ValueError('Unexpected multilingual pack file set')
+    for name,(size,digest) in FILES.items():
+        q=p/name
+        if linked(q) or not q.is_file() or q.stat().st_size!=size or (full and sha(q)!=digest):
+            raise ValueError('Multilingual pack file differs: '+name)
+    return p
+
+def _approved_url(url):
+    x=urlsplit(url)
+    if x.scheme!='https' or x.username or x.password or x.port not in (None,443):return False
+    if x.hostname=='huggingface.co':
+        return any(x.path in ('/'+REPO+'/resolve/'+REVISION+'/'+n, '/api/resolve-cache/models/'+REPO+'/'+REVISION+'/'+n) for n in FILES)
+    if x.hostname in ('us.aws.cdn.hf.co','cas-bridge.xethub.hf.co'):
+        return bool(re.fullmatch(r'/xet-bridge-us/6691255a9a81e594687b6795/[0-9a-f]{64}',x.path))
+    return False
+
+class PublisherRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        if not _approved_url(newurl):raise ValueError('Unapproved model data redirect')
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+def acquire(base):
+    """No source text, URL arguments, access token or executable download."""
+    base=Path(base);base.mkdir(parents=True,exist_ok=True)
+    if linked(base) or linked(base.parent):raise ValueError('Unsafe multilingual pack directory')
+    dest=base/PACK
+    if dest.exists() or dest.is_symlink():verify(base);return install_receipt(False)
+    with tempfile.TemporaryDirectory(prefix='.multilingual-',dir=base) as tmp:
+        staged=Path(tmp)/PACK;staged.mkdir()
+        opener=build_opener(PublisherRedirect())
+        for name,(size,digest) in FILES.items():
+            req=Request(BASE_URL+name+'?download=true',headers={'User-Agent':'Cobble local data-only translation pack'})
+            total=0;h=hashlib.sha256()
+            with opener.open(req,timeout=120) as r,(staged/name).open('xb') as f:
+                if not _approved_url(r.geturl()):raise ValueError('Unexpected publisher destination')
+                for block in iter(lambda:r.read(8*1024*1024),b''):
+                    total+=len(block)
+                    if total>size:raise ValueError('Model data exceeds pinned size')
+                    h.update(block);f.write(block)
+            if total!=size or h.hexdigest()!=digest:raise ValueError('Model data digest mismatch: '+name)
+        verify(Path(tmp))
+        if dest.exists() or dest.is_symlink():raise ValueError('Destination appeared during acquisition')
+        staged.rename(dest)
+    verify(base)
+    return install_receipt(True)
+
+def source_evidence(source):
+    from deepthort_local.translation_specialist import detect_source
+    if not isinstance(source,str) or not 1<=len(source)<=420 or GAP.search(source) or ANCIENT.search(source):return ()
+    code=detect_source(source)
+    code=ALIASES.get(code,code)
+    if code in SOURCE_CODES:return (code,)
+    # A shared script/close vocabulary may make the exact language
+    # indeterminate even though translation is possible. Preserve both
+    # plausible labels in the receipt instead of inventing certainty.
+    if sum(c.isalpha() for c in source)<20:return ()
+    from py3langid import rank
+    rows=rank(source)
+    if len(rows)<3:return ()
+    pair=tuple(ALIASES.get(row[0],row[0]) for row in rows[:2])
+    if frozenset(pair) not in (frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','da'))):return ()
+    return pair if rows[1][1]-rows[2][1]>=20 else ()
+
+def source_code(source):
+    evidence=source_evidence(source)
+    return evidence[0] if evidence else None
+
+def available(base,language,source):
+    if language not in CODES:return None
+    try:verify(base,full=False)
+    except (ValueError,RuntimeError,OSError):return None
+    evidence=source_evidence(source)
+    return evidence[0] if evidence and CODES[language] not in evidence else None
+
+def translate_local(base,language,source):
+    if not (code:=available(base,language,source)):raise ValueError('No admitted modern source / target translation')
+    evidence=source_evidence(source)
+    path=verify(base)
+    import ctranslate2,sentencepiece
+    from deepthort_local.book_translation import _aligned_sentences
+    target=CODES[language]
+    sp=sentencepiece.SentencePieceProcessor(model_file=str(path/'spiece.model'))
+    tr=ctranslate2.Translator(str(path),device='cpu',compute_type='int8',intra_threads=2,inter_threads=1)
+    def toks(text,lang):
+        marker='<2'+lang+'>'
+        if sp.piece_to_id(marker)==sp.unk_id():raise ValueError('Unsupported model language marker')
+        return sp.encode(marker+' '+text,out_type=str)+['</s>']
+    def dec(h):
+        return sp.decode([t for t in h if t not in ('</s>','<s>','<pad>')]).strip()
+    segments=_aligned_sentences(source)
+    if not segments:raise ValueError('Empty source')
+    results=tr.translate_batch([toks(s,target) for s in segments],beam_size=4,max_decoding_length=512)
+    if len(results)!=len(segments) or any(not r.hypotheses for r in results):raise ValueError('Incomplete multilingual translation')
+    drafts=[dec(r.hypotheses[0]) for r in results]
+    if any(not d for d in drafts):raise ValueError('Empty translated sentence')
+    draft=' '.join(drafts)
+    if len(draft)>2600:raise ValueError('Unbounded translation')
+    # A round trip is diagnostic evidence only. It cannot establish semantic
+    # correctness, and we don't select a translation solely by textual overlap.
+    reverse=tr.translate_batch([toks(d,code) for d in drafts],beam_size=4,max_decoding_length=512)
+    backs=[dec(r.hypotheses[0]) for r in reverse if r.hypotheses]
+    if len(backs)!=len(drafts) or any(not d for d in backs):raise ValueError('Missing round-trip evidence')
+    return dict(pair=PACK,draft=draft,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
+        manifest_sha256=MANIFEST_SHA256,model_sha256=FILES['model.bin'][1],license=LICENSE,
+        source_language=code,source_language_candidates=list(evidence),target_language=language,backend='MADLAD-400 CTranslate2 CPU int8',
+        roundtrip=' '.join(backs),human_reviewed=False)
+
+def _call(operation,language,source,cancelled=lambda:False):
+    import subprocess
+    from deepthort_local.triad_profiles import runtime_path
+    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.intelligence_mode_readiness import runtime_read_guard
+    root=Path(__file__).resolve().parent.parent
+    verify_root_cap(include_cpu=True)
+    with runtime_read_guard(root):
+        packet=json.dumps(dict(language=language,source=source),ensure_ascii=True)
+        with subprocess.Popen([str(runtime_path(root)),'-I',str(Path(__file__).resolve()),operation],cwd=root,
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
+            try:
+                while True:
+                    if cancelled():raise InterruptedError('Local translation cancelled')
+                    try:
+                        output,_=p.communicate(packet,timeout=.5)
+                        break
+                    except subprocess.TimeoutExpired:
+                        packet=None
+                if p.returncode:raise ValueError('Multilingual native translation failed')
+            finally:
+                if p.poll() is None:
+                    p.kill();p.communicate()
+    if len(output)>50000:raise ValueError('Oversized local translation receipt')
+    return json.loads(output)
+
+def available_for_app(language,source,cancelled=lambda:False):
+    if language not in CODES or not (root_default()/PACK).is_dir():return None
+    import subprocess
+    try:
+        value=_call('--available',language,source,cancelled)
+        return value if isinstance(value,str) and value in SOURCE_CODES else None
+    except InterruptedError:raise
+    except (subprocess.SubprocessError,ValueError,RuntimeError,OSError,TypeError):return None
+
+def checked(receipt,language,source):
+    if (not isinstance(receipt,dict) or receipt.get('pair')!=PACK or receipt.get('manifest_sha256')!=MANIFEST_SHA256
+        or receipt.get('model_sha256')!=FILES['model.bin'][1] or receipt.get('source_sha256')!=hashlib.sha256(source.encode()).hexdigest()
+        or receipt.get('source_language') not in SOURCE_CODES or receipt.get('target_language')!=language
+        or not isinstance(receipt.get('source_language_candidates'),list) or not 1<=len(receipt['source_language_candidates'])<=2
+        or receipt['source_language_candidates'][0]!=receipt['source_language'] or any(c not in SOURCE_CODES for c in receipt['source_language_candidates'])
+        or receipt.get('license')!=LICENSE or receipt.get('human_reviewed') is not False
+        or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600
+        or not isinstance(receipt.get('roundtrip'),str) or not 1<=len(receipt['roundtrip'])<=2600):
+        raise ValueError('Multilingual translation receipt mismatch')
+    return receipt
+
+def invoke(language,source,cancelled=lambda:False):
+    return checked(_call('--translate',language,source,cancelled),language,source)
+
+if __name__=='__main__':
+    from deepthort_local.triad_job import verify_root_cap
+    verify_root_cap(include_cpu=True)
+    if len(sys.argv)!=2 or sys.argv[1] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
+    packet=json.load(sys.stdin)
+    if set(packet)!={'language','source'}:raise ValueError('Invalid request fields')
+    fn=available if sys.argv[1]=='--available' else translate_local
+    print(json.dumps(fn(root_default(),packet['language'],packet['source']),ensure_ascii=True),flush=True)
