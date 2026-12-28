@@ -96,4 +96,33 @@ class IndependentTranslationReview(unittest.TestCase):
         self.client.chat.return_value='{"indices":[3]}'
         self.assertIsNone(b._protected_names(self.client,'indices','English',src,lambda:False))
 
+    def test_uncorroborated_capitalized_words_are_reviewed_not_forced(self):
+        src='Warte auf Anna. Der Schlüssel liegt auf dem Tisch.'
+        machine='Wait for Anna. The key is on the table.'
+        self.assertEqual(b._corroborate_names(src,machine,['Warte','Anna','Schlüssel']),(['Anna'],['Warte','Schlüssel']))
+        self.client.chat.return_value=json.dumps({'status':'draft','draft':machine,'note':'Warte is a command; Schlüssel is a common noun.'})
+        with patch.object(b,'_protected_names',return_value=['Warte','Anna','Schlüssel']),patch.object(b,'_independent_specialist_draft',return_value=None) as blind:
+            result=b._review_specialist_draft(self.client,'s','English',src,{'pair':'de-en','draft':machine,'archive_sha256':'a'*64},lambda:False)
+        self.assertEqual(result[:2],('draft',machine))
+        self.assertEqual(blind.call_args.args[4],['Anna'])
+        self.assertIn('Warte',self.client.chat.call_args.args[1])
+        self.assertIn('not human-verified',result[2])
+
+    def test_missing_second_draft_is_not_a_positive_review(self):
+        self.client.chat.return_value=json.dumps({'status':'uncertain','draft':self.raw,'note':'Cannot resolve the tense.'})
+        with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value=None):
+            result=b._review_specialist_draft(self.client,'s','French',self.source,self.receipt,lambda:False)
+        self.assertEqual(result[0],'uncertain')
+
+    def test_no_blind_draft_can_recover_aligned_reviews_but_not_unexplained_edits(self):
+        machine=b._aligned_sentences(self.raw)
+        outputs=[{'status':'draft','draft':machine[0].replace('rouge','bleue'),'note':''},
+                 {'status':'draft','draft':machine[0],'note':''},
+                 {'status':'draft','draft':machine[1],'note':''}]
+        self.client.chat.side_effect=[json.dumps(r) for r in outputs]
+        result=b._sentence_postedits(self.client,'s','French',self.source,self.raw,None,['Ana'],lambda:False)
+        self.assertEqual(result[:2],('draft',self.raw))
+        self.assertEqual(self.client.chat.call_count,3)
+
 if __name__=='__main__':unittest.main()
+
