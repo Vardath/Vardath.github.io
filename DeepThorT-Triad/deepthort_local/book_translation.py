@@ -416,12 +416,27 @@ _LEXICAL_CUES = {
         (r'(?<!\w)Bruder(?:s)?(?!\w)', 'brother'),
         (r'(?<!\w)erst dann(?!\w)', 'only then; preceding restriction matters'),
     ),
+    'tr': (
+        (r'(?<!\w)(?:o|onu|onun|ona|ondan)(?!\w)', 'Turkish third-person pronoun has no grammatical sex; use a neutral English referent unless explicit wording supplies sex'),
+        (r'(?<!\w)komşu\w*', 'neighbor; neither this noun nor Turkish possessive suffixes identify a person as male or female'),
+        (r'(?<!\w)geri\s+al\w*', 'take back or retrieve, not return an item to someone else; Turkish verb inflection does not identify sex'),
+    ),
+    'it': (
+        (r'(?<!\w)vicina(?!\w)', 'female neighbor when used as a personal noun; distinguish female referent from the nearby adjective'),
+        (r'(?<!\w)(?:la|una|sua)\s+collega(?!\w)', 'female colleague; article or possessive marks the referent, not the spelling of collega alone'),
+        (r'(?<!\w)ritrovare(?!\w)', 'find again or recover; do not invent ownership'),
+    ),
+    'th': (
+        (r'ส่วน', 'can introduce a contrast or alternate topic in discourse; do not omit a contrast when supported by the syntax'),
+    ),
     'en': (
         (r'(?<!\w)only then(?!\w)', 'action takes place only after preceding event'),
         (r'(?<!\w)not yet(?!\w)', 'state has not occurred so far, not never'),
         (r'(?<!\w)until(?!\w)', 'preserve the temporal boundary and whether the previous state continues until it'),
         (r'(?<!\w)borrow(?:ed|s|ing)?(?!\w)', 'receive temporarily, not lend or buy'),
         (r'(?<!\w)lent(?!\w)', 'give temporarily, not borrow or gift'),
+        (r'(?<!\w)twice(?!\w)', 'two times exactly; not merely again or repeatedly without a number'),
+        (r'(?<!\w)(?:cardboard|wooden|metal|glass|plastic)(?!\w)', 'preserve the material specified for an object; do not replace a material-qualified noun with a generic object'),
     ),
 }
 def _lexical_review_hint(source,receipt):
@@ -592,24 +607,45 @@ def _adjudicate_edit(client,session,language,source,raw,proposed,independent,
         +json.dumps({'target':language,'source':source,'candidate_a':raw.strip(),'candidate_b':proposed},ensure_ascii=False))
     lookup=getattr(client,'completed_exchange',None)
     _check(cancelled)
-    try:
-        answer=lookup(session,packet) if callable(lookup) else None
-        if answer is None:answer=client.chat(session,packet,max_tokens=600,triad_role='janus',cancelled=cancelled,history_rows=[])
-        _check(cancelled)
-        status,draft,note=_parse(answer)
-        if status=='untranslated' or draft not in (raw.strip(),proposed) or not note.strip():
-            raise ValueError('Invalid independent edit adjudication')
-        _check_names(source,draft,names or [])
-        _check_sentence_coverage(source,draft)
-        _check_source_copy(source,draft,language,calendar_receipt)
-        # Do not treat a language model's confidence or an unsupported edit as
-        # proof. A reason must cite at least one exact source token.
-        if not _reason_cites_source(source,note) or lexical_conflicts(source,draft,language,calendar_receipt,context=parent_source):
-            status='uncertain'
-        return status,draft,'Edit adjudication: '+note
-    except InterruptedError:raise
-    except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):
-        return 'uncertain',raw.strip(),'Independent edit review unavailable; unedited specialist retained for manual comparison.'
+    prior=None
+    retry_reason=''
+    for attempt in range(2):
+        request=packet if not attempt else packet.replace(
+            'Return JSON status, draft (exactly one candidate verbatim), note (quote original source words and explain why). ',
+            'Return JSON status, draft (exactly one candidate verbatim), note (quote original source words and explain why). '
+            +retry_reason+' Inspect the source again independently. '
+            'In note copy at least one meaningful original source word or uninterrupted phrase exactly, in its original script, '
+            'and explain how it supports the selected candidate or equivalence. Do not quote only the target wording. '
+            'Keep the note concise (one or two sentences) and close the single JSON object. ') 
+        tag=session if not attempt else session+'-source-citation-retry'
+        try:
+            answer=lookup(tag,request) if callable(lookup) else None
+            if answer is None:answer=client.chat(tag,request,max_tokens=600,triad_role='janus',cancelled=cancelled,history_rows=[])
+            _check(cancelled)
+            status,draft,note=_parse(answer)
+            if status=='untranslated' or draft not in (raw.strip(),proposed) or not note.strip():
+                raise ValueError('Invalid independent edit adjudication')
+            _check_names(source,draft,names or [])
+            _check_sentence_coverage(source,draft)
+            _check_source_copy(source,draft,language,calendar_receipt)
+            # A retry can recover a missing source citation, but never override
+            # an explicitly uncertain judgment or a concrete lexical conflict.
+            if lexical_conflicts(source,draft,language,calendar_receipt,context=parent_source):
+                status='uncertain'
+            cited=_reason_cites_source(source,note)
+            if status=='draft' and not cited and not attempt:
+                prior=('uncertain',draft,'Edit adjudication: '+note)
+                retry_reason='The previous response did not cite exact source evidence.'
+                continue
+            if not cited:status='uncertain'
+            return status,draft,'Edit adjudication: '+note
+        except InterruptedError:raise
+        except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError,StopIteration):
+            if not attempt:
+                retry_reason='The previous response was invalid or incomplete. Return one valid JSON object and one exact existing candidate only.'
+                continue
+            return prior or ('uncertain',raw.strip(),'Independent edit review unavailable; unedited specialist retained for manual comparison.')
+    return prior or ('uncertain',raw.strip(),'Independent edit review unavailable; unedited specialist retained for manual comparison.')
 
 
 def _review_note_conflicts_with_unchanged_machine(note):

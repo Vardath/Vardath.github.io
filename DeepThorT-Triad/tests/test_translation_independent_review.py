@@ -142,6 +142,37 @@ class IndependentTranslationReview(unittest.TestCase):
         status,draft,note=b._adjudicate_edit(self.client,'a','French',source,raw,changed,None,['Ana'],lambda:False)
         self.assertEqual((status,draft),('uncertain',raw))
 
+    def test_adjudication_recovers_missing_source_citation_once(self):
+        source="उसने लाल कप वापस किया।"
+        raw="She returned the red cup."
+        proposed="She gave the red cup back."
+        self.client.chat.side_effect=[
+            json.dumps({'status':'draft','draft':raw,'note':'The alternatives convey the same action.'}),
+            json.dumps({'status':'draft','draft':raw,'note':'वापस किया means returned; both preserve the action.'},ensure_ascii=False)]
+        status,draft,note=b._adjudicate_edit(self.client,'a','English',source,raw,proposed,None,[],lambda:False)
+        self.assertEqual((status,draft),('draft',raw))
+        self.assertEqual(self.client.chat.call_count,2)
+        self.assertIn('original script',self.client.chat.call_args.args[1])
+        self.assertEqual(self.client.chat.call_args.args[0],'a-source-citation-retry')
+
+    def test_adjudication_repairs_truncated_json_without_inventing_candidate(self):
+        source='The gate must remain closed.'
+        raw='Le portail doit rester fermé.'
+        proposed='La grille doit rester fermée.'
+        self.client.chat.side_effect=['{"status":"draft","draft":',
+            json.dumps({'status':'draft','draft':raw,'note':'remain closed is preserved in candidate A.'})]
+        self.assertEqual(b._adjudicate_edit(self.client,'a','French',source,raw,proposed,None,[],lambda:False)[:2],('draft',raw))
+        self.assertIn('invalid or incomplete',self.client.chat.call_args.args[1])
+        self.assertIn('close the single JSON object',self.client.chat.call_args.args[1])
+
+    def test_adjudication_never_retries_explicit_uncertainty(self):
+        source="The owner returned the cup."
+        raw="Le propriétaire a rendu la tasse."
+        proposed="Le propriétaire a repris la tasse."
+        self.client.chat.return_value=json.dumps({'status':'uncertain','draft':raw,'note':'I cannot tell.'})
+        self.assertEqual(b._adjudicate_edit(self.client,'a','French',source,raw,proposed,None,[],lambda:False)[:2],('uncertain',raw))
+        self.assertEqual(self.client.chat.call_count,1)
+
     def test_adjudication_requires_source_evidence(self):
         self.client.chat.return_value=json.dumps({'status':'draft','draft':self.raw,'note':'Looks fine.'})
         status,draft,note=b._adjudicate_edit(self.client,'a','French',self.source,self.raw.replace('rouge','bleue'),self.raw,None,['Ana'],lambda:False)

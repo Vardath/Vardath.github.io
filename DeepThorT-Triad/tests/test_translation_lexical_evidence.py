@@ -20,6 +20,18 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('De lichten zijn gedoofd.','The lights have been dimmed.','English',{'pair':'nl-en'}))
         self.assertFalse(lexical_conflicts('De lichten zijn gedoofd.','The lights are off.','English',{'pair':'nl-en'}))
 
+    def test_source_language_hints_preserve_specificity_and_gender(self):
+        hint=b._lexical_review_hint('Ayşe komşusuna kitabı bıraktı, sonra onu geri alacak.',{'source_language':'tr'})
+        self.assertIn('neither this noun nor Turkish possessive suffixes',hint)
+        self.assertIn('take back or retrieve',hint)
+        self.assertIn('no grammatical sex',hint)
+        self.assertEqual(b._lexical_review_hint('Ayşe komşusuna kitabı bıraktı.',{'source_language_candidates':['tr','az']}),'')
+        self.assertIn('female neighbor',b._lexical_review_hint('Aiutò la sua vicina.',{'source_language':'it'}))
+        self.assertIn('do not invent ownership',b._lexical_review_hint('Deve ritrovare il cane.',{'source_language':'it'}))
+        hint=b._lexical_review_hint('Do not count the wooden box twice.',{'source_language':'en'})
+        self.assertIn('two times exactly',hint)
+        self.assertIn('material specified',hint)
+
     def test_wrong_independent_consensus_cannot_publish_narrowed_gender(self):
         c=Mock()
         source='Adikku sedang tidur.'

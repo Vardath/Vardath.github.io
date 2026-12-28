@@ -331,6 +331,10 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
             'Do not invent readings or grammar; mark uncertainty. No tools. ')
         if re.search(r'\bLatin\b',original,re.I):
             section_context+=('Latin: identify each finite verb, its subject and object by case and agreement. Dative may mark addressee or recipient; a standalone nominative numeral or pronoun can be a subject, distinct from an accusative object. An active pluperfect describes a completed earlier act by its subject. Distinguish finite subjunctives in purpose/command clauses from infinitives. ')
+        if re.search(r'\bPali\b',original,re.I):
+            section_context+=('Pali: exact aligned Dhammapada English segments, when present, are published contextual witnesses, not missing evidence and not individual-word glosses. '
+                              'For each listed word give a short localized sense and grammatical function, not a repeated English clause or entire segment. Use the Pali form and its immediate syntactic context; do not claim an unsupported dictionary entry. '
+                              'For interpretation explain the teaching in your own words, separately from the literal rendering and without asserting an unsupported historical setting. ')
         if re.search(r'\b(?:Hebrew|Aramaic)\b',original,re.I):
             section_context+=('Semitic morphology: distinguish the absolute noun, article and object-marker prefixes. Number inflection alone does not fix contextual sense; check verb agreement and the exact aligned witness. Preserve an explicit noun subject, even when a verb inflects for person. Gloss each occurrence in place. ')
         if re.search(r'\b(?:Vedic|Sanskrit)\b',original,re.I):
@@ -341,10 +345,11 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
         data=None
         previous_literal=next((body for name,body in sections if name=='Literal translation'),'')
         provisional=None
+        feedback=''
         for attempt in range(2):
             check()
             try:
-                prompt=base if not attempt else ('Independently reconsider the requested section using actual context. Return one object only with all required fields; preserve genuinely unresolved readings. '+base)
+                prompt=base if not attempt else ('Independently reconsider the requested section using actual context. Return one object only with all required fields; preserve genuinely unresolved readings. '+('Validation issue: '+feedback+' ' if feedback else '')+base)
                 raw=ask('janus','review-'+phase+('' if not attempt else '-retry'),prompt)
                 check()
                 candidate=strict_json(raw)
@@ -356,7 +361,17 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
                 if terms:
                     if (not isinstance(value,dict) or set(value)!={row['id'] for row in terms}
                             or any(not isinstance(v,str) or not v.strip() for v in value.values())):
-                        raise ValueError('Classical gloss review did not cover every source form')
+                        expected=[row['id'] for row in terms]
+                        missing=[ident for ident in expected if not isinstance(value,dict) or ident not in value or not isinstance(value.get(ident),str) or not value[ident].strip()]
+                        raise ValueError('Classical gloss review did not cover every source form. Required IDs exactly '+json.dumps(expected)+ '; missing or invalid IDs '+json.dumps(missing)+'. Put note outside answer.')
+                    # Identical full phrases pasted into distinct word entries are not individual glosses.
+                    seen_gloss={}
+                    for row in terms:
+                        gloss=' '.join(value[row['id']].casefold().split())
+                        surface=normalized_source_echo(row['surface'])
+                        if len(gloss.split())>=5 and gloss in seen_gloss and seen_gloss[gloss]!=surface:
+                            raise ValueError('Repeated full clause in different word glosses; give each exact ID its own contextual word sense and grammar.')
+                        seen_gloss[gloss]=surface
                 elif not isinstance(value,str) or not value.strip():
                     raise ValueError('Missing classical section')
                 elif phase=='literal' and normalized_source_echo(value) in source_echoes:
@@ -365,11 +380,13 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
                     raise ValueError('Classical component repeats the literal translation instead of analysis')
                 if candidate['status']=='uncertain' and not attempt:
                     provisional=candidate
+                    feedback='Prior section uncertain; check the available quoted witness and exact forms again, without inventing missing evidence.'
                     continue
                 data=candidate;break
             except InterruptedError:raise
-            except (ValueError,RuntimeError,OSError,TypeError,KeyError):
+            except (ValueError,RuntimeError,OSError,TypeError,KeyError) as exc:
                 check()
+                feedback=str(exc)[:300]
         if data is None and provisional is not None:
             data=provisional
         if data is None:

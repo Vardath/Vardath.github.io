@@ -49,6 +49,17 @@ class BroadTests(unittest.TestCase):
             self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),('mr','gom','hi'))
             fake.rank=lambda source:[('mr',-10),('gom',-19),('ru',-30),('ne',-80)]
             self.assertEqual(b.source_evidence('An ambiguous contemporary related language sample.'),())
+    def test_scandinavian_ambiguity_keeps_distinct_written_standards(self):
+        from deepthort_local import translation_specialist as s
+        import sys,types
+        fake=types.ModuleType('py3langid')
+        fake.rank=lambda source:[('no',-10),('da',-19),('nn',-30),('sv',-90)]
+        with patch.object(s,'detect_source',return_value=None),patch.dict(sys.modules,{'py3langid':fake}):
+            self.assertEqual(b.source_evidence('An ambiguous contemporary Scandinavian language sample.'),('no','da','nn'))
+            fake.rank=lambda source:[('no',-10),('da',-19),('sv',-30),('nn',-90)]
+            self.assertEqual(b.source_evidence('An ambiguous contemporary Scandinavian language sample.'),())
+        self.assertEqual(b.CODES['Norwegian Nynorsk'],'nn')
+
     def test_pack_installation_is_explicit(self):
         ui=Mock();ui.installing=False;ui.install_process=None
         self.assertIsNone(d.start(ui,Path('.'),Path('.'),'Install multilingual translation pack',b.PACK,approve=lambda prompt:False))

@@ -99,22 +99,6 @@ def acquire(base):
     verify(base)
     return install_receipt(True)
 
-HAN_LABELS=frozenset(('zh','wuu','yue'))
-def han_text(source):
-    letters=[c for c in source if c.isalpha()]
-    return bool(letters) and all('\u3400' <= c <= '\u9fff' or '\U00020000' <= c <= '\U000323af' for c in letters)
-
-def written_han_candidates(source, rows):
-    # Choose written Chinese only where the script is shared, the highest
-    # unrestricted label is zh, and other-language evidence is separated.
-    # The other labels are classifier hypotheses, not claimed spoken dialects.
-    if not han_text(source) or not rows or rows[0][0]!='zh':return ()
-    for count in (2,3):
-        candidates=tuple(row[0] for row in rows[:count])
-        if len(rows)>count and set(candidates)<=HAN_LABELS and len(set(candidates))==count and rows[count-1][1]-rows[count][1]>=20:
-            return candidates
-    return ()
-
 def source_evidence(source):
     from deepthort_local.translation_specialist import detect_source
     if not isinstance(source,str) or not 1<=len(source)<=420 or GAP.search(source) or ANCIENT.search(source):return ()
@@ -124,16 +108,14 @@ def source_evidence(source):
     # A shared script/close vocabulary may make the exact language
     # indeterminate even though translation is possible. Preserve both
     # plausible labels in the receipt instead of inventing certainty.
-    if sum(c.isalpha() for c in source)<(12 if han_text(source) else 20):return ()
+    if sum(c.isalpha() for c in source)<20:return ()
     from py3langid import rank
     rows=rank(source)
     if len(rows)<3:return ()
-    han=written_han_candidates(source,rows)
-    if han:return han
     # A small coherent language family may remain ambiguous. Include each
     # plausible candidate, but never widen the set to an unrelated language
     # or treat the evidence as a precise language identification.
-    families=(frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','da')),
+    families=(frozenset(('id','ms')),frozenset(('cs','sk')),frozenset(('no','nn','da')),
               frozenset(('mr','gom','hi','ne')),frozenset(('zh','wuu')))
     for count in (2,3):
         if len(rows)<=count:break
@@ -156,52 +138,20 @@ def source_evidence(source):
         else:return candidates
     return ()
 
-def contextual_source_evidence(source,context=None):
-    """Source-only evidence wins; same-document context may admit a tentative
-    candidate for a short slot. Never inject context into translated bytes."""
-    evidence=source_evidence(source)
-    if evidence:return evidence,None
-    if (not isinstance(source,str) or not isinstance(context,str) or not 1<=len(source)<=120
-        or not 1<=len(context)<=420 or source not in context or GAP.search(source) or ANCIENT.search(source)
-        or sum(c.isalpha() for c in source)<5 or sum(c.isalpha() for c in context)<30):return (),None
-    from py3langid import rank
-    from deepthort_local.translation_specialist import detect_source
-    parts=[part.strip() for part in context.splitlines() if sum(c.isalpha() for c in part)>=10]
-    if len(parts)<2 or len(set(parts))<2:return (),None
-    rows=rank(context)
-    if not rows:return (),None
-    canonical=lambda c:ALIASES.get(c,c)
-    code=canonical(rows[0][0])
-    if code not in SOURCE_CODES:return (),None
-    short_rank=[canonical(c) for c,_ in rank(source)[:3]]
-    if code not in short_rank:return (),None
-    # Every substantial actual slot must corroborate the candidate or have
-    # unambiguous matching evidence. This prevents borrowing a different
-    # language from adjacent foreign clauses, and protects short names.
-    matched=0
-    for part in parts:
-        direct=detect_source(part)
-        if direct and canonical(direct)!=code:return (),None
-        local=[canonical(c) for c,_ in rank(part)[:3]]
-        if code not in local:return (),None
-        matched+=bool(local and local[0]==code)
-    if not matched:return (),None
-    return (code,),hashlib.sha256(context.encode('utf8')).hexdigest()
-
 def source_code(source):
     evidence=source_evidence(source)
     return evidence[0] if evidence else None
 
-def available(base,language,source,*,source_context=None):
+def available(base,language,source):
     if language not in CODES:return None
     try:verify(base,full=False)
     except (ValueError,RuntimeError,OSError):return None
-    evidence,_=contextual_source_evidence(source,source_context)
+    evidence=source_evidence(source)
     return evidence[0] if evidence and CODES[language] not in evidence else None
 
-def translate_local(base,language,source,*,source_context=None):
-    if not (code:=available(base,language,source,source_context=source_context)):raise ValueError('No admitted modern source / target translation')
-    evidence,context_hash=contextual_source_evidence(source,source_context)
+def translate_local(base,language,source):
+    if not (code:=available(base,language,source)):raise ValueError('No admitted modern source / target translation')
+    evidence=source_evidence(source)
     path=verify(base)
     import ctranslate2,sentencepiece
     from deepthort_local.book_translation import _aligned_sentences
@@ -230,9 +180,9 @@ def translate_local(base,language,source,*,source_context=None):
     return dict(pair=PACK,draft=draft,source_sha256=hashlib.sha256(source.encode()).hexdigest(),
         manifest_sha256=MANIFEST_SHA256,model_sha256=FILES['model.bin'][1],license=LICENSE,
         source_language=code,source_language_candidates=list(evidence),target_language=language,backend='MADLAD-400 CTranslate2 CPU int8',
-        roundtrip=' '.join(backs),**({'source_context_sha256':context_hash} if context_hash else {}),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
+        roundtrip=' '.join(backs),aligned_units=[dict(source=s,draft=d,roundtrip=r) for s,d,r in zip(segments,drafts,backs,strict=True)],human_reviewed=False)
 
-def _call(operation,language,source,cancelled=lambda:False,*,source_context=None):
+def _call(operation,language,source,cancelled=lambda:False):
     import subprocess
     from deepthort_local.triad_profiles import runtime_path
     from deepthort_local.triad_job import verify_root_cap
@@ -240,7 +190,7 @@ def _call(operation,language,source,cancelled=lambda:False,*,source_context=None
     root=Path(__file__).resolve().parent.parent
     verify_root_cap(include_cpu=True)
     with runtime_read_guard(root):
-        packet=json.dumps(dict(language=language,source=source,**({'source_context':source_context} if source_context is not None else {})),ensure_ascii=True)
+        packet=json.dumps(dict(language=language,source=source),ensure_ascii=True)
         with subprocess.Popen([str(runtime_path(root)),'-I',str(Path(__file__).resolve()),operation],cwd=root,
                 stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as p:
             try:
@@ -258,39 +208,38 @@ def _call(operation,language,source,cancelled=lambda:False,*,source_context=None
     if len(output)>50000:raise ValueError('Oversized local translation receipt')
     return json.loads(output)
 
-def available_for_app(language,source,cancelled=lambda:False,*,source_context=None):
+def available_for_app(language,source,cancelled=lambda:False):
     if language not in CODES or not (root_default()/PACK).is_dir():return None
     import subprocess
     try:
-        value=_call('--available',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {}))
+        value=_call('--available',language,source,cancelled)
         return value if isinstance(value,str) and value in SOURCE_CODES else None
     except InterruptedError:raise
     except (subprocess.SubprocessError,ValueError,RuntimeError,OSError,TypeError):return None
 
-def checked(receipt,language,source,*,source_context=None):
+def checked(receipt,language,source):
     if (not isinstance(receipt,dict) or receipt.get('pair')!=PACK or receipt.get('manifest_sha256')!=MANIFEST_SHA256
         or receipt.get('model_sha256')!=FILES['model.bin'][1] or receipt.get('source_sha256')!=hashlib.sha256(source.encode()).hexdigest()
         or receipt.get('source_language') not in SOURCE_CODES or receipt.get('target_language')!=language
         or not isinstance(receipt.get('source_language_candidates'),list) or not 1<=len(receipt['source_language_candidates'])<=3
-        or receipt['source_language_candidates'][0]!=receipt['source_language'] or (any(c not in SOURCE_CODES for c in receipt['source_language_candidates']) and not (receipt['source_language']=='zh' and han_text(source) and set(receipt['source_language_candidates'])<=HAN_LABELS))
+        or receipt['source_language_candidates'][0]!=receipt['source_language'] or any(c not in SOURCE_CODES for c in receipt['source_language_candidates'])
         or receipt.get('license')!=LICENSE or receipt.get('human_reviewed') is not False
         or not isinstance(receipt.get('draft'),str) or not 1<=len(receipt['draft'])<=2600
         or not isinstance(receipt.get('roundtrip'),str) or not 1<=len(receipt['roundtrip'])<=2600):
         raise ValueError('Multilingual translation receipt mismatch')
-    if 'source_context_sha256' in receipt and (not isinstance(source_context,str) or not 1<=len(source_context)<=420 or source not in source_context or receipt['source_context_sha256']!=hashlib.sha256(source_context.encode('utf8')).hexdigest()):raise ValueError('Contextual language evidence mismatch')
     from .book_translation import _receipt_alignment
     _receipt_alignment(source,receipt)
     return receipt
 
-def invoke(language,source,cancelled=lambda:False,*,source_context=None):
-    return checked(_call('--translate',language,source,cancelled,**({'source_context':source_context} if source_context is not None else {})),language,source,source_context=source_context)
+def invoke(language,source,cancelled=lambda:False):
+    return checked(_call('--translate',language,source,cancelled),language,source)
 
 if __name__=='__main__':
     from deepthort_local.triad_job import verify_root_cap
     verify_root_cap(include_cpu=True)
     if len(sys.argv)!=2 or sys.argv[1] not in ('--available','--translate'):raise SystemExit('Invalid local translation request')
     packet=json.load(sys.stdin)
-    if set(packet) not in ({'language','source'},{'language','source','source_context'}):raise ValueError('Invalid request fields')
+    if set(packet)!={'language','source'}:raise ValueError('Invalid request fields')
     fn=available if sys.argv[1]=='--available' else translate_local
-    print(json.dumps(fn(root_default(),packet['language'],packet['source'],source_context=packet.get('source_context')),ensure_ascii=True),flush=True)
+    print(json.dumps(fn(root_default(),packet['language'],packet['source']),ensure_ascii=True),flush=True)
 

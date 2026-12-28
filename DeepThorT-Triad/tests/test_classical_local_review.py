@@ -78,6 +78,27 @@ class ClassicalLocalReview(TestCase):
         self.assertIn('review-gloss-1-retry',calls)
         self.assertNotIn('unverified draft',out)
         self.assertNotIn('raw first draft',out)
+    def test_gloss_retry_lists_missing_ids_and_rejects_repeated_clauses(self):
+        question='Translate this Pali text into English with word meanings.'
+        records=[{'kind':'text','name':'pali.txt','content':'dhammaṃ cara'}]
+        for bad in ({'1':'teaching'}, {'1':'walk in the path of truth','2':'walk in the path of truth'}):
+            calls=[]
+            def ask(role,phase,prompt):
+                if phase=='draft':return 'initial'
+                calls.append((phase,prompt))
+                if phase=='review-literal':answer='Practise the teaching.'
+                elif phase=='review-gloss-1':answer=bad
+                else:answer={'1':'teaching; object','2':'practise; imperative'}
+                return json.dumps({'status':'corrected','answer':answer,'note':''})
+            out=answer_classical_attachment(question,'source packet',ask,source_records=records)
+            self.assertIn('**dhammaṃ** — teaching; object',out)
+            self.assertIn('**cara** — practise; imperative',out)
+            self.assertNotIn('unverified draft',out)
+            self.assertEqual(calls[-1][0],'review-gloss-1-retry')
+            self.assertIn('Validation issue:',calls[-1][1])
+            self.assertIn('published contextual witnesses',calls[-1][1])
+            self.assertIn('missing or invalid IDs' if len(bad)==1 else 'Repeated full clause',calls[-1][1])
+
     def test_missing_indexed_gloss_marks_unverified_draft_not_literal_only(self):
         source=[{'kind':'text','name':'x','content':'deva ā naraḥ'}]
         def ask(role,phase,p):
