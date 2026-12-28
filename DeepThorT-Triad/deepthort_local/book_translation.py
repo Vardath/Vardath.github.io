@@ -871,6 +871,46 @@ def _neural_receipt(client,session,language,source,cancelled,pack,*,source_conte
 
 def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None):
     from .translation_specialist import GAP
+    if GAP.search(source):
+        # A missing reading is not a reason to discard the surrounding known
+        # text or send the explicit placeholder through a neural translator.
+        # Each readable span goes through its normal independent review and
+        # cache, with the complete original passage supplied as context.
+        # Never infer the missing word, and never present this as a full draft.
+        result=[]
+        issues=[]
+        start=0
+        index=0
+        def render_span(span):
+            nonlocal index
+            if not span or not any(ch.isalpha() for ch in span):
+                return span
+            _check(cancelled)
+            index+=1
+            lead=span[:len(span)-len(span.lstrip())]
+            trail=span[len(span.rstrip()):]
+            readable=span.strip()
+            status,draft,note=_translate_fragment(
+                client,session+'-readable-gap-v1-'+str(index),language,
+                locator+' (readable span '+str(index)+')',readable,cancelled,
+                pairs=pairs,source_context=source)
+            if status=='untranslated':
+                issues.append('Readable span '+str(index)+' could not be translated.')
+                return lead+'⟨untranslated readable span '+str(index)+'⟩'+trail
+            if status!='draft':
+                issues.append('Readable span '+str(index)+' remains uncertain: '+note)
+            if GAP.search(draft):
+                issues.append('Readable span '+str(index)+' returned an unexpected gap marker.')
+                return lead+'⟨untranslated readable span '+str(index)+'⟩'+trail
+            return lead+draft+trail
+        for match in GAP.finditer(source):
+            result.extend((render_span(source[start:match.start()]),match.group()))
+            start=match.end()
+        result.append(render_span(source[start:]))
+        _check(cancelled)
+        note='Explicit source gap(s) preserved verbatim; the missing reading is not reconstructed.'
+        if issues:note+=' '+' '.join(issues)
+        return _checked_source_gaps(source,('uncertain',''.join(result),note))
     unresolved=[]
     routes=(
         ('exact pair',lambda:_specialist_receipt(client,session,language,source,cancelled,pairs=pairs,source_context=source_context)),

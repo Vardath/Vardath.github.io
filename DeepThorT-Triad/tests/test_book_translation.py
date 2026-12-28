@@ -188,6 +188,50 @@ class Translation(TestCase):
             translate(self.library, model, 'work', 'French', lambda: False, stage)
         self.assertEqual(list((self.root / 'book-translation-drafts').glob('*')), [])
 
+    def test_source_gap_preserves_marker_and_reviews_readable_spans(self):
+        from unittest.mock import patch
+        from deepthort_local.book_translation import _translate_fragment
+        source='Le feu brûle. [illegible] La lampe reste près de la porte.'
+        calls=[]
+        replies={'Le feu brûle.':'The fire is burning.',
+                 'La lampe reste près de la porte.':'The lamp stays by the door.'}
+        def specialist(client,session,language,span,cancelled,**kw):
+            calls.append((span,kw['source_context']))
+            return ('draft',replies[span],'Reviewed locally.')
+        with patch('deepthort_local.book_translation._specialist_receipt',side_effect=specialist):
+            status,draft,note=_translate_fragment(object(),'gap','English','page 1',source,lambda:False,pairs=())
+        self.assertEqual(status,'uncertain')
+        self.assertEqual(draft,'The fire is burning. [illegible] The lamp stays by the door.')
+        self.assertEqual(calls,[(span,source) for span in replies])
+        self.assertIn('not reconstructed',note)
+
+    def test_gap_readable_failure_is_visible_and_no_fabricated_reading(self):
+        from unittest.mock import patch
+        from deepthort_local.book_translation import _translate_fragment
+        source='Premier mot [GAP] dernier mot ⟦?⟧.'
+        def specialist(client,session,language,span,cancelled,**kw):
+            return ('uncertain','[unreadable]','Unresolved.')
+        with patch('deepthort_local.book_translation._specialist_receipt',side_effect=specialist):
+            # A malformed local specialist can return a new gap; it must
+            # never silently replace the owner's original gap token.
+            with patch('deepthort_local.book_translation._multilingual_receipt',return_value=None):
+                with patch('deepthort_local.book_translation._neural_receipt',return_value=None):
+                    status,draft,note=_translate_fragment(object(),'gap','English','page 1',source,lambda:False,pairs=())
+        self.assertEqual(status,'uncertain')
+        self.assertIn('[GAP]',draft)
+        self.assertIn('⟦?⟧',draft)
+        self.assertNotIn('[unreadable]',draft)
+        self.assertIn('untranslated readable span',draft)
+        self.assertIn('unexpected gap marker',note)
+
+    def test_gap_only_does_not_invoke_a_model(self):
+        from unittest.mock import patch
+        from deepthort_local.book_translation import _translate_fragment
+        with patch('deepthort_local.book_translation._specialist_receipt') as specialist:
+            status,draft,note=_translate_fragment(object(),'gap','English','page 1','[illegible] ⟦?⟧',lambda:False,pairs=())
+        specialist.assert_not_called()
+        self.assertEqual((status,draft),('uncertain','[illegible] ⟦?⟧'))
+
     def test_invalid_output_marks_untranslated_and_target_is_explicit(self):
         class Broken:
             def chat(self, *args, **kwargs):
