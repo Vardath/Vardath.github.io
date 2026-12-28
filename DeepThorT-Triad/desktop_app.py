@@ -4616,7 +4616,7 @@ class DeepThorTDesktop(tk.Tk):
                         remote_scope=remote_scope,
                         source_visible=self._mobile_controller.bridge.subject_source_visible if remote_subject else None)
                 elif attachment_advice:
-                    from deepthort_local.chat_capabilities import interactive_attachment_packet,per_source_attachment_advice,answer_per_source
+                    from deepthort_local.chat_capabilities import interactive_attachment_packet,per_source_attachment_advice,answer_per_source,attachment_advice_output_budget
                     def recheck_attachment():
                         if remote_attachment:
                             if not getattr(self,'_mobile_controller',None):raise PermissionError('Mobile pairing unavailable')
@@ -4648,7 +4648,8 @@ class DeepThorTDesktop(tk.Tk):
                             cancelled=lambda:self._quitting or (self.conversations.get(ident) or {}).get('state')!='running')
                     else:
                         answer=self.planner_client.chat_as('receptionist',f'interactive-chat-{ident}',packet,
-                            max_tokens=256,library_request=request['prompt'])
+                            max_tokens=attachment_advice_output_budget(request['prompt']),
+                            library_request=request['prompt'])
                     recheck_attachment()
                 else:answer=verified_calculation(request['prompt'])
                 if answer is None:

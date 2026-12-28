@@ -68,6 +68,35 @@ class ChatCapabilityTests(unittest.TestCase):
             self.assertNotIn("DO NOT EXPOSE THIS", prompt)
 
 
+    def test_explicit_attachment_translation_has_native_output_room(self):
+        from deepthort_local.chat_capabilities import attachment_advice_output_budget, interactive_attachment_packet
+        for request in (
+            'What is the English translation of the attached verse, with separate transliteration and full literal word meanings?',
+            'What is the translation of the attached ancient passage?'):
+            self.assertEqual(attachment_advice_output_budget(request),MAX_REQUEST_OUTPUT_TOKENS)
+            with tempfile.TemporaryDirectory() as folder:
+                source=Path(folder)/'owned.txt';source.write_text('Synthetic source.',encoding='utf8')
+                packet=interactive_attachment_packet(request,[str(source)])
+                self.assertIn('Keep any transliteration',packet)
+                self.assertIn('Synthetic source.',packet)
+                self.assertTrue(packet.endswith(request))
+        for request in ('Compare the attached files.','What is in the attached file?',
+                        'What is the translation of the attached file? Build a game.',
+                        'What is a translation?'):
+            self.assertEqual(attachment_advice_output_budget(request),256,request)
+
+    def test_explicit_sanskrit_iast_request_gets_exact_local_source_aid(self):
+        from deepthort_local.chat_capabilities import interactive_attachment_packet
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/'owned.txt';source.write_text('संस्कृतम् । शान्तिः ॥',encoding='utf8')
+            request='What is the English translation of the attached Sanskrit text, with IAST transliteration?'
+            packet=interactive_attachment_packet(request,[str(source)])
+            self.assertIn('saṃskṛtam | śāntiḥ ||',packet)
+            self.assertIn('not a translation or an interpretation',packet)
+            self.assertTrue(packet.endswith(request))
+            self.assertNotIn('Local orthographic aid',interactive_attachment_packet(
+                'What is in the attached text?', [str(source)]))
+
     def test_natural_multi_sentence_attachment_comparison_and_actual_action_distinct(self):
         from deepthort_local.chat_capabilities import attachment_advice
         self.assertTrue(attachment_advice('Compare the attached files. What color and shape are shown in each image? Use one line per filename.'))
