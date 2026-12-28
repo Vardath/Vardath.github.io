@@ -1,0 +1,85 @@
+name: Cobble installed neural translation specialist probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [cobble-fresh-windows]
+    paths: [.github/workflows/cobble-translation-neural-probe.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cobble-neural-translation-probe
+  cancel-in-progress: false
+env:
+  COBBLE_CI_FAST_MODEL_IO: '1'
+  COBBLE_CI_MODEL_CACHE: '1'
+  COBBLE_BASELINE_SHA: 45dc0e10d377efb0f2c9ac1518a034d0d6592b4f
+  COBBLE_BASELINE_TREE: 599b156eedac6a0914d92b60d05112cf58930440
+jobs:
+  installed-neural:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        sparse-checkout: .github/ci/translation-neural-probe
+      env:
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: core.autocrlf
+        GIT_CONFIG_VALUE_0: 'false'
+    - uses: actions/download-artifact@v4
+      with:
+        name: Cobble-original-test-only-exact-setup-handoff
+        path: ${{ runner.temp }}/cobble-original-setup-files
+        run-id: '52307582580'
+        github-token: ${{ github.token }}
+    - name: Verify exact setup, install and stage diagnostic
+      run: |
+        $ErrorActionPreference='Stop'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        $setup=Join-Path $out 'Cobble-Setup.exe'
+        $build=Get-Content (Join-Path $out 'Build-receipt.json') -Raw | ConvertFrom-Json
+        if ($build.source_commit -ne $env:COBBLE_BASELINE_SHA -or $build.source_tree -ne $env:COBBLE_BASELINE_TREE -or $build.setup_sha256 -ne '880f9735df3f726e5731571f632d5eb4acf31979874b04bd0ce7067890298871' -or $build.setup_sha256 -ne (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()) {throw 'Exact setup identity mismatch'}
+        $target=Join-Path $env:RUNNER_TEMP 'cobble neural diagnostic'
+        if (Test-Path $target) {throw 'Expected empty runner'}
+        New-Item -ItemType Directory -Path $target | Out-Null
+        $install=Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$target`"" -PassThru -Wait
+        if ($install.ExitCode -ne 0) {throw 'Install failed'}
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $harness=(Resolve-Path '.github/ci/translation-neural-probe').Path
+        & $python -I (Join-Path $harness 'stage_dedicated.py') $target $harness (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Neural-staging.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Staging failed'}
+        "COBBLE_NATIVE_INSTALL=$target" >> $env:GITHUB_ENV
+    - uses: actions/cache/restore@v4
+      id: model-cache
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/hymt3
+        key: cobble-hymt3-3e6f986e-model-data-v1
+    - name: Probe actual installed Hy-MT3 and offline policy
+      run: |
+        $ErrorActionPreference='Stop'
+        $env:COBBLE_ACCEPTANCE_WORKFLOW_SHA=$env:GITHUB_SHA
+        $env:GITHUB_SHA=$env:COBBLE_BASELINE_SHA
+        $env:PYTHONIOENCODING='utf-8'
+        $target=$env:COBBLE_NATIVE_INSTALL
+        $python=Join-Path $target 'runtime\desktop-python\python.exe'
+        $out=Join-Path $env:RUNNER_TEMP 'cobble-original-setup-files'
+        & $python -E -X utf8 (Join-Path $target 'ci_neural_translation_probe.py') (Join-Path $out 'Build-receipt.json') (Join-Path $out 'Neural-probe.json')
+        if ($LASTEXITCODE -ne 0) {throw 'Actual public specialist probe failed'}
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: Cobble-installed-neural-evidence
+        path: ${{ runner.temp }}/cobble-original-setup-files/Neural-*.json
+        if-no-files-found: error
+        retention-days: 7
+    - uses: actions/cache/save@v4
+      if: success() && steps.model-cache.outputs.cache-hit != 'true'
+      with:
+        path: ${{ env.COBBLE_NATIVE_INSTALL }}/models/translation-specialists/hymt3
+        key: cobble-hymt3-3e6f986e-model-data-v1
