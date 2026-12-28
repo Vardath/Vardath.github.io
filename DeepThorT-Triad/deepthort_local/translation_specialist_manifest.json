@@ -3253,6 +3253,75 @@
           "sha256": "ab72a84ed35971cbb15f9d479cb1035e863fbe8fc6d19338d50c22560acc6335"
         }
       }
+    },
+    "fr-en": {
+      "url": "https://object.pouta.csc.fi/OPUS-MT-models/fr-en/opus-2020-02-26.zip",
+      "archive_sha256": "9bfe937fd2bf1467b6a31ab1730870d4057bd171bd2c5d8083af5528cadbe770",
+      "source": "French",
+      "target": "English",
+      "license": "CC-BY-4.0",
+      "model_member": "opus.spm32k-spm32k.transformer-align.model1.npz.best-perplexity.npz",
+      "vocab_member": "opus.spm32k-spm32k.vocab.yml",
+      "source_members": {
+        "decoder.yml": {
+          "bytes": 265,
+          "sha256": "29ddfbbf6e9e97f160da3dfb0854d32069af9cddca00cf45eaffd2c44c6a619d"
+        },
+        "target.spm": {
+          "bytes": 778395,
+          "sha256": "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838"
+        },
+        "source.spm": {
+          "bytes": 802397,
+          "sha256": "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585"
+        },
+        "opus.spm32k-spm32k.vocab.yml": {
+          "bytes": 962407,
+          "sha256": "c71b0016cbb398bf495f4aa2c979fb8f2977463d268244ac4f3833e106ef7d8f"
+        },
+        "opus.spm32k-spm32k.transformer-align.model1.npz.best-perplexity.npz": {
+          "bytes": 298728001,
+          "sha256": "39c4b93bad531145d5078cbcc6dd181c2bf23222b4d233ce1478d8898a2e834b"
+        },
+        "LICENSE": {
+          "bytes": 18652,
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+        },
+        "README.md": {
+          "bytes": 1033,
+          "sha256": "f28343f78cd129d3272355063105b5d9127dff477b69db6d5882d7939e7b4a09"
+        }
+      },
+      "files": {
+        "target.spm": {
+          "bytes": 778395,
+          "sha256": "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838"
+        },
+        "source.spm": {
+          "bytes": 802397,
+          "sha256": "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585"
+        },
+        "README.md": {
+          "bytes": 1033,
+          "sha256": "f28343f78cd129d3272355063105b5d9127dff477b69db6d5882d7939e7b4a09"
+        },
+        "LICENSE": {
+          "bytes": 18652,
+          "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+        },
+        "config.json": {
+          "bytes": 255,
+          "sha256": "ab8edb706893e227a5a6435f0938210f1e36ae0ebba94acd40720110865ab347"
+        },
+        "model.bin": {
+          "bytes": 79860117,
+          "sha256": "341035b07843391ebd691dee81ac9dfcba1df10f4aa6110369e5183efe16dc9e"
+        },
+        "shared_vocabulary.json": {
+          "bytes": 1052697,
+          "sha256": "a157eb51a42817dd1ae4bc46cecf66e591ab32641df936da292bd09f2728631b"
+        }
+      }
     }
   }
 }
