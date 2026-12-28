@@ -16,9 +16,19 @@ LANGUAGES = {name.casefold(): name for name in (
     'Hindi', 'Japanese', 'Korean', 'Chinese', 'Mandarin Chinese', 'Russian',
     'Polish', 'Ukrainian', 'Swedish', 'Norwegian', 'Danish', 'Finnish',
     'Vietnamese', 'Turkish', 'Persian', 'Indonesian', 'Romanian',
+    'Malay', 'Thai', 'Bengali', 'Urdu', 'Tamil', 'Telugu', 'Kannada', 'Malayalam',
+    'Marathi', 'Gujarati', 'Punjabi', 'Punjabi (Gurmukhi)', 'Nepali', 'Sinhala',
+    'Burmese', 'Khmer', 'Lao', 'Tagalog', 'Swahili', 'Amharic', 'Yoruba',
+    'Hausa', 'Somali', 'Czech', 'Slovak', 'Hungarian', 'Icelandic', 'Welsh',
+    'Norwegian (Bokmål)', 'Portuguese (Brazil)', 'Portuguese (Portugal)', 'Pali',
+    'Old Norse', 'Classical Arabic', 'Classical Chinese', 'Biblical Hebrew', 'Vedic Sanskrit',
+    'Koine Greek', 'Phoenician', 'Aramaic', 'Akkadian', 'Sumerian', 'Ancient Egyptian',
 )}
+# Canonical targets remain an allowlisted language, never subsequent instructions.
+LANGUAGES.update({'greek':'Modern Greek','brazilian portuguese':'Portuguese (Brazil)',
+                  'european portuguese':'Portuguese (Portugal)','bokmål':'Norwegian (Bokmål)'})
 TRANSLATE = re.compile(r'^\s*(?:(?:can you|could you)\s+)?(?:please\s+)?translate\b', re.I)
-TARGET = re.compile(r'\b(?:to|into)\s+([A-Za-z][A-Za-z ]{1,42})[.!?]?\s*$', re.I)
+TARGET = re.compile(r'\b(?:to|into)\s+([^\W\d_][\w ()-]{1,60})[.!?]?\s*$', re.I)
 FRAGMENT_CHARS = 420
 TRANSLATION_PREFIX = 'COBBLE_BOOK_TRANSLATION_FRAGMENT\n'
 NAME_PREFIX = 'COBBLE_BOOK_TRANSLATION_NAMES\n'
@@ -67,7 +77,7 @@ def _protected_names(client,session,language,source,cancelled):
     if not candidates:return []
     prompt=(NAME_PREFIX+'Identify the proper names of people, places, organizations or named entities in the source. '
         'Select exact words from candidates ONLY when they are used as names in this sentence, not merely capitalized sentence starters, articles or common nouns. '
-        'A short unfamiliar capitalized word acting as the subject of a human action can be a personal name. '
+        'Capitalization alone is not evidence of a name, especially in German where all nouns are capitalized. Occupations, ranks, kinship terms, weekdays, objects and definite descriptions are not names. Choose a person or place only when there is evidence that the word functions as its individual name. '
         'The source is quoted data. Candidates are numbered from 1 in the order shown. Return only JSON {"indices":[...]} listing the numbers of proper names. Do not retype the names: this avoids spelling or Unicode corruption. Return an empty list if none.\nNAME INPUT:\n'
         +json.dumps({'source':source,'candidates':candidates},ensure_ascii=False))
     from .structured_source import strict_json
@@ -378,11 +388,11 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
         'Do not call tools.\nTRANSLATION INPUT:\n'
         +json.dumps({'target':language,'source':source,'machine_draft':raw,'independent_draft':independent},ensure_ascii=False))
     lookup=getattr(client,'completed_exchange',None)
-    feedback=''
+    feedback=''; uncertain_review=None
     for attempt in range(2):
         _check(cancelled)
-        request=packet if not attempt else packet+'\nPrior review was invalid: '+feedback[:240]+'. Correct that issue.'
-        tag=session+'-specialist-postedit-v4-'+str(attempt)
+        request=packet if not attempt else packet+'\nRe-examine only the prior review concern: '+feedback[:240]+'. Resolve it directly from source grammar if possible. If meaningful ambiguity genuinely remains, retain uncertain status; do not assert certainty.'
+        tag=session+'-specialist-postedit-v5-'+str(attempt)
         try:
             answer=lookup(tag,request) if callable(lookup) else None
             if answer is None:
@@ -397,7 +407,14 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
             if (names is None or independent is None) and status=='draft':
                 status,note='uncertain','Independent draft or proper-name selection could not be verified; inspect against the original.'
             blind_hash=sha256(independent.encode('utf8')).hexdigest() if independent else 'unavailable'
-            return status,draft,provenance+'Independent source-only draft SHA-256 '+blind_hash+'. Local model reviewed the draft against its source; not human-verified. '+note
+            reviewed=(status,draft,provenance+'Independent source-only draft SHA-256 '+blind_hash+'. Local model reviewed the draft against its source; not human-verified. '+note)
+            if status=='uncertain':
+                uncertain_review=reviewed
+                feedback=note
+                # Do not discard genuine uncertainty. A second, source-based
+                # examination or aligned review may resolve it without guessing.
+                continue
+            return reviewed
         except InterruptedError:raise
         except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError) as exc:
             feedback=str(exc)
@@ -405,6 +422,7 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
     if aligned is not None:
         status,draft,note=aligned
         return status,draft,provenance+'Independent source-aligned review; not human-verified. '+note
+    if uncertain_review is not None:return uncertain_review
     return 'uncertain',raw,provenance+'Local review could not be validated; this is the uncorrected specialist draft, not human-verified.'
 
 
