@@ -310,10 +310,24 @@ def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None,so
         # new install request. Preserve the existing general-model draft path.
         return None
 
+# Known title and time abbreviations cannot be independent sentences when
+# they directly introduce a name or continue an explicit time expression.
+_TITLE_ABBREVIATIONS=frozenset(('dr','mr','mrs','ms','prof','sr','sra','srta','mme','mlle','m','dott','dott.ssa','fr','hr'))
+_INLINE_ABBREVIATIONS=frozenset(('a.m','p.m','e.g','i.e','z.b','d.h','u.a','etc'))
+
+def _sentence_end_positions(text):
+    for match in re.finditer(r'[.!?]+(?=\s|$)|[。！？؟۔।॥։]+',text):
+        if match.group()=='.':
+            remainder=text[match.end():].lstrip()
+            token=re.search(r'(?<!\w)([^\W\d_]+(?:\.[^\W\d_]+)*)$',text[:match.start()])
+            if remainder and token:
+                name=token.group(1).casefold()
+                if name in _TITLE_ABBREVIATIONS and remainder[0].isupper():continue
+                if name in _INLINE_ABBREVIATIONS and remainder[0].islower():continue
+        yield match.end()
+
 def _sentence_boundary_count(text):
-    # Explicit sentence endings include CJK and Arabic punctuation, without
-    # interpreting decimal points or abbreviations inside words as boundaries.
-    return len(re.findall(r'[.!?]+(?=\s|$)|[。！？؟۔।॥։]+',text.rstrip()))
+    return sum(1 for _ in _sentence_end_positions(text.rstrip()))
 
 
 def _check_sentence_coverage(source,draft):
@@ -407,8 +421,14 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
 
 
 def _aligned_sentences(text):
-    # Keep literal sentence punctuation and split only at an explicit boundary.
-    return [part.strip() for part in re.split(r'(?<=[.!?])\s+|(?<=[。！？؟۔।॥։])(?=\S)|(?<=[。！？؟۔।॥։])\s+',text.strip()) if part.strip()]
+    # Keep original punctuation and source spans, including known inline
+    # title/time abbreviations; no text is normalized for the translator.
+    parts=[];start=0
+    for end in _sentence_end_positions(text):
+        if text[start:end].strip():parts.append(text[start:end].strip())
+        start=end
+    if text[start:].strip():parts.append(text[start:].strip())
+    return parts
 
 
 def _receipt_alignment(source,receipt):

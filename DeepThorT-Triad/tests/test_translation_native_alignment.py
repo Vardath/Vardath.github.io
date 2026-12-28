@@ -80,6 +80,14 @@ class NativeAlignment(unittest.TestCase):
         self.assertEqual(b._grammar_review_names(source,['Schlüssel'],'Key.',dict(evidence,source_sha256='bad')),['Schlüssel'])
         self.assertIsNone(b._grammar_review_names(source,None,'Key.',evidence))
 
+    def test_title_and_time_abbreviations_are_not_extra_sentences(self):
+        text='Dr. Nguyen meets Ms. Chen at 3 p.m. on Thursday. Come at 4 p.m.'
+        self.assertEqual(b._aligned_sentences(text),['Dr. Nguyen meets Ms. Chen at 3 p.m. on Thursday.','Come at 4 p.m.'])
+        self.assertEqual(b._sentence_boundary_count(text),2)
+        self.assertEqual(b._target_unit_segments('Dr. Patel is away this morning.','English'),['Dr. Patel is away this morning.'])
+        self.assertEqual(b._aligned_sentences('Call at 3 p.m. Leave the report.'),['Call at 3 p.m.','Leave the report.'])
+        self.assertEqual(b._aligned_sentences('门开了。请进。'),['门开了。','请进。'])
+
     def test_unspaced_source_exact_citations(self):
         self.assertTrue(b._reason_cites_source('请到图书馆，不要去医院。','The quoted source “图书馆” means library.'))
         self.assertTrue(b._reason_cites_source('新しい建物に入ってください。','The original “新しい” says new.'))
