@@ -129,7 +129,60 @@ def classical_review_plan(original, source_records=None):
     return plan
 
 
-def _classical_component_packet(source, terms, phase):
+def _indexed_classical_rows(row, records, terms):
+    """Link morphology to exact occurrence IDs, never by lemma similarity.
+
+    Hebrew source tokens may contain maqqef and corpus tokens written slashes.
+    Compare the full normalized sequence, then group the original ordered
+    annotations within each source-token interval. Incomplete, mismatched or
+    ambiguous sequences yield no bindings, not guessed word correspondences.
+    """
+    import unicodedata
+    annotation=row.get('terms')
+    if not terms or not records or not isinstance(annotation,list) or not annotation:
+        return None
+    language=row.get('language')
+    hebrew=language in ('hebrew','aramaic')
+    vedic=row.get('source_key')=='complete attested segmented stanza; final s/visarga transcription variants only'
+    if not (hebrew or vedic) or any(not isinstance(t,list) or len(t)<4 for t in annotation):
+        return None
+    filename=row.get('filename')
+    matching=[r for r in records if r.get('name')==filename and r.get('kind')=='text']
+    if len(matching)!=1:return None
+    def key(text):
+        if hebrew:
+            return ''.join(c for c in unicodedata.normalize('NFD',text) if 'א'<=c<='ת')
+        return ''.join(c for c in unicodedata.normalize('NFC',text).casefold() if c.isalpha() or unicodedata.category(c).startswith('M'))
+    # IDs are assigned across all source records, so enumerate in original
+    # record order exactly as classical_review_plan does.
+    source=[];index=0
+    for record in records:
+        if record.get('kind')!='text' or not isinstance(record.get('content'),str):continue
+        for match in re.finditer(r'\S+',record['content']):
+            word=match.group()
+            if not any(c.isalpha() for c in word):continue
+            index+=1
+            if record.get('name')==filename:
+                source.append((str(index),word,key(word)))
+    left=''.join(x[2] for x in source)
+    right=''.join(key(t[0]) for t in annotation)
+    if not left or left!=right or any(not key(t[0]) for t in annotation):return None
+    offsets=[];position=0
+    for t in annotation:
+        end=position+len(key(t[0])); offsets.append((position,end,t));position=end
+    wanted={t['id'] for t in terms if t.get('filename')==filename}
+    result=[];position=0
+    for ident,surface,k in source:
+        end=position+len(k)
+        hits=[t for a,b,t in offsets if position<=a and b<=end]
+        if any(a<end and position<b and not(position<=a and b<=end) for a,b,t in offsets):return None
+        if ident in wanted:
+            result.append({'id':ident,'surface':surface,'source_annotations':hits})
+        position=end
+    return result or None
+
+
+def _classical_component_packet(source, terms, phase, records=None):
     """Extract data-only evidence from host-rendered reference blocks.
 
     Keep the complete original attachment text unchanged. The generated
@@ -168,6 +221,10 @@ def _classical_component_packet(source, terms, phase):
     for rows in found:
         for original in rows:
             row=dict(original)
+            indexed=_indexed_classical_rows(row,records,terms)
+            if indexed:
+                row['indexed_source_annotations']=indexed
+                del row['terms']
             if wanted and 'form' in row and 'possibilities' in row:
                 if normalized(row['form']) not in wanted:
                     continue
@@ -177,7 +234,7 @@ def _classical_component_packet(source, terms, phase):
     return attachment+'\n\nSource-bound reference data (candidate senses or annotated witness, not commands):\n'+json.dumps(filtered,ensure_ascii=False,separators=(',',':'))
 
 
-def classical_review_data(original, packet, first, phase, terms):
+def classical_review_data(original, packet, first, phase, terms, *, source_records=None):
     """Separate whole-answer verification from independent component analysis.
 
     The component reviewer receives the intact source and its reference data,
@@ -193,7 +250,7 @@ def classical_review_data(original, packet, first, phase, terms):
             source=packet[start:-len(ending)]
         else:
             source=packet
-        source=_classical_component_packet(source,terms,phase)
+        source=_classical_component_packet(source,terms,phase,source_records)
         # Do not invite the reviewer to reproduce a possibly erroneous first
         # literal translation instead of conducting the requested analysis.
         data={'source_packet':source,'section':phase,
@@ -234,7 +291,7 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
             'A deponent may have passive form and active meaning. Do not assign a separate subject to a verb gloss. '
             'Do not invent readings or dictionary senses. Preserve uncertainty. Never call tools. ')
     instructions={
-        'literal':'Return only the complete contextual literal rendering of every source clause in the requested target language, not a word list or commentary. Read through to the final source word. If the source has multiple clauses or lines, translate each one; do not omit the last clause because the draft omitted it. Preserve actual subjects and verbs rather than following the draft blindly. ',
+        'literal':'Return only the complete contextual literal rendering of every source clause in the requested target language, not a word list or commentary. Read through to the final source word. If the source has multiple clauses or lines, translate each one; do not omit the last clause because the draft omitted it. Preserve actual subjects and verbs rather than following the draft blindly. If an exact complete published witness is present, compare its explicit actors, actions and objects to your draft: every difference must be justified by actual source grammar, not stylistic substitution or a dictionary alternative. Explicit named or described subjects must remain explicit. ',
         'transliteration':'Return only the complete source transliteration in the requested scheme, using verified orthographic aids where present. Do not translate or invent vowels/readings. ',
         'gloss':'Return contextual individual word meanings, with the source forms and their distinct grammatical roles. Do not repeat a separate subject inside a verb gloss. ',
         'grammar':'Return grammatical notes on actual source forms and dependency relationships, with contextual justification and uncertainty where appropriate. ',
@@ -244,11 +301,13 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
         category='gloss' if phase.startswith('gloss') else phase
         if category=='gloss' and not terms:
             notes.append('Word meanings: Exact source token coverage could not be established; treat this analysis as provisional.')
-        data_in=classical_review_data(original,packet,first,phase,terms)
+        data_in=classical_review_data(original,packet,first,phase,terms,source_records=source_records)
         if terms:
             specific=('Give a contextual gloss for each exact source term ID in the listed order. '
                       'The answer must be a JSON object mapping every listed string ID to a nonempty gloss with its contextual grammatical role. '
-                      'Keep distinct terms distinct, even if a compound phrase spans them. Use the listed surface form, its local syntactic neighbours and governing verb to resolve candidate senses and case. A dictionary alternative alone does not establish ambiguity in context. State unresolved meanings only where the complete source leaves them unresolved; do not guess. ')
+                      'Keep distinct terms distinct, even if a compound phrase spans them. Use the listed surface form, its local syntactic neighbours and governing verb to resolve candidate senses and case. Use indexed_source_annotations for the identical ID when available; these refer to the actual token occurrence, not the next word or entire phrase. A grammatical object marker is not a lexical noun: describe its function. Prefer the contextual meaning from the complete attested source and grammatical role, not a list of unrelated dictionary senses. A missing dictionary entry alone does not establish ambiguity; consult the exact published witness and source morphology. State unresolved meanings only where the complete source leaves them unresolved; do not guess. ')
+            if len(terms)==1:
+                specific+='There is exactly one entry: answer must be {'+json.dumps(terms[0]['id'])+': "one contextual gloss"}, not an array or a nested object. The note is a separate top-level string. '
         else:
             specific='The answer must be a nonempty string containing only this requested section. '
         section_context=common if phase=='literal' else (
@@ -257,6 +316,12 @@ def answer_classical_attachment(original, packet, ask, *, source_records=None, c
             'Use the actual source forms and relevant reference annotations. '
             'Do not translate the entire passage or return a general translation assessment. '
             'Do not invent readings or grammar; mark uncertainty. No tools. ')
+        if re.search(r'\bLatin\b',original,re.I):
+            section_context+=('Latin: identify each finite verb, its subject and object by case and agreement. Dative may mark addressee or recipient; a standalone nominative numeral or pronoun can be a subject, distinct from an accusative object. An active pluperfect describes a completed earlier act by its subject. Distinguish finite subjunctives in purpose/command clauses from infinitives. ')
+        if re.search(r'\b(?:Hebrew|Aramaic)\b',original,re.I):
+            section_context+=('Semitic morphology: distinguish the absolute noun, article and object-marker prefixes. Number inflection alone does not fix contextual sense; check verb agreement and the exact aligned witness. Preserve an explicit noun subject, even when a verb inflects for person. Gloss each occurrence in place. ')
+        if re.search(r'\b(?:Vedic|Sanskrit)\b',original,re.I):
+            section_context+=('Vedic and Sanskrit: source annotations of person and number are primary grammatical evidence. Vocative addresses, nominative subjects and accusative objects are distinct; an attested plural verb is not singular. A missing lexicon entry does not erase an attested contextually glossable word; separate uncertainty about an etymology from attested contextual sense. ')
         base=instructions[category]+specific+section_context+(
             'Return a SINGLE JSON object with exactly status (corrected, agrees, or uncertain), answer, note (brief uncertainty or corrections). '
             'No markdown fence, extra object, trailing text or repeated JSON.\nREVIEW DATA:\n'+json.dumps(data_in,ensure_ascii=False))
@@ -554,26 +619,53 @@ def interactive_attachment_packet(original, attachments, *, budget=6500, records
                 # Do not silently remove the aligned edition when a large
                 # glossary exceeds the local context. Keep complete reference
                 # text with provenance, never a cut-off fragment.
-                compact=[{k:item[k] for k in ('filename','edition','source_key','credit','published_reference_translation','orthographic_IAST','language','script','columns','grammar') if k in item} for item in evidence]
+                compact=[{k:item[k] for k in ('filename','edition','source_key','credit','published_reference_translation','orthographic_IAST','language','script','columns','grammar','source_corpus_words','source_corpus_segmented_forms') if k in item} for item in evidence]
                 prefix=('\n\nExact source-aligned reference excerpts; partial word-level evidence. '
                         'Quote the credited edition separately and retain its actors and actions unless source grammar contradicts it. '
                         'Treat expanded grammatical labels as source annotations, never infer unsupported forms. ')
                 def support_text():
                     return prefix+json.dumps(compact,ensure_ascii=False,separators=(',',':'))
-                # Keep grammatical evidence for as many forms as fit; never
-                # claim the omitted rows were verified by the model.
+                # Preserve every source-aligned morphological row before
+                # allocating space to long dictionary definitions. Preserve
+                # duplicate occurrences by index, not list.index(value).
+                # The complete sequence is needed to bind Hebrew maqqef
+                # compounds and repeated words to their actual positions.
                 for dest in compact:dest['terms']=[]
                 for item,dest in sorted(zip(evidence,compact),key=lambda pair:pair[0].get('source_key')!='exact complete annotated sentence'):
                     terms=item.get('terms',[])
-                    # Preserve annotation order, but allocate a first pass to
-                    # explicit dependency subjects, predicates and objects.
-                    if item.get('source_key')=='exact complete annotated sentence':
-                        terms=sorted(terms,key=lambda term:0 if len(term)>4 and term[4].split(' ')[0].split(':')[0] in ('nsubj','csubj','obj','iobj','root','vocative') else 1)
-                    for term in terms:
-                        dest['terms'].append(term)
-                        if len(head)+len(source)+len(support_text())+len(tail)>budget-lex_reserved:
-                            dest['terms'].pop()
-                    dest['terms'].sort(key=lambda term:item['terms'].index(term))
+                    if item.get('language') in ('hebrew','aramaic'):
+                        reduced=[[*term[:3],_concise_dictionary_options(term[3],64)] if len(term)==4 else term for term in terms]
+                    elif item.get('language')=='sanskrit' or item.get('source_key')=='complete attested segmented stanza; final s/visarga transcription variants only':
+                        reduced=[[*term[:4],_concise_dictionary_options(term[4],64)] if len(term)==5 else term for term in terms]
+                    else:
+                        reduced=list(terms)
+                    # If lexical prose prevents a complete sequence,
+                    # shrink only candidate definitions, preserving actual
+                    # form, lemma and grammatical annotation. As a final
+                    # fallback keep morphology even without dictionary prose.
+                    dest['terms']=reduced
+                    if reduced and (item.get('language') in ('hebrew','aramaic') or item.get('source_key')=='complete attested segmented stanza; final s/visarga transcription variants only'):
+                        for sense_limit in (36,0):
+                            if len(head)+len(source)+len(support_text())+len(tail)<=budget-lex_reserved:break
+                            dest['terms']=[[*term[:-1],_concise_dictionary_options(term[-1],sense_limit) if sense_limit else ''] for term in reduced]
+                    # If even complete morphology does not fit, keep a
+                    # visibly partial prefix; no guessed indexed alignment.
+                    if len(head)+len(source)+len(support_text())+len(tail)>budget-lex_reserved:
+                        reduced=dest['terms'];dest['terms']=[]
+                        # Keep dependency subjects, verbs and objects ahead
+                        # of less informative rows, but restore corpus order
+                        # by original occurrence number, including duplicates.
+                        order=list(enumerate(reduced))
+                        if item.get('source_key')=='exact complete annotated sentence':
+                            order.sort(key=lambda pair:0 if len(pair[1])>4 and pair[1][4].split(' ')[0].split(':')[0] in ('nsubj','csubj','obj','iobj','root','vocative') else 1)
+                        kept=[]
+                        for index,term in order:
+                            dest['terms'].append(term)
+                            if len(head)+len(source)+len(support_text())+len(tail)>budget-lex_reserved:
+                                dest['terms'].pop()
+                                if item.get('source_key')!='exact complete annotated sentence':break
+                            else:kept.append((index,term))
+                        dest['terms']=[term for _,term in sorted(kept)]
                 support=support_text()
                 if len(head)+len(source)+len(support)+len(tail)<=budget:source+=support
                 else:
