@@ -139,6 +139,11 @@ def _grammar_review_names(source,guesses,machine,evidence):
     generic={'','MISC'}
     functional={'DET','ADP','PRON','AUX','VERB','ADV','CCONJ','SCONJ','PART','NUM','ADJ'}
     def ordinary(t):
+        # A verified source-only alternative parse can expose an initial
+        # imperative as a mistaken proper-name prediction. Exact copies
+        # remain protected below, and the independent translations still
+        # need semantic review.
+        if t.get('case_probe')=='initial-root-verb-with-object':return True
         if t['entity'] not in generic:return False
         if t['pos'] in functional:return True
         # Nominal inflection is a second grammatical cue; unknown nouns,
@@ -157,7 +162,7 @@ def _grammar_review_names(source,guesses,machine,evidence):
     # missed by the selector, retaining exact spelling and source occurrence.
     candidates=set(name_candidates(source))
     for t in tokens:
-        if t['text'] in candidates and t['pos']=='PROPN' and t['entity'] in {'PER','PERSON','LOC','GPE','ORG'} and t['text'] not in kept:
+        if t['text'] in candidates and t['pos']=='PROPN' and t['entity'] in {'PER','PERSON','LOC','GPE','ORG'} and not t.get('case_probe') and t['text'] not in kept:
             kept.append(t['text'])
     return kept
 

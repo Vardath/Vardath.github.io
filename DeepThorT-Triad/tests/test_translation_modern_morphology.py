@@ -116,6 +116,39 @@ class MorphologyTests(unittest.TestCase):
             g.verify_chinese_dependencies()
         with patch.object(g,'version',return_value='0.0.0'):
             with self.assertRaises(ValueError):g.verify_chinese_dependencies()
+    def test_romance_packs_explicit_separate_licenses(self):
+        for code,license in (('es','GNU GPL 3.0'),('fr','LGPL-LR'),('pt','CC BY-SA 4.0')):
+            row=g.MANIFEST[code]
+            self.assertEqual(row['license'],license)
+            self.assertIn('LICENSE',row['files'])
+            self.assertIn('LICENSES_SOURCES',row['files'])
+            self.assertTrue(row['url'].startswith('https://github.com/explosion/spacy-models/releases/download/'))
+        approval=d.approval_text(g.PACK)
+        for phrase in ('GPL-3.0','LGPL-LR','CC BY-SA 4.0','no model weights are bundled'):
+            self.assertIn(phrase,approval)
+            if phrase!='no model weights are bundled':self.assertIn(phrase,g.install_receipt(False)['license'])
+
+    def test_source_bound_case_probe_avoids_false_name_without_losing_names(self):
+        from deepthort_local import book_translation as b
+        source='Rangez les livres.'
+        first=self.token('Rangez',0,'PROPN')
+        first.update(entity='PER',case_probe='initial-root-verb-with-object')
+        row={'source_language':'fr','source_sha256':sha256(source.encode()).hexdigest(),
+             'model':g.model_name('fr'),'manifest_sha256':g.MANIFEST_SHA256,'human_reviewed':False,
+             'tokens':[first,self.token('les',7,'DET'),self.token('livres',11),self.token('.',17,'PUNCT')]}
+        self.assertEqual(g.checked_evidence(row,source,'fr'),row)
+        self.assertIn('case probe',g.review_hint(source,row))
+        self.assertEqual(b._grammar_review_names(source,['Rangez'],'Put the books away.',row),[])
+        self.assertEqual(b._grammar_review_names(source,['Rangez'],'Rangez put the books away.',row),['Rangez'])
+        first.pop('case_probe')
+        self.assertEqual(b._grammar_review_names(source,['Rangez'],'Put the books away.',row),['Rangez'])
+        first['case_probe']='unverified'
+        with self.assertRaises(ValueError):g.checked_evidence(row,source,'fr')
+        self.assertEqual(g.review_hint(source,row),'')
+        first['case_probe']='initial-root-verb-with-object'
+        first['dep']='nsubj'
+        with self.assertRaises(ValueError):g.checked_evidence(row,source,'fr')
+
     def test_data_only_fixture_and_hash_reject(self):
         with tempfile.TemporaryDirectory() as tmp:
             base=Path(tmp);wheel=base/'test.whl';data=b'data only'

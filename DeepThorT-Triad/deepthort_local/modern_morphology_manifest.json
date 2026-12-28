@@ -247,6 +247,238 @@
     "url": "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
     "version": "3.8.0"
   },
+  "es": {
+    "archive_bytes": 12884212,
+    "archive_sha256": "e451a83d6df79b87e9eed0cb553f03e99e36a3bab18a7b79f0dcfd1fdf875e12",
+    "exclude": [],
+    "files": {
+      "LICENSE": {
+        "bytes": 35149,
+        "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      },
+      "LICENSES_SOURCES": {
+        "bytes": 14383,
+        "sha256": "76fa6447b65f26c23091a1a33090078107eac51c880638e1b924dc2af0c62d2b"
+      },
+      "README.md": {
+        "bytes": 29800,
+        "sha256": "c3810d99709eabfb2f1a229f87bccb4f301b07d44b7434f4b61609297459f6fb"
+      },
+      "accuracy.json": {
+        "bytes": 5993,
+        "sha256": "0d007ffb064c6154d332bc937cc87b2409cdfa50fb9021183a77f3976794b74a"
+      },
+      "attribute_ruler/patterns": {
+        "bytes": 1082,
+        "sha256": "4f75cda3457fb69177271ea919b9718de483d613a6934e705284a0d7a3f5f8d4"
+      },
+      "config.cfg": {
+        "bytes": 5613,
+        "sha256": "087f4b104d48e6e1f00705fb6c9faa7986d9cd90a0aefdcdca43e345b1ec7915"
+      },
+      "lemmatizer/lookups/lookups.bin": {
+        "bytes": 165225,
+        "sha256": "ee3740fdad2ebc1cf79a63a8e5b2d2f3dd47b33c3a7a0bc9351ba5a1246b6a07"
+      },
+      "meta.json": {
+        "bytes": 37053,
+        "sha256": "2461674e8dd76dec0875d80778736d6900592835722cd793e80037e0c12a721c"
+      },
+      "morphologizer/cfg": {
+        "bytes": 78577,
+        "sha256": "fb6ef1fde55d6fdfc62928ad473b02ec6f60c918de3630b24193155e9b44e6b6"
+      },
+      "morphologizer/model": {
+        "bytes": 168446,
+        "sha256": "ffd6ec38ef74103e8eb8d7f4f9f2024c4fe497ebd25cf93ea665da29c6065570"
+      },
+      "ner/cfg": {
+        "bytes": 221,
+        "sha256": "a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d"
+      },
+      "ner/model": {
+        "bytes": 6140040,
+        "sha256": "131735463a7f41e278d98ab4ebec8dfc82d646acc3cf2c0eb44d4fd4eabea267"
+      },
+      "ner/moves": {
+        "bytes": 271,
+        "sha256": "388a36c16aef7bcb5337914cbeb4294615eed7f43d9428d54ce7d5cec3fbda88"
+      },
+      "parser/cfg": {
+        "bytes": 222,
+        "sha256": "e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780"
+      },
+      "parser/model": {
+        "bytes": 308989,
+        "sha256": "5f4bd7b9591f6451661d875fa37a04ed9e4c30e9d0e382a1c7beafba25cd2117"
+      },
+      "parser/moves": {
+        "bytes": 904,
+        "sha256": "8d24e3afe08cdb49c58d10b045fb3f2238be46e9ec61c5310603627a1aa1de5b"
+      },
+      "senter/cfg": {
+        "bytes": 23,
+        "sha256": "2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103"
+      },
+      "senter/model": {
+        "bytes": 197089,
+        "sha256": "861955bc1bd5675b547ed84026de5137291bb00eae0970c4d99df008ae78d140"
+      },
+      "tok2vec/cfg": {
+        "bytes": 4,
+        "sha256": "f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de"
+      },
+      "tok2vec/model": {
+        "bytes": 6269370,
+        "sha256": "ae8efa1e15379822553ea9bf38bea6a2792296318f6393f1f5722d9d19ca4ba2"
+      },
+      "tokenizer": {
+        "bytes": 36912,
+        "sha256": "b59b7b576c81115906b8fcf07f331a84846f77b431676a0803906c94c817462f"
+      },
+      "vocab/key2row": {
+        "bytes": 1,
+        "sha256": "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71"
+      },
+      "vocab/lookups.bin": {
+        "bytes": 1,
+        "sha256": "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71"
+      },
+      "vocab/strings.json": {
+        "bytes": 2731781,
+        "sha256": "cdfc708397290f6bb86f1dc4e126707762969a4dd5515a1afba693a67620a9ab"
+      },
+      "vocab/vectors": {
+        "bytes": 128,
+        "sha256": "14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706"
+      },
+      "vocab/vectors.cfg": {
+        "bytes": 22,
+        "sha256": "ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5"
+      }
+    },
+    "license": "GNU GPL 3.0",
+    "model": "es_core_news_sm",
+    "prefix": "es_core_news_sm/es_core_news_sm-3.8.0/",
+    "url": "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl",
+    "version": "3.8.0"
+  },
+  "fr": {
+    "archive_bytes": 16271721,
+    "archive_sha256": "7d6ad14cd5078e53147bfbf70fb9d433c6a3865b695fda2657140bbc59a27e29",
+    "exclude": [],
+    "files": {
+      "LICENSE": {
+        "bytes": 4424,
+        "sha256": "fcfeb5f3a67aa25d659d1162b4f4a9c52a92171d4df68a11d87c52e3af982a17"
+      },
+      "LICENSES_SOURCES": {
+        "bytes": 28874,
+        "sha256": "21ea31093799e954757d62505687652dfd059d8685f97266d1a442f8a39fcdde"
+      },
+      "README.md": {
+        "bytes": 11714,
+        "sha256": "502592fc92b1937708c23ff60932f04bf31b90a5ee9706bfc19ca94ffbfa2928"
+      },
+      "accuracy.json": {
+        "bytes": 5978,
+        "sha256": "de31f6183ba6abeec3f8b8a05f2d43beee17456e8dc0d9fe6bbd94eea51d7859"
+      },
+      "attribute_ruler/patterns": {
+        "bytes": 1082,
+        "sha256": "7729f95ca78f12afec2a16a34e39a9a929bb0a136ee523639bd4ccdbfb950a86"
+      },
+      "config.cfg": {
+        "bytes": 5613,
+        "sha256": "e54d2393e96096fe73c8b411960258d48fb9fa45953429aa72dcce773fcec309"
+      },
+      "lemmatizer/lookups/lookups.bin": {
+        "bytes": 9630538,
+        "sha256": "085ec6e824162d6d75a6b5e1b2cb69cbb784be324f6029900334896203fa81b3"
+      },
+      "meta.json": {
+        "bytes": 18780,
+        "sha256": "c8bcf6148a282e191b976a31d3fff3a11f5f2db43a0c112a7ba2fe4dd944a55d"
+      },
+      "morphologizer/cfg": {
+        "bytes": 27276,
+        "sha256": "cd2bb0350f53f278db97566e385b2aca489d14c2fc9761dbe4c3cdc40c7af851"
+      },
+      "morphologizer/model": {
+        "bytes": 76873,
+        "sha256": "dc97921b816530e09c43ab1a076a888ca9120ea3defef05d82cbc0347d657ae5"
+      },
+      "ner/cfg": {
+        "bytes": 221,
+        "sha256": "a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d"
+      },
+      "ner/model": {
+        "bytes": 6140040,
+        "sha256": "76d2662699abf55484671792aa6bfb0b1eecc32da8b48c1f278dfc34c8adace7"
+      },
+      "ner/moves": {
+        "bytes": 267,
+        "sha256": "caaec5c72440377c4e050f5f7af17287354c81426e5126f7e23a5f875850f0f1"
+      },
+      "parser/cfg": {
+        "bytes": 222,
+        "sha256": "e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780"
+      },
+      "parser/model": {
+        "bytes": 304828,
+        "sha256": "cfb999c4e21f4a4aa3324a77ccf7adb6a943b5d1d3fd3238e082094a11baa6e7"
+      },
+      "parser/moves": {
+        "bytes": 666,
+        "sha256": "d20730affa2a16af252c1434a21bea4c8c436475a77c79e2707c3442e7f8a198"
+      },
+      "senter/cfg": {
+        "bytes": 23,
+        "sha256": "2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103"
+      },
+      "senter/model": {
+        "bytes": 197089,
+        "sha256": "a88f20a0fd7de87f14d06b27bc49e88601dbaac95d2ccb5f3cc90c0e464d6e05"
+      },
+      "tok2vec/cfg": {
+        "bytes": 4,
+        "sha256": "f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de"
+      },
+      "tok2vec/model": {
+        "bytes": 6269370,
+        "sha256": "c128ab03a25bd6b0d142318dad622d8594111e109b85111ea939e206f2c106fa"
+      },
+      "tokenizer": {
+        "bytes": 1515440,
+        "sha256": "0c5994780fdf69912547eff13b24e61764efefae670274e56112354430afe0f4"
+      },
+      "vocab/key2row": {
+        "bytes": 1,
+        "sha256": "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71"
+      },
+      "vocab/lookups.bin": {
+        "bytes": 1,
+        "sha256": "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71"
+      },
+      "vocab/strings.json": {
+        "bytes": 2248614,
+        "sha256": "cc63e7c398d94cd54e9a20008e02da027b337a616b883700677ff947c15cadfa"
+      },
+      "vocab/vectors": {
+        "bytes": 128,
+        "sha256": "14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706"
+      },
+      "vocab/vectors.cfg": {
+        "bytes": 22,
+        "sha256": "ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5"
+      }
+    },
+    "license": "LGPL-LR",
+    "model": "fr_core_news_sm",
+    "prefix": "fr_core_news_sm/fr_core_news_sm-3.8.0/",
+    "url": "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl",
+    "version": "3.8.0"
+  },
   "no": {
     "archive_bytes": 12488349,
     "archive_sha256": "086f2cfcc1568b2ee49a2ab297f7910f2645ae6892f2d5d15d8b077f5d0bd773",
@@ -369,6 +601,130 @@
     "model": "nb_core_news_sm",
     "prefix": "nb_core_news_sm/nb_core_news_sm-3.8.0/",
     "url": "https://github.com/explosion/spacy-models/releases/download/nb_core_news_sm-3.8.0/nb_core_news_sm-3.8.0-py3-none-any.whl",
+    "version": "3.8.0"
+  },
+  "pt": {
+    "archive_bytes": 12985007,
+    "archive_sha256": "c304fa04db3af73cd08a250feacf560506e15a2ec2469bd1b09f06847f6b455c",
+    "exclude": [],
+    "files": {
+      "LICENSE": {
+        "bytes": 20138,
+        "sha256": "3b2890eacd851373001c4a14623458e3adaf1b1967939aa9c38a318e28d61c00"
+      },
+      "LICENSES_SOURCES": {
+        "bytes": 33559,
+        "sha256": "82336ba25d09650b7eace42bf0da2ee7376f61f2e6470fc5a0abb9b41e14e801"
+      },
+      "README.md": {
+        "bytes": 33957,
+        "sha256": "ea498cce855713dde9922beebf5c518f5ffb01768e3e83141134362c56186679"
+      },
+      "accuracy.json": {
+        "bytes": 5503,
+        "sha256": "f05e29567c875b3268240df8d1bb31aecbb156c818d3cf3644b945845af8f334"
+      },
+      "attribute_ruler/patterns": {
+        "bytes": 1082,
+        "sha256": "7729f95ca78f12afec2a16a34e39a9a929bb0a136ee523639bd4ccdbfb950a86"
+      },
+      "config.cfg": {
+        "bytes": 6079,
+        "sha256": "7872ca92c50a3855825a250511d5e21aba9ff8a2b5fb9dc799896da6421d32b1"
+      },
+      "lemmatizer/cfg": {
+        "bytes": 5006,
+        "sha256": "7dc578056c67610ea2314694c41c376aa006a5023844c0dd1c420598503c6e0c"
+      },
+      "lemmatizer/model": {
+        "bytes": 217334,
+        "sha256": "65c7a7c2109ff45a33615252101272501ca95fc90643c3c7619e81237a3f7d71"
+      },
+      "lemmatizer/trees": {
+        "bytes": 128319,
+        "sha256": "17f0516034e76c736cb0f241b58e481623ea08f67d08863a4aedbdd512c2cb49"
+      },
+      "meta.json": {
+        "bytes": 43649,
+        "sha256": "cda55c5516d0199b9ea39bc56da098c56866b3eb897bd696f4edf766623a895e"
+      },
+      "morphologizer/cfg": {
+        "bytes": 97348,
+        "sha256": "55d9edbc87d18059382db15e5cb7f8825635e29835420befb917ae8a264673e8"
+      },
+      "morphologizer/model": {
+        "bytes": 213842,
+        "sha256": "7553a1da0cdaeec222982ff80882c18e2bec96af4e8bea2db2d82c68b2b5dfd8"
+      },
+      "ner/cfg": {
+        "bytes": 221,
+        "sha256": "a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d"
+      },
+      "ner/model": {
+        "bytes": 6140040,
+        "sha256": "3ebe0ca1e8553c008e4b48890a9e9ac9104b4bfce43390f64210bb246890cc53"
+      },
+      "ner/moves": {
+        "bytes": 271,
+        "sha256": "86dff4462cc32db87be5e7f1f912404ca22c6ad1d124be30033f43b3061adb63"
+      },
+      "parser/cfg": {
+        "bytes": 222,
+        "sha256": "e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780"
+      },
+      "parser/model": {
+        "bytes": 312369,
+        "sha256": "c05280ad43865236199f2a2fd4b036ab08559ad7bb6dea756afb42312e3f9498"
+      },
+      "parser/moves": {
+        "bytes": 1112,
+        "sha256": "f3abe72c266479d92f70b78bb3909380391ec7cd1c0296611a34fc44c19aadb8"
+      },
+      "senter/cfg": {
+        "bytes": 23,
+        "sha256": "2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103"
+      },
+      "senter/model": {
+        "bytes": 197089,
+        "sha256": "48472842737b012a1d02fb5d8f9b9116519d5b30736196c20b4bdee7f79ecfa0"
+      },
+      "tok2vec/cfg": {
+        "bytes": 4,
+        "sha256": "f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de"
+      },
+      "tok2vec/model": {
+        "bytes": 6269370,
+        "sha256": "d318cb14b94d5407b9613bdb60373ca4f5cc59a2f80f907d339f592684aca99a"
+      },
+      "tokenizer": {
+        "bytes": 38332,
+        "sha256": "bf779408c4b8782bf729f663f175888920c65ee475df57a60a00402e902e40e5"
+      },
+      "vocab/key2row": {
+        "bytes": 1,
+        "sha256": "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71"
+      },
+      "vocab/lookups.bin": {
+        "bytes": 80,
+        "sha256": "1766aff40004f0dfb2ebc8b3da7a40af9d966c7a7200d1bc5a921f58a289b186"
+      },
+      "vocab/strings.json": {
+        "bytes": 2313048,
+        "sha256": "6dcd8a08f43e42d31192cffee8f42cc33bf15c01659e83a2c95204b0f5d7393b"
+      },
+      "vocab/vectors": {
+        "bytes": 128,
+        "sha256": "14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706"
+      },
+      "vocab/vectors.cfg": {
+        "bytes": 22,
+        "sha256": "ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5"
+      }
+    },
+    "license": "CC BY-SA 4.0",
+    "model": "pt_core_news_sm",
+    "prefix": "pt_core_news_sm/pt_core_news_sm-3.8.0/",
+    "url": "https://github.com/explosion/spacy-models/releases/download/pt_core_news_sm-3.8.0/pt_core_news_sm-3.8.0-py3-none-any.whl",
     "version": "3.8.0"
   },
   "uk": {

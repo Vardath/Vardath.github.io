@@ -107,6 +107,23 @@ def analyze_local(base,code,source):
     nlp=spacy.load(verify(base,code),exclude=MANIFEST[code]['exclude'])
     doc=nlp(source)
     if len(doc)>250:raise ValueError('Grammar token evidence exceeds bound')
+    # News-domain models sometimes label a capitalized imperative at the
+    # beginning of a short instruction as a person's name. Probe only the
+    # initial token's capitalization; the original token and tags stay in
+    # the receipt. A root verb with its own direct object in the second parse
+    # and no other finite verb in the original is stronger contextual
+    # evidence than capitalization alone, but remains advisory.
+    case_probe=None
+    if code in ('es','fr','pt') and len(doc)>2:
+        first=doc[0]; lower=first.text.lower()
+        if (first.idx==0 and first.pos_=='PROPN' and first.dep_=='ROOT'
+                and first.text!=lower and len(first.text)==len(lower)
+                and not any(t.pos_ in ('VERB','AUX') and 'VerbForm=Fin' in str(t.morph) for t in doc[1:])):
+            alternative=nlp(lower+source[len(first.text):])
+            a=alternative[0] if len(alternative)>0 else None
+            if (a is not None and a.text==lower and a.pos_=='VERB' and a.dep_=='ROOT' and not a.ent_type_
+                    and any(t.dep_=='obj' and t.head==a for t in alternative[1:])):
+                case_probe='initial-root-verb-with-object'
     tokens=[]
     for t in doc:
         if t.is_space:continue
@@ -118,13 +135,14 @@ def analyze_local(base,code,source):
             if t.ent_type_=='PERSON' or t.pos_=='PROPN':
                 row['romanization']=' '.join(lazy_pinyin(t.text,style=Style.NORMAL))
             else:row['romanization']=''
+        if case_probe and t.idx==0:row['case_probe']=case_probe
         tokens.append(row)
     return {'source_language':code,'source_sha256':sha256(source.encode()).hexdigest(),'model':MANIFEST[code]['model'],'manifest_sha256':MANIFEST_SHA256,'human_reviewed':False,'tokens':tokens}
 
 
 
 def install_receipt(downloaded):
-    return {'pair':PACK,'manifest_sha256':MANIFEST_SHA256,'license':'MIT and Apache-2.0 (Janome with IPADIC notices)','downloaded':downloaded}
+    return {'pair':PACK,'manifest_sha256':MANIFEST_SHA256,'license':'MIT, Apache-2.0 (Janome with IPADIC notices), Spanish GPL-3.0, French LGPL-LR, Portuguese CC BY-SA 4.0','downloaded':downloaded}
 
 
 def verify_chinese_dependencies():
@@ -171,7 +189,9 @@ def checked_evidence(row,source,code):
     if not isinstance(tokens,list) or not 1<=len(tokens)<=250:raise ValueError('Invalid grammar token count')
     last=0
     for t in tokens:
-        if not isinstance(t,dict) or set(t)!=({'text','start','end','pos','morph','entity','dep','head','lemma'}|({'romanization'} if code in ('zh','ja') else set())) or type(t['start']) is not int or type(t['end']) is not int or not last<=t['start']<t['end']<=len(source) or t['text']!=source[t['start']:t['end']] or any(not isinstance(t[k],str) or len(t[k])>512 for k in ('pos','morph','entity','dep','lemma')) or type(t['head']) is not int or not 0<=t['head']<len(source):raise ValueError('Invalid grammar token alignment')
+        extra={'case_probe'} if isinstance(t,dict) and 'case_probe' in t else set()
+        if not isinstance(t,dict) or set(t)!=({'text','start','end','pos','morph','entity','dep','head','lemma'}|({'romanization'} if code in ('zh','ja') else set())|extra) or type(t['start']) is not int or type(t['end']) is not int or not last<=t['start']<t['end']<=len(source) or t['text']!=source[t['start']:t['end']] or any(not isinstance(t[k],str) or len(t[k])>512 for k in ('pos','morph','entity','dep','lemma')) or type(t['head']) is not int or not 0<=t['head']<len(source):raise ValueError('Invalid grammar token alignment')
+        if extra and (code not in ('es','fr','pt') or t['case_probe']!='initial-root-verb-with-object' or t['start']!=0 or t['pos']!='PROPN' or t['dep']!='ROOT' or t['text']==t['text'].lower() or len(t['text'])!=len(t['text'].lower())):raise ValueError('Invalid capitalization diagnostic')
         if code in ('zh','ja') and (not isinstance(t['romanization'],str) or len(t['romanization'])>512):raise ValueError('Invalid pronunciation diagnostic')
         if source[last:t['start']].strip():raise ValueError('Incomplete grammar source coverage')
         last=t['end']
@@ -244,6 +264,7 @@ def review_hint(source,evidence,*,span=None):
         if t['pos'] in ('PUNCT','SPACE'):continue
         item=(t['text'],t['pos'],t['morph'],t['lemma'],t['entity'])
         if t.get('romanization'):item=(*item,t['romanization'])
+        if t.get('case_probe'):item=(*item,'case probe: initial word is a root verb with object when lowercased; may be a command, not a name')
         if len(json.dumps(data+[item],ensure_ascii=False))>2800:break
         data.append(item)
     if not data:return ''
