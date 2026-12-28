@@ -104,7 +104,7 @@ class Translation(TestCase):
                 self.calls.append((tag,prompt,kw))
                 if prompt.startswith(NAME_PREFIX):
                     schema=json.loads(typed_generation_schema([{'role':'user','content':prompt}]))
-                    if schema['properties']['names']['items']['enum']!=['Tala','La']:raise AssertionError(schema)
+                    if schema['properties']['indices']['items']['enum']!=[1,2]:raise AssertionError(schema)
                     reply='{"names":["Tala"]}'
                 else:
                     if ('["Tala"]' not in prompt and 'proper name, not a word to translate: Tala.' not in prompt):raise AssertionError('Name not passed to translator')

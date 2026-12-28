@@ -13,7 +13,7 @@ class IndependentTranslationReview(unittest.TestCase):
         self.receipt={'pair':'en-fr','draft':self.raw,'archive_sha256':'a'*64}
     def review(self,replies):
         self.client.chat.side_effect=[json.dumps(r,ensure_ascii=False) for r in replies]
-        with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value='Independent candidate. Other sentence.'):
+        with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value='Independent candidate. Other sentence.'),patch.object(b,'_sentence_postedits',return_value=None):
             return b._review_specialist_draft(self.client,'session','French',self.source,self.receipt,lambda:False)
     def test_preserve_whole_machine_translation_and_use_other_model(self):
         status,draft,note=self.review([{'status':'draft','draft':self.raw,'note':''}])
@@ -42,5 +42,36 @@ class IndependentTranslationReview(unittest.TestCase):
             self.client.chat.return_value=json.dumps({'status':'draft','draft':self.raw.split('.')[0]+'.','note':''})
             result=b._translate_fragment(self.client,'s','French','line 1',self.source,lambda:False)
             self.assertEqual(result[0],'untranslated')
+
+
+    def test_incomplete_independent_passage_recovered_per_sentence(self):
+        short='Ana a laissé une tasse rouge dans le tiroir.'
+        second='Elle n’a pas fermé la porte.'
+        output=lambda draft:json.dumps({'status':'draft','draft':draft,'note':''},ensure_ascii=False)
+        self.client.chat.side_effect=[output(short),output(short),output(short),output(second)]
+        result=b._independent_specialist_draft(self.client,'source','French',self.source,['Ana'],lambda:False)
+        self.assertEqual(result,self.raw)
+        for call,expected in zip(self.client.chat.call_args_list[-2:],b._aligned_sentences(self.source),strict=True):
+            data=json.JSONDecoder().raw_decode(call.args[1].split('TRANSLATION INPUT:\n',1)[1])[0]
+            self.assertEqual(data['source'],expected);self.assertEqual(data['parent_source'],self.source)
+    def test_paragraph_reviewer_failure_recovers_source_aligned_independent_reviews(self):
+        output=lambda draft:json.dumps({'status':'draft','draft':draft,'note':''},ensure_ascii=False)
+        sentence1,sentence2=b._aligned_sentences(self.raw)
+        self.client.chat.side_effect=[output(sentence1),output(sentence1),output(sentence1),output(sentence2)]
+        with patch.object(b,'_protected_names',return_value=['Ana']),patch.object(b,'_independent_specialist_draft',return_value=self.raw):
+            status,draft,note=b._review_specialist_draft(self.client,'session','French',self.source,self.receipt,lambda:False)
+        self.assertEqual((status,draft),('draft',self.raw))
+        self.assertTrue(all(c.kwargs['triad_role']=='receptionist' for c in self.client.chat.call_args_list))
+        self.assertIn('source-aligned',note)
+
+    def test_proper_names_use_indices_without_unicode_loss_or_pronoun_capture(self):
+        self.client.chat.return_value='{"indices":[2]}'
+        src='Zij bracht een doos naar Lúcia. Daarna ging zij weg.'
+        self.assertNotIn('Zij',b.name_candidates(src))
+        self.assertEqual(b.name_candidates(src),['Lúcia','Daarna'])
+        self.client.chat.return_value='{"indices":[1]}'
+        self.assertEqual(b._protected_names(self.client,'indices','English',src,lambda:False),['Lúcia'])
+        self.client.chat.return_value='{"indices":[3]}'
+        self.assertIsNone(b._protected_names(self.client,'indices','English',src,lambda:False))
 
 if __name__=='__main__':unittest.main()

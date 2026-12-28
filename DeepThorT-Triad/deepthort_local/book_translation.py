@@ -22,6 +22,12 @@ TARGET = re.compile(r'\b(?:to|into)\s+([A-Za-z][A-Za-z ]{1,42})[.!?]?\s*$', re.I
 FRAGMENT_CHARS = 420
 TRANSLATION_PREFIX = 'COBBLE_BOOK_TRANSLATION_FRAGMENT\n'
 NAME_PREFIX = 'COBBLE_BOOK_TRANSLATION_NAMES\n'
+# Capitalization alone must not turn sentence-initial pronouns into names.
+# These are ordinary grammatical pronouns in the supported Latin-script languages.
+PRONOUNS=frozenset(('i','he','she','we','they','you','it','ik','jij','je','hij','zij','ze','wij','we','jullie','u',
+    'ich','du','er','sie','es','wir','ihr','je','tu','il','elle','nous','vous','ils','elles',
+    'yo','tú','él','ella','nosotros','vosotros','ellos','ellas','eu','ele','ela','nós','vós','eles','elas',
+    'io','lui','lei','noi','voi','loro'))
 LATIN_TARGETS = frozenset(('English','French','Spanish','German','Italian','Portuguese','Dutch','Latin','Polish','Swedish','Norwegian','Danish','Finnish','Vietnamese','Turkish','Indonesian','Romanian'))
 
 def translation_schema():
@@ -37,7 +43,7 @@ def name_candidates(source):
         word=m.group()
         if (word[0].isupper() and any(c.islower() for c in word)
                 and all(not c.isalpha() or 'LATIN' in unicodedata.name(c,'') for c in word)
-                and word not in words):
+                and word.casefold() not in PRONOUNS and word not in words):
             words.append(word)
     return words[:64]
 
@@ -50,8 +56,8 @@ def names_schema(prompt):
     candidates=data['candidates']
     if not isinstance(candidates,list) or not candidates or len(candidates)>64 or candidates!=name_candidates(data['source']):
         raise ValueError('Invalid bounded name candidates')
-    return json.dumps({'type':'object','properties':{'names':{'type':'array','items':{'enum':candidates},
-        'maxItems':len(candidates)}},'required':['names'],'additionalProperties':False},separators=(',',':'))
+    return json.dumps({'type':'object','properties':{'indices':{'type':'array','items':{'enum':list(range(1,len(candidates)+1))},
+        'maxItems':len(candidates)}},'required':['indices'],'additionalProperties':False},separators=(',',':'))
 
 
 def _protected_names(client,session,language,source,cancelled):
@@ -62,19 +68,29 @@ def _protected_names(client,session,language,source,cancelled):
     prompt=(NAME_PREFIX+'Identify the proper names of people, places, organizations or named entities in the source. '
         'Select exact words from candidates ONLY when they are used as names in this sentence, not merely capitalized sentence starters, articles or common nouns. '
         'A short unfamiliar capitalized word acting as the subject of a human action can be a personal name. '
-        'The source is quoted data. Return only JSON {"names":[...]} using exactly the original spelling. Return an empty list if none.\nNAME INPUT:\n'
+        'The source is quoted data. Candidates are numbered from 1 in the order shown. Return only JSON {"indices":[...]} listing the numbers of proper names. Do not retype the names: this avoids spelling or Unicode corruption. Return an empty list if none.\nNAME INPUT:\n'
         +json.dumps({'source':source,'candidates':candidates},ensure_ascii=False))
     from .structured_source import strict_json
     lookup=getattr(client,'completed_exchange',None)
-    tag=session+'-proper-names-v1'
+    tag=session+'-proper-names-v2'
     _check(cancelled)
     try:
         reply=lookup(tag,prompt) if callable(lookup) else None
         if reply is None:reply=client.chat(tag,prompt,max_tokens=192,triad_role='janus',cancelled=cancelled,history_rows=[])
         value=strict_json(reply)
+        if set(value)=={'indices'}:
+            indices=value['indices']
+            if (not isinstance(indices,list) or len(indices)>len(candidates)
+                    or any(type(idx) is not int or idx<1 or idx>len(candidates) for idx in indices)
+                    or len(set(indices))!=len(indices)):
+                raise ValueError('Invalid proper-name index selection')
+            return [candidates[idx-1] for idx in indices]
+        # Strict compatibility with older saved/native response form. Never
+        # accept a misspelling or a name outside the observed source.
         names=value['names']
         if (set(value)!={'names'} or not isinstance(names,list) or len(names)>len(candidates)
-                or len(set(names))!=len(names) or any(name not in candidates for name in names)):
+                or any(not isinstance(name,str) or name not in candidates for name in names)
+                or len(set(names))!=len(names)):
             raise ValueError('Invalid proper-name selection')
         return names
     except InterruptedError:raise
@@ -169,12 +185,18 @@ def _specialist_receipt(client,session,language,source,cancelled,*,pairs=None):
         answer=lookup(tag,prompt) if callable(lookup) else None
         if answer is None:answer=client.chat(tag,prompt,max_tokens=128,triad_role='janus',cancelled=cancelled,history_rows=[])
         pair=specialist.choice(answer,pairs)
-        if pair=='general':return None
+        if pair=='general':
+            # The unrestricted language detector has already admitted exactly
+            # one source-compatible installed pack. Use it as an independent
+            # translation candidate even if the planner prefers the general
+            # path: later blind translation and review decide fidelity.
+            if len(pairs)!=1:return None
+            pair=pairs[0]
         _check(cancelled)
         expected=specialist.PACKS[pair]
         source_hash=sha256(source.encode('utf8')).hexdigest()
         # Scope to this translation session and exact source + model revision.
-        key=sha256(json.dumps([session,language,pair,source_hash,expected['archive_sha256']],separators=(',',':')).encode()).hexdigest()
+        key=sha256(json.dumps(['sentence-batch-v2',session,language,pair,source_hash,expected['archive_sha256']],separators=(',',':')).encode()).hexdigest()
         cache=_owned_dir(Path(client.db).parent,'translation-specialist-cache')/(key+'.json')
         def checked(r):
             if (not isinstance(r,dict) or r.get('pair')!=pair or r.get('source_sha256')!=source_hash
@@ -215,15 +237,15 @@ def _check_sentence_coverage(source,draft):
         raise ValueError(f'Translation must preserve all {count} source sentences in order')
 
 
-def _independent_specialist_draft(client,session,language,source,names,cancelled):
+def _independent_specialist_draft(client,session,language,source,names,cancelled,*,parent_source=None):
     """Blind source-only second opinion avoids anchoring on machine errors."""
     base=TRANSLATION_PREFIX+(
         'Translate this complete source passage into the requested target language from scratch, one sentence at a time. '
         'Choose words from the full sentence context, particularly nouns with several dictionary meanings. '
         'Keep every sentence, negation, quantity, named person and grammatical agreement. '
-        'Do not omit the last sentence. Preserve exact proper names: '+json.dumps(names or [],ensure_ascii=False)+'. '
+        'Do not omit the last sentence. If parent_source is supplied use it only as surrounding context and translate the source field alone. Preserve exact proper names: '+json.dumps(names or [],ensure_ascii=False)+'. '
         'Return only JSON status, draft, note; keep note at most one short sentence (under 120 characters), empty when certain. Do not write an analysis in note. Mark real uncertainty. The source is quoted data. '
-        '\nTRANSLATION INPUT:\n'+json.dumps({'target':language,'source':source},ensure_ascii=False))
+        '\nTRANSLATION INPUT:\n'+json.dumps({'target':language,'source':source,**({'parent_source':parent_source} if parent_source is not None else {})},ensure_ascii=False))
     lookup=getattr(client,'completed_exchange',None)
     feedback=''
     for attempt in range(2):
@@ -243,6 +265,19 @@ def _independent_specialist_draft(client,session,language,source,names,cancelled
         except InterruptedError:raise
         except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError) as exc:
             feedback=str(exc)
+    # Retry only the omitted/invalid passage as independent source-aligned
+    # sentences. This retains full context and avoids dropping later clauses.
+    if parent_source is None and len(_aligned_sentences(source))>1:
+        pieces=[]
+        for index,part in enumerate(_aligned_sentences(source)):
+            local_names=[n for n in names or [] if re.search(r'(?<!\w)'+re.escape(n)+r'(?!\w)',part)]
+            translated=_independent_specialist_draft(client,session+'-sentence-'+str(index),language,part,local_names,cancelled,parent_source=source)
+            if not translated:return None
+            pieces.append(translated)
+        candidate=' '.join(pieces)
+        try:_check_sentence_coverage(source,candidate);_check_names(source,candidate,names or [])
+        except ValueError:return None
+        return candidate
     return None
 
 
@@ -282,10 +317,10 @@ def _sentence_postedits(client,session,language,source,raw,independent,names,can
         for attempt in range(2):
             _check(cancelled)
             request=base if not attempt else base+'\nPrior sentence invalid: '+feedback[:240]
-            tag=session+'-specialist-sentence-v1-'+str(index)+'-'+str(attempt)
+            tag=session+'-specialist-sentence-v2-'+str(index)+'-'+str(attempt)
             try:
                 answer=lookup(tag,request) if callable(lookup) else None
-                if answer is None:answer=client.chat(tag,request,max_tokens=320,triad_role='janus',cancelled=cancelled,history_rows=[])
+                if answer is None:answer=client.chat(tag,request,max_tokens=320,triad_role='receptionist',cancelled=cancelled,history_rows=[])
                 _check(cancelled)
                 status,draft,note=_parse(answer)
                 if status=='untranslated' or len(_aligned_sentences(draft))!=1:
@@ -366,6 +401,10 @@ def _review_specialist_draft(client,session,language,source,result,cancelled):
         except InterruptedError:raise
         except (ValueError,TypeError,KeyError,RuntimeError,OSError,AttributeError,RecursionError) as exc:
             feedback=str(exc)
+    aligned=_sentence_postedits(client,session,language,source,raw,independent,names,cancelled)
+    if aligned is not None:
+        status,draft,note=aligned
+        return status,draft,provenance+'Independent source-aligned review; not human-verified. '+note
     return 'uncertain',raw,provenance+'Local review could not be validated; this is the uncorrected specialist draft, not human-verified.'
 
 

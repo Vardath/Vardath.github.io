@@ -237,9 +237,18 @@ def translate_local(base,pair,source):
     src=sentencepiece.SentencePieceProcessor(model_file=str(p/'source.spm'))
     tgt=sentencepiece.SentencePieceProcessor(model_file=str(p/'target.spm'))
     tr=ctranslate2.Translator(str(p),device='cpu',compute_type='int8',intra_threads=2,inter_threads=1)
-    result=tr.translate_batch([src.encode(source,out_type=str)],beam_size=6,max_decoding_length=512)
-    if len(result)!=1 or not result[0].hypotheses:raise ValueError('Specialist returned no translation')
-    draft=tgt.decode(result[0].hypotheses[0])
+    # OPUS models are trained on sentence pairs; passing multiple sentences as
+    # a single item can silently omit later sentences. One batch still loads
+    # the translator just once and uses every source sentence in exact order.
+    from deepthort_local.book_translation import _aligned_sentences
+    segments=_aligned_sentences(source)
+    result=tr.translate_batch([src.encode(segment,out_type=str) for segment in segments],
+                              beam_size=6,max_decoding_length=512)
+    if len(result)!=len(segments) or any(not r.hypotheses for r in result):
+        raise ValueError('Specialist returned incomplete translation')
+    drafts=[tgt.decode(r.hypotheses[0]).strip() for r in result]
+    if any(not draft for draft in drafts):raise ValueError('Specialist omitted a sentence')
+    draft=' '.join(drafts)
     if not draft.strip() or len(draft)>2600:raise ValueError('Specialist draft outside bounds')
     row=PACKS[pair]
     return dict(pair=pair,draft=draft,source_sha256=hashlib.sha256(source.encode('utf8')).hexdigest(),

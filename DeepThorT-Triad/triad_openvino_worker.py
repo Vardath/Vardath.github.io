@@ -202,9 +202,17 @@ class Engine:
             # still must check the actual selection and real rank evidence.
             config.structured_output_config=self.genai.StructuredOutputConfig(
                 grammar=MEMORY_SELECTION_GRAMMAR)
-        elif self.role in ('janus','sentinel','implementation'):
+        elif self.role in ('janus','sentinel','implementation','receptionist'):
             from deepthort_local.chat_action_router import typed_generation_schema
-            schema=typed_generation_schema(messages)
+            # The conversational receptionist is unconstrained except for an
+            # explicit internal translation fragment. Its independent review
+            # must use the same typed status contract as the planner.
+            from deepthort_local.book_translation import TRANSLATION_PREFIX
+            scoped_review=(self.role=='receptionist' and any(
+                m.get('role')=='user' and isinstance(m.get('content'),str)
+                and m['content'].startswith(TRANSLATION_PREFIX)
+                for m in messages[-1:]))
+            schema=typed_generation_schema(messages) if self.role!='receptionist' or scoped_review else None
             if schema:
                 config.structured_output_config=self.genai.StructuredOutputConfig(json_schema=schema)
         if memory_final_retry:

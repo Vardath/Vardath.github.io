@@ -143,3 +143,18 @@ class TranslationSpecialist(unittest.TestCase):
             verify_sentences(name,prose.replace('le vieux','le jeune'))
         for before,after in [('porte orientale', 'porte'), ("n'oublie pas", 'ne se souvient pas'), ('ne traverse pas', 'traverse'), ('deux lampes bleues', 'deux lampes rouges')]:
             with self.assertRaises(ValueError):verify_sentences(name,prose.replace(before,after))
+
+    def test_sentence_batched_specialist_preserves_later_source_sentences(self):
+        from types import SimpleNamespace
+        import sys
+        translator=Mock()
+        translator.translate_batch.return_value=[
+            SimpleNamespace(hypotheses=[['first']]),SimpleNamespace(hypotheses=[['second']])]
+        sp=Mock();sp.encode.side_effect=lambda text,out_type:[text];sp.decode.side_effect=lambda row:row[0]
+        ct=SimpleNamespace(Translator=Mock(return_value=translator))
+        sentencepiece=SimpleNamespace(SentencePieceProcessor=Mock(return_value=sp))
+        with patch.object(s,'verify',return_value=Path('model')),patch.dict(sys.modules,{'ctranslate2':ct,'sentencepiece':sentencepiece}):
+            out=s.translate_local(Path('base'),'en-fr','First sentence. Second sentence.')
+        self.assertEqual(out['draft'],'first second')
+        self.assertEqual(translator.translate_batch.call_args.args[0],[['First sentence.'],['Second sentence.']])
+        self.assertEqual(ct.Translator.call_count,1)
