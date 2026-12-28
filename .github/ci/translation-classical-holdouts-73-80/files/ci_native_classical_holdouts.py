@@ -1,0 +1,72 @@
+"""Dedicated classical holdouts 1073–1080: exact ordinary attachment-advice translation.
+Use the installed receptionist and real source extraction, never fixture answers.
+"""
+from pathlib import Path
+from hashlib import sha256
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from io import BytesIO
+from unittest.mock import patch
+import argparse,json,os,sys
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+from ci_native_gemma_midi import hosted_paths
+from replacement_classical_source import CASES
+
+def execute(record,proof,first,last):
+    from deepthort_local.triad_job import verify_root_cap
+    from deepthort_local.triad_profiles import smoke_verified,ALL_PROFILES,MODEL_ID
+    from deepthort_local.chat_capabilities import bounded_interactive_attachment,interactive_attachment_packet,attachment_advice_output_budget
+    from deepthort_local.client import LocalModelClient
+    from triad_openvino_worker import Engine
+    verify_root_cap(include_cpu=True)
+    if not smoke_verified('receptionist',ROOT):raise ValueError('Expected pinned native receptionist')
+    engine=Engine('receptionist')
+    results=[]
+    with TemporaryDirectory(prefix='cobble-classical-translation-',dir=os.environ['RUNNER_TEMP']) as t:
+        work=Path(t)
+        for case in CASES[first-1:last]:
+            source=work/('source-'+str(case.id)+'.txt');source.write_bytes(case.source.encode('utf8'))
+            files=[str(source)];question=case.request;calls=[]
+            item=dict(id=case.id,status='execution_failed',source_sha256=sha256(source.read_bytes()).hexdigest(),source=case.source,question=question)
+            try:
+                if not bounded_interactive_attachment(question,files):raise ValueError('Ordinary attachment advice route not available')
+                packet=interactive_attachment_packet(question,files)
+                if case.source not in packet or question not in packet:raise ValueError('Original source and request not included')
+                # Only require a pinned reference pack for the two languages actually supported.
+                if case.id in (1077,1078):
+                    from deepthort_local.classical_reference import ROOT as reference_root,PACKS,requested,validated
+                    packs=['rigveda.csv','rigveda-griffith.txt'] if case.id==1077 else ['morphhb.zip','HebrewStrong.xml']
+                    if 'Verified public reference annotations' not in packet or not all(validated(reference_root/name,name) for name in packs):raise ValueError('Pinned classical reference evidence missing')
+                    item['reference_files']={name:PACKS[name][2] for name in packs}
+                item['reference_packet_sha256']=sha256(packet.encode()).hexdigest()
+                def transport(request,timeout):
+                    data=json.loads(request.data);prompt=data['messages'][-1]['content']
+                    if data['triad_role']!='receptionist' or data['model']!=MODEL_ID or not prompt.startswith(packet):raise ValueError('Unexpected native attachment role or source')
+                    reply=engine.generate(data['messages'],data['max_tokens'])
+                    if engine.last_generation.get('budget_observed') is not True:raise ValueError('Native token admission not observed')
+                    calls.append({'prompt_hash':sha256(prompt.encode()).hexdigest(),'request_max_tokens':data['max_tokens'],'reply':reply,'generation':engine.last_generation.copy()})
+                    return BytesIO(json.dumps({'model':MODEL_ID,'triad_role':'receptionist','choices':[{'message':{'content':reply},'finish_reason':'stop'}]}).encode())
+                client=LocalModelClient(work/('state-'+str(case.id))/'client.sqlite3',timeout=None,role='receptionist')
+                with patch('deepthort_local.client.local_opener',return_value=SimpleNamespace(open=transport)):
+                    output=client.chat_as('receptionist','classical-'+str(case.id),packet,max_tokens=attachment_advice_output_budget(question),library_request=question)
+                if not calls or output!=calls[-1]['reply'] or source.read_bytes()!=case.source.encode('utf8'):raise ValueError('No exact native response or source changed')
+                item.update(status='awaiting_independent_semantic_review',answer=output,native_calls=calls,source_unchanged=True)
+            except (ValueError,RuntimeError,OSError,KeyError,TypeError) as exc:item['error']=str(exc)[:500]
+            with proof.with_name('Dedicated-translation-'+str(case.id)+'.json').open('x',encoding='utf8') as f:
+                json.dump(dict(source_commit=record['source_commit'],source_tree=record['source_tree'],setup_sha256=record['setup_sha256'],model_revision=ALL_PROFILES['receptionist'][2],case=item),f,ensure_ascii=False,indent=2)
+            results.append({'id':case.id,'status':item['status']})
+    with proof.open('x',encoding='utf8') as f:json.dump(dict(source_commit=record['source_commit'],source_tree=record['source_tree'],setup_sha256=record['setup_sha256'],platform='win32',scope='dedicated-classical-translation-execution',cases=results,semantic_cases_verified=0),f,indent=2)
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('proof',type=Path);p.add_argument('--native',action='store_true');p.add_argument('--first',type=int,default=1);p.add_argument('--last',type=int,default=8)
+    a=p.parse_args();record,build,proof=hosted_paths(ROOT,a.build,a.proof,env=os.environ,platform=sys.platform)
+    if not 1<=a.first<=a.last<=len(CASES):raise ValueError("Invalid case range")
+    if a.native:execute(record,proof,a.first,a.last);return
+    from deepthort_local.triad_profiles import runtime_path
+    from deepthort_local.resource_policy import DESKTOP_CPU_PERCENT,HIGH_RESERVE
+    from deepthort_local.win_cpu_cap import MAX_RAM_PERCENT,run_capped
+    raise SystemExit(run_capped([str(runtime_path(ROOT)),'-I',__file__,str(build),str(proof),'--native','--first',str(a.first),'--last',str(a.last)],cwd=ROOT,
+        percent=DESKTOP_CPU_PERCENT,ram_percent=MAX_RAM_PERCENT,free_reserve_percent=HIGH_RESERVE,fixed_ram_ceiling=True,
+        policy_event=lambda m:print(m,flush=True)))
+if __name__=='__main__':main()
