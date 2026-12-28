@@ -225,6 +225,7 @@ def relative_weekday_mentions(text,code):
 # is deliberately not a restriction. These patterns are advisory review cues,
 # not replacements to insert in the translations.
 _TEMPORAL_RESTRICT={
+    'fi':r"(?<!\w)vasta\s+(?:huomenna|tänään|eilen|myöhemmin|ensi\s+viikolla|maanantaina|tiistaina|keskiviikkona|torstaina|perjantaina|lauantaina|sunnuntaina)(?!\w)",
     'en':r"(?<!\w)(?:only\s+(?:after|once|when)|not\s+until)(?!\w)",
     'de':r"(?<!\w)erst\s+(?:nachdem|wenn|nach)\b",
     'da':r"(?<!\w)først\s+(?:klokken|kl\.?|når|efter)\b",
@@ -233,7 +234,7 @@ _TEMPORAL_RESTRICT={
     'fr':r"(?<!\w)(?:seulement|uniquement)\s+(?:après|lorsque|quand)\b",
 }
 _TEMPORAL_TARGET={
-    'en':r"\b(?:only\s+(?:after|once|when|then|at)|not\s+until|no\s+earlier\s+than|not\b[^.!?]{0,100}\b(?:until|before)|cannot\b[^.!?]{0,100}\buntil)\b",
+    'en':r"\b(?:only\s+(?:after|once|when|then|at|tomorrow|today|yesterday|later|next\s+week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|(?:tomorrow|today|yesterday|later|next\s+week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\s+only|not\s+until|no\s+earlier\s+than|not\b[^.!?]{0,100}\b(?:until|before)|cannot\b[^.!?]{0,100}\buntil)\b",
     'ja':r"(?:初めて|はじめて|ようやく|やっと|(?:て|で)から(?:でなければ|でないと|じゃないと|でなければならない|のみ)|(?:た|の)後(?:で|に)?(?:のみ|だけ|に限)|までは?[^。！？]{0,50}(?:ない|なかった|ません|ませんでした|ず)|以前(?:は|に)?[^。！？]{0,50}(?:ない|なかった|ません|ず))",
     'fr':r"\b(?:seulement|uniquement)\s+(?:après|lorsque|quand|alors)\b|\b(?:ne|n[’'])[^.!?]{0,100}\b(?:qu[’']après|qu[’']une fois|que lorsque|pas avant)\b",
 }
@@ -303,6 +304,15 @@ def roundtrip_fact_diagnostics(source,receipt):
     a,b=directions(source),directions(en)
     if a and b and {x['direction'] for x in a}!={x['direction'] for x in b}:
         diagnostics['compass_adjectives']={'source':a,'reverse_diagnostic':b}
+    # The two texts are both in English, so when a personal subject pronoun
+    # is explicitly female or male in each (and not mixed), an opposite
+    # pronoun is evidence to recheck the forward translation. An omitted
+    # pronoun or a mixed set of people is not treated as contradiction.
+    def personal_subjects(text):
+        return set(re.findall(r'\b(?:he|she)\b',_normalize(text)))
+    ga,gb=personal_subjects(source),personal_subjects(en)
+    if len(ga)==len(gb)==1 and ga!=gb:
+        diagnostics['explicit_personal_subject_pronouns']={'source':sorted(ga),'reverse_diagnostic':sorted(gb)}
     return diagnostics
 
 

@@ -42,6 +42,21 @@ def lexical_conflicts(source,target,language,receipt,*,context=None):
             contradiction(r'(?<![남여])동생',r'\b(?:younger|little)\s+(?:brother|sister)\b',
                           'younger sibling does not itself specify sex; check context',
                           except_source=r'남동생|여동생|남자|여자|형제|자매')
+        elif code in ('tl','fil'):
+            contradiction(r'\bkapatid\b',r'\b(?:brother|sister)(?:s)?\b',
+                          'sibling does not itself specify sex; check context',
+                          except_source=r'\b(?:lalaki|babae|ate|kuya)\b')
+            neg=find(r'\bhindi\s+pa\b',source)
+            if neg and not find(r"\b(?:not|never|yet\s+to|no\s+[^.!?]{0,30}yet)\b|n['’]t\b",target):
+                hits.append(f'Source {neg.group()!r} requires negation or incomplete-aspect equivalent; check target')
+        elif code=='tr':
+            # Possessive and case suffixes do not themselves specify sex.
+            # This is a review cue for a narrowed kinship noun, not a
+            # rewrite, and explicit surrounding sex descriptions override it.
+            contradiction(r'\bkardeş(?:im|in|i|imiz|iniz|leri)?(?:in|ın|e|a|den|dan|de|da|le|la)?\b',
+                          r'\b(?:brother|sister)(?:s)?\b',
+                          'sibling does not itself specify sex; check context',
+                          except_source=r'\b(?:erkek|kız|kadın|adam|abi|abla|ağabey|birader)\b')
         elif code=='nl':
             contradiction(r'\b(?:gedoofd|uitgedoofd)\b',r'\b(?:dimmed|dimmer|dim)\b',
                           'extinguished is not merely reduced in brightness',

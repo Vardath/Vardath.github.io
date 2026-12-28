@@ -20,6 +20,26 @@ class LexicalEvidenceTests(unittest.TestCase):
         self.assertTrue(lexical_conflicts('De lichten zijn gedoofd.','The lights have been dimmed.','English',{'pair':'nl-en'}))
         self.assertFalse(lexical_conflicts('De lichten zijn gedoofd.','The lights are off.','English',{'pair':'nl-en'}))
 
+
+    def test_tagalog_negation_and_gender_remain_source_bound(self):
+        r={'source_language':'tl'}
+        src='Hindi pa dumating ang kapatid niya.'
+        self.assertTrue(lexical_conflicts(src,'Their brother arrived.','English',r))
+        self.assertFalse(lexical_conflicts(src,'Their sibling has not yet arrived.','English',r))
+        self.assertFalse(lexical_conflicts('Hindi pa dumating ang kapatid na babae niya.','Their sister has yet to arrive.','English',r))
+        self.assertIn('not yet',b._lexical_review_hint(src,r))
+
+    def test_turkish_kinship_and_finnish_temporal_cues(self):
+        r={'source_language':'tr'}
+        src='Kardeşimle konuşacağım.'
+        self.assertTrue(lexical_conflicts(src,'I will talk to my brother.','English',r))
+        self.assertFalse(lexical_conflicts(src,'I will talk to my sibling.','English',r))
+        self.assertFalse(lexical_conflicts('Erkek kardeşimle konuşacağım.','I will talk to my brother.','English',r))
+        src='Hän saapuu vasta perjantaina.'
+        hint=b._lexical_review_hint(src,{'source_language':'fi'})
+        self.assertIn('no grammatical sex',hint)
+        self.assertIn('not until',hint)
+
     def test_source_language_hints_preserve_specificity_and_gender(self):
         hint=b._lexical_review_hint('Ayşe komşusuna kitabı bıraktı, sonra onu geri alacak.',{'source_language':'tr'})
         self.assertIn('neither this noun nor Turkish possessive suffixes',hint)
@@ -108,5 +128,40 @@ class LexicalEvidenceTests(unittest.TestCase):
             result=b._adjudicate_edit(c,'test','English',source,wrong,good,None,[],lambda:False,calendar_receipt={'source_language':'ko'})
             self.assertEqual(result[0],'uncertain')
             self.assertEqual(c.chat.call_count,count)
+
+
+    def test_same_language_review_escalates_unresolved_technical_objects(self):
+        from deepthort_local.translation_modern_morphology import MANIFEST_SHA256,model_name
+        from hashlib import sha256
+        import re
+        src='The carpenter placed a chisel and mallet on the bench.'
+        tokens=[]
+        for match in re.finditer(r'\w+|[^\w\s]',src):
+            w=match.group()
+            tokens.append({'text':w,'start':match.start(),'end':match.end(),'pos':'NOUN' if w in ('carpenter','chisel','mallet','bench') else 'X','morph':'','entity':'','dep':'','head':0,'lemma':w.casefold()})
+        digest=sha256(src.encode()).hexdigest()
+        gram={'source_language':'en','source_sha256':digest,'manifest_sha256':MANIFEST_SHA256,'model':model_name('en'),'human_reviewed':False,'tokens':tokens}
+        raw='Unverified target candidate.'
+        r={'pair':'hymt3','source_language_candidates':['en'],'source_sha256':digest,'draft':raw,'roundtrip':'The carpenter put a brush and hammer on the bench.'}
+        c=Mock()
+        c.completed_exchange.return_value=None
+        c.chat.return_value=json.dumps({'status':'uncertain','draft':raw,'note':'Chisel is not brush; check mallet and hammer in context.'})
+        got=b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),r,gram,lambda:False)
+        self.assertEqual(got[:2],('uncertain',raw))
+        self.assertIn('Unresolved same-language',got[2])
+        self.assertIn('source_noun_anchors_to_recheck',c.chat.call_args.args[1])
+        self.assertEqual(c.chat.call_args.kwargs['triad_role'],'janus')
+        self.assertIn('chisel',c.chat.call_args.args[1])
+        # A verbatim candidate is required even if a model tries to rewrite.
+        c.chat.return_value=json.dumps({'status':'draft','draft':'Unrelated candidate.','note':'Equivalent.'})
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),r,gram,lambda:False)[:2],('uncertain',raw))
+        # The reverse may be a paraphrase, not a material contradiction.
+        c.chat.return_value=json.dumps({'status':'draft','draft':raw,'note':'Same facts and technical terms in context.'})
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),r,gram,lambda:False)[:2],('draft',raw))
+        c.reset_mock()
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft','Edited candidate.',''),r,gram,lambda:False)[:2],('draft','Edited candidate.'))
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),{**r,'source_sha256':'wrong'},gram,lambda:False)[:2],('draft',raw))
+        self.assertEqual(b._check_roundtrip_content(c,'test','Romanian',src,('draft',raw,''),{**r,'roundtrip':src},gram,lambda:False)[:2],('draft',raw))
+        c.chat.assert_not_called()
 
 if __name__=='__main__':unittest.main()

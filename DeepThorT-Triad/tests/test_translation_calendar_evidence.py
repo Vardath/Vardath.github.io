@@ -129,3 +129,22 @@ class CalendarEvidenceTests(unittest.TestCase):
         source='They placed seven chairs at the southern end.'
         r={**r,'source_sha256':sha256(source.encode()).hexdigest(),'roundtrip':'They positioned 7 chairs at the southern end.'}
         self.assertEqual(roundtrip_fact_diagnostics(source,r),{})
+
+    def test_finnish_temporal_restriction_kept(self):
+        r={'pair':'hymt3','source_language_candidates':['fi']}
+        src='Hän palaa vasta perjantaina.'
+        self.assertTrue(conflict(src,'They will return on Friday.','English',r))
+        self.assertFalse(conflict(src,'They will not return until Friday.','English',r))
+        self.assertFalse(conflict(src,'They will return only Friday.','English',r))
+        self.assertFalse(conflict('Hän palaa perjantaina.','They will return on Friday.','English',r))
+
+    def test_reverse_gender_diagnostic_is_source_bound_and_conservative(self):
+        from hashlib import sha256
+        from deepthort_local.translation_calendar_evidence import roundtrip_fact_diagnostics
+        source='She carried a blue basket into the hall.'
+        r={'pair':'hymt3','source_language_candidates':['en'],'source_sha256':sha256(source.encode()).hexdigest(),'draft':'native draft','roundtrip':'He took a blue basket into the hall.'}
+        self.assertIn('explicit_personal_subject_pronouns',roundtrip_fact_diagnostics(source,r))
+        self.assertTrue(conflict(source,'native draft','Japanese',r))
+        self.assertFalse(conflict(source,'edited draft','Japanese',r))
+        self.assertFalse(roundtrip_fact_diagnostics(source,{**r,'roundtrip':'The person carried a blue basket into the hall.'}))
+        self.assertFalse(roundtrip_fact_diagnostics(source,{**r,'roundtrip':'She carried the blue basket while he waited.'}))
