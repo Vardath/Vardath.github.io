@@ -52,4 +52,24 @@ class NativeAlignment(unittest.TestCase):
         self.assertEqual(result[:2],('uncertain',self.raw))
         self.assertIn('Sentence 2 could not be reviewed',result[2])
 
+    def test_unspaced_source_exact_citations(self):
+        self.assertTrue(b._reason_cites_source('请到图书馆，不要去医院。','The quoted source “图书馆” means library.'))
+        self.assertTrue(b._reason_cites_source('新しい建物に入ってください。','The original “新しい” says new.'))
+        self.assertTrue(b._reason_cites_source('กรุณาไปห้องสมุด','Source “ห้องสมุด” specifies the library.'))
+        self.assertFalse(b._reason_cites_source('请到图书馆，不要去医院。','The old building.'))
+        self.assertFalse(b._reason_cites_source('请到图书馆，不要去医院。','The source character “馆” alone.'))
+        self.assertFalse(b._reason_cites_source('Book returned','Source says bookcase.'))
+        self.assertTrue(b._reason_cites_source('The book was returned','The source says book.'))
+
+    def test_adjudication_requires_source_citation_and_uses_grammar(self):
+        source='请到图书馆，不要去医院。'
+        raw='Please go to the hospital.'
+        proposed='Please go to the library, not the hospital.'
+        for note,expected in [('The source “图书馆” specifies the library.', 'draft'),('Candidate B is better.', 'uncertain')]:
+            self.client.chat.return_value=json.dumps(dict(status='draft',draft=proposed,note=note),ensure_ascii=False)
+            result=b._adjudicate_edit(self.client,'review','English',source,raw,proposed,'Visit the library instead of the hospital.',[],lambda:False,grammar_hint='Advisory exact grammar fixture. ')
+            self.assertEqual(result[:2],(expected,proposed))
+            self.assertIn('Advisory exact grammar fixture.',self.client.chat.call_args.args[1])
+            self.assertIn('Do NOT translate anew',self.client.chat.call_args.args[1])
+
 if __name__=='__main__':unittest.main()
