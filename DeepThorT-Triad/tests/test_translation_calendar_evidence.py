@@ -100,3 +100,32 @@ class CalendarEvidenceTests(unittest.TestCase):
         f={'pair':'hymt3','source_language_candidates':['fr']}
         self.assertTrue(conflict('Il est arrivé ce jour-là.','He arrived this day.','English',f))
         self.assertFalse(conflict('Il est arrivé ce jour-là.','He arrived that day.','English',f))
+
+    def test_actual_receipt_reverse_discrepancy_not_automatic_translation(self):
+        from hashlib import sha256
+        from deepthort_local.translation_calendar_evidence import roundtrip_fact_diagnostics,review_hint
+        source='Place four chairs beside the northern wall.'
+        receipt={'pair':'multilingual','source_language_candidates':['en'],
+            'source_sha256':sha256(source.encode()).hexdigest(),
+            'roundtrip':'Place six chairs beside the southern wall.','draft':'native draft'}
+        evidence=roundtrip_fact_diagnostics(source,receipt)
+        self.assertEqual(evidence['cardinal_candidates']['source'][0]['value'],4)
+        self.assertEqual(evidence['cardinal_candidates']['reverse_diagnostic'][0]['value'],6)
+        self.assertEqual(evidence['compass_adjectives']['source'][0]['direction'],'north')
+        self.assertIn('reverse translation may be wrong',review_hint(source,'Zulu',receipt))
+        self.assertTrue(conflict(source,'native draft','Zulu',receipt))
+        # Never apply a raw draft's reverse translation to a changed draft
+        # or a different source sentence.
+        self.assertFalse(conflict(source,'edited candidate','Zulu',receipt))
+        self.assertFalse(roundtrip_fact_diagnostics('Other source.',receipt))
+        self.assertFalse(roundtrip_fact_diagnostics(source,{**receipt,'source_language_candidates':['en','de']}))
+    def test_reverse_fact_diagnostics_conservative_no_composite_numbers(self):
+        from hashlib import sha256
+        from deepthort_local.translation_calendar_evidence import roundtrip_fact_diagnostics
+        source='The display says twenty three.'
+        r={'pair':'multilingual','source_language_candidates':['en'],
+           'source_sha256':sha256(source.encode()).hexdigest(),'roundtrip':'The display says 7.'}
+        self.assertEqual(roundtrip_fact_diagnostics(source,r),{})
+        source='They placed seven chairs at the southern end.'
+        r={**r,'source_sha256':sha256(source.encode()).hexdigest(),'roundtrip':'They positioned 7 chairs at the southern end.'}
+        self.assertEqual(roundtrip_fact_diagnostics(source,r),{})

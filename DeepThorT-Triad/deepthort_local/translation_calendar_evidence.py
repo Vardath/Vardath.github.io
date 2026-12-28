@@ -259,14 +259,66 @@ def calendar_evidence(source,language,receipt):
     if not (hits or clocks or restrictive or restricted or thresholds or weeks or relative_days or deictic_period):return None
     return {'source_weekday_lexical_candidates':hits,'explicit_weekdays':explicit_days(source,code,hits),'source_clock_candidates':clocks,'restrictive_temporal_qualifier':restrictive,'nonpresent_deictic_period':deictic_period,'restrictive_quantity_expressions':restricted,'quantitative_threshold_candidates':thresholds,'target_language_code':target,'explicit_relative_weeks':weeks,'explicit_relative_weekdays':sorted(relative_days)}
 
+def roundtrip_fact_diagnostics(source,receipt):
+    """Exact-source English diagnostic for low-resource translation candidates.
+
+    The reverse translation can itself be wrong. Only compare explicit
+    nontrivial cardinals and unambiguous compass adjectives, and only when
+    the real receipt belongs to this complete source. This reports a
+    discrepancy, not a certified mistranslation or an automatic edit.
+    """
+    from hashlib import sha256
+    if (not isinstance(source,str) or not isinstance(receipt,dict) or source_code(receipt)!='en'
+            or receipt.get('pair') not in ('hymt3','translategemma','multilingual','indic-specialist')
+            or receipt.get('source_sha256')!=sha256(source.encode('utf8')).hexdigest()
+            or not isinstance(receipt.get('roundtrip'),str)
+            or len(receipt['roundtrip'])>2600):
+        return {}
+    en=receipt['roundtrip']
+    values={word:i for i,word in enumerate(
+        'two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(),2)}
+    def cardinals(text):
+        # Do not independently tokenize composite numbers or currency,
+        # decimal, dates, ordinals, IDs and unit conversions as simple facts.
+        hits=[]
+        for m in re.finditer(r'(?<![\w.,:/-])(?:[2-9]|1[0-9]|'+ '|'.join(values)+r')(?![\w.,:/-])',_normalize(text)):
+            token=m.group()
+            # English "twenty three", "five hundred" are not small counts.
+            before=_normalize(text[max(0,m.start()-15):m.start()])
+            after=_normalize(text[m.end():m.end()+15])
+            if re.search(r'(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)\s*$',before) or re.match(r'\s+(?:hundred|thousand|million|billion)\b',after):continue
+            value=int(token) if token.isdigit() else values[token]
+            hits.append({'form':token,'value':value})
+        return hits
+    def directions(text):
+        return [{'form':m.group(),'direction':m.group().removesuffix('ern')}
+                for m in re.finditer(r'\b(?:north|south|east|west)ern\b',_normalize(text))]
+    diagnostics={}
+    a,b=cardinals(source),cardinals(en)
+    if a and b and {x['value'] for x in a}!={x['value'] for x in b}:
+        diagnostics['cardinal_candidates']={'source':a,'reverse_diagnostic':b}
+    a,b=directions(source),directions(en)
+    if a and b and {x['direction'] for x in a}!={x['direction'] for x in b}:
+        diagnostics['compass_adjectives']={'source':a,'reverse_diagnostic':b}
+    return diagnostics
+
+
 def review_hint(source,language,receipt):
     e=calendar_evidence(source,language,receipt)
-    if not e:return ''
-    return ('Independent offline temporal evidence (lexical candidates, not a translation): '
+    facts=roundtrip_fact_diagnostics(source,receipt)
+    hint=''
+    if facts:
+        hint=('Independent source-versus-reverse diagnostic (reverse translation may be wrong): '+json.dumps(facts,ensure_ascii=False)+'. Recheck each discrepancy directly against the exact source and target before accepting the unchanged machine draft; distinguish a reverse error from a forward error. Do not infer facts or replace words mechanically. ')
+    if not e:return hint
+    return hint+('Independent offline temporal evidence (lexical candidates, not a translation): '
             +json.dumps(e,ensure_ascii=False)+'. '
             'Check weekday context and preserve explicit weekdays and relative weeks, restrictions (only after/not until; explicit restrictive quantity or action means only that amount or action), numeric thresholds (inclusive boundaries are not strict comparisons), and each clock value. Clock values are modulo twelve, not an assertion about AM/PM. Do not infer a time from a name or unrelated number. ')
 
 def conflict(source,draft,language,receipt):
+    # An unchanged draft with a concrete reverse discrepancy warrants a
+    # focused review/alternate route, not silent acceptance. An edited draft
+    # cannot be assessed using the old draft's reverse translation.
+    if isinstance(receipt,dict) and isinstance(receipt.get('draft'),str) and draft.strip()==receipt['draft'].strip() and roundtrip_fact_diagnostics(source,receipt):return True
     e=calendar_evidence(source,language,receipt)
     if not e:return False
     target=e['target_language_code']
