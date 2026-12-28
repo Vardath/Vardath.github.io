@@ -1,0 +1,316 @@
+{
+  "schema": 1,
+  "purpose": "Reviewed, context-dependent linguistic cues for recurring translation difficulties. Not a cache of acceptance answers, not automatic substitutions.",
+  "languages": {
+    "af": [
+      {
+        "pattern": "(?<!\\w)nog nie(?!\\w)",
+        "cue": "not yet; preserve incomplete aspect and any clause-final negation"
+      },
+      {
+        "pattern": "(?<!\\w)nie\\s+[^.!?]{1,70}\\s+nie(?!\\w)",
+        "cue": "Afrikaans bipartite negation normally expresses one negation, not two cancelling negatives"
+      }
+    ],
+    "ca": [
+      {
+        "pattern": "(?<!\\w)manllev\\w*",
+        "cue": "borrow or take on loan; check the direction of transfer"
+      },
+      {
+        "pattern": "(?<!\\w)prestar\\w*",
+        "cue": "lend or provide a service; distinguish lending an object from borrowing it"
+      },
+      {
+        "pattern": "(?<!\\w)encara no(?!\\w)",
+        "cue": "not yet; preserve both negation and temporal aspect"
+      }
+    ],
+    "de": [
+      {
+        "pattern": "(?<!\\w)Personalausweis(?:es|e|en)?(?!\\w)",
+        "cue": "identity card, not passport"
+      },
+      {
+        "pattern": "(?<!\\w)Reisepass(?:es|e|en)?(?!\\w)",
+        "cue": "passport, not identity card"
+      },
+      {
+        "pattern": "(?<!\\w)Schwester(?:n)?(?!\\w)",
+        "cue": "sister, or nurse in occupational context"
+      },
+      {
+        "pattern": "(?<!\\w)Bruder(?:s)?(?!\\w)",
+        "cue": "brother"
+      },
+      {
+        "pattern": "(?<!\\w)erst dann(?!\\w)",
+        "cue": "only then; preceding restriction matters"
+      }
+    ],
+    "en": [
+      {
+        "pattern": "(?<!\\w)only then(?!\\w)",
+        "cue": "action takes place only after preceding event"
+      },
+      {
+        "pattern": "(?<!\\w)not yet(?!\\w)",
+        "cue": "state has not occurred so far, not never"
+      },
+      {
+        "pattern": "(?<!\\w)until(?!\\w)",
+        "cue": "preserve the temporal boundary and whether the previous state continues until it"
+      },
+      {
+        "pattern": "(?<!\\w)borrow(?:ed|s|ing)?(?!\\w)",
+        "cue": "receive temporarily, not lend or buy"
+      },
+      {
+        "pattern": "(?<!\\w)lent(?!\\w)",
+        "cue": "give temporarily, not borrow or gift"
+      },
+      {
+        "pattern": "(?<!\\w)twice(?!\\w)",
+        "cue": "two times exactly; not merely again or repeatedly without a number"
+      },
+      {
+        "pattern": "(?<!\\w)(?:cardboard|wooden|metal|glass|plastic)(?!\\w)",
+        "cue": "preserve the material specified for an object; do not replace a material-qualified noun with a generic object"
+      },
+      {
+        "pattern": "(?<!\\w)(?:dry|dries|dried|drying)(?!\\w)",
+        "cue": "retain drying as an action or state where explicitly stated; do not omit it during a sequence"
+      },
+      {
+        "pattern": "(?<!\\w)(?:each|every|both|neither|either)(?!\\w)",
+        "cue": "preserve the intended quantifier and scope; distinguish both from either or neither"
+      }
+    ],
+    "eo": [
+      {
+        "pattern": "(?<!\\w)ankoraŭ\\s+ne(?!\\w)",
+        "cue": "not yet; retain negation and temporal aspect"
+      },
+      {
+        "pattern": "(?<!\\w)prunt(?:i|as|is|os|u|us)(?!\\w)",
+        "cue": "lend or borrow depending on direction and phrasing; resolve agent and recipient from syntax"
+      }
+    ],
+    "es": [
+      {
+        "pattern": "(?<!\\w)pedir prestad[oa]s?(?!\\w)",
+        "cue": "ask to borrow, rather than offer to lend"
+      },
+      {
+        "pattern": "(?<!\\w)todavía no(?!\\w)",
+        "cue": "not yet; preserve elapsed-time meaning"
+      },
+      {
+        "pattern": "(?<!\\w)hasta que(?!\\w)",
+        "cue": "until; preserve the condition or time boundary"
+      }
+    ],
+    "fi": [
+      {
+        "pattern": "(?<!\\w)hän(?:en|elle|eltä|essä|et|estä|ellä)?(?!\\w)",
+        "cue": "third-person singular personal pronoun has no grammatical sex; keep neutral unless the wider source explicitly supplies sex"
+      },
+      {
+        "pattern": "(?<!\\w)vasta(?!\\w)",
+        "cue": "in a temporal expression can indicate only then, not until, or as late as; preserve the restriction rather than a bare time"
+      },
+      {
+        "pattern": "(?<!\\w)vielä(?!\\w)",
+        "cue": "still or yet, according to polarity and context"
+      }
+    ],
+    "fr": [
+      {
+        "pattern": "(?<!\\w)emprunt\\w*",
+        "cue": "borrow or take on loan in a lending context; distinguish the lender from the borrower"
+      },
+      {
+        "pattern": "(?<!\\w)prêt(?:er|e|ent|ait|é|ée)(?!\\w)",
+        "cue": "lend or loan when used as a verb; distinguish from the adjective meaning ready"
+      },
+      {
+        "pattern": "(?<!\\w)ne\\s+[^.!?]{1,50}\\s+que(?!\\w)",
+        "cue": "may express restriction (only), rather than ordinary negation; resolve from syntax"
+      }
+    ],
+    "id": [
+      {
+        "pattern": "(?<!\\w)adik(?:nya|ku|mu)?(?!\\w)",
+        "cue": "younger sibling; sex unspecified by this term"
+      },
+      {
+        "pattern": "(?<!\\w)kakak(?:nya|ku|mu)?(?!\\w)",
+        "cue": "older sibling; sex unspecified by this term"
+      },
+      {
+        "pattern": "(?<!\\w)saudara(?:nya|ku|mu)?(?!\\w)",
+        "cue": "sibling/relative or form of address; sex not inherent"
+      },
+      {
+        "pattern": "(?<!\\w)belum(?!\\w)",
+        "cue": "not yet, rather than never or already"
+      },
+      {
+        "pattern": "(?<!\\w)masih(?!\\w)",
+        "cue": "still, continuing state"
+      },
+      {
+        "pattern": "(?<!\\w)meminjamkan(?!\\w)",
+        "cue": "lend to another, not borrow or give permanently"
+      },
+      {
+        "pattern": "(?<!\\w)meminjam(?!\\w)",
+        "cue": "borrow, not lend to another"
+      }
+    ],
+    "it": [
+      {
+        "pattern": "(?<!\\w)vicina(?!\\w)",
+        "cue": "female neighbor when used as a personal noun; distinguish female referent from the nearby adjective"
+      },
+      {
+        "pattern": "(?<!\\w)(?:la|una|sua)\\s+collega(?!\\w)",
+        "cue": "female colleague; article or possessive marks the referent, not the spelling of collega alone"
+      },
+      {
+        "pattern": "(?<!\\w)ritrovare(?!\\w)",
+        "cue": "find again or recover; do not invent ownership"
+      }
+    ],
+    "ja": [
+      {
+        "pattern": "だけを",
+        "cue": "restrict the object marked by を; do not move the restriction onto an unrelated direction or destination"
+      },
+      {
+        "pattern": "まで",
+        "cue": "may mark an endpoint or until; preserve the boundary"
+      },
+      {
+        "pattern": "まだ",
+        "cue": "still or yet depending on polarity; preserve temporal aspect"
+      }
+    ],
+    "ko": [
+      {
+        "pattern": "동생",
+        "cue": "younger sibling; sex unspecified unless another word supplies it"
+      },
+      {
+        "pattern": "남동생",
+        "cue": "younger brother explicitly male"
+      },
+      {
+        "pattern": "여동생",
+        "cue": "younger sister explicitly female"
+      },
+      {
+        "pattern": "오빠",
+        "cue": "older brother of female speaker (also familiar address)"
+      },
+      {
+        "pattern": "(?<![가-힣])형(?=은|는|이|가|을|를|에게|의|과|도|만|께|\\W|$)",
+        "cue": "older brother of male speaker when used as kinship term"
+      },
+      {
+        "pattern": "언니",
+        "cue": "older sister of female speaker (also familiar address)"
+      },
+      {
+        "pattern": "누나",
+        "cue": "older sister of male speaker"
+      },
+      {
+        "pattern": "빌려주",
+        "cue": "lend to another; distinguish borrow"
+      },
+      {
+        "pattern": "아직",
+        "cue": "still or yet; preserve accompanying polarity"
+      }
+    ],
+    "nl": [
+      {
+        "pattern": "(?<!\\w)gedoofd(?!\\w)",
+        "cue": "extinguished or put out, not merely dimmed"
+      },
+      {
+        "pattern": "(?<!\\w)nog niet(?!\\w)",
+        "cue": "not yet; preserve incomplete aspect"
+      }
+    ],
+    "th": [
+      {
+        "pattern": "ส่วน",
+        "cue": "can introduce a contrast or alternate topic in discourse; do not omit a contrast when supported by the syntax"
+      }
+    ],
+    "tl": [
+      {
+        "pattern": "(?<!\\w)kapatid(?:ng|an|in)?(?!\\w)",
+        "cue": "sibling; sex unspecified unless explicitly qualified"
+      },
+      {
+        "pattern": "(?<!\\w)(?:siya|niya|kaniya|kanya)(?!\\w)",
+        "cue": "third-person pronouns are not sex-specific; preserve source ambiguity"
+      },
+      {
+        "pattern": "(?<!\\w)hindi\\s+pa(?!\\w)",
+        "cue": "not yet; preserve negation and incomplete aspect"
+      }
+    ],
+    "tr": [
+      {
+        "pattern": "(?<!\\w)kardeş\\w*",
+        "cue": "sibling, or familiar address; sex and relative age not inherent without explicit context"
+      },
+      {
+        "pattern": "(?<!\\w)(?:o|onu|onun|ona|ondan)(?!\\w)",
+        "cue": "Turkish third-person pronoun has no grammatical sex; use a neutral English referent unless explicit wording supplies sex"
+      },
+      {
+        "pattern": "(?<!\\w)komşu\\w*",
+        "cue": "neighbor; neither this noun nor Turkish possessive suffixes identify a person as male or female"
+      },
+      {
+        "pattern": "(?<!\\w)geri\\s+al\\w*",
+        "cue": "take back or retrieve, not return an item to someone else; Turkish verb inflection does not identify sex"
+      }
+    ],
+    "vi": [
+      {
+        "pattern": "(?<!\\w)chị gái(?!\\w)",
+        "cue": "older sister explicitly female"
+      },
+      {
+        "pattern": "(?<!\\w)anh trai(?!\\w)",
+        "cue": "older brother explicitly male"
+      },
+      {
+        "pattern": "(?<!\\w)em gái(?!\\w)",
+        "cue": "younger sister explicitly female"
+      },
+      {
+        "pattern": "(?<!\\w)em trai(?!\\w)",
+        "cue": "younger brother explicitly male"
+      },
+      {
+        "pattern": "(?<!\\w)chưa(?!\\w)",
+        "cue": "not yet in declarative negative usage; preserve temporal aspect"
+      },
+      {
+        "pattern": "(?<!\\w)vẫn(?!\\w)",
+        "cue": "still, continuing state"
+      },
+      {
+        "pattern": "(?<!\\w)đã(?!\\w)",
+        "cue": "past/completed aspect according to context"
+      }
+    ]
+  }
+}

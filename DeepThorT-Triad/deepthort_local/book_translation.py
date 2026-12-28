@@ -405,77 +405,7 @@ def _check_source_copy(source,draft,language,receipt=None):
 # advisory lexical senses, not candidate translations or acceptance answers.
 # A source model may still need context to distinguish a kinship use from
 # an honorific or to resolve a referent. Never infer sex from a person's name.
-_LEXICAL_CUES = {
-    'id': (
-        (r'(?<!\w)adik(?:nya|ku|mu)?(?!\w)', 'younger sibling; sex unspecified by this term'),
-        (r'(?<!\w)kakak(?:nya|ku|mu)?(?!\w)', 'older sibling; sex unspecified by this term'),
-        (r'(?<!\w)saudara(?:nya|ku|mu)?(?!\w)', 'sibling/relative or form of address; sex not inherent'),
-        (r'(?<!\w)belum(?!\w)', 'not yet, rather than never or already'),
-        (r'(?<!\w)masih(?!\w)', 'still, continuing state'),
-        (r'(?<!\w)meminjamkan(?!\w)', 'lend to another, not borrow or give permanently'),
-        (r'(?<!\w)meminjam(?!\w)', 'borrow, not lend to another'),
-    ),
-    'ko': (
-        (r'동생', 'younger sibling; sex unspecified unless another word supplies it'),
-        (r'남동생', 'younger brother explicitly male'),
-        (r'여동생', 'younger sister explicitly female'),
-        (r'오빠', 'older brother of female speaker (also familiar address)'),
-        (r'(?<![가-힣])형(?=은|는|이|가|을|를|에게|의|과|도|만|께|\W|$)', 'older brother of male speaker when used as kinship term'),
-        (r'언니', 'older sister of female speaker (also familiar address)'),
-        (r'누나', 'older sister of male speaker'),
-        (r'빌려주', 'lend to another; distinguish borrow'),
-        (r'아직', 'still or yet; preserve accompanying polarity'),
-    ),
-    'vi': (
-        (r'(?<!\w)chị gái(?!\w)', 'older sister explicitly female'),
-        (r'(?<!\w)anh trai(?!\w)', 'older brother explicitly male'),
-        (r'(?<!\w)em gái(?!\w)', 'younger sister explicitly female'),
-        (r'(?<!\w)em trai(?!\w)', 'younger brother explicitly male'),
-        (r'(?<!\w)chưa(?!\w)', 'not yet in declarative negative usage; preserve temporal aspect'),
-        (r'(?<!\w)vẫn(?!\w)', 'still, continuing state'),
-        (r'(?<!\w)đã(?!\w)', 'past/completed aspect according to context'),
-    ),
-    'de': (
-        (r'(?<!\w)Personalausweis(?:es|e|en)?(?!\w)', 'identity card, not passport'),
-        (r'(?<!\w)Reisepass(?:es|e|en)?(?!\w)', 'passport, not identity card'),
-        (r'(?<!\w)Schwester(?:n)?(?!\w)', 'sister, or nurse in occupational context'),
-        (r'(?<!\w)Bruder(?:s)?(?!\w)', 'brother'),
-        (r'(?<!\w)erst dann(?!\w)', 'only then; preceding restriction matters'),
-    ),
-    'tl': (
-        (r'(?<!\w)kapatid(?:ng|an|in)?(?!\w)', 'sibling; sex unspecified unless explicitly qualified'),
-        (r'(?<!\w)(?:siya|niya|kaniya|kanya)(?!\w)', 'third-person pronouns are not sex-specific; preserve source ambiguity'),
-        (r'(?<!\w)hindi\s+pa(?!\w)', 'not yet; preserve negation and incomplete aspect'),
-    ),
-    'fi': (
-        (r'(?<!\w)hän(?:en|elle|eltä|essä|et|estä|ellä)?(?!\w)', 'third-person singular personal pronoun has no grammatical sex; keep neutral unless the wider source explicitly supplies sex'),
-        (r'(?<!\w)vasta(?!\w)', 'in a temporal expression can indicate only then, not until, or as late as; preserve the restriction rather than a bare time'),
-        (r'(?<!\w)vielä(?!\w)', 'still or yet, according to polarity and context'),
-    ),
-    'tr': (
-        (r'(?<!\w)kardeş\w*', 'sibling, or familiar address; sex and relative age not inherent without explicit context'),
-        (r'(?<!\w)(?:o|onu|onun|ona|ondan)(?!\w)', 'Turkish third-person pronoun has no grammatical sex; use a neutral English referent unless explicit wording supplies sex'),
-        (r'(?<!\w)komşu\w*', 'neighbor; neither this noun nor Turkish possessive suffixes identify a person as male or female'),
-        (r'(?<!\w)geri\s+al\w*', 'take back or retrieve, not return an item to someone else; Turkish verb inflection does not identify sex'),
-    ),
-    'it': (
-        (r'(?<!\w)vicina(?!\w)', 'female neighbor when used as a personal noun; distinguish female referent from the nearby adjective'),
-        (r'(?<!\w)(?:la|una|sua)\s+collega(?!\w)', 'female colleague; article or possessive marks the referent, not the spelling of collega alone'),
-        (r'(?<!\w)ritrovare(?!\w)', 'find again or recover; do not invent ownership'),
-    ),
-    'th': (
-        (r'ส่วน', 'can introduce a contrast or alternate topic in discourse; do not omit a contrast when supported by the syntax'),
-    ),
-    'en': (
-        (r'(?<!\w)only then(?!\w)', 'action takes place only after preceding event'),
-        (r'(?<!\w)not yet(?!\w)', 'state has not occurred so far, not never'),
-        (r'(?<!\w)until(?!\w)', 'preserve the temporal boundary and whether the previous state continues until it'),
-        (r'(?<!\w)borrow(?:ed|s|ing)?(?!\w)', 'receive temporarily, not lend or buy'),
-        (r'(?<!\w)lent(?!\w)', 'give temporarily, not borrow or gift'),
-        (r'(?<!\w)twice(?!\w)', 'two times exactly; not merely again or repeatedly without a number'),
-        (r'(?<!\w)(?:cardboard|wooden|metal|glass|plastic)(?!\w)', 'preserve the material specified for an object; do not replace a material-qualified noun with a generic object'),
-    ),
-}
+from .translation_memory import reviewed_cues
 def _lexical_review_hint(source,receipt):
     if not isinstance(receipt,dict):return ''
     codes=set(receipt.get('source_language_candidates') or ())
@@ -491,7 +421,7 @@ def _lexical_review_hint(source,receipt):
     else:return ''
     if code=='fil':code='tl'
     hits=[]
-    for pattern,cue in _LEXICAL_CUES.get(code,()):
+    for pattern,cue in reviewed_cues(code):
         for match in re.finditer(pattern,source,re.I):
             if code=='ko' and match.group()=='동생' and match.start() and source[match.start()-1] in '남여':continue
             item=(match.group(),cue)
@@ -1206,7 +1136,12 @@ def _translate_fragment(client, session, language, locator, source, cancelled,*,
             return result[0],result[1],result[2]+' Additional unresolved specialist candidates: '+notes+'.'
         return result
     from .translation_modern_morphology import evidence_for_app,review_hint as grammar_review_hint
-    grammar_hint=grammar_review_hint(source,evidence_for_app(source))
+    # The non-specialist fallback can consult the same reviewed local memory
+    # when source identity is established; never apply a guessed language cue.
+    from .translation_specialist import detect_source_for_app
+    source_code=detect_source_for_app(source)
+    memory_hint=_lexical_review_hint(source,{'source_language':source_code}) if source_code else ''
+    grammar_hint=grammar_review_hint(source,evidence_for_app(source,source_code))+memory_hint
     names=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}),**({'grammar_hint':grammar_hint} if grammar_hint else {}))
     name_instruction=('The following are protected proper names, not words to translate: '+json.dumps(names,ensure_ascii=False)+
         '. Copy each name exactly in the translation; do not add an article unless the source contains one. '
