@@ -71,4 +71,20 @@ class BroadTests(unittest.TestCase):
         with patch.object(book,'_specialist_receipt',return_value=('draft','exact','proof')),patch.object(book,'_multilingual_receipt') as broad:
             self.assertEqual(book._translate_fragment(Mock(),'s','French','x','Source text',lambda:False)[1],'exact')
             broad.assert_not_called()
+    def test_uncertain_exact_pair_can_use_an_independently_reviewed_alternative(self):
+        with patch.object(book,'_specialist_receipt',return_value=('uncertain','first','needs review')),patch.object(book,'_multilingual_receipt',side_effect=[None,('draft','second','Independent source review')]) as broad:
+            result=book._translate_fragment(Mock(),'s','French','x','Source text',lambda:False)
+            self.assertEqual(result[:2],('draft','second'))
+            self.assertIn('Independent source review',result[2])
+            self.assertIn('Earlier unresolved specialist candidates: exact pair uncertain SHA-256',result[2])
+            self.assertEqual(broad.call_count,2)
+    def test_uncertain_candidates_never_promoted_and_source_gaps_preserved(self):
+        with patch.object(book,'_specialist_receipt',return_value=('uncertain','first','needs review')),patch.object(book,'_multilingual_receipt',side_effect=[None,('uncertain','second','ambiguous')]):
+            result=book._translate_fragment(Mock(),'s','French','x','Source text',lambda:False)
+            self.assertEqual(result[:2],('uncertain','first'))
+            self.assertIn('multilingual uncertain SHA-256',result[2])
+        with patch.object(book,'_specialist_receipt',return_value=('uncertain','first [illegible]','source gap')),patch.object(book,'_multilingual_receipt') as broad:
+            result=book._translate_fragment(Mock(),'s','French','x','Source [illegible]',lambda:False)
+            self.assertEqual(result[:2],('uncertain','first [illegible]'))
+            broad.assert_not_called()
 if __name__=='__main__':unittest.main()

@@ -700,12 +700,36 @@ def _review_name_disagreement(client,session,language,source,names,candidate,can
 
 
 def _translate_fragment(client, session, language, locator, source, cancelled,*,pairs=None,source_context=None):
-    specialist_result=_specialist_receipt(client,session,language,source,cancelled,pairs=pairs,source_context=source_context)
-    if specialist_result is not None:return specialist_result
-    indic_result=_multilingual_receipt(client,session,language,source,cancelled,indic=True,**({'source_context':source_context} if source_context else {}))
-    if indic_result is not None:return indic_result
-    broad_result=_multilingual_receipt(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}))
-    if broad_result is not None:return broad_result
+    from .translation_specialist import GAP
+    unresolved=[]
+    routes=(
+        ('exact pair',lambda:_specialist_receipt(client,session,language,source,cancelled,pairs=pairs,source_context=source_context)),
+        ('Indic',lambda:_multilingual_receipt(client,session,language,source,cancelled,indic=True,**({'source_context':source_context} if source_context else {}))),
+        ('multilingual',lambda:_multilingual_receipt(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}))),
+    )
+    for route,invoke in routes:
+        _check(cancelled)
+        result=invoke()
+        if result is None:continue
+        if result[0]=='draft':
+            if not unresolved:return result
+            # Each alternative independently translates and reviews the exact
+            # source. Retain the rejected candidate identity; no consensus
+            # or human verification is implied by taking a reviewed alternative.
+            details='; '.join(r+' '+v[0]+' SHA-256 '+sha256(v[1].encode('utf8')).hexdigest()
+                              for r,v in unresolved)
+            return result[0],result[1],result[2]+' Earlier unresolved specialist candidates: '+details+'.'
+        if GAP.search(source):return result
+        unresolved.append((route,result))
+    if unresolved:
+        # Do not turn unresolved candidates into an accepted result by
+        # preference, voting or unreviewed fallback to the general model.
+        route,result=unresolved[0]
+        if len(unresolved)>1:
+            notes='; '.join(r+' '+v[0]+' SHA-256 '+sha256(v[1].encode('utf8')).hexdigest()
+                            for r,v in unresolved[1:])
+            return result[0],result[1],result[2]+' Additional unresolved specialist candidates: '+notes+'.'
+        return result
     names=_protected_names(client,session,language,source,cancelled,**({'source_context':source_context} if source_context else {}))
     name_instruction=('The following are protected proper names, not words to translate: '+json.dumps(names,ensure_ascii=False)+
         '. Copy each name exactly in the translation; do not add an article unless the source contains one. '

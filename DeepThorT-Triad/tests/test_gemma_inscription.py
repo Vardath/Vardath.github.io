@@ -197,6 +197,32 @@ class DenseInscriptionTests(unittest.TestCase):
         self.assertEqual([r['candidates'] for r in result],[[],[],[],['𒀀'],['AN'],[],[],['DINGIR'],[]])
         for r in result:
             x,y,w,h=r['box'];self.assertTrue(x>=0 and y>=0 and x+w<=402 and y+h<=366)
+    def test_valid_empty_dense_full_frame_retries_original_crops(self):
+        w,h=201,183
+        with Image.new('RGB',(w,h),(130,90,60)) as im:
+            d=ImageDraw.Draw(im)
+            for i in range(0,w,15):d.line((i,0,min(i+15,w-1),h-1),fill=(50,30,20),width=3)
+            rgb=im.tobytes()
+        packet={'prompt':'full','original':[w,h],'size':[w,h],'hint':'cuneiform'}
+        calls=[]
+        def native(prompt,region,cw,ch):
+            calls.append((prompt,region,cw,ch))
+            if len(calls)==1:
+                self.assertEqual(region,rgb)
+                return '{"observations":[]}'
+            return 'AN' if len(calls)==5 else 'unknown'
+        result=m.parse(m.regional_reply(native,packet,rgb),packet['original'])
+        self.assertEqual(len(calls),10)
+        self.assertEqual(sum(bool(row['candidates']) for row in result),1)
+        self.assertEqual(result[3]['candidates'],['AN'])
+        for n,(_,region,cw,ch) in enumerate(calls[1:]):
+            row,col=divmod(n,3)
+            x,r=col*w//3,(col+1)*w//3;y,b=row*h//3,(row+1)*h//3
+            self.assertEqual((cw,ch),(r-x,b-y))
+            self.assertEqual(region,b''.join(rgb[(j*w+x)*3:(j*w+r)*3] for j in range(y,b)))
+        def unresolved(prompt,*args):
+            return '{"observations":[]}' if prompt=='full' else 'unknown'
+        self.assertEqual(m.regional_reply(unresolved,packet,rgb),'{"observations":[]}')
     def test_blank_does_not_invent(self):
         rgb=bytes([120,80,70])*(90*90);packet={'prompt':'full','original':[90,90],'size':[90,90],'hint':'cuneiform'}
         calls=[]

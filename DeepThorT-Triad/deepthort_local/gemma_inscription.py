@@ -246,6 +246,15 @@ def regional_reply(generate,packet,rgb):
         # A mathematically uniform image cannot contain a visible outline.
         # Still run native inference, but never retain a contradicted proposal.
         if rgb==rgb[:3]*(width*height):return '{"observations":[]}'
+        # A syntactically valid empty answer is not proof that a dense
+        # photographed inscription is blank. Give bounded original-pixel
+        # crops a separate opportunity to identify visible signs. Do not let
+        # crop geometry or empty labels masquerade as deciphered evidence.
+        observations=parse(answer,packet['original'])
+        if not any(row['candidates'] for row in observations) and packet['hint']:
+            candidate=dense_candidate_reply(generate,packet,rgb,width,height)
+            if any(row['candidates'] for row in parse(candidate,packet['original'])):
+                return candidate
         return answer
     rows=[]
     for x,y,r,b in regions:
